@@ -21,10 +21,10 @@ import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
-import { getValidDateOffsetByUTC } from "shared/dates";
+import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
-import Field from "@/components/Forms/Field";
+import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
 import HelperText from "@/ui/HelperText";
 import Switch from "@/ui/Switch";
@@ -47,6 +47,86 @@ export type DateRangeCompareValue = {
    * populated for derived values, so read this rather than a null range. */
   cleared?: boolean;
 };
+
+// Native date fields report each year passed through while typing ("0002");
+// one that early gives a previous period before year 1, which date-fns can't format.
+const MIN_TYPED_YEAR = 1900;
+const MAX_TYPED_YEAR = 2099;
+
+function typedYearError(start: boolean, end: boolean): string {
+  const years = `between ${MIN_TYPED_YEAR} and ${MAX_TYPED_YEAR}`;
+  if (start && end) return `Enter start and end years ${years}`;
+  return start ? `Enter a start year ${years}` : `Enter an end year ${years}`;
+}
+
+// Saved ranges may carry full timestamps; native date fields take only yyyy-MM-dd.
+function toUtcDay(value: string): string {
+  return getValidDate(value).toISOString().slice(0, 10);
+}
+
+function isTypedDateInRange(value: string): boolean {
+  const match = /^(\d{4})-\d{2}-\d{2}$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  return year >= MIN_TYPED_YEAR && year <= MAX_TYPED_YEAR;
+}
+
+function TypedDateField({
+  id,
+  ariaLabel,
+  value,
+  outOfRange,
+  hasError,
+  errorId,
+  disabled,
+  onChange,
+  onOutOfRange,
+}: {
+  id: string;
+  ariaLabel: string;
+  value: string | null;
+  outOfRange: boolean;
+  hasError: boolean;
+  errorId: string;
+  disabled?: boolean;
+  onChange: (value: string | null) => void;
+  onOutOfRange: () => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const syncKey = `${outOfRange}|${value ?? ""}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    if (!outOfRange) setText(value ?? "");
+  }
+
+  return (
+    <Box width="130px">
+      <TextField
+        id={id}
+        aria-label={ariaLabel}
+        type="date"
+        min={`${MIN_TYPED_YEAR}-01-01`}
+        max={`${MAX_TYPED_YEAR}-12-31`}
+        size="md"
+        hideNativePicker
+        invalid={hasError}
+        disabled={disabled}
+        aria-describedby={hasError ? errorId : undefined}
+        value={text}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          if (!next) onChange(null);
+          else if (isTypedDateInRange(next)) onChange(next);
+        }}
+        onBlur={() => {
+          if (text && !isTypedDateInRange(text)) onOutOfRange();
+        }}
+      />
+    </Box>
+  );
+}
 
 function toYyyyMmDd(d: Date): string {
   return format(d, "yyyy-MM-dd");
@@ -122,6 +202,7 @@ export default function DateRangeComparePanel({
   // Unique per instance so the two comparison inputs keep their label
   // association even if a second panel is mounted.
   const customComparisonId = useId();
+  const typedRangeErrorId = `${customComparisonId}-range-error`;
 
   const { dateRange, comparison } = draft;
   // Guarded so a stale `cleared` on a surface without `clearOption` can't blank
@@ -143,7 +224,15 @@ export default function DateRangeComparePanel({
   // that would silently fall back to "now" for the missing end, so hold off on
   // every derived value until both ends exist.
   const isPartialRange =
-    isCustomRange && (!dateRange.startDate || !dateRange.endDate);
+    !cleared && isCustomRange && (!dateRange.startDate || !dateRange.endDate);
+  const startDay = dateRange.startDate ? toUtcDay(dateRange.startDate) : null;
+  const endDay = dateRange.endDate ? toUtcDay(dateRange.endDate) : null;
+  const isInvertedRange =
+    !cleared &&
+    isCustomRange &&
+    startDay !== null &&
+    endDay !== null &&
+    startDay > endDay;
 
   // Presets carry no explicit bounds, so read the window they resolve to — that
   // way the calendar always highlights whatever the rail has selected.
@@ -193,9 +282,54 @@ export default function DateRangeComparePanel({
   const setDateRange = (next: ExplorationDateRange) =>
     setDraft((prev) => ({ ...prev, dateRange: next, cleared: false }));
 
+  const [outOfRangeEnds, setOutOfRangeEnds] = useState({
+    startDate: false,
+    endDate: false,
+  });
+  const hasOutOfRangeEnd = outOfRangeEnds.startDate || outOfRangeEnds.endDate;
+  const typedRangeError = hasOutOfRangeEnd
+    ? typedYearError(outOfRangeEnds.startDate, outOfRangeEnds.endDate)
+    : isInvertedRange
+      ? "The start date must be on or before the end date"
+      : null;
+  const resetOutOfRangeEnds = () =>
+    setOutOfRangeEnds({ startDate: false, endDate: false });
+
+  const isLookback = !cleared && dateRange.predefined === "customLookback";
+  const typedStart = cleared
+    ? null
+    : isCustomRange
+      ? startDay
+      : primaryBounds.startDate;
+  const typedEnd = cleared
+    ? null
+    : isCustomRange
+      ? endDay
+      : primaryBounds.endDate;
+
+  const setCustomRangeEnd = (
+    end: "startDate" | "endDate",
+    value: string | null,
+  ) => {
+    setOutOfRangeEnds((prev) => ({ ...prev, [end]: false }));
+    setDateRange({
+      ...dateRange,
+      predefined: "customDateRange",
+      startDate: typedStart,
+      endDate: typedEnd,
+      [end]: value,
+    });
+    if (!value) return;
+    const month = startOfMonth(getValidDateOffsetByUTC(value));
+    setCalendarMonth(end === "startDate" ? month : subMonths(month, 1));
+  };
+
   // `dateRange` is left as-is: it seeds the calendar and the resolved-range text
   // again the moment the user picks a preset, and callers read `cleared` instead.
-  const stageCleared = () => setDraft((prev) => ({ ...prev, cleared: true }));
+  const stageCleared = () => {
+    setDraft((prev) => ({ ...prev, cleared: true }));
+    resetOutOfRangeEnds();
+  };
 
   /**
    * Patches one end of the custom comparison window. The range picker sets both
@@ -259,6 +393,7 @@ export default function DateRangeComparePanel({
       next = { ...dateRange, predefined, startDate: null, endDate: null };
     }
     setDateRange(next);
+    resetOutOfRangeEnds();
     setCalendarMonth(monthForBounds(getPrimaryUtcDayBounds(next).endDate));
   };
 
@@ -347,45 +482,97 @@ export default function DateRangeComparePanel({
           </Box>
 
           <Box style={{ flex: 1, minWidth: 0, padding: "var(--space-3)" }}>
-            {dateRange.predefined === "customLookback" ? (
-              <Flex align="start" gap="2" mb="3">
-                <Field
-                  type="number"
-                  min="1"
-                  step="1"
-                  containerClassName="mb-0"
-                  style={{ width: 80, height: 32 }}
-                  disabled={disabled}
-                  error={isInvalidLookback ? "Must be 1 or more" : undefined}
-                  value={dateRange.lookbackValue ?? ""}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    setDateRange({
-                      ...dateRange,
-                      lookbackValue: Number.isNaN(parsed) ? null : parsed,
-                    });
-                  }}
-                />
-                <Select
-                  size="md"
-                  style={{ width: 120 }}
-                  disabled={disabled}
-                  value={dateRange.lookbackUnit ?? "day"}
-                  setValue={(unit) =>
-                    setDateRange({
-                      ...dateRange,
-                      lookbackUnit: unit as (typeof lookbackUnit)[number],
-                    })
-                  }
-                >
-                  {lookbackUnit.map((unit) => (
-                    <SelectItem key={unit} value={unit}>
-                      {LOOKBACK_UNIT_LABELS[unit]}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Flex>
-            ) : null}
+            {isLookback ? (
+              <>
+                <Flex align="start" gap="2" mb="3">
+                  <Box width="80px">
+                    <TextField
+                      type="number"
+                      min="1"
+                      step="1"
+                      aria-label="Lookback amount"
+                      disabled={disabled}
+                      error={
+                        isInvalidLookback ? "Must be 1 or more" : undefined
+                      }
+                      value={dateRange.lookbackValue ?? ""}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setDateRange({
+                          ...dateRange,
+                          lookbackValue: Number.isNaN(parsed) ? null : parsed,
+                        });
+                      }}
+                    />
+                  </Box>
+                  <Select
+                    size="md"
+                    style={{ width: 120 }}
+                    disabled={disabled}
+                    value={dateRange.lookbackUnit ?? "day"}
+                    setValue={(unit) =>
+                      setDateRange({
+                        ...dateRange,
+                        lookbackUnit: unit as (typeof lookbackUnit)[number],
+                      })
+                    }
+                  >
+                    {lookbackUnit.map((unit) => (
+                      <SelectItem key={unit} value={unit}>
+                        {LOOKBACK_UNIT_LABELS[unit]}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </Flex>
+              </>
+            ) : (
+              <>
+                <Flex direction="column" gap="1" mb="3">
+                  <Flex align="center" gap="2" minWidth="0">
+                    <TypedDateField
+                      id={`${customComparisonId}-range-start`}
+                      ariaLabel="Start date"
+                      value={typedStart}
+                      outOfRange={outOfRangeEnds.startDate}
+                      hasError={outOfRangeEnds.startDate || isInvertedRange}
+                      errorId={typedRangeErrorId}
+                      disabled={disabled}
+                      onChange={(v) => setCustomRangeEnd("startDate", v)}
+                      onOutOfRange={() =>
+                        setOutOfRangeEnds((prev) => ({
+                          ...prev,
+                          startDate: true,
+                        }))
+                      }
+                    />
+                    <Text color="text-low" aria-hidden>
+                      –
+                    </Text>
+                    <TypedDateField
+                      id={`${customComparisonId}-range-end`}
+                      ariaLabel="End date"
+                      value={typedEnd}
+                      outOfRange={outOfRangeEnds.endDate}
+                      hasError={outOfRangeEnds.endDate || isInvertedRange}
+                      errorId={typedRangeErrorId}
+                      disabled={disabled}
+                      onChange={(v) => setCustomRangeEnd("endDate", v)}
+                      onOutOfRange={() =>
+                        setOutOfRangeEnds((prev) => ({
+                          ...prev,
+                          endDate: true,
+                        }))
+                      }
+                    />
+                  </Flex>
+                  {typedRangeError ? (
+                    <Box id={typedRangeErrorId} role="alert">
+                      <HelperText status="error">{typedRangeError}</HelperText>
+                    </Box>
+                  ) : null}
+                </Flex>
+              </>
+            )}
 
             <DayPicker
               mode="range"
@@ -396,13 +583,18 @@ export default function DateRangeComparePanel({
               // Nothing shaded while cleared: there is no window in effect, and
               // shading one would contradict the rail.
               selected={
-                cleared ? undefined : { from: calendarFrom, to: calendarTo }
+                cleared || isInvertedRange
+                  ? undefined
+                  : { from: calendarFrom, to: calendarTo }
               }
               month={calendarMonth}
               onMonthChange={setCalendarMonth}
+              startMonth={new Date(MIN_TYPED_YEAR, 0)}
+              endMonth={new Date(MAX_TYPED_YEAR, 11)}
               disabled={disabled}
               onSelect={(range: DateRange | undefined) => {
                 if (!range) return;
+                resetOutOfRangeEnds();
                 // Any manual pick is a custom range, so the rail follows the calendar.
                 setDateRange({
                   ...dateRange,
@@ -413,15 +605,15 @@ export default function DateRangeComparePanel({
               }}
             />
 
-            <Text size="sm" color="text-low">
-              {cleared
-                ? "Each chart keeps its own date range"
-                : isPartialRange
-                  ? "Pick an end date to finish the range"
-                  : isInvalidLookback
-                    ? "Enter a lookback of 1 or more to see a date range"
-                    : describeRange(dateRange)}
-            </Text>
+            {cleared ? (
+              <Text size="sm" color="text-low">
+                Each chart keeps its own date range
+              </Text>
+            ) : isLookback && !isInvalidLookback ? (
+              <Text size="sm" color="text-low">
+                {describeRange(dateRange)}
+              </Text>
+            ) : null}
           </Box>
         </Flex>
 
@@ -599,7 +791,9 @@ export default function DateRangeComparePanel({
         <Button
           disabled={
             disabled ||
+            hasOutOfRangeEnd ||
             isPartialRange ||
+            isInvertedRange ||
             isInvalidLookback ||
             selectedModeOverlaps ||
             isPartialCustomComparison

@@ -22,7 +22,9 @@ import PageHead from "@/components/Layout/PageHead";
 import { tagLinkProps } from "@/services/search";
 import SortedTags from "@/components/Tags/SortedTags";
 import EditTagsForm from "@/components/Tags/EditTagsForm";
-import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace, {
+  MetricActionsSlot,
+} from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Tooltip from "@/ui/Tooltip";
 import MetricName from "@/components/Metrics/MetricName";
@@ -472,9 +474,9 @@ export default function FactMetricPage() {
               </DropdownMenuItem>
             )}
           </DropdownMenu>
-          <div
-            ref={setActionsContainer}
-            style={{ minHeight: isEditing ? 32 : 0, minWidth: 1 }}
+          <MetricActionsSlot
+            slotRef={setActionsContainer}
+            reserveSpace={isEditing}
           />
         </Flex>
       </Flex>
