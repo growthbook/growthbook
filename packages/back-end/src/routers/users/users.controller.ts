@@ -35,6 +35,7 @@ import {
   createUser,
   getUserByEmail,
   updateUser,
+  clearVerifyEmailRecheck,
 } from "back-end/src/models/UserModel";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -136,6 +137,15 @@ export async function getUser(req: AuthRequest, res: Response) {
     throw new Error(lastError || "Must log in with SSO");
   }
 
+  const emailVerificationRequired = isEmailVerificationRequired(req);
+  // The verification link was opened somewhere without this session. Have the
+  // app fetch a new token, once.
+  const emailVerificationRecheck =
+    emailVerificationRequired && !!req.currentUser?.verifyEmailRecheck;
+  if (emailVerificationRecheck) {
+    await clearVerifyEmailRecheck(userId);
+  }
+
   return res.status(200).json({
     status: 200,
     userId: userId,
@@ -143,7 +153,8 @@ export async function getUser(req: AuthRequest, res: Response) {
     email: req.email,
     pylonHmacHash: createPylonHmacHash(req.email),
     superAdmin: req.superAdmin ?? false,
-    emailVerificationRequired: isEmailVerificationRequired(req),
+    emailVerificationRequired,
+    emailVerificationRecheck,
     // Only the date is sent: the client uses it for the re-survey window, and
     // nothing reads the status, so it stays server-side.
     npsSurveyAt: req.currentUser?.npsSurveyAt?.toISOString(),

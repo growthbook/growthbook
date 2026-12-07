@@ -36,6 +36,7 @@ export type AuthRequest<
     | "id"
     | "name"
     | "verified"
+    | "verifyEmailRecheck"
     | "superAdmin"
     | "npsSurveyAt"
     | "dateCreated"

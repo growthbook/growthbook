@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { z } from "zod";
 import { UserInterface } from "shared/types/user";
 import {
   createForgotPasswordToken,
@@ -39,6 +40,7 @@ import {
   createUser,
   getUserByEmail,
   getUserById,
+  requestVerifyEmailRecheck,
 } from "back-end/src/models/UserModel";
 import { AuthRefreshModel } from "back-end/src/models/AuthRefreshModel";
 import { RetriableAuthError } from "back-end/src/services/auth/authChecks";
@@ -56,6 +58,17 @@ const auth = getAuthConnection();
 
 function getSsoConnectionIdForResponse(req: Request) {
   return SSOConnectionIdCookie.getValue(req) || undefined;
+}
+
+// The verification email's link lands here, possibly on a device with no
+// session, so the caller is unknown and the email is only a hint.
+export async function postEmailVerified(req: Request, res: Response) {
+  const email = z.string().email().safeParse(req.body?.email);
+  if (IS_CLOUD && email.success) {
+    await requestVerifyEmailRecheck(email.data);
+  }
+  // Same answer either way, so this can't be used to look up accounts
+  return res.json({ status: 200 });
 }
 
 export async function postRefresh(req: Request, res: Response) {

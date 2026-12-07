@@ -569,6 +569,16 @@ app.post(
   }),
   authController.postRefresh,
 );
+app.post(
+  "/auth/email-verified",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: false,
+    legacyHeaders: false,
+  }),
+  authController.postEmailVerified,
+);
 app.post("/auth/logout", authController.postLogout);
 app.get("/auth/hasorgs", authController.getHasOrganizations);
 

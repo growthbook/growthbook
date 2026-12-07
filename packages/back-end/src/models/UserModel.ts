@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema({
   // `true` or an array of SuperAdminPermission
   superAdmin: mongoose.Schema.Types.Mixed,
   verified: Boolean,
+  verifyEmailRecheck: Boolean,
   authSubject: String,
   agreedToTerms: Boolean,
   npsSurveyStatus: String,
@@ -52,8 +53,22 @@ export async function markUserAsVerified(id: string) {
       $set: {
         verified: true,
       },
+      $unset: { verifyEmailRecheck: "" },
     },
   );
+}
+
+// Anyone can call this with any email, so it only asks the user's own session
+// to fetch a new token. It never marks the email as verified.
+export async function requestVerifyEmailRecheck(email: string) {
+  await UserModel.updateOne(
+    { email: { $eq: String(email).toLowerCase() }, verified: { $ne: true } },
+    { $set: { verifyEmailRecheck: true } },
+  );
+}
+
+export async function clearVerifyEmailRecheck(id: string) {
+  await UserModel.updateOne({ id }, { $unset: { verifyEmailRecheck: "" } });
 }
 
 export async function setAuthSubject(id: string, authSubject: string) {

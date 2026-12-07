@@ -328,11 +328,23 @@ export const AuthProvider: React.FC<{
         setInitialPlanFromUrl(plan);
       }
     }
-    // The verification email links back here with this parameter
-    const resp = await refreshToken(
-      typeof window !== "undefined" &&
-        new URLSearchParams(window.location.search).has("emailVerified"),
-    );
+    // The verification email links back here with these parameters
+    const params =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const emailVerified = !!params?.has("emailVerified");
+    const verifiedEmail = params?.get("email");
+    if (emailVerified && verifiedEmail && isCloud()) {
+      // This browser may have no session, so tell the user's other sessions
+      // to fetch a new token
+      await fetch(getApiHost() + "/auth/email-verified", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: verifiedEmail }),
+      }).catch(() => undefined);
+    }
+    const resp = await refreshToken(emailVerified);
     if ("token" in resp) {
       // Let the marketing site and docs know this browser uses the app
       recordLastActive();
