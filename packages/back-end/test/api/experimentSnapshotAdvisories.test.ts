@@ -1,7 +1,7 @@
 import { ExperimentMetricInterface } from "shared/experiments";
 import { MetricDefaults } from "shared/types/organization";
 import { ApiAdvisory, MAX_API_ADVISORIES } from "shared/validators";
-import { ExperimentSignalComputedRow } from "shared/enterprise";
+import { ExperimentFindingComputedRow } from "shared/enterprise";
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   ExperimentSnapshotInterface,
@@ -558,8 +558,8 @@ describe("mergeAdvisories", () => {
 });
 
 function computedRow(
-  overrides: Partial<ExperimentSignalComputedRow> = {},
-): ExperimentSignalComputedRow {
+  overrides: Partial<ExperimentFindingComputedRow> = {},
+): ExperimentFindingComputedRow {
   return {
     metricId: "met_goal",
     // The key the snapshot saved, not an internal variation id.
@@ -575,7 +575,7 @@ function computedRow(
     pValueAdjusted: 0.004,
     tier: "high",
     ...overrides,
-  } as ExperimentSignalComputedRow;
+  } as ExperimentFindingComputedRow;
 }
 
 const findingMetrics = new Map<string, ExperimentMetricInterface>([

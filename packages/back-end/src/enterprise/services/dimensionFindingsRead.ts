@@ -1,16 +1,19 @@
 import {
   DimensionFindingsInterface,
-  ExperimentSignalComputedRow,
-  ExperimentSignalsDimension,
-  getExperimentSignals,
+  ExperimentFindingComputedRow,
+  ExperimentFindingsDimension,
+  getExperimentFindings,
 } from "shared/enterprise";
-import { DagInterface } from "shared/validators";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 
 type Context = ReqContext | ApiReqContext;
 
-export type ResolvedDimensionStatus = "pending" | "done" | "failed" | "skipped";
+export type ResolvedDimensionStatus =
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "skipped";
 
 export type ResolvedDimensionFindings = {
   experiment: string;
@@ -23,7 +26,7 @@ export type ResolvedDimensionFindings = {
   >;
   familySize: number;
   testsByMetric: Record<string, number>;
-  rows: ExperimentSignalComputedRow[];
+  rows: ExperimentFindingComputedRow[];
 };
 
 export type DimensionFindingsStatus = {
@@ -33,11 +36,10 @@ export type DimensionFindingsStatus = {
 
 export function resolveDimensionFindings(
   doc: DimensionFindingsInterface,
-  dagStatus: DagInterface["status"] | null,
 ): ResolvedDimensionFindings {
-  const coming = dagStatus === "active";
+  const coming = doc.completedAt === null;
   const dimensions: ResolvedDimensionFindings["dimensions"] = {};
-  const forSignals: Record<string, ExperimentSignalsDimension> = {};
+  const forFindings: Record<string, ExperimentFindingsDimension> = {};
 
   for (const [dimensionId, entry] of Object.entries(doc.dimensions)) {
     const unwritten = entry.status === "pending" || entry.status === "prepared";
@@ -50,15 +52,15 @@ export function resolveDimensionFindings(
           : entry.status,
       snapshotId: entry.snapshotId ?? null,
     };
-    forSignals[dimensionId] = skipped
+    forFindings[dimensionId] = skipped
       ? { ...entry, status: "failed" }
       : unwritten
         ? { ...entry, status: "pending" }
         : entry;
   }
 
-  const { status, familySize, testsByMetric, rows } = getExperimentSignals({
-    dimensions: forSignals,
+  const { status, familySize, testsByMetric, rows } = getExperimentFindings({
+    dimensions: forFindings,
     settings: doc.settings,
   });
 
@@ -74,15 +76,6 @@ export function resolveDimensionFindings(
   };
 }
 
-async function resolveWithDag(
-  context: Context,
-  doc: DimensionFindingsInterface,
-): Promise<ResolvedDimensionFindings> {
-  if (!doc.dagId) return resolveDimensionFindings(doc, null);
-  const dag = await context.models.dags.getById(doc.dagId);
-  return resolveDimensionFindings(doc, dag?.status ?? null);
-}
-
 export async function getDimensionFindingsForSnapshot({
   context,
   snapshotId,
@@ -94,7 +87,7 @@ export async function getDimensionFindingsForSnapshot({
   const doc =
     await context.models.dimensionFindings.getBySnapshotId(snapshotId);
   if (!doc) return null;
-  return resolveWithDag(context, doc);
+  return resolveDimensionFindings(doc);
 }
 
 export async function getDimensionFindingsForSnapshots({
@@ -109,25 +102,8 @@ export async function getDimensionFindingsForSnapshots({
   const docs =
     await context.models.dimensionFindings.getBySnapshotIds(snapshotIds);
 
-  const dagIds = [
-    ...new Set(
-      docs.flatMap((doc) => (typeof doc.dagId === "string" ? [doc.dagId] : [])),
-    ),
-  ];
-  const statusById = new Map(
-    (dagIds.length ? await context.models.dags.getByIds(dagIds) : []).map(
-      (dag) => [dag.id, dag.status] as const,
-    ),
-  );
-
   return new Map(
-    docs.map((doc) => [
-      doc.snapshotId,
-      resolveDimensionFindings(
-        doc,
-        doc.dagId ? (statusById.get(doc.dagId) ?? null) : null,
-      ),
-    ]),
+    docs.map((doc) => [doc.snapshotId, resolveDimensionFindings(doc)]),
   );
 }
 
@@ -153,6 +129,6 @@ export async function getLatestDimensionFindingsStatus({
   if (resolved && doc.snapshotId === resolved.snapshotId) {
     return { snapshotId: resolved.snapshotId, status: resolved.status };
   }
-  const latest = await resolveWithDag(context, doc);
+  const latest = resolveDimensionFindings(doc);
   return { snapshotId: latest.snapshotId, status: latest.status };
 }

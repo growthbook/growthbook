@@ -1,7 +1,7 @@
 import {
-  DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
-  ExperimentSignalsDimension,
-  getDimensionSignalRows,
+  DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
+  ExperimentFindingsDimension,
+  getDimensionFindingRows,
   getHealthSettings,
   getPendingDimensionFindingsEntry,
   isSafeDimensionFindingsKey,
@@ -29,11 +29,11 @@ type Context = ReqContext | ApiReqContext;
 // tests whose rows are gone, and a reader corrects p-values with that count.
 const FINDINGS_ROW_WARN_THRESHOLD = 1000;
 
-export type DimensionFindingsRowsArgs = Parameters<
-  typeof getDimensionSignalRows
+export type DimensionFindingRowsArgs = Parameters<
+  typeof getDimensionFindingRows
 >[0];
 
-export function getDimensionFindingsRowsArgs({
+export function getDimensionFindingRowsArgs({
   results,
   overall,
   settings,
@@ -52,7 +52,7 @@ export function getDimensionFindingsRowsArgs({
   metricDefaults: MetricDefaults;
   srmThreshold: number;
   fdrSome: number;
-}): DimensionFindingsRowsArgs {
+}): DimensionFindingRowsArgs {
   const metricIds = [
     ...new Set([
       ...settings.goalMetrics,
@@ -120,13 +120,11 @@ export async function createDimensionFindingsForUpdate({
   context,
   experimentId,
   snapshot,
-  dagId,
   dimensionIds,
 }: {
   context: Context;
   experimentId: string;
   snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase">;
-  dagId: string;
   dimensionIds: string[];
 }): Promise<void> {
   // Checked first: create() throws synchronously without the feature.
@@ -146,7 +144,7 @@ export async function createDimensionFindingsForUpdate({
   }
   if (!safeDimensionIds.length) return;
 
-  const dimensions: Record<string, ExperimentSignalsDimension> =
+  const dimensions: Record<string, ExperimentFindingsDimension> =
     Object.fromEntries(
       safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
     );
@@ -156,8 +154,9 @@ export async function createDimensionFindingsForUpdate({
       experiment: experimentId,
       phase: snapshot.phase,
       snapshotId: snapshot.id,
-      dagId,
-      settings: DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+      // Set when the update stops producing entries; see markComplete.
+      completedAt: null,
+      settings: DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
       dimensions,
     });
   } catch (e) {
@@ -211,8 +210,8 @@ export async function writeDimensionFindingsForBreakdown({
     return;
   }
 
-  const { testsRun, testsByMetric, signals } = getDimensionSignalRows(
-    getDimensionFindingsRowsArgs({
+  const { testsRun, testsByMetric, findings } = getDimensionFindingRows(
+    getDimensionFindingRowsArgs({
       results,
       overall,
       settings: snapshot.settings,
@@ -225,9 +224,9 @@ export async function writeDimensionFindingsForBreakdown({
     }),
   );
 
-  if (signals.length > FINDINGS_ROW_WARN_THRESHOLD) {
+  if (findings.length > FINDINGS_ROW_WARN_THRESHOLD) {
     logger.warn(
-      { snapshotId: snapshot.id, dimensionId, rows: signals.length },
+      { snapshotId: snapshot.id, dimensionId, rows: findings.length },
       "A dimension stored an unusually large number of findings rows",
     );
   }
@@ -240,7 +239,7 @@ export async function writeDimensionFindingsForBreakdown({
       snapshotId: snapshot.id,
       testsRun,
       testsByMetric,
-      signals,
+      findings,
     },
   );
 }
@@ -256,23 +255,6 @@ export async function promoteDimensionFindingsForBreakdown({
   if (!target) return;
 
   await context.models.dimensionFindings.promoteDimensionFindingsEntry(
-    target.sourceSnapshotId,
-    target.dimensionId,
-    snapshot.id,
-  );
-}
-
-export async function retractDimensionFindingsForBreakdown({
-  context,
-  snapshot,
-}: {
-  context: Context;
-  snapshot: ExperimentSnapshotInterface;
-}): Promise<void> {
-  const target = getDimensionFindingsTarget(context, snapshot);
-  if (!target) return;
-
-  await context.models.dimensionFindings.retractDimensionFindingsEntry(
     target.sourceSnapshotId,
     target.dimensionId,
     snapshot.id,

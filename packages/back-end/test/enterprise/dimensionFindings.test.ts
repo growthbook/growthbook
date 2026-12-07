@@ -1,4 +1,4 @@
-import { getDimensionSignalRows } from "shared/enterprise";
+import { getDimensionFindingRows } from "shared/enterprise";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { ExperimentReportResultDimension } from "shared/types/report";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
@@ -7,7 +7,7 @@ import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import { logger } from "back-end/src/util/logger";
 import {
   createDimensionFindingsForUpdate,
-  getDimensionFindingsRowsArgs,
+  getDimensionFindingRowsArgs,
   markDimensionFindingsFailedForBreakdown,
   writeDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
@@ -26,14 +26,16 @@ jest.mock("back-end/src/util/logger", () => ({
 }));
 jest.mock("shared/enterprise", () => ({
   ...jest.requireActual("shared/enterprise"),
-  getDimensionSignalRows: jest.fn(),
+  getDimensionFindingRows: jest.fn(),
 }));
 
 const mockFindSnapshotById = findSnapshotById as jest.MockedFunction<
   typeof findSnapshotById
 >;
 const mockGetDimensionSignalRows =
-  getDimensionSignalRows as jest.MockedFunction<typeof getDimensionSignalRows>;
+  getDimensionFindingRows as jest.MockedFunction<
+    typeof getDimensionFindingRows
+  >;
 
 const metricDefaults = { minimumSampleSize: 150 } as MetricDefaults;
 
@@ -128,11 +130,11 @@ beforeEach(() => {
   mockGetDimensionSignalRows.mockReturnValue({
     testsRun: 2,
     testsByMetric: { met_goal: 2 },
-    signals: [],
+    findings: [],
   });
 });
 
-describe("getDimensionFindingsRowsArgs", () => {
+describe("getDimensionFindingRowsArgs", () => {
   const base = {
     results: [resultDimension("US")],
     overall: resultDimension(""),
@@ -143,7 +145,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   };
 
   it("de-duplicates metric ids across the three lists, in first-seen order", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({
         goalMetrics: ["met_a", "met_b"],
@@ -156,7 +158,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   });
 
   it("passes the goal and guardrail lists through without secondary metrics", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({
         goalMetrics: ["met_a"],
@@ -171,7 +173,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   });
 
   it("detects quantile metrics from the metric map", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({ goalMetrics: ["met_q", "met_plain", "met_gone"] }),
       metricMap: new Map([
@@ -190,7 +192,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   });
 
   it("takes the minimum sample size from the metric, then the org default", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({
         goalMetrics: ["met_own", "met_default", "met_gone"],
@@ -209,7 +211,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   });
 
   it("honors an org default of zero", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({ goalMetrics: ["met_a"] }),
       metricDefaults: { minimumSampleSize: 0 } as MetricDefaults,
@@ -219,7 +221,7 @@ describe("getDimensionFindingsRowsArgs", () => {
   });
 
   it("preserves variation order, baseline first", () => {
-    const args = getDimensionFindingsRowsArgs({
+    const args = getDimensionFindingRowsArgs({
       ...base,
       settings: settings({
         variations: [{ id: "control" }, { id: "v1" }, { id: "v2" }],
@@ -234,7 +236,6 @@ describe("createDimensionFindingsForUpdate", () => {
   const args = {
     experimentId: "exp_1",
     snapshot: { id: "snp_main", phase: 2 },
-    dagId: "dag_1",
     dimensionIds: ["dim_a", "dim_b"],
   };
 
@@ -287,20 +288,20 @@ describe("createDimensionFindingsForUpdate", () => {
       experiment: "exp_1",
       phase: 2,
       snapshotId: "snp_main",
-      dagId: "dag_1",
+      completedAt: null,
       settings: { fdrHigh: 0.01, fdrSome: 0.05 },
       dimensions: {
         dim_a: {
           status: "pending",
           testsRun: 0,
           testsByMetric: {},
-          signals: null,
+          findings: null,
         },
         dim_b: {
           status: "pending",
           testsRun: 0,
           testsByMetric: {},
-          signals: null,
+          findings: null,
         },
       },
     });
@@ -413,7 +414,7 @@ describe("writeDimensionFindingsForBreakdown", () => {
         snapshotId: "snp_breakdown",
         testsRun: 2,
         testsByMetric: { met_goal: 2 },
-        signals: [],
+        findings: [],
       },
     );
   });
@@ -478,20 +479,20 @@ describe("writeDimensionFindingsForBreakdown", () => {
     const ctx = makeContext();
     ctx.getBySnapshotId.mockResolvedValue(findingsDoc());
     mockFindSnapshotById.mockResolvedValue(makeMainSnapshot());
-    const signals = Array.from({ length: 1001 }, () => ({
+    const findings = Array.from({ length: 1001 }, () => ({
       metricId: "met_goal",
     }));
     mockGetDimensionSignalRows.mockReturnValue({
       testsRun: 1,
       testsByMetric: {},
-      signals,
-    } as unknown as ReturnType<typeof getDimensionSignalRows>);
+      findings,
+    } as unknown as ReturnType<typeof getDimensionFindingRows>);
 
     await write(ctx, makeBreakdown());
 
     expect(logger.warn).toHaveBeenCalled();
     expect(
-      ctx.prepareDimensionFindingsEntry.mock.calls[0][2].signals,
+      ctx.prepareDimensionFindingsEntry.mock.calls[0][2].findings,
     ).toHaveLength(1001);
   });
 });

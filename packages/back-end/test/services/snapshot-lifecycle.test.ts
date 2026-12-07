@@ -1,5 +1,5 @@
 import {
-  DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+  DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
   getPendingDimensionFindingsEntry,
 } from "shared/enterprise";
 import { ExperimentMetricInterface } from "shared/experiments";
@@ -841,8 +841,8 @@ describe("snapshot lifecycle", () => {
           experiment: "exp_123",
           phase: plan.main.snapshot.phase,
           snapshotId: plan.main.snapshot.id,
-          dagId: "dag_123",
-          settings: DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+          completedAt: null,
+          settings: DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
           dimensions: {
             dim_a: getPendingDimensionFindingsEntry(),
             dim_b: getPendingDimensionFindingsEntry(),

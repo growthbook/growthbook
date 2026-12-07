@@ -2,6 +2,7 @@ import type { Response } from "express";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import {
   DimensionFindingsStatus,
   getDimensionFindingsForSnapshot,
@@ -33,12 +34,22 @@ export async function getDimensionFindings(
   });
   const findings = found?.experiment === experiment.id ? found : null;
 
-  const latest = await getLatestDimensionFindingsStatus({
-    context,
-    experimentId: experiment.id,
-    phase: findings?.phase ?? Math.max(experiment.phases.length - 1, 0),
-    resolved: findings,
-  });
+  const snapshot = findings
+    ? null
+    : await findSnapshotById(context, req.params.snapshotId);
+  const phase =
+    findings?.phase ??
+    (snapshot?.experiment === experiment.id ? snapshot.phase : null);
+
+  const latest =
+    phase === null
+      ? null
+      : await getLatestDimensionFindingsStatus({
+          context,
+          experimentId: experiment.id,
+          phase,
+          resolved: findings,
+        });
 
   res.status(200).json({ status: 200, findings, latest });
 }

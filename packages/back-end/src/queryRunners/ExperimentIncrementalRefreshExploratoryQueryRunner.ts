@@ -26,6 +26,7 @@ import {
   errorSnapshotIfStillRunning,
   finalizeSnapshotIfRunning,
   findSnapshotById,
+  getSnapshotStatusById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getIncrementalRefreshMetricSources } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
@@ -48,7 +49,6 @@ import { parseDimension } from "back-end/src/services/experiments";
 import {
   markDimensionFindingsFailedForBreakdown,
   promoteDimensionFindingsForBreakdown,
-  retractDimensionFindingsForBreakdown,
   writeDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import {
@@ -650,6 +650,17 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         );
     }
 
+    if (
+      updates.status !== "running" &&
+      (await getSnapshotStatusById(this.context, this.model.id)) !== "running"
+    ) {
+      this.context.logger.warn(
+        { snapshotId: this.model.id, status: updates.status },
+        "Breakdown no longer owns its snapshot; discarding its results",
+      );
+      return updated;
+    }
+
     if (updates.status === "success") {
       await writeDimensionFindingsForBreakdown({
         context: this.context,
@@ -701,12 +712,6 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       this.context.logger.warn(
         { snapshotId: this.model.id, status: updates.status },
         "Breakdown was concluded elsewhere; leaving its stored status alone",
-      );
-      await retractDimensionFindingsForBreakdown({
-        context: this.context,
-        snapshot: updated,
-      }).catch((e) =>
-        this.context.logger.warn(e, "Failed to retract dimension findings"),
       );
       return updated;
     }

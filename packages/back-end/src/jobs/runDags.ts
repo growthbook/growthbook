@@ -1,6 +1,7 @@
 import Agenda, { Job } from "agenda";
 import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   cloneSnapshotAsQueued,
@@ -133,6 +134,12 @@ export async function sweepDags() {
       DAG_MAX_AGE_MS + DAG_CLOSE_WITHOUT_TICK_GRACE_MS
     ) {
       for (const node of dag.nodes) await dangerousDropQueuedNode(node);
+      // This sweep is what closes a DAG whose own tick never did, and no tick
+      // runs once it reads done, so the findings are completed here too.
+      const main = dag.nodes.find((node) => node.id === "main");
+      if (main) {
+        await DimensionFindingsModel.dangerousMarkComplete(main.targetId);
+      }
       await DagModel.dangerousMarkDone(dag.id);
       continue;
     }
@@ -176,7 +183,13 @@ export async function runDagTick(job: RunDagTickJob) {
     try {
       if (action.type === "done") {
         // Left active after a failure so the next sweep tries again
-        if (!failed) await context.models.dags.markDone(dag.id);
+        if (!failed) {
+          const main = dag.nodes.find((node) => node.id === "main");
+          if (main) {
+            await context.models.dimensionFindings.markComplete(main.targetId);
+          }
+          await context.models.dags.markDone(dag.id);
+        }
         continue;
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);

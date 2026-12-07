@@ -58,6 +58,7 @@ describe("DimensionFindingsModel", () => {
     overrides: {
       organization?: string;
       snapshotId?: string;
+      completedAt?: Date | null;
       dimensions?: Record<string, ExperimentFindingsDimension>;
     } = {},
   ) =>
@@ -194,7 +195,7 @@ describe("DimensionFindingsModel", () => {
   });
 
   describe("prepareDimensionFindingsEntry and promoteDimensionFindingsEntry", () => {
-    const { status: _status, ...prepared } = doneEntry;
+    const { status: _status, ...prepared } = succeededEntry;
 
     it("stores a prepared entry and publishes it on promote", async () => {
       await seed("dfnd_1");
@@ -218,7 +219,7 @@ describe("DimensionFindingsModel", () => {
         ),
       ).toBe(true);
       expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: doneEntry,
+        dim_country: succeededEntry,
       });
     });
 
@@ -256,7 +257,7 @@ describe("DimensionFindingsModel", () => {
     });
 
     it("promotes nothing when there is no prepared entry", async () => {
-      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+      await seed("dfnd_1", { dimensions: { dim_country: succeededEntry } });
 
       expect(
         await model.promoteDimensionFindingsEntry(
@@ -267,33 +268,26 @@ describe("DimensionFindingsModel", () => {
       ).toBe(false);
     });
 
-    it("retracts an entry this breakdown published", async () => {
-      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+    it("refuses to publish once the update has completed", async () => {
+      // A force-closed DAG can declare an update finished while a breakdown
+      // is still running; its rows must not change the corrected p-values
+      // after a reader was told the update was done.
+      await seed("dfnd_1", { completedAt: new Date() });
+      await model.prepareDimensionFindingsEntry(
+        "snp_main",
+        "dim_country",
+        prepared,
+      );
 
       expect(
-        await model.retractDimensionFindingsEntry(
+        await model.promoteDimensionFindingsEntry(
           "snp_main",
           "dim_country",
           "snp_a",
         ),
-      ).toBe(true);
-      const entry = (await readDimensions("dfnd_1"))?.dim_country;
-      expect(entry?.status).toBe("failed");
-      expect(entry?.signals).toBeNull();
-    });
-
-    it("refuses to retract an entry another breakdown published", async () => {
-      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
-
-      expect(
-        await model.retractDimensionFindingsEntry(
-          "snp_main",
-          "dim_country",
-          "snp_other",
-        ),
       ).toBe(false);
       expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
-        "done",
+        "prepared",
       );
     });
 

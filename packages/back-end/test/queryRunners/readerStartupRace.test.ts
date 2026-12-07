@@ -30,7 +30,6 @@ import {
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import {
   promoteDimensionFindingsForBreakdown,
-  retractDimensionFindingsForBreakdown,
   writeDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -48,7 +47,6 @@ jest.mock("back-end/src/enterprise/services/dimensionFindings", () => ({
     .fn()
     .mockResolvedValue(undefined),
   promoteDimensionFindingsForBreakdown: jest.fn().mockResolvedValue(undefined),
-  retractDimensionFindingsForBreakdown: jest.fn().mockResolvedValue(undefined),
 }));
 
 const organization = "org_1";
@@ -267,9 +265,7 @@ describe("reader interrupted while its queries are starting", () => {
     const final = await findSnapshotById(context, snapshot.id);
     expect(final?.status).toBe("error");
     expect(final?.error).toBe("Update cancelled by user");
-    // Published before the claim, then withdrawn when the claim was lost.
     expect(promoteDimensionFindingsForBreakdown).toHaveBeenCalled();
-    expect(retractDimensionFindingsForBreakdown).toHaveBeenCalled();
   });
 
   it("still succeeds when no writer arrives", async () => {
@@ -283,7 +279,6 @@ describe("reader interrupted while its queries are starting", () => {
     expect(final?.status).toBe("success");
     expect(final?.error).toBe("");
     expect(promoteDimensionFindingsForBreakdown).toHaveBeenCalled();
-    expect(retractDimensionFindingsForBreakdown).not.toHaveBeenCalled();
     const doc =
       await context.models.incrementalRefresh.getByExperimentIdAndPhase(
         experimentId,

@@ -2688,16 +2688,12 @@ async function createQueuedSnapshots({
   if (!plan.dag) return;
 
   // Create the DAG before any snapshots that it contains start
-  const dag = await context.models.dags.create({
-    status: "active",
-    ...plan.dag,
-  });
+  await context.models.dags.create({ status: "active", ...plan.dag });
   // The findings document has to exist before a breakdown runner fills it in.
   await createDimensionFindingsForUpdate({
     context,
     experimentId: plan.main.snapshot.experiment,
     snapshot: plan.main.snapshot,
-    dagId: dag.id,
     // Every node but the root is named for the dimension it computes.
     dimensionIds: plan.dag.nodes
       .filter((node) => node.id !== "main")

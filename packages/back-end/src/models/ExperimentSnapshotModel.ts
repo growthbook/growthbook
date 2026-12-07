@@ -1071,6 +1071,18 @@ export async function deleteAllSnapshotsForExperiment(
   });
 }
 
+export async function getSnapshotStatusById(
+  context: Context,
+  id: string,
+): Promise<ExperimentSnapshotInterface["status"] | null> {
+  if (id && typeof id !== "string") return null;
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    { status: 1 },
+  ).lean<Pick<ExperimentSnapshotInterface, "status"> | null>();
+  return doc?.status ?? null;
+}
+
 export async function findSnapshotById(
   context: Context,
   id: string,

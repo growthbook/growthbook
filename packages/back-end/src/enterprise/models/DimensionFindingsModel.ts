@@ -7,6 +7,7 @@ import {
   isSafeDimensionFindingsKey,
 } from "shared/enterprise";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
+import { getCollection } from "back-end/src/util/mongo.util";
 
 export const COLLECTION_NAME = "dimensionfindings";
 
@@ -80,9 +81,9 @@ export class DimensionFindingsModel extends BaseClass {
   public async prepareDimensionFindingsEntry(
     snapshotId: string,
     dimensionId: string,
-    entry: Omit<ExperimentSignalsDimension, "status">,
+    entry: Omit<ExperimentFindingsDimension, "status">,
   ): Promise<boolean> {
-    assertSafeWriteTarget(snapshotId, dimensionId);
+    assertSafeDimensionKey(dimensionId);
     const parsed = parseDimensionFindingsEntry({
       ...entry,
       status: "prepared",
@@ -109,45 +110,19 @@ export class DimensionFindingsModel extends BaseClass {
     dimensionId: string,
     breakdownSnapshotId: string,
   ): Promise<boolean> {
-    assertSafeWriteTarget(snapshotId, dimensionId);
+    assertSafeDimensionKey(dimensionId);
 
     const result = await this._dangerousGetCollection().updateOne(
       {
         organization: this.context.org.id,
         snapshotId,
+        completedAt: null,
         [`dimensions.${dimensionId}.status`]: "prepared",
         [`dimensions.${dimensionId}.snapshotId`]: breakdownSnapshotId,
       },
       {
         $set: {
-          [`dimensions.${dimensionId}.status`]: "done",
-          dateUpdated: new Date(),
-        },
-      },
-    );
-    return result.matchedCount > 0;
-  }
-
-  public async retractDimensionFindingsEntry(
-    snapshotId: string,
-    dimensionId: string,
-    breakdownSnapshotId: string,
-  ): Promise<boolean> {
-    assertSafeWriteTarget(snapshotId, dimensionId);
-
-    const result = await this._dangerousGetCollection().updateOne(
-      {
-        organization: this.context.org.id,
-        snapshotId,
-        [`dimensions.${dimensionId}.status`]: "done",
-        [`dimensions.${dimensionId}.snapshotId`]: breakdownSnapshotId,
-      },
-      {
-        $set: {
-          [`dimensions.${dimensionId}.status`]: "failed",
-          [`dimensions.${dimensionId}.signals`]: null,
-          [`dimensions.${dimensionId}.error`]:
-            "The breakdown was concluded before its results were stored",
+          [`dimensions.${dimensionId}.status`]: "succeeded",
           dateUpdated: new Date(),
         },
       },
@@ -222,6 +197,29 @@ export class DimensionFindingsModel extends BaseClass {
       },
     );
     return result.matchedCount > 0;
+  }
+
+  public async updateOnPhaseDelete(
+    experiment: string,
+    phase: number,
+  ): Promise<void> {
+    if (typeof experiment !== "string" || !experiment) return;
+    if (typeof phase !== "number" || !Number.isInteger(phase)) return;
+    const organization = this.context.org.id;
+    const collection = this._dangerousGetCollection();
+
+    await collection.deleteMany({ organization, experiment, phase });
+    await collection.updateMany(
+      { organization, experiment, phase: { $gt: phase } },
+      { $inc: { phase: -1 }, $set: { dateUpdated: new Date() } },
+    );
+  }
+
+  public static async dangerousMarkComplete(snapshotId: string): Promise<void> {
+    await getCollection(COLLECTION_NAME).updateOne(
+      { snapshotId, completedAt: null },
+      { $set: { completedAt: new Date(), dateUpdated: new Date() } },
+    );
   }
 
   public async markComplete(snapshotId: string): Promise<boolean> {
