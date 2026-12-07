@@ -1,0 +1,316 @@
+import mongoose from "mongoose";
+import request from "supertest";
+import { Response } from "express";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
+import { OrganizationInterface } from "shared/types/organization";
+import { DEFAULT_PERMISSION_ERROR_MESSAGE } from "shared/permissions";
+import { ReqContextClass } from "back-end/src/services/context";
+import { createDimension } from "back-end/src/models/DimensionModel";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
+import { updateExposureQuery } from "back-end/src/controllers/datasources";
+import { AuthRequest } from "back-end/src/types/AuthRequest";
+import { setupApp } from "./api.setup";
+
+// The license check and the warehouse are external to these rules
+jest.mock("back-end/src/enterprise", () => ({
+  ...jest.requireActual("back-end/src/enterprise"),
+  orgHasPremiumFeature: () => true,
+}));
+jest.mock("back-end/src/services/datasource", () => ({
+  ...jest.requireActual("back-end/src/services/datasource"),
+  testQueryValidity: jest.fn(),
+}));
+
+const projectRole = (project: string, role: string) => ({
+  project,
+  role,
+  limitAccessByEnvironment: false,
+  environments: [],
+});
+
+const org = {
+  id: "org_dimensions",
+  name: "Dimensions",
+  ownerEmail: "owner@example.com",
+  url: "",
+  dateCreated: new Date("2026-01-01"),
+  invites: [],
+  members: [
+    {
+      id: "u_admin",
+      role: "admin",
+      limitAccessByEnvironment: false,
+      environments: [],
+    },
+    // Reads and edits data source settings in prj_a only
+    {
+      id: "u_prj_a",
+      role: "noaccess",
+      limitAccessByEnvironment: false,
+      environments: [],
+      projectRoles: [projectRole("prj_a", "analyst")],
+    },
+  ],
+  settings: {},
+} as unknown as OrganizationInterface;
+
+const { app, setReqContext } = setupApp();
+
+function contextFor(userId: string) {
+  const role = org.members.find((m) => m.id === userId)?.role ?? "noaccess";
+  const context = new ReqContextClass({
+    org,
+    auditUser: { type: "api_key", apiKey: `key_${userId}` },
+    user: { id: userId, email: `${userId}@example.com`, name: userId },
+    role,
+  });
+  setReqContext(context);
+  return context;
+}
+
+const api = {
+  get: (path: string) =>
+    request(app).get(path).set("Authorization", "Bearer key"),
+  post: (path: string, body: Record<string, unknown>) =>
+    request(app).post(path).send(body).set("Authorization", "Bearer key"),
+};
+
+async function insertDataSource(
+  datasource: Partial<DataSourceInterface> & Pick<DataSourceInterface, "id">,
+) {
+  await mongoose.connection.db!.collection("datasources").insertOne({
+    organization: org.id,
+    name: datasource.id,
+    type: "snowflake",
+    params: "",
+    projects: [],
+    settings: {},
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    ...datasource,
+  });
+}
+
+async function insertDimension(
+  id: string,
+  fields: { projects?: string[]; precompute?: boolean; userIdType?: string },
+) {
+  await createDimension({
+    id,
+    organization: org.id,
+    datasource: "ds_shared",
+    userIdType: "user_id",
+    name: id,
+    sql: "SELECT user_id, country AS value FROM users",
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    ...fields,
+  });
+}
+
+describe("reading SQL dimensions", () => {
+  beforeEach(async () => {
+    await insertDataSource({ id: "ds_shared" });
+    await insertDimension("dim_a", { projects: ["prj_a"] });
+    await insertDimension("dim_b", { projects: ["prj_b"] });
+    await insertDimension("dim_all", {});
+  });
+
+  it("hides dimensions scoped to projects the caller can't read", async () => {
+    contextFor("u_prj_a");
+
+    const list = await api.get("/api/v1/dimensions");
+    expect(list.status).toBe(200);
+    expect((list.body.dimensions as { id: string }[]).map((d) => d.id)).toEqual(
+      ["dim_a", "dim_all"],
+    );
+
+    expect((await api.get("/api/v1/dimensions/dim_b")).status).toBe(404);
+    expect(
+      (await api.post("/api/v1/dimensions/dim_b", { name: "Renamed" })).status,
+    ).toBe(404);
+  });
+});
+
+describe("SQL dimension write rules", () => {
+  const datasource = {
+    id: "ds_shared",
+    organization: org.id,
+    type: "snowflake",
+    params: "",
+    projects: ["prj_a"],
+    settings: {
+      pipelineSettings: {
+        allowWriting: true,
+        mode: "ephemeral",
+        writeDataset: "gb",
+      },
+    },
+  } as unknown as DataSourceInterface;
+  const fields = (
+    overrides: Partial<Parameters<typeof assertDimensionWriteAllowed>[2]>,
+  ) => ({
+    datasource: "ds_shared",
+    userIdType: "user_id",
+    precompute: true,
+    projects: [],
+    ...overrides,
+  });
+
+  it("keeps a dimension's projects within the data source's", async () => {
+    const context = contextFor("u_admin");
+
+    await expect(
+      assertDimensionWriteAllowed(
+        context,
+        datasource,
+        fields({ precompute: false, projects: ["prj_b"] }),
+      ),
+    ).rejects.toThrow("Projects prj_b are not part of the Data Source's");
+    await expect(
+      assertDimensionWriteAllowed(
+        context,
+        datasource,
+        fields({ precompute: false, projects: ["prj_a"] }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("allows pre-compute on either Pipeline Mode, but not without one", async () => {
+    const context = contextFor("u_admin");
+    const withPipeline = (
+      pipelineSettings: Record<string, unknown> | undefined,
+    ) =>
+      ({
+        ...datasource,
+        settings: { pipelineSettings },
+      }) as unknown as DataSourceInterface;
+
+    await expect(
+      assertDimensionWriteAllowed(
+        context,
+        withPipeline({
+          allowWriting: true,
+          mode: "incremental",
+          writeDataset: "gb",
+        }),
+        fields({}),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertDimensionWriteAllowed(context, withPipeline(undefined), fields({})),
+    ).rejects.toThrow("requires a Data Source with Pipeline Mode enabled");
+  });
+
+  it("caps pre-computed dimensions per identifier type", async () => {
+    const context = contextFor("u_admin");
+    for (const id of ["dim_1", "dim_2", "dim_3"]) {
+      await insertDimension(id, { precompute: true });
+    }
+
+    await expect(
+      assertDimensionWriteAllowed(context, datasource, fields({ id: "dim_4" })),
+    ).rejects.toThrow("A maximum of 3 dimensions");
+    // Another identifier type has its own budget, and the three can be edited
+    await expect(
+      assertDimensionWriteAllowed(
+        context,
+        datasource,
+        fields({ id: "dim_4", userIdType: "anonymous_id" }),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertDimensionWriteAllowed(context, datasource, fields({ id: "dim_1" })),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("saving an assignment query's dimension values", () => {
+  const query: ExposureQuery = {
+    id: "eq_users",
+    name: "Users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    projects: ["prj_a"],
+    dimensions: ["device", "country"],
+    dimensionMetadata: [{ dimension: "device", specifiedSlices: ["ios"] }],
+    postStratificationDimensions: ["exp:device"],
+  };
+
+  beforeEach(async () => {
+    // On both projects, so only u_admin may change data source settings
+    await insertDataSource({
+      id: "ds_confirmed",
+      projects: ["prj_a", "prj_b"],
+      settings: {
+        exposureDimensionSettingsConfirmed: true,
+        exposureDimensionSettings: [
+          { dimension: "exp:device", precompute: true },
+          { dimension: "exp:country", precompute: false },
+        ],
+        queries: { exposure: [query] },
+      },
+    });
+  });
+
+  async function saveValues(
+    userId: string,
+    dimensionMetadata: ExposureQuery["dimensionMetadata"],
+  ) {
+    const res = { status: jest.fn(), json: jest.fn() };
+    res.status.mockReturnValue(res);
+    const req = {
+      organization: org,
+      userId,
+      email: `${userId}@example.com`,
+      name: userId,
+      teams: [],
+      params: { datasourceId: "ds_confirmed", exposureQueryId: "eq_users" },
+      body: { updates: { dimensionMetadata } },
+      log: { error: jest.fn() },
+    } as unknown as AuthRequest<
+      { updates: Partial<ExposureQuery> },
+      { datasourceId: string; exposureQueryId: string }
+    >;
+    await updateExposureQuery(req, res as unknown as Response);
+    return res.status.mock.calls[0]?.[0];
+  }
+
+  async function storedSettings() {
+    const doc = await mongoose.connection
+      .db!.collection("datasources")
+      .findOne({ id: "ds_confirmed" });
+    return doc?.settings;
+  }
+
+  const countryValues = [
+    { dimension: "device", specifiedSlices: ["ios"] },
+    { dimension: "country", specifiedSlices: ["US"] },
+  ];
+
+  it("needs data source settings access only to turn on a pre-compute flag", async () => {
+    await expect(saveValues("u_prj_a", countryValues)).rejects.toThrow(
+      DEFAULT_PERMISSION_ERROR_MESSAGE,
+    );
+    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
+      dimension: "exp:country",
+      precompute: false,
+    });
+
+    // Values that leave every flag as it is need only query access
+    const deviceValues = [
+      { dimension: "device", specifiedSlices: ["ios", "android"] },
+    ];
+    expect(await saveValues("u_prj_a", deviceValues)).toBe(200);
+    expect(
+      (await storedSettings())?.queries.exposure[0].dimensionMetadata,
+    ).toEqual(deviceValues);
+
+    expect(await saveValues("u_admin", countryValues)).toBe(200);
+    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
+      dimension: "exp:country",
+      precompute: true,
+    });
+  });
+});

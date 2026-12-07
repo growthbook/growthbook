@@ -69,7 +69,7 @@ import { BanditResult } from "shared/types/experiment";
 import { checkSrm, chi2pvalue } from "back-end/src/util/stats";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { logger } from "back-end/src/util/logger";
-import { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   buildUnitDimensionQueryMap,
   filterParentQueryMap,

@@ -254,6 +254,8 @@ export const dialect: SqlDialect = {
   formatDialect: "sqlite",
   castToFloat: (col) => `CAST(${col} AS REAL)`,
   castToString: (col) => `CAST(${col} AS TEXT)`,
+  selectStarLimit: (from, limit, additionalClauses = "") =>
+    `SELECT * FROM ${from} ${additionalClauses} LIMIT ${limit}`,
 };
 
 export function violations(

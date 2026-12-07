@@ -10,7 +10,8 @@ import {
 } from "react";
 import isEqual from "lodash/isEqual";
 import { parsePlainJSONObject } from "shared/util";
-import { getFieldLineNumbers } from "./jsonFieldLines";
+import { getDifferingPaths } from "./jsonDiffPaths";
+import { getJsonPathsLines } from "./jsonFieldLines";
 
 type ShownObject = Record<string, unknown>;
 
@@ -24,34 +25,31 @@ type Shown = ShownObject | typeof TOO_LARGE;
 
 const ValueDiffContext = createContext<{
   report: (id: string, value: Shown | null) => void;
-  differingKeys: Set<string> | null;
+  differingPaths: string[][] | null;
 } | null>(null);
 
-// The top-level fields where the values differ: null when there's nothing to
-// compare.
-function getDifferingKeys(values: Record<string, Shown>): Set<string> | null {
+// The paths where the values differ, each as deep as the difference goes: null
+// when there's nothing to compare.
+function getDifferences(values: Record<string, Shown>): string[][] | null {
   const all = Object.values(values);
   if (all.length < 2) return null;
   const shown = all.filter((v): v is ShownObject => v !== TOO_LARGE);
   if (shown.length < all.length) return null;
+  const paths = getDifferingPaths(shown);
   const keys = new Set(shown.flatMap((v) => Object.keys(v)));
-  const differing = new Set(
-    [...keys].filter((k) => shown.some((v) => !isEqual(v[k], shown[0][k]))),
-  );
-  // Marking every field says nothing when none is the same in every value.
-  return differing.size === keys.size ? new Set<string>() : differing;
+  // Marking every field whole says nothing: none is the same in every value.
+  return paths.length === keys.size && paths.every((path) => path.length === 1)
+    ? []
+    : paths;
 }
 
-const sameKeys = (a: Set<string> | null, b: Set<string> | null) =>
-  a === b || (!!a && !!b && a.size === b.size && [...a].every((k) => b.has(k)));
-
 // Wraps values shown side by side, like an experiment's variations, so each
-// can mark the top-level fields where they differ.
+// can mark where they differ.
 export function ValueDiffProvider({ children }: { children: ReactNode }) {
-  const [{ differingKeys }, setState] = useState<{
+  const [{ differingPaths }, setState] = useState<{
     values: Record<string, Shown>;
-    differingKeys: Set<string> | null;
-  }>({ values: {}, differingKeys: null });
+    differingPaths: string[][] | null;
+  }>({ values: {}, differingPaths: null });
   const report = useCallback((id: string, value: Shown | null) => {
     setState((prev) => {
       let values = prev.values;
@@ -63,20 +61,20 @@ export function ValueDiffProvider({ children }: { children: ReactNode }) {
         if (values[id] === value) return prev;
         values = { ...values, [id]: value };
       }
-      const next = getDifferingKeys(values);
-      // Same fields, same Set: a keystroke that moves no field re-renders
-      // nothing that reads the context.
+      const next = getDifferences(values);
+      // Same paths, same array: a keystroke that moves no difference
+      // re-renders nothing that reads the context.
       return {
         values,
-        differingKeys: sameKeys(prev.differingKeys, next)
-          ? prev.differingKeys
+        differingPaths: isEqual(prev.differingPaths, next)
+          ? prev.differingPaths
           : next,
       };
     });
   }, []);
   const context = useMemo(
-    () => ({ report, differingKeys }),
-    [report, differingKeys],
+    () => ({ report, differingPaths }),
+    [report, differingPaths],
   );
   return (
     <ValueDiffContext.Provider value={context}>
@@ -85,28 +83,29 @@ export function ValueDiffProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// Reports the object a value display shows, and returns the fields where the
+// Reports the object a value display shows, and returns the paths where the
 // values in the same provider differ: null outside one.
-export function useValueDiff(shown: Shown | null): Set<string> | null {
+export function useValueDiff(shown: Shown | null): string[][] | null {
   const context = useContext(ValueDiffContext);
   const report = context?.report;
   const id = useId();
+  // Replaced in one step: taking the old value out first would hand every
+  // reader new paths on each keystroke.
   useEffect(() => {
-    if (!report || shown === null) return;
-    report(id, shown);
-    return () => report(id, null);
+    report?.(id, shown);
   }, [report, id, shown]);
-  return context?.differingKeys ?? null;
+  useEffect(() => () => report?.(id, null), [report, id]);
+  return context?.differingPaths ?? null;
 }
 
 // Reports a JSON value being edited, for the values beside it to compare
-// against, and returns the fields where they differ. `sparseBase` is the value
+// against, and returns the paths where they differ. `sparseBase` is the value
 // a sparse patch merges onto; null when the text is the whole value. Null text
 // reports nothing.
 export function useReportedJsonValue(
   text: string | null,
   sparseBase: string | null,
-): Set<string> | null {
+): string[][] | null {
   // Nothing compares outside a provider, so skip the parse.
   const comparing = useContext(ValueDiffContext) !== null;
   const shown = useMemo((): Shown | null => {
@@ -119,15 +118,15 @@ export function useReportedJsonValue(
   return useValueDiff(shown);
 }
 
-// For a whole-value JSON editor: the lines of its text whose fields differ from
-// the other values in the same provider.
+// For a whole-value JSON editor: the lines of its text that differ from the
+// other values in the same provider.
 export function useEditorDiffLines(text: string | null): number[] {
-  const differingKeys = useReportedJsonValue(text, null);
+  const differingPaths = useReportedJsonValue(text, null);
   return useMemo(
     () =>
-      text !== null && differingKeys
-        ? getFieldLineNumbers(text, differingKeys)
+      text !== null && differingPaths
+        ? getJsonPathsLines(text, differingPaths)
         : [],
-    [text, differingKeys],
+    [text, differingPaths],
   );
 }
