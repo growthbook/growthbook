@@ -50,6 +50,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  ReportPriorSource,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -609,6 +610,32 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
+function getReportPriorSource(
+  settings?: ExperimentSnapshotSettings,
+): ReportPriorSource | undefined {
+  if (!settings || settings.reportPriorSource)
+    return settings?.reportPriorSource;
+  const metricPriors = settings.metricSettings.flatMap(
+    ({ id, computedSettings }) =>
+      computedSettings?.customPrior
+        ? [{ id, selection: computedSettings.customPrior }]
+        : [],
+  );
+  if (!metricPriors.length) return undefined;
+  return {
+    ...pick(settings, [
+      "experimentId",
+      "activationMetric",
+      "datasourceId",
+      "exposureQueryId",
+      "exposureQueryIdentifierType",
+      "segment",
+      "queryFilter",
+    ]),
+    metricPriors,
+  };
+}
+
 export function getReportSnapshotSettings({
   report,
   sourceSettings,
@@ -727,6 +754,8 @@ export function getReportSnapshotSettings({
           }
         : undefined;
 
+  const reportPriorSource = getReportPriorSource(sourceSettings);
+
   // Use the scrubbed lists so metricSettings lines up with the goal/secondary/
   // guardrail lists returned below (a scrubbed metric must not be queried).
   const metricSettings = getAllExpandedMetricIdsFromExperiment({
@@ -745,24 +774,24 @@ export function getReportSnapshotSettings({
         id: m,
         metricMap,
         getCustomPrior: (metric) => {
-          const source = sourceSettings?.metricSettings.find(
+          const source = reportPriorSource?.metricPriors.find(
             (m) => m.id === metric.id,
-          )?.computedSettings?.customPrior;
-          if (!source || !sourceSettings) return undefined;
+          )?.selection;
+          if (!source || !reportPriorSource) return undefined;
           if (
-            sourceSettings.experimentId !==
+            reportPriorSource.experimentId !==
               report.experimentAnalysisSettings.trackingKey ||
-            (sourceSettings.activationMetric || null) !==
+            (reportPriorSource.activationMetric || null) !==
               (report.experimentAnalysisSettings.activationMetric || null) ||
-            sourceSettings.datasourceId !==
+            reportPriorSource.datasourceId !==
               (report.experimentAnalysisSettings.datasource || "") ||
-            sourceSettings.exposureQueryId !==
+            reportPriorSource.exposureQueryId !==
               report.experimentAnalysisSettings.exposureQueryId ||
-            sourceSettings.exposureQueryIdentifierType !==
+            reportPriorSource.exposureQueryIdentifierType !==
               exposureQueryIdentifierType ||
-            (sourceSettings.segment || "") !==
+            (reportPriorSource.segment || "") !==
               (report.experimentAnalysisSettings.segment || "") ||
-            (sourceSettings.queryFilter || "") !==
+            (reportPriorSource.queryFilter || "") !==
               (report.experimentAnalysisSettings.queryFilter || "")
           )
             return { skipped: "population" };
@@ -804,6 +833,7 @@ export function getReportSnapshotSettings({
     : [];
 
   return {
+    ...(reportPriorSource ? { reportPriorSource } : {}),
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
     attributionModel:

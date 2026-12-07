@@ -202,8 +202,20 @@ export interface SnapshotBanditSettings {
   periodWeighting?: boolean;
 }
 
+export type ReportPriorSource = Pick<
+  ExperimentSnapshotSettings,
+  | "experimentId"
+  | "activationMetric"
+  | "datasourceId"
+  | "exposureQueryId"
+  | "exposureQueryIdentifierType"
+  | "segment"
+  | "queryFilter"
+> & { metricPriors: { id: string; selection: SnapshotPriorSelection }[] };
+
 export interface ExperimentSnapshotSettings {
   priorPhaseKey?: string;
+  reportPriorSource?: ReportPriorSource;
   // Contains the dimensions to compute results for. For an "overall result"
   // this should just contain the post-stratification dimensions from the
   // exposure query; for exploratory snapshots, it will contain the desired

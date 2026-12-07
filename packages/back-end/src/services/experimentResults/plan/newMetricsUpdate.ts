@@ -360,6 +360,10 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   // The parent is of the same phase.
   phase: "refuses",
   priorPhaseKey: "refuses",
+  reportPriorSource: {
+    ignoredBecause:
+      "Only report snapshots retain the source fit; new-metrics updates copy an overall experiment snapshot.",
+  },
   // Each also has an Outdated reason that refuses with the same reading of
   // empty values.
   activationMetric: "refuses",

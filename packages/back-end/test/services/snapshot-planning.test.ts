@@ -677,14 +677,15 @@ describe("snapshot planning", () => {
         .every((m) => !m.computedSettings?.customPrior),
     ).toBe(true);
     metricMap.set(id, original);
-    const reportSelection = (
+    const refresh = (
       overrides: Partial<
         ExperimentSnapshotReportInterface["experimentAnalysisSettings"]
       > = {},
+      previous = sourceSettings,
     ) =>
       getReportSnapshotSettings({
         ...args,
-        sourceSettings,
+        sourceSettings: previous,
         analysisSettings: makeAnalysisSettings(),
         report: {
           experimentAnalysisSettings: {
@@ -702,20 +703,36 @@ describe("snapshot planning", () => {
             variations: experiment.variations,
           },
         } as unknown as ExperimentSnapshotReportInterface,
-      }).metricSettings.find((m) => m.id === id)?.computedSettings?.customPrior;
-    expect(reportSelection()).toEqual(selected);
-    for (const changes of [
-      { segment: "new_segment" },
-      { trackingKey: "other_experiment" },
-      { activationMetric: "activation" },
-    ]) {
-      expect(reportSelection(changes)).toEqual({ skipped: "population" });
+      });
+    const selection = (settings: typeof sourceSettings) =>
+      settings.metricSettings.find((m) => m.id === id)?.computedSettings
+        ?.customPrior;
+    expect(selection(refresh())).toEqual(selected);
+    const overrides: Partial<
+      ExperimentSnapshotReportInterface["experimentAnalysisSettings"]
+    > = {
+      metricOverrides: [
+        { id, properPriorOverride: true, properPriorEnabled: true },
+      ],
+    };
+    for (const [changes, reason] of [
+      [{ segment: "new_segment" }, "population"],
+      [{ trackingKey: "another_experiment" }, "population"],
+      [{ activationMetric: "activation" }, "population"],
+      [{ dateStarted: new Date("2024-11-30T23:59:59Z") }, "noVersion"],
+      [overrides, "experimentOverride"],
+    ] as const) {
+      const changed = refresh(changes);
+      expect(selection(changed)).toEqual({ skipped: reason });
+      const stillChanged = refresh(changes, changed);
+      expect(selection(stillChanged)).toEqual({ skipped: reason });
+      expect(selection(refresh({}, stillChanged))).toEqual(selected);
     }
+    const removed = refresh({ goalMetrics: [] });
+    expect(selection(removed)).toBeUndefined();
+    expect(selection(refresh({}, removed))).toEqual(selected);
     expect(
-      reportSelection({ dateStarted: new Date("2024-11-30T23:59:59Z") }),
-    ).toEqual({ skipped: "noVersion" });
-    expect(
-      reportSelection({ dateStarted: new Date("2024-12-01T00:00:00Z") }),
+      selection(refresh({ dateStarted: new Date("2024-12-01T00:00:00Z") })),
     ).toEqual(selected);
   });
 
