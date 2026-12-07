@@ -18,6 +18,7 @@ export default function TruncatedText({
   size = "inherit",
   weight = "regular",
   color,
+  mono = false,
   className,
   style,
   popover,
@@ -31,6 +32,8 @@ export default function TruncatedText({
   size?: TextSizes;
   weight?: TextWeights;
   color?: TextColors;
+  /** For identifiers, keys, and other machine-facing strings. */
+  mono?: boolean;
   className?: string;
   /** Merged over the truncation styles. */
   style?: CSSProperties;
@@ -76,6 +79,7 @@ export default function TruncatedText({
         minWidth: 0,
         verticalAlign: "bottom",
         color: color && `var(--color-${color})`,
+        fontFamily: mono ? "var(--code-font-family)" : undefined,
         ...style,
       }}
     >

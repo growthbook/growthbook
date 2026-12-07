@@ -322,7 +322,9 @@ export default function DimensionsList() {
                 {overBudget.map((r, i) => (
                   <Fragment key={r.id}>
                     {i > 0 && (i === overBudget.length - 1 ? " and " : ", ")}
-                    <Text weight="semibold">{r.name}</Text>
+                    <Text weight="semibold" mono>
+                      {r.name}
+                    </Text>
                   </Fragment>
                 ))}
                 {overBudget.length === 1 ? " doesn't " : " don't "}
@@ -390,6 +392,7 @@ export default function DimensionsList() {
                         <TruncatedText
                           text={row.name}
                           weight="medium"
+                          mono={row.source === "exposureQuery"}
                           maxWidth={320}
                         />
                       </TableCell>
