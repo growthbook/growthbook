@@ -111,22 +111,36 @@ describe("listSessionReplays", () => {
 
     expect(runQuery).toHaveBeenCalledTimes(1);
     const query = runQuery.mock.calls[0][0] as string;
-    expect(query).toContain("deleted_at IS NULL");
-    expect(query).toContain("user_id = 'user\\'1'");
-    expect(query).toContain("client_key = 'ck_1'");
+    expect(query).toContain("max(deleted_at) IS NULL");
+    expect(query).toContain("any(user_id) = 'user\\'1'");
+    expect(query).toContain("any(client_key) = 'ck_1'");
     expect(query).toContain(
-      "positionCaseInsensitive(url_first, 'https://example.com/path') > 0",
+      "positionCaseInsensitive(any(url_first), 'https://example.com/path') > 0",
     );
-    expect(query).toContain("country = 'US'");
-    expect(query).toContain("device = 'desktop'");
-    expect(query).toContain("duration_ms >= 1250");
-    expect(query).toContain("duration_ms <= 10000");
-    expect(query).toContain("event_count >= 5");
-    expect(query).toContain("event_count <= 25");
-    expect(query).toContain("has(feature_keys, 'flag\\'one')");
-    expect(query).toContain("has(experiment_keys, 'exp_one')");
+    expect(query).toContain("any(country) = 'US'");
+    expect(query).toContain("any(device) = 'desktop'");
+    expect(query).toContain("max(duration_ms) >= 1250");
+    expect(query).toContain("max(duration_ms) <= 10000");
+    expect(query).toContain("sum(event_count) >= 5");
+    expect(query).toContain("sum(event_count) <= 25");
+    expect(query).toContain("countIf(has(feature_keys, 'flag\\'one')) > 0");
+    expect(query).toContain("countIf(has(experiment_keys, 'exp_one')) > 0");
     expect(query).toContain("LIMIT 50");
     expect(query).toContain("OFFSET 100");
+  });
+
+  it("pages over raw chunks before reading full sessions from the view", async () => {
+    const runQuery = jest.fn().mockResolvedValue({ rows: [] });
+    mockGetSourceIntegrationObject.mockReturnValue({
+      runQuery,
+    } as never);
+
+    await listSessionReplays(context, { limit: 10 });
+
+    const query = (runQuery.mock.calls[0][0] as string).replace(/\s+/g, " ");
+    expect(query).toContain(
+      "FROM session_replay_sessions WHERE session_replay_id IN ( SELECT session_replay_id FROM session_replay_metadata GROUP BY session_replay_id HAVING max(deleted_at) IS NULL ORDER BY min(started_at) DESC LIMIT 10 OFFSET 0 )",
+    );
   });
 
   it("returns an empty list when there is no datasource", async () => {

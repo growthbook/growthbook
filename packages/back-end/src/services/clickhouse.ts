@@ -108,56 +108,64 @@ export async function listSessionReplays(
     context,
     datasource,
   ) as SqlIntegration;
+  // Filters run on the raw chunks, so each one uses the same aggregate the
+  // session_replay_sessions view uses for that column.
   const conditions: string[] = [];
 
   if (options?.userId) {
-    conditions.push(`user_id = '${escapeClickhouseString(options.userId)}'`);
+    conditions.push(
+      `any(user_id) = '${escapeClickhouseString(options.userId)}'`,
+    );
   }
   if (options?.clientKeys?.length) {
     const escaped = options.clientKeys
       .map((k) => `'${escapeClickhouseString(k)}'`)
       .join(", ");
-    conditions.push(`client_key IN (${escaped})`);
+    conditions.push(`any(client_key) IN (${escaped})`);
   }
   if (options?.clientKey) {
     conditions.push(
-      `client_key = '${escapeClickhouseString(options.clientKey)}'`,
+      `any(client_key) = '${escapeClickhouseString(options.clientKey)}'`,
     );
   }
   if (options?.url) {
     conditions.push(
-      `positionCaseInsensitive(url_first, ${toClickhouseStringLiteral(options.url)}) > 0`,
+      `positionCaseInsensitive(any(url_first), ${toClickhouseStringLiteral(options.url)}) > 0`,
     );
   }
   if (options?.country) {
-    conditions.push(`country = '${escapeClickhouseString(options.country)}'`);
+    conditions.push(
+      `any(country) = '${escapeClickhouseString(options.country)}'`,
+    );
   }
   if (options?.device) {
-    conditions.push(`device = '${escapeClickhouseString(options.device)}'`);
+    conditions.push(
+      `any(device) = '${escapeClickhouseString(options.device)}'`,
+    );
   }
   if (options?.minDurationSecs !== undefined) {
     conditions.push(
-      `duration_ms >= ${Math.round(options.minDurationSecs * 1000)}`,
+      `max(duration_ms) >= ${Math.round(options.minDurationSecs * 1000)}`,
     );
   }
   if (options?.maxDurationSecs !== undefined) {
     conditions.push(
-      `duration_ms <= ${Math.round(options.maxDurationSecs * 1000)}`,
+      `max(duration_ms) <= ${Math.round(options.maxDurationSecs * 1000)}`,
     );
   }
   if (options?.minEventCount !== undefined) {
-    conditions.push(`event_count >= ${Math.round(options.minEventCount)}`);
+    conditions.push(`sum(event_count) >= ${Math.round(options.minEventCount)}`);
   }
   if (options?.maxEventCount !== undefined) {
-    conditions.push(`event_count <= ${Math.round(options.maxEventCount)}`);
+    conditions.push(`sum(event_count) <= ${Math.round(options.maxEventCount)}`);
   }
   if (options?.featureKey) {
     const escaped = escapeClickhouseString(options.featureKey);
-    conditions.push(`has(feature_keys, '${escaped}')`);
+    conditions.push(`countIf(has(feature_keys, '${escaped}')) > 0`);
   }
   if (options?.experimentKey) {
     const escaped = escapeClickhouseString(options.experimentKey);
-    conditions.push(`has(experiment_keys, '${escaped}')`);
+    conditions.push(`countIf(has(experiment_keys, '${escaped}')) > 0`);
   }
 
   const limit = Math.max(1, Math.min(100, Math.floor(options?.limit ?? 100)));
@@ -166,17 +174,25 @@ export async function listSessionReplays(
   // them must use a future bulk-list-by-id endpoint that doesn't go through
   // this function. Add this BEFORE the user-supplied conditions so it can't
   // be overridden by an empty filter.
-  const allConditions = ["deleted_at IS NULL", ...conditions];
-  const where = `WHERE ${allConditions.join(" AND ")}`;
+  const allConditions = ["max(deleted_at) IS NULL", ...conditions];
 
+  // Pick the page's session ids from cheap aggregates first: selecting from
+  // the view directly builds every session (arrays, JSON) before the LIMIT,
+  // which exceeds the memory limit for orgs with long replay histories.
   const { rows } = await integration.runQuery(
     `
     SELECT *, ingested_at AS created_at
     FROM session_replay_sessions
-    ${where}
+    WHERE session_replay_id IN (
+      SELECT session_replay_id
+      FROM session_replay_metadata
+      GROUP BY session_replay_id
+      HAVING ${allConditions.join(" AND ")}
+      ORDER BY min(started_at) DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    )
     ORDER BY started_at DESC
-    LIMIT ${limit}
-    OFFSET ${offset}
   `,
     undefined,
     { queryType: "sessionReplayList" },
