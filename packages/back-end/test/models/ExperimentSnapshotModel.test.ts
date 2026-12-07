@@ -703,34 +703,23 @@ describe("ExperimentSnapshotModel", () => {
   });
 
   describe("getLatestSnapshotMultipleExperiments", () => {
-    it("reads one snapshot per experiment however long its history", async () => {
+    // Runs the lookup under the MongoDB profiler and counts the snapshot
+    // documents it reads.
+    async function lookupWithDocsExamined(
+      experimentPhaseMap: Map<string, number>,
+    ) {
       const db = mongoose.connection.db!;
-      const latest = new Map<string, string>();
-      for (const experiment of ["exp_history_a", "exp_history_b"]) {
-        for (let day = 1; day <= 20; day++) {
-          const snapshot = snapshotFactory.build({
-            experiment,
-            dateCreated: new Date(Date.UTC(2024, 0, day)),
-          });
-          await createExperimentSnapshotModel({
-            data: snapshot,
-            context: snapshotTestContext,
-          });
-          latest.set(experiment, snapshot.id);
-        }
-      }
       // The fast path relies on the schema indexes being built
       await mongoose.model("ExperimentSnapshot").init();
+      // Plans cached by other tests would decide which index serves the lookup
+      await db.command({ planCacheClear: "experimentsnapshots" });
 
       await db.command({ profile: 2 });
-      let result: ExperimentSnapshotInterface[];
+      let snapshots: ExperimentSnapshotInterface[];
       try {
-        result = await getLatestSnapshotMultipleExperiments(
+        snapshots = await getLatestSnapshotMultipleExperiments(
           snapshotTestContext,
-          new Map([
-            ["exp_history_a", 0],
-            ["exp_history_b", 0],
-          ]),
+          experimentPhaseMap,
         );
       } finally {
         await db.command({ profile: 0 });
@@ -741,11 +730,58 @@ describe("ExperimentSnapshotModel", () => {
         .toArray();
       await db.collection("system.profile").drop();
 
-      expect(result.map((s) => s.id).sort()).toEqual(
-        [...latest.values()].sort(),
+      return {
+        snapshots,
+        docsExamined: ops.reduce((n, op) => n + (op.docsExamined ?? 0), 0),
+      };
+    }
+
+    async function createHistory(
+      experiment: string,
+      overrides: Partial<ExperimentSnapshotInterface> = {},
+    ) {
+      let latestId = "";
+      for (let day = 1; day <= 20; day++) {
+        const snapshot = snapshotFactory.build({
+          experiment,
+          dateCreated: new Date(Date.UTC(2024, 0, day)),
+          ...overrides,
+        });
+        await createExperimentSnapshotModel({
+          data: snapshot,
+          context: snapshotTestContext,
+        });
+        latestId = snapshot.id;
+      }
+      return latestId;
+    }
+
+    it("reads one snapshot per experiment however long its history", async () => {
+      const latestA = await createHistory("exp_history_a");
+      const latestB = await createHistory("exp_history_b");
+
+      const { snapshots, docsExamined } = await lookupWithDocsExamined(
+        new Map([
+          ["exp_history_a", 0],
+          ["exp_history_b", 0],
+        ]),
       );
-      const docsExamined = ops.reduce((n, op) => n + (op.docsExamined ?? 0), 0);
+
+      expect(snapshots.map((s) => s.id).sort()).toEqual(
+        [latestA, latestB].sort(),
+      );
       expect(docsExamined).toBe(2);
+    });
+
+    it("reads no snapshots when every one of them failed", async () => {
+      await createHistory("exp_all_failed", { status: "error" });
+
+      const { snapshots, docsExamined } = await lookupWithDocsExamined(
+        new Map([["exp_all_failed", 0]]),
+      );
+
+      expect(snapshots).toEqual([]);
+      expect(docsExamined).toBe(0);
     });
   });
 

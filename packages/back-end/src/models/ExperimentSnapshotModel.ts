@@ -1779,10 +1779,12 @@ export async function getLatestSnapshotMultipleExperiments(
             .exec();
           if (latestSuccess) return latestSuccess;
 
-          // Old snapshots have no `status` field
+          // Old snapshots have no `status` field. Pinning that keeps this
+          // lookup on the index instead of reading the experiment's history.
           return ExperimentSnapshotModel.findOne(
             {
               ...query,
+              status: { $exists: false },
               results: { $exists: true, $type: "array", $ne: [] },
             },
             null,
@@ -1795,7 +1797,9 @@ export async function getLatestSnapshotMultipleExperiments(
     LATEST_SNAPSHOT_LOOKUP_CONCURRENCY,
   );
 
-  // lean() skips schema defaults, so migrateSnapshot sees legacy fields as stored
+  // lean() returns the stored document, as the aggregate did. A hydrated one
+  // gains an empty `results` default, and migrateSnapshot reads that as a
+  // finished legacy snapshot.
   const snapshots = docs.flatMap((doc) =>
     doc ? [migrateSnapshot(omit(doc, ["__v", "_id"]))] : [],
   );
