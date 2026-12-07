@@ -10,6 +10,7 @@ import {
 } from "back-end/test/test-helpers";
 import {
   getLatestSuccessfulSnapshot,
+  getLatestSnapshotMultipleExperiments,
   getLatestSnapshotStatus,
   createExperimentSnapshotModel,
   updateSnapshot,
@@ -698,6 +699,126 @@ describe("ExperimentSnapshotModel", () => {
 
       expect(result?.id).toBe(scheduledSuccess.id);
       expect(result?.status).toBe("success");
+    });
+  });
+
+  describe("getLatestSnapshotMultipleExperiments", () => {
+    async function insertSnapshot(
+      params: Partial<ExperimentSnapshotInterface>,
+    ) {
+      const snapshot = snapshotFactory.build(params);
+      await createExperimentSnapshotModel({
+        data: snapshot,
+        context: snapshotTestContext,
+      });
+      return snapshot;
+    }
+
+    it("returns each experiment's newest successful snapshot for the requested phase", async () => {
+      const expA = "exp_multi_a";
+      const expB = "exp_multi_b";
+      const latestA = await insertSnapshot({
+        experiment: expA,
+        phase: 1,
+        dateCreated: new Date("2024-01-02T00:00:00Z"),
+      });
+      // Older success, newer error, other phase, dimension, other org
+      await insertSnapshot({
+        experiment: expA,
+        phase: 1,
+        dateCreated: new Date("2024-01-01T00:00:00Z"),
+      });
+      await insertSnapshot({
+        experiment: expA,
+        phase: 1,
+        status: "error",
+        dateCreated: new Date("2024-01-03T00:00:00Z"),
+      });
+      await insertSnapshot({
+        experiment: expA,
+        phase: 0,
+        dateCreated: new Date("2024-01-04T00:00:00Z"),
+      });
+      await insertSnapshot({
+        experiment: expA,
+        phase: 1,
+        dimension: "browser",
+        dateCreated: new Date("2024-01-05T00:00:00Z"),
+      });
+      await insertSnapshot({
+        experiment: expA,
+        phase: 1,
+        organization: "org_2",
+        dateCreated: new Date("2024-01-06T00:00:00Z"),
+      });
+      const latestB = await insertSnapshot({
+        experiment: expB,
+        phase: 0,
+        dateCreated: new Date("2024-01-01T00:00:00Z"),
+      });
+
+      const result = await getLatestSnapshotMultipleExperiments(
+        snapshotTestContext,
+        new Map([
+          [expA, 1],
+          [expB, 0],
+          ["exp_multi_missing", 0],
+        ]),
+      );
+
+      expect(result.map((s) => s.id).sort()).toEqual(
+        [latestA.id, latestB.id].sort(),
+      );
+    });
+
+    it("returns the newest snapshot of any status when withResults is false", async () => {
+      const experiment = "exp_multi_any_status";
+      await insertSnapshot({
+        experiment,
+        dateCreated: new Date("2024-01-01T00:00:00Z"),
+      });
+      const running = await insertSnapshot({
+        experiment,
+        status: "running",
+        dateCreated: new Date("2024-01-02T00:00:00Z"),
+      });
+
+      const result = await getLatestSnapshotMultipleExperiments(
+        snapshotTestContext,
+        new Map([[experiment, 0]]),
+        undefined,
+        false,
+      );
+
+      expect(result.map((s) => s.id)).toEqual([running.id]);
+    });
+
+    it("falls back to a legacy snapshot without a status field", async () => {
+      const experiment = "exp_multi_legacy";
+      await mongoose.connection
+        .db!.collection("experimentsnapshots")
+        .insertOne({
+          id: "snp_multi_legacy",
+          organization: "org_1",
+          experiment,
+          phase: 0,
+          dimension: null,
+          dateCreated: new Date("2024-01-01T00:00:00Z"),
+          runStarted: null,
+          queries: [],
+          unknownVariations: [],
+          multipleExposures: 0,
+          results: [{ name: "", srm: 0.5, variations: [] }],
+        });
+
+      const [result] = await getLatestSnapshotMultipleExperiments(
+        snapshotTestContext,
+        new Map([[experiment, 0]]),
+      );
+
+      expect(result?.id).toBe("snp_multi_legacy");
+      expect(result?.status).toBe("success");
+      expect(result?.analyses).toHaveLength(1);
     });
   });
 
