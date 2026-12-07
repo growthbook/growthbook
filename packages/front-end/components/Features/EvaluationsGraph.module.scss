@@ -27,3 +27,25 @@
     outline-offset: 2px;
   }
 }
+
+.ruleChart {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 6px;
+  border-radius: var(--radius-2);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+  }
+}
+
+.popoverFooter {
+  border-top: 1px solid var(--gray-a5);
+}

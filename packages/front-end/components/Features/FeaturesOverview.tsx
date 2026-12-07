@@ -74,7 +74,11 @@ import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
 import EvaluationsGraph from "@/components/Features/EvaluationsGraph";
-import { FeatureUsageGraphProvider } from "@/components/Features/FeatureUsageGraphContext";
+import {
+  DEFAULT_RULE_ID,
+  FeatureUsageGraphProvider,
+} from "@/components/Features/FeatureUsageGraphContext";
+import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -983,7 +987,16 @@ export default function FeaturesOverview({
               </HelperText>
             ) : null}
           </Flex>
-          <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
+          <Flex
+            align="center"
+            gap="3"
+            flexShrink="0"
+            className={ruleHeaderRowClass}
+          >
+            <RuleEvaluations
+              ruleId={DEFAULT_RULE_ID}
+              name="the default value"
+            />
             {/* Shown on hover, as a rule's is. */}
             {canEditDrafts && showsControls ? (
               <RuleEditButton

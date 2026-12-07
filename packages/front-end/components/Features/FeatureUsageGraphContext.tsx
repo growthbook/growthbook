@@ -142,6 +142,7 @@ function useFeatureUsageGraphState(
   const ruleLabels = useMemo(() => getRuleLabels(revision), [revision]);
 
   return {
+    featureId: feature.id,
     valueType: feature.valueType,
     source,
     range,

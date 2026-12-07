@@ -51,6 +51,7 @@ import {
   HoldoutInterface,
   RampScheduleInterface,
 } from "shared/validators";
+import RuleEvaluations from "@/components/Features/RuleEvaluations";
 import Link from "@/ui/Link";
 import { LockedRowMenu } from "@/components/Features/ScheduleLock";
 import Heading from "@/ui/Heading";
@@ -980,6 +981,10 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                 flexShrink="0"
                 className={ruleHeaderRowClass}
               >
+                <RuleEvaluations
+                  ruleId={rule.id}
+                  name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
+                />
                 {/* Ahead of the ramp's CTAs, which stay by the menu. Shown on
                     hover, as the menu is. */}
                 {canEditRule ? <RuleEditButton onClick={editRule} /> : null}
