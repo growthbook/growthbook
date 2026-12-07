@@ -1,5 +1,5 @@
 import type { Queries, QueryRunnerFailureCause } from "shared/types/query";
-import mongoose, { FilterQuery, PipelineStage } from "mongoose";
+import mongoose, { FilterQuery } from "mongoose";
 import omit from "lodash/omit";
 import isEqual from "lodash/isEqual";
 import {
@@ -29,6 +29,7 @@ import type { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { notifySnapshotUpdateFailure } from "back-end/src/services/experimentSnapshotNotifications";
 import { logger } from "back-end/src/util/logger";
 import { migrateSnapshot } from "back-end/src/util/migrations";
+import { promiseAllChunks } from "back-end/src/util/promise";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
 import { updateExperimentTimeSeries } from "back-end/src/services/experimentTimeSeries";
@@ -1377,6 +1378,8 @@ export async function getLatestSnapshotStatus({
   return null;
 }
 
+const LATEST_SNAPSHOT_LOOKUP_CONCURRENCY = 20;
+
 // Gets latest snapshots per experiment-phase pair
 export async function getLatestSnapshotMultipleExperiments(
   context: Context,
@@ -1386,58 +1389,60 @@ export async function getLatestSnapshotMultipleExperiments(
   hydrateMetricIds?: string[],
 ): Promise<ExperimentSnapshotInterface[]> {
   dimension = stringOrUndefined(dimension);
-  const experimentPhasesToGet = new Map(experimentPhaseMap);
-  const query: FilterQuery<ExperimentSnapshotDocument> = {
-    organization: context.org.id,
-    experiment: { $in: Array.from(experimentPhasesToGet.keys()) },
-    dimension: dimension || null,
-    ...(withResults
-      ? {
-          $or: [
-            { status: "success" },
-            // get old snapshots if status field is missing
-            { results: { $exists: true, $type: "array", $ne: [] } },
-          ],
-        }
-      : {}),
-  };
+  const sort = { dateCreated: -1 } as const;
 
-  const aggregatePipeline: PipelineStage[] = [
-    // find all snapshots for those experiments matching dimension and result status
-    { $match: query },
-    // sort so latest is first
-    { $sort: { dateCreated: -1 } },
-    // group by experiment-phase and call latest snapshot `latestSnapshot`
-    {
-      $group: {
-        _id: { experiment: "$experiment", phase: "$phase" },
-        latestSnapshot: { $first: "$$ROOT" },
-      },
-    },
-    // take latest snapshot and put it at the top level so we return an array of snapshots
-    {
-      $replaceRoot: { newRoot: "$latestSnapshot" },
-    },
-  ];
+  // One indexed lookup per experiment. A single $match/$sort/$group over all
+  // of them can't use the (organization, experiment, status, dateCreated)
+  // index for the sort, so it sorts every snapshot of every experiment.
+  const docs = await promiseAllChunks(
+    Array.from(experimentPhaseMap.entries()).map(
+      ([experiment, phase]) =>
+        async () => {
+          const query: FilterQuery<ExperimentSnapshotDocument> = {
+            organization: context.org.id,
+            experiment,
+            phase,
+            dimension: dimension || null,
+          };
+          if (!withResults) {
+            return ExperimentSnapshotModel.findOne(query, null, { sort })
+              .lean<ExperimentSnapshotDocument>()
+              .exec();
+          }
 
-  const all =
-    await ExperimentSnapshotModel.aggregate<ExperimentSnapshotDocument>(
-      aggregatePipeline,
-    ).exec();
+          const latestSuccess = await ExperimentSnapshotModel.findOne(
+            { ...query, status: "success" },
+            null,
+            { sort },
+          )
+            .lean<ExperimentSnapshotDocument>()
+            .exec();
+          if (latestSuccess) return latestSuccess;
 
-  const snapshots: ExperimentSnapshotInterface[] = [];
-  if (all[0]) {
-    // get interfaces matching the right phase
-    all.forEach((doc) => {
-      // aggregate returns document directly, no need for toJSON
-      const snapshot = migrateSnapshot(omit(doc, ["__v", "_id"]));
-      const desiredPhase = experimentPhaseMap.get(snapshot.experiment);
-      if (desiredPhase !== undefined && snapshot.phase === desiredPhase) {
-        snapshots.push(snapshot);
-        experimentPhasesToGet.delete(snapshot.experiment);
-      }
-    });
-  }
+          // Old snapshots have no `status` field. Pinning that keeps this
+          // lookup on the index instead of reading the experiment's history.
+          return ExperimentSnapshotModel.findOne(
+            {
+              ...query,
+              status: { $exists: false },
+              results: { $exists: true, $type: "array", $ne: [] },
+            },
+            null,
+            { sort },
+          )
+            .lean<ExperimentSnapshotDocument>()
+            .exec();
+        },
+    ),
+    LATEST_SNAPSHOT_LOOKUP_CONCURRENCY,
+  );
+
+  // lean() returns the stored document, as the aggregate did. A hydrated one
+  // gains an empty `results` default, and migrateSnapshot reads that as a
+  // finished legacy snapshot.
+  const snapshots = docs.flatMap((doc) =>
+    doc ? [migrateSnapshot(omit(doc, ["__v", "_id"]))] : [],
+  );
 
   return populateSnapshotAnalyses(context, snapshots, hydrateMetricIds);
 }
