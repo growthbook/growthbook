@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextFunction, Request, Response } from "express";
 import { expressjwt } from "express-jwt";
 import jwt from "jsonwebtoken";
@@ -46,9 +47,13 @@ export class LocalAuthConnection implements AuthConnection {
       throw new Error("Invalid user id - " + userId);
     }
 
-    // Browsers that stay signed in get a device cookie without another password sign-in
+    // Browsers that stay signed in get a device cookie, one counter per session however often it's asked for
     if (getPasswordAttemptKey(req, user) === user.id) {
-      rememberPasswordDevice(req, res, user.id);
+      const deviceId = crypto
+        .createHash("sha256")
+        .update(refreshToken)
+        .digest("hex");
+      rememberPasswordDevice(req, res, user.id, deviceId);
     }
 
     return {

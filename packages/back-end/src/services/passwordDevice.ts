@@ -33,12 +33,13 @@ export function rememberPasswordDevice(
   req: Request,
   res: Response,
   userId: string,
+  deviceId: string = crypto.randomUUID(),
 ) {
   const token = jwt.sign({}, JWT_SECRET, {
     algorithm: "HS256",
     audience: PASSWORD_DEVICE_AUDIENCE,
     subject: userId,
-    jwtid: crypto.randomUUID(),
+    jwtid: deviceId,
     expiresIn: "365d",
   });
   PasswordDeviceCookie.setValue(token, req, res);
