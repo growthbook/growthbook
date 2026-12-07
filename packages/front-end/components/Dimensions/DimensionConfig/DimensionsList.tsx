@@ -392,7 +392,6 @@ export default function DimensionsList() {
                         <TruncatedText
                           text={row.name}
                           weight="medium"
-                          mono={row.source === "exposureQuery"}
                           maxWidth={320}
                         />
                       </TableCell>

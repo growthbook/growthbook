@@ -23,12 +23,6 @@ export default function TruncatedTextStories() {
         />
       </div>
       <Box width="200px">
-        <TruncatedText
-          mono
-          text="a_machine_facing_column_name_cut_off_to_fit"
-        />
-      </Box>
-      <Box width="200px">
         <Button variant="ghost" truncate>
           <TruncatedText
             focusable={false}

@@ -194,7 +194,6 @@ export default function EditPrecomputeModal({
                         text={row.name}
                         weight="medium"
                         color={reason ? "text-low" : undefined}
-                        mono={row.source === "exposureQuery"}
                         maxWidth={280}
                       />
                     </TableCell>
