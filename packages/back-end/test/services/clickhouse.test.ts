@@ -96,6 +96,7 @@ describe("listSessionReplays", () => {
     await listSessionReplays(context, {
       userId: "user'1",
       clientKey: "ck_1",
+      clientKeys: ["ck_1", "ck_2"],
       url: "https://example.com/path",
       country: "US",
       device: "desktop",
@@ -112,13 +113,14 @@ describe("listSessionReplays", () => {
     expect(runQuery).toHaveBeenCalledTimes(1);
     const query = runQuery.mock.calls[0][0] as string;
     expect(query).toContain("max(deleted_at) IS NULL");
-    expect(query).toContain("any(user_id) = 'user\\'1'");
-    expect(query).toContain("any(client_key) = 'ck_1'");
+    expect(query).toContain("countIf(user_id = 'user\\'1') > 0");
+    expect(query).toContain("countIf(client_key = 'ck_1') > 0");
+    expect(query).toContain("countIf(client_key NOT IN ('ck_1', 'ck_2')) = 0");
     expect(query).toContain(
-      "positionCaseInsensitive(any(url_first), 'https://example.com/path') > 0",
+      "countIf(positionCaseInsensitive(url_first, 'https://example.com/path') > 0) > 0",
     );
-    expect(query).toContain("any(country) = 'US'");
-    expect(query).toContain("any(device) = 'desktop'");
+    expect(query).toContain("countIf(country = 'US') > 0");
+    expect(query).toContain("countIf(device = 'desktop') > 0");
     expect(query).toContain("max(duration_ms) >= 1250");
     expect(query).toContain("max(duration_ms) <= 10000");
     expect(query).toContain("sum(event_count) >= 5");

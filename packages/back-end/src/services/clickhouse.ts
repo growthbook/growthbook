@@ -108,39 +108,41 @@ export async function listSessionReplays(
     context,
     datasource,
   ) as SqlIntegration;
-  // Filters run on the raw chunks, so each one uses the same aggregate the
-  // session_replay_sessions view uses for that column.
+  // Filters run on the raw chunks. Per-chunk columns match if any chunk does
+  // (the view's any() is not deterministic); totals use the view's aggregates.
   const conditions: string[] = [];
 
   if (options?.userId) {
     conditions.push(
-      `any(user_id) = '${escapeClickhouseString(options.userId)}'`,
+      `countIf(user_id = '${escapeClickhouseString(options.userId)}') > 0`,
     );
   }
   if (options?.clientKeys?.length) {
     const escaped = options.clientKeys
       .map((k) => `'${escapeClickhouseString(k)}'`)
       .join(", ");
-    conditions.push(`any(client_key) IN (${escaped})`);
+    // Permission scoping: every chunk must be in scope, so whichever chunk the
+    // view's any(client_key) shows is one the user can read.
+    conditions.push(`countIf(client_key NOT IN (${escaped})) = 0`);
   }
   if (options?.clientKey) {
     conditions.push(
-      `any(client_key) = '${escapeClickhouseString(options.clientKey)}'`,
+      `countIf(client_key = '${escapeClickhouseString(options.clientKey)}') > 0`,
     );
   }
   if (options?.url) {
     conditions.push(
-      `positionCaseInsensitive(any(url_first), ${toClickhouseStringLiteral(options.url)}) > 0`,
+      `countIf(positionCaseInsensitive(url_first, ${toClickhouseStringLiteral(options.url)}) > 0) > 0`,
     );
   }
   if (options?.country) {
     conditions.push(
-      `any(country) = '${escapeClickhouseString(options.country)}'`,
+      `countIf(country = '${escapeClickhouseString(options.country)}') > 0`,
     );
   }
   if (options?.device) {
     conditions.push(
-      `any(device) = '${escapeClickhouseString(options.device)}'`,
+      `countIf(device = '${escapeClickhouseString(options.device)}') > 0`,
     );
   }
   if (options?.minDurationSecs !== undefined) {
