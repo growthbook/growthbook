@@ -241,6 +241,12 @@ const SAFE_ROLLOUT_COPY: Partial<
   },
 };
 
+const SAFE_ROLLOUT_NO_DATA = {
+  reason: "No data collected",
+  summary:
+    "This Safe Rollout hasn't collected any users. Check its data source and exposure query.",
+};
+
 export function fromSafeRollout(
   sr: SafeRolloutInterface,
   meta:
@@ -261,12 +267,18 @@ export function fromSafeRollout(
     daysLeft,
   })?.status;
   const status: NeedsAttentionStatus | null =
-    result === "unhealthy" || (result === "rollback-now" && !sr.rampScheduleId)
-      ? result
-      : daysLeft <= 0
-        ? "needs-decision"
-        : null;
-  const copy = status && SAFE_ROLLOUT_COPY[status];
+    result === "no-data"
+      ? "unhealthy"
+      : result === "unhealthy" ||
+          (result === "rollback-now" && !sr.rampScheduleId)
+        ? result
+        : daysLeft <= 0
+          ? "needs-decision"
+          : null;
+  const copy =
+    result === "no-data"
+      ? SAFE_ROLLOUT_NO_DATA
+      : status && SAFE_ROLLOUT_COPY[status];
   if (!status || !copy) return null;
 
   return {

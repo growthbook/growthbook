@@ -324,6 +324,24 @@ describe("fromSafeRollout", () => {
     });
   });
 
+  it("flags a Safe Rollout with no users as Unhealthy, before and after its duration", () => {
+    const noUsers = {
+      analysisSummary: {
+        snapshotId: "snp_1",
+        health: { srm: 0.5, multipleExposures: 0, totalUsers: 0 },
+      },
+    };
+    const expected = { status: "unhealthy", reason: "No data collected" };
+    expect(
+      fromSafeRollout(safeRollout(noUsers), flagMeta, health, NOW),
+    ).toMatchObject(expected);
+    const due = safeRollout({
+      ...noUsers,
+      maxDuration: { amount: 2, unit: "days" },
+    });
+    expect(fromSafeRollout(due, flagMeta, health, NOW)).toMatchObject(expected);
+  });
+
   it("maps a losing guardrail to Roll back now", () => {
     const sr = safeRollout({
       analysisSummary: {
