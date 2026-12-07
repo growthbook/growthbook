@@ -47,8 +47,12 @@ export function PageSection({
   return (
     <>
       {first ? null : <Separator size="4" my="2" />}
-      {/* Bare rows space themselves, as the experiment page's description. */}
-      <Box py={title ? "4" : "0"} {...sectionTransitionProps(name)}>
+      {/* Untitled, a row clears the separators by less than a heading would. */}
+      <Box
+        pt={title ? "4" : first ? "0" : "2"}
+        pb={title ? "4" : "2"}
+        {...sectionTransitionProps(name)}
+      >
         {title ? (
           <Heading color="text-high" as="h4" size="sm" mb="1">
             {title}

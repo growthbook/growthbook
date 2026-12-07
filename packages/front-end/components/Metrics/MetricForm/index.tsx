@@ -243,6 +243,7 @@ export function metricSettingsFormValues(
   settings: OrganizationSettings,
 ) {
   return {
+    name: current.name || "",
     description: current.description || "",
     type: current.type || ("binomial" as MetricType),
     table: current.table || "",
@@ -412,7 +413,6 @@ const MetricForm: FC<MetricFormProps> = ({
   const form = useForm({
     defaultValues: {
       datasource: initialDatasource?.id || "",
-      name: current.name || "",
       ...metricSettingsFormValues(current, orgMetricDefaults, settings),
       tags: current.tags || [],
       projects:

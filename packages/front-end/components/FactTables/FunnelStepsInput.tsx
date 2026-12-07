@@ -1,4 +1,4 @@
-import { ComponentProps, Fragment, useEffect, useRef } from "react";
+import { ComponentProps, Fragment, useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import {
@@ -43,6 +43,7 @@ import {
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import useSortableItem from "@/hooks/useSortableItem";
 import Text from "@/ui/Text";
+import AdvancedSection from "@/components/AdvancedSection";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
@@ -81,6 +82,9 @@ type FunnelStepInputProps = {
   setInheritTable: (inherit: boolean) => void;
   updateStep: (index: number, updates: Partial<FunnelStep>) => void;
   removeStep: (index: number) => void;
+  // One for every step: wanting a step's window or skip means wanting them all.
+  advancedOpen: boolean;
+  setAdvancedOpen: (open: boolean) => void;
 };
 
 function conversionWindowUpdate(
@@ -353,6 +357,8 @@ function FunnelStepRowsInput({
   canAddStep,
   canDelete,
   sortableId,
+  advancedOpen,
+  setAdvancedOpen,
 }: FunnelStepInputProps) {
   const { factTable: fullFactTable } = useFullFactTable(step.factTableId);
   const { setNodeRef, style, handle } = useSortableItem(sortableId);
@@ -456,77 +462,87 @@ function FunnelStepRowsInput({
               canEdit
               changed={changed(`${path}.rowFilters`)}
             />
-            <SetupFieldRow
-              label="Conversion window"
-              content="field"
-              changed={changed(`${path}.conversionWindow`)}
-            >
-              <Flex direction="column" gap="2" align="start">
-                <Box width={WIDE_FIELD_WIDTH}>
-                  <Select
-                    aria-label="Conversion window"
-                    value={step.conversionWindow ? "limit" : "none"}
-                    setValue={(v) =>
-                      setConversionWindow(v === "none" ? null : {})
-                    }
-                  >
-                    <SelectItem value="none">None</SelectItem>
-                    <SelectItem value="limit">Time limit</SelectItem>
-                  </Select>
-                </Box>
-                {step.conversionWindow ? (
-                  <Flex align="center" gap="3" wrap="wrap">
-                    <Text>Within</Text>
-                    <Box width={HALF_WIDTH}>
-                      <TextField
-                        aria-label="Conversion window length"
-                        type="number"
-                        min={1}
-                        value={step.conversionWindow.value}
-                        onChange={(e) =>
-                          setConversionWindow({
-                            value: Math.max(
-                              1,
-                              Number(e.currentTarget.value) || 1,
-                            ),
-                          })
-                        }
-                      />
-                    </Box>
-                    <Box width={HALF_WIDTH}>
+            <Box mt="-1" mb="2">
+              <AdvancedSection
+                open={advancedOpen}
+                setOpen={setAdvancedOpen}
+                size="sm"
+              >
+                <SetupFieldRow
+                  label="Conversion window"
+                  content="field"
+                  changed={changed(`${path}.conversionWindow`)}
+                >
+                  <Flex direction="column" gap="2" align="start">
+                    <Box width={WIDE_FIELD_WIDTH}>
                       <Select
-                        aria-label="Conversion window unit"
-                        value={step.conversionWindow.unit}
-                        setValue={(unit) =>
-                          setConversionWindow({
-                            unit: unit as ConversionWindow["unit"],
-                          })
+                        aria-label="Conversion window"
+                        value={step.conversionWindow ? "limit" : "none"}
+                        setValue={(v) =>
+                          setConversionWindow(v === "none" ? null : {})
                         }
                       >
-                        {TIME_UNITS.map((unit) => (
-                          <SelectItem key={unit} value={unit}>
-                            {unit}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="none">None</SelectItem>
+                        <SelectItem value="limit">Time limit</SelectItem>
                       </Select>
                     </Box>
-                    <Text>{conversionWindowEnd(index)}</Text>
+                    {step.conversionWindow ? (
+                      <Flex align="center" gap="3" wrap="wrap">
+                        <Text>Within</Text>
+                        <Box width={HALF_WIDTH}>
+                          <TextField
+                            aria-label="Conversion window length"
+                            type="number"
+                            min={1}
+                            value={step.conversionWindow.value}
+                            onChange={(e) =>
+                              setConversionWindow({
+                                value: Math.max(
+                                  1,
+                                  Number(e.currentTarget.value) || 1,
+                                ),
+                              })
+                            }
+                          />
+                        </Box>
+                        <Box width={HALF_WIDTH}>
+                          <Select
+                            aria-label="Conversion window unit"
+                            value={step.conversionWindow.unit}
+                            setValue={(unit) =>
+                              setConversionWindow({
+                                unit: unit as ConversionWindow["unit"],
+                              })
+                            }
+                          >
+                            {TIME_UNITS.map((unit) => (
+                              <SelectItem key={unit} value={unit}>
+                                {unit}
+                              </SelectItem>
+                            ))}
+                          </Select>
+                        </Box>
+                        <Text>{conversionWindowEnd(index)}</Text>
+                      </Flex>
+                    ) : null}
                   </Flex>
-                ) : null}
-              </Flex>
-            </SetupFieldRow>
-            <SetupFieldRow
-              label="Optional"
-              content="text"
-              changed={changed(`${path}.optional`)}
-            >
-              <Checkbox
-                label="Users can skip this step without breaking the funnel"
-                weight="regular"
-                value={step.optional}
-                setValue={(v) => updateStep(index, { optional: v === true })}
-              />
-            </SetupFieldRow>
+                </SetupFieldRow>
+                <SetupFieldRow
+                  label="Optional"
+                  content="text"
+                  changed={changed(`${path}.optional`)}
+                >
+                  <Checkbox
+                    label="Users can skip this step without breaking the funnel"
+                    weight="regular"
+                    value={step.optional}
+                    setValue={(v) =>
+                      updateStep(index, { optional: v === true })
+                    }
+                  />
+                </SetupFieldRow>
+              </AdvancedSection>
+            </Box>
           </>
         ) : null}
       </PartCard>
@@ -553,6 +569,10 @@ export default function FunnelStepsInput({
   layout?: "frames" | "rows";
 }) {
   const StepInput = layout === "rows" ? FunnelStepRowsInput : FunnelStepInput;
+  // Open where a step already uses them.
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    value.steps.some((step) => step.optional || !!step.conversionWindow),
+  );
   const { factTables, getFactTableById, getDatasourceById } = useDefinitions();
   const overriddenTables = useRef(
     new Set(
@@ -753,6 +773,8 @@ export default function FunnelStepsInput({
                 updateStep={updateStep}
                 removeStep={removeStep}
                 insertStep={insertStep}
+                advancedOpen={advancedOpen}
+                setAdvancedOpen={setAdvancedOpen}
                 canAddStep={value.steps.length < MAX_FUNNEL_STEPS}
                 // Anchored step 1 can't go: the next step would get its lock.
                 canDelete={

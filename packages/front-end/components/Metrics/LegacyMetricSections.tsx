@@ -31,6 +31,9 @@ import CornerActions, {
   FullscreenCornerButton,
 } from "@/components/Features/CornerActions";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import QuickEditButton, {
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { SettingsCard } from "@/components/Experiment/TabbedPage/AnalysisPlanAdvanced";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
@@ -74,6 +77,7 @@ const NONE = "none";
 
 // What an edit can change, as the save bar lists it.
 export const LEGACY_METRIC_CHANGES: { label: string; paths: string[] }[] = [
+  { label: "Name", paths: ["name"] },
   { label: "Description", paths: ["description"] },
   { label: "Type", paths: ["type"] },
   {
@@ -243,10 +247,13 @@ export default function LegacyMetricSections({
   metric,
   form,
   editing,
+  onEditType = null,
 }: {
   metric: MetricInterface;
   form: UseFormReturn<MetricSettingsFormValues>;
   editing: boolean;
+  // Opens editing at the type, beside it while viewing.
+  onEditType?: (() => void) | null;
 }) {
   const { getDatasourceById, getMetricById, metrics } = useDefinitions();
   const displayCurrency = useCurrency();
@@ -627,12 +634,13 @@ export default function LegacyMetricSections({
     ? values.windowSettings
     : metric.windowSettings;
 
-  const definition = (
-    <PageSection name="definition" title="Definition">
+  const typeSection = (
+    <PageSection name="type">
       {editing ? (
         <SetupFieldRow
-          label="Type"
-          content="field"
+          label="Metric Type"
+          labelSize="lg"
+          labelAlign="center"
           htmlFor="metric-type"
           changed={changed("type")}
         >
@@ -651,8 +659,25 @@ export default function LegacyMetricSections({
           </Box>
         </SetupFieldRow>
       ) : (
-        <ValueRow label="Type">{capitalize(metric.type)}</ValueRow>
+        <SetupFieldRow
+          label="Metric Type"
+          labelSize="lg"
+          content="text"
+          labelAlign="center"
+        >
+          <Flex align="center" gap="2" className={revealsQuickEdit}>
+            <Text weight="semibold">{capitalize(metric.type)}</Text>
+            {onEditType ? (
+              <QuickEditButton label="Edit metric type" onClick={onEditType} />
+            ) : null}
+          </Flex>
+        </SetupFieldRow>
       )}
+    </PageSection>
+  );
+
+  const definition = (
+    <PageSection name="definition" title="Definition">
       <ValueRow label="Data Source">
         {datasource ? (
           <Link href={`/datasources/${datasource.id}`}>{datasource.name}</Link>
@@ -964,6 +989,7 @@ export default function LegacyMetricSections({
           onCancel={() => setConfirmSqlReset(false)}
         />
       ) : null}
+      {typeSection}
       {definition}
       <Box pb="4">
         <Separator size="4" mb="4" />

@@ -58,6 +58,7 @@ import ThresholdBasisRow, {
 import RetentionFields from "@/components/FactTables/MetricEditor/typeFields/RetentionFields";
 import QuantileFields from "@/components/FactTables/MetricEditor/typeFields/QuantileFields";
 import RatioFields from "@/components/FactTables/MetricEditor/typeFields/RatioFields";
+import { goToField } from "@/components/FactTables/MetricEditor/goToField";
 import {
   applyFormType,
   formTypeFromStored,
@@ -100,6 +101,13 @@ function AddLink({
 }
 
 const DESCRIPTION_ROW_ID = "metric-description-row";
+const METRIC_TYPE_ID = "metric-type";
+
+// What the rail shows of the metric as edited, and how to edit its type.
+export type RailDetailsProps = {
+  type: FormMetricType | null;
+  editType: (() => void) | null;
+};
 
 export default function MetricEditor({
   form,
@@ -109,6 +117,7 @@ export default function MetricEditor({
   existingMetric,
   railDetails = null,
   onEditDetails = null,
+  onEditType = null,
   previewEl,
   editBaseline = null,
 }: {
@@ -116,11 +125,13 @@ export default function MetricEditor({
   // Where the preview goes: the page's right rail.
   previewEl: HTMLElement | null;
   // Under the rail's preview, for a saved metric's details.
-  railDetails?: ReactNode;
+  railDetails?: ((props: RailDetailsProps) => ReactNode) | null;
   // The values this edit started from, which the preview compares against.
   editBaseline?: CreateFactMetricFormProps | null;
   // Opens description editing from view mode; null without edit access.
   onEditDetails?: (() => void) | null;
+  // Opens full editing from view mode; null without edit access.
+  onEditType?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
   canEdit: boolean;
   // Edits the description alone.
@@ -187,6 +198,13 @@ export default function MetricEditor({
       window.removeEventListener("touchmove", stop);
     };
   }, [canEditDetails]);
+  const editType =
+    canEdit || onEditType
+      ? () => {
+          if (!canEdit) onEditType?.();
+          goToField(METRIC_TYPE_ID);
+        }
+      : null;
   const [showCappingConversionNotice, setShowCappingConversionNotice] =
     useState(false);
   // Funnel steps and compound components only have row filters, so a
@@ -355,7 +373,10 @@ export default function MetricEditor({
         previewSql={previewSql}
         metric={existingMetric}
         baseline={editBaseline}
-        details={railDetails}
+        details={railDetails?.({
+          type: formTypeResult.representable ? formTypeResult.type : null,
+          editType,
+        })}
       />,
       previewEl,
     );
@@ -534,6 +555,49 @@ export default function MetricEditor({
     />
   );
 
+  // Its own row, as what the definition below is.
+  const typeRow = canEdit ? (
+    <SetupFieldRow
+      label="Metric Type"
+      labelSize="lg"
+      labelAlign="center"
+      htmlFor={METRIC_TYPE_ID}
+      changed={changed("metricType")}
+    >
+      <Box width={WIDE_FIELD_WIDTH}>
+        <MetricTypeSelect
+          id={METRIC_TYPE_ID}
+          value={formType}
+          onChange={changeFormType}
+          hasRetentionMetrics={hasCommercialFeature("retention-metrics")}
+          hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
+          hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
+          hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
+          quantileAvailableForDatasource={quantileAvailableForDatasource}
+        />
+      </Box>
+    </SetupFieldRow>
+  ) : (
+    // Centred, as the icon leads the value.
+    <SetupFieldRow
+      label="Metric Type"
+      labelSize="lg"
+      content="text"
+      labelAlign="center"
+    >
+      <Flex align="center" gap="2" className={revealsQuickEdit}>
+        <MetricTypeIcon type={formType} small />
+        <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
+        <InfoTip
+          content={<Text align="left">{TYPE_DESCRIPTIONS[formType]}</Text>}
+        />
+        {editType ? (
+          <QuickEditButton label="Edit metric type" onClick={editType} />
+        ) : null}
+      </Flex>
+    </SetupFieldRow>
+  );
+
   return (
     // A block, so its sections space themselves as the experiment page's do.
     <Box>
@@ -654,45 +718,9 @@ export default function MetricEditor({
         </ModalStandard>
       ) : null}
 
+      <PageSection name="type">{typeRow}</PageSection>
+
       <PageSection name="definition" title="Definition">
-        <Box mb="3">
-          {canEdit ? (
-            <SetupFieldRow
-              label="Type"
-              labelAlign="center"
-              changed={changed("metricType")}
-            >
-              <Box width={WIDE_FIELD_WIDTH}>
-                <MetricTypeSelect
-                  value={formType}
-                  onChange={changeFormType}
-                  hasRetentionMetrics={hasCommercialFeature(
-                    "retention-metrics",
-                  )}
-                  hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
-                  hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
-                  hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
-                  quantileAvailableForDatasource={
-                    quantileAvailableForDatasource
-                  }
-                />
-              </Box>
-            </SetupFieldRow>
-          ) : (
-            // Centred, as the icon leads the value.
-            <SetupFieldRow label="Type" content="text" labelAlign="center">
-              <Flex align="center" gap="2">
-                <MetricTypeIcon type={formType} small />
-                <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
-                <InfoTip
-                  content={
-                    <Text align="left">{TYPE_DESCRIPTIONS[formType]}</Text>
-                  }
-                />
-              </Flex>
-            </SetupFieldRow>
-          )}
-        </Box>
         {canEdit &&
           formType === "ratio" &&
           showCappingConversionNotice &&

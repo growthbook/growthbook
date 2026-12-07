@@ -612,6 +612,24 @@ tr.gb-diff-ref-flash > td,
   animation: gb-log-entry-flash 1.8s ease-out;
 }
 
+// Outlines a field a rail pencil jumped to (goToField adds/removes the class).
+// In the keyframes, which outrank a field's own `outline: none`. An outline
+// keeps the field's border and focus shadow.
+@keyframes gb-field-flash {
+  0%,
+  55% {
+    outline: 2px solid var(--violet-a8);
+    outline-offset: 2px;
+  }
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+}
+.gb-field-flash {
+  animation: gb-field-flash 1.8s ease-out;
+}
+
 // Boxed rendering of a diff-ref block inside a timeline comment: header with
 // the referenced section + side/line, then the snapshot lines captured when
 // the comment was written (anchored line highlighted). The whole widget is a

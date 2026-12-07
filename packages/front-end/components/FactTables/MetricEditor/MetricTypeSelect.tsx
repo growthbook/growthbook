@@ -116,6 +116,7 @@ const PREMIUM_FEATURES: Partial<Record<FormMetricType, CommercialFeature>> = {
 };
 
 export default function MetricTypeSelect({
+  id,
   value,
   onChange,
   hasRetentionMetrics,
@@ -124,6 +125,7 @@ export default function MetricTypeSelect({
   hasQuantileMetrics,
   quantileAvailableForDatasource,
 }: {
+  id?: string;
   value: FormMetricType;
   onChange: (type: FormMetricType) => void;
   hasRetentionMetrics: boolean;
@@ -153,6 +155,7 @@ export default function MetricTypeSelect({
   return (
     <Flex direction="column" gap="1">
       <Select
+        id={id}
         aria-label="Metric type"
         triggerClassName={styles.trigger}
         value={value}

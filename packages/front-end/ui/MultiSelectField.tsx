@@ -48,6 +48,7 @@ import {
 } from "@/components/Forms/SelectField";
 import Field, { FieldProps } from "@/components/Forms/Field";
 import HelperText from "@/ui/HelperText";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import { Size } from "@/ui/sizes";
 import { ColorOption } from "@/components/Tags/TagsInput";
 
@@ -323,6 +324,8 @@ export type MultiSelectFieldProps = Omit<
   labelWeight?: TextWeights;
   errorLevel?: "error" | "warning";
   legacyLabelFormatting?: boolean;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
 };
 
 const MultiSelectField: FC<MultiSelectFieldProps> = ({
@@ -362,8 +365,10 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
   labelWeight = "semibold",
   errorLevel = "error",
   legacyLabelFormatting = true,
+  patternMessage,
   ...otherProps
 }) => {
+  const patternHint = usePatternHint(pattern, patternMessage);
   const resolvedSize = size ?? "md";
   const usesLegacyHeight = legacyHeight ?? size === undefined;
   const styleSize = usesLegacyHeight ? "legacy" : resolvedSize;
@@ -424,13 +429,8 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
       }
 
       if (Array.isArray(parsed)) {
-        const known = parsed
-          .map((v) => String(v))
-          .filter(Boolean)
-          .filter((v) => {
-            if (!pattern) return true;
-            return new RegExp(pattern).test(v);
-          })
+        const known = patternHint
+          .keep(parsed.map((v) => String(v)).filter(Boolean))
           .filter((v) => creatable || map.has(v));
         // Values it knows are taken as values, even any it can't add, rather
         // than left as search text.
@@ -589,14 +589,21 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     options={sorted}
                     isMulti={true}
                     onChange={(selected, meta) => {
+                      patternHint.clear();
                       onChange(
                         selected?.map((s) => s.value) ?? [],
                         meta.action,
                       );
                     }}
-                    isValidNewOption={(value) => {
-                      if (!pattern) return !!value;
-                      return new RegExp(pattern).test(value);
+                    isValidNewOption={(value) =>
+                      !!value && patternHint.fits(value)
+                    }
+                    onInputChange={(text, meta) => {
+                      if (meta.action === "input-change") {
+                        patternHint.typed(text);
+                      } else if (meta.action === "input-blur") {
+                        patternHint.keep([meta.prevInputValue]);
+                      }
                     }}
                     components={{
                       MultiValue: SortableMultiValue,
@@ -645,20 +652,22 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                               MenuList: VirtualizedMenuList,
                             }),
                     }}
-                    {...(creatable && noMenu
-                      ? {
-                          // Prevent multi-select from submitting if you type the same value twice
-                          onKeyDown: (e) => {
-                            const v = (e.target as HTMLInputElement).value;
-                            if (
-                              e.code === "Enter" &&
-                              (!v || value.includes(v))
-                            ) {
-                              e.preventDefault();
-                            }
-                          },
-                        }
-                      : {})}
+                    onKeyDown={(e) => {
+                      const v = (e.target as HTMLInputElement).value;
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        patternHint.keep([v]);
+                      }
+                      if (onKeyDown) return onKeyDown(e);
+                      // Prevent multi-select from submitting if you type the same value twice
+                      if (
+                        creatable &&
+                        noMenu &&
+                        e.code === "Enter" &&
+                        (!v || value.includes(v))
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
                     closeMenuOnSelect={closeMenuOnSelect}
                     maxMenuHeight={maxMenuHeight}
                     autoFocus={autoFocus}
@@ -686,7 +695,6 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     isOptionDisabled={isOptionDisabled}
                     hideSelectedOptions={hideSelectedOptions}
                     filterOption={filterOption}
-                    {...(onKeyDown ? { onKeyDown } : {})}
                     {...{ ...ReactSelectProps, ...mergeStyles }}
                     isSearchable={isSearchable}
                   />
@@ -712,11 +720,15 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     />
                   )}
                 </div>
-                {error && (
+                {error ? (
                   <HelperText status={errorLevel} mt="1">
                     {error}
                   </HelperText>
-                )}
+                ) : patternHint.hint ? (
+                  <HelperText status="error" mt="1">
+                    {patternHint.hint}
+                  </HelperText>
+                ) : null}
               </>
             );
           }}

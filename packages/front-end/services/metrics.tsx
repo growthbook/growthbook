@@ -38,6 +38,7 @@ import {
 } from "shared/types/organization";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { formatByteSizeString, getNumberFormatDigits } from "shared/util";
+import { isRowFilterComplete } from "@/components/FactTables/rowFilterUtils";
 import { decimalToPercent } from "@/services/utils";
 import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
 
@@ -394,6 +395,21 @@ export function validateFactMetricFormValues(
   const isNumber = (n: unknown): n is number =>
     typeof n === "number" && Number.isFinite(n);
   const type = values.metricType;
+
+  // Save doesn't submit the form, so the fields' `required` never runs.
+  const rowFilters =
+    type === "funnel"
+      ? (values.funnelSettings?.steps.flatMap((s) => s.rowFilters) ?? [])
+      : type === "compound"
+        ? (values.compoundSettings?.components.flatMap((c) => c.rowFilters) ??
+          [])
+        : [
+            ...(values.numerator.rowFilters ?? []),
+            ...(type === "ratio" ? (values.denominator?.rowFilters ?? []) : []),
+          ];
+  if (!rowFilters.every(isRowFilterComplete)) {
+    throw new Error("Finish or remove each row filter");
+  }
 
   if (type !== "funnel") {
     const numerator = values.numerator;

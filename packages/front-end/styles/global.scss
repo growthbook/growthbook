@@ -675,12 +675,11 @@ pre {
   --page-content-max-width: none;
   .experiment-column,
   .details-column {
-    // Select menus match their field, as wide as it and no wider, so they
-    // don't run over the details panel or off the window (the app's menus
-    // otherwise size to their longest option, react-select.scss).
+    // Select menus fit their options, at least as wide as their field, and
+    // past it by no more than 20rem, so they stay off the window's edge.
     .gb-select__menu,
     .gb-multi-select__menu {
-      width: auto !important;
+      max-width: max(100%, 20rem);
     }
   }
   // The column beside the details panel carries the tabs' gutter

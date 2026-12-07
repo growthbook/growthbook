@@ -117,6 +117,7 @@ import { docSections, docsOrigin } from "@/components/docSections";
 import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { PreviewFooter } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
+import { goToField } from "@/components/FactTables/MetricEditor/goToField";
 
 type RailEdit = "tags" | "projects" | "owner" | "segment";
 
@@ -274,6 +275,8 @@ function MetricPageContent() {
   const binomial = metric.type === "binomial";
   const isEditing = editMode !== null;
   const editsBlocked = isEditing || renaming ? EDITS_BLOCKED_REASON : null;
+  // While editing, a rename joins the edit and shows until it's saved.
+  const shownName = isEditing ? (values.name ?? metric.name) : metric.name;
 
   const denominator = metric.denominator
     ? metrics.find((m) => m.id === metric.denominator)
@@ -580,6 +583,16 @@ function MetricPageContent() {
     </DetailsPageMenu>
   );
 
+  // Into full editing, keeping a description edit already open, then to the type.
+  const editType = canEditMetric
+    ? () => {
+        if (editMode === null) startEditing("full");
+        else if (editMode === "details")
+          withViewTransition(() => setEditMode("full"));
+        goToField("metric-type");
+      }
+    : null;
+
   const pencil = (label: string, edit: RailEdit) =>
     canEditMetric ? (
       <PanelEditButton label={label} onClick={() => setRailEdit(edit)} />
@@ -790,8 +803,21 @@ function MetricPageContent() {
         <Metadata
           size="sm"
           stacked
-          label="Type"
-          value={<PanelText>{capitalize(metric.type)}</PanelText>}
+          label="Metric Type"
+          value={
+            <PanelText>
+              {capitalize((isEditing && values.type) || metric.type)}
+            </PanelText>
+          }
+          action={
+            editType ? (
+              <PanelEditButton
+                label="Edit metric type"
+                onClick={editType}
+                blockedReason={renaming ? editsBlocked : null}
+              />
+            ) : null
+          }
         />
         <Metadata
           size="sm"
@@ -970,7 +996,7 @@ function MetricPageContent() {
       <DetailsPageTitleBar
         title={
           <>
-            {metric.name}
+            {shownName}
             <OfficialBadge
               type="metric"
               managedBy={metric.managedBy || ""}
@@ -980,9 +1006,15 @@ function MetricPageContent() {
             />
           </>
         }
-        name={metric.name}
+        name={shownName}
         renameTarget={metric.id}
-        onRename={canEditMetric ? (name) => update({ name }) : null}
+        onRename={
+          !canEditMetric
+            ? null
+            : isEditing
+              ? async (name) => form.setValue("name", name)
+              : (name) => update({ name })
+        }
         onRenamingChange={setRenaming}
         badges={
           metric.status === "archived" ? (
@@ -1109,6 +1141,7 @@ function MetricPageContent() {
                   metric={metric}
                   form={form}
                   editing={editMode === "full"}
+                  onEditType={renaming ? null : editType}
                 />
               </UnsavedChangesProvider>
             </>

@@ -61,6 +61,11 @@ export default function FactMetricPage() {
   >(typeof fmid === "string" ? `factMetricEdits:${fmid}:mode` : null, null);
   const isEditing = editMode !== null;
   const [renaming, setRenaming] = useState(false);
+  // While editing, a rename joins the edit and shows until it's saved.
+  const [nameField, setNameField] = useState<{
+    value: string;
+    set: (name: string) => void;
+  } | null>(null);
   // Sections grow or shrink into place as editing starts and ends.
   const switchEditMode = useCallback(
     (mode: "details" | "full" | null) =>
@@ -380,7 +385,7 @@ export default function FactMetricPage() {
       <DetailsPageTitleBar
         title={
           <>
-            {factMetric.name}
+            {nameField?.value ?? factMetric.name}
             <OfficialBadge
               type="metric"
               managedBy={factMetric.managedBy || ""}
@@ -390,20 +395,22 @@ export default function FactMetricPage() {
             />
           </>
         }
-        name={factMetric.name}
+        name={nameField?.value ?? factMetric.name}
         renameTarget={factMetric.id}
         onRename={
-          canEdit
-            ? async (name) => {
-                await apiCall(`/fact-metrics/${factMetric.id}`, {
-                  method: "PUT",
-                  body: JSON.stringify({ name }),
-                });
-                await mutateDefinitions();
-              }
-            : null
+          !canEdit
+            ? null
+            : nameField
+              ? async (name) => nameField.set(name)
+              : async (name) => {
+                  await apiCall(`/fact-metrics/${factMetric.id}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ name }),
+                  });
+                  await mutateDefinitions();
+                }
         }
-        renameBlockedReason={quickEditBlockedReason}
+        renameBlockedReason={nameField ? null : quickEditBlockedReason}
         onRenamingChange={setRenaming}
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
@@ -471,17 +478,23 @@ export default function FactMetricPage() {
               }
               mutate={mutateDefinitions}
               source={editSource}
-              railDetails={
+              railDetails={({ type, editType }) => (
                 <MetricDetailsRail
                   metric={factMetric}
+                  type={type}
+                  onEditType={editType}
                   canEdit={canEdit}
                   // Tags, projects and owner save on their own, API-only or not.
                   blockedReason={isEditing ? EDITS_BLOCKED_REASON : null}
                 />
-              }
+              )}
               onEditDetails={
                 quickEditBlockedReason ? null : startEditingDetails
               }
+              onEditType={
+                quickEditBlockedReason || editViaApiOnly ? null : startEditing
+              }
+              onNameField={setNameField}
             />
           </Box>
           {activeTab === "experiments" && (

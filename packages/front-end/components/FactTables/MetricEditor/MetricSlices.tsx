@@ -71,28 +71,23 @@ export default function MetricSlices({
             </Box>
           </SetupFieldRow>
         ) : (
-          <SetupFieldRow label="Columns" content="text">
-            {noColumns}
-          </SetupFieldRow>
+          noColumns
         )
-      ) : (
+      ) : selected.length ? (
         <SetupFieldRow label="Columns" content="text">
-          {selected.length ? (
-            <Text>
-              {selected
-                .map(
-                  (col) =>
-                    factTable.columns.find((c) => c.column === col)?.name ||
-                    col,
-                )
-                .join(", ")}
-            </Text>
-          ) : sliceColumns.length ? (
-            <Muted>None</Muted>
-          ) : (
-            noColumns
-          )}
+          <Text>
+            {selected
+              .map(
+                (col) =>
+                  factTable.columns.find((c) => c.column === col)?.name || col,
+              )
+              .join(", ")}
+          </Text>
         </SetupFieldRow>
+      ) : sliceColumns.length ? (
+        <Muted>No auto slices</Muted>
+      ) : (
+        noColumns
       )}
     </PageSection>
   );

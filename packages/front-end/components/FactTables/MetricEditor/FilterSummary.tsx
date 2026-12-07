@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { FactTableDefinition, RowFilter } from "shared/types/fact-table";
 import {
@@ -74,7 +74,7 @@ function RowFilterBadge({
   rowFilter: RowFilter;
   factTable: FactTableDefinition | null;
 }) {
-  const sql = getRowFilterDisplaySQL(rowFilter, factTable);
+  const sql = getRowFilterDisplaySQL(rowFilter, factTable, true);
   const description = getRowFilterDescription(rowFilter, factTable);
   const savedFilterId =
     rowFilter.operator === "saved_filter"
@@ -208,7 +208,7 @@ function RowFilterBadge({
   );
 }
 
-// The filters as badges.
+// The filters as badges, joined as the query joins them.
 export function FilterBadges({
   rowFilters,
   factTable,
@@ -217,9 +217,16 @@ export function FilterBadges({
   factTable: FactTableDefinition | null;
 }) {
   return (
-    <Flex gap="2" wrap="wrap">
+    <Flex gap="2" wrap="wrap" align="center">
       {rowFilters.map((rf, i) => (
-        <RowFilterBadge key={i} rowFilter={rf} factTable={factTable} />
+        <Fragment key={i}>
+          {i > 0 ? (
+            <Text size="sm" color="text-low">
+              AND
+            </Text>
+          ) : null}
+          <RowFilterBadge rowFilter={rf} factTable={factTable} />
+        </Fragment>
       ))}
     </Flex>
   );

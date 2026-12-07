@@ -141,9 +141,14 @@ export function RowFilterEditorRows({
             direction="row"
             gap="2"
             key={`${rowDeleted}-${i}`}
-            align="center"
+            // A field's hint grows it downward, leaving the row in place
+            align="start"
           >
-            {i > 0 && <div>AND</div>}
+            {i > 0 && (
+              <Flex align="center" height="32px">
+                AND
+              </Flex>
+            )}
             <RowFilterFields
               filter={filter}
               columnSource={columnSource}
@@ -151,19 +156,17 @@ export function RowFilterEditorRows({
               dateInputWidth={dateInputWidth}
               onUpdate={updateRowFilter}
             >
-              {({ columnSelect, operatorSelect, valueInput, isSqlExpr }) => (
-                <>
-                  {columnSelect}
-                  {operatorSelect}
-                  {valueInput &&
-                    (isSqlExpr ? (
-                      <Box flexGrow="1" minWidth="0">
-                        {valueInput}
-                      </Box>
-                    ) : (
-                      valueInput
-                    ))}
-                </>
+              {({ columnSelect, operatorSelect, valueInput }) => (
+                // Selects keep their text; short of room, the value wraps
+                <Flex gap="2" wrap="wrap" flexGrow="1" minWidth="0">
+                  {columnSelect && <Box flexShrink="0">{columnSelect}</Box>}
+                  {operatorSelect && <Box flexShrink="0">{operatorSelect}</Box>}
+                  {valueInput && (
+                    <Box flexGrow="1" flexBasis="160px" minWidth="0">
+                      {valueInput}
+                    </Box>
+                  )}
+                </Flex>
               )}
             </RowFilterFields>
             <IconButton

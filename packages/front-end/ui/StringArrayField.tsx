@@ -9,6 +9,7 @@ import TextareaAutosize from "react-textarea-autosize";
 import { PiRepeatBold, PiXBold } from "react-icons/pi";
 import Field, { FieldProps } from "@/components/Forms/Field";
 import { ReactSelectProps } from "@/components/Forms/SelectField";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import { Size } from "@/ui/sizes";
 import FieldIndicator, { CopyFieldIndicator } from "@/ui/FieldIndicator";
 
@@ -27,6 +28,8 @@ export type Props = Omit<
   size?: StringArrayFieldSize;
   /** Preserve the pre-design-system 36px control height. */
   legacyHeight?: boolean;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
 };
 
 const DEFAULT_DELIMITERS = ["Enter", "Tab", " ", ","];
@@ -160,8 +163,10 @@ export default function StringArrayField({
   size,
   legacyHeight,
   helpText,
+  patternMessage,
   ...otherProps
 }: Props) {
+  const patternHint = usePatternHint(pattern, patternMessage);
   const resolvedSize = size ?? "md";
   const usesLegacyHeight = legacyHeight ?? size === undefined;
   const styleSize = usesLegacyHeight ? "legacy" : resolvedSize;
@@ -196,11 +201,7 @@ export default function StringArrayField({
   };
 
   const onChange = (val: string[]) => {
-    if (pattern) {
-      const regex = new RegExp(pattern);
-      val = val.filter((v) => regex.test(v));
-    }
-    origOnChange(val);
+    origOnChange(patternHint.keep(val));
   };
 
   // The text as typed while editing; parsing drops empty entries, so text
@@ -280,6 +281,11 @@ export default function StringArrayField({
     if (!inputValue) return;
     if (delimiters.includes(event.key)) {
       event.preventDefault();
+      // Refused text stays to be fixed
+      if (!patternHint.fits(inputValue)) {
+        patternHint.keep([inputValue]);
+        return;
+      }
       if (removeDuplicates && value.includes(inputValue)) {
         setInputValue("");
         return;
@@ -303,12 +309,7 @@ export default function StringArrayField({
       let newValues = pastedText
         .split(/[\t\n,]+/)
         .map((s) => s.trim())
-        .filter(Boolean)
-        .filter((v) => {
-          // pattern validation
-          if (!pattern) return true;
-          return new RegExp(pattern).test(v);
-        });
+        .filter(Boolean);
 
       if (removeDuplicates) {
         // Remove duplicates within pasted values AND against existing values
@@ -330,6 +331,7 @@ export default function StringArrayField({
   return (
     <Field
       {...fieldProps}
+      error={fieldProps.error ?? patternHint.hint}
       helpText={
         rawTextMode
           ? (helpText ??
@@ -414,7 +416,10 @@ export default function StringArrayField({
               getOptionLabel={(option) => option}
               getOptionValue={(option) => option}
               onChange={(val) => onChange(val as string[])}
-              onInputChange={(val) => setInputValue(val)}
+              onInputChange={(val, meta) => {
+                setInputValue(val);
+                if (meta.action === "input-change") patternHint.typed(val);
+              }}
               onKeyDown={(event) => handleKeyDown(event)}
               onBlur={() => {
                 if (!inputValue) return;
@@ -425,10 +430,7 @@ export default function StringArrayField({
                 onChange([...value, inputValue]);
                 setInputValue("");
               }}
-              isValidNewOption={(val) => {
-                if (!pattern) return !!val;
-                return new RegExp(pattern).test(val);
-              }}
+              isValidNewOption={(val) => !!val && patternHint.fits(val)}
               placeholder={placeholder}
               value={value}
               {...ReactSelectProps}

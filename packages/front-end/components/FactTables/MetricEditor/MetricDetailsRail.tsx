@@ -21,7 +21,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Metadata from "@/ui/Metadata";
 import Link from "@/ui/Link";
 import { TYPE_LABELS } from "./MetricTypeSelect";
-import { formTypeFromStored } from "./metricFormTranslation";
+import { FormMetricType } from "./metricFormTranslation";
 
 type RailField = "tags" | "projects" | "owner";
 
@@ -29,10 +29,16 @@ type RailField = "tags" | "projects" | "owner";
 // own, in a modal that saves at once.
 export default function MetricDetailsRail({
   metric,
+  type,
+  onEditType,
   canEdit,
   blockedReason,
 }: {
   metric: FactMetricInterface;
+  // As edited; null for a definition the editor can't show.
+  type: FormMetricType | null;
+  // Goes to the page's type field, opening editing if need be.
+  onEditType: (() => void) | null;
   // Shows the pencils, which `blockedReason` disables.
   canEdit: boolean;
   blockedReason: string | null;
@@ -42,8 +48,6 @@ export default function MetricDetailsRail({
   const permissionsUtil = usePermissionsUtil();
   const [editing, setEditing] = useState<RailField | null>(null);
   const close = () => setEditing(null);
-  // As the definition reads it; one it can't show has no type to name.
-  const type = formTypeFromStored(metric);
   const save = async (changes: UpdateFactMetricProps) => {
     await apiCall(`/fact-metrics/${metric.id}`, {
       method: "PUT",
@@ -75,12 +79,20 @@ export default function MetricDetailsRail({
           owner={metric.owner}
           action={pencil("Edit owner", "owner")}
         />
-        {type.representable ? (
+        {type ? (
           <Metadata
             size="sm"
             stacked
-            label="Type"
-            value={<PanelText>{TYPE_LABELS[type.type]}</PanelText>}
+            label="Metric Type"
+            value={<PanelText>{TYPE_LABELS[type]}</PanelText>}
+            action={
+              onEditType ? (
+                <PanelEditButton
+                  label="Edit metric type"
+                  onClick={onEditType}
+                />
+              ) : null
+            }
           />
         ) : null}
         <Metadata

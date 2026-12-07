@@ -32,7 +32,9 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import useSessionStagedState from "@/hooks/useSessionStagedState";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
-import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
+import MetricEditor, {
+  RailDetailsProps,
+} from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
@@ -141,14 +143,23 @@ export default function MetricWorkspace({
   railDetails = null,
   detailsOnly = false,
   onEditDetails = null,
+  onEditType = null,
+  onNameField,
 }: {
   existing: FactMetricInterface | null;
   // Under the preview in the rail, for a saved metric's details.
-  railDetails?: ReactNode;
+  railDetails?: ((props: RailDetailsProps) => ReactNode) | null;
   // Only the description is editable, and only it is saved.
   detailsOnly?: boolean;
   // Opens details editing from a view-mode pencil; null without edit access.
   onEditDetails?: (() => void) | null;
+  // Opens full editing from a view-mode pencil; null without edit access.
+  onEditType?: (() => void) | null;
+  // While editing, the name being edited and a way to change it, for the
+  // page's title; null otherwise.
+  onNameField?: (
+    field: { value: string; set: (name: string) => void } | null,
+  ) => void;
   // Seeds defaults for a brand-new metric (create payload, not update) -
   // distinct from `existing`, which also decides POST vs PUT. Partial since
   // a metric template has no id/owner/tags/etc. of its own yet. When its
@@ -201,6 +212,15 @@ export default function MetricWorkspace({
     defaultValues: buildFormDefaults(seedSource, defaultsCtx),
   });
   const metricType = form.watch("metricType");
+  const name = form.watch("name");
+  useEffect(() => {
+    onNameField?.(
+      isEditing
+        ? { value: name, set: (next) => form.setValue("name", next) }
+        : null,
+    );
+    return () => onNameField?.(null);
+  }, [isEditing, name, onNameField, form]);
   const numeratorTable = form.watch("numerator.factTableId");
   const denominatorTable = form.watch("denominator.factTableId");
   const funnelSteps = form.watch("funnelSettings.steps");
@@ -358,6 +378,7 @@ export default function MetricWorkspace({
   async function handleSave() {
     if (existing && detailsOnly) {
       const details: UpdateFactMetricProps = {
+        name: form.getValues("name"),
         description: form.getValues("description"),
       };
       await apiCall(`/fact-metrics/${existing.id}`, {
@@ -580,6 +601,7 @@ export default function MetricWorkspace({
       <UnsavedChangesProvider value={changed}>
         <MetricEditor
           onEditDetails={onEditDetails}
+          onEditType={onEditType}
           existingMetric={existing}
           form={form}
           canEdit={isEditing && !detailsOnly}

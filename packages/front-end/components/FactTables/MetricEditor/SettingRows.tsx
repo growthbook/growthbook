@@ -204,7 +204,7 @@ export function MetricWindowRow({
             </Muted>
           </Text>
         ) : (
-          <Muted>None</Muted>
+          <Muted>None · all data after first exposure</Muted>
         )}
       </ValueRow>
     );
@@ -274,7 +274,13 @@ export function MetricWindowRow({
                 : "of the experiment"}
             </Text>
           </Flex>
-        ) : null}
+        ) : (
+          <HelperText status="info">
+            {windowSettings.delayValue
+              ? "Uses all data after exposure + metric delay"
+              : "Uses all data after a unit's first exposure"}
+          </HelperText>
+        )}
       </Flex>
     </SetupFieldRow>
   );
@@ -365,9 +371,9 @@ export function PriorRow({
           label="Override organization default"
           weight="regular"
           description={
-            prior.override || !orgPrior
-              ? undefined
-              : `Organization default: ${priorSummary(orgPrior)}`
+            orgPrior
+              ? `Organization default: ${priorSummary(orgPrior)}`
+              : undefined
           }
           value={prior.override}
           setValue={(override) => setPrior({ ...prior, override })}
@@ -465,9 +471,7 @@ export function CupedRow({
               </PremiumTooltip>
             }
             weight="regular"
-            description={
-              override ? undefined : `Organization default: ${orgCuped}`
-            }
+            description={`Organization default: ${orgCuped}`}
             value={override}
             setValue={setOverride}
             disabled={!hasCuped}
