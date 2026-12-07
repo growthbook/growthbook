@@ -1,18 +1,13 @@
-import { useMemo } from "react";
 import EChartsReact from "echarts-for-react";
 import { PiCheck } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
-import { FeatureInterface } from "shared/types/feature";
 import {
   FeatureUsageRange,
-  FeatureUsageResultInterface,
   FeatureUsageResultRow,
   FEATURE_USAGE_OTHER_VALUE,
 } from "shared/validators";
 import { ago, datetime } from "shared/dates";
 import { enumerateProductAnalyticsDateBuckets } from "shared/enterprise";
-import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
-import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
@@ -40,18 +35,16 @@ import TruncatedText from "@/ui/TruncatedText";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { FEATURE_USAGE_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
 import { formatDateByGranularity } from "@/enterprise/components/ProductAnalytics/util";
-import useFeatureUsageSource from "./useFeatureUsageSource";
+import {
+  Breakdown,
+  ChartType,
+  DEFAULT_RULE_ID,
+  FeatureUsageResponse,
+  getBreakdownKey,
+  getSourceLabel,
+  useFeatureUsageGraph,
+} from "./FeatureUsageGraphContext";
 import styles from "./EvaluationsGraph.module.scss";
-
-type ChartType = "bar" | "area";
-
-type FeatureUsageResponse = {
-  result: Pick<
-    FeatureUsageResultInterface,
-    "bucket" | "start" | "end" | "rows" | "dateUpdated" | "ranAt"
-  > | null;
-  error?: string;
-};
 
 const RANGE_LABELS: Record<FeatureUsageRange, string> = {
   "1d": "Past 24 hours",
@@ -81,10 +74,19 @@ const VALUE_COLORS = [
   "var(--teal-9)",
 ];
 
-function valueColor(value: string, index: number) {
-  if (value === "true") return cssColorToHex("var(--violet-9)");
-  if (value === "false") return cssColorToHex("var(--gray-7)");
-  if (value === OTHER) return cssColorToHex("var(--gray-8)");
+const BREAKDOWN_LABELS: Record<Breakdown, string> = {
+  value: "Value",
+  source: "Value source",
+  rule: "Rule",
+};
+
+// The default value is gray in every breakdown, like false
+function seriesColor(key: string, index: number) {
+  if (key === "true") return cssColorToHex("var(--violet-9)");
+  if (key === "false" || key === "defaultValue" || key === DEFAULT_RULE_ID) {
+    return cssColorToHex("var(--gray-7)");
+  }
+  if (key === OTHER) return cssColorToHex("var(--gray-8)");
   return cssColorToHex(VALUE_COLORS[index % VALUE_COLORS.length]);
 }
 
@@ -114,31 +116,54 @@ function getTotal(result: NonNullable<FeatureUsageResponse["result"]>) {
     .reduce((sum, r) => sum + r.evaluations, 0);
 }
 
-function getSeries(rows: FeatureUsageResultRow[], bucket: "hour" | "day") {
+/**
+ * One series per value, value source or rule, most evaluations first. Values
+ * past the most common are grouped as Other; rules no longer on the flag are
+ * left out, like the old usage graph.
+ */
+function getSeries(
+  rows: FeatureUsageResultRow[],
+  bucket: "hour" | "day",
+  breakdown: Breakdown,
+  ruleLabels: Map<string, string>,
+) {
+  const keyed = rows.flatMap((r) => {
+    const key = getBreakdownKey(r, breakdown);
+    if (breakdown === "rule" && !ruleLabels.has(key)) return [];
+    return [{ key, t: bucketKey(r.t, bucket), evaluations: r.evaluations }];
+  });
   const totals = new Map<string, number>();
-  rows.forEach((r) =>
-    totals.set(r.value, (totals.get(r.value) ?? 0) + r.evaluations),
+  keyed.forEach((r) =>
+    totals.set(r.key, (totals.get(r.key) ?? 0) + r.evaluations),
   );
-  // The server may have grouped values already; only real values are ranked
   const ranked = [...totals.entries()]
-    .filter(([v]) => v !== OTHER)
+    .filter(([k]) => k !== OTHER)
     .sort((a, b) => b[1] - a[1])
-    .map(([v]) => v);
+    .map(([k]) => k);
   const shown =
     ranked.length > MAX_SERIES ? ranked.slice(0, MAX_SERIES - 1) : ranked;
   const counts = new Map<string, Map<string, number>>();
-  rows.forEach((r) => {
-    const value = shown.includes(r.value) ? r.value : OTHER;
-    const byTime = counts.get(value) ?? new Map<string, number>();
-    const t = bucketKey(r.t, bucket);
-    byTime.set(t, (byTime.get(t) ?? 0) + r.evaluations);
-    counts.set(value, byTime);
+  keyed.forEach((r) => {
+    const key = shown.includes(r.key) ? r.key : OTHER;
+    const byTime = counts.get(key) ?? new Map<string, number>();
+    byTime.set(r.t, (byTime.get(r.t) ?? 0) + r.evaluations);
+    counts.set(key, byTime);
   });
-  return [...shown, ...(counts.has(OTHER) ? [OTHER] : [])].map((value, i) => ({
-    value,
-    label: value === OTHER ? OTHER_LABEL : value,
-    color: valueColor(value, i),
-    counts: counts.get(value) ?? new Map<string, number>(),
+  const label = (key: string) =>
+    key === OTHER
+      ? breakdown === "value"
+        ? OTHER_LABEL
+        : "Other"
+      : breakdown === "source"
+        ? getSourceLabel(key)
+        : breakdown === "rule"
+          ? (ruleLabels.get(key) ?? key)
+          : key;
+  return [...shown, ...(counts.has(OTHER) ? [OTHER] : [])].map((key, i) => ({
+    value: key,
+    label: label(key),
+    color: seriesColor(key, i),
+    counts: counts.get(key) ?? new Map<string, number>(),
   }));
 }
 
@@ -305,16 +330,30 @@ function SetupPrompt({ setupHref }: { setupHref: string }) {
   );
 }
 
-/** How often the Feature Flag is served, by value, at the top of Overview. */
-export default function EvaluationsGraph({
-  feature,
-}: {
-  feature: Pick<FeatureInterface, "id" | "project">;
-}) {
+/**
+ * How often the Feature Flag is served, at the top of Overview, stacked by
+ * value, value source or rule. Reads FeatureUsageGraphProvider.
+ */
+export default function EvaluationsGraph() {
   const settings = useOrgSettings();
-  const source = useFeatureUsageSource(feature);
+  const graph = useFeatureUsageGraph();
   // Series colors read CSS variables, so a theme change has to re-render them
   useAppearanceUITheme();
+  if (!graph) return null;
+  const {
+    source,
+    range,
+    setRange,
+    chartType,
+    setChartType,
+    breakdowns,
+    breakdown,
+    setBreakdown,
+    ruleLabels,
+    unavailable,
+    data,
+    error,
+  } = graph;
   const {
     projectDataSources,
     candidates,
@@ -326,31 +365,6 @@ export default function EvaluationsGraph({
     datasourceEnvironments,
     environmentOptions,
   } = source;
-  const [range, setRange] = useLocalStorage<FeatureUsageRange>(
-    "evaluations-graph-range",
-    "30d",
-  );
-  const [chartType, setChartType] = useLocalStorage<ChartType>(
-    "evaluations-graph-chart-type",
-    "bar",
-  );
-
-  const unavailable = datasource
-    ? isManagedWarehouseAwaitingProvisioning(datasource)
-    : false;
-  const path = useMemo(() => {
-    if (!datasource) return "";
-    const params = new URLSearchParams({
-      datasourceId: datasource.id,
-      range,
-      environments: [...environments].sort().join(","),
-    });
-    return `/feature/${feature.id}/usage?${params.toString()}`;
-  }, [feature.id, datasource, range, environments]);
-
-  const { data, error } = useApi<FeatureUsageResponse>(path, {
-    shouldRun: () => !!datasource && !unavailable,
-  });
 
   if (!datasource) {
     // Same choice as Diagnostics: the default Data Source when it's offered
@@ -369,7 +383,9 @@ export default function EvaluationsGraph({
   }
 
   const result = data?.result ?? null;
-  const series = result ? getSeries(result.rows, result.bucket) : [];
+  const series = result
+    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels)
+    : [];
   const total = result ? getTotal(result) : null;
   const headline = [
     // The buckets and labels are in UTC, like Product Analytics
@@ -441,6 +457,17 @@ export default function EvaluationsGraph({
             <DropdownMenuLabel>Time range</DropdownMenuLabel>
             {(Object.keys(RANGE_LABELS) as FeatureUsageRange[]).map((r) =>
               menuItem(RANGE_LABELS[r], r === range, () => setRange(r)),
+            )}
+            {breakdowns.length > 1 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Break down by</DropdownMenuLabel>
+                {breakdowns.map((b) =>
+                  menuItem(BREAKDOWN_LABELS[b], b === breakdown, () =>
+                    setBreakdown(b),
+                  ),
+                )}
+              </>
             )}
             {candidates.length > 1 && (
               <>

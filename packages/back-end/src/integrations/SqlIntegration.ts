@@ -1304,6 +1304,9 @@ export default abstract class SqlIntegration
                 : typeof row.value === "object"
                   ? JSON.stringify(row.value)
                   : String(row.value),
+          // An empty string means the column isn't mapped or was empty
+          ...(row.source ? { source: String(row.source) } : {}),
+          ...(row.rule_id ? { ruleId: String(row.rule_id) } : {}),
           evaluations: Number(row.evaluations) || 0,
         },
       ];

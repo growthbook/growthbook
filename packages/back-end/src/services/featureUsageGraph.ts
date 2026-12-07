@@ -56,6 +56,9 @@ export function getFeatureUsageDateRange(range: FeatureUsageRange): {
   return { start: dateRange.startDate, end: dateRange.endDate, bucket };
 }
 
+// Bumped when the graph query's results change shape, so saved ones rerun
+const GRAPH_QUERY_VERSION = 2;
+
 /** Changes when the Data Source's feature usage query or its mapping does. */
 export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
   const query = getActiveFeatureUsageQuery(
@@ -64,6 +67,7 @@ export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
   return createHash("sha256")
     .update(
       JSON.stringify([
+        GRAPH_QUERY_VERSION,
         datasource.type,
         query?.query ?? null,
         query?.columnMapping ?? null,

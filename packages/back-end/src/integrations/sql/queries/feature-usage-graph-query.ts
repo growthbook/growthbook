@@ -32,14 +32,18 @@ type CountsSource = {
   featureKeyColumn: string;
   /** A column or SQL expression, already a string; null when there's none */
   valueExpr: string | null;
+  /** The value source and rule ID, as string expressions; null when not mapped */
+  sourceExpr: string | null;
+  ruleIdExpr: string | null;
   environmentColumn: string;
   environments: string[];
 };
 
 /**
- * Counts evaluations by bucket and value, keeping the most common values and
- * counting the rest as one `is_other` row per bucket. Follows Product
- * Analytics' date filter, `dateTrunc` buckets and top-values CTE.
+ * Counts evaluations by bucket, value, value source and rule ID, keeping the
+ * most common values and counting the rest as `is_other` rows. Sources and
+ * rules aren't limited: a flag has few of them. Follows Product Analytics'
+ * date filter, `dateTrunc` buckets and top-values CTE.
  */
 function getCountsSql(
   dialect: SqlDialect,
@@ -47,9 +51,13 @@ function getCountsSql(
   params: FeatureUsageGraphQueryParams,
 ): string {
   const t = dialect.dateTrunc(source.timestampColumn, params.bucket);
+  // Typed, since Redshift can't group by an untyped literal from a CTE
+  const none = dialect.castToString("''");
   const filtered = `__filtered AS (
       SELECT
         ${t} AS t,
+        ${source.sourceExpr ?? none} AS s,
+        ${source.ruleIdExpr ?? none} AS r,
         ${
           // Typed, since Redshift can't group by an untyped literal from a CTE
           source.valueExpr ??
@@ -66,9 +74,9 @@ function getCountsSql(
         ${source.sql}
       ),
       ${filtered}
-      SELECT t, v AS value, 0 AS is_other, COUNT(*) AS evaluations
+      SELECT t, v AS value, 0 AS is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
       FROM __filtered
-      GROUP BY t, v`;
+      GROUP BY t, v, s, r`;
   }
 
   // Named `v` until the end: ClickHouse would read `value` inside the CASE
@@ -90,14 +98,16 @@ function getCountsSql(
     __bucketed AS (
       SELECT
         t,
+        s,
+        r,
         CASE WHEN ${isTop} THEN v ELSE NULL END AS value,
         -- NULL never matches IN, so it's kept as its own value
         CASE WHEN v IS NULL OR ${isTop} THEN 0 ELSE 1 END AS is_other
       FROM __filtered
     )
-    SELECT t, value, is_other, COUNT(*) AS evaluations
+    SELECT t, value, is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
     FROM __bucketed
-    GROUP BY t, value, is_other`;
+    GROUP BY t, value, is_other, s, r`;
 }
 
 /** Evaluations of one Feature Flag, counted by value per hour or day. */
@@ -136,6 +146,20 @@ export function getFeatureUsageGraphQuery(
       : valueType && valueType !== "string" && valueType !== "boolean"
         ? dialect.castToString(rawValueColumn)
         : rawValueColumn;
+  // Rule IDs can be numbers in a custom table; both are grouped as strings
+  const asString = (role: "source" | "rule_id") => {
+    const column = getFeatureUsageReturnedColumn(
+      featureUsageQuery,
+      role,
+      dialect,
+    );
+    if (!column) return null;
+    const type = getFeatureUsageColumnType(
+      featureUsageQuery,
+      getFeatureUsageReturnedColumn(featureUsageQuery, role) ?? "",
+    );
+    return type === "string" ? column : dialect.castToString(column);
+  };
 
   return format(
     `-- Feature Usage Graph Query
@@ -151,6 +175,8 @@ export function getFeatureUsageGraphQuery(
         timestampColumn: getFeatureUsageTimestampColumn(featureUsageQuery),
         featureKeyColumn: getFeatureUsageFeatureKeyColumn(featureUsageQuery),
         valueExpr,
+        sourceExpr: asString("source"),
+        ruleIdExpr: asString("rule_id"),
         environmentColumn: environmentColumn ?? "environment",
         environments: environmentColumn ? params.environments : [],
       },

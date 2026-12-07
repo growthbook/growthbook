@@ -37,6 +37,17 @@ const canHoldJson = (query: WithColumns, column: string) =>
       c.column === column && FEATURE_USAGE_JSON_ROOT_TYPES.includes(c.datatype),
   );
 
+// The mapping key for each optional column a query can return
+const RETURNED_COLUMN_MAPPING_KEYS = {
+  environment: "environmentColumn",
+  value: "valueColumn",
+  source: "sourceColumn",
+  rule_id: "ruleIdColumn",
+} as const;
+
+export type FeatureUsageReturnedRole =
+  keyof typeof RETURNED_COLUMN_MAPPING_KEYS;
+
 /**
  * The column the query returns for an optional role: the mapped column, the
  * standard name for an Event Forwarder, or a stored column with the standard
@@ -46,13 +57,10 @@ const canHoldJson = (query: WithColumns, column: string) =>
  */
 export function getFeatureUsageReturnedColumn(
   query: WithColumnMapping & WithColumns & Pick<FeatureUsageQuery, "managedBy">,
-  role: "environment" | "value",
+  role: FeatureUsageReturnedRole,
   dialect?: Pick<SqlDialect, "unquotedIdentifierFold" | "identifierQuote">,
 ): string | null {
-  const mapped =
-    role === "environment"
-      ? query.columnMapping?.environmentColumn
-      : query.columnMapping?.valueColumn;
+  const mapped = query.columnMapping?.[RETURNED_COLUMN_MAPPING_KEYS[role]];
   if (mapped) return mapped;
   if (isEventForwarderManaged(query)) return role;
   const stored = query.columns?.find(
@@ -69,7 +77,7 @@ export function getFeatureUsageReturnedColumn(
 /** Whether the query returns an optional column. */
 export function featureUsageQueryReturnsColumn(
   query: WithColumnMapping & WithColumns & Pick<FeatureUsageQuery, "managedBy">,
-  role: "environment" | "value",
+  role: FeatureUsageReturnedRole,
 ): boolean {
   return getFeatureUsageReturnedColumn(query, role) !== null;
 }

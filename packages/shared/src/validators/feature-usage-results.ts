@@ -11,10 +11,14 @@ export const featureUsageResultRowValidator = z.object({
   /** Start of the hour or day, as an ISO date in UTC */
   t: z.string(),
   value: z.string(),
+  /** The value source, like force or experiment; absent when not mapped */
+  source: z.string().optional(),
+  /** The rule that served the value, `$default` for the default value */
+  ruleId: z.string().optional(),
   evaluations: z.number(),
 });
 
-/** The latest evaluations-by-value counts for a Feature Flag, saved per query. */
+/** The latest evaluation counts for a Feature Flag, saved per query. */
 export const featureUsageResultValidator = baseSchema.extend({
   feature: z.string(),
   datasource: z.string(),

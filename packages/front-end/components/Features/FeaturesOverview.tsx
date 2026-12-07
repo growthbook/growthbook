@@ -74,6 +74,7 @@ import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
 import EvaluationsGraph from "@/components/Features/EvaluationsGraph";
+import { FeatureUsageGraphProvider } from "@/components/Features/FeatureUsageGraphContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -1003,8 +1004,12 @@ export default function FeaturesOverview({
     </RuleCard>
   );
 
+  // Evaluations are live traffic, so rules are named as the live revision has them
+  const liveRevision =
+    revisions.find((r) => r.version === feature.version) ?? revision;
+
   return (
-    <>
+    <FeatureUsageGraphProvider feature={feature} revision={liveRevision}>
       <Box className="contents container-fluid pagecontents">
         {invalidPrereqs.length > 0 && (
           <Callout status="error" mt="2" mb="3">
@@ -1039,7 +1044,7 @@ export default function FeaturesOverview({
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
         <Box mb="4" minWidth="0">
-          <EvaluationsGraph feature={feature} />
+          <EvaluationsGraph />
         </Box>
         <SectionFrame
           title="Environments"
@@ -1249,6 +1254,6 @@ export default function FeaturesOverview({
           />
         )}
       </Box>
-    </>
+    </FeatureUsageGraphProvider>
   );
 }

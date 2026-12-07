@@ -111,6 +111,36 @@ describe("getFeatureUsageGraphQuery", () => {
     expect(sql).not.toMatch(/\{\{startDate\}\}/);
   });
 
+  it("groups by value source and rule ID only when they're mapped", () => {
+    expect(sql).not.toMatch(/rule_id\s*AS\s*r\b/);
+    const withRules = getFeatureUsageGraphQuery(
+      bigQueryDialect,
+      bigQueryDatasource({
+        queries: {
+          featureUsage: [
+            {
+              id: "fuq",
+              query: "SELECT * FROM evals",
+              columnMapping: {
+                sourceColumn: "src",
+                ruleIdColumn: "rule",
+              },
+              columns: [
+                { column: "src", datatype: "string" },
+                { column: "rule", datatype: "number" },
+              ],
+            },
+          ],
+        },
+      }),
+      { feature: "my-flag", environments: [], ...range, bucket: "day" },
+    );
+    expect(withRules).toMatch(/src AS s\b/);
+    // A numeric rule ID is grouped as text
+    expect(withRules).toMatch(/CAST\(rule AS STRING\) AS r\b/i);
+    expect(withRules).toMatch(/GROUP BY\s+t,\s*v,\s*s,\s*r/);
+  });
+
   it("reads a stored column by the name it was stored with", () => {
     const upperSql = getFeatureUsageGraphQuery(
       bigQueryDialect,
