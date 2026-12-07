@@ -222,7 +222,8 @@ export default function PopulationImportModal({
   };
 
   const importAndCheck = async () => {
-    if (!selected || !selectedUnit) return;
+    // Only what's on screen can be imported; the form hides while loading
+    if (loading || !selected || !selectedUnit) return;
     if (pending.current === null) {
       setStage({ type: "importing" });
       const { warehouseImport } = await apiCall<{
@@ -424,7 +425,10 @@ export default function PopulationImportModal({
             </Button>
           </Modal.Close>
           {stage?.type !== "valid" ? (
-            <SubmitButton disabled={!selected} resume={locked && !stage} />
+            <SubmitButton
+              disabled={loading || !selected}
+              resume={locked && !stage}
+            />
           ) : (
             canUseVersion && (
               <Button
