@@ -21,7 +21,12 @@ import {
   cloneSnapshotAsQueued,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import type { Context } from "back-end/src/models/BaseModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  getPhasePriorDecisions,
+  pinSnapshotPriors,
+  shiftPriorDecisionsOnPhaseDelete,
+} from "back-end/src/models/ExperimentModel";
 import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/ExperimentSnapshotAnalysisChunkModel";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
@@ -31,6 +36,22 @@ import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimen
 import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
+  getPhasePriorDecisions: (
+    ...args: Parameters<typeof getPhasePriorDecisions>
+  ) =>
+    jest
+      .requireActual("back-end/src/models/ExperimentModel")
+      .getPhasePriorDecisions(...args),
+  pinSnapshotPriors: (...args: Parameters<typeof pinSnapshotPriors>) =>
+    jest
+      .requireActual("back-end/src/models/ExperimentModel")
+      .pinSnapshotPriors(...args),
+  shiftPriorDecisionsOnPhaseDelete: (
+    ...args: Parameters<typeof shiftPriorDecisionsOnPhaseDelete>
+  ) =>
+    jest
+      .requireActual("back-end/src/models/ExperimentModel")
+      .shiftPriorDecisionsOnPhaseDelete(...args),
   getExperimentById: jest.fn(),
 }));
 
@@ -285,6 +306,125 @@ describe("ExperimentSnapshotModel", () => {
     for (const key in collections) {
       await collections[key].deleteMany({});
     }
+  });
+
+  describe("phase prior decisions", () => {
+    const start = new Date("2026-11-15T12:00:00Z");
+    const selected = {
+      prior: {
+        type: "normalMixture" as const,
+        version: "2026-11-01",
+        components: [{ weight: 1, mean: 0, stddev: 0.02 }],
+      },
+    };
+
+    it("persists the snapshot's choice across a phase date correction and subsequent refresh", async () => {
+      const snapshot = makeSnapshotWithMetric("snp_fitted");
+      snapshot.type = "standard";
+      snapshot.settings.startDate = start;
+      snapshot.settings.metricSettings = [
+        {
+          id: "met_1",
+          computedSettings: {
+            customPrior: selected,
+            regressionAdjustmentEnabled: false,
+            regressionAdjustmentAvailable: false,
+            regressionAdjustmentDays: 0,
+            regressionAdjustmentReason: "",
+            properPrior: false,
+            properPriorMean: 0,
+            properPriorStdDev: 1,
+            windowSettings: {
+              type: "",
+              delayValue: 0,
+              delayUnit: "hours",
+              windowValue: 0,
+              windowUnit: "hours",
+            },
+          },
+        },
+      ];
+      const experiments = mongoose.connection.db!.collection("experiments");
+      const filter = { organization: "org_1", id: snapshot.experiment };
+      await experiments.insertOne({
+        ...filter,
+        phases: [{ dateStarted: start }],
+      });
+      const saved = await createExperimentSnapshotModel({
+        context: getSnapshotUpdateContext(),
+        data: snapshot,
+      });
+      expect(
+        saved.settings.metricSettings[0].computedSettings?.customPrior,
+      ).toEqual(selected);
+      const corrected = new Date("2026-10-31");
+      await experiments.updateOne(filter, {
+        $set: { "phases.0.dateStarted": corrected },
+      });
+      const pinned = await getPhasePriorDecisions(
+        "org_1",
+        snapshot.experiment,
+        0,
+        ["met_1"],
+      );
+      expect(pinned.get("met_1")).toMatchObject({
+        version: selected.prior.version,
+      });
+      await pinSnapshotPriors("org_1", snapshot.experiment, 0, corrected, [
+        { metric: "met_1", selection: selected },
+      ]);
+    });
+
+    it("preserves absence for a metric previously analyzed by an overall snapshot", async () => {
+      const snapshot = makeSnapshotWithMetric("snp_before_publish");
+      snapshot.type = "standard";
+      snapshot.settings.metricSettings = [{ id: "met_1" }];
+      await createExperimentSnapshotModel({
+        context: getSnapshotUpdateContext(),
+        data: snapshot,
+      });
+      const pinned = await getPhasePriorDecisions(
+        "org_1",
+        snapshot.experiment,
+        0,
+        ["met_1", "new"],
+      );
+      expect(pinned.get("met_1")).toEqual({ skipped: "previouslyUnadjusted" });
+      expect(pinned.has("new")).toBe(false);
+    });
+
+    it("allows only one concurrent decision and carries it with the phase on deletion", async () => {
+      const id = "exp_concurrent_priors";
+      await mongoose.connection
+        .db!.collection("experiments")
+        .insertOne({
+          organization: "org_1",
+          id,
+          phases: [{ dateStarted: start }, { dateStarted: start }],
+        });
+      const outcomes = await Promise.allSettled([
+        pinSnapshotPriors("org_1", id, 1, start, [
+          { metric: "met_1", selection: selected },
+        ]),
+        pinSnapshotPriors("org_1", id, 1, start, [
+          { metric: "met_1", selection: { skipped: "noVersion" } },
+        ]),
+      ]);
+      expect(
+        outcomes.filter((result) => result.status === "fulfilled"),
+      ).toHaveLength(1);
+      const winner = (
+        await getPhasePriorDecisions("org_1", id, 1, ["met_1"])
+      ).get("met_1");
+      expect(winner).toBeDefined();
+      await shiftPriorDecisionsOnPhaseDelete("org_1", id, 0);
+      expect(
+        (await getPhasePriorDecisions("org_1", id, 0, ["met_1"])).get("met_1"),
+      ).toMatchObject({ ...winner, phase: 0 });
+      expect(
+        (await getPhasePriorDecisions("org_1", id, 1, ["met_1"])).size,
+      ).toBe(0);
+    });
   });
 
   describe("createExperimentSnapshotModel", () => {

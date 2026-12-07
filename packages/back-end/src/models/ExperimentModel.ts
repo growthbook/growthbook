@@ -1,3 +1,4 @@
+import type { PriorDecision, SnapshotPriorSelection } from "shared/validators";
 import { each, isEqual, omit, pick, uniqBy, uniqWith } from "lodash";
 import mongoose, { FilterQuery } from "mongoose";
 import uniqid from "uniqid";
@@ -509,11 +510,143 @@ export const ExperimentModel = mongoose.model<ExperimentInterface>(
  * @param doc
  */
 const toInterface: ToInterface<ExperimentInterface> = (doc) => {
-  const experiment = removeMongooseFields(doc);
+  const experiment = removeMongooseFields<Record<string, unknown>>(doc);
+  delete experiment.metricPriorDecisions;
   return upgradeExperimentDoc(
     experiment as unknown as LegacyExperimentInterface,
   );
 };
+
+type StoredPriorDecision = PriorDecision & { phase: number; metric: string };
+
+type ExperimentPriorDocument = {
+  id: string;
+  organization: string;
+  metricPriorDecisions?: StoredPriorDecision[];
+};
+
+export async function getPhasePriorDecisions(
+  organization: string,
+  experiment: string,
+  phase: number,
+  metricIds: string[],
+) {
+  const doc = await getCollection<ExperimentPriorDocument>(COLLECTION).findOne(
+    { organization, id: experiment },
+    { projection: { metricPriorDecisions: 1 } },
+  );
+  const decisions = new Map<string, PriorDecision>(
+    (doc?.metricPriorDecisions ?? [])
+      .filter((p) => p.phase === phase)
+      .map((p) => [p.metric, p]),
+  );
+  const unpinned = metricIds.filter((id) => !decisions.has(id));
+  if (unpinned.length) {
+    const analyzed = await getCollection(
+      "experimentsnapshots",
+    ).distinct<string>("settings.metricSettings.id", {
+      organization,
+      experiment,
+      phase,
+      dimension: null,
+      type: { $in: ["standard", null] },
+      "settings.metricSettings.id": { $in: unpinned },
+    });
+    for (const id of unpinned) {
+      if (analyzed.includes(id))
+        decisions.set(id, { skipped: "previouslyUnadjusted" });
+    }
+  }
+  return decisions;
+}
+
+export async function pinSnapshotPriors(
+  organization: string,
+  experiment: string,
+  phase: number,
+  start: Date,
+  selections: { metric: string; selection: SnapshotPriorSelection }[],
+) {
+  if (!selections.length) return;
+  const decisions = selections.map(
+    ({ metric, selection }): StoredPriorDecision => {
+      if ("prior" in selection)
+        return { phase, metric, version: selection.prior.version };
+      if (selection.version)
+        return { phase, metric, version: selection.version };
+      return { phase, metric, skipped: selection.skipped };
+    },
+  );
+  const result = await getCollection<ExperimentPriorDocument>(
+    COLLECTION,
+  ).updateOne(
+    {
+      organization,
+      id: experiment,
+      [`phases.${phase}.dateStarted`]: start,
+      $nor: decisions.map((p) => ({
+        metricPriorDecisions: {
+          $elemMatch: {
+            phase,
+            metric: p.metric,
+            ...("version" in p
+              ? { version: { $ne: p.version } }
+              : { skipped: { $ne: p.skipped } }),
+          },
+        },
+      })),
+    },
+    { $addToSet: { metricPriorDecisions: { $each: decisions } } },
+  );
+  if (!result.matchedCount)
+    throw new Error(
+      "The phase or its fitted prior changed while planning this snapshot. Refresh again.",
+    );
+}
+
+export async function shiftPriorDecisionsOnPhaseDelete(
+  organization: string,
+  experiment: string,
+  phase: number,
+) {
+  await getCollection<ExperimentPriorDocument>(COLLECTION).updateOne(
+    {
+      organization,
+      id: experiment,
+      "metricPriorDecisions.phase": { $gte: phase },
+    },
+    [
+      {
+        $set: {
+          metricPriorDecisions: {
+            $map: {
+              input: {
+                $filter: {
+                  input: "$metricPriorDecisions",
+                  as: "p",
+                  cond: { $ne: ["$$p.phase", phase] },
+                },
+              },
+              as: "p",
+              in: {
+                $cond: [
+                  { $gt: ["$$p.phase", phase] },
+                  {
+                    $mergeObjects: [
+                      "$$p",
+                      { phase: { $subtract: ["$$p.phase", 1] } },
+                    ],
+                  },
+                  "$$p",
+                ],
+              },
+            },
+          },
+        },
+      },
+    ],
+  );
+}
 
 async function findExperiments(
   context: ReqContext | ApiReqContext,
@@ -1153,7 +1286,7 @@ export async function updateExperiment({
 
   const allChanges = {
     // The public share uid belongs to the server: a caller can never set it.
-    ...omit(changes, "uid"),
+    ...omit(changes, ["uid", "metricPriorDecisions"]),
     // Experiments from before uids existed get one the first time they go public.
     ...(changes.shareLevel === "public" && !experiment.uid
       ? { uid: uuidv4().replace(/-/g, "") }

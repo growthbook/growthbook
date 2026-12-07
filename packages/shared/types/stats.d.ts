@@ -1,6 +1,6 @@
 export { StatsEngine } from "shared/validators";
 
-import { BanditResult } from "shared/validators";
+import { BanditResult, SelectedMetricPrior } from "shared/validators";
 import {
   ExperimentFactMetricsQueryResponseRows,
   ExperimentMetricQueryResponseRows,
@@ -358,6 +358,7 @@ export interface MetricSettingsForStatsEngine {
   covariate_metric_type?: "count" | "binomial" | "quantile";
   keep_theta?: boolean;
   quantile_value?: number;
+  custom_prior?: SelectedMetricPrior;
   prior_proper?: boolean;
   prior_mean?: number;
   prior_stddev?: number;

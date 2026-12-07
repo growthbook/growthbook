@@ -192,6 +192,17 @@ type WriteOptions = {
 };
 
 export class FactMetricModel extends BaseClass<WriteOptions> {
+  public override update(
+    existing: FactMetricInterface,
+    updates: UpdateProps<FactMetricInterface>,
+    writeOptions?: WriteOptions,
+    options?: { onWritten?: (doc: FactMetricInterface) => void },
+  ) {
+    return "customPrior" in updates
+      ? this.updateIfUnchanged(existing, updates, writeOptions, options)
+      : super.update(existing, updates, writeOptions, options);
+  }
+
   protected canRead(doc: FactMetricInterface): boolean {
     return this.context.hasPermission("readData", doc.projects || []);
   }
@@ -457,6 +468,9 @@ export class FactMetricModel extends BaseClass<WriteOptions> {
   }
 
   protected async beforeCreate(doc: FactMetricInterface) {
+    if (doc.customPrior && !this.context.isApiRequest) {
+      throw new Error("Publish fitted priors through the REST API.");
+    }
     if (!doc.id.match(/^fact__[-a-zA-Z0-9_]+$/)) {
       throw new Error(
         "Fact metric ids MUST start with 'fact__' and contain only letters, numbers, underscores, and dashes",
@@ -485,6 +499,31 @@ export class FactMetricModel extends BaseClass<WriteOptions> {
     newDoc: FactMetricInterface,
     writeOptions?: WriteOptions,
   ) {
+    if ("customPrior" in updates) {
+      if (!this.context.isApiRequest)
+        throw new Error("Publish fitted priors through the REST API.");
+      const published = existing.customPrior?.versions ?? [];
+      const incoming = newDoc.customPrior?.versions ?? [];
+      const latest = published
+        .map((v) => v.effectiveFrom)
+        .sort()
+        .at(-1);
+      const incomingVersions = new Map(
+        incoming.map((v) => [v.effectiveFrom, v]),
+      );
+      if (
+        published.some(
+          (v) => !isEqual(v, incomingVersions.get(v.effectiveFrom)),
+        ) ||
+        (latest &&
+          incoming.filter((v) => v.effectiveFrom <= latest).length !==
+            published.length)
+      ) {
+        throw new Error(
+          "Published prior versions are immutable. Append a later fit or withdrawal.",
+        );
+      }
+    }
     // A fact-table column cascade only maintains derived state, so that write
     // is exempt from the channel guard below. See removeAutoSlices.
     if (

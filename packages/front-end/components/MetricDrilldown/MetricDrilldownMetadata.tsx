@@ -1,3 +1,4 @@
+import type { SnapshotPriorSelection } from "shared/validators";
 import { Flex, Tooltip } from "@radix-ui/themes";
 import { MdSwapCalls } from "react-icons/md";
 import {
@@ -33,11 +34,13 @@ function formatPercentileCap(
 }
 
 export function MetricDrilldownMetadata({
+  fittedPrior,
   statsEngine,
   variationNames,
   lookbackOverride,
   row,
 }: {
+  fittedPrior?: SnapshotPriorSelection;
   statsEngine: StatsEngine;
   variationNames: string[];
   lookbackOverride?: LookbackOverride;
@@ -187,6 +190,9 @@ export function MetricDrilldownMetadata({
           label="Bayesian Prior"
           value={
             <MetricDrilldownPrior
+              fittedPrior={
+                fittedPrior && "prior" in fittedPrior ? fittedPrior : undefined
+              }
               names={variationNames}
               results={row.variations}
             />

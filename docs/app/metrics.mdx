@@ -352,6 +352,31 @@ However, you can also set metric specific priors by opening the Edit Metric moda
 
 Additionally, you can use experiment metric overrides to further customize these priors for each experiment.
 
+Fact metrics can also use a normal-mixture prior fitted outside GrowthBook. Publish dated versions in the fact metric's `customPrior` field through the REST API. Each fitted version contains its components and the populations where it applies. The fit cutoff must precede the effective date. To stop using a fit for new phases, append a version with `withdrawn: true`. Existing versions are immutable.
+
+For example, publish the following field on a fact metric. Component means and standard deviations are expressed in relative-lift units. A standard deviation of `0.01` represents a 1% lift.
+
+```json
+{
+  "customPrior": {
+    "type": "normalMixture",
+    "versions": [
+      {
+        "effectiveFrom": "2026-11-02",
+        "fitCutoff": "2026-11-01",
+        "appliesTo": { "exposureQueryIds": ["assignment"] },
+        "components": [
+          { "mean": 0, "stddev": 0.001, "weight": 0.8 },
+          { "mean": 0, "stddev": 0.01, "weight": 0.2 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For an overall Bayesian analysis, GrowthBook selects the newest version effective when the experiment phase started and retains that decision across refreshes. If the phase already had a result for the metric before its first fitted prior was published, it keeps using the existing analysis. Both lift views use relative standard error for the precision check. The results table labels adjusted estimates, and the drilldown shows the observed lift alongside them. An experiment-level prior override takes precedence.
+
 You can read more about Bayesian priors on [our statistical details page](/statistics/details).
 
 ## Metric Slices

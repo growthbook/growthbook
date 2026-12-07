@@ -88,3 +88,29 @@ describe("Fact Metric REST validators", () => {
     ).toThrow();
   });
 });
+
+describe("fitted metric priors", () => {
+  const fit = {
+    effectiveFrom: "2026-11-02",
+    fitCutoff: "2026-11-01",
+    components: [{ mean: 0, stddev: 0.1, weight: 1 }],
+  };
+  const patch = (versions: unknown[]) =>
+    updateFactMetricValidator.bodySchema.safeParse({
+      customPrior: { type: "normalMixture", versions },
+    });
+  it("accepts a fitted version followed by a dated withdrawal", () => {
+    expect(
+      patch([fit, { effectiveFrom: "2026-12-02", withdrawn: true }]).success,
+    ).toBe(true);
+  });
+  it("rejects overlapping history and invalid fits", () => {
+    for (const versions of [
+      [fit, fit],
+      [{ ...fit, fitCutoff: fit.effectiveFrom }],
+      [{ ...fit, components: [{ mean: 0, stddev: 0, weight: 1 }] }],
+      [{ ...fit, components: [{ mean: 0, stddev: 1, weight: 0.9 }] }],
+    ])
+      expect(patch(versions).success).toBe(false);
+  });
+});

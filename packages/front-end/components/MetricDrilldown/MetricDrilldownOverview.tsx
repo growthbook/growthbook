@@ -254,6 +254,10 @@ function MetricDrilldownOverview({
           Metric definition
         </Text>
         <MetricDrilldownMetadata
+          fittedPrior={
+            settings?.metricSettings.find((m) => m.id === metric.id)
+              ?.computedSettings?.customPrior
+          }
           variationNames={variations.map((v) => v.name)}
           statsEngine={statsEngine}
           lookbackOverride={lookbackOverride}

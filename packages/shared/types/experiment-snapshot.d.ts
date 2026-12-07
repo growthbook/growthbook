@@ -1,5 +1,9 @@
 import { MidExperimentPowerCalculationResult } from "shared/enterprise";
-import { BanditResult, ExposureDimensionsForSnapshot } from "shared/validators";
+import {
+  BanditResult,
+  ExposureDimensionsForSnapshot,
+  SnapshotPriorSelection,
+} from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
   AnalysisKeyType,
@@ -115,6 +119,7 @@ export interface MetricForSnapshot {
     regressionAdjustmentAvailable: boolean;
     regressionAdjustmentDays: number;
     regressionAdjustmentReason: string;
+    customPrior?: SnapshotPriorSelection;
     properPrior: boolean;
     properPriorMean: number;
     properPriorStdDev: number;

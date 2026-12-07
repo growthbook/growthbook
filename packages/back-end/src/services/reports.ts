@@ -1,3 +1,4 @@
+import type { SnapshotPriorSelection } from "shared/validators";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_METRIC_WINDOW,
@@ -312,6 +313,7 @@ function generateWindowSettings(
 
 export function getMetricForSnapshot({
   id,
+  getCustomPrior,
   metricMap,
   settingsForSnapshotMetrics,
   metricOverrides,
@@ -321,6 +323,9 @@ export function getMetricForSnapshot({
   banditConversionWindowUnit,
 }: {
   id: string | null | undefined;
+  getCustomPrior?: (
+    metric: ExperimentMetricInterface,
+  ) => SnapshotPriorSelection | undefined;
   metricMap: Map<string, ExperimentMetricInterface>;
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   metricOverrides?: MetricOverride[];
@@ -332,6 +337,7 @@ export function getMetricForSnapshot({
   if (!id) return null;
   const metric = metricMap.get(id);
   if (!metric) return null;
+  const customPrior = getCustomPrior?.(metric);
 
   // For slice metrics, use the base metric ID for lookups
   const { baseMetricId } = parseSliceMetricId(id);
@@ -357,6 +363,7 @@ export function getMetricForSnapshot({
       userIdTypes: (!isFactMetric(metric) && metric.userIdTypes) || undefined,
     },
     computedSettings: {
+      ...(customPrior ? { customPrior } : {}),
       windowSettings: generateWindowSettings(
         metric,
         overrides,
@@ -523,6 +530,7 @@ export async function createReportSnapshot({
 
   const snapshotSettings = getReportSnapshotSettings({
     report,
+    sourceSettings: snapshotData.settings,
     analysisSettings,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
@@ -603,6 +611,7 @@ export async function createReportSnapshot({
 
 export function getReportSnapshotSettings({
   report,
+  sourceSettings,
   analysisSettings,
   phaseIndex,
   orgPriorSettings,
@@ -614,6 +623,7 @@ export function getReportSnapshotSettings({
   experiment,
 }: {
   report: ExperimentSnapshotReportInterface;
+  sourceSettings?: ExperimentSnapshotSettings;
   analysisSettings: ExperimentSnapshotAnalysisSettings;
   phaseIndex: number;
   orgPriorSettings: MetricPriorSettings | undefined;
@@ -729,6 +739,32 @@ export function getReportSnapshotSettings({
       getMetricForSnapshot({
         id: m,
         metricMap,
+        getCustomPrior: (metric) => {
+          const source = sourceSettings?.metricSettings.find(
+            (m) => m.id === metric.id,
+          )?.computedSettings?.customPrior;
+          if (!source || !sourceSettings) return undefined;
+          if (
+            sourceSettings.datasourceId !==
+              (report.experimentAnalysisSettings.datasource || "") ||
+            sourceSettings.exposureQueryId !==
+              report.experimentAnalysisSettings.exposureQueryId ||
+            sourceSettings.exposureQueryIdentifierType !==
+              exposureQueryIdentifierType ||
+            (sourceSettings.segment || "") !==
+              (report.experimentAnalysisSettings.segment || "") ||
+            (sourceSettings.queryFilter || "") !==
+              (report.experimentAnalysisSettings.queryFilter || "")
+          )
+            return { skipped: "population" };
+          if (
+            report.experimentAnalysisSettings.metricOverrides?.find(
+              (o) => o.id === metric.id,
+            )?.properPriorOverride
+          )
+            return { skipped: "experimentOverride" };
+          return source;
+        },
         settingsForSnapshotMetrics,
         metricOverrides: report.experimentAnalysisSettings.metricOverrides,
         decisionFrameworkSettings:

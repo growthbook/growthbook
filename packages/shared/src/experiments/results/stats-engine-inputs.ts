@@ -18,11 +18,13 @@ export function getMetricStatsEngineInputs(
     properPrior: boolean;
     properPriorMean: number;
     properPriorStdDev: number;
+    customPrior?: import("shared/validators").SnapshotPriorSelection;
     targetMDE?: number;
   },
   settings: BusinessMetricLists,
 ) {
   return {
+    ...(priors.customPrior ? { customPrior: priors.customPrior } : {}),
     properPrior: priors.properPrior,
     properPriorMean: priors.properPriorMean,
     properPriorStdDev: priors.properPriorStdDev,

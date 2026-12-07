@@ -1,4 +1,5 @@
 import React from "react";
+import type { SnapshotPriorSelection } from "shared/validators";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
 
 const skipped: Record<string, string> = {
@@ -12,20 +13,60 @@ const skipped: Record<string, string> = {
   statsEngine: "Frequentist analysis",
   noVersion: "No version was in effect at phase start",
   withdrawn: "The prior was withdrawn",
+  previouslyUnadjusted:
+    "This phase was analyzed before a fitted prior was configured",
   population: "The experiment population is outside the fitted population",
   experimentOverride: "The experiment specifies its own prior",
 };
 
+function ComponentTable({
+  caption,
+  components,
+}: {
+  caption: string;
+  components: NonNullable<SnapshotMetric["posteriorComponents"]>;
+}) {
+  return (
+    <table>
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Weight</th>
+          <th scope="col">Mean</th>
+          <th scope="col">Standard deviation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {components.map((c, index) => (
+          <tr key={index}>
+            {[c.weight, c.mean, c.stddev].map((value, j) => (
+              <td key={j}>{Number(value.toPrecision(5))}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function MetricDrilldownPrior({
+  fittedPrior,
   names,
   results,
 }: {
+  fittedPrior?: Extract<SnapshotPriorSelection, { prior: unknown }>;
   names: string[];
   results: SnapshotMetric[];
 }) {
   return (
     <details>
       <summary>Fitted prior details</summary>
+      {fittedPrior && (
+        <ComponentTable
+          caption={`Fitted prior ${fittedPrior.prior.version}${fittedPrior.label ? ` (${fittedPrior.label})` : ""}, relative lift`}
+          components={fittedPrior.prior.components}
+        />
+      )}
       {results.map((result, i) => {
         const { customPriorVersion, customPriorSkipped } =
           result.realizedSettings ?? {};
@@ -37,25 +78,10 @@ export function MetricDrilldownPrior({
               ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
               : `Applied version ${customPriorVersion}`}
             {!!result.posteriorComponents?.length && (
-              <table>
-                <caption>Posterior components</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Weight</th>
-                    <th scope="col">Mean</th>
-                    <th scope="col">Standard deviation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.posteriorComponents.map((c, index) => (
-                    <tr key={index}>
-                      {[c.weight, c.mean, c.stddev].map((value, j) => (
-                        <td key={j}>{Number(value.toPrecision(5))}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ComponentTable
+                caption="Posterior components"
+                components={result.posteriorComponents}
+              />
             )}
           </div>
         );

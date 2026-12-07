@@ -1,3 +1,4 @@
+import type { PriorDecision } from "shared/validators";
 import uniqid from "uniqid";
 import cronParser from "cron-parser";
 import { z } from "zod";
@@ -85,6 +86,7 @@ import {
   isFactMetricJoinable,
   isMetricJoinable,
   parseDimensionId,
+  selectMetricPrior,
   parseFunnelStepMetricId,
   parseSliceMetricId,
   getAllVariations,
@@ -196,7 +198,10 @@ import {
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { generateId } from "back-end/src/util/uuid";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
-import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import {
+  getPhasePriorDecisions,
+  updateExperiment,
+} from "back-end/src/models/ExperimentModel";
 import {
   findVisualChangesetsByExperiment,
   syncVisualChangesWithVariations,
@@ -737,6 +742,7 @@ export function createMetricEligibilityResolver(params: {
 }
 
 type SnapshotSettingsArgs = {
+  priorDecisions?: ReadonlyMap<string, PriorDecision>;
   experiment: ExperimentInterface;
   phaseIndex: number;
   dimension: string | null;
@@ -753,6 +759,7 @@ type SnapshotSettingsArgs = {
 };
 
 export function getSnapshotSettings({
+  priorDecisions,
   experiment,
   phaseIndex,
   dimension,
@@ -901,6 +908,39 @@ export function getSnapshotSettings({
       getMetricForSnapshot({
         id: m,
         metricMap,
+        getCustomPrior: (metric) => {
+          if (
+            !isFactMetric(metric) ||
+            !metric.customPrior ||
+            experiment.type === "multi-armed-bandit" ||
+            parseSliceMetricId(metric.id).isSliceMetric ||
+            parseFunnelStepMetricId(metric.id).isFunnelStepMetric
+          )
+            return undefined;
+          const pinned = priorDecisions?.get(metric.id);
+          if (pinned && "skipped" in pinned) return { skipped: pinned.skipped };
+          if (
+            experiment.metricOverrides?.find((o) => o.id === metric.id)
+              ?.properPriorOverride
+          ) {
+            return {
+              skipped: "experimentOverride",
+              ...(pinned && "version" in pinned
+                ? { version: pinned.version }
+                : {}),
+            };
+          }
+          return selectMetricPrior(
+            metric.customPrior,
+            {
+              phaseStart: phase.dateStarted,
+              exposureQueryId: experiment.exposureQueryId,
+              identifierType: exposureQueryIdentifierType,
+              experimentType: experiment.type ?? "standard",
+            },
+            pinned,
+          );
+        },
         settingsForSnapshotMetrics,
         metricOverrides: experiment.metricOverrides,
         decisionFrameworkSettings: experiment.decisionFrameworkSettings,
@@ -1971,7 +2011,25 @@ async function getSnapshotSettingsArgs({
           organization.settings?.updateSchedule ?? null,
         )
       : null;
+  const fittedMetricIds = getAllMetricIdsFromExperiment(
+    experiment,
+    true,
+    metricGroups,
+  ).filter((id) => {
+    const metric = metricMap.get(id);
+    return metric && isFactMetric(metric) && metric.customPrior;
+  });
   return {
+    ...(fittedMetricIds.length
+      ? {
+          priorDecisions: await getPhasePriorDecisions(
+            organization.id,
+            experiment.id,
+            phaseIndex,
+            fittedMetricIds,
+          ),
+        }
+      : {}),
     experiment,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,

@@ -278,6 +278,7 @@ type IgnoredComputedSettingsFieldForIncrementalRefresh =
   | "regressionAdjustmentAvailable"
   | "regressionAdjustmentReason"
   | "properPrior"
+  | "customPrior"
   | "properPriorMean"
   | "properPriorStdDev"
   | "targetMDE";
