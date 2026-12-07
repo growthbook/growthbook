@@ -100,7 +100,7 @@ export async function startWarehouseImport(
 
   // Fails fast here; the runner checks again when the query actually starts.
   try {
-    assertWarehouseImportSlotFree();
+    assertWarehouseImportSlotFree(context.org.id);
   } catch (e) {
     context.logger.info(
       {

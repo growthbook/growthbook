@@ -445,4 +445,34 @@ describe("ClickHouse streamQuery", () => {
     );
     expect(close).toHaveBeenCalled();
   });
+
+  it("fails on the exception row ClickHouse sends for an error after rows", async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [{ json: () => ({ unit_id: "a" }) }];
+            yield [
+              { json: () => ({ unit_id: "b" }) },
+              { json: () => ({ exception: "Code: 159. Timeout exceeded" }) },
+            ];
+          })(),
+      }),
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const rows: Record<string, unknown>[][] = [];
+    await expect(
+      (async () => {
+        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
+          queryType: "connectionTest",
+        })) {
+          rows.push(chunk);
+        }
+      })(),
+    ).rejects.toThrow("Timeout exceeded");
+    expect(rows).toEqual([[{ unit_id: "a" }]]);
+    expect(close).toHaveBeenCalled();
+  });
 });

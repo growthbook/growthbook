@@ -160,16 +160,34 @@ export const s3FileStorage: FileStorage = {
 
   // Multipart upload, which S3 aborts if the body throws.
   async writeStream(key, contentType, body, cfg) {
-    await new Upload({
-      client: getS3Client(cfg.s3Region),
-      params: {
-        Bucket: cfg.s3Bucket,
-        Key: key,
-        Body: Readable.from(body),
-        ContentType: contentType,
-        ...(cfg.cacheControl ? { CacheControl: cfg.cacheControl } : {}),
-      },
-    }).done();
+    let bodyError: unknown;
+    const tracked = (async function* () {
+      try {
+        yield* body;
+      } catch (e) {
+        bodyError = e;
+        throw e;
+      }
+    })();
+    try {
+      await new Upload({
+        client: getS3Client(cfg.s3Region),
+        params: {
+          Bucket: cfg.s3Bucket,
+          Key: key,
+          Body: Readable.from(tracked),
+          ContentType: contentType,
+          ...(cfg.cacheControl ? { CacheControl: cfg.cacheControl } : {}),
+        },
+      }).done();
+    } catch (e) {
+      if (bodyError === undefined) throw e;
+      // A denied abort (no s3:AbortMultipartUpload) would hide why the write failed.
+      if (e !== bodyError) {
+        logger.warn(e, `Failed to abort the multipart upload of ${key}`);
+      }
+      throw bodyError;
+    }
   },
 
   readRange(key, start, end, cfg) {

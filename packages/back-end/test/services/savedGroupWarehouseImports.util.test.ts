@@ -3,6 +3,7 @@ import {
   importStatusForQuery,
   assertWarehouseImportSlotFree,
   MAX_RUNNING_WAREHOUSE_IMPORTS,
+  MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
   streamMembersCsv,
   toMembersCsv,
   toSavedGroupWarehouseImportResponse,
@@ -103,6 +104,19 @@ describe("streamMembersCsv", () => {
     ).rejects.toThrow("longer than 255");
   });
 
+  it("fails on a row with no unit_id instead of writing it", async () => {
+    await expect(
+      readCsv(
+        streamMembersCsv(
+          chunks([{ unit_id: "a" }, { other: "b" }]),
+          "id",
+          { members: 0, bytes: 0 },
+          10,
+        ),
+      ),
+    ).rejects.toThrow("no unit_id");
+  });
+
   it("fails past the member cap it was given, before writing those rows", async () => {
     const written = { members: 0, bytes: 0 };
     await expect(
@@ -135,26 +149,49 @@ describe("withWarehouseImportSlot", () => {
   it("refuses an import past the limit and frees slots when imports end", async () => {
     let finish = () => {};
     const done = new Promise<void>((resolve) => (finish = resolve));
-    const running = Array.from({ length: MAX_RUNNING_WAREHOUSE_IMPORTS }, () =>
-      withWarehouseImportSlot(() => done),
+    const running = Array.from(
+      { length: MAX_RUNNING_WAREHOUSE_IMPORTS },
+      (_, i) => withWarehouseImportSlot(`org_${i}`, () => done),
     );
 
-    await expect(withWarehouseImportSlot(async () => "extra")).rejects.toThrow(
-      "Too many warehouse imports are running right now",
-    );
-    expect(() => assertWarehouseImportSlotFree()).toThrow(
+    await expect(
+      withWarehouseImportSlot("org_new", async () => "extra"),
+    ).rejects.toThrow("Too many warehouse imports are running right now");
+    expect(() => assertWarehouseImportSlotFree("org_new")).toThrow(
       expect.objectContaining({ status: 429 }),
     );
 
     finish();
     await Promise.all(running);
     await expect(
-      withWarehouseImportSlot(() => Promise.reject(new Error("query failed"))),
+      withWarehouseImportSlot("org_0", () =>
+        Promise.reject(new Error("query failed")),
+      ),
     ).rejects.toThrow("query failed");
     // A failed import gave its slot back too.
-    await expect(withWarehouseImportSlot(async () => "next")).resolves.toBe(
-      "next",
+    await expect(
+      withWarehouseImportSlot("org_0", async () => "next"),
+    ).resolves.toBe("next");
+  });
+
+  it("refuses an organization past its own limit while others still start", async () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const running = Array.from(
+      { length: MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG },
+      () => withWarehouseImportSlot("org_busy", () => done),
     );
+
+    expect(() => assertWarehouseImportSlotFree("org_busy")).toThrow(
+      "Your organization already has",
+    );
+    await expect(
+      withWarehouseImportSlot("org_other", async () => "ok"),
+    ).resolves.toBe("ok");
+
+    finish();
+    await Promise.all(running);
+    expect(() => assertWarehouseImportSlotFree("org_busy")).not.toThrow();
   });
 });
 

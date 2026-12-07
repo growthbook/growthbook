@@ -24,13 +24,24 @@ export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
 // Streaming removes the memory reason for it, but it still bounds open
 // warehouse queries.
 export const MAX_RUNNING_WAREHOUSE_IMPORTS = 10;
+// So one organization can't hold every slot and lock the others out.
+export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
 let runningWarehouseImports = 0;
+const runningImportsByOrg = new Map<string, number>();
 
 /** Refuses a new import while this process runs the most it allows. */
-export function assertWarehouseImportSlotFree(): void {
+export function assertWarehouseImportSlotFree(organization: string): void {
   if (runningWarehouseImports >= MAX_RUNNING_WAREHOUSE_IMPORTS) {
     throw new TooManyRequestsError(
       "Too many warehouse imports are running right now. Try again in a few minutes.",
+    );
+  }
+  if (
+    (runningImportsByOrg.get(organization) ?? 0) >=
+    MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
+  ) {
+    throw new TooManyRequestsError(
+      `Your organization already has ${MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG} warehouse imports running. Try again when one finishes.`,
     );
   }
 }
@@ -41,14 +52,22 @@ export function assertWarehouseImportSlotFree(): void {
  * once can't exhaust memory or open unbounded warehouse queries.
  */
 export async function withWarehouseImportSlot<T>(
+  organization: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  assertWarehouseImportSlotFree();
+  assertWarehouseImportSlotFree(organization);
   runningWarehouseImports++;
+  runningImportsByOrg.set(
+    organization,
+    (runningImportsByOrg.get(organization) ?? 0) + 1,
+  );
   try {
     return await run();
   } finally {
     runningWarehouseImports--;
+    const left = (runningImportsByOrg.get(organization) ?? 1) - 1;
+    if (left) runningImportsByOrg.set(organization, left);
+    else runningImportsByOrg.delete(organization);
   }
 }
 
@@ -110,6 +129,10 @@ export async function* streamMembersCsv(
       throw tooManyMembersError(maxMembers);
     }
     const ids = rows.map((row) => row.unit_id);
+    // A row without the column would otherwise become the member "undefined".
+    if (ids.includes(undefined)) {
+      throw new Error("The member query returned a row with no unit_id.");
+    }
     assertMemberIdsFit(ids);
     yield write(ids.map(csvLine).join(""));
   }
@@ -186,7 +209,7 @@ export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
   outcome: "success" | "error" | "expired",
-  details: { datasourceType?: string; bytes?: number } = {},
+  details: { datasourceType?: string; bytes?: number; members?: number } = {},
 ): void {
   context.logger.info(
     {
@@ -197,7 +220,8 @@ export function logImportEnded(
       savedGroupId: warehouseImport.savedGroupId,
       datasourceType: details.datasourceType ?? null,
       durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
-      members: warehouseImport.memberCount,
+      // A failed import has no stored count, but may have read rows.
+      members: details.members ?? warehouseImport.memberCount,
       bytes: details.bytes ?? null,
       error: warehouseImport.error,
     },

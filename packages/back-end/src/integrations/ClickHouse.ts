@@ -277,6 +277,10 @@ export default class ClickHouse extends SqlIntegration {
       });
       for await (const lines of results.stream<Record<string, unknown>>()) {
         const rows = lines.map((line) => line.json());
+        // An error raised after rows were sent arrives as a last
+        // {"exception": ...} row in an otherwise normal response.
+        const failed = rows.find((row) => typeof row.exception === "string");
+        if (failed) throw new Error(String(failed.exception));
         if (rows.length) yield rows;
       }
     } catch (e) {

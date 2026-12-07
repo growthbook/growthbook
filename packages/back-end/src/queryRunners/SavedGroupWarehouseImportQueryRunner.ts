@@ -106,7 +106,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         query: sql,
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
-          withWarehouseImportSlot(() =>
+          withWarehouseImportSlot(this.context.org.id, () =>
             this.writeMembers(
               integration,
               params,
@@ -251,6 +251,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       logImportEnded(this.context, updated, updated.status, {
         datasourceType: this.integration.datasource.type,
         bytes: this.written.bytes,
+        members: this.written.members,
       });
     }
     return updated;
