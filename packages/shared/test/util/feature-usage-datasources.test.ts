@@ -6,6 +6,7 @@ import {
   getFeatureUsageDataSources,
   isFeatureUsageDataSource,
 } from "../../src/util/feature-usage-datasources";
+import { buildManagedWarehouseFeatureUsageQuery } from "../../src/util/managedWarehouse";
 
 type Candidate = Pick<
   DataSourceInterfaceWithParams,
@@ -22,12 +23,16 @@ const withoutQuery = (id: string): Candidate => ({
   type: "postgres",
   settings: {},
 });
+// As read from the database, with its built feature usage query
 const managed = (id: string, awaitingProvisioning = false): Candidate => ({
   id,
   type: "growthbook_clickhouse",
-  settings: awaitingProvisioning
-    ? ({ hasBeenProvisioned: false } as Candidate["settings"])
-    : {},
+  settings: {
+    ...(awaitingProvisioning
+      ? ({ hasBeenProvisioned: false } as Candidate["settings"])
+      : {}),
+    queries: { featureUsage: [buildManagedWarehouseFeatureUsageQuery({})] },
+  },
 });
 
 describe("getFeatureUsageDataSources", () => {

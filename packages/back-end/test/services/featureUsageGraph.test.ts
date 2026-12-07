@@ -5,10 +5,8 @@ import {
   postgresDialect,
 } from "shared/dialects";
 import { DataSourceInterface } from "shared/types/datasource";
-import {
-  getFeatureUsageGraphQuery,
-  getManagedWarehouseFeatureUsageGraphQuery,
-} from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
+import { buildManagedWarehouseFeatureUsageQuery } from "shared/util";
+import { getFeatureUsageGraphQuery } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import {
   getFeatureUsageDateRange,
   getFeatureUsageQueryHash,
@@ -226,19 +224,32 @@ describe("getFeatureUsageGraphQuery", () => {
   });
 });
 
-describe("getManagedWarehouseFeatureUsageGraphQuery", () => {
-  it("reads the managed feature_usage table", () => {
-    const sql = getManagedWarehouseFeatureUsageGraphQuery(clickHouseDialect, {
-      feature: "my-flag",
-      environments: [],
-      start: new Date("2026-11-29T15:00:00Z"),
-      end: now,
-      bucket: "hour",
-    });
-    expect(sql).toMatch(/FROM feature_usage/);
+describe("getFeatureUsageGraphQuery on a Managed Warehouse", () => {
+  it("reads the feature_usage table through its built query", () => {
+    const settings = { userIdTypes: [{ userIdType: "user_id" }] };
+    const sql = getFeatureUsageGraphQuery(
+      clickHouseDialect,
+      {
+        ...bigQueryDatasource({
+          ...settings,
+          queries: {
+            featureUsage: [buildManagedWarehouseFeatureUsageQuery(settings)],
+          },
+        }),
+        type: "growthbook_clickhouse",
+      },
+      {
+        feature: "my-flag",
+        environments: ["production"],
+        start: new Date("2026-11-29T15:00:00Z"),
+        end: now,
+        bucket: "hour",
+      },
+    );
+    expect(sql).toMatch(/FROM\s+feature_usage/);
     expect(sql).toMatch(/__topValues/);
     expect(sql).toMatch(/feature = 'my-flag'/);
-    expect(sql).not.toMatch(/environment IN/);
+    expect(sql).toMatch(/environment IN \('production'\)/);
   });
 });
 

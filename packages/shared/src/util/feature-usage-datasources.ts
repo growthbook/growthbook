@@ -1,9 +1,6 @@
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { getActiveFeatureUsageQuery } from "./event-forwarder-warehouse-queries";
-import {
-  isManagedWarehouse,
-  isManagedWarehouseAwaitingProvisioning,
-} from "./managedWarehouse";
+import { isManagedWarehouseAwaitingProvisioning } from "./managedWarehouse";
 import { isProjectListValidForProject } from ".";
 
 type FeatureUsageDataSource = Pick<
@@ -13,8 +10,8 @@ type FeatureUsageDataSource = Pick<
 
 /**
  * Whether a Feature Flag's evaluations can be read from this Data Source: it
- * has a feature usage query or is the Managed Warehouse, and it covers the
- * flag's Project.
+ * has a feature usage query and covers the flag's Project. A Managed
+ * Warehouse's query is built when it's read.
  */
 export function isFeatureUsageDataSource(
   datasource: FeatureUsageDataSource,
@@ -23,9 +20,8 @@ export function isFeatureUsageDataSource(
   if (!isProjectListValidForProject(datasource.projects, project)) {
     return false;
   }
-  return (
-    isManagedWarehouse(datasource) ||
-    !!getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
+  return !!getActiveFeatureUsageQuery(
+    datasource.settings?.queries?.featureUsage,
   );
 }
 

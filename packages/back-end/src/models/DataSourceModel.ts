@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import uniqid from "uniqid";
-import { cloneDeep, isEqual, isNull, omitBy } from "lodash";
+import { cloneDeep, isEqual, isNull, omit, omitBy } from "lodash";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
@@ -752,6 +752,14 @@ export async function validateExposureQueriesAndAddMissingIds(
         }
       }),
     );
+  }
+  // A Managed Warehouse's feature usage query is built when it's read
+  // (upgradeDatasourceObject), so a copy echoed back is neither tested nor saved
+  if (
+    datasource.type === "growthbook_clickhouse" &&
+    updatesCopy.queries?.featureUsage
+  ) {
+    updatesCopy.queries = omit(updatesCopy.queries, "featureUsage");
   }
   if (updatesCopy.queries?.featureUsage) {
     await Promise.all(

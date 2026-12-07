@@ -159,22 +159,3 @@ export function getFeatureUsageGraphQuery(
     dialect.formatDialect,
   );
 }
-
-/** The same counts from the Managed Warehouse's own feature_usage table. */
-export function getManagedWarehouseFeatureUsageGraphQuery(
-  dialect: SqlDialect,
-  params: FeatureUsageGraphQueryParams,
-): string {
-  return getCountsSql(
-    dialect,
-    {
-      sql: "SELECT * FROM feature_usage",
-      timestampColumn: "timestamp",
-      featureKeyColumn: "feature",
-      valueExpr: "value",
-      environmentColumn: "environment",
-      environments: params.environments,
-    },
-    params,
-  );
-}

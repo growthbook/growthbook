@@ -2,6 +2,7 @@ import type {
   DataSourceInterface,
   DataSourceSettings,
   ExposureQuery,
+  FeatureUsageQuery,
   GrowthbookClickhouseSettings,
   MaterializedColumn,
   TypedAttributeColumn,
@@ -146,6 +147,8 @@ export function isManagedWarehouseAwaitingProvisioning(
 
 /** Name of the per-org events table the managed-warehouse fact table reads. */
 export const MANAGED_WAREHOUSE_EVENTS_TABLE = "events";
+/** Name of the per-org table that holds Feature Evaluated events. */
+export const MANAGED_WAREHOUSE_FEATURE_USAGE_TABLE = "feature_usage";
 /** Name of the per-org table that holds Experiment Viewed events. */
 export const MANAGED_WAREHOUSE_EXPERIMENT_VIEWS_TABLE = "experiment_views";
 /** Fact-table / per-org column holding the user attribute context (context_json) as JSON. */
@@ -739,6 +742,71 @@ export function buildManagedWarehouseAttributeAliasClause(
     customIdentifiers,
     dedupeMigratedDimensions(customIdentifiers, s.migratedColumns || []),
   );
+}
+
+/** Id of the feature usage query GrowthBook builds for a Managed Warehouse. */
+export const MANAGED_WAREHOUSE_FEATURE_USAGE_QUERY_ID = "managed_warehouse";
+
+// The `feature_usage` columns the feature usage query returns, with their types.
+// Network, page and device details (ip, url, geo, user agent) are left out, so
+// Diagnostics doesn't show them.
+const MANAGED_WAREHOUSE_FEATURE_USAGE_COLUMNS: {
+  column: string;
+  datatype: FactTableColumnType;
+}[] = [
+  { column: "timestamp", datatype: "date" },
+  { column: "feature", datatype: "string" },
+  { column: "environment", datatype: "string" },
+  { column: "value", datatype: "string" },
+  { column: "source", datatype: "string" },
+  { column: "ruleId", datatype: "string" },
+  { column: "variationId", datatype: "string" },
+  { column: MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN, datatype: "json" },
+];
+
+/**
+ * The feature usage query for a Managed Warehouse, built from its settings.
+ * GrowthBook owns the `feature_usage` table, so the query isn't stored or
+ * shown; it's filled in whenever the Data Source is read, like the assignment
+ * queries of older Data Sources.
+ */
+export function buildManagedWarehouseFeatureUsageQuery(
+  settings: DataSourceSettings | null | undefined,
+): FeatureUsageQuery {
+  // Identifiers come out of the same aliases as the events fact table's
+  const identifiers = [
+    ...new Set((settings?.userIdTypes || []).map((u) => u.userIdType)),
+  ].filter(
+    (t) => !MANAGED_WAREHOUSE_FEATURE_USAGE_COLUMNS.some((c) => c.column === t),
+  );
+  const columns = [
+    ...MANAGED_WAREHOUSE_FEATURE_USAGE_COLUMNS.map((c) => c.column),
+    ...identifiers.map(chIdentifier),
+  ];
+  return {
+    id: MANAGED_WAREHOUSE_FEATURE_USAGE_QUERY_ID,
+    description: "Built by GrowthBook for the Managed Warehouse.",
+    query: `SELECT
+  ${columns.join(",\n  ")}
+FROM (
+  SELECT *${buildManagedWarehouseAttributeAliasClause(settings)}
+  FROM ${MANAGED_WAREHOUSE_FEATURE_USAGE_TABLE}
+  WHERE timestamp >= '{{startDate}}'
+)`,
+    userIdTypes: identifiers,
+    columnMapping: {
+      featureKeyColumn: "feature",
+      ruleIdColumn: "ruleId",
+      variationIdColumn: "variationId",
+    },
+    columns: [
+      ...MANAGED_WAREHOUSE_FEATURE_USAGE_COLUMNS,
+      ...identifiers.map((column) => ({
+        column,
+        datatype: "string" as const,
+      })),
+    ],
+  };
 }
 
 // SQL for the `ch_events` fact table: `SELECT *` exposes the standard + JSON columns;

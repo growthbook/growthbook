@@ -57,12 +57,8 @@ export default function useFeatureUsageSource(
   const activeQuery = datasource
     ? getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
     : undefined;
-  // The Managed Warehouse always has an environment column
   const canFilterEnvironments =
-    !!datasource &&
-    (isManagedWarehouse(datasource) ||
-      (!!activeQuery &&
-        featureUsageQueryReturnsColumn(activeQuery, "environment")));
+    !!activeQuery && featureUsageQueryReturnsColumn(activeQuery, "environment");
   // Deleted environments are left out, since the server rejects them
   const datasourceEnvironments = datasource
     ? getDataSourceEnvironments(datasource).filter((id) =>

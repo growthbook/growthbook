@@ -1,6 +1,5 @@
 import { createPrivateKey, X509Certificate } from "crypto";
 import { readFile, stat } from "fs/promises";
-import { subDays } from "date-fns";
 import {
   ClickHouseClientConfigOptions,
   ClickHouseError,
@@ -8,11 +7,7 @@ import {
   createClient,
   ResponseJSON,
 } from "@clickhouse/client";
-import {
-  ExternalIdCallback,
-  FeatureEvalDiagnosticsQueryParams,
-  QueryResponse,
-} from "shared/types/integrations";
+import { ExternalIdCallback, QueryResponse } from "shared/types/integrations";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import {
   isManagedWarehouse,
@@ -28,11 +23,6 @@ import { logger } from "back-end/src/util/logger";
 import { metrics } from "back-end/src/util/metrics";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/secrets";
-import { getEnvironmentFilterSql } from "back-end/src/integrations/sql/queries/feature-eval-diagnostics-query";
-import {
-  FeatureUsageGraphQueryParams,
-  getManagedWarehouseFeatureUsageGraphQuery,
-} from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import SqlIntegration from "./SqlIntegration";
 
 // Matches ClickHouse DateTime/DateTime64 column types with no explicit
@@ -345,40 +335,5 @@ export default class ClickHouse extends SqlIntegration {
         : "";
 
     return `table_schema IN ('${this.params.database}')${extraWhere}`;
-  }
-
-  getFeatureEvalDiagnosticsQuery(
-    params: FeatureEvalDiagnosticsQueryParams,
-  ): string {
-    if (this.datasource.type === "growthbook_clickhouse") {
-      const featureKey = this.getSqlDialect().escapeStringLiteral(
-        params.feature,
-      );
-      const oneWeekAgo = subDays(new Date(), 7);
-      return `SELECT
-        timestamp,
-        feature AS feature_key,
-        environment,
-        value,
-        source,
-        ruleId,
-        variationId
-      FROM feature_usage
-      WHERE feature = '${featureKey}'
-        AND timestamp >= ${this.getSqlDialect().toTimestamp(oneWeekAgo)}${getEnvironmentFilterSql(this.getSqlDialect(), "environment", params.environments)}
-      ORDER BY timestamp DESC
-      LIMIT 100`;
-    }
-    return super.getFeatureEvalDiagnosticsQuery(params);
-  }
-
-  getFeatureUsageGraphQuery(params: FeatureUsageGraphQueryParams): string {
-    if (this.datasource.type === "growthbook_clickhouse") {
-      return getManagedWarehouseFeatureUsageGraphQuery(
-        this.getSqlDialect(),
-        params,
-      );
-    }
-    return super.getFeatureUsageGraphQuery(params);
   }
 }
