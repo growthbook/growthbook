@@ -1,6 +1,4 @@
-import crypto from "crypto";
 import { Request, Response } from "express";
-import jwt from "jsonwebtoken";
 import { UserInterface } from "shared/types/user";
 import {
   createForgotPasswordToken,
@@ -16,7 +14,11 @@ import {
   clearPasswordAttempts,
   startPasswordAttempt,
 } from "back-end/src/models/PasswordAttemptModel";
-import { IS_CLOUD, IS_LOCALHOST, JWT_SECRET } from "back-end/src/util/secrets";
+import { IS_CLOUD, IS_LOCALHOST } from "back-end/src/util/secrets";
+import {
+  getPasswordAttemptKey,
+  rememberPasswordDevice,
+} from "back-end/src/services/passwordDevice";
 import { formatRetryWait } from "back-end/src/util/passwordAttempts";
 import { isEmailEnabled } from "back-end/src/services/email";
 import {
@@ -27,7 +29,6 @@ import {
 } from "back-end/src/services/auth";
 import {
   IdTokenCookie,
-  PasswordDeviceCookie,
   RefreshTokenCookie,
   SSOConnectionIdCookie,
   isIdTokenExpired,
@@ -241,23 +242,6 @@ export async function postLogin(
   sendLocalSuccessResponse(req, res, user);
 }
 
-const PASSWORD_DEVICE_AUDIENCE = "growthbook-password-device";
-
-// A browser that signed in with the password before gets its own counter, so others can't lock it out
-function getPasswordAttemptKey(req: Request, userId: string): string {
-  try {
-    const { sub, jti } = jwt.verify(
-      PasswordDeviceCookie.getValue(req),
-      JWT_SECRET,
-      { algorithms: ["HS256"], audience: PASSWORD_DEVICE_AUDIENCE },
-    ) as jwt.JwtPayload;
-    if (sub === userId && jti) return `${userId}:${jti}`;
-  } catch {
-    // Missing, expired or forged: use the account-wide counter
-  }
-  return userId;
-}
-
 async function finishPasswordAttempt(
   req: Request,
   res: Response,
@@ -270,17 +254,6 @@ async function finishPasswordAttempt(
   } else {
     rememberPasswordDevice(req, res, userId);
   }
-}
-
-function rememberPasswordDevice(req: Request, res: Response, userId: string) {
-  const token = jwt.sign({}, JWT_SECRET, {
-    algorithm: "HS256",
-    audience: PASSWORD_DEVICE_AUDIENCE,
-    subject: userId,
-    jwtid: crypto.randomUUID(),
-    expiresIn: "365d",
-  });
-  PasswordDeviceCookie.setValue(token, req, res);
 }
 
 function sendTooManyAttempts(res: Response, waitSeconds: number) {

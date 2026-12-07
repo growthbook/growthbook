@@ -15,6 +15,10 @@ import {
   trackLoginForUser,
 } from "back-end/src/services/users";
 import { getUserById } from "back-end/src/models/UserModel";
+import {
+  getPasswordAttemptKey,
+  rememberPasswordDevice,
+} from "back-end/src/services/passwordDevice";
 import { AuthConnection, TokensResponse } from "./AuthConnection";
 import { isNewInstallation } from ".";
 
@@ -40,6 +44,11 @@ export class LocalAuthConnection implements AuthConnection {
     const user = await getUserById(userId);
     if (!user) {
       throw new Error("Invalid user id - " + userId);
+    }
+
+    // Browsers that stay signed in get a device cookie without another password sign-in
+    if (getPasswordAttemptKey(req, user.id) === user.id) {
+      rememberPasswordDevice(req, res, user.id);
     }
 
     return {
