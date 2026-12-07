@@ -70,6 +70,7 @@ interface TestResult {
 }
 
 export interface BayesianTestResult extends TestResult {
+  posteriorComponents?: { mean: number; stddev: number; weight: number }[];
   chanceToWin?: number;
   risk?: [number, number];
   riskType?: RiskType;
@@ -163,6 +164,8 @@ type StatsEngineDimensionResponse =
 
 export type RealizedSettings = {
   postStratificationApplied: boolean;
+  customPriorVersion?: string;
+  customPriorSkipped?: string;
 };
 
 export type ExperimentMetricAnalysis = {

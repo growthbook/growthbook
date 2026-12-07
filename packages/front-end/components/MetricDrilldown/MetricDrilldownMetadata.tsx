@@ -22,6 +22,8 @@ import {
 } from "@/services/utils";
 import { ExperimentTableRow } from "@/services/experiments";
 
+import { MetricDrilldownPrior } from "./MetricDrilldownPrior";
+
 /** Percentile value shown as a percentage, with an optional zero-handling note. */
 function formatPercentileCap(
   value: number | undefined,
@@ -32,10 +34,12 @@ function formatPercentileCap(
 
 export function MetricDrilldownMetadata({
   statsEngine,
+  variationNames,
   lookbackOverride,
   row,
 }: {
   statsEngine: StatsEngine;
+  variationNames: string[];
   lookbackOverride?: LookbackOverride;
   row: ExperimentTableRow;
 }) {
@@ -173,7 +177,22 @@ export function MetricDrilldownMetadata({
         />
       ) : null}
 
-      {statsEngine === "bayesian" ? (
+      {statsEngine === "bayesian" &&
+      row.variations.some(
+        (v) =>
+          v.realizedSettings?.customPriorVersion ||
+          v.realizedSettings?.customPriorSkipped,
+      ) ? (
+        <Metadata
+          label="Bayesian Prior"
+          value={
+            <MetricDrilldownPrior
+              names={variationNames}
+              results={row.variations}
+            />
+          }
+        />
+      ) : statsEngine === "bayesian" ? (
         <Metadata
           label="Bayesian Prior"
           value={
