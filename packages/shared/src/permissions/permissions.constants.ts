@@ -906,6 +906,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "NamespacesFullAccess",
       "SavedGroupsFullAccess",
       "TagsFullAccess",
+      "SessionReplayViewAccess",
     ],
   },
   analyst: {
@@ -970,6 +971,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       "DecisionCriteriaFullAccess",
       "HoldoutsFullAccess",
       "GeneralDashboardsFullAccess",
+      "SessionReplayViewAccess",
     ],
   },
   gbDefault_projectAdmin: {
@@ -1010,6 +1012,7 @@ export const DEFAULT_ROLES: Record<DefaultMemberRole, Role> = {
       // covered saved groups too, and a Project Admin relied on it.
       "FlagsBypassApprovals",
       "SavedGroupsBypassApprovals",
+      "SessionReplayViewAccess",
       "ProjectAdminAccess",
     ],
   },
@@ -1144,4 +1147,5 @@ export const READ_ONLY_PERMISSIONS = [
   "runQueries",
   "runSqlExplorerQueries",
   "addComments",
+  "viewSessionReplay",
 ];

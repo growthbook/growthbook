@@ -19,6 +19,7 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import useApi from "@/hooks/useApi";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import FilterQueryPopover, {
@@ -238,6 +239,7 @@ const FILTER_LABELS: Record<string, string> = {
 export default function SessionReplayPage() {
   const gb = useGrowthBook();
   const sessionReplayEnabled = !!gb?.isOn("session-replays");
+  const permissionsUtil = usePermissionsUtil();
 
   const router = useRouter();
   const { apiCall } = useAuth();
@@ -535,7 +537,7 @@ export default function SessionReplayPage() {
     if (sessionId) void navigator.clipboard.writeText(sessionId);
   };
 
-  if (!sessionReplayEnabled) {
+  if (!sessionReplayEnabled || !permissionsUtil.canViewSessionReplay({})) {
     return <Custom404 />;
   }
 
