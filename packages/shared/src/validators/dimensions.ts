@@ -25,6 +25,10 @@ export type DimensionConfigSetting = z.infer<
   typeof dimensionConfigSettingValidator
 >;
 
+export const putDimensionConfigBodyValidator = z
+  .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
+  .strict();
+
 const DIMENSION_NULL_LABEL_DESCRIPTION =
   "Label used in experiment results for units with no dimension value. Leave empty to use the default null label.";
 
