@@ -91,6 +91,8 @@ export type ResolvedExperimentExposurePopulation =
     membersSql: string;
     /** Everything `membersSql` was built from, for the results cache key. */
     cacheKey: object;
+    /** The phase members were exposed in. Events after it ends aren't counted. */
+    phase: ExplorationPopulationPhase;
   };
 export type ResolvedExplorationPopulation =
   | ResolvedFactTablePopulation
@@ -643,10 +645,29 @@ export const productAnalyticsResultRowValidator = z.object({
   steps: z.array(productAnalyticsFunnelStepResultValidator).optional(),
   journey: productAnalyticsJourneyRowValidator.optional(),
 });
+export const explorationPopulationPhaseValidator = z.object({
+  index: z.number().int(),
+  name: z.string(),
+  startDate: z.string().meta({ format: "date-time" }),
+  endDate: z
+    .string()
+    .meta({ format: "date-time" })
+    .nullable()
+    .describe("Null while the phase is still running"),
+});
+export type ExplorationPopulationPhase = z.infer<
+  typeof explorationPopulationPhaseValidator
+>;
+
 export const productAnalyticsResultValidator = z.object({
   rows: z.array(productAnalyticsResultRowValidator),
   rawRows: z.array(z.record(z.string(), z.unknown())).optional(),
   truncated: z.boolean().optional(),
+  populationPhase: explorationPopulationPhaseValidator
+    .optional()
+    .describe(
+      "**Beta** — this field is new and may change in backwards-incompatible ways. The experiment phase the population's members were exposed in. Only present for an experiment exposure population. Events after the phase's end date aren't counted.",
+    ),
 });
 
 export const productAnalyticsExplorationValidator = z.object({

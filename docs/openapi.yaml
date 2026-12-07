@@ -61706,6 +61706,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -62565,6 +62594,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -63411,6 +63469,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64277,6 +64364,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -65139,6 +65255,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -66016,6 +66161,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -91200,6 +91374,34 @@ components:
                 additionalProperties: {}
             truncated:
               type: boolean
+            populationPhase:
+              description: >-
+                **Beta** — this field is new and may change in
+                backwards-incompatible ways. The experiment phase the
+                population's members were exposed in. Only present for an
+                experiment exposure population. Events after the phase's end
+                date aren't counted.
+              type: object
+              properties:
+                index:
+                  type: integer
+                name:
+                  type: string
+                startDate:
+                  type: string
+                  format: date-time
+                endDate:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                    - type: 'null'
+                  description: Null while the phase is still running
+              required:
+                - index
+                - name
+                - startDate
+                - endDate
+              additionalProperties: false
           required:
             - rows
           additionalProperties: false

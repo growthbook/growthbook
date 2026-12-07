@@ -156,12 +156,18 @@ export async function resolveExperimentExposurePopulation(
     unit,
     exposuresSql,
     membersSql,
+    phase: {
+      index: phaseIndex,
+      name: phase.name,
+      startDate: startDate.toISOString(),
+      endDate: endDate?.toISOString() ?? null,
+    },
     // The experiment can change without the exploration's config changing, so
     // the cache is keyed on what the experiment resolved to.
     cacheKey: {
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
-      version: 2,
+      version: 3,
       source,
       trackingKey: experiment.trackingKey,
       exposureQuery: {

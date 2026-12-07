@@ -56,6 +56,12 @@ const experimentUsers: ResolvedExperimentExposurePopulation = {
     FROM ${POPULATION_EXPOSURES_CTE} e
     GROUP BY e.user_id`,
   cacheKey: {},
+  phase: {
+    index: 0,
+    name: "Main",
+    startDate: "2026-08-30T00:00:00.000Z",
+    endDate: null,
+  },
 };
 
 // Per bucket: the member count, and each metric's value for the bucket with
@@ -112,6 +118,32 @@ describe("metric explorations with an experiment exposure population", () => {
         values: [
           { value: 1, runningTotal: 2 },
           { value: 5, runningTotal: 11 },
+        ],
+      },
+    });
+  });
+
+  it("leaves out events after the phase ended", () => {
+    expect(
+      run(
+        explore({
+          metrics: [purchasers, revenue],
+          population: {
+            ...experimentUsers,
+            phase: {
+              ...experimentUsers.phase,
+              endDate: "2026-09-01T23:59:59.000Z",
+            },
+          },
+        }),
+      ),
+    ).toEqual({
+      // Bob's 9/2 purchase came after the phase ended.
+      "2026-09-01": {
+        populationCount: 3,
+        values: [
+          { value: 1, runningTotal: 1 },
+          { value: 6, runningTotal: 6 },
         ],
       },
     });

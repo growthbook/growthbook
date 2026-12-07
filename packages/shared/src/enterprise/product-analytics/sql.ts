@@ -1356,8 +1356,8 @@ function generateFactTableCTE(
   helpers: SqlDialect,
   dateRange: DateRange,
   staticDimensionFilters: string[],
-  // Keeps only members' rows from their first exposure onwards.
-  membersUnit: string | null = null,
+  // Keeps only members' rows, from their first exposure to the phase's end.
+  members: { unit: string; phaseEndDate: Date | null } | null = null,
 ): CTE {
   const factTable = factTableGroup.factTable;
 
@@ -1397,7 +1397,8 @@ function generateFactTableCTE(
   whereClauses.push(...staticDimensionFilters);
 
   let membersJoin = "";
-  if (membersUnit !== null) {
+  if (members !== null) {
+    const membersUnit = members.unit;
     if (!factTable.userIdTypes.includes(membersUnit)) {
       throw new Error(
         `The population's identifier type ${membersUnit} is not in the fact table user id types`,
@@ -1419,6 +1420,12 @@ function generateFactTableCTE(
     whereClauses.push(
       `${timestampColumn} >= p.${POPULATION_MEMBER_COLUMNS.firstExposure}`,
     );
+    // Later events can come from another phase or a rolled-out variation.
+    if (members.phaseEndDate) {
+      whereClauses.push(
+        `${timestampColumn} <= ${helpers.toTimestamp(members.phaseEndDate)}`,
+      );
+    }
   }
 
   return {
@@ -2292,7 +2299,14 @@ export function generateProductAnalyticsSQL(
       dialect,
       dateRange,
       staticDimensionFilters,
-      exposurePopulation?.unit ?? null,
+      exposurePopulation
+        ? {
+            unit: exposurePopulation.unit,
+            phaseEndDate: exposurePopulation.phase.endDate
+              ? new Date(exposurePopulation.phase.endDate)
+              : null,
+          }
+        : null,
     );
     ctes.push(factTableCTE);
 

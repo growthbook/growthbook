@@ -96,6 +96,9 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
     );
     return {
       rows: resp.rows,
+      ...(this.population && "phase" in this.population
+        ? { populationPhase: this.population.phase }
+        : {}),
     };
   }
   async getLatestModel(): Promise<ProductAnalyticsExploration> {
