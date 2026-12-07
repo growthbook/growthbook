@@ -15,6 +15,10 @@ import {
   DataSourceSettings,
   DataSourceType,
 } from "shared/types/datasource";
+import {
+  getUnreadableExposureDimensionKeys,
+  withUnreadableExposureDimensionSettings,
+} from "shared/experiments";
 import { GoogleAnalyticsParams } from "shared/types/integrations/googleanalytics";
 import { EventForwarderConfigDraft } from "shared/types/event-forwarder";
 import { QueryInterface } from "shared/types/query";
@@ -190,26 +194,45 @@ export function assertCanUpdateDataSource(
 }
 
 /**
- * Responses leave out assignment queries the user can't read, so a client
- * can't send them back. Restoring them before the permission checks means a
- * save can't delete them, while one that reuses a hidden query's id is still
- * checked against that query (see withUnreadableExposureQueries).
+ * Responses leave out assignment queries the user can't read, and dimension
+ * settings for columns only those queries declare, so a client can't send them
+ * back. Restoring them before the permission checks means a save can't delete
+ * or change them, while one that reuses a hidden query's id is still checked
+ * against that query (see withUnreadableExposureQueries).
  */
 export function withSavedUnreadableExposureQueries(
   context: Context,
   datasource: DataSourceInterface,
   settings: DataSourceSettings | undefined,
 ): DataSourceSettings | undefined {
-  const submitted = settings?.queries?.exposure;
-  if (!settings || !submitted) return settings;
-  const exposure = withUnreadableExposureQueries(
-    datasource.settings?.queries?.exposure ?? [],
-    submitted,
-    datasource.projects,
-    context.permissions.canReadMultiProjectResource,
+  if (!settings) return settings;
+  const saved = datasource.settings?.queries?.exposure ?? [];
+  const canRead = context.permissions.canReadMultiProjectResource;
+  const submitted = settings.queries?.exposure;
+  const exposure = submitted
+    ? withUnreadableExposureQueries(
+        saved,
+        submitted,
+        datasource.projects,
+        canRead,
+      )
+    : submitted;
+  const dimensionSettings = withUnreadableExposureDimensionSettings(
+    datasource.settings?.exposureDimensionSettings,
+    settings.exposureDimensionSettings,
+    getUnreadableExposureDimensionKeys(saved, datasource.projects, canRead),
   );
-  if (exposure === submitted) return settings;
-  return { ...settings, queries: { ...settings.queries, exposure } };
+  if (
+    exposure === submitted &&
+    dimensionSettings === settings.exposureDimensionSettings
+  ) {
+    return settings;
+  }
+  return {
+    ...settings,
+    exposureDimensionSettings: dimensionSettings,
+    ...(exposure ? { queries: { ...settings.queries, exposure } } : {}),
+  };
 }
 
 /**

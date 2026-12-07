@@ -303,4 +303,58 @@ describe("REST update with assignment queries the user can't read", () => {
     );
     expect(settings?.queries?.exposure).toEqual([visible, hidden]);
   });
+
+  describe("dimension settings", () => {
+    const withDimensions = {
+      ...datasource,
+      settings: {
+        exposureDimensionSettingsConfirmed: true,
+        exposureDimensionSettings: [
+          { dimension: "exp:secret", precompute: true },
+          { dimension: "exp:country", precompute: false },
+          { dimension: "exp:browser", precompute: true },
+        ],
+        queries: {
+          exposure: [
+            { ...visible, dimensions: ["country", "browser"] },
+            { ...hidden, dimensions: ["country", "secret"] },
+          ],
+        },
+      },
+    } as DataSourceInterface;
+    // A front-end save sends back the settings GET returned
+    const shown = withReadableExposureQueries(context, withDimensions);
+    const saveShown = (changes: Partial<DataSourceSettings>) => {
+      const settings = withSavedUnreadableExposureQueries(
+        context,
+        withDimensions,
+        { ...shown, ...changes },
+      );
+      assertCanUpdateDataSource(context, withDimensions, { settings });
+      return settings;
+    };
+
+    it("leaves out columns only hidden queries declare", () => {
+      expect(shown?.exposureDimensionSettings).toEqual([
+        { dimension: "exp:country", precompute: false },
+        { dimension: "exp:browser", precompute: true },
+      ]);
+    });
+
+    it("puts them back in place when what GET showed is sent back", () => {
+      expect(saveShown({})).toEqual(withDimensions.settings);
+    });
+
+    it("ignores a hidden column's setting in what's sent", () => {
+      const settings = saveShown({
+        exposureDimensionSettings: [
+          ...(shown?.exposureDimensionSettings ?? []),
+          { dimension: "exp:secret", precompute: false },
+        ],
+      });
+      expect(settings?.exposureDimensionSettings).toEqual(
+        withDimensions.settings.exposureDimensionSettings,
+      );
+    });
+  });
 });

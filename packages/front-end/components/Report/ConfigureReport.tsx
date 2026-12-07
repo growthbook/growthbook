@@ -29,7 +29,7 @@ import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetrics
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
 import AssignmentQueryFields, {
   ClusterExperimentFields,
-  CLUSTER_UNAVAILABLE_QUERY_MESSAGE,
+  getClusterUnavailableQueryMessage,
   useAssignmentQuerySelection,
 } from "@/components/Experiment/AssignmentQueryFields";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -700,7 +700,7 @@ export default function ConfigureReport({
                 setSubUnitIdentifier={setClusterSubUnitIdentifier}
                 // Its subunits can't be listed, so keep the saved one as is.
                 disabled={assignmentQuerySelection.unavailable}
-                disabledReason={CLUSTER_UNAVAILABLE_QUERY_MESSAGE}
+                disabledReason={getClusterUnavailableQueryMessage(false)}
               />
             )}
             <IneligibleClusterMetricsCallouts

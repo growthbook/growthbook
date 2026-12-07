@@ -56,7 +56,7 @@ import MetricOverridesModal from "@/components/Experiment/MetricOverridesModal";
 import { getOverridesBlockedReason } from "@/services/metricOverrides";
 import AssignmentQueryFields, {
   CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
-  CLUSTER_UNAVAILABLE_QUERY_MESSAGE,
+  getClusterUnavailableQueryMessage,
   ClusterExperimentFields,
   useClusterSubUnitOptions,
   getClusterChangeAfterLaunch,
@@ -1018,7 +1018,7 @@ function DataSourceModal({
           changedAfterLaunch={clusterChangedAfterLaunch}
           // Its subunits can't be listed, so keep the saved one as is.
           disabled={selection.unavailable}
-          disabledReason={CLUSTER_UNAVAILABLE_QUERY_MESSAGE}
+          disabledReason={getClusterUnavailableQueryMessage(false)}
         />
       ) : selected && cluster.isClusterExperiment ? (
         <HelperText status="warning" size="sm">

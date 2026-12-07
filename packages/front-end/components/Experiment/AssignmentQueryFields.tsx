@@ -553,9 +553,13 @@ export function useClusterSubUnitOptions(
 export const CLUSTER_OFF_FOR_DATASOURCE_MESSAGE =
   "This Data Source has no assignment queries, so this experiment will no longer be analyzed as a cluster experiment. Make sure that still matches how traffic was randomized.";
 
-// Its subunits can't be listed, so the saved one is kept as is.
-export const CLUSTER_UNAVAILABLE_QUERY_MESSAGE =
-  "Cluster settings can't change while the assignment query is unavailable. Choose another assignment query to edit them.";
+// Its subunits can't be listed, so the saved one is kept as is. Names the
+// assignment query select as AssignmentQueryFields labels it in that layout.
+export function getClusterUnavailableQueryMessage(asRows: boolean): string {
+  return `Cluster settings can't change while the assignment query is unavailable. Choose another ${
+    asRows ? "assignment query" : "Experiment Assignment Table"
+  } to edit them.`;
+}
 
 const CLUSTER_MODE_CHANGE_MESSAGE =
   "This experiment has already started. Turning Cluster experiment on or off changes how results are analyzed, so make sure it still matches how traffic was randomized.";
