@@ -34,6 +34,15 @@ def test_mixture_summaries_against_draws():
     )
 
 
+def test_chance_to_win_stays_within_probability_bounds():
+    result = posterior(
+        [NormalComponent(0, 0.01, 0.85), NormalComponent(0, 0.1, 0.15)],
+        0.053,
+        0.0017,
+    )
+    assert 0 <= result.chanceToWin <= 1
+
+
 def test_small_posterior_variance_around_nonzero_mean():
     result = posterior([NormalComponent(1, 1e-9, 1)], 1, 1e-9)
     assert result.uplift.stddev == pytest.approx(1e-9 / np.sqrt(2), rel=1e-10, abs=0)

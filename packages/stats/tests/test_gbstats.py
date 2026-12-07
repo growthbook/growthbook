@@ -2072,6 +2072,7 @@ class TestNormalMixtureAnalysis(TestCase):
         (raw,) = self.analyze()
         self.assertEqual(result["uplift"]["dist"], "normal_mixture")
         self.assertEqual(result["realizedSettings"]["customPriorVersion"], "v1")
+        self.assertFalse(result["power"]["priorProper"])
         self.assertEqual(len(result["posteriorComponents"]), 9)
         self.assertAlmostEqual(
             result["posteriorComponents"][0]["weight"], 0.229, places=3
@@ -2160,10 +2161,6 @@ class TestNormalMixtureAnalysis(TestCase):
                 self.assertEqual(
                     skipped["realizedSettings"].pop("customPriorSkipped"), reason
                 )
-                # Power for a configured mixture metric uses a flat prior.
-                if skipped["power"]:
-                    self.assertFalse(skipped["power"]["priorProper"])
-                    skipped["power"] = raw["power"]
                 self.assertEqual(skipped, raw)
             (applied,) = self.analyze(self.prior, difference_type=difference_type)
             self.assertIn("posteriorComponents", applied)
