@@ -1221,7 +1221,9 @@ export async function deleteHoldoutAndExperiment(
   );
 
   await Promise.all(
-    linkedFeatures.map((f) => removeHoldoutFromFeature(context, f)),
+    // A stale entry here must not clear a feature that has since moved to
+    // another holdout.
+    linkedFeatures.map((f) => removeHoldoutFromFeature(context, f, holdout.id)),
   );
   await Promise.all(
     linkedExperiments.map((e) =>

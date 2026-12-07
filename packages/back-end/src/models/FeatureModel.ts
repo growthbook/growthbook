@@ -2062,15 +2062,36 @@ export async function removeTagInFeature(
   });
 }
 
+// Clears the holdout only while the stored feature is still the one the caller
+// checked (`dateUpdated`) and still points at `holdoutId`; returns whether it
+// did. Checks made against `feature` (its rules, its holdout) stay true for the
+// write this way, rather than for whatever a concurrent landing left behind.
 export async function removeHoldoutFromFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
-) {
-  if (!feature.holdout) return;
-  await FeatureModel.updateOne(
-    { organization: context.org.id, id: feature.id },
-    { $unset: { holdout: "" } },
+  holdoutId: string,
+): Promise<boolean> {
+  if (!holdoutId || feature.holdout?.id !== holdoutId) return false;
+  const stamp = advancedGuardStamp(feature.dateUpdated);
+  const result = await FeatureModel.updateOne(
+    {
+      organization: context.org.id,
+      id: feature.id,
+      dateUpdated: feature.dateUpdated,
+      "holdout.id": holdoutId,
+    },
+    { $unset: { holdout: "" }, $set: { dateUpdated: stamp } },
   );
+  if (result.matchedCount === 0) return false;
+
+  const updatedFeature: FeatureInterface = {
+    ...omit(feature, ["holdout"]),
+    dateUpdated: stamp,
+  };
+  onFeatureUpdate(context, feature, updatedFeature).catch((e) => {
+    logger.error(e, "Error refreshing SDK Payload on feature update");
+  });
+  return true;
 }
 
 export async function removeProjectFromFeatures(

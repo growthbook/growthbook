@@ -1,6 +1,5 @@
 import type { Response } from "express";
 import isEqual from "lodash/isEqual";
-import { omit } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import {
   CreateHoldoutInput,
@@ -45,6 +44,7 @@ import {
   getFeature,
   removeHoldoutFromFeature,
 } from "back-end/src/models/FeatureModel";
+import { CasConflictError } from "back-end/src/models/BaseModel";
 import { logger } from "back-end/src/util/logger";
 import { startExperimentResultsUpdate } from "back-end/src/services/experiments";
 import { auditDetailsCreate } from "back-end/src/services/audit";
@@ -471,6 +471,15 @@ export const deleteHoldoutFeature = async (
     });
   }
 
+  // Every check below is about `holdout`, so it has to be the one the feature
+  // is actually in.
+  if (feature.holdout.id !== holdout.id) {
+    return res.status(400).json({
+      status: 400,
+      message: "Feature is not linked to this holdout",
+    });
+  }
+
   // Stripping the holdout changes what the live flag serves, so it takes
   // publish authority over the environments it serves in — not draft authority.
   if (
@@ -496,11 +505,15 @@ export const deleteHoldoutFeature = async (
   // experiment (remove its rule, or remove it from the holdout) first.
   await assertNoLinkedHoldoutExperiments(context, holdout.id, feature.rules);
 
-  await removeHoldoutFromFeature(context, feature);
+  // Bound to the feature the checks above read: a publish in between could
+  // have added an experiment rule or moved the feature to another holdout.
+  if (!(await removeHoldoutFromFeature(context, feature, holdout.id))) {
+    throw new CasConflictError();
+  }
 
-  await context.models.holdout.update(holdout, {
-    linkedFeatures: omit(holdout.linkedFeatures, feature.id),
-  });
+  // Same linkage write the revision-based removal uses; its authority is the
+  // feature publish checked above.
+  await context.models.holdout.removeFeatureFromHoldout(holdout.id, feature.id);
 
   return res.status(200).json({ status: 200 });
 };
