@@ -130,6 +130,23 @@ it("publishes a fitted history, reads it back and only allows appending later ve
   expect(read.body).toMatchObject({ factMetric: { customPrior: withdrawn } });
 });
 
+it("allows bandit weights to be saved after a scheduling update to the same phase", async () => {
+  await seedOrg();
+  const context = asKey(keyDoc("bandit_editor", "admin"));
+  await insertExperiment({ type: "multi-armed-bandit" });
+  const experiment = await getExperimentById(context, EXP_ID);
+  if (!experiment) throw new Error("Missing experiment");
+  await updateExperiment({
+    context,
+    experiment,
+    changes: { lastSnapshotAttempt: new Date() },
+  });
+  const phases = [{ ...experiment.phases[0], variationWeights: [0.25, 0.75] }];
+  await updateExperiment({ context, experiment, changes: { phases } });
+  const saved = await getExperimentById(context, EXP_ID);
+  expect(saved?.phases[0].variationWeights).toEqual([0.25, 0.75]);
+});
+
 it("keeps phase decisions across REST insertion and deletion and reselects on start corrections", async () => {
   await seedOrg();
   const context = asKey(keyDoc("prior_editor", "admin"));

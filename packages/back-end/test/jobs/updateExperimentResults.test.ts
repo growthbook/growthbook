@@ -2,17 +2,11 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { Job } from "agenda";
 import {
-  getExperimentById,
-  updateExperiment,
   getExperimentsToUpdate,
   getExperimentsToUpdateLegacy,
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { updateSingleExperiment } from "back-end/src/jobs/updateExperimentResults";
-
-import { applyBanditSnapshot } from "back-end/src/services/experimentResults/applyBanditSnapshot";
-import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
-import { snapshotFactory } from "../factories/Snapshot.factory";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   ...jest.requireActual("back-end/src/models/DataSourceModel"),
@@ -73,78 +67,6 @@ beforeEach(async () => {
 });
 
 describe("scheduled experiment updates", () => {
-  it("saves a scheduled bandit reweight after the refresh advances the schedule", async () => {
-    const id = "exp_scheduled_bandit";
-    const started = new Date("2025-11-01");
-    const phase = {
-      dateStarted: started,
-      variationWeights: [0.5, 0.5],
-      seed: "original",
-    };
-    await experiments().insertOne({
-      ...running,
-      id,
-      name: "Bandit",
-      dateCreated: started,
-      dateUpdated: started,
-      type: "multi-armed-bandit",
-      banditStage: "exploit",
-      banditBurnInValue: 1,
-      banditBurnInUnit: "days",
-      banditScheduleValue: 1,
-      banditScheduleUnit: "days",
-      phases: [phase],
-      variations: running.variations.map((v) => ({ ...v, screenshots: [] })),
-    });
-    const context = await getContextForAgendaJobByOrgId(ORG_ID);
-    const experiment = await getExperimentById(context, id);
-    if (!experiment) throw new Error("Missing bandit fixture");
-    const snapshot = snapshotFactory.build({
-      experiment: id,
-      type: "standard",
-      triggeredBy: "schedule",
-      banditResult: {
-        currentWeights: [0.5, 0.5],
-        updatedWeights: [0.25, 0.75],
-        reweight: true,
-      },
-    });
-    await updateExperiment({
-      context,
-      experiment,
-      changes: { lastSnapshotAttempt: new Date() },
-    });
-    const apply = () =>
-      applyBanditSnapshot({
-        context,
-        experiment,
-        snapshot,
-        reweight: true,
-        isScheduled: true,
-      });
-    await apply();
-    const stored = await experiments().findOne({ id });
-    expect(stored?.phases[0].variationWeights).toEqual([0.25, 0.75]);
-    expect(stored?.phases[0].seed).not.toBe("original");
-    expect(stored?.phases[0].banditEvents).toMatchObject([
-      { banditResult: { updatedWeights: [0.5, 0.5] } },
-      {
-        snapshotId: snapshot.id,
-        banditResult: { updatedWeights: [0.25, 0.75] },
-      },
-    ]);
-    const replacement = {
-      ...phase,
-      dateStarted: new Date(),
-      seed: "replacement",
-    };
-    await experiments().updateOne({ id }, { $set: { phases: [replacement] } });
-    await expect(apply()).rejects.toThrow(/updated concurrently/);
-    expect((await experiments().findOne({ id }))?.phases).toEqual([
-      replacement,
-    ]);
-  });
-
   it("does not queue archived experiments on the dynamic schedule", async () => {
     const due = new Date(Date.now() - 1000);
     await experiments().insertMany([

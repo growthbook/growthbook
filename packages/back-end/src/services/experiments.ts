@@ -774,18 +774,10 @@ export function getSnapshotSettings({
   useStickyBucketing,
   cutoff,
 }: SnapshotSettingsArgs): ExperimentSnapshotSettings {
-  const storedPhase = experiment.phases[phaseIndex];
-  if (!storedPhase) {
+  const phase = experiment.phases[phaseIndex];
+  if (!phase) {
     throw new Error("Invalid snapshot phase");
   }
-  const phase =
-    experiment.type === "multi-armed-bandit" &&
-    !storedPhase.banditEvents?.length
-      ? {
-          ...storedPhase,
-          banditEvents: getBanditEvents(experiment, storedPhase),
-        }
-      : storedPhase;
 
   const defaultPriorSettings = orgPriorSettings ?? {
     override: false,
@@ -966,6 +958,29 @@ export function getSnapshotSettings({
         .map((m) => m.id)
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
+
+  // JIT initialize banditEvents in memory if missing
+  if (
+    experiment.type === "multi-armed-bandit" &&
+    phase &&
+    (!phase.banditEvents || phase.banditEvents.length === 0)
+  ) {
+    logger.warn(
+      "JIT initializing banditEvents in memory (getSnapshotSettings)",
+    );
+    const weights =
+      phase.variationWeights ||
+      getEqualWeights(getLatestPhaseVariations(experiment).length);
+    const initialBanditEvent = {
+      date: phase.dateStarted || new Date(),
+      banditResult: {
+        currentWeights: weights,
+        updatedWeights: weights,
+        bestArmProbabilities: weights,
+      },
+    };
+    phase.banditEvents = [initialBanditEvent];
+  }
 
   const banditSettings: SnapshotBanditSettings | undefined =
     experiment.type === "multi-armed-bandit"
@@ -1384,26 +1399,6 @@ export async function syncVisualChangesetsAndUrlRedirectsForExperiment({
   }
 }
 
-function getBanditEvents(
-  experiment: ExperimentInterface,
-  phase: ExperimentPhase,
-): NonNullable<ExperimentPhase["banditEvents"]> {
-  if (phase.banditEvents?.length) return phase.banditEvents;
-  const weights =
-    phase.variationWeights ||
-    getEqualWeights(getLatestPhaseVariations(experiment).length);
-  return [
-    {
-      date: phase.dateStarted || new Date(),
-      banditResult: {
-        currentWeights: weights,
-        updatedWeights: weights,
-        bestArmProbabilities: weights,
-      },
-    },
-  ];
-}
-
 export function updateExperimentBanditSettings({
   experiment,
   changes,
@@ -1472,10 +1467,6 @@ export function updateExperimentBanditSettings({
 
   // Apply the bandit results:
   if (banditResult) {
-    changes.phases[phase].banditEvents = getBanditEvents(
-      experiment,
-      changes.phases[phase],
-    );
     if (reweight) {
       // apply the latest weights (SDK level)
       changes.phases[phase].variationWeights = banditResult.updatedWeights;
@@ -1487,7 +1478,10 @@ export function updateExperimentBanditSettings({
     }
 
     // log weight change event
-    changes.phases[phase].banditEvents.push({
+    if (!changes.phases[phase].banditEvents) {
+      changes.phases[phase].banditEvents = [];
+    }
+    changes.phases[phase].banditEvents?.push({
       date: snapshotDateCreated,
       banditResult: { ...banditResult, reweight },
       snapshotId: snapshot?.id,

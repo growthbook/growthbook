@@ -1447,13 +1447,19 @@ export async function updateExperiment({
       ? { metricPriorDecisions: { phaseKey: { $nin: nextPhaseKeys } } }
       : {}),
   };
+  const phaseGuard: Record<string, unknown> = {};
+  if (allChanges.phases) {
+    phaseGuard[`phases.${experiment.phases.length}`] = { $exists: false };
+    experiment.phases.forEach((phase, i) => {
+      phaseGuard[`phases.${i}.dateStarted`] = phase.dateStarted;
+      phaseGuard[`phases.${i}.priorPhaseKey`] = phase.priorPhaseKey ?? null;
+    });
+  }
   const writeResult = await ExperimentModel.updateOne(
     {
       id: experiment.id,
       organization: context.org.id,
-      ...(allChanges.phases
-        ? { dateUpdated: experiment.dateUpdated ?? null }
-        : {}),
+      ...phaseGuard,
       ...(guard ?? {}),
     },
     {
