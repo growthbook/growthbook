@@ -10,6 +10,7 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
+import useFullFactTables from "@/hooks/useFullFactTables";
 import { DATE_RANGE_PREDEFINED_LABELS } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import {
   CHECK_INTERVAL_MS,
@@ -87,6 +88,26 @@ export default function PopulationImportModal({
   } = usePopulations();
   const attributeKey = savedGroup.attributeKey ?? "";
 
+  // The rule check needs full Fact Tables: the definitions list leaves out
+  // JSON sub-fields' types, so a threshold on one would look invalid. Deleted
+  // or unreadable Fact Tables aren't in the definitions and never load.
+  const factTableIds = [
+    ...new Set(
+      populations.flatMap((p) => p.steps.map((s) => s.source.factTableId)),
+    ),
+  ].filter((id) => getFactTableById(id));
+  const fullFactTables = useFullFactTables(factTableIds);
+  const getRuleFactTable = (id: string) => {
+    const definition = getFactTableById(id);
+    if (!definition) return null;
+    return {
+      ...definition,
+      columns: fullFactTables.getById(id)?.columns ?? definition.columns,
+    };
+  };
+  const loading =
+    populationsLoading || !fullFactTables.isLoadedFor(factTableIds);
+
   // Only Populations the server would accept: a SQL Data Source the user can
   // query, and an identifier type that fits (see getPopulationImportUnits).
   // Notes why others were left out, so an empty list names only what applies.
@@ -116,7 +137,7 @@ export default function PopulationImportModal({
       population,
       datasource,
       attributeKey,
-      getFactTableById,
+      getFactTableById: getRuleFactTable,
     });
     if (reason) {
       excluded[reason] = true;
@@ -269,7 +290,11 @@ export default function PopulationImportModal({
               <Callout status="error">
                 Could not load Populations: {populationsError.message}
               </Callout>
-            ) : populationsLoading ? (
+            ) : fullFactTables.error ? (
+              <Callout status="error">
+                Could not load Fact Tables: {fullFactTables.error.message}
+              </Callout>
+            ) : loading ? (
               <Text color="text-low">Loading Populations...</Text>
             ) : !selected ? (
               <Callout status="info">
