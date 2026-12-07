@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { SavedQuery } from "shared/validators";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
+import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import Link from "@/ui/Link";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
@@ -161,6 +162,13 @@ export default function SqlQueryDetail() {
             close={() => setDebugResults(null)}
           />
         )}
+
+        {savedQuery.resultsExpiredAt ? (
+          <Callout status="info">
+            Results are removed after {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
+            days. Click <strong>Refresh</strong> to run the query again.
+          </Callout>
+        ) : null}
 
         {savedQuery.dataVizConfig?.map((config, index) => (
           <Box

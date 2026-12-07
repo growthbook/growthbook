@@ -108,11 +108,18 @@ export function sdkConnectionAuditDetails(doc: object): object {
   return proxy ? { ...rest, proxy: omit(proxy, "signingKey") } : rest;
 }
 
+// Saved query result rows can hold personal data and expire after 30 days;
+// audit entries don't.
+export function savedQueryAuditDetails(doc: object): object {
+  return omit(doc, "results");
+}
+
 // What each entity's audit entries may hold. Applied as entries are written
 // and again as they're read, which covers the ones stored before it existed.
 const AUDIT_DETAILS: Record<string, (doc: object) => object> = {
   revision: revisionAuditDetails,
   "sdk-connection": sdkConnectionAuditDetails,
+  savedQuery: savedQueryAuditDetails,
 };
 
 export function scrubAuditDetails(entity: string, details: string): string {
@@ -141,6 +148,48 @@ const toInterface: ToInterface<AuditInterface> = (doc) => {
   }
   return audit;
 };
+
+// Rewrites saved query entries stored before their results were left out.
+// Pages by _id so entries that stay unchanged can't stall the sweep.
+export async function dangerousScrubStoredSavedQueryAuditResults(
+  limit: number,
+  afterId: mongoose.Types.ObjectId | null,
+): Promise<{
+  scanned: number;
+  scrubbed: number;
+  lastId: mongoose.Types.ObjectId | null;
+}> {
+  const docs = await AuditModel.collection
+    .find(
+      {
+        "entity.object": "savedQuery",
+        // A top-level key, not an escaped string inside a name or SQL
+        details: { $regex: '[{,]"results":' },
+        ...(afterId ? { _id: { $gt: afterId } } : {}),
+      },
+      { projection: { _id: 1, details: 1 }, sort: { _id: 1 }, limit },
+    )
+    .toArray();
+  const updates = docs.flatMap((doc) => {
+    const details = scrubAuditDetails("savedQuery", doc.details);
+    return details === doc.details
+      ? []
+      : [
+          {
+            updateOne: {
+              filter: { _id: doc._id },
+              update: { $set: { details } },
+            },
+          },
+        ];
+  });
+  if (updates.length) await AuditModel.collection.bulkWrite(updates);
+  return {
+    scanned: docs.length,
+    scrubbed: updates.length,
+    lastId: docs.length ? docs[docs.length - 1]._id : afterId,
+  };
+}
 
 export type AuditHistoryFilters = {
   auditId?: string;

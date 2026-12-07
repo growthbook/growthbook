@@ -45,6 +45,19 @@ export type AppEvents = {
     statusCode: number;
     latencyMs: number;
   };
+  // One per step of the daily product analytics retention job. expiredBefore
+  // and expiredAfter count rows past retention before and after the step ran.
+  "Product Analytics Retention Step": {
+    step: string;
+    outcome: string;
+    batches: number;
+    durationMs: number;
+    deleted: number;
+    chunksDeleted?: number;
+    expiredBefore?: number;
+    expiredAfter?: number;
+    oldestAgeDays?: number;
+  };
   "Request Completed": {
     path: string;
     method: string;

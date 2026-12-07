@@ -152,6 +152,7 @@ export async function postSavedQuery(
     datasourceId,
     dateLastRan: getValidDate(dateLastRan),
     results,
+    resultsExpiredAt: null,
     dataVizConfig: ensureDataVizIds(dataVizConfig || []),
     linkedDashboardIds,
   });
@@ -186,6 +187,8 @@ export async function putSavedQuery(
     ...(req.body.dataVizConfig
       ? { dataVizConfig: ensureDataVizIds(req.body.dataVizConfig) }
       : {}),
+    // The modal resends the emptied rows of an expired query on every save
+    ...(req.body.results?.results?.length ? { resultsExpiredAt: null } : {}),
   };
 
   const savedQuery = await context.models.savedQueries.updateById(
@@ -280,6 +283,7 @@ export async function executeAndSaveQuery(
       sql,
     },
     dateLastRan: new Date(),
+    resultsExpiredAt: null,
   });
 }
 

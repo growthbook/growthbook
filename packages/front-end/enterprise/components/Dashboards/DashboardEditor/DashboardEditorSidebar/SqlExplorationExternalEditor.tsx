@@ -25,6 +25,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { isNotFoundError } from "@/services/apiCallError";
 import {
   ExplorerProvider,
   useExplorerContext,
@@ -205,7 +206,11 @@ function SqlExplorationModal({
     );
   }
 
-  if (error || comparisonError) {
+  // A result past retention is deleted; the block's own config still applies
+  if (
+    (error && !isNotFoundError(error)) ||
+    (comparisonError && !isNotFoundError(comparisonError))
+  ) {
     return (
       <SqlExplorationEditorModal close={close}>
         <Box p="5">

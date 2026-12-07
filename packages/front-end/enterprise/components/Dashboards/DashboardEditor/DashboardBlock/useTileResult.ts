@@ -245,7 +245,11 @@ export function useTileResult(request: TileRequest) {
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
-        return { primary, comparison };
+        // A stored result past retention is gone: show the miss, not an error
+        return {
+          primary: primary.notFound ? noResult : primary,
+          comparison: comparison?.notFound ? null : comparison,
+        };
       };
       if (!request.readCache || !config) return loadStored();
       // A self-updating tile starts from the newest cached result, which only

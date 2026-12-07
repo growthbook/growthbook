@@ -5,6 +5,7 @@ import {
   SqlExplorerBlockInterface,
 } from "shared/enterprise";
 import { isString } from "shared/util";
+import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import { useMemo } from "react";
 import {
   DataVisualizationDisplay,
@@ -12,6 +13,7 @@ import {
 } from "@/components/DataViz/SqlExplorerDataVisualization";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import ScrollArea from "@/ui/ScrollArea";
+import Callout from "@/ui/Callout";
 import { BlockProps } from ".";
 
 export default function SqlExplorerBlock({
@@ -25,6 +27,15 @@ export default function SqlExplorerBlock({
     }
     return null;
   }, [block]);
+
+  if (savedQuery.resultsExpiredAt) {
+    return (
+      <Callout status="info">
+        Results are removed after {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
+        days. Click <strong>Update</strong> to run the query again.
+      </Callout>
+    );
+  }
 
   // Backwards compatibility: Check if using the old dataVizConfigIndex approach
   if (block.dataVizConfigIndex !== undefined) {

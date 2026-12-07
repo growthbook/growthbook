@@ -1,18 +1,24 @@
 import { UpdateProps } from "shared/types/base-model";
 import { SavedQuery, savedQueryValidator } from "shared/validators";
 import { chartTypeSupportsAnchorYAxisToZero } from "shared/enterprise";
+import { getCollection } from "back-end/src/util/mongo.util";
+import { savedQueryAuditDetails } from "back-end/src/models/AuditModel";
 import { MakeModelClass } from "./BaseModel";
+
+const COLLECTION_NAME = "savedqueries";
 
 const BaseClass = MakeModelClass({
   schema: savedQueryValidator,
-  collectionName: "savedqueries",
+  collectionName: COLLECTION_NAME,
   idPrefix: "sq_",
   auditLog: {
     entity: "savedQuery",
     createEvent: "savedQuery.create",
     updateEvent: "savedQuery.update",
     deleteEvent: "savedQuery.delete",
+    toAuditDetails: savedQueryAuditDetails,
   },
+  skipAuditLogFields: ["results", "dateLastRan", "resultsExpiredAt"],
   globallyUniquePrimaryKeys: false,
   additionalIndexes: [
     {
@@ -21,10 +27,42 @@ const BaseClass = MakeModelClass({
         dateCreated: -1,
       },
     },
+    { fields: { dateLastRan: 1 } },
   ],
 });
 
 export class SavedQueryDataModel extends BaseClass {
+  public static async dangerousCountExpiredResultsFromAllOrgs(
+    cutoff: Date,
+  ): Promise<number> {
+    return getCollection(COLLECTION_NAME).countDocuments({
+      dateLastRan: { $lt: cutoff },
+      "results.results.0": { $exists: true },
+    });
+  }
+
+  // Raw writes on purpose: no audit event and no dateUpdated change. Keeps an
+  // empty results.results array because the UI reads it directly.
+  public static async dangerousClearExpiredResultsFromAllOrgs(
+    cutoff: Date,
+    limit: number,
+  ): Promise<number> {
+    const collection = getCollection(COLLECTION_NAME);
+    const filter = {
+      dateLastRan: { $lt: cutoff },
+      "results.results.0": { $exists: true },
+    };
+    const docs = await collection
+      .find(filter, { projection: { _id: 1 }, limit })
+      .toArray();
+    if (!docs.length) return 0;
+    const res = await collection.updateMany(
+      { ...filter, _id: { $in: docs.map((d) => d._id) } },
+      { $set: { "results.results": [], resultsExpiredAt: new Date() } },
+    );
+    return res.modifiedCount;
+  }
+
   protected migrate(legacyDoc: unknown): SavedQuery {
     const doc = legacyDoc as SavedQuery;
 
