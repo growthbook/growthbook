@@ -256,6 +256,13 @@ describe("isGatedApiCreate", () => {
     ).toBe(true);
   });
 
+  it("ignores case, as the router does", () => {
+    expect(isGatedApiCreate("POST", "/v1/Data-Sources")).toBe(true);
+    expect(isGatedApiCreate("POST", "/V1/sdk-connections/sdk_1/WEBHOOKS")).toBe(
+      true,
+    );
+  });
+
   it("leaves reads and other writes alone", () => {
     expect(isGatedApiCreate("GET", "/v1/data-sources")).toBe(false);
     expect(

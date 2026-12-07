@@ -131,12 +131,13 @@ export function isTokenOlderThan(
 }
 
 // REST API routes that create what the app's verified-email gate guards. A new
-// REST route for one of those actions has to be added here too.
+// REST route for one of those actions has to be added here too. The router
+// ignores case, so these do as well.
 const GATED_API_CREATES = [
-  /^\/v\d+\/data-sources\/?$/,
-  /^\/v\d+\/event-webhooks\/?$/,
-  /^\/v\d+\/sdk-connections\/[^/]+\/webhooks\/?$/,
-  /^\/v\d+\/sdk-connections-revisions\/[^/]+\/[^/]+\/webhooks\/?$/,
+  /^\/v\d+\/data-sources\/?$/i,
+  /^\/v\d+\/event-webhooks\/?$/i,
+  /^\/v\d+\/sdk-connections\/[^/]+\/webhooks\/?$/i,
+  /^\/v\d+\/sdk-connections-revisions\/[^/]+\/[^/]+\/webhooks\/?$/i,
 ];
 
 export function isGatedApiCreate(method: string, path: string): boolean {
