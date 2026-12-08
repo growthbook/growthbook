@@ -2,6 +2,7 @@ import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
 } from "shared/validators";
+import { computeBigNumberTrend } from "shared/enterprise";
 import {
   alignComparisonOverlayToCategories,
   assignSecondaryValueAxis,
@@ -824,6 +825,17 @@ describe("getComparisonPeriodValue", () => {
     const previous = explorationFromValues([cell(0), cell(40)]);
     expect(getComparisonPeriodValue(previous, renderOpts, 0)).toBe(0);
     expect(getComparisonPeriodValue(previous, renderOpts, 1)).toBe(40);
+  });
+
+  it("matches the previous value the Big Numbers trend reads", () => {
+    const current = explorationFromValues([cell(100), cell(50)]);
+    const previous = explorationFromValues([cell(80), cell(40)]);
+    for (const metricIndex of [0, 1]) {
+      expect(getComparisonPeriodValue(previous, renderOpts, metricIndex)).toBe(
+        computeBigNumberTrend(current, previous, renderOpts, metricIndex)
+          ?.previousValue,
+      );
+    }
   });
 
   it("is null when the comparison period has no value", () => {
