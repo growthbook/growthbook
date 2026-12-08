@@ -67,10 +67,8 @@ def normal_mixture_result(
     with np.errstate(over="ignore"):
         density = np.exp(-0.5 * z**2) / np.sqrt(2 * np.pi)
     tail = np.maximum(0, stddevs * density - np.abs(means) * ndtr(-np.abs(z)))
-    risk = [
-        float(weights @ (np.maximum(means, 0) + tail)),
-        float(weights @ (np.maximum(-means, 0) + tail)),
-    ]
+    risk_ctrl = float(weights @ (np.maximum(means, 0) + tail))
+    risk_trt = float(weights @ (np.maximum(-means, 0) + tail))
     lower = _mixture_quantile(alpha / 2, weights, means, stddevs)
     upper = -_mixture_quantile(alpha / 2, weights, -means, stddevs)
     return NormalMixtureBayesianTestResult(
@@ -78,7 +76,7 @@ def normal_mixture_result(
         ci=(lower, upper),
         uplift=Uplift(dist="normal_mixture", mean=mean, stddev=sd),
         chanceToWin=chance,
-        risk=risk[::-1] if inverse else risk,
+        risk=[risk_trt, risk_ctrl] if inverse else [risk_ctrl, risk_trt],
         riskType=risk_type,
         posteriorComponents=[
             NormalComponent(mean=m, stddev=s, weight=w)
