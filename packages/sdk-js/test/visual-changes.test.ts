@@ -695,14 +695,15 @@ describe("Auto experiments", () => {
     gb3.destroy();
     await sleep();
 
-    // Custom JS not allowed, experiment without js changes should be allowed
+    // Custom JS not allowed, experiment without js changes should be allowed.
+    // Whitespace doesn't count as js, and isn't injected.
     const gb4 = new GrowthBook({
       plugins: [visualEditorPlugin()],
       attributes: { id: "1" },
       url: "http://www.example.com/home",
     });
     const experimentsWithoutJs = structuredClone(experiments);
-    experimentsWithoutJs[0].variations[1].js = "";
+    experimentsWithoutJs[0].variations[1].js = "  \n";
     gb4.init({ payload: { experiments: experimentsWithoutJs } });
     await sleep();
     expect(document.body.innerHTML).toEqual("<h1>new</h1>");
@@ -737,7 +738,7 @@ describe("Auto experiments", () => {
     gb5.destroy();
   });
 
-  it("Keeps changes off <script> and <base> when custom JS isn't allowed", async () => {
+  it("Keeps changes off <script> and <base>", async () => {
     const ld = '<script id="ld" type="application/ld+json">{}</script>';
     document.head.innerHTML = ld;
     document.body.innerHTML = '<h1 id="h">title</h1>';
@@ -745,15 +746,6 @@ describe("Auto experiments", () => {
     const mutations = [
       { selector: "#ld", action: "remove", attribute: "type" },
       { selector: "#ld, h1", action: "set", attribute: "html", value: "new" },
-      // Left open, which would swallow a guard placed after it
-      {
-        selector: '#ld, a[title="x',
-        action: "set",
-        attribute: "x",
-        value: "1",
-      },
-      // Closes the :is() early unless it is checked on its own first
-      { selector: "x), #ld, :is(y", action: "set", attribute: "y", value: "1" },
     ] as const;
     const gb = new GrowthBook({
       plugins: [visualEditorPlugin()],

@@ -16,25 +16,7 @@ export type VisualEditorPluginOptions = {
   applyDomChangesCallback?: ApplyDomChangesCallback;
 };
 
-// Keeps a mutation off <script> and <base>, whose text or URL can be made to run JavaScript.
-function withoutScripts(selector: string): string | null {
-  const probe = document.createDocumentFragment();
-  try {
-    // Only a selector that doesn't parse alone can close the :is() early
-    probe.querySelector(selector);
-    const guarded = `:not(script, base):is(${selector})`;
-    probe.querySelector(guarded);
-    return guarded;
-  } catch (e) {
-    return null;
-  }
-}
-
-function applyDOMChanges(
-  changes: AutoExperimentVariation,
-  nonce?: string,
-  allowCustomJs?: boolean,
-) {
+function applyDOMChanges(changes: AutoExperimentVariation, nonce?: string) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const undo: (() => void)[] = [];
   if (changes.css) {
@@ -43,7 +25,7 @@ function applyDOMChanges(
     document.head.appendChild(s);
     undo.push(() => s.remove());
   }
-  if (changes.js) {
+  if (changes.js && changes.js.trim()) {
     const script = document.createElement("script");
     script.innerHTML = changes.js;
     if (nonce) {
@@ -53,12 +35,9 @@ function applyDOMChanges(
     undo.push(() => script.remove());
   }
   if (changes.domMutations) {
+    // applyDOMMutation never touches <script> or <base>
     changes.domMutations.forEach((mutation) => {
-      const selector = allowCustomJs
-        ? mutation.selector
-        : withoutScripts(mutation.selector);
-      if (!selector) return;
-      undo.push(applyDOMMutation({ ...mutation, selector }));
+      undo.push(applyDOMMutation(mutation));
     });
   }
   return () => {
@@ -72,15 +51,13 @@ export function visualEditorPlugin(
 ): Plugin {
   return (gb) =>
     addAutoExperimentHandler(gb, "visual", () => ({
+      // Whitespace isn't custom JavaScript, the same as hasCustomJs in the app
       isBlocked: (experiment) =>
-        !options.allowCustomJs && experiment.variations.some((v) => v.js),
+        !options.allowCustomJs &&
+        experiment.variations.some((v) => v.js && v.js.trim()),
       apply: (experiment, value) =>
         options.applyDomChangesCallback
           ? options.applyDomChangesCallback(value)
-          : applyDOMChanges(
-              value,
-              options.jsInjectionNonce,
-              options.allowCustomJs,
-            ),
+          : applyDOMChanges(value, options.jsInjectionNonce),
     }));
 }

@@ -146,12 +146,12 @@ function getRecord(el: Element, prop: string): PropRecord {
     // Re-applies the mutations when something else changes the property
     _observer: new MutationObserver(() => {
       if (recentRuns >= limit) return;
+      const current = read(el, prop);
+      if (same(current, record._virtual)) return;
       recentRuns++;
       setTimeout(() => {
         recentRuns--;
       }, 1000);
-      const current = read(el, prop);
-      if (same(current, record._virtual)) return;
       record._original = current;
       run(el, prop, record);
     }),

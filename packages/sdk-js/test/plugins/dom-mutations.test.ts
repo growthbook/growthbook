@@ -378,6 +378,27 @@ describe("applyDOMMutation", () => {
     );
   });
 
+  it("doesn't count changes that leave a mutation applied against its limit", async () => {
+    document.body.innerHTML =
+      '<div class="a"><h1>Hello</h1><ul></ul></div><div class="b"></div>';
+    const moved =
+      '<div class="a"><ul><li></li></ul></div><div class="b"><h1>Hello</h1></div>';
+    const a = document.querySelector(".a") as HTMLElement;
+    const h1 = document.querySelector("h1") as HTMLElement;
+
+    // A move is re-applied once a second, and both the move itself and the
+    // new <li> notify its observer without undoing it
+    mutate("h1", "set", "position", undefined, { parentSelector: ".b" });
+    await sleep();
+    a.querySelector("ul")?.appendChild(document.createElement("li"));
+    await sleep();
+    expect(document.body.innerHTML).toEqual(moved);
+
+    a.prepend(h1);
+    await sleep();
+    expect(document.body.innerHTML).toEqual(moved);
+  });
+
   it("only watches the page while there are mutations", async () => {
     const observe = jest.spyOn(MutationObserver.prototype, "observe");
     const disconnect = jest.spyOn(MutationObserver.prototype, "disconnect");
