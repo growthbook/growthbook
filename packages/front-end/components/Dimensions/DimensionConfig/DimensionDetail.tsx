@@ -36,7 +36,7 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import { getDimensionConfigRows } from "./dimensionConfigRows";
-import { getColumnPrecomputeDisabledReason } from "./EditPrecomputeModal";
+import { getExposureDimensionPrecomputeDisabledReason } from "./EditPrecomputeModal";
 import { usePrecomputeAccess } from "./DimensionsList";
 import EditValuesModal from "./EditValuesModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
@@ -295,8 +295,11 @@ function PrecomputeSetting({
   const { apiCall } = useAuth();
   const { dimensions, mutateDefinitions } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
-  const { hasPrecomputeFeature, precomputeOffForOrg, canEditColumns } =
-    usePrecomputeAccess(datasource);
+  const {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditExposureDimensions,
+  } = usePrecomputeAccess(datasource);
   const [confirmingOff, setConfirmingOff] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -318,10 +321,10 @@ function PrecomputeSetting({
     row.postStratificationExposureQueryIds.length > 0 && !row.precompute;
   const disabledReason = locked
     ? "Used for post-stratification, which pre-computes it."
-    : getColumnPrecomputeDisabledReason({
+    : getExposureDimensionPrecomputeDisabledReason({
         row,
         datasource,
-        canEditColumns,
+        canEditExposureDimensions,
         canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
       });
 

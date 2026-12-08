@@ -71,7 +71,7 @@ export function usePrecomputeAccess(
   return {
     hasPrecomputeFeature,
     precomputeOffForOrg,
-    canEditColumns:
+    canEditExposureDimensions:
       !!datasource &&
       !hasFileConfig() &&
       !precomputeOffForOrg &&
@@ -190,8 +190,11 @@ export default function DimensionsList() {
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
-  const { hasPrecomputeFeature, precomputeOffForOrg, canEditColumns } =
-    precomputeAccess;
+  const {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditExposureDimensions,
+  } = precomputeAccess;
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
   const hasPipeline = datasourceHasWritablePipeline(
@@ -257,7 +260,7 @@ export default function DimensionsList() {
         <EditPrecomputeModal
           datasource={datasource}
           rows={rows}
-          canEditColumns={canEditColumns}
+          canEditExposureDimensions={canEditExposureDimensions}
           hasPipeline={hasPipeline}
           close={() => setEditingPrecompute(false)}
         />

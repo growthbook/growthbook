@@ -36,21 +36,21 @@ export type PrecomputeRow = DimensionConfigRow & {
   sqlDimension: DimensionInterface | null;
 };
 
-export function getColumnPrecomputeDisabledReason({
+export function getExposureDimensionPrecomputeDisabledReason({
   row,
   datasource,
-  canEditColumns,
+  canEditExposureDimensions,
   canUpdateExposureQuery,
 }: {
   row: Pick<DimensionConfigRow, "name" | "dimension">;
   datasource: DataSourceInterfaceWithParams;
-  canEditColumns: boolean;
+  canEditExposureDimensions: boolean;
   canUpdateExposureQuery: (
     query: ExposureQuery,
     datasource: DataSourceInterfaceWithParams,
   ) => boolean;
 }): string | null {
-  if (!canEditColumns) {
+  if (!canEditExposureDimensions) {
     return "You don't have permission to edit this Data Source's settings.";
   }
   // The queries whose post-stratification the save would change
@@ -67,13 +67,13 @@ export function getColumnPrecomputeDisabledReason({
 export default function EditPrecomputeModal({
   datasource,
   rows,
-  canEditColumns,
+  canEditExposureDimensions,
   hasPipeline,
   close,
 }: {
   datasource: DataSourceInterfaceWithParams;
   rows: PrecomputeRow[];
-  canEditColumns: boolean;
+  canEditExposureDimensions: boolean;
   hasPipeline: boolean;
   close: () => void;
 }) {
@@ -103,10 +103,10 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
-      return getColumnPrecomputeDisabledReason({
+      return getExposureDimensionPrecomputeDisabledReason({
         row,
         datasource,
-        canEditColumns,
+        canEditExposureDimensions,
         canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
       });
     }
