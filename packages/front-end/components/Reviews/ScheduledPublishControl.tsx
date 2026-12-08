@@ -578,6 +578,7 @@ export default function ScheduledPublishControl({
             containerStyles={{
               control: (s) => ({ ...s, fontSize: 14 }),
               singleValue: (s) => ({ ...s, fontSize: 14 }),
+              menu: (s) => ({ ...s, whiteSpace: "nowrap" }),
             }}
             options={[
               { label: "when approved", value: "approve" },
