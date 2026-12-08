@@ -319,6 +319,24 @@ describe("expireProductAnalyticsResults", () => {
     expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
   });
 
+  it("drops stored rows when an expired saved query reruns with none", async () => {
+    const savedQuery = await seedSavedQuery(OLD());
+
+    // Equal to the masked read view, so a plain diff would skip writing it
+    await context.models.savedQueries.updateById(savedQuery.id, {
+      results: { results: [], sql: "SELECT email FROM users" },
+      dateLastRan: new Date(),
+      resultsExpiredAt: null,
+    });
+
+    const stored = await collection("savedqueries").findOne({
+      id: savedQuery.id,
+    });
+    expect(stored?.results.results).toEqual([]);
+    const read = await context.models.savedQueries.getById(savedQuery.id);
+    expect(read?.results.results).toEqual([]);
+  });
+
   it("sweeps stored audit entries once, keeping its place between runs", async () => {
     await collection("audits").insertOne({
       id: "aud_legacy_once",

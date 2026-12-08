@@ -193,7 +193,12 @@ function recordMetrics(result: StepResult) {
   }
 }
 
-function getSteps(cutoff: Date, data: RetentionJobData): BatchStep[] {
+function getSteps(
+  cutoff: Date,
+  data: RetentionJobData,
+  // Saves the job data, so a crash mid-run resumes the audit sweep in place
+  persist: () => Promise<void>,
+): BatchStep[] {
   const steps: BatchStep[] = [
     {
       name: "explorations",
@@ -267,6 +272,7 @@ function getSteps(cutoff: Date, data: RetentionJobData): BatchStep[] {
         );
         data.auditCursor = res.lastId ? res.lastId.toHexString() : null;
         if (res.scanned < BATCH_SIZE) data.auditDone = true;
+        await persist();
         return {
           seen: res.scanned,
           counts: { auditsScanned: res.scanned, auditsScrubbed: res.scrubbed },
@@ -281,13 +287,14 @@ export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
   const cutoff = getProductAnalyticsRetentionCutoff();
   const maxBatches = getMaxBatches();
   const data: RetentionJobData = job?.attrs.data ?? {};
-  const results: StepResult[] = [];
-  for (const step of getSteps(cutoff, data)) {
-    results.push(await runStep(step, maxBatches));
-  }
-  if (job) {
+  const persist = async () => {
+    if (!job) return;
     job.attrs.data = data;
     await job.save();
+  };
+  const results: StepResult[] = [];
+  for (const step of getSteps(cutoff, data, persist)) {
+    results.push(await runStep(step, maxBatches));
   }
   return results;
 }

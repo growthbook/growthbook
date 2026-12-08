@@ -149,9 +149,14 @@ const toInterface: ToInterface<AuditInterface> = (doc) => {
   return audit;
 };
 
+// Saved query entries from before this change can hold 1-2 MB of rows each,
+// so their details are read a few at a time
+const SCRUB_DETAILS_GROUP_SIZE = 10;
+
 // Rewrites saved query entries stored before their results were left out.
-// Pages by _id over the whole collection with no other filter, so each batch
-// examines at most `limit` entries; the caller keeps the cursor between runs.
+// Pages by _id over the whole collection with no other filter, reading only
+// _id and type, so each batch examines at most `limit` entries and holds at
+// most SCRUB_DETAILS_GROUP_SIZE details in memory. The caller keeps the cursor.
 export async function dangerousScrubStoredSavedQueryAuditResults(
   limit: number,
   afterId: mongoose.Types.ObjectId | null,
@@ -160,39 +165,50 @@ export async function dangerousScrubStoredSavedQueryAuditResults(
   scrubbed: number;
   lastId: mongoose.Types.ObjectId | null;
 }> {
-  const docs = await AuditModel.collection
+  const page = await AuditModel.collection
     .find(afterId ? { _id: { $gt: afterId } } : {}, {
-      projection: { _id: 1, "entity.object": 1, details: 1 },
+      projection: { _id: 1, "entity.object": 1 },
       sort: { _id: 1 },
       limit,
     })
     .toArray();
-  const updates = docs.flatMap((doc) => {
-    if (
-      doc.entity?.object !== "savedQuery" ||
-      typeof doc.details !== "string" ||
-      // A top-level key, not an escaped string inside a name or SQL
-      !/[{,]"results":/.test(doc.details)
-    ) {
-      return [];
-    }
-    const details = scrubAuditDetails("savedQuery", doc.details);
-    return details === doc.details
-      ? []
-      : [
-          {
-            updateOne: {
-              filter: { _id: doc._id },
-              update: { $set: { details } },
+  const savedQueryIds = page
+    .filter((doc) => doc.entity?.object === "savedQuery")
+    .map((doc) => doc._id);
+
+  let scrubbed = 0;
+  for (let i = 0; i < savedQueryIds.length; i += SCRUB_DETAILS_GROUP_SIZE) {
+    const group = await AuditModel.collection
+      .find(
+        {
+          _id: { $in: savedQueryIds.slice(i, i + SCRUB_DETAILS_GROUP_SIZE) },
+          // A top-level key, not an escaped string inside a name or SQL
+          details: { $regex: '[{,]"results":' },
+        },
+        { projection: { _id: 1, details: 1 } },
+      )
+      .toArray();
+    const updates = group.flatMap((doc) => {
+      const details = scrubAuditDetails("savedQuery", doc.details);
+      return details === doc.details
+        ? []
+        : [
+            {
+              updateOne: {
+                filter: { _id: doc._id },
+                update: { $set: { details } },
+              },
             },
-          },
-        ];
-  });
-  if (updates.length) await AuditModel.collection.bulkWrite(updates);
+          ];
+    });
+    if (updates.length) await AuditModel.collection.bulkWrite(updates);
+    scrubbed += updates.length;
+  }
+
   return {
-    scanned: docs.length,
-    scrubbed: updates.length,
-    lastId: docs.length ? docs[docs.length - 1]._id : afterId,
+    scanned: page.length,
+    scrubbed,
+    lastId: page.length ? page[page.length - 1]._id : afterId,
   };
 }
 

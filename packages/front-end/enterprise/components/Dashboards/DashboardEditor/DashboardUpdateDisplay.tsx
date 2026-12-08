@@ -167,6 +167,7 @@ export default function DashboardUpdateDisplay({
     savedQueriesMap,
     updateAllSnapshots,
     resultsUpdateDisabled,
+    hasMissingExplorations,
   } = useContext(DashboardSnapshotContext);
   const refreshing =
     updatingTemporaryDashboard || ["running", "queued"].includes(refreshStatus);
@@ -215,7 +216,8 @@ export default function DashboardUpdateDisplay({
                 (dashboardId === "new" && !updateTemporaryDashboardResults) ||
                 (!needsUpdate &&
                   !allQueries.length &&
-                  savedQueriesMap.size === 0)
+                  savedQueriesMap.size === 0 &&
+                  !hasMissingExplorations)
               }
               icon={refreshing ? <LoadingSpinner /> : <PiArrowClockwise />}
               iconPosition="left"

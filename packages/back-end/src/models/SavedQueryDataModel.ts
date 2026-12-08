@@ -31,7 +31,48 @@ const BaseClass = MakeModelClass({
   ],
 });
 
+type BaseUpdateArgs = Parameters<InstanceType<typeof BaseClass>["update"]>;
+type BaseUpdateByIdArgs = Parameters<
+  InstanceType<typeof BaseClass>["updateById"]
+>;
+
 export class SavedQueryDataModel extends BaseClass {
+  // Reads mask expired rows (see migrate), so an update diffs against that
+  // masked view: new results equal to it would be skipped as unchanged and the
+  // stored rows kept, then shown again once dateLastRan is fresh. Clearing the
+  // stored rows first keeps the store in line with what was compared.
+  private async clearMaskedRows(
+    existing: SavedQuery | null,
+    updates: BaseUpdateArgs[1],
+  ) {
+    if (!existing?.resultsExpiredAt || !("results" in updates)) return;
+    await getCollection(COLLECTION_NAME).updateOne(
+      { organization: this.context.org.id, id: existing.id },
+      { $set: { "results.results": [] } },
+    );
+  }
+
+  public async update(
+    existing: SavedQuery,
+    updates: BaseUpdateArgs[1],
+    writeOptions?: undefined,
+    options?: BaseUpdateArgs[3],
+  ) {
+    await this.clearMaskedRows(existing, updates);
+    return super.update(existing, updates, writeOptions, options);
+  }
+
+  public async updateById(
+    id: string,
+    updates: BaseUpdateByIdArgs[1],
+    writeOptions?: undefined,
+  ) {
+    if ("results" in updates) {
+      await this.clearMaskedRows(await this.getById(id), updates);
+    }
+    return super.updateById(id, updates, writeOptions);
+  }
+
   public static async dangerousCountExpiredResultsFromAllOrgs(
     cutoff: Date,
   ): Promise<number> {
