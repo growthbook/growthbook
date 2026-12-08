@@ -393,6 +393,15 @@ export default function ReviewCommentPopover({
     // Closing keeps the in-progress draft (persisted in sessionStorage); only
     // clear the transient error.
     if (!o) setError(null);
+    // Every way into this review shares one draft; take up where the last
+    // one left it, not where this one was when the page loaded.
+    if (o && storageKey) {
+      const saved = readReviewDraft(storageKey);
+      setComment(saved?.comment ?? "");
+      setDecision(
+        saved && allowed[saved.decision] ? saved.decision : firstAllowed,
+      );
+    }
     if (o && decisionOnOpen) {
       const preset =
         decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
