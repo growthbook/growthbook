@@ -693,11 +693,14 @@ export async function planSnapshotDimensions({
     nVariations,
   });
 
-  // Without a queue to run them, pre-compute-only columns go into the
-  // snapshot itself, as far as the cell limit allows.
   const queuesExposureBreakdowns =
     isIncrementalOverallUpdate(runnerKind) && !isClusterExperiment;
-  const snapshotExposureDimensions = queuesExposureBreakdowns
+  // A cluster experiment runs each breakdown as its own query, so it takes the
+  // pre-compute-only columns too, as far as the cell limit allows. Elsewhere
+  // the snapshot's columns are crossed into its metric queries, which
+  // post-stratifies them, so the results runner pre-computes only the
+  // post-stratified ones.
+  const snapshotExposureDimensions = !isClusterExperiment
     ? trimmedExposureDimensions
     : trimPrecomputedDimensionsToMaxCells(
         [...trimmedExposureDimensions, ...precomputedOnlyDimensions],

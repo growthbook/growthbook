@@ -489,15 +489,16 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     expect((await plan(args)).queuedExposureDimensions).toEqual([]);
   });
 
-  it.each<Parameters<typeof plan>[0]>([
-    { runnerKind: "results" },
-    {
-      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
-    },
-  ])(
-    "pre-computes the other columns in the snapshot when none are queued, for %o",
-    async (args) => {
-      const planned = await plan(args);
+  it.each(["results", "incremental-full"] as const)(
+    "pre-computes a cluster experiment's other columns in its snapshot on %s",
+    async (runnerKind) => {
+      const planned = await plan({
+        runnerKind,
+        experiment: {
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "u",
+        },
+      });
       expect(planned.dimensions).toEqual([
         { id: "precomputed:os", slices: ["ios"] },
         { id: "precomputed:country", slices: ["US"] },
@@ -505,6 +506,19 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       ]);
     },
   );
+
+  it("pre-computes only the post-stratified columns on the results runner", async () => {
+    // The runner post-stratifies by every column of the snapshot
+    const planned = await plan({ runnerKind: "results" });
+    expect(planned.dimensions).toEqual([
+      { id: "precomputed:os", slices: ["ios"] },
+      { id: "precomputed:country", slices: ["US"] },
+    ]);
+    expect(planned.exposureDimensions.postStratification).toEqual([
+      os,
+      country,
+    ]);
+  });
 
   it("plans an unconfirmed Data Source as before the settings existed", async () => {
     // What reading the Data Source derives: every column with values fits the
