@@ -198,9 +198,9 @@ button.decisionBox {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 40px;
+  min-height: 32px;
   margin-top: calc(-1 * var(--review-main-top));
-  padding: var(--space-2) 0;
+  padding: var(--space-1) 0;
 
   &::before {
     content: "";
