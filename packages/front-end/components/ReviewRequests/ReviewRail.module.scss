@@ -104,6 +104,15 @@
   margin-top: 6px;
 }
 
+// What follows them on their line, kept at its end however they wrap.
+.reactionsEnd {
+  margin-left: auto;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
 .reaction {
   all: unset;
   box-sizing: border-box;

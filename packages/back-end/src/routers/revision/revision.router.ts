@@ -367,6 +367,15 @@ router.put(
   revisionController.putComment,
 );
 
+// Resolve a change request you made
+router.post(
+  "/:id/comment/:reviewId/resolve",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), reviewId: z.string() }).strict(),
+  }),
+  revisionController.postResolveChangeRequest,
+);
+
 // Delete a comment you authored
 router.delete(
   "/:id/comment/:reviewId",

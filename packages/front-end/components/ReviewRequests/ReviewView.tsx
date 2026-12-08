@@ -1,6 +1,6 @@
-import { ReactNode, useEffect, useState } from "react";
+import { Fragment, ReactNode, useEffect, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCards,
@@ -9,7 +9,7 @@ import {
   PiPencilSimple,
   PiUserPlus,
 } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
+import { date, formatShortAgo } from "shared/dates";
 import { parseAnchor } from "shared/enterprise";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -28,7 +28,9 @@ import type {
 } from "@/components/Notifications/types";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
+import ExpandableBlock from "@/ui/ExpandableBlock";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
@@ -46,7 +48,11 @@ import ReviewChanges, {
 } from "./ReviewChanges";
 import { RevisionAbout, RevisionDetails } from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
-import { AskReviewers, canAskReviewers } from "./ReviewerList";
+import ReviewerList, {
+  AskReviewers,
+  PersonAvatar,
+  canAskReviewers,
+} from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
   type ReviewPopover,
@@ -63,14 +69,6 @@ const COLUMN_END = "var(--column-end)";
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
 const IN_REVIEW = ["pending-review", "approved", "changes-requested"];
 
-// Beside the title, centred on its line.
-const titleInline = {
-  verticalAlign: "top",
-  height: "var(--heading-line-height-6)",
-  lineHeight: 0,
-} as const;
-
-// The revision's description, edited in place, under its title.
 // Below 768px, as the revision picker gets its own row, the icon alone.
 function DiffFormatLabel({ icon, text }: { icon: ReactNode; text: string }) {
   return (
@@ -85,23 +83,34 @@ function DiffFormatLabel({ icon, text }: { icon: ReactNode; text: string }) {
   );
 }
 
+// The revision's description, edited in place, under its title. The way to
+// comment on the revision follows it, or shares the row that adds one.
 function RevisionDescription({
   view,
   endpoints,
   refresh,
+  comment,
 }: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;
   refresh: () => Promise<void>;
+  comment: ReactNode;
 }) {
   const { apiCall } = useAuth();
   const [editing, setEditing] = useState(false);
   const canEdit =
     view.permissions.canEditDescription && ACTIVE.includes(view.status);
+  const commentRow = comment ? (
+    <Flex justify="end" mt="3">
+      {comment}
+    </Flex>
+  ) : null;
+  if (!view.description && !canEdit) return commentRow;
   // Open only while it can still save: a draft published meanwhile closes it.
   if (editing && canEdit) {
     return (
-      <Box mt="3" style={{ maxWidth: 640 }}>
+      <>
+        <Separator size="4" my="4" />
         <CommentComposer
           cta="Save"
           placeholder="Describe this revision..."
@@ -120,26 +129,35 @@ function RevisionDescription({
             setEditing(false);
           }}
         />
-      </Box>
+      </>
     );
   }
-  if (!view.description) {
-    return canEdit ? (
-      <Box mt="2">
-        <Link onClick={() => setEditing(true)}>Add description</Link>
-      </Box>
-    ) : null;
-  }
   return (
-    <Flex mt="2" align="start" gap="2" style={{ maxWidth: 640 }}>
-      <MarkdownValue markdown={view.description} />
-      {canEdit && (
-        <PanelEditButton
-          label="Edit description"
-          onClick={() => setEditing(true)}
-        />
+    <>
+      <Separator size="4" my="4" />
+      {view.description ? (
+        <Flex align="start" gap="2">
+          <Box flexGrow="1" minWidth="0">
+            {/* Clamped, so a long one doesn't push the changes away. */}
+            <ExpandableBlock>
+              <MarkdownValue markdown={view.description} />
+            </ExpandableBlock>
+          </Box>
+          {canEdit && (
+            <PanelEditButton
+              label="Edit description"
+              onClick={() => setEditing(true)}
+            />
+          )}
+        </Flex>
+      ) : (
+        <Flex align="center" justify="between" gap="3">
+          <Link onClick={() => setEditing(true)}>Add description</Link>
+          {comment}
+        </Flex>
       )}
-    </Flex>
+      {view.description && commentRow}
+    </>
   );
 }
 
@@ -279,6 +297,17 @@ function ReviewContent({
     .filter((d): d is string => !!d)
     .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
     .at(0);
+  const changesLine =
+    (view.versions.base ?? 0) > 0 && view.versions.draft !== null
+      ? `Changes ${changesFrom.before} → ${changesFrom.after}`
+      : null;
+  // When the review opened, and last moved if it has since, beside its author.
+  const dates = [
+    view.opened ? { label: "opened", at: view.opened } : null,
+    lastActivity && lastActivity !== view.opened
+      ? { label: "updated", at: lastActivity }
+      : null,
+  ].flatMap((d) => (d ? [d] : []));
 
   const post = (url: string, body?: string) => async () => {
     setActionError(null);
@@ -334,6 +363,7 @@ function ReviewContent({
       <Heading
         as="h2"
         size="xl"
+        narrowSize="lg"
         weight="medium"
         color="text-high"
         overflowWrap="anywhere"
@@ -343,12 +373,7 @@ function ReviewContent({
           <>
             {/* Keeps the pencil on the title's last line. */}
             {"⁠"}
-            <Flex
-              as="span"
-              display="inline-flex"
-              align="center"
-              style={titleInline}
-            >
+            <Flex as="span" className="details-title-pencil">
               <IconButton
                 variant="ghost"
                 color="violet"
@@ -545,40 +570,65 @@ function ReviewContent({
         history={history}
         stickyTop={stickyTop}
         copyAs={
-          diffFormat !== "formatted" ? (
-            <ReviewChangesCopyAs
-              view={view}
-              entityName={view.parent?.name || view.name}
-              entityNoun={noun}
-              size="sm"
-              variant="ghost"
-            />
-          ) : null
+          <ReviewChangesCopyAs
+            view={view}
+            entityName={view.parent?.name || view.name}
+            entityNoun={noun}
+            size="md"
+            variant="ghost"
+          />
         }
         ribbonActions={ribbonActions}
         reviewPopover={reviewPopover}
         canReview={canReview}
         publishBlockedReason={publishBlockedReason}
         linkedComment={linkedComment}
-        details={(people) => <RevisionDetails view={view} people={people} />}
         about={<RevisionAbout view={view} title={title} />}
-        heading={
-          <Box mb="4">
+        heading={(people, comment) => (
+          <Box>
+            {(view.author || dates.length > 0) && (
+              <Flex align="center" gap="2" wrap="wrap" mb="3">
+                {view.author && (
+                  <>
+                    <PersonAvatar name={view.author.name} />
+                    <Text weight="medium">{view.author.name}</Text>
+                  </>
+                )}
+                <Text size="sm" color="text-low">
+                  {dates.map((d, i) => (
+                    <Fragment key={d.label}>
+                      {i > 0 ? " · " : view.author ? "· " : null}
+                      <Tooltip content={date(d.at)}>
+                        <span>
+                          {d.label} {formatShortAgo(new Date(d.at))}
+                        </span>
+                      </Tooltip>
+                    </Fragment>
+                  ))}
+                </Text>
+              </Flex>
+            )}
             {titleBlock}
+            {changesLine && (
+              <Text as="div" size="sm" color="text-low" mt="2">
+                {changesLine}
+              </Text>
+            )}
+            <RevisionDetails view={view} people={people} />
+            {/* Without the outline, who reviews it is here, as it lists them. */}
+            {people && (
+              <Box mt="3">
+                <ReviewerList view={view} mutate={refresh} compact />
+              </Box>
+            )}
             <RevisionDescription
               view={view}
               endpoints={endpoints}
               refresh={refresh}
+              comment={comment}
             />
-            {(view.versions.base ?? 0) > 0 && view.versions.draft !== null && (
-              <Text as="div" size="sm" color="text-low" mt="2">
-                Changes {changesFrom.before} → {changesFrom.after}
-                {lastActivity &&
-                  ` · updated ${formatShortAgo(new Date(lastActivity))}`}
-              </Text>
-            )}
           </Box>
-        }
+        )}
         notices={
           <>
             {actionError && (

@@ -722,6 +722,32 @@ describe("activeReviewsFromLog", () => {
     expect(reviews[0]).toMatchObject({ userId: "u1", status: "approved" });
   });
 
+  it("drops a resolved change request, keeping one still open", () => {
+    const resolved = JSON.stringify({ comment: "fix", resolved: true });
+    const reviews = activeReviewsFromLog([
+      { action: "Requested Changes", user: human("u1"), timestamp: at(1) },
+      {
+        action: "Requested Changes",
+        user: human("u1"),
+        timestamp: at(2),
+        value: resolved,
+      },
+      { action: "Approved", user: human("u2"), timestamp: at(3) },
+      {
+        action: "Requested Changes",
+        user: human("u2"),
+        timestamp: at(4),
+        value: resolved,
+      },
+    ]);
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]).toMatchObject({
+      userId: "u1",
+      status: "changes-requested",
+      timestamp: at(1),
+    });
+  });
+
   it("replays out-of-order entries by timestamp and skips system/null users", () => {
     const reviews = activeReviewsFromLog([
       // New cycle logged "after" the approval but timestamped before it

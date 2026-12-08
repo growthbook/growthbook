@@ -121,6 +121,8 @@ export type ReviewComment = {
   dateCreated: string;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
+  // A change request its reviewer marked resolved.
+  resolved: boolean;
   anchorMissing: boolean;
   // Deleted while it had replies: a placeholder with no text, author or anchor.
   deleted: boolean;
@@ -175,7 +177,6 @@ export type ReviewRequestView = {
     scheduledPublishGaveUpAt: string | null;
   };
   project: { id: string; name: string } | null;
-  owner: { id: string | null; name: string } | null;
   environments: string[];
   // Each asked the way the control's endpoint asks it.
   permissions: {

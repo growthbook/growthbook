@@ -19,6 +19,8 @@ export type ReviewEndpoints = {
   commentUrl: string;
   // Edit (PUT { comment }) or delete one of your own comments.
   ownCommentUrl: (id: string) => string;
+  // Resolve (POST) one of your own change requests.
+  resolveUrl: (id: string) => string;
   discard: string;
   // The same request the publish panel's Request Review sends.
   requestReview: { url: string; body: (description: string) => string };
@@ -52,6 +54,7 @@ export function reviewEndpoints(
           ...(anchor ? { anchor } : {}),
         }),
       ownCommentUrl: (id) => `${base}/log/${encodeURIComponent(id)}`,
+      resolveUrl: (id) => `${base}/log/${encodeURIComponent(id)}/resolve`,
       discard: `${base}/discard`,
       // The request carries the description; without it, it is cleared.
       requestReview: {
@@ -81,6 +84,7 @@ export function reviewEndpoints(
         ...(anchor ? { anchor } : {}),
       }),
     ownCommentUrl: (id) => `${base}/comment/${encodeURIComponent(id)}`,
+    resolveUrl: (id) => `${base}/comment/${encodeURIComponent(id)}/resolve`,
     discard: `${base}/close`,
     requestReview: { url: `${base}/submit`, body: () => "{}" },
   };

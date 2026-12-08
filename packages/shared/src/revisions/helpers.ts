@@ -7,6 +7,7 @@ import type {
 } from "shared/types/organization";
 import type { TeamInterface } from "shared/types/team";
 import type { ConstantInterface } from "shared/types/constant";
+import { foldVerdict } from "../enterprise/reviewCycle";
 import type {
   RevisionTargetType,
   Revision,
@@ -942,14 +943,16 @@ const VERDICT_BASE: Record<string, "approved" | "changes-requested"> = {
   "request-changes": "changes-requested",
 };
 
-// As hooks see them: latest per reviewer, `decision` + `stale` collapsed. A
-// stored actor wins over the enriched one, so a hook can tell a key acted.
+// As hooks see them: latest per reviewer, `decision` + `stale` collapsed, and
+// a resolved change request counted as in foldVerdict. A stored actor wins
+// over the enriched one, so a hook can tell a key acted.
 export function toHookReviewerVerdicts<U, T>(
   reviews: {
     userId: string;
     user?: U | null;
     decision: string;
     stale?: boolean;
+    resolved?: boolean;
     dateCreated: Date;
   }[],
   enrich: (userId: string) => { user: U; teams: T[] },
@@ -960,26 +963,25 @@ export function toHookReviewerVerdicts<U, T>(
   timestamp: Date;
   teams: T[];
 }[] {
-  const latest = new Map<
-    string,
-    { status: ReviewerVerdictStatus; timestamp: Date; user?: U | null }
-  >();
-  for (const r of reviews) {
-    const base = VERDICT_BASE[r.decision];
-    if (!base) continue;
-    const status = (r.stale ? `${base}-stale` : base) as ReviewerVerdictStatus;
-    const existing = latest.get(r.userId);
-    if (existing && existing.timestamp > r.dateCreated) continue;
-    latest.set(r.userId, { status, timestamp: r.dateCreated, user: r.user });
+  const ordered = [...reviews].sort(
+    (a, b) => a.dateCreated.getTime() - b.dateCreated.getTime(),
+  );
+  const latest = new Map<string, (typeof reviews)[number]>();
+  for (const r of ordered) {
+    if (!VERDICT_BASE[r.decision]) continue;
+    const standing = foldVerdict(latest.get(r.userId), r);
+    if (standing) latest.set(r.userId, standing);
+    else latest.delete(r.userId);
   }
-  return Array.from(latest, ([userId, v]) => {
+  return Array.from(latest, ([userId, r]) => {
+    const base = VERDICT_BASE[r.decision];
     const enriched = enrich(userId);
     return {
       userId,
-      user: v.user ?? enriched.user,
+      user: r.user ?? enriched.user,
       teams: enriched.teams,
-      status: v.status,
-      timestamp: v.timestamp,
+      status: (r.stale ? `${base}-stale` : base) as ReviewerVerdictStatus,
+      timestamp: r.dateCreated,
     };
   });
 }

@@ -1,5 +1,6 @@
 import {
   liveReviewers,
+  standingReviews,
   type ReviewersChange,
   type Revision,
 } from "shared/enterprise";
@@ -255,13 +256,9 @@ export function standingDecision(
   revision: Pick<Revision, "reviews">,
   userId: string | null | undefined,
 ): ReviewDecision | null {
-  const verdict = [...revision.reviews]
-    .reverse()
-    .find(
-      (r) =>
-        r.userId === userId &&
-        (r.decision === "approve" || r.decision === "request-changes"),
-    );
+  const verdict = standingReviews(revision.reviews).find(
+    (r) => r.userId === userId,
+  );
   return verdict?.decision === "approve" ||
     verdict?.decision === "request-changes"
     ? verdict.decision

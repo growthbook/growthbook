@@ -125,6 +125,17 @@ describe("reviewerState", () => {
     expect(reviewerState(team("team_a"), verdicts, membersOf)).toBe("changes");
   });
 
+  it("leaves no verdict for a reviewer who resolved their change request", () => {
+    const verdicts = verdictsFromRevisionReviews([
+      { userId: "u_sam", decision: "approve" },
+      { userId: "u_sam", decision: "request-changes", resolved: true },
+      { userId: "u_idris", decision: "request-changes" },
+    ]);
+    expect(verdicts.map((v) => [v.userId, v.decision])).toEqual([
+      ["u_idris", "changes-requested"],
+    ]);
+  });
+
   it("keeps a generic reviewer's latest decision", () => {
     const verdicts = verdictsFromRevisionReviews([
       { userId: "u_sam", decision: "request-changes", stale: true },

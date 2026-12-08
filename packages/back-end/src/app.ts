@@ -1022,6 +1022,10 @@ app.put(
   "/feature/:id/:version/log/:logId",
   featuresController.putFeatureRevisionLogComment,
 );
+app.post(
+  "/feature/:id/:version/log/:logId/resolve",
+  featuresController.postFeatureResolveChangeRequest,
+);
 app.delete(
   "/feature/:id/:version/log/:logId",
   featuresController.deleteFeatureRevisionLogEntry,

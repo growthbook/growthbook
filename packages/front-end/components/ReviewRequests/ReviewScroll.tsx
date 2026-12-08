@@ -15,16 +15,21 @@ import {
   PiCaretDown,
   PiCaretLeft,
   PiCaretRight,
+  PiCaretRightBold,
   PiChatCircle,
+  PiCheckBold,
   PiChatsCircle,
   PiTrash,
 } from "react-icons/pi";
+import { formatShortAgo } from "shared/dates";
+import { isInReviewCycle } from "shared/enterprise";
 import { reviewAnchorSchema, type ReviewAnchor } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
+import { ReviewerVerdictIcon } from "@/components/Reviews/ReviewPeople";
 import type {
   ReviewComment,
   ReviewRequestView,
@@ -52,6 +57,7 @@ import type { ReviewEndpoints } from "./useReviewTarget";
 import {
   anchorFieldLabel,
   commentThreads,
+  isVerdictLine,
   reviewTodoSummary,
   threadHas,
   type ReviewHistory,
@@ -290,6 +296,18 @@ function SectionGlyph({
   );
 }
 
+function isVerdictOf(
+  c: ReviewComment,
+  v: ReviewRequestView["verdicts"][number],
+) {
+  return (
+    c.author?.id === v.userId &&
+    c.decision ===
+      (v.decision === "approved" ? "approve" : "request-changes") &&
+    !c.resolved
+  );
+}
+
 // What a thread is about, e.g. "Rule 2: Experiment".
 function threadLabel(
   c: ReviewComment,
@@ -333,11 +351,15 @@ function ThreadLine({
         {byline && label && <span className={styles.threadSep}>–</span>}
         {c.deleted ? "Comment deleted" : c.text}
       </span>
-      {c.decision === "request-changes" && (
-        <span className={clsx(styles.glyph, styles.glyphChanges)}>
-          {revisionStatusIcon("changes-requested")}
-        </span>
-      )}
+      {!open &&
+        c.decision === "request-changes" &&
+        !c.resolved &&
+        !item.withdrawn &&
+        !item.superseded && (
+          <span className={clsx(styles.glyph, styles.glyphChanges)}>
+            {revisionStatusIcon("changes-requested")}
+          </span>
+        )}
       {!open && (
         <span className={styles.threadCount}>
           <CommentCount count={1 + item.replies.length} />
@@ -345,6 +367,71 @@ function ThreadLine({
       )}
     </>
   );
+}
+
+// What a thread's verdict came to, at the top of its card.
+function VerdictState({
+  comment: c,
+  withdrawn,
+  superseded,
+  onResolve = null,
+}: {
+  comment: ReviewComment;
+  withdrawn: boolean;
+  superseded: boolean;
+  // Its author can mark the change request addressed from its icon.
+  onResolve?: (() => void) | null;
+}) {
+  const approved = c.decision === "approve";
+  const done = withdrawn || c.resolved || superseded;
+  const label = withdrawn
+    ? "Retracted"
+    : c.resolved
+      ? "Change request resolved"
+      : superseded
+        ? "Superseded by a later review"
+        : approved
+          ? "Approved"
+          : "Changes requested";
+  const icon = withdrawn ? null : (
+    <span className={styles.verdictIcon}>
+      {revisionStatusIcon(approved ? "approved" : "changes-requested")}
+    </span>
+  );
+  const className = clsx(
+    styles.verdictState,
+    done
+      ? styles.verdictDone
+      : approved
+        ? styles.verdictApproved
+        : styles.verdictChanges,
+  );
+  if (icon && onResolve) {
+    return (
+      <button
+        type="button"
+        className={clsx(className, styles.verdictResolve)}
+        onClick={onResolve}
+      >
+        <span className={styles.verdictResolveLabel}>Resolve</span>
+        <span className={styles.verdictResolveNow}>{icon}</span>
+        <span className={styles.verdictResolveThen}>
+          <PiCheckBold />
+        </span>
+      </button>
+    );
+  }
+  // Just the icon, its wording on hover, so a long label keeps the line.
+  if (icon) {
+    return (
+      <Tooltip content={label}>
+        <span className={className} aria-label={label}>
+          {icon}
+        </span>
+      </Tooltip>
+    );
+  }
+  return <span className={className}>{label}</span>;
 }
 
 // One comment thread beside the line it's about: one line until it's opened
@@ -377,30 +464,60 @@ function RailThread({
   const { item } = placed;
   const c = item.comment;
   const label = threadLabel(c, view.changes, rule);
-  // Open, the header is only there to name what the thread is about.
-  const headless = open && !label && c.decision !== "request-changes";
+  // Open, the header names what the thread is about. Its verdict, and what
+  // you can do about it, sit there too, or on the author's line without one.
+  const headless = open && !label;
+  const verdict =
+    c.decision !== "comment" ? (
+      <VerdictState
+        comment={c}
+        withdrawn={item.withdrawn}
+        superseded={item.superseded}
+        onResolve={
+          own.canResolve(c) && !item.withdrawn && !item.superseded
+            ? () => own.onResolve(c.id)
+            : null
+        }
+      />
+    ) : null;
+  // A standing verdict carries its color: red for changes, green for
+  // approval. Open with replies, only its comment does, so they aren't part
+  // of it.
+  const standing = !c.resolved && !item.withdrawn && !item.superseded;
+  const changes = standing && c.decision === "request-changes";
+  const approval = standing && c.decision === "approve";
+  const layered = (changes || approval) && open && item.replies.length > 0;
   return (
     <div
       className={clsx(
         styles.thread,
         open && styles.threadOpen,
         active && styles.threadActive,
+        changes && styles.threadChanges,
+        approval && styles.threadApproved,
         headless && styles.threadHeadless,
+        layered && styles.threadLayered,
       )}
       data-dim={dim ? "1" : undefined}
       data-thread
     >
       {/* Opens on its own while you're on its change; a click opens it now. */}
-      {!headless && (
-        <button
-          type="button"
-          className={clsx(styles.threadHead, open && styles.threadHeadOpen)}
-          aria-expanded={open}
-          onClick={open ? undefined : onOpen}
-        >
-          <ThreadLine placed={placed} label={label} open={open} />
-        </button>
-      )}
+      {!headless &&
+        (open ? (
+          <div className={clsx(styles.threadHead, styles.threadHeadOpen)}>
+            <ThreadLine placed={placed} label={label} open />
+            {verdict}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={styles.threadHead}
+            aria-expanded={false}
+            onClick={onOpen}
+          >
+            <ThreadLine placed={placed} label={label} />
+          </button>
+        ))}
       <div className={clsx(styles.reveal, open && styles.revealOpen)}>
         <div>
           <div className={styles.threadBody}>
@@ -411,6 +528,7 @@ function RailThread({
               onReply={onReply}
               own={own}
               reacting={reacting}
+              aside={headless ? verdict : null}
               beside
             />
           </div>
@@ -474,6 +592,7 @@ function DraftCard({
       dateCreated: "",
       anchor: draft.anchor,
       decision: "comment",
+      resolved: false,
       anchorMissing: false,
       deleted: false,
     },
@@ -730,45 +849,47 @@ function PublishChecklist({ children }: { children: ReactNode }) {
 }
 
 // Request changes and Approve, each replaced by your verdict once you've
-// given it.
+// given it, or dropped where your verdict is said already.
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
   short,
   side,
+  stamped = true,
 }: {
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   short?: boolean;
   side?: "top" | "bottom";
+  stamped?: boolean;
 }) {
   return (
     <>
-      {myVerdict === "changes-requested" ? (
-        <ReviewStateBadge state="changes" />
-      ) : (
-        reviewPopover(
-          <Button
-            size="md"
-            variant="outline"
-            color="red"
-            icon={revisionStatusIcon("changes-requested")}
-          >
-            {short ? "Request" : "Request changes"}
-          </Button>,
-          { decisionOnOpen: "request-changes", side },
-        )
-      )}
-      {myVerdict === "approved" ? (
-        <ReviewStateBadge state="approved" />
-      ) : (
-        reviewPopover(
-          <Button size="md" icon={revisionStatusIcon("approved")}>
-            Approve
-          </Button>,
-          { decisionOnOpen: "approve", side },
-        )
-      )}
+      {myVerdict === "changes-requested"
+        ? stamped && <ReviewStateBadge state="changes" />
+        : reviewPopover(
+            <Button
+              size="md"
+              variant="outline"
+              color="red"
+              icon={revisionStatusIcon("changes-requested")}
+            >
+              {short ? "Request" : "Request changes"}
+            </Button>,
+            { decisionOnOpen: "request-changes", side },
+          )}
+      {myVerdict === "approved"
+        ? stamped && <ReviewStateBadge state="approved" />
+        : reviewPopover(
+            <Button
+              size="md"
+              color="green"
+              icon={revisionStatusIcon("approved")}
+            >
+              Approve
+            </Button>,
+            { decisionOnOpen: "approve", side },
+          )}
     </>
   );
 }
@@ -794,7 +915,6 @@ export default function ReviewScroll({
   ribbonActions,
   copyAs,
   notices,
-  details,
   changes,
   reviewPopover,
   canReview,
@@ -807,13 +927,13 @@ export default function ReviewScroll({
   refresh: () => Promise<void>;
   history: ReviewHistory;
   stickyTop?: number;
-  heading: ReactNode;
+  // Given whether to name who else wrote it, which the outline does when
+  // shown, and the way to comment on the revision as a whole, to place.
+  heading: (people: boolean, comment: ReactNode) => ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
-  // Copies the changes; beside the heading, not on the ribbon.
+  // Copies the changes; beside their label, not on the ribbon.
   copyAs?: ReactNode;
   notices: ReactNode;
-  // Given whether to name who wrote it, which the outline does when shown.
-  details: (people: boolean) => ReactNode;
   // The changes, given what a card's comment button should open.
   changes: (onComment: (anchor: ReviewAnchor) => void) => ReactNode;
   reviewPopover: ReviewPopover;
@@ -1056,7 +1176,8 @@ export default function ReviewScroll({
     [view, history],
   );
   // General comments, and any whose line isn't on the page, sit level with
-  // the revision's heading. A verdict with nothing said shows with reviewers.
+  // the revision's heading. A verdict is a thread even with nothing said, so
+  // it can take replies; a retracted one with nothing said isn't.
   const placed = useMemo(() => {
     const top = headingEl;
     const first = sections[0]?.key ?? SUMMARY;
@@ -1064,8 +1185,12 @@ export default function ReviewScroll({
       if (item.kind !== "comment") return [];
       const at = placeOf(item.comment, sections);
       if (at) return [{ item, ...at }];
-      const said = !!item.comment.text || item.comment.deleted;
-      return said && top ? [{ item, section: first, el: top }] : [];
+      const c = item.comment;
+      const shown =
+        !!c.text ||
+        c.deleted ||
+        (c.decision !== "comment" && !item.withdrawn && !isVerdictLine(c));
+      return shown && top ? [{ item, section: first, el: top }] : [];
     });
   }, [threads, sections, headingEl]);
 
@@ -1078,16 +1203,19 @@ export default function ReviewScroll({
       .filter((v) => !v.stale && v.decision === "changes-requested")
       .map((v) => v.userId),
   );
+  // General threads sit at the heading; they aren't about any one change.
   const flagged = new Set(
     placed
       .filter(
         (p) =>
+          p.el !== headingEl &&
           p.item.comment.decision === "request-changes" &&
+          !p.item.comment.resolved &&
+          !p.item.superseded &&
           requesters.has(p.item.comment.author?.id ?? ""),
       )
       .map((p) => p.section),
   );
-  // General threads sit at the heading; they aren't about any one change.
   const commented = new Set(
     placed.filter((p) => p.el !== headingEl).map((p) => p.section),
   );
@@ -1142,8 +1270,12 @@ export default function ReviewScroll({
     });
     await refresh();
   };
+  // A verdict of yours can take words later, even if it had none.
   const mine = (c: ReviewComment) =>
-    view.permissions.canComment && !!c.text && c.author?.id === userId;
+    view.permissions.canComment &&
+    (!!c.text || c.decision !== "comment") &&
+    !isVerdictLine(c) &&
+    c.author?.id === userId;
   const own: OwnComments = {
     canEdit: mine,
     canDelete: (c) => mine(c) && c.decision === "comment",
@@ -1156,6 +1288,16 @@ export default function ReviewScroll({
     },
     onDelete: async (id) => {
       await apiCall(endpoints.ownCommentUrl(id), { method: "DELETE" });
+      await refresh();
+    },
+    canResolve: (c) =>
+      c.author?.id === userId &&
+      c.decision === "request-changes" &&
+      !c.resolved &&
+      !isVerdictLine(c) &&
+      isInReviewCycle(view.status),
+    onResolve: async (id) => {
+      await apiCall(endpoints.resolveUrl(id), { method: "POST" });
       await refresh();
     },
   };
@@ -1267,6 +1409,14 @@ export default function ReviewScroll({
     );
 
   const here = placed.filter((p) => p.section === shown);
+  // Each verdict that stands, with the thread it was given in, if any.
+  const decisions = view.verdicts
+    .filter((v) => !v.stale)
+    .map((v) => ({
+      verdict: v,
+      thread: placed.find((p) => isVerdictOf(p.item.comment, v)),
+    }));
+  const hasGeneral = decisions.length > 0;
 
   // Which change is under review. On a phone, the page you're on. Wider,
   // only while you're at it: pointing at it, or in its comments.
@@ -1311,19 +1461,30 @@ export default function ReviewScroll({
         ? -1
         : 1,
   );
-  const startComment = (requestChanges = false) => {
+  // A comment on the revision as a whole, beside its heading.
+  const commentOnRevision = (requestChanges = false) => {
     if (inline) setSheetOpen(true);
     if (!view.permissions.canComment) return;
-    // From the summary, a comment on the revision as a whole, at its top.
+    // On a phone it's written in the sheet, which holds the page you're on.
+    const first = sections[0]?.key ?? SUMMARY;
+    setDraft({
+      anchor: null,
+      section: inline && current !== SUMMARY ? current : first,
+      requestChanges,
+    });
+  };
+  const startComment = (requestChanges = false) => {
+    // From the summary, one on the revision as a whole, at its top.
     if (current === SUMMARY) {
-      const first = sections[0]?.key ?? SUMMARY;
-      setDraft({ anchor: null, section: first, requestChanges });
+      commentOnRevision(requestChanges);
       window.scrollTo({
         top: 0,
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
       return;
     }
+    if (inline) setSheetOpen(true);
+    if (!view.permissions.canComment) return;
     const key = current;
     setDraft({
       anchor: sections.find((s) => s.key === key)?.anchor ?? null,
@@ -1662,10 +1823,97 @@ export default function ReviewScroll({
           )}
         >
           <div ref={setHeadingEl} className={styles.heading}>
-            <div className={styles.headingMain}>{heading}</div>
-            {copyAs && <div className={styles.headingActions}>{copyAs}</div>}
+            <div className={styles.headingMain}>
+              {heading(
+                mode !== "full",
+                view.permissions.canComment ? (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    icon={<PiChatCircle />}
+                    onClick={() => commentOnRevision()}
+                  >
+                    Comment…
+                  </Button>
+                ) : null,
+              )}
+            </div>
           </div>
-          <div className={styles.details}>{details(mode !== "full")}</div>
+          {hasGeneral && (
+            <Flex direction="column" gap="2" className={styles.general}>
+              {decisions.length > 0 && (
+                <Flex direction="column" gap="2">
+                  {decisions.map(({ verdict: v, thread }) => {
+                    const changes = v.decision === "changes-requested";
+                    const row = (
+                      <Flex align="center" gap="2">
+                        <ReviewerVerdictIcon
+                          status={v.decision}
+                          name={v.name}
+                          timestamp={v.dateCreated ?? undefined}
+                        />
+                        {/* One line of text, so it all sits on one baseline. */}
+                        {/* What they said follows on the same line, cut short. */}
+                        <span className={styles.decisionLine}>
+                          <span className={styles.decisionWho}>
+                            <Text whiteSpace="nowrap">
+                              <Text weight="semibold">{v.name}</Text>{" "}
+                              {changes ? "requested changes" : "approved"}
+                              {v.dateCreated && (
+                                <Text color="text-low">
+                                  {" "}
+                                  · {formatShortAgo(new Date(v.dateCreated))}
+                                </Text>
+                              )}
+                            </Text>
+                          </span>
+                          {thread?.item.comment.text && (
+                            <span className={styles.decisionComment}>
+                              <Text whiteSpace="nowrap">
+                                {"\u00a0· "}
+                                {thread.item.comment.text}
+                              </Text>
+                            </span>
+                          )}
+                        </span>
+                        {thread && (
+                          <PiCaretRightBold className={styles.decisionCaret} />
+                        )}
+                      </Flex>
+                    );
+                    const box = styles.decisionBox;
+                    return thread ? (
+                      <button
+                        key={v.userId}
+                        type="button"
+                        className={box}
+                        onClick={() => jumpToThread(thread)}
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <div key={v.userId} className={box}>
+                        {row}
+                      </div>
+                    );
+                  })}
+                </Flex>
+              )}
+            </Flex>
+          )}
+          <div className={styles.groupHead}>
+            <Heading as="h2" size="lg" mb="0">
+              Changes
+            </Heading>
+            {sections.length > 0 && (
+              <Text size="lg" color="text-low">
+                {sections.length}
+              </Text>
+            )}
+            {copyAs && <div className={styles.groupActions}>{copyAs}</div>}
+          </div>
+          {/* The first change's own room above it is the gap. */}
+          <Separator size="4" />
           {notices}
           <div ref={changesRef} className={styles.changes} onClick={selectPage}>
             <ReviewSectionState.Provider value={sectionState}>
@@ -1685,18 +1933,25 @@ export default function ReviewScroll({
                   <Heading as="h4" size="sm" mb="1">
                     Your review
                   </Heading>
-                  <Text as="div" color="text-low" mb="3">
-                    {myVerdict === "approved"
-                      ? "You approved this draft"
-                      : myVerdict === "changes-requested"
-                        ? "You requested changes to this draft"
-                        : "Approve this draft, or request changes before it publishes"}
-                  </Text>
+                  <Flex align="center" gap="2" mb="3">
+                    {(myVerdict === "approved" ||
+                      myVerdict === "changes-requested") && (
+                      <ReviewerVerdictIcon status={myVerdict} name="You" />
+                    )}
+                    <Text color="text-low">
+                      {myVerdict === "approved"
+                        ? "You approved this draft"
+                        : myVerdict === "changes-requested"
+                          ? "You requested changes to this draft"
+                          : "Approve this draft, or request changes before it publishes"}
+                    </Text>
+                  </Flex>
                   <Flex justify="end">
                     <div className={styles.decisions}>
                       <ReviewDecisions
                         myVerdict={myVerdict}
                         reviewPopover={reviewPopover}
+                        stamped={false}
                       />
                     </div>
                   </Flex>
@@ -1713,11 +1968,6 @@ export default function ReviewScroll({
                     publishPlaceholder={!canReview}
                   />
                 </PublishChecklist>
-              )}
-              {mode !== "full" && (
-                <div className={styles.card}>
-                  <ReviewerList view={view} mutate={refresh} />
-                </div>
               )}
             </Flex>
             <DockSlot />

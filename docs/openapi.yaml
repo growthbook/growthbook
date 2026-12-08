@@ -78286,6 +78286,11 @@ components:
                 - type
                 - path
               additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
         deleted:
           description: >-
             True for a comment deleted while it had replies. Its text and author
@@ -79812,6 +79817,11 @@ components:
                 - type
                 - path
               additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
         deleted:
           description: >-
             True for a comment deleted while it had replies. Its text and author
@@ -80571,6 +80581,11 @@ components:
                 - type
                 - path
               additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
         deleted:
           description: >-
             True for a comment deleted while it had replies. Its text and author
@@ -81398,6 +81413,11 @@ components:
                 - type
                 - path
               additionalProperties: false
+        resolved:
+          description: >-
+            True for a change request its reviewer marked resolved. It no longer
+            counts as a change request.
+          type: boolean
         deleted:
           description: >-
             True for a comment deleted while it had replies. Its text and author

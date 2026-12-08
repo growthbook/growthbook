@@ -530,6 +530,7 @@ export function reviewHistory(
             dateCreated: String(l.timestamp),
             anchor: null,
             decision,
+            resolved: false,
             anchorMissing: false,
             deleted: false,
           },
@@ -550,8 +551,40 @@ export type ThreadItem =
       // Each comment's reactions, by its id, oldest first.
       reactions: Record<string, ReviewComment[]>;
       withdrawn: boolean;
+      // A later verdict of its reviewer's took its place.
+      superseded: boolean;
     }
   | { kind: "event"; date: string; event: ReviewEvent };
+
+const VERDICT_LINE = "verdict:";
+
+// A verdict line stands in for a verdict with no comment of its own: there is
+// nothing to edit or resolve.
+export function isVerdictLine(c: ReviewComment): boolean {
+  return c.id.startsWith(VERDICT_LINE);
+}
+
+// As on GitHub, a reviewer's latest verdict stands. A later verdict replaces
+// an approval; only a later approval replaces a change request, since each
+// change request stands until it's resolved.
+export function supersededVerdicts(comments: ReviewComment[]): Set<string> {
+  const verdicts = comments
+    .filter((c) => c.decision !== "comment" && !!c.author?.id)
+    .sort((a, b) => time(a.dateCreated) - time(b.dateCreated));
+  return new Set(
+    verdicts
+      .filter((c, i) =>
+        verdicts
+          .slice(i + 1)
+          .some(
+            (n) =>
+              n.author?.id === c.author?.id &&
+              (c.decision === "approve" || n.decision === "approve"),
+          ),
+      )
+      .map((c) => c.id),
+  );
+}
 
 // A verdict without a comment isn't a comment on the generic engine; it
 // still belongs in the timeline as a single line.
@@ -570,12 +603,13 @@ function verdictLines(
     if (said || !v.dateCreated) return [];
     return [
       {
-        id: `verdict:${v.userId}:${v.dateCreated}`,
+        id: `${VERDICT_LINE}${v.userId}:${v.dateCreated}`,
         author: { id: v.userId, name: v.name },
         text: "",
         dateCreated: v.dateCreated,
         anchor: null,
         decision,
+        resolved: false,
         anchorMissing: false,
         deleted: false,
       },
@@ -610,6 +644,7 @@ export function commentThreads({
       if (c.anchor?.type !== "comment") return;
       (reactions[c.anchor.id] ??= []).push(c);
     });
+  const superseded = supersededVerdicts(all);
   const byId = new Map(all.map((c) => [c.id, c]));
   // Replies to replies thread under the first comment.
   const rootOf = (c: ReviewComment): ReviewComment => {
@@ -641,7 +676,9 @@ export function commentThreads({
           (a, b) => time(a.dateCreated) - time(b.dateCreated),
         ),
         reactions,
-        withdrawn: withdrawn.has(c.id),
+        // Resolving your last change request withdraws it; it reads resolved.
+        withdrawn: withdrawn.has(c.id) && !c.resolved,
+        superseded: superseded.has(c.id),
       })),
     ...(!matches
       ? history.events.map((e) => ({

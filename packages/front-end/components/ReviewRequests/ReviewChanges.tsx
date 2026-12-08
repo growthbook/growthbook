@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useMemo, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import type {
@@ -19,7 +19,6 @@ import type {
 } from "shared/validators";
 import { filterEnvironmentsByFeature } from "shared/util";
 import useApi from "@/hooks/useApi";
-import useMediaQuery from "@/hooks/useMediaQuery";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { buildRuleRampScheduleMap } from "@/services/rampScheduleHelpers";
 import { useEnvironments } from "@/services/features";
@@ -91,6 +90,7 @@ import {
   ChangeSection,
   DiffLineSpot,
   KeyedChanges,
+  SectionMeta,
   sideLabels,
   Tag,
 } from "./ChangeCards";
@@ -1122,16 +1122,31 @@ export function CodeChangeSections({
 }) {
   const sides = sideLabels(view);
   const environments = useEnvironments();
-  // Side by side leaves each half too narrow below the global breakpoint.
-  const narrow = useMediaQuery("(max-width: 767px)");
+  // Side by side only once the column leaves each half room for a line.
+  const [column, setColumn] = useState<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(true);
+  useEffect(() => {
+    if (!column) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setNarrow(entry.contentRect.width < SPLIT_DIFF_MIN_WIDTH),
+    );
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [column]);
   const diffs = changeSetDiffs(view.changes, {
     firstEnv: environments[0]?.id ?? "",
   }).filter((d) => d.a !== d.b);
   return (
-    <>
+    <div ref={setColumn} style={{ display: "flex", flexDirection: "column" }}>
       {diffs.map((d, i) => (
-        <ChangeSection key={`${i}:${d.label}`} id={`code:${i}`} label={d.label}>
+        <ChangeSection
+          key={`${i}:${d.label}`}
+          id={`code:${i}`}
+          label={d.label}
+          titled={false}
+        >
           <CodeSection
+            id={`code:${i}`}
             diff={d}
             ctx={{ view, onComment }}
             narrow={narrow}
@@ -1139,16 +1154,20 @@ export function CodeChangeSections({
           />
         </ChangeSection>
       ))}
-    </>
+    </div>
   );
 }
 
+const SPLIT_DIFF_MIN_WIDTH = 760;
+
 function CodeSection({
+  id,
   diff,
   ctx,
   narrow,
   sides,
 }: {
+  id: string;
   diff: DiffItem & { scope: DiffSectionScope };
   ctx: CardContext;
   narrow: boolean;
@@ -1201,6 +1220,8 @@ function CodeSection({
     >
       <ExpandableDiff
         title={label}
+        subtitle={<SectionMeta id={id} />}
+        asHeading
         a={a}
         b={b}
         defaultOpen

@@ -348,6 +348,7 @@ describe("comment anchors", () => {
       ? { type: "rule" as const, env: "production", ruleId }
       : null,
     decision: "comment",
+    resolved: false,
     deleted: false,
   });
 
@@ -404,6 +405,7 @@ describe("comment anchors", () => {
       dateCreated: new Date("2026-10-19T00:00:00Z"),
       anchor: { type: "rule", ruleId: "r1", env: "production" },
       decision: "comment",
+      resolved: false,
       deleted: false,
     });
     expect(
@@ -426,6 +428,7 @@ describe("deleted comment placeholders", () => {
     dateCreated: new Date("2026-10-19T00:00:00Z"),
     anchor: null,
     decision: "comment",
+    resolved: false,
     deleted: true,
   };
 
@@ -470,7 +473,7 @@ describe("deleted comment placeholders", () => {
     expect(revisionComments(revision)).toEqual([{ ...scrubbed, anchor }]);
   });
 
-  it("keeps a generic placeholder, scrubbed", () => {
+  it("keeps a generic placeholder, scrubbed, and a verdict with nothing said", () => {
     const revision = {
       reviews: [
         {
@@ -488,6 +491,18 @@ describe("deleted comment placeholders", () => {
         },
       ],
     } as unknown as Revision;
-    expect(revisionComments(revision)).toEqual([scrubbed]);
+    expect(revisionComments(revision)).toEqual([
+      scrubbed,
+      {
+        id: "v1",
+        authorId: "u_guy",
+        text: "",
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+        anchor: null,
+        decision: "approve",
+        resolved: false,
+        deleted: false,
+      },
+    ]);
   });
 });

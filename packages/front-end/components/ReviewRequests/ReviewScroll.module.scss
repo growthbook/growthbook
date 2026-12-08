@@ -51,24 +51,121 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   border-bottom: 1px solid var(--gray-a4);
 }
 
-// The revision's own heading, its actions beside it.
+// The revision's own heading, its actions beside it, on a band from the
+// column's start to its end, under the bar; side comments stay on the page.
 .heading {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-4);
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--space-5));
+    bottom: 0;
+    left: -100vmax;
+    right: calc(-1 * var(--space-3));
+    background: var(--color-panel-solid);
+    border-bottom: 1px solid var(--gray-a5);
+    border-right: 1px solid var(--gray-a5);
+    border-bottom-right-radius: var(--radius-4);
+  }
+}
+
+.general {
+  margin-bottom: var(--space-6);
+}
+
+// Where the review stands: each verdict, opening the thread it came with.
+.decisionBox {
+  display: block;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  transition: border-color 0.25s ease;
+}
+
+button.decisionBox {
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--violet-7);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
+
+.decisionLine {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+}
+
+.decisionWho {
+  flex: none;
+  white-space: nowrap;
+}
+
+// What they said, on what's left of the line.
+.decisionComment {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-low);
+}
+
+// Opens the verdict's thread: muted until the box is hovered.
+.decisionCaret {
+  flex: none;
+  margin-left: auto;
+  color: var(--gray-8);
+  transition: color 0.15s ease;
+
+  button.decisionBox:is(:hover, :focus-visible) & {
+    color: var(--gray-11);
+  }
+}
+
+// A group's name over its line.
+.groupHead {
+  min-height: 32px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+// A ghost button's own padding would hold it off the line's end.
+.groupActions {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--space-3));
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .headingMain {
   flex: 1;
   min-width: 0;
-}
-
-.headingActions {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-top: 6px;
 }
 
 .ribbonActions {
@@ -203,6 +300,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   column-gap: var(--space-5);
   padding: var(--space-5) max(var(--column-end), var(--space-5)) 0
     var(--space-5);
+  // Keeps the heading's band to the column.
+  overflow-x: clip;
 }
 
 .content {
@@ -261,12 +360,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-4);
   padding: var(--space-4);
-}
-
-// Who and what the revision is, under its title, as far from the first
-// change as the changes are from each other.
-.details {
-  margin-bottom: var(--review-dock-room);
 }
 
 // The phone's bar, pinned across the window's foot while the changes
@@ -463,9 +556,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .threadOpen {
   box-shadow: var(--shadow-4);
 
-  // Its snippet is hidden while open, so the label has the line.
+  // Its snippet is hidden while open, so the label has the line, giving way
+  // to the verdict and what can be done about it.
   .threadAnchor {
     max-width: none;
+    flex: 0 1 auto;
+    min-width: 0;
   }
 }
 
@@ -476,6 +572,65 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .threadActive,
 .threadActive:hover {
   border-color: var(--violet-9);
+}
+
+// A standing verdict is outlined in its color, brighter while you're in it.
+// Open with replies, only its comment is: a card laid over the top of its
+// thread, so the replies don't read as part of the verdict.
+.threadChanges:not(.threadLayered),
+.threadChanges:not(.threadLayered):hover,
+.threadChanges.threadLayered .threadBody [data-thread] > :first-child {
+  border-color: var(--red-8);
+}
+
+.threadChanges.threadActive:not(.threadLayered),
+.threadChanges.threadActive.threadLayered
+  .threadBody
+  [data-thread]
+  > :first-child {
+  border-color: var(--red-10);
+}
+
+.threadApproved:not(.threadLayered),
+.threadApproved:not(.threadLayered):hover,
+.threadApproved.threadLayered .threadBody [data-thread] > :first-child {
+  border-color: var(--green-8);
+}
+
+.threadApproved.threadActive:not(.threadLayered),
+.threadApproved.threadActive.threadLayered
+  .threadBody
+  [data-thread]
+  > :first-child {
+  border-color: var(--green-10);
+}
+
+.threadLayered {
+  // Room for the card to cover the thread's own border.
+  .reveal > div {
+    margin: -1px;
+    padding: 1px;
+  }
+
+  .threadBody [data-thread] > :first-child {
+    position: relative;
+    margin: 0 calc(-1 * var(--space-3) - 1px);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+
+    // Ending on reactions, it ends as a thread's Reply row does.
+    &:has([data-reactions]) {
+      padding-bottom: var(--space-2);
+    }
+    border-width: 1px;
+    border-style: solid;
+    border-radius: var(--radius-4);
+    background: var(--color-panel-solid);
+    transition: border-color 0.25s ease;
+  }
+
+  &.threadHeadless .threadBody [data-thread] > :first-child {
+    margin-top: calc(-1 * var(--space-2) - 1px);
+  }
 }
 
 .threadHead {
@@ -539,6 +694,131 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--violet-11);
 }
 
+.verdictState {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 500;
+}
+
+// The verdict's glyph in a filled circle, as on the reviewer list.
+.verdictIcon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.verdictChanges {
+  color: var(--red-11);
+
+  .verdictIcon {
+    background: var(--red-9);
+    color: var(--red-contrast);
+  }
+}
+
+.verdictApproved {
+  color: var(--green-11);
+
+  .verdictIcon {
+    background: var(--green-9);
+    color: var(--green-contrast);
+  }
+}
+
+.verdictDone {
+  color: var(--gray-11);
+
+  .verdictIcon {
+    background: var(--gray-9);
+    color: var(--gray-contrast);
+  }
+}
+
+// The author's own change request: "Resolve" beside its icon while you point
+// at the comment, a ghost pill around both, the icon staying where every other
+// verdict's sits. Neutral, so it doesn't read as the verdict.
+.verdictResolve {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  padding: 3px;
+  margin: -3px;
+  border-radius: 9999px;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    background: var(--gray-a3);
+    outline: 2px solid var(--violet-8);
+    outline-offset: 1px;
+  }
+}
+
+.verdictResolveLabel {
+  display: none;
+  color: var(--gray-11);
+  white-space: nowrap;
+  font-size: var(--font-size-1);
+}
+
+.thread:hover,
+.thread:focus-within {
+  .verdictResolve {
+    padding-left: var(--space-2);
+  }
+
+  .verdictResolveLabel {
+    display: inline;
+  }
+}
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .verdictResolve {
+    padding-left: var(--space-2);
+  }
+
+  .verdictResolveLabel {
+    display: inline;
+  }
+}
+
+// On hover its icon previews the result: the resolved check.
+.verdictResolveNow,
+.verdictResolveThen {
+  display: inline-flex;
+}
+
+.verdictResolveThen {
+  display: none;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gray-11);
+}
+
+.verdictResolve:hover,
+.verdictResolve:focus-visible {
+  .verdictResolveNow {
+    display: none;
+  }
+
+  .verdictResolveThen {
+    display: inline-flex;
+  }
+}
+
 .threadSnippetHidden {
   opacity: 0;
 }
@@ -560,11 +840,11 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .threadBody {
-  padding: 0 var(--space-3) 6px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .threadHeadless .threadBody {
-  padding-top: var(--space-3);
+  padding-top: var(--space-2);
 }
 
 .draft {
@@ -651,6 +931,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     padding-left: var(--review-phone-x);
   }
 
+  // The heading's band runs to the window's edge too.
+  .heading::before {
+    right: calc(-1 * var(--review-phone-x));
+    border-right: 0;
+    border-bottom-right-radius: 0;
+  }
+
   // Edge to edge, as the ribbon is, so the content sits centred with the
   // same margin either side (the layout already bleeds into the right one).
   .main {
@@ -675,11 +962,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     margin-right: calc(1px + var(--space-1));
     pointer-events: none;
     z-index: 1;
-  }
-
-  // Clear of the markers beside the heading.
-  .headingActions {
-    margin-right: calc(var(--review-rail-w) + var(--space-1));
   }
 }
 

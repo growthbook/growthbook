@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { PiSmiley } from "react-icons/pi";
 import clsx from "clsx";
 import emoji from "@jukben/emoji-search";
@@ -172,16 +172,19 @@ export function ReactionRow({
   list,
   reacting,
   onPick,
+  end = null,
 }: {
   commentId: string;
   list: ReviewComment[];
   reacting: Reacting | null;
   onPick: (char: string) => void;
+  // At the row's bottom right, e.g. the thread's Reply.
+  end?: ReactNode;
 }) {
   if (!list.length) return null;
   const groups = groupReactions(list, reacting?.userId ?? null);
   return (
-    <div className={styles.reactions}>
+    <div className={styles.reactions} data-reactions>
       {groups.map((g) => (
         <Tooltip key={g.char} content={g.names.join(", ")}>
           <button
@@ -201,6 +204,7 @@ export function ReactionRow({
         </Tooltip>
       ))}
       {reacting && <ReactionPicker onPick={onPick} />}
+      {end && <span className={styles.reactionsEnd}>{end}</span>}
     </div>
   );
 }

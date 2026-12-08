@@ -24,6 +24,7 @@ import {
   reviewStamp,
   reviewTodoSummary,
   reviewVersions,
+  supersededVerdicts,
   threadHas,
   type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
@@ -250,6 +251,7 @@ const comment = (
   dateCreated,
   anchor: null,
   decision,
+  resolved: false,
   anchorMissing: false,
   deleted: false,
   ...over,
@@ -392,6 +394,37 @@ describe("commentThreads", () => {
     const [first] = commentThreads({ view, history: NO_HISTORY });
     expect(threadHas(first, "r2")).toBe(true);
     expect(threadHas(first, "p1")).toBe(false);
+  });
+});
+
+describe("supersededVerdicts", () => {
+  const at = (h: number) => `2026-11-05T0${h}:00:00Z`;
+
+  it("replaces an approval with the reviewer's later change request", () => {
+    const ids = supersededVerdicts([
+      comment("a1", "Bob", "approve", at(1)),
+      comment("c1", "Bob", "request-changes", at(2)),
+    ]);
+    expect([...ids]).toEqual(["a1"]);
+  });
+
+  it("keeps each change request until a later approval", () => {
+    const ids = supersededVerdicts([
+      comment("c1", "Bob", "request-changes", at(1)),
+      comment("c2", "Bob", "request-changes", at(2)),
+      comment("a1", "Bob", "approve", at(3)),
+      comment("c3", "Bob", "request-changes", at(4)),
+    ]);
+    expect([...ids].sort()).toEqual(["a1", "c1", "c2"]);
+  });
+
+  it("ignores other reviewers and plain comments", () => {
+    const ids = supersededVerdicts([
+      comment("a1", "Bob", "approve", at(1)),
+      comment("x1", "Bob", "comment", at(2)),
+      comment("c1", "Carol", "request-changes", at(3)),
+    ]);
+    expect(ids.size).toBe(0);
   });
 });
 

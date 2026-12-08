@@ -1815,6 +1815,75 @@ export const postUndoReview = async (
 
 // endregion POST /revision/:id/undo-review
 
+// region POST /revision/:id/comment/:reviewId/resolve
+
+type PostResolveChangeRequestRequest = AuthRequest<
+  never,
+  { id: string; reviewId: string }
+>;
+
+/**
+ * POST /revision/:id/comment/:reviewId/resolve
+ * Mark the calling user's own change request resolved
+ */
+export const postResolveChangeRequest = async (
+  req: PostResolveChangeRequestRequest,
+  res: Response<PostUndoReviewResponse | ApiErrorResponse>,
+) => {
+  const context = getContextFromReq(req);
+  const { userId } = context;
+  const { id, reviewId } = req.params;
+
+  const revisionModel = context.models.revisions;
+
+  const existingRevision = await revisionModel.getByIdReadable(id);
+  if (!existingRevision) {
+    return res.status(404).json({ message: "Revision not found" });
+  }
+
+  const authority = retractAuthorityOnRow(context);
+  await assertCasAuthority(authority, existingRevision);
+  const revision = await revisionModel.resolveChangeRequest(
+    id,
+    reviewId,
+    userId,
+    authority,
+    existingRevision.reviewCycle ?? 0,
+  );
+
+  // Resolving your last open change request withdraws it as your verdict.
+  const previousDecision = standingDecision(existingRevision, userId);
+  if (
+    previousDecision === "request-changes" &&
+    standingDecision(revision, userId) === null
+  ) {
+    await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
+      context,
+      revision,
+      { type: "reviewRetracted", previousDecision },
+    );
+  }
+
+  if (revision.status === "approved" && revision.autoPublishOnApproval) {
+    const entityModel = getEntityModel(context, revision.target.type);
+    const entity = entityModel
+      ? await entityModel.getById(revision.target.id)
+      : null;
+    if (entity) {
+      const afterAutoPublish = await maybeAutoPublishRevision(
+        context,
+        revision,
+        entity as Record<string, unknown>,
+      );
+      return res.status(200).json({ status: 200, revision: afterAutoPublish });
+    }
+  }
+
+  res.status(200).json({ status: 200, revision });
+};
+
+// endregion POST /revision/:id/comment/:reviewId/resolve
+
 // region PUT /revision/:id/comment/:reviewId
 
 type PutCommentRequest = AuthRequest<

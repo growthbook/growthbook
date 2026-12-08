@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { PiArrowRight, PiTrash } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
-import { date, formatShortAgo } from "shared/dates";
+import { formatShortAgo } from "shared/dates";
 import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
@@ -27,7 +27,12 @@ import { RULE_TYPE_LABEL } from "./RuleCards";
 import { ruleFieldLabel } from "./ChangeCards";
 import { commentDomId, revealInChanges } from "./highlight";
 import styles from "./ReviewRail.module.scss";
-import { anchorFieldLabel, type ReviewEvent, type ThreadItem } from "./utils";
+import {
+  anchorFieldLabel,
+  isVerdictLine,
+  type ReviewEvent,
+  type ThreadItem,
+} from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -79,7 +84,7 @@ export function RevisionAbout({
   );
 }
 
-// Who wrote it shows here only when the outline, which leads with them, is
+// Who else wrote it shows here only when the outline, which lists them, is
 // hidden.
 export function RevisionDetails({
   view,
@@ -88,30 +93,20 @@ export function RevisionDetails({
   view: ReviewRequestView;
   people: boolean;
 }) {
+  if (
+    !(people && view.contributors.length) &&
+    !view.project &&
+    !view.environments.length
+  ) {
+    return null;
+  }
   return (
-    <Flex direction="column" gap="1">
-      {people && (
-        <>
-          <Field label="Author">
-            <ReviewerRow name={view.author?.name ?? ""} />
-          </Field>
-          {view.contributors.length > 0 && (
-            <Field label="Contributors">
-              {view.contributors.map((c) => (
-                <ReviewerRow key={c.id} name={c.name} />
-              ))}
-            </Field>
-          )}
-          {view.owner && (
-            <Field label="Owner">
-              <ReviewerRow name={view.owner.name} />
-            </Field>
-          )}
-        </>
-      )}
-      {view.opened && (
-        <Field label="Opened">
-          {date(view.opened)} · {formatShortAgo(new Date(view.opened))}
+    <Flex direction="column" gap="1" mt="3">
+      {people && view.contributors.length > 0 && (
+        <Field label="Contributors">
+          {view.contributors.map((c) => (
+            <ReviewerRow key={c.id} name={c.name} />
+          ))}
         </Field>
       )}
       {view.project && <Field label="Project">{view.project.name}</Field>}
@@ -176,42 +171,58 @@ function CommentHeader({
   comment: c,
   reply = false,
   withdrawn = false,
+  superseded = false,
+  stateless = false,
   actions,
+  aside,
 }: {
   comment: ReviewComment;
   reply?: boolean;
   withdrawn?: boolean;
+  superseded?: boolean;
+  // Its verdict is shown above it, with what can be done about it.
+  stateless?: boolean;
   actions?: ReactNode;
+  // At the line's end, after the actions: e.g. its verdict.
+  aside?: ReactNode;
 }) {
-  const state = DECISION_STATE[c.decision];
+  const state = stateless ? null : DECISION_STATE[c.decision];
   const ago = formatShortAgo(new Date(c.dateCreated));
   return (
-    <Flex align="start" gap="2">
-      <Flex
-        align="center"
-        gap="2"
-        wrap="wrap"
-        flexGrow="1"
-        minWidth="0"
-        style={{ minHeight: 28 }}
-      >
-        <Text size="sm" weight="semibold">
+    <Flex align="center" gap="2" style={{ minHeight: 28 }}>
+      <Flex align="center" gap="2" flexGrow="1" minWidth="0">
+        <Text size="sm" weight="semibold" truncate>
           {c.author?.name || "Unknown"}
         </Text>
         {state && (
-          <ReviewStateBadge state={state} size="xs" muted={withdrawn} />
+          <ReviewStateBadge
+            state={state}
+            size="xs"
+            muted={withdrawn || c.resolved || superseded}
+          />
         )}
-        {withdrawn && (
+        {!stateless && withdrawn && (
           <Badge label="Retracted" color="gray" variant="solid" size="xs" />
         )}
-        <Text size="sm" color="text-low">
-          {state || reply ? ago : `commented ${ago}`}
+        {!stateless && c.resolved && (
+          <Badge label="Resolved" color="gray" variant="solid" size="xs" />
+        )}
+        {!stateless && superseded && !withdrawn && !c.resolved && (
+          <Badge label="Superseded" color="gray" variant="solid" size="xs" />
+        )}
+        <Text size="sm" color="text-low" whiteSpace="nowrap">
+          {c.decision !== "comment" || reply ? ago : `commented ${ago}`}
         </Text>
       </Flex>
       {actions && (
         <Box flexShrink="0" className={styles.actions}>
           {actions}
         </Box>
+      )}
+      {aside && (
+        <Flex align="center" flexShrink="0">
+          {aside}
+        </Flex>
       )}
     </Flex>
   );
@@ -284,6 +295,9 @@ export type OwnComments = {
   canDelete: (c: ReviewComment) => boolean;
   onEdit: (id: string, text: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  // Your own open change requests: marking one resolved.
+  canResolve: (c: ReviewComment) => boolean;
+  onResolve: (id: string) => Promise<void>;
 };
 
 function CommentEntry({
@@ -291,27 +305,38 @@ function CommentEntry({
   label,
   reply = false,
   withdrawn = false,
+  superseded = false,
   own,
   onShow,
   plain = false,
   reactions = [],
   reacting = null,
+  aside = null,
+  footer = null,
 }: {
   comment: ReviewComment;
   label: string | null;
   reply?: boolean;
   withdrawn?: boolean;
+  superseded?: boolean;
   own: OwnComments;
   onShow?: () => void;
   plain?: boolean;
   reactions?: ReviewComment[];
   reacting?: Reacting | null;
+  aside?: ReactNode;
+  // Shares the reactions' row, at its end.
+  footer?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const canEdit = own.canEdit(c);
   const canDelete = own.canDelete(c);
-  // Only something said takes a reaction: not a bare verdict or a retraction.
-  const canReact = !!reacting && !!c.text && !withdrawn;
+  // Something said, or a verdict, takes a reaction; a retraction doesn't.
+  const canReact =
+    !!reacting &&
+    (!!c.text || c.decision !== "comment") &&
+    !isVerdictLine(c) &&
+    !withdrawn;
   const react = (char: string) => {
     if (!reacting) return;
     const mine = reactions.find(
@@ -325,6 +350,9 @@ function CommentEntry({
         comment={c}
         reply={reply}
         withdrawn={withdrawn}
+        superseded={superseded}
+        stateless={plain && !reply}
+        aside={aside}
         actions={
           !editing &&
           ((canReact && !reactions.length) || canEdit || canDelete) ? (
@@ -399,6 +427,7 @@ function CommentEntry({
           list={reactions}
           reacting={canReact ? reacting : null}
           onPick={react}
+          end={footer}
         />
       )}
     </>
@@ -414,6 +443,7 @@ export function CommentThread({
   onReveal,
   beside = false,
   reacting = null,
+  aside = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
   view: ReviewRequestView;
@@ -424,6 +454,8 @@ export function CommentThread({
   reacting?: Reacting | null;
   // In a card beside the change it's about: no label, no frame of its own.
   beside?: boolean;
+  // At the end of its author's line.
+  aside?: ReactNode;
 }) {
   const [replying, setReplying] = useState(false);
   // Near the panel's bottom an opened reply box would hide its buttons.
@@ -436,14 +468,29 @@ export function CommentThread({
   const anchor = c.anchor;
   const showable =
     anchor && anchor.type !== "comment" && !c.anchorMissing ? anchor : null;
-  // A verdict without a comment is one line: nothing to reply to.
-  const replyable = canReply && !!c.text;
+  // A verdict takes replies even with nothing said, and a deleted comment's
+  // thread stays open to them.
+  const replyable =
+    canReply &&
+    (!!c.text || c.deleted || c.decision !== "comment") &&
+    !isVerdictLine(c);
   const threaded = item.replies.length > 0 || replying;
   const replyLink = (
     <Link size="sm" weight="medium" onClick={() => setReplying(true)}>
       Reply
     </Link>
   );
+  // Under reactions on the thread's last comment, Reply joins their row.
+  const last = item.replies.at(-1) ?? c;
+  const replyBeside =
+    replyable &&
+    !replying &&
+    !last.deleted &&
+    !!item.reactions[last.id]?.length;
+  const footer = (id: string) =>
+    replyBeside && id === last.id ? (
+      <span className={styles.threadReply}>{replyLink}</span>
+    ) : null;
   return (
     <Box
       id={commentDomId(c.id)}
@@ -476,10 +523,13 @@ export function CommentThread({
               comment={c}
               label={label}
               withdrawn={item.withdrawn}
+              superseded={item.superseded}
               own={own}
               plain={beside}
               reactions={item.reactions[c.id]}
               reacting={reacting}
+              aside={aside}
+              footer={footer(c.id)}
               onShow={
                 showable
                   ? () => {
@@ -515,6 +565,7 @@ export function CommentThread({
                 plain={beside}
                 reactions={item.reactions[r.id]}
                 reacting={reacting}
+                footer={footer(r.id)}
               />
             </Box>
           </Flex>
@@ -543,12 +594,12 @@ export function CommentThread({
         </ReplyRow>
       )}
       {/* One reply for the whole thread, at its end. */}
-      {replyable && !replying && (
+      {replyable && !replying && !replyBeside && (
         <Flex
           justify="end"
           align="center"
           className={styles.threadReply}
-          style={{ marginTop: 5, height: 16 }}
+          style={{ height: 16 }}
         >
           {replyLink}
         </Flex>

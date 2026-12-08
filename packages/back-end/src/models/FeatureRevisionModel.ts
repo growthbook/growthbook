@@ -49,6 +49,7 @@ import {
   ReviewAnchor,
   eventUserIdentity,
 } from "shared/validators";
+import { isResolvedChangeRequest } from "back-end/src/models/featureRevisionLogValue";
 import {
   assertAnchorFor,
   assertReaction,
@@ -3144,7 +3145,12 @@ export async function submitReviewAndComments(
       action,
       subject: "",
       user,
-      value: JSON.stringify(comment ? { comment } : {}),
+      // A verdict records its review cycle: an edit can start a new one
+      // without a log entry of its own.
+      value: JSON.stringify({
+        ...(comment ? { comment } : {}),
+        ...(verdict ? { reviewCycle: reviewCycleOf(revision) } : {}),
+      }),
       ...(anchor ? { anchor } : {}),
     })
     .catch((e) => {
@@ -3229,11 +3235,17 @@ export async function recallReview(
 
 // Replay the review lifecycle from the merged log to find each reviewer's
 // active verdict. `Review Requested` / `Recall Review` / `reopen` start a new
-// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict.
+// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict,
+// and a resolved change request counts as in the shared foldVerdict.
 // Returns entries in the baked `reviews` shape so callers can use it as a
 // drop-in fallback for revisions that predate the denormalized field.
 export function activeReviewsFromLog(
-  entries: { action: string; user: EventUser; timestamp: Date }[],
+  entries: {
+    action: string;
+    user: EventUser;
+    timestamp: Date;
+    value?: string;
+  }[],
 ): RevisionReview[] {
   const sorted = [...entries].sort(
     (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
@@ -3250,6 +3262,13 @@ export function activeReviewsFromLog(
     }
     const key = eventUserIdentity(entry.user);
     if (key === null) continue;
+    // A change request its reviewer resolved stops counting (see foldVerdict).
+    if (isResolvedChangeRequest(entry)) {
+      if (byReviewer.get(key)?.status !== "changes-requested") {
+        byReviewer.delete(key);
+      }
+      continue;
+    }
     if (entry.action === "Approved" || entry.action === "Requested Changes") {
       byReviewer.set(key, {
         userId: key,
@@ -3298,6 +3317,7 @@ export async function getActiveReviewsFromLog(
       action: entry.action,
       user: entry.user,
       timestamp: new Date(entry.dateCreated),
+      value: entry.value,
     })),
   ]);
 }

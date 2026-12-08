@@ -37,21 +37,25 @@ function stringField(entity: Record<string, unknown> | null, field: string) {
 }
 
 export function revisionComments(revision: Revision): RawComment[] {
-  return (revision.reviews ?? [])
-    .filter((r) => !!r.comment || r.deleted)
-    .map((r) =>
-      r.deleted
-        ? deletedComment(r)
-        : {
-            id: r.id,
-            authorId: r.userId || null,
-            text: r.comment ?? "",
-            dateCreated: r.dateCreated,
-            anchor: r.anchor ?? null,
-            decision: r.decision,
-            deleted: false,
-          },
-    );
+  return (
+    (revision.reviews ?? [])
+      // A verdict is a thread of its own, said or not: it takes replies.
+      .filter((r) => !!r.comment || r.deleted || r.decision !== "comment")
+      .map((r) =>
+        r.deleted
+          ? deletedComment(r)
+          : {
+              id: r.id,
+              authorId: r.userId || null,
+              text: r.comment ?? "",
+              dateCreated: r.dateCreated,
+              anchor: r.anchor ?? null,
+              decision: r.decision,
+              resolved: !!r.resolved,
+              deleted: false,
+            },
+      )
+  );
 }
 
 // An open revision reads against live now, as publishing lands it; a merged
@@ -154,7 +158,6 @@ export async function genericEngineReview(
       stringField(live ?? snapshot, "project") ??
       entityProjects(revision.target.snapshot)[0] ??
       null,
-    owner: stringField(live ?? snapshot, "owner"),
     // Open, measured on live, as the publish endpoint measures it.
     environments: genericDraftEnvironments(
       revision.target.type,

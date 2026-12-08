@@ -3,6 +3,7 @@ import type {
   ReviewerInput,
   ReviewerRef,
 } from "../validators/review-requests";
+import { foldVerdict } from "../enterprise/reviewCycle";
 
 // `not-reviewed` = still awaiting when the revision was published, merged or
 // discarded; there is nothing left to review. `commented` = unasked, joined in
@@ -101,21 +102,25 @@ export function verdictsFromRevisionReviews(
         userId: string;
         decision: "approve" | "request-changes" | "comment";
         stale?: boolean;
+        resolved?: boolean;
         dateCreated?: Date | string;
       }[]
     | undefined,
 ): ReviewerVerdict[] {
-  const latest = new Map<string, ReviewerVerdict>();
+  type Entry = NonNullable<typeof reviews>[number];
+  const latest = new Map<string, Entry>();
   for (const r of reviews ?? []) {
     if (r.decision === "comment") continue;
-    latest.set(r.userId, {
-      userId: r.userId,
-      decision: r.decision === "approve" ? "approved" : "changes-requested",
-      stale: !!r.stale,
-      dateCreated: r.dateCreated ? new Date(r.dateCreated) : null,
-    });
+    const standing = foldVerdict(latest.get(r.userId), r);
+    if (standing) latest.set(r.userId, standing);
+    else latest.delete(r.userId);
   }
-  return [...latest.values()];
+  return [...latest.values()].map((r) => ({
+    userId: r.userId,
+    decision: r.decision === "approve" ? "approved" : "changes-requested",
+    stale: !!r.stale,
+    dateCreated: r.dateCreated ? new Date(r.dateCreated) : null,
+  }));
 }
 
 function verdictsFor(

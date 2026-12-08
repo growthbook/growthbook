@@ -728,6 +728,8 @@ export function ExpandableDiff({
   anchorKey,
   comments,
   headerAction,
+  subtitle,
+  asHeading = false,
   splitView = true,
   lineCell,
   alwaysShowLines,
@@ -747,6 +749,10 @@ export function ExpandableDiff({
   comments?: DiffCommentsProps;
   // Beside the title; clicking it does not fold the section.
   headerAction?: React.ReactNode;
+  // After the title, e.g. where it sits among other changes.
+  subtitle?: React.ReactNode;
+  // Its title alone, at a section heading's size: the heading of its section.
+  asHeading?: boolean;
   // Content for each line, laid out by the caller over the diff's box (which
   // is its positioned parent). Not with anchorKey and comments. Must be
   // stable across renders: the diff re-renders when it changes.
@@ -1014,8 +1020,21 @@ export function ExpandableDiff({
         <Flex align="center" mr="2">
           {open ? <FaAngleDown /> : <FaAngleRight />}
         </Flex>
-        <Text mr="2">Changed:</Text>
-        <Text weight="semibold">{title}</Text>
+        {asHeading ? (
+          <Text weight="semibold" size="xl">
+            {title}
+          </Text>
+        ) : (
+          <>
+            <Text mr="2">Changed:</Text>
+            <Text weight="semibold">{title}</Text>
+          </>
+        )}
+        {subtitle && (
+          <Flex align="center" gap="3" ml="3" flexGrow="1">
+            {subtitle}
+          </Flex>
+        )}
         {headerAction && (
           <Flex align="center" ml="auto" onClick={(e) => e.stopPropagation()}>
             {headerAction}

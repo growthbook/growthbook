@@ -18,6 +18,7 @@ import {
   featureRevisionLogValidator,
 } from "back-end/src/validators/feature-revision-log";
 import { NotFoundError } from "back-end/src/util/errors";
+import { logPayload } from "back-end/src/models/featureRevisionLogValue";
 import { planCommentRemoval } from "back-end/src/reviews/commentRemoval";
 import { MakeModelClass } from "./BaseModel";
 
@@ -187,20 +188,37 @@ export class FeatureRevisionLogModel extends BaseClass {
       true,
       newComment,
     );
-    let payload: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(existing.value);
-      if (parsed && typeof parsed === "object") {
-        payload = parsed as Record<string, unknown>;
-      }
-    } catch {
-      // The value wasn't structured JSON; treat as bare comment.
-    }
+    const payload = logPayload(existing.value);
     payload.comment = newComment;
     return await this.updateById(id, {
       value: JSON.stringify(payload),
       ...(anchor !== undefined ? { anchor: anchor ?? undefined } : {}),
     });
+  }
+
+  // Mark the caller's own change request resolved. Only `value.resolved`
+  // changes; withdrawing the verdict it carried is the caller's to do.
+  public async markChangeRequestResolved(
+    id: string,
+    scope: { featureId: string; version: number },
+  ) {
+    const existing = await this.getById(id);
+    if (!existing) {
+      throw new NotFoundError("Could not find revision log entry");
+    }
+    this.assertEntryInScope(existing, scope);
+    if (existing.action !== "Requested Changes") {
+      throw new Error("Only a change request can be resolved");
+    }
+    if (!this.isOwnedEntry(existing)) {
+      this.context.permissions.throwPermissionError();
+    }
+    const payload = logPayload(existing.value);
+    // Already resolved: nothing to write, but the caller may still owe the
+    // retraction a failed attempt left undone.
+    if (payload.resolved === true) return existing;
+    payload.resolved = true;
+    return await this.updateById(id, { value: JSON.stringify(payload) });
   }
 
   // Delete an owned plain-comment entry. Verdict entries are not deletable

@@ -8452,6 +8452,7 @@ Triggered when a new draft revision is created for an SDK Connection
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -8771,6 +8772,7 @@ Triggered when a draft revision's proposed changes are modified (settings, webho
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -9091,6 +9093,7 @@ Triggered when a draft revision is submitted for review
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -9410,6 +9413,7 @@ Triggered when a draft revision is approved by a reviewer
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -9751,6 +9755,7 @@ Triggered when a reviewer requests changes on a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -10092,6 +10097,7 @@ Triggered when a comment is added to a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -10433,6 +10439,7 @@ Triggered when a draft revision is discarded
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -10752,6 +10759,7 @@ Triggered when a draft revision is rebased onto the latest live state
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -11071,6 +11079,7 @@ Triggered when a draft revision is published, changing the live SDK Connection's
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -11391,6 +11400,7 @@ Triggered when an SDK Connection is reverted to a previous published revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -11712,6 +11722,7 @@ Triggered when a discarded revision is reopened
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -12031,6 +12042,7 @@ Triggered when the author (or an editor) recalls a review request, returning the
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -12350,6 +12362,7 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -12669,6 +12682,7 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -12988,6 +13002,7 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -13626,6 +13641,7 @@ Triggered when a new draft revision is created for a saved group
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -13917,6 +13933,7 @@ Triggered when a draft revision's proposed changes are modified (values, conditi
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -14209,6 +14226,7 @@ Triggered when a draft revision is submitted for review
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -14500,6 +14518,7 @@ Triggered when a draft revision is approved by a reviewer
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -14838,6 +14857,7 @@ Triggered when a reviewer requests changes on a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -15176,6 +15196,7 @@ Triggered when a comment is added to a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -15512,6 +15533,7 @@ Triggered when a draft revision is discarded
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -15803,6 +15825,7 @@ Triggered when a draft revision is rebased onto the latest live state
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -16094,6 +16117,7 @@ Triggered when a draft revision is published. Overlaps with `savedGroup.updated`
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -16386,6 +16410,7 @@ Triggered when a saved group is reverted to a previous published revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -16679,6 +16704,7 @@ Triggered when a discarded revision is reopened
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -16970,6 +16996,7 @@ Triggered when the author (or an editor) recalls a review request, returning the
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -17261,6 +17288,7 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -17556,6 +17584,7 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -17847,6 +17876,7 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -18142,6 +18172,7 @@ Reviewers were added, removed or asked to review again
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -18457,6 +18488,7 @@ A review comment was edited
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -18775,6 +18807,7 @@ A review comment was deleted
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -19381,6 +19414,7 @@ Triggered when a new draft revision is created for a constant
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -19655,6 +19689,7 @@ Triggered when a draft revision's proposed changes are modified (value, archive,
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -19930,6 +19965,7 @@ Triggered when a draft revision is submitted for review
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -20204,6 +20240,7 @@ Triggered when a draft revision is approved by a reviewer
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -20525,6 +20562,7 @@ Triggered when a reviewer requests changes on a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -20846,6 +20884,7 @@ Triggered when a comment is added to a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -21165,6 +21204,7 @@ Triggered when a draft revision is discarded
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -21439,6 +21479,7 @@ Triggered when a draft revision is rebased onto the latest live state
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -21713,6 +21754,7 @@ Triggered when a draft revision is published. Overlaps with `constant.updated` b
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -21988,6 +22030,7 @@ Triggered when a constant is reverted to a previous published revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -22264,6 +22307,7 @@ Triggered when a discarded revision is reopened
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -22538,6 +22582,7 @@ Triggered when the author (or an editor) recalls a review request, returning the
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -22812,6 +22857,7 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -23090,6 +23136,7 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -23364,6 +23411,7 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -23642,6 +23690,7 @@ Reviewers were added, removed or asked to review again
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -23940,6 +23989,7 @@ A review comment was edited
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -24241,6 +24291,7 @@ A review comment was deleted
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -25141,6 +25192,7 @@ Triggered when a new draft revision is created for a config
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -25513,6 +25565,7 @@ Triggered when a draft revision's proposed changes are modified (value, schema, 
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -25886,6 +25939,7 @@ Triggered when a draft revision is submitted for review
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -26258,6 +26312,7 @@ Triggered when a draft revision is approved by a reviewer
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -26677,6 +26732,7 @@ Triggered when a reviewer requests changes on a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -27096,6 +27152,7 @@ Triggered when a comment is added to a draft revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -27513,6 +27570,7 @@ Triggered when a draft revision is discarded
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -27885,6 +27943,7 @@ Triggered when a draft revision is rebased onto the latest live state
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -28257,6 +28316,7 @@ Triggered when a draft revision is published. Overlaps with `config.updated` but
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -28630,6 +28690,7 @@ Triggered when a config is reverted to a previous published revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -29004,6 +29065,7 @@ Triggered when a discarded revision is reopened
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -29376,6 +29438,7 @@ Triggered when the author (or an editor) recalls a review request, returning the
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -29748,6 +29811,7 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -30124,6 +30188,7 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -30496,6 +30561,7 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -30872,6 +30938,7 @@ Reviewers were added, removed or asked to review again
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -31268,6 +31335,7 @@ A review comment was edited
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */
@@ -31667,6 +31735,7 @@ A review comment was deleted
                     type: "path";
                     path: string;
                 }) | undefined;
+                resolved?: boolean | undefined;
                 deleted?: boolean | undefined;
                 dateCreated: string;
                 /** Who performed an action */

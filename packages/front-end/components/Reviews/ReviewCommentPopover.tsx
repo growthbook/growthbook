@@ -328,6 +328,7 @@ export default function ReviewCommentPopover({
           </Button>
         )}
         <Button
+          color={decision === "Approved" ? "green" : "violet"}
           onClick={() => doSubmit(willPublish)}
           loading={loading}
           disabled={!canSubmit}

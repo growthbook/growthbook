@@ -1499,18 +1499,23 @@ export class RevisionModel extends BaseClass {
           throw new Error("No active review verdict to retract");
         }
 
+        // A resolved change request no longer counts; it stays as a comment.
         const isCallerVerdict = (r: Revision["reviews"][number]) =>
-          r.userId === userId && r.decision !== "comment" && !r.stale;
+          r.userId === userId &&
+          r.decision !== "comment" &&
+          !r.stale &&
+          !r.resolved;
 
-        if (!existing.reviews.some(isCallerVerdict)) {
-          throw new Error("You have no active review verdict to retract");
-        }
-
-        // The verdict(s) being retracted — kept only to record their decision
-        // in the activity entry below (the timeline reconstructs a muted
+        // The verdict being retracted — kept only to record its decision in
+        // the activity entry below (the timeline reconstructs a muted
         // "Retracted" verdict card from it, mirroring how features soft-retain
         // the verdict log entry).
-        const retracted = existing.reviews.filter(isCallerVerdict);
+        const retractedVerdict = standingReviews(existing.reviews).find(
+          (r) => r.userId === userId,
+        );
+        if (!retractedVerdict) {
+          throw new Error("You have no active review verdict to retract");
+        }
 
         // Drop the caller's active verdict(s); keep comments and other
         // reviewers' verdicts.
@@ -1521,19 +1526,18 @@ export class RevisionModel extends BaseClass {
         // decision + original timestamp are encoded so the timeline can render
         // the original verdict card with a "Retracted" badge even though the
         // verdict is no longer in reviews[].
-        const retractedVerdict = retracted[retracted.length - 1];
         const activityEntry: ActivityLogEntry = {
           id: uniqid("act_"),
           user: this.context.auditUser,
           userId,
           action: "review-retracted",
           description: JSON.stringify({
-            decision: retractedVerdict?.decision,
-            verdictDate: retractedVerdict?.dateCreated.toISOString(),
-            ...(retractedVerdict?.comment
+            decision: retractedVerdict.decision,
+            verdictDate: retractedVerdict.dateCreated.toISOString(),
+            ...(retractedVerdict.comment
               ? { comment: retractedVerdict.comment }
               : {}),
-            ...(retractedVerdict?.user ? { user: retractedVerdict.user } : {}),
+            ...(retractedVerdict.user ? { user: retractedVerdict.user } : {}),
           }),
           dateCreated: new Date(),
         };
@@ -1554,6 +1558,60 @@ export class RevisionModel extends BaseClass {
       },
       // `authority` decides, rechecked above on every attempt: a reviewer may
       // withdraw their own verdict without the update backstop's authority.
+      { dangerouslyBypassCanUpdate: true },
+    );
+    if (!updated) throw new Error("Revision not found");
+    return updated;
+  }
+
+  // A reviewer marks their own change request resolved. Their verdict then
+  // follows the shared rule: another change request left open still stands,
+  // otherwise none does, and the status follows.
+  async resolveChangeRequest(
+    id: string,
+    reviewId: string,
+    userId: string,
+    authority: CasAuthority<Revision>,
+    expectedReviewCycle: number,
+  ) {
+    const updated = await this.updateWithCas(
+      id,
+      ["reviews", "status", "target", "reviewCycle"],
+      async (existing) => {
+        await assertCasAuthority(authority, existing);
+        if (reviewCycleOf(existing) !== expectedReviewCycle) {
+          throw new Error(reviewCycleSupersededMessage("retraction"));
+        }
+        if (
+          !(REVIEW_CYCLE_STATUSES as readonly string[]).includes(
+            existing.status,
+          )
+        ) {
+          throw new Error(
+            `Can only resolve a change request while the revision is in review (status is "${existing.status}")`,
+          );
+        }
+        const idx = existing.reviews.findIndex((r) => r.id === reviewId);
+        if (idx < 0) throw new Error("Comment not found");
+        const entry = existing.reviews[idx];
+        if (entry.userId !== userId) {
+          throw new Error("You can only resolve your own change request");
+        }
+        if (entry.decision !== "request-changes") {
+          throw new Error("Only a change request can be resolved");
+        }
+        const reviews = [...existing.reviews];
+        reviews[idx] = { ...entry, resolved: true };
+        return {
+          reviews,
+          status: statusFromStandingVerdicts(
+            standingVerdicts(reviews),
+            "pending-review",
+          ),
+        } as UpdateProps<Revision>;
+      },
+      // `authority` decides, rechecked above: as with withdrawing a verdict, a
+      // reviewer may resolve their own change request.
       { dangerouslyBypassCanUpdate: true },
     );
     if (!updated) throw new Error("Revision not found");

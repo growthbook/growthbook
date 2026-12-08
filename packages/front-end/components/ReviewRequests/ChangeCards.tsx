@@ -278,21 +278,42 @@ export const CommentBubble = forwardRef<
 
 export type ChangeTone = "new" | "changed" | "removed";
 
+// Where a change sits among them, and whether a reviewer asked to change it.
+export function SectionMeta({ id }: { id: string }) {
+  const s = useContext(ReviewSectionState);
+  const i = s.index(id);
+  return (
+    <>
+      {i >= 0 && (
+        <Text size="sm" color="text-low">
+          Change {i + 1} of {s.total}
+        </Text>
+      )}
+      {s.flagged(id) && (
+        <span className={clsx(styles.stamp, styles.stampChanges)}>
+          {revisionStatusIcon("changes-requested")}
+          Changes requested
+        </span>
+      )}
+    </>
+  );
+}
+
 export function ChangeSection({
   id,
   label,
   anchor,
+  titled = true,
   children,
 }: {
   id: string;
   label: string;
   // What a comment on the change as a whole is about.
   anchor?: ReviewAnchor;
+  // Off when its body names it, with its SectionMeta.
+  titled?: boolean;
   children: ReactNode;
 }) {
-  const s = useContext(ReviewSectionState);
-  const i = s.index(id);
-  const flagged = s.flagged(id);
   return (
     <section
       className={styles.section}
@@ -300,22 +321,14 @@ export function ChangeSection({
       data-review-label={label}
       data-review-anchor={anchor ? JSON.stringify(anchor) : undefined}
     >
-      <div className={styles.sech}>
-        <Heading as="h3" size="md" mb="0">
-          {label}
-        </Heading>
-        {i >= 0 && (
-          <Text size="sm" color="text-low">
-            Change {i + 1} of {s.total}
-          </Text>
-        )}
-        {flagged && (
-          <span className={clsx(styles.stamp, styles.stampChanges)}>
-            {revisionStatusIcon("changes-requested")}
-            Changes requested
-          </span>
-        )}
-      </div>
+      {titled && (
+        <div className={styles.sech}>
+          <Heading as="h3" size="md" mb="0">
+            {label}
+          </Heading>
+          <SectionMeta id={id} />
+        </div>
+      )}
       <div className={styles.sectionBody}>{children}</div>
       <DockSlot />
     </section>

@@ -34,6 +34,8 @@ export type RawComment = {
   dateCreated: Date;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
+  // A change request its reviewer marked resolved.
+  resolved: boolean;
   // Deleted while it had replies: a placeholder with no text or author. It
   // keeps its anchor, so its thread still says what it's about.
   deleted: boolean;
@@ -52,6 +54,7 @@ export function deletedComment(entry: {
     dateCreated: entry.dateCreated,
     anchor: anchor.success ? anchor.data : null,
     decision: "comment",
+    resolved: false,
     deleted: true,
   };
 }
@@ -123,8 +126,6 @@ export type EngineReview = {
   dateCreated: Date | null;
   schedule: ReviewSchedule;
   projectId: string | null;
-  // As stored: a user id, or free text on older objects.
-  owner: string | null;
   environments: string[];
   rights: ReviewRights;
   // Teams the approval rules require, judged on the state the engine read.
@@ -175,7 +176,6 @@ export type ReviewRequestView = {
   opened: Date | null;
   schedule: ReviewSchedule;
   project: { id: string; name: string } | null;
-  owner: { id: string | null; name: string } | null;
   environments: string[];
   permissions: ReviewRights & {
     canManageAsks: boolean;
@@ -209,16 +209,12 @@ export async function buildReviewView(
   engine: EngineReview,
 ): Promise<ReviewRequestView> {
   const live = liveReviewers(target.requestedReviewers);
-  const ownerIsMember =
-    !!engine.owner &&
-    (context.org.members ?? []).some((m) => m.id === engine.owner);
   const personIds = [
     ...(target.authorId ? [target.authorId] : []),
     ...engine.contributors,
     ...engine.verdicts.map((v) => v.userId),
     ...engine.comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
     ...(engine.liveNow.publishedById ? [engine.liveNow.publishedById] : []),
-    ...(ownerIsMember && engine.owner ? [engine.owner] : []),
   ];
   const [hydrated, project] = await Promise.all([
     hydrateRefs(context, [
@@ -315,11 +311,6 @@ export async function buildReviewView(
     schedule: engine.schedule,
     project: engine.projectId
       ? { id: engine.projectId, name: project?.name ?? engine.projectId }
-      : null,
-    owner: engine.owner
-      ? ownerIsMember
-        ? { id: engine.owner, name: nameOf("user", engine.owner) }
-        : { id: null, name: engine.owner }
       : null,
     environments: engine.environments,
     permissions: {

@@ -53,6 +53,8 @@ import {
 import {
   statusFromStandingVerdicts,
   getHealthSettings,
+  isInReviewCycle,
+  reviewCycleOf,
 } from "shared/enterprise";
 import { SAFE_ROLLOUT_TRACKING_KEY_PREFIX } from "shared/constants";
 import {
@@ -90,7 +92,10 @@ import {
   FeatureUsageDataPoint,
 } from "shared/types/feature";
 import { FeatureUsageRecords } from "shared/types/realtime";
-import { EventUserForResponseLocals } from "shared/types/events/event-types";
+import {
+  EventUser,
+  EventUserForResponseLocals,
+} from "shared/types/events/event-types";
 import {
   FeatureRevisionInterface,
   RevisionLog,
@@ -226,6 +231,7 @@ import {
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
+import { logPayload } from "back-end/src/models/featureRevisionLogValue";
 import {
   deleteRevisionForFailedLanding,
   cleanUpPreviousRevisions,
@@ -235,6 +241,7 @@ import {
   reopenRevision,
   recallReview,
   undoReview,
+  activeReviewsFromLog,
   getActiveDraft,
   getActiveDraftStates,
   DraftStatusCounts,
@@ -1867,16 +1874,26 @@ export async function postFeatureUndoReview(
     version: parseInt(version),
   });
   if (!revision) throw new NotFoundError("Could not find feature revision");
-  await assertCanUndoFeatureReview({
+  await retractFeatureVerdict(
     context,
     feature,
     revision,
-    user: res.locals.eventAudit,
-  });
+    res.locals.eventAudit,
+  );
+  res.status(200).json({ status: 200 });
+}
+
+async function retractFeatureVerdict(
+  context: ReqContext,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  user: EventUser,
+) {
+  await assertCanUndoFeatureReview({ context, feature, revision, user });
   const { status: newStatus, previousDecision } = await undoReview(
     context,
     revision,
-    res.locals.eventAudit,
+    user,
   );
 
   const afterUndo =
@@ -1885,7 +1902,7 @@ export async function postFeatureUndoReview(
       organization: context.org.id,
       featureId: feature.id,
       feature,
-      version: parseInt(version),
+      version: revision.version,
     })) ?? revision;
 
   // Dispatch the post-retraction revision, not the stale pre-image.
@@ -1904,7 +1921,70 @@ export async function postFeatureUndoReview(
   if (newStatus === "approved") {
     await maybeAutoPublishFeatureRevision(context, feature, afterUndo);
   }
+}
 
+// A reviewer resolves their own change request. Resolving the last one they
+// left open withdraws it as their verdict, as retracting it would.
+export async function postFeatureResolveChangeRequest(
+  req: AuthRequest<
+    Record<string, never>,
+    { id: string; version: string; logId: string }
+  >,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const { id, version, logId } = req.params;
+  const feature = await getFeature(context, id);
+  if (!feature) throw new NotFoundError("Could not find feature");
+  const revision = await getRevision({
+    context,
+    organization: context.org.id,
+    featureId: feature.id,
+    feature,
+    version: parseInt(version),
+  });
+  if (!revision) throw new NotFoundError("Could not find feature revision");
+  if (!isInReviewCycle(revision.status)) {
+    throw new Error(
+      `Can only resolve a change request while the revision is in review (status is "${revision.status}")`,
+    );
+  }
+  const scope = { featureId: feature.id, version: revision.version };
+  await context.models.featureRevisionLogs.markChangeRequestResolved(
+    logId,
+    scope,
+  );
+
+  const reviewer = eventUserIdentity(res.locals.eventAudit);
+  const standing = (revision.reviews ?? []).find((r) => r.userId === reviewer);
+  if (standing?.status !== "changes-requested") {
+    return res.status(200).json({ status: 200 });
+  }
+  // Only this cycle's verdicts: an edit can reset the reviews without a log
+  // entry of its own, so each verdict records the cycle it was given in.
+  const cycle = reviewCycleOf(revision);
+  const logs = (
+    await context.models.featureRevisionLogs.getAllByFeatureIdAndVersion(scope)
+  ).filter((l) => {
+    const given = logPayload(l.value).reviewCycle;
+    return typeof given !== "number" || given === cycle;
+  });
+  const stillOpen = activeReviewsFromLog(
+    logs.map((l) => ({
+      action: l.action,
+      user: l.user,
+      timestamp: new Date(l.dateCreated),
+      value: l.value,
+    })),
+  ).some((r) => r.userId === reviewer && r.status === "changes-requested");
+  if (!stillOpen) {
+    await retractFeatureVerdict(
+      context,
+      feature,
+      revision,
+      res.locals.eventAudit,
+    );
+  }
   res.status(200).json({ status: 200 });
 }
 

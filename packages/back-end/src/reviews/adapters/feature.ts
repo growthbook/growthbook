@@ -25,6 +25,10 @@ import { featureReviewRights } from "back-end/src/reviews/rights";
 import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
 import { requiredApproverTeamIds } from "back-end/src/reviews/targets";
 import {
+  isResolvedChangeRequest,
+  logPayload,
+} from "back-end/src/models/featureRevisionLogValue";
+import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
@@ -49,19 +53,8 @@ export function featureLogComment(entry: {
   if (entry.deleted) return deletedComment(entry);
   const decision = COMMENT_ACTIONS[entry.action];
   if (!decision) return null;
-  let text = "";
-  try {
-    const parsed: unknown = JSON.parse(entry.value || "{}");
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof (parsed as { comment?: unknown }).comment === "string"
-    ) {
-      text = (parsed as { comment: string }).comment;
-    }
-  } catch {
-    text = "";
-  }
+  const payload = logPayload(entry.value || "{}");
+  const text = typeof payload.comment === "string" ? payload.comment : "";
   if (decision === "comment" && !text) return null;
   const anchor = reviewAnchorSchema.safeParse(entry.anchor);
   return {
@@ -71,6 +64,7 @@ export function featureLogComment(entry: {
     dateCreated: entry.dateCreated,
     anchor: anchor.success ? anchor.data : null,
     decision,
+    resolved: isResolvedChangeRequest(entry),
     deleted: false,
   };
 }
@@ -184,7 +178,6 @@ export async function featureEngineReview(
     dateCreated: revision.dateCreated ?? null,
     schedule: reviewSchedule(revision),
     projectId: feature.project || null,
-    owner: feature.owner || null,
     environments,
     rights,
     policyTeamIds: requiredApproverTeamIds(
