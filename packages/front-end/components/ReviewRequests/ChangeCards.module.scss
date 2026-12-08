@@ -514,6 +514,22 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   border-top: 1px solid var(--gray-a4);
 }
 
+.stackLabel {
+  margin-bottom: var(--space-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stackLabelBefore {
+  color: var(--red-11);
+}
+
+.stackLabelAfter {
+  color: var(--green-11);
+}
+
 .stackRule {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

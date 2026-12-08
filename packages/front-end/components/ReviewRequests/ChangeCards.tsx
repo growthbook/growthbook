@@ -1708,7 +1708,16 @@ function OrderCard({
       {comparing &&
         (["before", "after"] as const).map((side) => (
           <div key={side} className={styles.orderStack}>
-            <div className="sr-only">{ctx.versions[side]}</div>
+            <div
+              className={clsx(
+                styles.stackLabel,
+                side === "before"
+                  ? styles.stackLabelBefore
+                  : styles.stackLabelAfter,
+              )}
+            >
+              {side === "before" ? "Before" : "After"}
+            </div>
             {order[side].map(({ row }) => {
               const rule = row[side];
               if (!rule) return null;
