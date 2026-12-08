@@ -904,10 +904,7 @@ export function approveButton() {
       icon={revisionStatusIcon("approved")}
       className={styles.approveButton}
     >
-      <Flex as="span" align="center" gap="2">
-        Approve
-        <PiCaretDown aria-hidden />
-      </Flex>
+      Approve…
     </Button>
   );
 }
@@ -965,7 +962,7 @@ function ReviewDecisions({
               color="red"
               icon={revisionStatusIcon("changes-requested")}
             >
-              {short ? "Request" : "Request changes"}
+              {short ? "Request…" : "Request changes…"}
             </Button>,
             { decisionOnOpen: "request-changes", side },
           )}
