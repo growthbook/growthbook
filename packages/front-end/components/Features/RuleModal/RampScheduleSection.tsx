@@ -1391,7 +1391,7 @@ export default function RampScheduleSection({
       { field: "savedGroups", label: "Saved group targeting" },
       { field: "condition", label: "Attribute targeting" },
       { field: "prerequisites", label: "Prerequisite targeting" },
-      { field: "force", label: "Default value" },
+      { field: "force", label: "Value" },
       { field: "allEnvironments", label: "Environments" },
     ];
     const hasRuleEffectField = (patch: UIStepPatch, field: StepField) => {
@@ -1541,7 +1541,7 @@ export default function RampScheduleSection({
             <Flex align="center" justify="between" mb="1">
               <Flex align="center" gap="2">
                 <Text as="div" weight="semibold">
-                  Default value
+                  Value
                 </Text>
                 {sparse &&
                   feature.valueType === "json" &&
@@ -1557,7 +1557,6 @@ export default function RampScheduleSection({
               value={String(patch.force ?? "")}
               setValue={(v) => setPatchFn("force", v)}
               feature={feature}
-              useDropdown={feature.valueType === "boolean"}
               sparse={sparse}
               condensed
             />
@@ -1675,7 +1674,7 @@ export default function RampScheduleSection({
 
       if ("force" in patch && !hideTemplateSave) {
         rows.push(
-          <ReadOnlyEffectRow label="Default value">
+          <ReadOnlyEffectRow label="Value">
             <span style={{ fontFamily: "var(--code-font-family)" }}>
               {patch.force ?? "null"}
             </span>

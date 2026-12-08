@@ -67,14 +67,15 @@ $pinned-hover-tints:
     background-color: transparent;
   }
 
-  :global(.rt-ScrollAreaRoot),
-  :global(.rt-ScrollAreaViewport) {
+  // Only the table's own scroll area: one inside a cell still clips.
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot),
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaViewport) {
     overflow: visible !important;
   }
 
   // Radix still measures the viewport it can no longer scroll and renders a
   // scrollbar for it, which drags but moves nothing.
-  :global(.rt-ScrollAreaScrollbar) {
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaScrollbar) {
     display: none;
   }
 
@@ -463,12 +464,12 @@ $pinned-hover-tints:
 // own scroll area steps aside, as the list variant's does, so a pinned column
 // sticks to the ScrollArea.
 .scrollPlain {
-  :global(.rt-TableRoot .rt-ScrollAreaRoot),
-  :global(.rt-TableRoot .rt-ScrollAreaViewport) {
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot),
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaViewport) {
     overflow: visible !important;
   }
 
-  :global(.rt-TableRoot .rt-ScrollAreaScrollbar) {
+  :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaScrollbar) {
     display: none;
   }
 

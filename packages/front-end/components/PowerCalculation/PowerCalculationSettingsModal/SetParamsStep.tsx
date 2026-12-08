@@ -423,6 +423,8 @@ export const SetParamsStep = ({
         <DataInput form={form} engineType={engineType} metricsEditable={true} />
       );
       break;
+    case undefined:
+      break;
   }
   return (
     <Modal

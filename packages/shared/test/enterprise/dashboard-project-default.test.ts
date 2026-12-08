@@ -32,6 +32,15 @@ describe("isDashboardEligibleAsProjectDefault", () => {
     ).toBe(false);
   });
 
+  it("rejects a never-published dashboard", () => {
+    expect(
+      isDashboardEligibleAsProjectDefault(
+        { ...dashboard, isDraft: true },
+        "prj_a",
+      ),
+    ).toBe(false);
+  });
+
   it("rejects an experiment dashboard", () => {
     expect(
       isDashboardEligibleAsProjectDefault(

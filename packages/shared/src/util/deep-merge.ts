@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import { CONSTANT_EXTENDS_KEY } from "../constants";
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -9,6 +10,11 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 // the prototype rather than a data key.
 export function isUnsafeMergeKey(k: string): boolean {
   return k === "__proto__" || k === "constructor" || k === "prototype";
+}
+
+// Merged key by key, where both sides are. Anything else replaces wholesale.
+function isMergeable(v: unknown): v is Record<string, unknown> {
+  return isPlainObject(v) && !(CONSTANT_EXTENDS_KEY in v);
 }
 
 // Deep-merge `patch` onto `base` for config/constant value resolution. This is
@@ -23,19 +29,73 @@ export function isUnsafeMergeKey(k: string): boolean {
 //   applied wholesale: the merge never reaches into a `$extends` subtree, so
 //   "compose this saved chunk" stays predictable and constants are always
 //   applied whole.
+export function deepMergePatch(
+  base: unknown,
+  patch: Record<string, unknown>,
+): Record<string, unknown>;
+export function deepMergePatch(base: unknown, patch: unknown): unknown;
 export function deepMergePatch(base: unknown, patch: unknown): unknown {
-  if (
-    !isPlainObject(base) ||
-    !isPlainObject(patch) ||
-    CONSTANT_EXTENDS_KEY in base ||
-    CONSTANT_EXTENDS_KEY in patch
-  ) {
-    return patch;
-  }
+  if (!isMergeable(base) || !isMergeable(patch)) return patch;
   const out: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (isUnsafeMergeKey(k)) continue;
     out[k] = deepMergePatch(base[k], v);
   }
   return out;
+}
+
+// The inverse of deepMergePatch: the smallest patch giving `value` on `base`.
+// Keys `value` drops come back as `removed`; what `pinned` set stays set.
+export function diffMergePatch(
+  base: unknown,
+  value: Record<string, unknown>,
+  pinned?: unknown,
+): { patch: Record<string, unknown>; removed: string[][] };
+export function diffMergePatch(
+  base: unknown,
+  value: unknown,
+  pinned?: unknown,
+): { patch: unknown; removed: string[][] };
+export function diffMergePatch(
+  base: unknown,
+  value: unknown,
+  pinned?: unknown,
+): { patch: unknown; removed: string[][] } {
+  if (!isMergeable(base) || !isMergeable(value)) {
+    return { patch: value, removed: [] };
+  }
+  const pins = isPlainObject(pinned) ? pinned : {};
+  const patch: Record<string, unknown> = {};
+  const removed: string[][] = Object.keys(base)
+    .filter((k) => !(k in value) && !isUnsafeMergeKey(k))
+    .map((k) => [k]);
+  for (const [k, v] of Object.entries(value)) {
+    if (isUnsafeMergeKey(k)) continue;
+    const isPinned = Object.prototype.hasOwnProperty.call(pins, k);
+    if (k in base && isEqual(base[k], v) && !isPinned) continue;
+    if (!(k in base) || !isMergeable(base[k]) || !isMergeable(v)) {
+      patch[k] = v;
+      continue;
+    }
+    const child = diffMergePatch(base[k], v, pins[k]);
+    removed.push(...child.removed.map((path) => [k, ...path]));
+    if (isPinned && !isPlainObject(pins[k])) {
+      // A pin that wasn't an object set the key whole, so all of it stays set.
+      patch[k] = v;
+    } else if (Object.keys(child.patch).length || isPinned) {
+      patch[k] = child.patch;
+    }
+  }
+  return { patch, removed };
+}
+
+// The paths where `patch` sets what `base` already has. They change nothing
+// now, but pin the value against a change to the base.
+export function getRestatedPaths(base: unknown, patch: unknown): string[][] {
+  if (!isMergeable(base) || !isMergeable(patch)) return [];
+  return Object.entries(patch).flatMap(([k, v]) => {
+    if (isUnsafeMergeKey(k) || !(k in base)) return [];
+    if (isEqual(base[k], v)) return [[k]];
+    return getRestatedPaths(base[k], v).map((path) => [k, ...path]);
+  });
 }

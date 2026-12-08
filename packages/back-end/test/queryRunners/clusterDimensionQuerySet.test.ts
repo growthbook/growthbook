@@ -5,7 +5,7 @@ import {
   parseUnitDimQueryName,
   filterParentQueryMap,
 } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 
 // These tests assert the query SET that ExperimentResultsQueryRunner composes
 // for cluster experiments, exercised through the same pure helpers the runner

@@ -37,9 +37,6 @@ export const MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL =
 export const MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE =
   "No events have been sent to your data warehouse yet.";
 
-export const MANAGED_WAREHOUSE_MIGRATING_MESSAGE =
-  "Your managed warehouse is being upgraded to a new storage format. This usually takes a few minutes — querying will be available again shortly.";
-
 /** Returned in API `error` fields so the front-end can show the managed-warehouse docs callout. */
 export const MANAGED_WAREHOUSE_PENDING_ERROR_CODE =
   "managed_warehouse_pending" as const;
@@ -142,33 +139,6 @@ export function isManagedWarehouseAwaitingProvisioning(
   return settings?.hasBeenProvisioned === false;
 }
 
-/**
- * A provisioned managed warehouse whose per-org tables are mid-recreate for the
- * JSON-columns migration. Transient and distinct from never-provisioned — the UI
- * shows an "upgrading" state rather than the "no events sent" onboarding copy.
- */
-export function isManagedWarehouseMigrating(
-  datasource: Pick<DataSourceInterface, "type" | "settings">,
-): boolean {
-  if (!isManagedWarehouse(datasource)) {
-    return false;
-  }
-  return (datasource.settings as { migrating?: boolean })?.migrating === true;
-}
-
-/**
- * A managed warehouse that can't currently serve queries — either never provisioned
- * or mid-migration. Use to gate query UIs; superset of `isManagedWarehouseAwaitingProvisioning`.
- */
-export function isManagedWarehouseUnavailable(
-  datasource: Pick<DataSourceInterface, "type" | "settings">,
-): boolean {
-  return (
-    isManagedWarehouseAwaitingProvisioning(datasource) ||
-    isManagedWarehouseMigrating(datasource)
-  );
-}
-
 // Managed Warehouse JSON-columns model (replaces materialized columns). Per-org
 // tables carry the SDK's standard fields as real columns plus `attributes` /
 // `properties` JSON columns. Identifiers come from `hashAttribute` attributes:
@@ -181,7 +151,10 @@ export const MANAGED_WAREHOUSE_EXPERIMENT_VIEWS_TABLE = "experiment_views";
 /** Fact-table / per-org column holding the user attribute context (context_json) as JSON. */
 export const MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN = "attributes";
 
-/** Built-in identity columns — always present and always used as userIdTypes. */
+/** The `id` attribute as its own identifier (schema-derived warehouses only). */
+export const MANAGED_WAREHOUSE_ID_IDENTIFIER = "id";
+
+/** Built-in identity columns: always present, and identifiers on older warehouses. */
 export const MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS = [
   "user_id",
   "device_id",
@@ -386,18 +359,6 @@ export function getManagedWarehouseAttributesJsonFields(
 }
 
 /**
- * Version of the JSON-ergonomics setup (per-org user settings + typed attribute
- * ALIAS columns + the generated fact-table/exposure SQL the sweep's sync
- * persists). Persisted per warehouse as `settings.jsonErgonomicsVersion` once
- * applied; bump to make the backfill sweep re-apply everywhere.
- *
- * v2: built-in identifier columns fall back to their folded `attributes` JSON
- * paths in generated SQL (pre-plugin integrations never populate the columns).
- * v3: `session_id` / `page_id` hashAttributes become identifiers on their columns.
- */
-export const MANAGED_WAREHOUSE_JSON_ERGONOMICS_VERSION = 3;
-
-/**
  * Attributes to expose as typed `attributes.<property>` ALIAS columns on the
  * per-org JSON tables: everything the SDK actually stores inside the
  * `attributes` JSON column — i.e. all non-archived attributes except the keys
@@ -455,29 +416,105 @@ export function getManagedWarehouseTypedAttributeColumns(
   );
 }
 
+/**
+ * Identity identifiers to offer, in the slot the built-ins occupy.
+ *
+ * Warehouses without `identifiersFromAttributes` always get both built-ins,
+ * with `id` folded into one of them. Warehouses with it follow the attribute
+ * schema: `user_id` / `device_id` appear when a hash attribute folds into them,
+ * an `id` hash attribute is its own `id` identifier, and built-ins preserved in
+ * `migratedIdentifiers` are kept last so existing references keep resolving.
+ */
+export function getManagedWarehouseBuiltinIdentifiers(
+  settings: Pick<
+    GrowthbookClickhouseSettings,
+    "identifiersFromAttributes" | "migratedIdentifiers"
+  >,
+  attributeSchema: SDKAttributeSchema | undefined,
+): string[] {
+  if (!settings.identifiersFromAttributes) {
+    return [...MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS];
+  }
+  const hash = new Set(
+    (attributeSchema || [])
+      .filter((a) => a.hashAttribute && !a.archived)
+      .map((a) => a.property),
+  );
+  const mapped = MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS.filter(
+    (b) => hash.has(b) || (b === "device_id" && hash.has("anonymous_id")),
+  );
+  const preserved = new Set(settings.migratedIdentifiers || []);
+  return [
+    ...mapped,
+    ...(hash.has(MANAGED_WAREHOUSE_ID_IDENTIFIER)
+      ? [MANAGED_WAREHOUSE_ID_IDENTIFIER]
+      : []),
+    ...MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS.filter(
+      (b) => !mapped.includes(b) && preserved.has(b),
+    ),
+  ];
+}
+
+/** Built-ins an older warehouse lists that schema-derived identifiers would drop. */
+export function getManagedWarehouseUnmappedBuiltinIdentifiers(
+  settings: Pick<GrowthbookClickhouseSettings, "identifiersFromAttributes">,
+  attributeSchema: SDKAttributeSchema | undefined,
+): string[] {
+  if (settings.identifiersFromAttributes) return [];
+  const mapped = getManagedWarehouseBuiltinIdentifiers(
+    { identifiersFromAttributes: true },
+    attributeSchema,
+  );
+  return MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS.filter(
+    (b) => !mapped.includes(b),
+  );
+}
+
+// Identifiers aliased into the SELECT list: custom ones, plus `id` when the
+// warehouse treats it as its own identifier.
+function getAliasedIdentifiers(
+  attributeSchema: SDKAttributeSchema | undefined,
+  extraIdentifiers: string[],
+  builtinIdentifiers: readonly string[] | undefined,
+): string[] {
+  const custom = getManagedWarehouseCustomIdentifiers(
+    attributeSchema,
+    extraIdentifiers,
+  );
+  return builtinIdentifiers?.includes(MANAGED_WAREHOUSE_ID_IDENTIFIER)
+    ? [MANAGED_WAREHOUSE_ID_IDENTIFIER, ...custom]
+    : custom;
+}
+
 /** Full identifier/userIdType list: built-in + physical identity columns + custom JSON identifiers. */
 export function getManagedWarehouseUserIdTypes(
   attributeSchema: SDKAttributeSchema | undefined,
   extraIdentifiers: string[] = [],
+  builtinIdentifiers: readonly string[] = MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS,
 ): string[] {
-  return [
-    ...MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS,
+  const identifiers = [
+    ...builtinIdentifiers,
     ...getManagedWarehousePhysicalIdentifiers(attributeSchema),
     ...getManagedWarehouseCustomIdentifiers(attributeSchema, extraIdentifiers),
   ];
+  // An org with no hash attributes still needs one identifier to analyze on.
+  return identifiers.length ? identifiers : ["device_id"];
 }
 
 /** userIdTypes shaped for DataSourceSettings (with empty descriptions). */
 export function getManagedWarehouseUserIdTypeSettings(
   attributeSchema: SDKAttributeSchema | undefined,
   extraIdentifiers: string[] = [],
+  builtinIdentifiers?: readonly string[],
 ): UserIdType[] {
-  return getManagedWarehouseUserIdTypes(attributeSchema, extraIdentifiers).map(
-    (userIdType) => ({
-      userIdType,
-      description: "",
-    }),
-  );
+  return getManagedWarehouseUserIdTypes(
+    attributeSchema,
+    extraIdentifiers,
+    builtinIdentifiers,
+  ).map((userIdType) => ({
+    userIdType,
+    description: "",
+  }));
 }
 
 // Built-in identifier folding for JSON-column warehouses, mirroring
@@ -492,41 +529,27 @@ const BUILTIN_ATTRIBUTE_TO_IDENTIFIER: Record<string, string> = {
   id: "device_id",
 };
 
-/**
- * Per-org override for what the `id` attribute means (`settings.idAttributeIdentifier`):
- * "device_id" (default, the plugin contract above) or "user_id" for orgs whose
- * Ingestion API events carry a logged-in user ID under the `id` key. An explicit
- * input to the SQL derivation — every builder that folds built-ins takes it, and
- * the ergonomics sweep treats it as a freshness-guard input.
- */
-export type ManagedWarehouseIdAttributeIdentifier = "user_id" | "device_id";
-
-function getIdAttributeIdentifier(
-  settings: Pick<GrowthbookClickhouseSettings, "idAttributeIdentifier">,
-): ManagedWarehouseIdAttributeIdentifier {
-  return settings.idAttributeIdentifier === "user_id" ? "user_id" : "device_id";
-}
-
 // Resolve the managed-warehouse identifier column (which doubles as the exposure
-// query's userIdType) that a hash attribute maps to. Legacy materialized-column
-// warehouses return the stored SQL column, or null when the attribute isn't an
-// identifier. JSON-column warehouses fold built-ins per BUILTIN_ATTRIBUTE_TO_IDENTIFIER
-// and treat any other attribute as a custom identifier named after the property.
+// query's userIdType) that a hash attribute maps to: built-ins fold per
+// BUILTIN_ATTRIBUTE_TO_IDENTIFIER and any other attribute is a custom identifier
+// named after the property.
 export function getManagedWarehouseIdentifierForAttribute({
   settings,
   attribute,
 }: {
   settings: GrowthbookClickhouseSettings;
   attribute: string;
-}): string | null {
-  const materializedColumns = settings.materializedColumns || [];
-  if (materializedColumns.length) {
-    const column = materializedColumns.find(
-      (c) => c.type === "identifier" && c.sourceField === attribute,
-    )?.columnName;
-    return column ?? null;
+}): string {
+  // `id` is its own identifier only where the warehouse lists it; otherwise it
+  // folds into device_id like the tracking plugin does.
+  if (
+    attribute === MANAGED_WAREHOUSE_ID_IDENTIFIER &&
+    (settings.userIdTypes || []).some(
+      (u) => u.userIdType === MANAGED_WAREHOUSE_ID_IDENTIFIER,
+    )
+  ) {
+    return MANAGED_WAREHOUSE_ID_IDENTIFIER;
   }
-  if (attribute === "id") return getIdAttributeIdentifier(settings);
   return BUILTIN_ATTRIBUTE_TO_IDENTIFIER[attribute] ?? attribute;
 }
 
@@ -538,7 +561,6 @@ export function getManagedWarehouseAttributeIdentifierMap(
 ): Map<string, string> {
   const attributes = new Set([
     ...Object.keys(BUILTIN_ATTRIBUTE_TO_IDENTIFIER),
-    ...(settings.materializedColumns || []).map((c) => c.sourceField),
     ...(settings.userIdTypes || []).map((u) => u.userIdType),
   ]);
   const map = new Map<string, string>();
@@ -592,6 +614,11 @@ function chIdentifier(name: string): string {
 // coerce to their string form and missing paths stay NULL, rather than ::String
 // which only surfaces String-typed values.
 function customIdentifierSelectExpr(property: string): string {
+  // `id` reads the attribute where the event still carries it (direct
+  // ingestion), else the device_id column the tracking plugin folds it into.
+  if (property === MANAGED_WAREHOUSE_ID_IDENTIFIER) {
+    return `coalesce(nullIf(${MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN}.id::Nullable(String), ''), nullIf(device_id, '')) AS id`;
+  }
   const path = `${MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN}.${chIdentifier(
     property,
   )}::Nullable(String)`;
@@ -651,14 +678,7 @@ function migratedColumnSelectExpr(col: MaterializedColumn): string {
 // leaving the columns empty. REPLACE each column with a coalesce through the same
 // keys in the same precedence, so both eras resolve (folded rows can't
 // double-resolve: their JSON no longer contains the keys).
-//
-// `idAttributeIdentifier` moves the `attributes.id` fallback (always last in its
-// chain, mirroring the plugin's precedence) between the two columns — each key
-// feeds exactly one identifier, so a value can never resolve under both.
-function builtinIdentifierReplaceClause(
-  idAttributeIdentifier: ManagedWarehouseIdAttributeIdentifier,
-  physicalIdentifiers: string[],
-): string {
+function builtinIdentifierReplaceClause(physicalIdentifiers: string[]): string {
   // nullIf-wrapped so empty strings fall through, matching the plugin's falsy
   // `||` chain — a JSON `device_id: ""` must not shadow a populated `id`.
   const path = (key: string) =>
@@ -670,10 +690,8 @@ function builtinIdentifierReplaceClause(
     `nullIf(device_id, '')`,
     path("device_id"),
     path("anonymous_id"),
-  ];
-  (idAttributeIdentifier === "user_id" ? userIdSources : deviceIdSources).push(
     path("id"),
-  );
+  ];
   const replacements = [
     `coalesce(${userIdSources.join(", ")}) AS user_id`,
     `coalesce(${deviceIdSources.join(", ")}) AS device_id`,
@@ -692,17 +710,13 @@ function attributeAliasClause(
   physicalIdentifiers: string[],
   customIdentifiers: string[],
   dimensions: MaterializedColumn[],
-  idAttributeIdentifier: ManagedWarehouseIdAttributeIdentifier,
 ): string {
   const exprs = [
     ...customIdentifiers.map(customIdentifierSelectExpr),
     ...dimensions.map(migratedColumnSelectExpr),
   ];
   const aliases = exprs.length ? ",\n  " + exprs.join(",\n  ") : "";
-  return (
-    builtinIdentifierReplaceClause(idAttributeIdentifier, physicalIdentifiers) +
-    aliases
-  );
+  return builtinIdentifierReplaceClause(physicalIdentifiers) + aliases;
 }
 
 /**
@@ -713,16 +727,14 @@ function attributeAliasClause(
  * re-expose former columns the same way the `ch_events` fact table does, so bare
  * references keep resolving.
  *
- * Returns "" unless `useJsonColumns` is set: on a pre-migration warehouse these columns
- * are still physical, so `SELECT *, attributes.x AS x` would duplicate a column. Only
- * apply it to per-org tables that carry the `attributes` JSON column (events /
- * experiment_views) — the caller is responsible for that check.
+ * Only apply it to a managed warehouse's per-org tables that carry the `attributes`
+ * JSON column (events / experiment_views) — the caller is responsible for that check.
  */
 export function buildManagedWarehouseAttributeAliasClause(
   settings: DataSourceSettings | null | undefined,
 ): string {
   const s = settings as GrowthbookClickhouseSettings | null | undefined;
-  if (!s?.useJsonColumns) return "";
+  if (!s) return "";
 
   // Mirror getManagedWarehouseCustomIdentifiers: drop builtins (folded into the
   // identity columns) and any name colliding with a real `SELECT *` column, so an
@@ -741,7 +753,6 @@ export function buildManagedWarehouseAttributeAliasClause(
       .sort(),
     customIdentifiers,
     dedupeMigratedDimensions(customIdentifiers, s.migratedColumns || []),
-    getIdAttributeIdentifier(s),
   );
 }
 
@@ -752,11 +763,12 @@ export function buildManagedWarehouseEventsFactTableSql(
   attributeSchema: SDKAttributeSchema | undefined,
   extraIdentifiers: string[] = [],
   migratedColumns: MaterializedColumn[] = [],
-  idAttributeIdentifier: ManagedWarehouseIdAttributeIdentifier = "device_id",
+  builtinIdentifiers?: readonly string[],
 ): string {
-  const customIdentifiers = getManagedWarehouseCustomIdentifiers(
+  const customIdentifiers = getAliasedIdentifiers(
     attributeSchema,
     extraIdentifiers,
+    builtinIdentifiers,
   );
   const dimensionAliases = dedupeMigratedDimensions(
     customIdentifiers,
@@ -766,7 +778,6 @@ export function buildManagedWarehouseEventsFactTableSql(
     getManagedWarehousePhysicalIdentifiers(attributeSchema),
     customIdentifiers,
     dimensionAliases,
-    idAttributeIdentifier,
   )}
 FROM ${MANAGED_WAREHOUSE_EVENTS_TABLE}
 WHERE timestamp BETWEEN '{{startDate}}' AND '{{endDate}}'`;
@@ -777,11 +788,12 @@ export function buildManagedWarehouseExposureQueries(
   attributeSchema: SDKAttributeSchema | undefined,
   extraIdentifiers: string[] = [],
   migratedColumns: MaterializedColumn[] = [],
-  idAttributeIdentifier: ManagedWarehouseIdAttributeIdentifier = "device_id",
+  builtinIdentifiers?: readonly string[],
 ): ExposureQuery[] {
-  const customIdentifiers = getManagedWarehouseCustomIdentifiers(
+  const customIdentifiers = getAliasedIdentifiers(
     attributeSchema,
     extraIdentifiers,
+    builtinIdentifiers,
   );
   const dimensionAliases = dedupeMigratedDimensions(
     customIdentifiers,
@@ -791,7 +803,6 @@ export function buildManagedWarehouseExposureQueries(
     getManagedWarehousePhysicalIdentifiers(attributeSchema),
     customIdentifiers,
     dimensionAliases,
-    idAttributeIdentifier,
   )}
 FROM ${MANAGED_WAREHOUSE_EXPERIMENT_VIEWS_TABLE}
 WHERE
@@ -807,16 +818,18 @@ WHERE
       .filter((c) => !MANAGED_WAREHOUSE_DEFAULT_DIMENSIONS.includes(c)),
   ];
 
-  return getManagedWarehouseUserIdTypes(attributeSchema, extraIdentifiers).map(
-    (identifier) => ({
-      id: identifier,
-      name: identifier,
-      userIdType: identifier,
-      userIdTypes: [identifier],
-      dimensions,
-      query,
-    }),
-  );
+  return getManagedWarehouseUserIdTypes(
+    attributeSchema,
+    extraIdentifiers,
+    builtinIdentifiers,
+  ).map((identifier) => ({
+    id: identifier,
+    name: identifier,
+    userIdType: identifier,
+    userIdTypes: [identifier],
+    dimensions,
+    query,
+  }));
 }
 
 // Rebuilt queries drop what users saved from the Health tab, which is what turns on
@@ -887,10 +900,12 @@ export function getManagedWarehouseEventsFactTableColumns(
   attributeSchema: SDKAttributeSchema | undefined,
   extraIdentifiers: string[] = [],
   migratedColumns: MaterializedColumn[] = [],
+  builtinIdentifiers?: readonly string[],
 ): ManagedWarehouseFactColumn[] {
-  const customIdentifiers = getManagedWarehouseCustomIdentifiers(
+  const customIdentifiers = getAliasedIdentifiers(
     attributeSchema,
     extraIdentifiers,
+    builtinIdentifiers,
   );
   const dimensionAliases = dedupeMigratedDimensions(
     customIdentifiers,

@@ -20,7 +20,7 @@ import TextField from "@/ui/TextField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 
 export type AdminMember = ExpandedMember &
-  Pick<UserInterface, "superAdmin" | "authSubject">;
+  Pick<UserInterface, "superAdmin" | "authSubject" | "suspended">;
 
 const SUPER_ADMIN_PERMISSION_LABELS: Record<SuperAdminPermission, string> = {
   view: "View the admin page",
@@ -30,7 +30,7 @@ const SUPER_ADMIN_PERMISSION_LABELS: Record<SuperAdminPermission, string> = {
   messages: "Manage organization messages",
   provision: "Provision Managed Warehouses and event forwarders",
   metadata: "Edit organization details",
-  suspend: "Suspend and disable organizations",
+  suspend: "Suspend organizations and users",
   create: "Create organizations",
   users: "Edit user names and login methods",
   grant: "Grant super admin access",

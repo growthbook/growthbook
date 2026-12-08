@@ -1,9 +1,14 @@
 import { FeatureValueType, SchemaField } from "shared/types/feature";
 import {
+  ConfigValuePathIssue,
   JSON_SCHEMA_PRESETS,
   PresetKey,
   blankField,
+  capitalizeFirstCharacter,
+  collectConfigValueIssues,
+  formatConfigValuePath,
   normalizeField,
+  parseLooseJSON,
   presetKeyFromField,
   presetSchemaString,
   simpleSchemaFieldToJSONSchema,
@@ -172,10 +177,8 @@ export function fieldIsNullable(f: SchemaField | null): boolean {
   }
 }
 
-// Base-type label for a raw schema, ignoring validation keywords (min/max,
-// pattern, format, …) and a `| null` union. Returns null only for genuinely
-// exotic shapes — no single type, or a structured object/array — which warrant
-// the "advanced" badge. (Bare object/array presets are handled before this.)
+// A raw schema's base type, ignoring validation keywords and a `| null` union.
+// Null when there's no single known type, which gets the "advanced" badge.
 function rawSchemaBaseLabel(jsonSchema: string): string | null {
   let parsed: unknown;
   try {
@@ -206,8 +209,13 @@ function rawSchemaBaseLabel(jsonSchema: string): string | null {
     case "boolean":
       label = "boolean";
       break;
+    case "object":
+      label = "object";
+      break;
+    case "array":
+      label = "array";
+      break;
     default:
-      // object / array with structural keys, or an unknown type → exotic.
       return null;
   }
   return Array.isArray(obj.enum) && obj.enum.length > 0
@@ -215,7 +223,7 @@ function rawSchemaBaseLabel(jsonSchema: string): string | null {
     : label;
 }
 
-// "advanced" only for exotic type shapes; plain validations keep the base type.
+// "advanced" only when no base type fits; validations and structure keep it.
 export function fieldTypeLabel(f: SchemaField | null): string {
   if (!f) return "—";
   const reduced = normalizeField(f);
@@ -430,6 +438,47 @@ export function parseFieldValueInput(
       }
       return { kind: "value", value: n };
     }
+  }
+}
+
+// An issue's `path` is where in the field's value, empty for the value itself.
+export function fieldValueIssues(
+  field: SchemaField | null,
+  value: unknown,
+): ConfigValuePathIssue[] {
+  if (!field) return [];
+  const issues = collectConfigValueIssues({
+    value: { [field.key]: value },
+    fields: [field],
+    additionalProperties: true,
+  });
+  // Past the field's own key.
+  return issues.map(({ path, message }) => ({ path: path.slice(1), message }));
+}
+
+// An issue as a line of text: `moderate[0].standardErrors must be number`.
+export function describeFieldValueIssue({
+  path,
+  message,
+}: ConfigValuePathIssue): string {
+  if (!path.length) return capitalizeFirstCharacter(message);
+  return `${formatConfigValuePath(path)} ${message}`;
+}
+
+// A hand-written JSON value's text with its slips fixed, such as a trailing
+// comma. Null when it parses as written, or is too broken to fix.
+export function repairJsonText(text: string): string | null {
+  if (!text.trim()) return null;
+  try {
+    JSON.parse(text);
+    return null;
+  } catch {
+    // Not JSON as written.
+  }
+  try {
+    return JSON.stringify(parseLooseJSON(text), null, 2);
+  } catch {
+    return null;
   }
 }
 

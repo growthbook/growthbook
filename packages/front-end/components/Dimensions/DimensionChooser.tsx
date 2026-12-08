@@ -16,6 +16,7 @@ import {
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
   isCustomDimensionId,
+  isDimensionOfferedForProject,
   parseDimensionId,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
@@ -372,6 +373,25 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const selectedDimensionIds = useMemo(() => {
+    const parsed = parseDimensionId(value);
+    return parsed.kind === "combo" ? parsed.constituentIds : [value];
+  }, [value]);
+  const projectDimensions = useMemo(
+    () =>
+      dimensions.filter((d) =>
+        isDimensionOfferedForProject(d, experiment?.project, [
+          ...selectedDimensionIds,
+          ...(experiment?.precomputedUnitDimensionIds ?? []),
+        ]),
+      ),
+    [
+      dimensions,
+      experiment?.project,
+      experiment?.precomputedUnitDimensionIds,
+      selectedDimensionIds,
+    ],
+  );
 
   const { incrementalRefresh } = useIncrementalRefresh(experiment?.id ?? "");
   // If activation metric is not selected, don't allow using that dimension
@@ -418,7 +438,7 @@ export default function DimensionChooser({
     exposureQueryId,
     userIdType,
     datasource,
-    dimensions,
+    dimensions: projectDimensions,
     activationMetric,
     includeCustomDimensions: enableCustomDimensions && !disabled,
   });
@@ -428,11 +448,17 @@ export default function DimensionChooser({
       getCombinationConstituentOptions({
         incrementalRefresh,
         datasource,
-        dimensions,
+        dimensions: projectDimensions,
         exposureQueryId,
         userIdType,
       }),
-    [incrementalRefresh, datasource, dimensions, exposureQueryId, userIdType],
+    [
+      incrementalRefresh,
+      datasource,
+      projectDimensions,
+      exposureQueryId,
+      userIdType,
+    ],
   );
 
   const { cutoffMin, cutoffMax } = useMemo(() => {

@@ -166,6 +166,6 @@ describe("syncEventForwarderAfterDatasourceUpdate", () => {
     );
     expect(
       mockedUpdateEventForwarderCredentialsThroughLicenseServer,
-    ).toHaveBeenCalledWith(context, refreshed, datasourceParams);
+    ).toHaveBeenCalledWith(context, refreshed);
   });
 });
