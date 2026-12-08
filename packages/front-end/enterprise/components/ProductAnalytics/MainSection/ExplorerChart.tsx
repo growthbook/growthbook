@@ -75,7 +75,10 @@ import {
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
+  getKpiDelta,
+  getKpiValueKind,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { getKpiComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import {
   formatExplorerAxisTick,
   formatExplorerValue,
@@ -91,6 +94,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import FunnelChart from "./FunnelChart";
+import KpiTiles from "./KpiTiles";
 import JourneyChart from "./JourneyChart";
 
 // ECharts 6 treats these as a minimum around the plot, then shrinks the grid
@@ -283,6 +287,58 @@ function ExplorerChartPanel({
       return { value, label: opts.seriesName };
     });
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
+
+  const kpiTiles = useMemo(() => {
+    if (submittedExploreState.chartType !== "kpiTiles" || !bigNumberCards) {
+      return null;
+    }
+    const values = datasetHasValues(submittedExploreState.dataset)
+      ? submittedExploreState.dataset.values
+      : [];
+    return bigNumberCards.map((card, metricIndex) => {
+      const kind = getKpiValueKind(
+        valueFormats[metricIndex]?.value ?? "",
+        renderOpts.values[metricIndex]?.showAs ?? null,
+      );
+      const value = values[metricIndex];
+      const inverse =
+        value?.type === "metric"
+          ? (getFactMetricById(value.metricId)?.inverse ?? false)
+          : false;
+      return {
+        label: card.label,
+        value:
+          card.value === null
+            ? "—"
+            : formatExplorerValue(
+                card.value,
+                valueFormats[metricIndex]?.value ?? "",
+                {
+                  currency: displayCurrency,
+                  compact: true,
+                  formatPlain: formatNumber,
+                },
+              ) + (kind === "population-percent" ? "%" : ""),
+        delta: getKpiDelta({
+          compareEnabled,
+          current: card.value,
+          previous:
+            bigNumberComparisonTrends?.[metricIndex]?.previousValue ?? null,
+          kind,
+          inverse,
+        }),
+      };
+    });
+  }, [
+    bigNumberCards,
+    bigNumberComparisonTrends,
+    compareEnabled,
+    displayCurrency,
+    getFactMetricById,
+    renderOpts,
+    submittedExploreState,
+    valueFormats,
+  ]);
 
   // Compare is on and the previous-period query finished, but returned no rows
   // (e.g. a grouped breakdown with no prior data that densification can't fill).
@@ -1143,6 +1199,16 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
+      ) : kpiTiles && kpiTiles.length > 0 ? (
+        <Box p="4">
+          <KpiTiles
+            tiles={kpiTiles}
+            comparisonText={getKpiComparisonText(
+              submittedExploreState.dateRange,
+              submittedComparisonMode ?? "previousPeriod",
+            )}
+          />
+        </Box>
       ) : bigNumberCards && bigNumberCards.length > 0 ? (
         <Flex
           direction="column"
