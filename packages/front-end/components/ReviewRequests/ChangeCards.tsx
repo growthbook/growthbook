@@ -1506,6 +1506,46 @@ function UnchangedRule({
 
 const SHOW_STEP = 5;
 
+// Rules folded to a line until asked for, a few at a time.
+function GapLine({
+  total,
+  shown,
+  where,
+  noun = "unchanged rule",
+  onShow,
+}: {
+  total: number;
+  shown: number;
+  where: "above" | "below" | "between";
+  noun?: string;
+  onShow: (shown: number) => void;
+}) {
+  const left = total - shown;
+  if (left <= 0) return null;
+  return (
+    <div className={styles.gap}>
+      <span>
+        {shown ? `${left} more` : `${total} ${noun}${total === 1 ? "" : "s"}`}
+        {where === "between" ? "" : ` ${where}`}
+      </span>
+      <Link
+        size="sm"
+        onClick={() => onShow(Math.min(total, shown + SHOW_STEP))}
+      >
+        {left > SHOW_STEP ? `Show ${SHOW_STEP}` : "Show"}
+      </Link>
+      {left > SHOW_STEP && (
+        <>
+          <span>·</span>
+          <Link size="sm" onClick={() => onShow(total)}>
+            Show all
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 // Unchanged rules between changes, folded to a line until asked for.
 function Gap({
   rows,
@@ -1521,29 +1561,13 @@ function Gap({
   // Above a change, the nearest rules are the last ones.
   const visible =
     where === "above" ? rows.slice(rows.length - shown) : rows.slice(0, shown);
-  const left = rows.length - shown;
-  const noun = (n: number) => `${n} unchanged rule${n === 1 ? "" : "s"}`;
-  const line = left > 0 && (
-    <div className={styles.gap}>
-      <span>
-        {shown ? `${left} more` : noun(rows.length)}
-        {where === "between" ? "" : ` ${where}`}
-      </span>
-      <Link
-        size="sm"
-        onClick={() => setShown(Math.min(rows.length, shown + SHOW_STEP))}
-      >
-        {left > SHOW_STEP ? `Show ${SHOW_STEP}` : "Show"}
-      </Link>
-      {left > SHOW_STEP && (
-        <>
-          <span>·</span>
-          <Link size="sm" onClick={() => setShown(rows.length)}>
-            Show all
-          </Link>
-        </>
-      )}
-    </div>
+  const line = (
+    <GapLine
+      total={rows.length}
+      shown={shown}
+      where={where}
+      onShow={setShown}
+    />
   );
   const cards = visible.map((r) => (
     <UnchangedRule key={r.id} row={r} ctx={ctx} />
@@ -1649,18 +1673,43 @@ function EnvironmentsCard({ rows, ctx }: { rows: EnvRow[]; ctx: CardContext }) {
 
 function OrderCard({
   order,
+  rows,
   ctx,
 }: {
   order: NonNullable<ReturnType<typeof orderChange<FeatureRule>>>;
+  // Every rule, for the ones around the move.
+  rows: RuleRow<FeatureRule>[];
   ctx: RuleCtx;
 }) {
   const [comparing, setComparing] = useState(false);
+  // Rules around the move, the same number on each side.
+  const [above, setAbove] = useState(0);
+  const [below, setBelow] = useState(0);
   const off = ctx.holdoutOffset;
   const title = (rule: FeatureRule) =>
     `${RULE_KIND[rule.type]} · ${ruleName(rule, ctx.experiments)}`;
   const moved = new Set(
     order.after.filter((a) => a.from !== null).map((a) => a.row.id),
   );
+  // Each side's whole stack, split around the stretch that moved.
+  const stacks = (["before", "after"] as const).map((side) => {
+    const no = (r: RuleRow<FeatureRule>) =>
+      (side === "before" ? r.beforeNo : r.afterNo) ?? 0;
+    const all = rows.filter((r) => r[side]).sort((a, b) => no(a) - no(b));
+    const ids = new Set(order[side].map((e) => e.row.id));
+    const at = all.flatMap((r, i) => (ids.has(r.id) ? [i] : []));
+    const first = at[0] ?? 0;
+    const last = (at[at.length - 1] ?? -1) + 1;
+    return {
+      side,
+      no,
+      above: all.slice(0, first),
+      moved: all.slice(first, last),
+      below: all.slice(last),
+    };
+  });
+  const aboveTotal = Math.max(...stacks.map((st) => st.above.length));
+  const belowTotal = Math.max(...stacks.map((st) => st.below.length));
   return (
     <Card
       head={
@@ -1705,54 +1754,82 @@ function OrderCard({
       })}
       {/* The same stretch of rules as live has it, then as the draft will,
           with what each targets and serves. */}
-      {comparing &&
-        (["before", "after"] as const).map((side) => (
-          <div key={side} className={styles.orderStack}>
-            <div
-              className={clsx(
-                styles.stackLabel,
-                side === "before"
-                  ? styles.stackLabelBefore
-                  : styles.stackLabelAfter,
-              )}
-            >
-              {side === "before" ? "Before" : "After"}
+      {comparing && (
+        <>
+          {aboveTotal > above && (
+            <div className={styles.orderStack}>
+              <GapLine
+                total={aboveTotal}
+                shown={above}
+                where="above"
+                noun="rule"
+                onShow={setAbove}
+              />
             </div>
-            {order[side].map(({ row }) => {
-              const rule = row[side];
-              if (!rule) return null;
-              const no = (side === "before" ? row.beforeNo : row.afterNo) ?? 0;
-              const isMoved = moved.has(row.id);
-              return (
-                <div
-                  key={row.id}
-                  className={clsx(
-                    styles.stackRule,
-                    isMoved &&
-                      (side === "before"
-                        ? styles.stackBefore
-                        : styles.stackAfter),
-                  )}
-                >
-                  <Num n={no + off} />
-                  <div className={styles.stackBody}>
-                    <TruncatedText
-                      text={title(rule)}
-                      weight={isMoved ? "semibold" : "regular"}
-                      color="text-high"
-                    />
-                    <div className={styles.stackDetail}>
-                      <span className={styles.stackKey}>If</span>
-                      <Targeting rule={rule} />
-                      <span className={styles.stackKey}>Serves</span>
-                      <Serve rule={rule} experiments={ctx.experiments} />
+          )}
+          {stacks.map((st) => (
+            <div key={st.side} className={styles.orderStack}>
+              <div
+                className={clsx(
+                  styles.stackLabel,
+                  st.side === "before"
+                    ? styles.stackLabelBefore
+                    : styles.stackLabelAfter,
+                )}
+              >
+                {st.side === "before" ? "Before" : "After"}
+              </div>
+              {[
+                ...st.above.slice(Math.max(0, st.above.length - above)),
+                ...st.moved,
+                ...st.below.slice(0, below),
+              ].map((row) => {
+                const rule = row[st.side];
+                if (!rule) return null;
+                const isMoved = moved.has(row.id);
+                return (
+                  <div
+                    key={row.id}
+                    className={clsx(
+                      styles.stackRule,
+                      isMoved &&
+                        (st.side === "before"
+                          ? styles.stackBefore
+                          : styles.stackAfter),
+                    )}
+                  >
+                    <Num n={st.no(row) + off} />
+                    <div className={styles.stackBody}>
+                      <TruncatedText
+                        text={title(rule)}
+                        weight={isMoved ? "semibold" : "regular"}
+                        color="text-high"
+                      />
+                      <div className={styles.stackDetail}>
+                        <span className={styles.stackKey}>If</span>
+                        <Targeting rule={rule} />
+                        <span className={styles.stackKey}>Serves</span>
+                        <Serve rule={rule} experiments={ctx.experiments} />
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                );
+              })}
+            </div>
+          ))}
+          {belowTotal > below && (
+            <div className={styles.orderStack}>
+              <GapLine
+                total={belowTotal}
+                shown={below}
+                where="below"
+                noun="rule"
+                onShow={setBelow}
+              />
+            </div>
+          )}
+        </>
+      )}
     </Card>
   );
 }
@@ -2377,7 +2454,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   if (order) {
     sections.push(
       <ChangeSection key="order" id="order" label="Rule order">
-        <OrderCard order={order} ctx={rctx} />
+        <OrderCard order={order} rows={rows} ctx={rctx} />
       </ChangeSection>,
     );
   }
