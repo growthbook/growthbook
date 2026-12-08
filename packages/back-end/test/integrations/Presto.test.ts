@@ -1,6 +1,8 @@
 import http from "http";
 import { AddressInfo } from "net";
 import { Client } from "presto-client";
+// The subpath escapes jest.config.js's stub for "proxy-agent": these tests need the real one.
+import { ProxyAgent } from "proxy-agent/dist/index";
 import { prestoStateToStatus } from "back-end/src/integrations/Presto";
 
 // These run the real presto-client with patches/presto-client@1.1.0.patch applied.
@@ -41,15 +43,39 @@ describe("presto-client follow-ups stay on the configured coordinator", () => {
       );
     }
   });
+  // A cluster host other than the configured one, as Starburst Galaxy polls on.
+  let workerPaths: string[] = [];
+  const worker = http.createServer((req, res) => {
+    workerPaths.push(`${req.method} ${req.url}`);
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({ id: "q1", data: [[1]], stats: { state: "FINISHED" } }),
+    );
+  });
+  // Stands in for Smokescreen: forwards plain-HTTP proxy requests and logs them.
+  let proxied: string[] = [];
+  const proxy = http.createServer((req, res) => {
+    proxied.push(`${req.method} ${req.url}`);
+    const upstream = http.request(
+      req.url ?? "",
+      { method: req.method, headers: req.headers },
+      (up) => {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+      },
+    );
+    req.pipe(upstream);
+  });
   const origin = (server: http.Server) =>
     `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const run = () =>
+  const run = (agent?: http.Agent) =>
     new Promise<string | null>((resolve) => {
       const client = new Client({
         host: "localhost",
         port: (coordinator.address() as AddressInfo).port,
         user: "u",
         checkInterval: 10,
+        agent,
       });
       client.execute({
         query: "SELECT 1",
@@ -61,14 +87,40 @@ describe("presto-client follow-ups stay on the configured coordinator", () => {
   beforeAll(async () => {
     await new Promise<void>((r) => internal.listen(0, "127.0.0.1", r));
     await new Promise<void>((r) => coordinator.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => worker.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
   });
   afterAll(() => {
     internal.close();
     coordinator.close();
+    worker.close();
+    proxy.close();
   });
   beforeEach(() => {
     internalHits = [];
     coordinatorPaths = [];
+    workerPaths = [];
+    proxied = [];
+  });
+  const proxyAgent = () =>
+    new ProxyAgent({ getProxyForUrl: () => origin(proxy) });
+
+  it("behind an egress proxy, follows a nextUri on another host and sends every request through the proxy", async () => {
+    nextUri = `${origin(worker)}/v1/statement/q1/1`;
+    expect(await run(proxyAgent())).toBeNull();
+    expect(workerPaths).toEqual(["GET /v1/statement/q1/1"]);
+    expect(coordinatorPaths).toEqual(["POST /v1/statement"]);
+    expect(proxied).toEqual([
+      expect.stringMatching(/^POST http:\/\/localhost:\d+\/v1\/statement$/),
+      `GET ${nextUri}`,
+    ]);
+  });
+
+  it("behind an egress proxy, still pins a nextUri that changes protocol", async () => {
+    nextUri = `https://127.0.0.1:${(worker.address() as AddressInfo).port}/v1/statement/q1/1`;
+    expect(await run(proxyAgent())).toBeNull();
+    expect(coordinatorPaths).toContain("GET /v1/statement/q1/1");
+    expect(workerPaths).toEqual([]);
   });
 
   it("sends a nextUri naming another host to the configured coordinator", async () => {
