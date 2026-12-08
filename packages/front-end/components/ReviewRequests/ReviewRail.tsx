@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { PiChatSlash, PiTrash } from "react-icons/pi";
+import { PiTrash } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { formatShortAgo } from "shared/dates";
 import Markdown from "@/components/Markdown/Markdown";
@@ -348,13 +348,10 @@ function CommentEntry({
       ) : (
         c.decision !== "comment" &&
         !isVerdictLine(c) && (
-          <Flex align="center" gap="1" mt="1">
-            <PiChatSlash aria-hidden color="var(--color-text-low)" />
-            <Text size="sm" color="text-low" fontStyle="italic">
-              {c.decision === "approve" ? "Approved" : "Requested changes"} with
-              no comment
-            </Text>
-          </Flex>
+          <Text as="div" size="sm" color="text-low" fontStyle="italic" mt="1">
+            {c.decision === "approve" ? "Approved" : "Requested changes"} with
+            no comment
+          </Text>
         )
       )}
       {!editing && (
