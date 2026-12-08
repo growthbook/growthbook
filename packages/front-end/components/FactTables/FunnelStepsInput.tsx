@@ -66,6 +66,7 @@ import {
   moveFunnelStep,
   renumberStepNames,
   updateFunnelSteps,
+  withTableOverrides,
 } from "./funnelStepUpdates";
 import styles from "./FunnelStepsInput.module.scss";
 
@@ -574,17 +575,12 @@ export default function FunnelStepsInput({
     value.steps.some((step) => step.optional || !!step.conversionWindow),
   );
   const { factTables, getFactTableById, getDatasourceById } = useDefinitions();
-  const overriddenTables = useRef(
-    new Set(
-      value.steps.flatMap((step, index) =>
-        index > 0 &&
-        step.factTableId &&
-        step.factTableId !== value.steps[index - 1]?.factTableId
-          ? [index]
-          : [],
-      ),
-    ),
+  // Steps explicitly given their own table, or put back on the previous one.
+  const [overriddenTables, setOverriddenTables] = useState<ReadonlySet<number>>(
+    new Set(),
   );
+  const tableOverrides = () =>
+    withTableOverrides(value.steps, overriddenTables);
 
   // Stable drag-and-drop ids, aligned with `value.steps`.
   const stepIds = useRef<string[]>([]);
@@ -663,49 +659,43 @@ export default function FunnelStepsInput({
     return table ? getInitialInlineFilters(table) : [];
   };
 
-  const updateStep = (index: number, updates: Partial<FunnelStep>) => {
+  const updateStep = (
+    index: number,
+    updates: Partial<FunnelStep>,
+    overrides = tableOverrides(),
+  ) => {
     const result = updateFunnelSteps(
       value.steps,
       index,
       updates,
-      overriddenTables.current,
+      overrides,
       initialFilters,
     );
-    overriddenTables.current = result.overriddenTables;
+    setOverriddenTables(result.overriddenTables);
     setValue({ ...value, steps: result.steps });
   };
 
   const removeStep = (index: number) => {
-    overriddenTables.current = new Set(
-      [...overriddenTables.current]
+    const overrides = new Set(
+      [...tableOverrides()]
         .filter((i) => i !== index)
         .map((i) => (i > index ? i - 1 : i)),
     );
-    overriddenTables.current.delete(0);
+    overrides.delete(0);
+    setOverriddenTables(overrides);
     stepIds.current.splice(index, 1);
     initializedFilterTables.current.splice(index, 1);
     const steps = renumberStepNames(value.steps.filter((_, i) => i !== index));
     setValue({
       ...value,
-      steps: updateFunnelSteps(
-        steps,
-        0,
-        {},
-        overriddenTables.current,
-        initialFilters,
-      ).steps,
+      steps: updateFunnelSteps(steps, 0, {}, overrides, initialFilters).steps,
     });
   };
 
   const moveStep = (from: number, to: number) => {
-    const result = moveFunnelStep(
-      value.steps,
-      from,
-      to,
-      overriddenTables.current,
-    );
+    const result = moveFunnelStep(value.steps, from, to, tableOverrides());
     if (!result) return;
-    overriddenTables.current = result.overriddenTables;
+    setOverriddenTables(result.overriddenTables);
     stepIds.current = arrayMove(stepIds.current, from, to);
     initializedFilterTables.current = arrayMove(
       initializedFilterTables.current,
@@ -730,14 +720,15 @@ export default function FunnelStepsInput({
           : [],
         optional: false,
       },
-      overriddenTables.current,
+      tableOverrides(),
     );
-    overriddenTables.current = result.overriddenTables;
+    setOverriddenTables(result.overriddenTables);
     stepIds.current.splice(atIndex, 0, `funnel-step-${nextStepId.current++}`);
     initializedFilterTables.current.splice(atIndex, 0, previousFactTableId);
     setValue({ ...value, steps: result.steps });
   };
 
+  const ownTables = tableOverrides();
   return (
     <Flex direction="column" gap={layout === "rows" ? "0" : "3"}>
       <DndContext
@@ -764,11 +755,12 @@ export default function FunnelStepsInput({
                 index={i}
                 factTableOptions={factTableOptions}
                 disableFactTableSelector={i === 0 && !!initialFactTable}
-                inheritTable={i > 0 && !overriddenTables.current.has(i)}
+                inheritTable={i > 0 && !ownTables.has(i)}
                 setInheritTable={(inherit) => {
-                  if (inherit) overriddenTables.current.delete(i);
-                  else overriddenTables.current.add(i);
-                  updateStep(i, {});
+                  const next = tableOverrides();
+                  if (inherit) next.delete(i);
+                  else next.add(i);
+                  updateStep(i, {}, next);
                 }}
                 updateStep={updateStep}
                 removeStep={removeStep}

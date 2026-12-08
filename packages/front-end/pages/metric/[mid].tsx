@@ -342,8 +342,8 @@ function MetricPageContent() {
     [
       changed("regressionAdjustmentOverride", "regressionAdjustmentDays") &&
         values.regressionAdjustmentOverride &&
-        !((values.regressionAdjustmentDays ?? NaN) >= 0),
-      "CUPED lookback must be 0 days or more",
+        !((values.regressionAdjustmentDays ?? NaN) > 0),
+      "Enter a CUPED lookback greater than 0 days",
     ],
     [
       queryChanged && datasource?.type === "google_analytics" && !values.table,

@@ -332,11 +332,16 @@ export default function MetricWorkspace({
     } else {
       resetBaseline();
     }
-    if (existing) return;
-    const cancellation = createNavigationCancellation();
+    // The session keeps a saved metric's edits across pages and reloads, not
+    // a closed tab.
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
     };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    if (existing) {
+      return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }
+    const cancellation = createNavigationCancellation();
     const onRouteChangeStart = (url: string, options: { shallow: boolean }) => {
       if (!isDirty()) return;
       setConfirmLeave(() => () => {
@@ -347,7 +352,6 @@ export default function MetricWorkspace({
       // Next's pages router only cancels a route change when a handler throws.
       throw cancellation.error;
     };
-    window.addEventListener("beforeunload", onBeforeUnload);
     router.events.on("routeChangeStart", onRouteChangeStart);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);

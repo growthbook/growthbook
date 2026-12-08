@@ -221,7 +221,8 @@ export default function MetricEditor({
     !!denominator?.factTableId &&
       denominator.factTableId !== numerator.factTableId,
   );
-  // Each type's definition as the user left it, so switching back restores it.
+  // Each type's definition as the user left it, with the Auto Slices for its
+  // table, so switching back restores it.
   // Only for this edit, and only on this data source.
   const leftDefinitions = useRef<
     Partial<
@@ -235,6 +236,7 @@ export default function MetricEditor({
           | "quantileSettings"
           | "funnelSettings"
           | "compoundSettings"
+          | "metricAutoSlices"
         >
       >
     >
@@ -403,6 +405,7 @@ export default function MetricEditor({
       quantileSettings,
       funnelSettings,
       compoundSettings,
+      metricAutoSlices: form.getValues("metricAutoSlices"),
     };
     const left = leftDefinitions.current[newFormType];
     denominatorTableOverridden.current =
@@ -466,7 +469,12 @@ export default function MetricEditor({
         hasCountDistinctHLL: () => hasCountDistinctHLL,
       }),
     );
-    if (metricType === "ratio" && !denominatorTableOverridden.current) {
+    // Its own table if chosen, or if it's on another one (a reset or draft).
+    const denominatorOwnTable =
+      denominatorTableOverridden.current ||
+      (!!denominator?.factTableId &&
+        denominator.factTableId !== numerator.factTableId);
+    if (metricType === "ratio" && !denominatorOwnTable) {
       form.setValue(
         "denominator",
         onFactTableChange(
