@@ -1,18 +1,7 @@
-import type { AIChatMessage } from "shared/ai-chat";
-
-export type BuilderToolCall = {
-  id: string;
-  toolName: string;
-  args?: Record<string, unknown>;
-  status: "running" | "done" | "error";
-};
-
-export type BuilderStep = {
-  key: string;
-  label: string;
-  detail: string;
-  state: "pending" | "running" | "done" | "error";
-};
+import type {
+  AssistantStep,
+  AssistantToolCall,
+} from "@/enterprise/components/AIChat/assistantSteps";
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 
@@ -42,7 +31,7 @@ function body(args: Record<string, unknown>): Record<string, unknown> {
   }
 }
 
-function action(call: BuilderToolCall): Action | null {
+function action(call: AssistantToolCall): Action | null {
   const args = call.args ?? {};
   if (call.toolName === "planDashboard") return { label: "plan", write: true };
   if (call.toolName === "loadSkill") {
@@ -80,16 +69,17 @@ function action(call: BuilderToolCall): Action | null {
 }
 
 /** True for a call that changes the dashboard, which is what tags a turn as an edit. */
-export const isBuilderWrite = (call: BuilderToolCall) => !!action(call)?.write;
+export const isBuilderWrite = (call: AssistantToolCall) =>
+  !!action(call)?.write;
 
 /** The block a running call is adding, for the placeholder shown while it runs. */
-export function addingBlockTitle(call: BuilderToolCall): string | null {
+export function addingBlockTitle(call: AssistantToolCall): string | null {
   const a = action(call);
   return a?.label === "add_block" ? (a.detail ?? "") : null;
 }
 
 type PlannedBlock = { title: string; kind: string };
-function plannedBlocks(calls: BuilderToolCall[]): PlannedBlock[] {
+function plannedBlocks(calls: AssistantToolCall[]): PlannedBlock[] {
   const plan = [...calls].reverse().find((c) => c.toolName === "planDashboard");
   const blocks = plan?.args?.blocks;
   if (!Array.isArray(blocks)) return [];
@@ -97,11 +87,11 @@ function plannedBlocks(calls: BuilderToolCall[]): PlannedBlock[] {
 }
 
 // The step list: every tool call so far, then the planned blocks not started yet.
-export function builderSteps(calls: BuilderToolCall[]): BuilderStep[] {
+export function builderSteps(calls: AssistantToolCall[]): AssistantStep[] {
   const planned = plannedBlocks(calls);
   const kindOf = (title: string) =>
     planned.find((b) => b.title === title)?.kind ?? "";
-  const steps: BuilderStep[] = [];
+  const steps: AssistantStep[] = [];
   const started = new Set<string>();
   let planSeen = false;
   for (const call of calls) {
@@ -137,7 +127,7 @@ export type BuilderChange = {
   text: string;
 };
 
-export function builderChanges(calls: BuilderToolCall[]): BuilderChange[] {
+export function builderChanges(calls: AssistantToolCall[]): BuilderChange[] {
   const done = calls
     .filter((c) => c.status === "done")
     .flatMap((c) => action(c) ?? []);
@@ -156,47 +146,4 @@ export function builderChanges(calls: BuilderToolCall[]): BuilderChange[] {
   of("rename").forEach((a) => push("renamed", `Renamed to ${a.detail}`));
   if (of("add_filters").length) push("filtered", "Set filters: Date range");
   return changes;
-}
-
-function resultFailed(result: string, isError?: boolean): boolean {
-  if (isError) return true;
-  try {
-    const parsed = JSON.parse(result);
-    // callApi reports the HTTP status of the call it made.
-    return (
-      parsed?.status === "error" ||
-      // A change the user declined on its confirmation card was never made.
-      parsed?.status === "rejected" ||
-      (typeof parsed?.status === "number" && parsed.status >= 400)
-    );
-  } catch {
-    return false;
-  }
-}
-
-// Tool calls of one finished assistant turn, in the order the model made them.
-export function toolCallsFromMessages(
-  msgs: AIChatMessage[],
-): BuilderToolCall[] {
-  const failed = new Map<string, boolean>();
-  for (const msg of msgs) {
-    if (msg.role !== "tool") continue;
-    for (const part of msg.content) {
-      failed.set(part.toolCallId, resultFailed(part.result, part.isError));
-    }
-  }
-  const calls: BuilderToolCall[] = [];
-  for (const msg of msgs) {
-    if (msg.role !== "assistant" || typeof msg.content === "string") continue;
-    for (const part of msg.content) {
-      if (part.type !== "tool-call") continue;
-      calls.push({
-        id: part.toolCallId,
-        toolName: part.toolName,
-        args: part.args,
-        status: failed.get(part.toolCallId) ? "error" : "done",
-      });
-    }
-  }
-  return calls;
 }

@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
-import type { AIChatMention } from "shared/ai-chat";
 import type { AppFeatures } from "shared/types/app-features";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
-import { useAIChat } from "@/enterprise/hooks/useAIChat";
-import { useAgentInteractionPrompts } from "@/enterprise/hooks/useAgentInteractionPrompts";
-import { useAutoScroll } from "@/enterprise/components/AIChat/useAutoScroll";
+import { useAssistantChat } from "@/enterprise/components/AIChat/useAssistantChat";
 import { useMetricMentionItems } from "@/enterprise/components/AIChat/Composer/useMetricMentionItems";
 import { useDefaultDataSourceId } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import type { BuilderMode } from "./DashboardBuilderRail";
@@ -44,11 +41,6 @@ export function useDashboardBuilderChat(
   onDraftChange: () => void,
   planningDatasourceId?: string,
 ) {
-  const changed = useRef(onDraftChange);
-  useEffect(() => {
-    changed.current = onDraftChange;
-  }, [onDraftChange]);
-  const { defaultAIModel } = useAISettings();
   const owner = useBuilderChatOwner();
   const { getDatasourceById } = useDefinitions();
   const [handoff] = useState(() =>
@@ -70,99 +62,17 @@ export function useDashboardBuilderChat(
   const { items: mentionItems, ready: mentionItemsReady } =
     useMetricMentionItems(datasourceId);
 
-  // A call the agent parked for approval, such as a query over the cost limit.
-  const {
-    confirmPrompt,
-    handleSSEEvent,
-    syncFromConversation,
-    takePendingDecision,
-    resolveOnUserMessage,
-    resolveConfirm,
-  } = useAgentInteractionPrompts();
-
-  const pendingMentionsRef = useRef<AIChatMention[]>([]);
-  const modeRef = useRef(mode);
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
-  const buildRequestBody = useCallback(
-    (message: string, conversationId: string) => {
-      const mentions = pendingMentionsRef.current;
-      pendingMentionsRef.current = [];
-      return {
-        message,
-        conversationId,
-        ...(dashboardId ? { dashboardId } : {}),
-        datasourceId,
-        mode: modeRef.current,
-        model: defaultAIModel,
-        ...(mentions.length ? { mentions } : {}),
-        ...(takePendingDecision() ?? {}),
-      };
-    },
-    [dashboardId, datasourceId, defaultAIModel, takePendingDecision],
-  );
-
-  const {
-    messages,
-    activeTurnItems,
-    displayedTextMap,
-    sendMessage,
-    cancelGeneration,
-    newChat,
-    loadConversation,
-    loading,
-    isLocalStream,
-    error,
-    input,
-    setInput,
-    conversationId,
-  } = useAIChat({
+  const chat = useAssistantChat({
     endpoint: "/dashboards/chat",
-    buildRequestBody,
     conversationStorageKey: builderChatKey(dashboardId, owner),
-    getConversationEndpoint: (cid) => `/dashboards/chat/${cid}`,
-    getCancelEndpoint: (cid) => `/dashboards/chat/${cid}/cancel`,
-    onSSEEvent: (event) => {
-      handleSSEEvent(event);
-      // Any finished call may have changed the draft; refetching is cheap.
-      if (event.type === "tool-call-end") changed.current();
-    },
-    // A parked call survives a reload.
-    onConversationLoaded: syncFromConversation,
+    body: () => ({
+      ...(dashboardId ? { dashboardId } : {}),
+      datasourceId,
+      mode,
+    }),
+    onChange: onDraftChange,
   });
-
-  const { scrollContainerRef, messagesEndRef, handleScroll, resumeAutoScroll } =
-    useAutoScroll({
-      messages,
-      activeTurnItems,
-      displayedTextMap,
-      conversationId,
-    });
-
-  const send = useCallback(
-    (text: string, mentions: AIChatMention[] = []) => {
-      if (!text.trim()) return;
-      // Typing instead of answering the card drops the parked call.
-      resolveOnUserMessage();
-      pendingMentionsRef.current = mentions;
-      resumeAutoScroll();
-      sendMessage(text, { mentions });
-    },
-    [resolveOnUserMessage, resumeAutoScroll, sendMessage],
-  );
-
-  const decide = useCallback(
-    (decision: "confirm" | "cancel") => {
-      if (loading || !resolveConfirm(decision)) return;
-      resumeAutoScroll();
-      // A control signal for the server, not something the user said.
-      sendMessage(decision === "confirm" ? "Confirm" : "Cancel", {
-        suppressUserMessage: true,
-      });
-    },
-    [loading, resolveConfirm, resumeAutoScroll, sendMessage],
-  );
+  const { send } = chat;
 
   useEffect(() => {
     if (!handoff || handoffSent.current) return;
@@ -170,45 +80,18 @@ export function useDashboardBuilderChat(
     send(handoff.text, handoff.mentions);
   }, [handoff, send]);
 
-  // A build that finished while this tab was polling still needs its last blocks.
-  const wasLoading = useRef(false);
-  useEffect(() => {
-    if (wasLoading.current && !loading) changed.current();
-    wasLoading.current = loading;
-  }, [loading]);
-
   return {
+    ...chat,
     mode,
     datasourceName,
-    send,
-    // Drops this conversation and starts an empty one.
-    newChat,
-    conversationId,
-    loadConversation,
-    loading,
-    activeTurnItems,
-    // Spread onto DashboardBuilderRail, which also needs a title and onClose.
+    // Spread onto DashboardBuilderRail, which also needs onClose.
     rail: {
+      ...chat.rail,
       datasourceName,
-      messages,
-      activeTurnItems,
-      displayedTextMap,
-      loading,
-      isLocalStream,
-      error,
       mode,
       setMode,
-      input,
-      setInput,
-      onSend: send,
       mentionItems,
       mentionItemsReady,
-      confirmPrompt,
-      onDecide: decide,
-      onCancel: cancelGeneration,
-      scrollContainerRef,
-      messagesEndRef,
-      onScroll: handleScroll,
     },
   };
 }

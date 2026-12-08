@@ -3,10 +3,12 @@ import {
   addingBlockTitle,
   builderChanges,
   builderSteps,
-  BuilderToolCall,
   isBuilderWrite,
-  toolCallsFromMessages,
 } from "@/enterprise/components/Dashboards/dashboardBuilderSteps";
+import {
+  AssistantToolCall,
+  toolCallsFromMessages,
+} from "@/enterprise/components/AIChat/assistantSteps";
 
 const DRAFT = "/api/v2/dashboards/dash_1/draft";
 const api = (
@@ -14,14 +16,14 @@ const api = (
   method: string,
   path: string,
   body?: unknown,
-  status: BuilderToolCall["status"] = "done",
-): BuilderToolCall => ({
+  status: AssistantToolCall["status"] = "done",
+): AssistantToolCall => ({
   id,
   toolName: "callApi",
   status,
   args: { method, path, body },
 });
-const plan: BuilderToolCall = {
+const plan: AssistantToolCall = {
   id: "p",
   toolName: "planDashboard",
   status: "done",
@@ -34,7 +36,7 @@ const plan: BuilderToolCall = {
     ],
   },
 };
-const add = (title: string, status: BuilderToolCall["status"] = "done") =>
+const add = (title: string, status: AssistantToolCall["status"] = "done") =>
   api(title, "POST", `${DRAFT}/blocks`, { title }, status);
 
 describe("builderSteps", () => {
