@@ -939,7 +939,7 @@ function ReviewDecisions({
       trigger={
         <Button
           size="md"
-          variant="outline"
+          variant="solid"
           color={color}
           className={styles.chosenVerdict}
           icon={revisionStatusIcon(
