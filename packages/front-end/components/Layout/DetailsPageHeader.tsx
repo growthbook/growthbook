@@ -28,6 +28,7 @@ export function DetailsPageTitleBar({
   renameTarget = "",
   onRename = null,
   renameBlockedReason = null,
+  stagesRename = false,
   onRenamingChange,
   badges,
   actions,
@@ -42,6 +43,8 @@ export function DetailsPageTitleBar({
   // The title's hover pencil, as the experiment page's; none without one.
   onRename?: ((name: string) => Promise<void>) | null;
   renameBlockedReason?: string | null;
+  // While the page is being edited, so the save bar saves the name.
+  stagesRename?: boolean;
   onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
@@ -77,6 +80,7 @@ export function DetailsPageTitleBar({
             name={name}
             onRename={onRename}
             renameBlockedReason={renameBlockedReason}
+            stagesRename={stagesRename}
             onRenamingChange={onRenamingChange}
           />
           {badges}

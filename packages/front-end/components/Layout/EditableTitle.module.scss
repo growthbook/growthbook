@@ -13,8 +13,7 @@
 .fieldWrap {
   position: relative;
   flex-shrink: 1;
-  // Wide enough for its buttons, on a short name.
-  min-width: min(9rem, 100%);
+  min-width: min(6rem, 100%);
   max-width: 100%;
   width: calc(
     var(--title-text-width) + 2 *
@@ -53,17 +52,41 @@
   }
 }
 
-// Under the field's end, over what's below it.
-.actions {
-  position: absolute;
-  top: calc(100% + var(--space-2));
-  right: 0;
-  // Over the sticky tabs (930).
-  z-index: 931;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-3);
-  background: var(--color-panel-solid);
-  box-shadow: var(--shadow-2);
+// Beside the field: each key and its word, clickable as one.
+.hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  // Bootstrap gives kbd a dark fill.
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    height: var(--line-height-2);
+    padding: 0 var(--space-1);
+    font-family: inherit;
+    font-size: var(--font-size-1);
+    line-height: 1;
+    color: var(--color-text-mid);
+    background: transparent;
+    border: 1px solid var(--gray-a6);
+    border-radius: var(--radius-2);
+    box-shadow: none;
+  }
 }
 
 // On what holds the title, so a long name wraps in the room its row leaves.

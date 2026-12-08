@@ -320,6 +320,7 @@ function MetricPageContent() {
     "conditions",
   );
   const saveChecks: [unknown, string][] = [
+    [changed("name") && !values.name?.trim(), "Enter a name"],
     [
       changed("priorSettings") &&
         prior?.override &&
@@ -1015,6 +1016,7 @@ function MetricPageContent() {
               ? async (name) => form.setValue("name", name)
               : (name) => update({ name })
         }
+        stagesRename={isEditing}
         onRenamingChange={setRenaming}
         badges={
           metric.status === "archived" ? (

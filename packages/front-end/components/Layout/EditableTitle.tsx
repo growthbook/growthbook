@@ -7,15 +7,12 @@ import {
   useState,
 } from "react";
 import { Flex } from "@radix-ui/themes";
-import Button from "@/ui/Button";
+import { PiArrowElbowDownLeftBold } from "react-icons/pi";
 import Heading from "@/ui/Heading";
+import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
 import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
 import styles from "./EditableTitle.module.scss";
-
-// One width for both key buttons; a ghost one's padding is otherwise outside it.
-const keyButton: CSSProperties = { width: 36, boxSizing: "border-box" };
 
 // Put on what holds the title, where that doesn't already fill its row.
 export const editableTitleSlot = styles.slot;
@@ -28,12 +25,15 @@ export const titleInline: CSSProperties = {
 };
 
 // A page's title, renamed in place from its hover pencil. Enter saves; Escape
-// puts it back. Its two buttons are those keys.
+// puts it back. The hint beside it names those keys, and each can be clicked.
+// Clicking away closes it while the name is unchanged. While the page is being
+// edited it's a plain field instead, saved with the rest.
 export default function EditableTitle({
   title,
   name,
   onRename,
   renameBlockedReason = null,
+  stagesRename = false,
   onRenamingChange,
   children,
 }: {
@@ -43,6 +43,9 @@ export default function EditableTitle({
   // None without a pencil.
   onRename: ((name: string) => Promise<void>) | null;
   renameBlockedReason?: string | null;
+  // A field for the whole of a page edit, each keystroke to `onRename`, for the
+  // page's save bar to save.
+  stagesRename?: boolean;
   // For the page to hold its other edits while the name is open.
   onRenamingChange?: (renaming: boolean) => void;
   // After the pencil on the title's line, hidden while renaming.
@@ -61,9 +64,10 @@ export default function EditableTitle({
   // The text's own width, so the field fits it as the title did.
   const sizer = useRef<HTMLSpanElement>(null);
   const [textWidth, setTextWidth] = useState(0);
+  const value = stagesRename ? name : draft;
   useLayoutEffect(() => {
     if (sizer.current) setTextWidth(sizer.current.offsetWidth);
-  }, [draft]);
+  }, [value]);
 
   const close = () => {
     setDraft(null);
@@ -87,34 +91,44 @@ export default function EditableTitle({
     }
   };
 
-  if (draft !== null) {
-    const blank = !draft.trim();
+  if (value !== null) {
     return (
-      <Flex className={styles.container}>
+      <Flex align="center" gap="3" className={styles.container}>
         <div
           className={styles.fieldWrap}
           style={{ "--title-text-width": `${textWidth}px` } as CSSProperties}
         >
           <span ref={sizer} className={styles.sizer} aria-hidden>
-            {draft}
+            {value}
           </span>
           <TextField
             multiline
-            autoFocus
+            autoFocus={!stagesRename}
             aria-label="Name"
             className={styles.field}
-            value={draft}
+            value={value}
             readOnly={saving}
             error={error ?? undefined}
             onFocus={(e) => {
-              const end = e.currentTarget.value.length;
-              e.currentTarget.setSelectionRange(end, end);
+              if (!stagesRename) e.currentTarget.select();
             }}
-            onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+            onBlur={() => {
+              if (!stagesRename && !saving && value.trim() === name) close();
+            }}
+            onChange={(e) => {
+              const next = e.target.value.replace(/\n/g, " ");
+              if (stagesRename) onRename?.(next);
+              else setDraft(next);
+            }}
             onKeyDown={(e) => {
               // An IME's Enter picks a candidate; 229 is Safari's, after compositionend.
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "Enter") {
+              if (stagesRename) {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              } else if (e.key === "Enter") {
                 e.preventDefault();
                 commit();
               } else if (e.key === "Escape") {
@@ -123,32 +137,32 @@ export default function EditableTitle({
               }
             }}
           />
-          <Flex align="center" gap="2" className={styles.actions}>
-            <Button
-              size="xs"
-              variant="ghost"
-              color="gray"
-              aria-label="Cancel"
-              style={keyButton}
+        </div>
+        {stagesRename ? null : (
+          <Flex align="center" gap="1" className={styles.hint}>
+            <button
+              type="button"
+              className={styles.key}
+              disabled={saving}
+              onClick={commit}
+            >
+              <kbd aria-label="Enter">
+                <PiArrowElbowDownLeftBold />
+              </kbd>
+              <Text color="text-mid">save</Text>
+            </button>
+            <Text color="text-low">·</Text>
+            <button
+              type="button"
+              className={styles.key}
               disabled={saving}
               onClick={close}
             >
-              Esc
-            </Button>
-            <Tooltip content="Enter a name" enabled={blank}>
-              <Button
-                size="xs"
-                disabled={blank}
-                loading={saving}
-                aria-label="Save"
-                style={keyButton}
-                onClick={commit}
-              >
-                ↵
-              </Button>
-            </Tooltip>
+              <kbd>Esc</kbd>
+              <Text color="text-mid">cancel</Text>
+            </button>
           </Flex>
-        </div>
+        )}
       </Flex>
     );
   }

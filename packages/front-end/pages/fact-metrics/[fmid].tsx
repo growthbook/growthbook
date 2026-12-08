@@ -411,6 +411,7 @@ export default function FactMetricPage() {
                 }
         }
         renameBlockedReason={nameField ? null : quickEditBlockedReason}
+        stagesRename={!!nameField}
         onRenamingChange={setRenaming}
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
