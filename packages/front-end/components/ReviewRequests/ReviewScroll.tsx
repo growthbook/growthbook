@@ -1064,10 +1064,20 @@ export default function ReviewScroll({
         }
       });
       setAtHeading(!reached);
-      // The Summary is never the page under review: past the changes, or at
-      // the bottom, the last one is.
+      // Wider, the Summary is never the page under review: past the changes,
+      // or at the bottom, the last one is. On a phone it's a page of its own.
       const last = sections[sections.length - 1];
-      if (last && atBottom && window.scrollY > 0) next = last.key;
+      const summaryTop = summaryRef.current?.getBoundingClientRect().top;
+      if (inline) {
+        if (
+          (summaryTop !== undefined && summaryTop <= line) ||
+          (atBottom && window.scrollY > 0)
+        ) {
+          next = SUMMARY;
+        }
+      } else if (last && atBottom && window.scrollY > 0) {
+        next = last.key;
+      }
       setCurrent(next);
     };
     update();
@@ -1210,7 +1220,9 @@ export default function ReviewScroll({
     if (!el) return;
     lockScroll();
     setCurrent(
-      key === SUMMARY ? (sections[sections.length - 1]?.key ?? SUMMARY) : key,
+      key === SUMMARY && !inline
+        ? (sections[sections.length - 1]?.key ?? SUMMARY)
+        : key,
     );
     scrollToEl(el);
   };
