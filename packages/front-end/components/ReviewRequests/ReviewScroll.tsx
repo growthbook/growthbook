@@ -999,6 +999,7 @@ export default function ReviewScroll({
   heading,
   ribbonActions,
   copyAs,
+  versions,
   notices,
   changes,
   reviewPopover,
@@ -1019,6 +1020,8 @@ export default function ReviewScroll({
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
   copyAs?: ReactNode;
+  // The versions compared, e.g. "v1 → v3", beside the changes' label.
+  versions?: string | null;
   notices: ReactNode;
   // The changes, given what a card's comment button should open.
   changes: (
@@ -2186,6 +2189,11 @@ export default function ReviewScroll({
             {sections.length > 0 && (
               <Text size="lg" color="text-low">
                 {sections.length}
+              </Text>
+            )}
+            {versions && (
+              <Text size="sm" color="text-low">
+                {versions}
               </Text>
             )}
             {copyAs && <div className={styles.groupActions}>{copyAs}</div>}

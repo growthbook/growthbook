@@ -92,17 +92,10 @@ export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
 }
 
 // Which versions it compares, when it isn't the first, then where it lands.
-export function RevisionDetails({
-  view,
-  changes = null,
-}: {
-  view: ReviewRequestView;
-  changes?: string | null;
-}) {
-  if (!changes && !view.project && !view.environments.length) return null;
+export function RevisionDetails({ view }: { view: ReviewRequestView }) {
+  if (!view.project && !view.environments.length) return null;
   return (
     <Flex direction="column" gap="2" mt="2">
-      {changes && <Field label="Changes">{changes}</Field>}
       {view.project && <Field label="Project">{view.project.name}</Field>}
       {view.environments.length > 0 && (
         <Field label="Environments">

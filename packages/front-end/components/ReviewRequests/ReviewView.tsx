@@ -756,6 +756,7 @@ function ReviewContent({
           refresh={refresh}
           history={history}
           stickyTop={stickyTop}
+          versions={changesLine}
           copyAs={
             <ReviewChangesCopyAs
               view={view}
@@ -814,7 +815,7 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
-              <RevisionDetails view={view} changes={changesLine} />
+              <RevisionDetails view={view} />
               {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
               {people && (
