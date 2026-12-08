@@ -23,6 +23,11 @@
   }
 }
 
+// The icon makes the pill's left end look roomier; this evens it out.
+.stateBadge {
+  padding-left: calc(var(--space-2) - 2px);
+}
+
 .stateCaret {
   all: unset;
   display: inline-flex;

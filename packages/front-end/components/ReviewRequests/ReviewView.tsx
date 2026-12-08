@@ -268,6 +268,7 @@ function RevisionStateBadge({
       radius="full"
       color={color}
       variant={variant}
+      className={styles.stateBadge}
     />
   );
   if (!actions.length) return <div>{badge}</div>;
@@ -275,6 +276,7 @@ function RevisionStateBadge({
     <div className={styles.stateSplit}>
       {badge}
       <DropdownMenu
+        variant="soft"
         menuPlacement="start"
         trigger={
           <button

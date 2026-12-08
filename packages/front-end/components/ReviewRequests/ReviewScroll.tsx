@@ -928,6 +928,7 @@ function ReviewDecisions({
     retractLabel: string,
   ) => (
     <DropdownMenu
+      variant="soft"
       menuSide={side}
       menuPlacement="end"
       trigger={
@@ -2301,6 +2302,7 @@ export default function ReviewScroll({
                       <PiCaretLeft aria-hidden />
                     </Button>
                     <DropdownMenu
+                      variant="soft"
                       menuSide="top"
                       menuPlacement="start"
                       trigger={
