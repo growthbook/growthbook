@@ -110,6 +110,8 @@ export type ReviewPopover = (
   opts?: {
     decisionOnOpen?: "approve" | "request-changes";
     side?: "top" | "bottom";
+    // An approval that asks to publish continues here.
+    onPublish?: () => void;
   },
 ) => ReactNode;
 
@@ -1210,6 +1212,8 @@ export default function ReviewScroll({
     if (bypass) setBypassAsked((n) => n + 1);
     go(SUMMARY);
   };
+  const publishingPopover: ReviewPopover = (trigger, opts) =>
+    reviewPopover(trigger, { ...opts, onPublish: () => startPublish(false) });
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
   const publishPopover = (trigger: ReactNode, bypass: boolean) => (
@@ -2187,7 +2191,7 @@ export default function ReviewScroll({
                     <div className={styles.decisions}>
                       <ReviewDecisions
                         myVerdict={myVerdict}
-                        reviewPopover={reviewPopover}
+                        reviewPopover={publishingPopover}
                         onRetract={retractVerdict}
                       />
                     </div>
@@ -2366,7 +2370,7 @@ export default function ReviewScroll({
                     ) : canReview ? (
                       <ReviewDecisions
                         myVerdict={myVerdict}
-                        reviewPopover={reviewPopover}
+                        reviewPopover={publishingPopover}
                         onRetract={retractVerdict}
                         short
                         side="top"
