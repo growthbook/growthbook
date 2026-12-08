@@ -1,21 +1,53 @@
 import type { Response } from "express";
 import { z } from "zod";
-import { putDimensionConfigBodyValidator } from "shared/validators";
+import {
+  getDimensionValuesQueryValidator,
+  GetDimensionValuesResponse,
+  postDimensionValuesRefreshBodyValidator,
+  putDimensionConfigBodyValidator,
+  putDimensionValuesBodyValidator,
+} from "shared/validators";
+import { DimensionSlicesInterface } from "shared/types/dimension";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { saveDimensionConfig } from "back-end/src/services/dimensions";
+import {
+  assertCanStartDimensionValuesRun,
+  getDimensionValues,
+  getDimensionValuesRunStatus,
+  saveDimensionConfig,
+  saveDimensionValues,
+} from "back-end/src/services/dimensions";
+import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
+import {
+  createDimensionSlices,
+  getLatestDimensionSlicesByQuery,
+} from "back-end/src/models/DimensionSlicesModel";
+import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
 import { usingFileConfig } from "back-end/src/init/config";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { ReqContext } from "back-end/types/request";
+
+// Values runs from the Dimensions page look back 14 days, like Auto Slices
+const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
+
+async function getEditableDataSource(context: ReqContext, id: string) {
+  if (usingFileConfig()) {
+    throw new BadRequestError(
+      "Dimensions can't be changed while Data Sources are managed by config.yml",
+    );
+  }
+  const datasource = await getDataSourceById(context, id);
+  if (!datasource) {
+    throw new NotFoundError("Could not find Data Source");
+  }
+  return datasource;
+}
 
 type PutDimensionConfigRequest = AuthRequest<
   z.infer<typeof putDimensionConfigBodyValidator>,
   { id: string }
 >;
-
-type PutDimensionConfigResponse = {
-  status: 200;
-};
 
 /**
  * PUT /datasource/:id/dimension-config
@@ -23,19 +55,96 @@ type PutDimensionConfigResponse = {
  */
 export const putDimensionConfig = async (
   req: PutDimensionConfigRequest,
-  res: Response<PutDimensionConfigResponse>,
+  res: Response<{ status: 200 }>,
 ) => {
   const context = getContextFromReq(req);
-  if (usingFileConfig()) {
-    throw new BadRequestError(
-      "Dimensions can't be changed while Data Sources are managed by config.yml",
-    );
-  }
+  const datasource = await getEditableDataSource(context, req.params.id);
+  await saveDimensionConfig(context, datasource, req.body.dimensionSettings);
+  res.status(200).json({ status: 200 });
+};
+
+/**
+ * GET /datasource/:id/dimension-values
+ * Values per assignment query and dimension, with the traffic they came from.
+ */
+export const getDimensionValuesForDataSource = async (
+  req: AuthRequest<
+    null,
+    { id: string },
+    z.infer<typeof getDimensionValuesQueryValidator>
+  >,
+  res: Response<GetDimensionValuesResponse>,
+) => {
+  const context = getContextFromReq(req);
   const datasource = await getDataSourceById(context, req.params.id);
   if (!datasource) {
     throw new NotFoundError("Could not find Data Source");
   }
+  const queries = await getDimensionValues(context, datasource, req.query);
+  res.status(200).json({ status: 200, queries });
+};
 
-  await saveDimensionConfig(context, datasource, req.body.dimensionSettings);
+/**
+ * PUT /datasource/:id/dimension-values
+ * Saves values for several assignment queries at once.
+ */
+export const putDimensionValues = async (
+  req: AuthRequest<
+    z.infer<typeof putDimensionValuesBodyValidator>,
+    { id: string }
+  >,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  const datasource = await getEditableDataSource(context, req.params.id);
+  await saveDimensionValues(context, datasource, req.body.updates);
   res.status(200).json({ status: 200 });
+};
+
+/**
+ * POST /datasource/:id/dimension-values/refresh
+ * Starts a values run for one assignment query. When it finishes, its values
+ * are saved to the query's Top Values dimensions.
+ */
+export const postDimensionValuesRefresh = async (
+  req: AuthRequest<
+    z.infer<typeof postDimensionValuesRefreshBodyValidator>,
+    { id: string }
+  >,
+  res: Response<{ status: 200; run: DimensionSlicesInterface }>,
+) => {
+  const context = getContextFromReq(req);
+  const datasource = await getEditableDataSource(context, req.params.id);
+  const query = assertCanStartDimensionValuesRun(
+    context,
+    datasource,
+    req.body.source.id,
+  );
+
+  // One run per query at a time; a second click waits on the first
+  const latest = (
+    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
+  ).get(query.id);
+  if (latest && getDimensionValuesRunStatus(latest) === "running") {
+    res.status(200).json({ status: 200, run: latest });
+    return;
+  }
+
+  const integration = await getIntegrationFromDatasourceId(
+    context,
+    datasource.id,
+    true,
+  );
+  const model = await createDimensionSlices({
+    organization: context.org.id,
+    dataSourceId: datasource.id,
+    queryId: query.id,
+    applyValues: true,
+  });
+  const runner = new DimensionSlicesQueryRunner(context, model, integration);
+  const run = await runner.startAnalysis({
+    exposureQueryId: query.id,
+    lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
+  });
+  res.status(200).json({ status: 200, run });
 };

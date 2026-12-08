@@ -2,10 +2,17 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { getRolePermissions } from "shared/permissions";
+import type { DimensionValuesUpdate } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
-import { saveDimensionConfig } from "back-end/src/services/dimensions";
+import {
+  applyDimensionValuesRun,
+  assertCanStartDimensionValuesRun,
+  getDimensionValues,
+  saveDimensionConfig,
+  saveDimensionValues,
+} from "back-end/src/services/dimensions";
 import { setupApp } from "../api/api.setup";
 
 // The license is outside this code.
@@ -136,9 +143,9 @@ async function stored() {
   };
 }
 
-describe("saveDimensionConfig", () => {
-  setupApp();
+setupApp();
 
+describe("saveDimensionConfig", () => {
   it("stores confirmed column settings and SQL flags together", async () => {
     await seed({ sqlPrecomputed: [] });
 
@@ -225,5 +232,248 @@ describe("saveDimensionConfig", () => {
     await expect(
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
     ).rejects.toThrow("Unknown dimension: a");
+  });
+});
+
+const dimensionSlices = () => mongoose.connection.collection("dimensionslices");
+
+async function seedValues({
+  confirmed = false,
+  queryProjects = [],
+}: {
+  confirmed?: boolean;
+  queryProjects?: string[];
+} = {}) {
+  await datasources().insertOne({
+    id: DS_ID,
+    organization: ORG_ID,
+    name: "Warehouse",
+    type: "snowflake",
+    params: "",
+    projects: [],
+    settings: {
+      ...(confirmed
+        ? {
+            exposureDimensionSettingsConfirmed: true,
+            exposureDimensionSettings: [
+              { dimension: "exp:country", precompute: true },
+              { dimension: "exp:browser", precompute: false },
+            ],
+          }
+        : {}),
+      queries: {
+        exposure: [
+          {
+            id: "q1",
+            name: "Users",
+            userIdType: "user_id",
+            userIdTypes: ["user_id"],
+            query: "SELECT 1",
+            projects: queryProjects,
+            dimensions: ["country", "browser"],
+            dimensionSlicesId: "run1",
+            dimensionMetadata: [
+              {
+                dimension: "country",
+                specifiedSlices: ["US", "CA"],
+                customSlices: true,
+              },
+              { dimension: "browser", specifiedSlices: [] },
+            ],
+            ...(confirmed
+              ? { postStratificationDimensions: ["exp:country"] }
+              : {}),
+          },
+        ],
+      },
+    },
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+  });
+  await dimensionSlices().insertOne({
+    id: "run1",
+    organization: ORG_ID,
+    datasource: DS_ID,
+    exposureQueryId: "q1",
+    runStarted: new Date("2026-12-01"),
+    error: "",
+    queries: [{ query: "qry_1", status: "succeeded", name: "dimensionSlices" }],
+    results: [
+      {
+        dimension: "country",
+        dimensionSlices: [
+          { name: "US", percent: 60 },
+          { name: "UK", percent: 30 },
+        ],
+      },
+      {
+        dimension: "browser",
+        dimensionSlices: [
+          { name: "Chrome", percent: 70 },
+          { name: "Safari", percent: 20 },
+        ],
+      },
+    ],
+  });
+}
+
+async function storedQuery() {
+  const settings = (await getDataSourceById(makeContext("admin"), DS_ID))
+    ?.settings;
+  return { settings, query: settings?.queries?.exposure?.[0] };
+}
+
+describe("saveDimensionValues", () => {
+  async function saveValues(
+    updates: DimensionValuesUpdate[],
+    role: Role = "admin",
+    projectRole?: string,
+  ) {
+    const context = makeContext(role, projectRole);
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+    return saveDimensionValues(context, datasource, updates);
+  }
+  const source = { type: "exposureQuery", id: "q1" } as const;
+
+  it("takes Top Values from the query's last run and keeps custom lists as given", async () => {
+    await seedValues();
+
+    await saveValues([
+      { source, dimension: "exp:country", mode: "topValues" },
+      { source, dimension: "exp:browser", mode: "custom", values: ["Edge"] },
+    ]);
+
+    expect((await storedQuery()).query?.dimensionMetadata).toEqual([
+      {
+        dimension: "country",
+        specifiedSlices: ["US", "UK"],
+        customSlices: false,
+      },
+      { dimension: "browser", specifiedSlices: ["Edge"], customSlices: true },
+    ]);
+  });
+
+  it("pre-computes a column's first values once settings are confirmed, with permission on the Data Source", async () => {
+    await seedValues({ confirmed: true, queryProjects: ["p1"] });
+    const update: DimensionValuesUpdate = {
+      source,
+      dimension: "exp:browser",
+      mode: "custom",
+      values: ["Edge"],
+    };
+
+    // Can edit the query through its project, but not the Data Source
+    await expect(saveValues([update], "engineer", "admin")).rejects.toThrow(
+      "You do not have permission",
+    );
+    await saveValues([update]);
+
+    const { settings, query } = await storedQuery();
+    expect(settings?.exposureDimensionSettings).toContainEqual({
+      dimension: "exp:browser",
+      precompute: true,
+    });
+    expect(query?.postStratificationDimensions).toEqual([
+      "exp:country",
+      "exp:browser",
+    ]);
+  });
+});
+
+describe("dimension values runs", () => {
+  it("can't be started without Data Source permission when they could turn pre-compute on", async () => {
+    await seedValues({ confirmed: true, queryProjects: ["p1"] });
+    const context = makeContext("engineer", "admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    expect(() =>
+      assertCanStartDimensionValuesRun(context, datasource, "q1"),
+    ).toThrow("You do not have permission");
+    // Once every Top Values column has values, a run can't turn pre-compute on
+    const [query] = datasource.settings.queries?.exposure ?? [];
+    query.dimensionMetadata = [
+      { dimension: "country", specifiedSlices: ["US"], customSlices: true },
+      { dimension: "browser", specifiedSlices: ["Chrome"] },
+    ];
+    expect(() =>
+      assertCanStartDimensionValuesRun(context, datasource, "q1"),
+    ).not.toThrow();
+  });
+
+  it("saves a finished run to Top Values columns only and reports which changed", async () => {
+    await seedValues();
+    const context = makeContext("admin");
+    const run = {
+      id: "run2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      exposureQueryId: "q1",
+      runStarted: new Date(),
+      queries: [],
+      results: [],
+    };
+
+    const changed = await applyDimensionValuesRun(context, run, [
+      { dimension: "country", dimensionSlices: [{ name: "UK", percent: 90 }] },
+      {
+        dimension: "browser",
+        dimensionSlices: [{ name: "Firefox", percent: 90 }],
+      },
+    ]);
+
+    expect(changed).toEqual(["exp:browser"]);
+    const { query } = await storedQuery();
+    expect(query?.dimensionSlicesId).toBe("run2");
+    expect(query?.dimensionMetadata).toEqual([
+      {
+        dimension: "country",
+        specifiedSlices: ["US", "CA"],
+        customSlices: true,
+      },
+      {
+        dimension: "browser",
+        specifiedSlices: ["Firefox"],
+        customSlices: false,
+      },
+    ]);
+  });
+
+  it("reads values with their traffic share and the latest run", async () => {
+    await seedValues();
+    await dimensionSlices().insertOne({
+      id: "run2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      exposureQueryId: "q1",
+      runStarted: new Date("2026-12-02"),
+      error: "",
+      queries: [{ query: "qry_2", status: "running", name: "dimensionSlices" }],
+      results: [],
+    });
+    const context = makeContext("admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    const [query] = await getDimensionValues(context, datasource, {
+      dimension: "exp:country",
+    });
+
+    expect(query.lastUpdated).toEqual(new Date("2026-12-01"));
+    expect(query.latestRun).toMatchObject({ id: "run2", status: "running" });
+    expect(query.dimensions).toEqual([
+      {
+        dimension: "exp:country",
+        column: "country",
+        mode: "custom",
+        values: ["US", "CA"],
+        topValues: [
+          { value: "US", share: 0.6 },
+          { value: "UK", share: 0.3 },
+        ],
+        otherShare: expect.closeTo(0.1),
+      },
+    ]);
   });
 });
