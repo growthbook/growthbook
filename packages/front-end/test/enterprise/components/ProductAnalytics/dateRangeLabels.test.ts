@@ -21,8 +21,8 @@ const lookback = (
 
 describe("getKpiComparisonText", () => {
   it.each<[string, ExplorationDateRange, string]>([
-    ["today", { predefined: "today" }, "vs prior 1 d"],
-    ["yesterday", { predefined: "yesterday" }, "vs prior 1 d"],
+    ["today", { predefined: "today" }, "vs prior day"],
+    ["yesterday", { predefined: "yesterday" }, "vs prior day"],
     ["past 7 days", { predefined: "last7Days" }, "vs prior 7 d"],
     ["past 30 days", { predefined: "last30Days" }, "vs prior 30 d"],
     ["past 90 days", { predefined: "last90Days" }, "vs prior 90 d"],
@@ -65,9 +65,9 @@ describe("getKpiComparisonText", () => {
   });
 
   it.each<[ExplorationDateRange, string]>([
-    [{ predefined: "today" }, "vs prior 1 day"],
+    [{ predefined: "today" }, "vs prior day"],
     [lookback(6, "hour"), "vs prior 6 hours"],
-    [lookback(1, "hour"), "vs prior 1 hour"],
+    [lookback(1, "hour"), "vs prior hour"],
     [lookback(8, "week"), "vs prior 8 weeks"],
     [{ predefined: "last12Months" }, "vs prior 12 months"],
   ])("writes the units out in full in the long text", (dateRange, long) => {

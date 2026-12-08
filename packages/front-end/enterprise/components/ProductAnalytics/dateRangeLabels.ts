@@ -159,6 +159,9 @@ export function getKpiComparisonText(
     return { short: "vs previous period", long: "vs previous period" };
   }
   const { value, unit } = length;
+  if (value === 1) {
+    return { short: `vs prior ${unit}`, long: `vs prior ${unit}` };
+  }
   return {
     short: `vs prior ${value} ${KPI_WINDOW_UNIT_ABBREVIATIONS[unit]}`,
     long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
