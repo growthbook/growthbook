@@ -233,6 +233,26 @@ describe("saveDimensionConfig", () => {
       save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
     ).rejects.toThrow("Unknown dimension: a");
   });
+
+  it("pre-computes columns without values only on incremental refresh", async () => {
+    await seed({ sqlPrecomputed: [] });
+    await expect(
+      save("admin", [{ dimension: "exp:browser", precompute: true }]),
+    ).rejects.toThrow("without values requires");
+    expect(
+      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
+    ).toBe(undefined);
+
+    await datasources().deleteMany({});
+    await dimensions().deleteMany({});
+    await seed({ sqlPrecomputed: [], mode: "incremental" });
+    await save("admin", [{ dimension: "exp:browser", precompute: true }]);
+    expect(
+      (await stored()).read?.exposureDimensionSettings?.find(
+        (s) => s.dimension === "exp:browser",
+      )?.precompute,
+    ).toBe(true);
+  });
 });
 
 const dimensionSlices = () => mongoose.connection.collection("dimensionslices");

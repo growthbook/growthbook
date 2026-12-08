@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   countPrecomputedSqlDimensions,
@@ -16,6 +16,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
+import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -38,30 +39,67 @@ export type PrecomputeRow = DimensionConfigRow & {
 
 export function getExposureDimensionPrecomputeDisabledReason({
   row,
+  checked,
   datasource,
   canEditExposureDimensions,
   canUpdateExposureQuery,
+  hasPipeline,
+  hasPipelineFeature,
 }: {
-  row: Pick<DimensionConfigRow, "name" | "dimension">;
+  row: Pick<DimensionConfigRow, "name" | "dimension" | "exposureQueryIds">;
+  // Whether it's pre-computed in the draft
+  checked: boolean;
   datasource: DataSourceInterfaceWithParams;
   canEditExposureDimensions: boolean;
   canUpdateExposureQuery: (
     query: ExposureQuery,
     datasource: DataSourceInterfaceWithParams,
   ) => boolean;
+  hasPipeline: boolean;
+  hasPipelineFeature: boolean;
 }): string | null {
   if (!canEditExposureDimensions) {
     return "You don't have permission to edit this Data Source's settings.";
   }
+  const exposureQueries = datasource.settings.queries?.exposure ?? [];
   // The queries whose post-stratification the save would change
-  const queries = (datasource.settings.queries?.exposure ?? []).filter(
+  const queries = exposureQueries.filter(
     (q) =>
       getColumnsWithValues(q).has(row.name) ||
       q.postStratificationDimensions?.includes(row.dimension),
   );
-  return queries.every((q) => canUpdateExposureQuery(q, datasource))
-    ? null
-    : "You don't have permission to edit every assignment query that uses this dimension.";
+  if (!queries.every((q) => canUpdateExposureQuery(q, datasource))) {
+    return "You don't have permission to edit every assignment query that uses this dimension.";
+  }
+  // Without incremental refresh, only the assignment queries with values
+  // pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  if (
+    checked ||
+    hasIncrementalRefresh ||
+    getQueriesWithValues(row, datasource).length
+  ) {
+    return null;
+  }
+  if (!datasource.properties?.supportsWritingTables) {
+    return `${datasource.name} doesn't support incremental refresh, so dimensions without values can't be pre-computed.`;
+  }
+  if (!hasPipelineFeature) {
+    return "Pre-computing dimensions without values needs incremental refresh, which your plan doesn't include.";
+  }
+  return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
+}
+
+export function getQueriesWithValues(
+  row: Pick<DimensionConfigRow, "name" | "exposureQueryIds">,
+  datasource: DataSourceInterfaceWithParams,
+): ExposureQuery[] {
+  return (datasource.settings.queries?.exposure ?? []).filter(
+    (q) =>
+      row.exposureQueryIds.includes(q.id) &&
+      getColumnsWithValues(q).has(row.name),
+  );
 }
 
 export default function EditPrecomputeModal({
@@ -93,6 +131,9 @@ export default function EditPrecomputeModal({
   const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>
     draft[row.dimension] ?? row.precompute;
+  // Without it, only the assignment queries with values pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
   const sqlCounts = countPrecomputedSqlDimensions(
     rows.flatMap((r) =>
       r.sqlDimension
@@ -105,9 +146,12 @@ export default function EditPrecomputeModal({
     if (row.source === "exposureQuery") {
       return getExposureDimensionPrecomputeDisabledReason({
         row,
+        checked: checked(row),
         datasource,
         canEditExposureDimensions,
         canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
+        hasPipeline,
+        hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       });
     }
     const dimension = row.sqlDimension;
@@ -140,6 +184,15 @@ export default function EditPrecomputeModal({
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const partlyPrecomputed = hasIncrementalRefresh
+    ? []
+    : changes.filter(
+        (r) =>
+          r.source === "exposureQuery" &&
+          draft[r.dimension] &&
+          getQueriesWithValues(r, datasource).length <
+            r.exposureQueryIds.length,
+      );
 
   return (
     <ModalStandard
@@ -244,6 +297,36 @@ export default function EditPrecomputeModal({
             Every dimension on {datasource.name} is used for
             post-stratification.
           </Text>
+        )}
+        {partlyPrecomputed.length > 0 && (
+          <Callout status="warning">
+            {partlyPrecomputed.map((r, i) => (
+              <Fragment key={r.dimension}>
+                {i > 0 && (i === partlyPrecomputed.length - 1 ? " and " : ", ")}
+                <Text weight="semibold">{r.name}</Text>
+              </Fragment>
+            ))}{" "}
+            will only be pre-computed in assignment queries with values
+            {!datasource.properties?.supportsWritingTables ? (
+              <>
+                , since {datasource.name} doesn&apos;t support incremental
+                refresh.
+              </>
+            ) : !hasCommercialFeature("pipeline-mode") ? (
+              <>
+                . Incremental refresh pre-computes{" "}
+                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
+                assignment query, but your plan doesn&apos;t include it.
+              </>
+            ) : (
+              <>
+                , since {datasource.name} isn&apos;t on incremental refresh.
+                Turn on incremental refresh to pre-compute{" "}
+                {partlyPrecomputed.length === 1 ? "it" : "them"} in every
+                assignment query.
+              </>
+            )}
+          </Callout>
         )}
       </Flex>
     </ModalStandard>

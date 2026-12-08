@@ -13,6 +13,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { hasFileConfig } from "@/services/env";
+import { useUser } from "@/services/UserContext";
+import { datasourceHasWritablePipeline } from "@/services/experiments";
 import PageHead from "@/components/Layout/PageHead";
 import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -295,6 +297,7 @@ function PrecomputeSetting({
   const { apiCall } = useAuth();
   const { dimensions, mutateDefinitions } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
+  const { hasCommercialFeature } = useUser();
   const {
     hasPrecomputeFeature,
     precomputeOffForOrg,
@@ -323,9 +326,15 @@ function PrecomputeSetting({
     ? "Used for post-stratification, which pre-computes it."
     : getExposureDimensionPrecomputeDisabledReason({
         row,
+        checked: row.precompute,
         datasource,
         canEditExposureDimensions,
         canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
+        hasPipeline: datasourceHasWritablePipeline(
+          datasource,
+          hasCommercialFeature("pipeline-mode"),
+        ),
+        hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       });
 
   const save = async (precompute: boolean) => {
