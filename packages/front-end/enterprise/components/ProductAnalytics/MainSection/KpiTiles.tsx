@@ -1,0 +1,88 @@
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import type { CSSProperties } from "react";
+import { PiArrowDown, PiArrowUp } from "react-icons/pi";
+import Text from "@/ui/Text";
+import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import styles from "./KpiTiles.module.scss";
+
+export type KpiTile = { label: string; value: string; delta: KpiDelta };
+
+const MAX_COLUMNS = 4;
+
+function KpiDeltaLine({
+  delta,
+  comparisonText,
+}: {
+  delta: KpiDelta;
+  comparisonText: { short: string; long: string };
+}) {
+  switch (delta.state) {
+    case "off":
+      return null;
+    case "unavailable":
+      return (
+        <Text size="sm" color="text-low">
+          —
+        </Text>
+      );
+    case "flat":
+    case "changed": {
+      const changed = delta.state === "changed";
+      const direction = changed ? delta.direction : null;
+      return (
+        <Flex
+          align="center"
+          gap="1"
+          wrap="wrap"
+          className={changed ? styles[delta.tone] : styles.flat}
+        >
+          <Flex align="center" gap="1" aria-hidden>
+            {direction === "up" && <PiArrowUp />}
+            {direction === "down" && <PiArrowDown />}
+            <Text size="sm" weight="medium">
+              {delta.text}
+            </Text>
+            <Text size="sm" color="text-low">
+              {comparisonText.short}
+            </Text>
+          </Flex>
+          <VisuallyHidden>
+            {direction === "up" ? "Up " : direction === "down" ? "Down " : ""}
+            {delta.text} {comparisonText.long}
+          </VisuallyHidden>
+        </Flex>
+      );
+    }
+  }
+}
+
+export default function KpiTiles({
+  tiles,
+  comparisonText,
+}: {
+  tiles: KpiTile[];
+  comparisonText: { short: string; long: string };
+}) {
+  return (
+    <Box
+      className={styles.grid}
+      style={
+        {
+          "--kpi-cols": Math.min(tiles.length, MAX_COLUMNS),
+        } as CSSProperties
+      }
+    >
+      {tiles.map((tile, i) => (
+        <Flex key={i} direction="column" gap="1" p="3" className={styles.tile}>
+          <Text color="text-mid" overflowWrap="anywhere">
+            {tile.label}
+          </Text>
+          <Text size="xl" weight="semibold" color="text-high">
+            {tile.value}
+          </Text>
+          <KpiDeltaLine delta={tile.delta} comparisonText={comparisonText} />
+        </Flex>
+      ))}
+    </Box>
+  );
+}
