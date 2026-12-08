@@ -8,6 +8,7 @@ import {
   getComputableNewMetricIds,
 } from "shared/experiments";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
+import { useGrowthBook } from "@growthbook/growthbook-react";
 import {
   ExperimentSnapshotReportArgs,
   ReportInterface,
@@ -116,6 +117,19 @@ function useTrackFrontEndErrors(active: boolean, redesign: boolean) {
   }, [active, redesign]);
 }
 
+// Waits for the flags, so a visit is counted once and with the design it got.
+function useTrackResultsView(
+  active: boolean,
+  experimentId: string,
+  redesign: boolean,
+) {
+  const flagsReady = useGrowthBook()?.ready ?? false;
+  useEffect(() => {
+    if (!active || !flagsReady) return;
+    track("Experiment Results: view", { redesign });
+  }, [active, flagsReady, experimentId, redesign]);
+}
+
 export default function ResultsTab({
   experiment,
   envs,
@@ -171,6 +185,7 @@ export default function ResultsTab({
   const router = useRouter();
   const resultsRedesign = useResultsRedesign();
   useTrackFrontEndErrors(isTabActive, resultsRedesign);
+  useTrackResultsView(isTabActive, experiment.id, resultsRedesign);
 
   const {
     snapshot,

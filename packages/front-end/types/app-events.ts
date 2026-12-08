@@ -405,6 +405,9 @@ export type AppEvents = {
   "Experiment Results: toggle show values": {
     showValue: boolean;
   };
+  "Experiment Results: view": {
+    redesign: boolean;
+  };
   "Experiment Viewed": {
     leaf_id?: number;
     variationId: string;
