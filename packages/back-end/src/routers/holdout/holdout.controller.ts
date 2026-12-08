@@ -1,6 +1,5 @@
 import type { Response } from "express";
 import isEqual from "lodash/isEqual";
-import { omit } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import {
   CreateHoldoutInput,
@@ -11,17 +10,12 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { FeatureInterface } from "shared/types/feature";
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import {
-  getApplicableEnvIds,
   getEnabledHoldoutEnvironments,
   HoldoutStage,
   PermissionError,
 } from "shared/util";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
-import {
-  getContextFromReq,
-  getEnvironments,
-} from "back-end/src/services/organizations";
-import { getEnabledEnvironments } from "back-end/src/util/features";
+import { getContextFromReq } from "back-end/src/services/organizations";
 import {
   getAllExperiments,
   getExperimentById,
@@ -40,11 +34,6 @@ import {
   refreshHoldoutPayload,
   removeHoldoutMissingLink,
 } from "back-end/src/services/holdouts";
-import {
-  assertNoLinkedHoldoutExperiments,
-  getFeature,
-  removeHoldoutFromFeature,
-} from "back-end/src/models/FeatureModel";
 import { logger } from "back-end/src/util/logger";
 import { createExperimentSnapshot } from "back-end/src/services/experiments";
 import { auditDetailsCreate } from "back-end/src/services/audit";
@@ -441,69 +430,6 @@ export const deleteHoldout = async (
 };
 
 // endregion DELETE /holdout/:id
-
-// region DELETE /holdout/:id/feature/:featureId
-
-export const deleteHoldoutFeature = async (
-  req: AuthRequest<null, { id: string; featureId: string }>,
-  res: Response<{ status: 200 | 404 | 400; message?: string }>,
-) => {
-  const context = getContextFromReq(req);
-
-  const holdout = await context.models.holdout.getById(req.params.id);
-
-  if (!holdout) {
-    return res.status(404).json({ status: 404, message: "Holdout not found" });
-  }
-
-  const feature = await getFeature(context, req.params.featureId);
-
-  if (!feature) {
-    return res.status(404).json({ status: 404, message: "Feature not found" });
-  }
-
-  if (!feature.holdout) {
-    return res.status(400).json({
-      status: 400,
-      message: "Feature is not linked to a holdout",
-    });
-  }
-
-  // Stripping the holdout changes what the live flag serves, so it takes
-  // publish authority over the environments it serves in — not draft authority.
-  if (
-    !context.permissions.canPublishFeature(
-      feature,
-      Array.from(
-        getEnabledEnvironments(
-          feature,
-          // The flag's APPLICABLE environments, not every org environment: an
-          // org environment excluded from the flag's project isn't one this
-          // change serves, and demanding authority there produced false 403s.
-          getApplicableEnvIds(getEnvironments(context.org), feature),
-        ),
-      ),
-    )
-  ) {
-    context.permissions.throwPermissionError();
-  }
-
-  // Same invariant as the revision-based removal path: don't strip the holdout
-  // off a feature while a linked experiment still belongs to it, or the
-  // experiment would be left held-out with no feature gating it. Detach the
-  // experiment (remove its rule, or remove it from the holdout) first.
-  await assertNoLinkedHoldoutExperiments(context, holdout.id, feature.rules);
-
-  await removeHoldoutFromFeature(context, feature);
-
-  await context.models.holdout.update(holdout, {
-    linkedFeatures: omit(holdout.linkedFeatures, feature.id),
-  });
-
-  return res.status(200).json({ status: 200 });
-};
-
-// endregion DELETE /holdout/:id/feature/:featureId
 
 // region DELETE /holdout/:id/missing/:kind/:itemId
 
