@@ -2317,33 +2317,32 @@ export default function ReviewScroll({
                       </DropdownMenuItem>
                     </DropdownMenu>
                     <span className={styles.dockSpacer} />
-                    {canRequestChanges && shown !== SUMMARY && (
-                      <IconButton
-                        type="button"
-                        size={radixSize("md")}
-                        variant="ghost"
-                        color="red"
-                        aria-label="Request changes"
-                        className={styles.dockIcon}
-                        onClick={() => startComment(true)}
-                      >
-                        {revisionStatusIcon("changes-requested")}
-                      </IconButton>
-                    )}
-                    {(view.permissions.canComment || here.length > 0) && (
-                      <IconButton
-                        type="button"
-                        size={radixSize("md")}
-                        variant="ghost"
-                        aria-label={
-                          here.length ? `${here.length} comments` : "Comment"
-                        }
-                        className={styles.dockIcon}
-                        onClick={toggleComments}
-                      >
-                        <CommentCount count={here.length} />
-                      </IconButton>
-                    )}
+                    {/* A draft picks comment or change request itself. At
+                    the Summary, the verdicts take the room. */}
+                    {(view.permissions.canComment || here.length > 0) &&
+                      (shown === SUMMARY ? (
+                        <IconButton
+                          type="button"
+                          size={radixSize("md")}
+                          variant="ghost"
+                          aria-label={
+                            here.length ? `${here.length} comments` : "Comment"
+                          }
+                          className={styles.dockIcon}
+                          onClick={toggleComments}
+                        >
+                          <CommentCount count={here.length} />
+                        </IconButton>
+                      ) : (
+                        <Button
+                          size="md"
+                          variant="outline"
+                          icon={<CommentCount count={here.length} />}
+                          onClick={toggleComments}
+                        >
+                          Comment
+                        </Button>
+                      ))}
                     {shown !== SUMMARY ? (
                       <Button
                         size="md"

@@ -1165,4 +1165,9 @@ button.decisionBox {
   white-space: normal;
   line-height: 1.15;
   text-align: left;
+
+  // Sized to its longest word, the button would squeeze its icon.
+  > svg {
+    flex-shrink: 0;
+  }
 }
