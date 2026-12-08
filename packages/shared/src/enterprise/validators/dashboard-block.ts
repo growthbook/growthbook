@@ -122,12 +122,14 @@ type BlockSizeConfig = Pick<
   "chartType" | "chartSettings" | "dataset"
 >;
 
-export function getBlockSizeBounds(
-  blockType: DashboardBlockType | string,
-  config?: BlockSizeConfig,
-): BlockSizeBounds {
+/** The size bounds for a block, including its chart type's and style's. */
+export function getBlockSizeBoundsForBlock(block: {
+  type: DashboardBlockType | string;
+  config?: BlockSizeConfig;
+}): BlockSizeBounds {
+  const { type, config } = block;
   const bounds =
-    DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
+    DEFAULT_BLOCK_SIZE_BY_TYPE[type as DashboardBlockType] ??
     DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
   if (!isBigNumberTiles(config)) return bounds;
   const tileCount = datasetHasValues(config?.dataset)
@@ -138,14 +140,6 @@ export function getBlockSizeBounds(
     h: getBigNumberTilesHeight(tileCount),
     minH: BIG_NUMBER_TILES_MIN_H,
   };
-}
-
-/** The size bounds for a block, including its chart type's and style's. */
-export function getBlockSizeBoundsForBlock(block: {
-  type: string;
-  config?: BlockSizeConfig;
-}): BlockSizeBounds {
-  return getBlockSizeBounds(block.type, block.config);
 }
 
 const baseBlockInterface = z
