@@ -33,18 +33,13 @@ import {
 } from "shared/types/organization";
 import { fetch } from "back-end/src/util/http.util";
 import { LicenseServerError } from "back-end/src/util/errors";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { getLicenseByKey, LicenseModel } from "./models/licenseModel";
 import { LICENSE_PUBLIC_KEY } from "./public-key";
 
 export const LICENSE_SERVER_URL =
   process.env.LICENSE_SERVER_URL ||
   "https://central-license-server.growthbook.io/api/v1/";
-
-// mimic behavior in back-end/src/util/env.ts
-const APP_ORIGIN = (process.env.APP_ORIGIN || "http://localhost:3000").replace(
-  /\/+$/,
-  "",
-);
 
 const logBase = parseProcessLogBase();
 

@@ -479,6 +479,26 @@ export default defineConfig([
     },
   },
   {
+    files: ["./packages/back-end/src/**/*.ts"],
+    ignores: [
+      "./packages/back-end/src/util/env.ts",
+      "./packages/back-end/src/init/dotenv.ts",
+      "./packages/back-end/src/scripts/**/*",
+    ],
+
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[object.name='process'][property.name='env']",
+          message:
+            "Read environment variables in back-end/src/util/env.ts and import the parsed value from there. A second read drifts from its parsing (APP_ORIGIN, #6281).",
+        },
+      ],
+    },
+  },
+  {
     files: [
       "./packages/back-end/src/controllers/**/*.ts",
       "./packages/back-end/src/routers/**/*.controller.ts",

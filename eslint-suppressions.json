@@ -1,6 +1,131 @@
 {
+  "packages/back-end/src/app.ts": {
+    "no-restricted-syntax": {
+      "count": 9
+    }
+  },
+  "packages/back-end/src/controllers/license.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/enterprise/billing/index.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "packages/back-end/src/enterprise/licenseUtil.ts": {
+    "no-restricted-syntax": {
+      "count": 35
+    }
+  },
+  "packages/back-end/src/enterprise/sandbox/sandbox-core.ts": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "packages/back-end/src/enterprise/sandbox/sandbox-pool.ts": {
+    "no-restricted-syntax": {
+      "count": 13
+    }
+  },
   "packages/back-end/src/events/handlers/legacy.ts": {
     "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/init/mongo.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/instrumentation.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/models/AITokenUsageModel.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/ExperimentModel.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/GeneratedHypothesis.ts": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/back-end/src/models/SdkConnectionCacheModel.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/routers/organizations/organizations.controller.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/routers/users/users.controller.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/athena.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/auth/OpenIdAuthConnection.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/features.ts": {
+    "no-restricted-syntax": {
+      "count": 12
+    }
+  },
+  "packages/back-end/src/services/python.ts": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "packages/back-end/src/services/queueing.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/snowflake.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/stats.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "packages/back-end/src/services/tracing.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/vercel-native-integration.service.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/tracing.opentelemetry.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/util/logger.ts": {
+    "no-restricted-syntax": {
       "count": 1
     }
   },
