@@ -1,8 +1,8 @@
 import {
   DimensionFindingsInterface,
-  ExperimentFindingComputedRow,
-  ExperimentFindingsDimension,
-  getExperimentFindings,
+  DimensionFindingComputedRow,
+  DimensionFindingsEntry,
+  combineDimensionFindings,
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -26,7 +26,7 @@ export type ResolvedDimensionFindings = {
   >;
   familySize: number;
   testsByMetric: Record<string, number>;
-  rows: ExperimentFindingComputedRow[];
+  rows: DimensionFindingComputedRow[];
 };
 
 export type DimensionFindingsStatus = {
@@ -39,7 +39,7 @@ export function resolveDimensionFindings(
 ): ResolvedDimensionFindings {
   const coming = doc.completedAt === null;
   const dimensions: ResolvedDimensionFindings["dimensions"] = {};
-  const forFindings: Record<string, ExperimentFindingsDimension> = {};
+  const forFindings: Record<string, DimensionFindingsEntry> = {};
 
   for (const [dimensionId, entry] of Object.entries(doc.dimensions)) {
     const unwritten = entry.status === "pending" || entry.status === "prepared";
@@ -59,7 +59,7 @@ export function resolveDimensionFindings(
         : entry;
   }
 
-  const { status, familySize, testsByMetric, rows } = getExperimentFindings({
+  const { status, familySize, testsByMetric, rows } = combineDimensionFindings({
     dimensions: forFindings,
     settings: doc.settings,
   });

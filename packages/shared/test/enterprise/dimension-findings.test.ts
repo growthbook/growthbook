@@ -1,12 +1,12 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import {
-  DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
-  ExperimentFindingsDimension,
-  experimentFindingComputedRow,
-  experimentFindingRow,
-  experimentFindingsDimension,
+  DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  DimensionFindingsEntry,
+  dimensionFindingComputedRow,
+  dimensionFindingRow,
+  dimensionFindingsEntry,
   getDimensionFindingRows,
-  getExperimentFindings,
+  combineDimensionFindings,
 } from "shared/enterprise";
 import { adjustPValuesBenjaminiHochberg } from "shared/experiments";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
@@ -67,6 +67,7 @@ function findingRows(
     Partial<FindingRowsArgs>,
 ) {
   return getDimensionFindingRows({
+    differenceType: "relative",
     variationIds: ["control", "treatment"],
     goalMetricIds: ["goal"],
     guardrailMetricIds: [],
@@ -103,7 +104,7 @@ describe("getDimensionFindingRows", () => {
       overall: countryOverall,
       metricIds: ["goal"],
     });
-    findings.forEach((row) => experimentFindingRow.parse(row));
+    findings.forEach((row) => dimensionFindingRow.parse(row));
     const { US, UK, Germany, Brazil } = rowsByValue(findings);
 
     expect(testsRun).toBe(4);
@@ -128,6 +129,20 @@ describe("getDimensionFindingRows", () => {
     expect(Germany.ciLower).toBeCloseTo(-9.06, 2);
     expect(Germany.ciUpper).toBeCloseTo(-0.94, 2);
   });
+
+  it.each(["absolute", "scaled"] as const)(
+    "throws for the %s analysis",
+    (differenceType) => {
+      expect(() =>
+        findingRows({
+          differenceType,
+          results: country,
+          overall: countryOverall,
+          metricIds: ["goal"],
+        }),
+      ).toThrow("relative analysis");
+    },
+  );
 
   it("keeps a row only when a read could show it", () => {
     const { findings, testsRun } = findingRows({
@@ -457,11 +472,11 @@ describe("getDimensionFindingRows", () => {
   });
 });
 
-describe("getExperimentFindings", () => {
-  const settings = DEFAULT_EXPERIMENT_FINDINGS_SETTINGS;
+describe("combineDimensionFindings", () => {
+  const settings = DEFAULT_DIMENSION_FINDINGS_SETTINGS;
   const succeeded = (
     result: ReturnType<typeof getDimensionFindingRows>,
-  ): ExperimentFindingsDimension => ({ status: "succeeded", ...result });
+  ): DimensionFindingsEntry => ({ status: "succeeded", ...result });
   const countryEntry = succeeded(
     findingRows({
       results: country,
@@ -486,13 +501,14 @@ describe("getExperimentFindings", () => {
       }),
     };
     Object.values(dimensions).forEach((entry) =>
-      experimentFindingsDimension.parse(entry),
+      dimensionFindingsEntry.parse(entry),
     );
-    const { status, rows, familySize, testsByMetric } = getExperimentFindings({
-      dimensions,
-      settings,
-    });
-    rows.forEach((row) => experimentFindingComputedRow.parse(row));
+    const { status, rows, familySize, testsByMetric } =
+      combineDimensionFindings({
+        dimensions,
+        settings,
+      });
+    rows.forEach((row) => dimensionFindingComputedRow.parse(row));
     const { US, UK, Germany, Brazil } = rowsByValue(rows);
 
     expect(status).toBe("done");
@@ -578,7 +594,7 @@ describe("getExperimentFindings", () => {
     );
 
     const stored = run(settings.fdrSome);
-    const { rows, familySize } = getExperimentFindings({
+    const { rows, familySize } = combineDimensionFindings({
       dimensions: stored,
       settings,
     });
@@ -616,24 +632,24 @@ describe("getExperimentFindings", () => {
       testsByMetric: { goal: 50 },
       findings: countryEntry.findings,
     };
-    const failed: ExperimentFindingsDimension = {
+    const failed: DimensionFindingsEntry = {
       ...unfinished,
       status: "failed",
       error: "query failed",
     };
-    const alone = getExperimentFindings({
+    const alone = combineDimensionFindings({
       dimensions: { country: countryEntry },
       settings,
     });
 
     expect(
-      getExperimentFindings({
+      combineDimensionFindings({
         dimensions: { country: countryEntry, device: failed },
         settings,
       }),
     ).toEqual(alone);
     expect(
-      getExperimentFindings({
+      combineDimensionFindings({
         dimensions: {
           country: countryEntry,
           device: failed,
@@ -647,7 +663,7 @@ describe("getExperimentFindings", () => {
 
   it("takes the tier thresholds from the settings", () => {
     const tier = (fdrHigh: number, fdrSome: number) =>
-      getExperimentFindings({
+      combineDimensionFindings({
         dimensions: {
           plan: succeeded({
             testsRun: 1,
@@ -700,7 +716,7 @@ describe("getExperimentFindings", () => {
         fdrSome: settings.fdrSome,
       }),
     );
-    const { rows, familySize, testsByMetric } = getExperimentFindings({
+    const { rows, familySize, testsByMetric } = combineDimensionFindings({
       dimensions: { country: entry },
       settings,
     });
@@ -717,7 +733,7 @@ describe("getExperimentFindings", () => {
   });
 
   it("sums the counts of the dimensions", () => {
-    const { familySize, testsByMetric } = getExperimentFindings({
+    const { familySize, testsByMetric } = combineDimensionFindings({
       dimensions: {
         browser: succeeded({
           testsRun: 12,

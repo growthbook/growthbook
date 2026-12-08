@@ -1,18 +1,18 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
+import { DifferenceType } from "shared/types/stats";
 import type {
-  ExperimentFindingComputedRow,
-  ExperimentFindingRow,
-  ExperimentFindingTier,
-  ExperimentFindingsDimension,
-  ExperimentFindingsSettings,
-} from "./validators/experiment-findings";
+  DimensionFindingComputedRow,
+  DimensionFindingRow,
+  DimensionFindingTier,
+  DimensionFindingsEntry,
+  DimensionFindingsSettings,
+} from "./validators/dimension-findings";
 
-export const DEFAULT_EXPERIMENT_FINDINGS_SETTINGS: ExperimentFindingsSettings =
-  {
-    fdrHigh: 0.01,
-    fdrSome: 0.05,
-  };
+export const DEFAULT_DIMENSION_FINDINGS_SETTINGS: DimensionFindingsSettings = {
+  fdrHigh: 0.01,
+  fdrSome: 0.05,
+};
 
 type Bounds = [number | null, number | null];
 
@@ -122,6 +122,10 @@ function getTestedSlices(
  * `overall` must be the same analysis with the first variation as its baseline,
  * and `variationIds` must be in the order of their variations.
  *
+ * Throws unless the analysis is relative: the weights of the rest are the
+ * baseline metric totals, which only combine relative lifts, and a scaled
+ * effect grows with the size of its slice.
+ *
  * A value whose SRM p-value is below `srmThreshold` gets no rows. A value is
  * not tested when it or the rest is below the metric's entry in
  * `minSampleSizes`; a metric without an entry has no minimum. The metrics in
@@ -132,6 +136,7 @@ function getTestedSlices(
  * `fdrSome`. Correcting never lowers a p-value, so no other row can get a tier.
  */
 export function getDimensionFindingRows({
+  differenceType,
   results,
   overall,
   variationIds,
@@ -143,6 +148,7 @@ export function getDimensionFindingRows({
   srmThreshold,
   fdrSome,
 }: {
+  differenceType: DifferenceType;
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
   variationIds: string[];
@@ -153,9 +159,17 @@ export function getDimensionFindingRows({
   minSampleSizes: Record<string, number>;
   srmThreshold: number;
   fdrSome: number;
-}): Pick<ExperimentFindingsDimension, "testsRun" | "testsByMetric"> & {
-  findings: ExperimentFindingRow[];
+}): Pick<DimensionFindingsEntry, "testsRun" | "testsByMetric"> & {
+  findings: DimensionFindingRow[];
 } {
+  if (differenceType !== "relative") {
+    // The methods here could be extended to absolute analyses but that is unnecessary
+    // for the first version of dimension findings.
+    throw new Error(
+      `Dimension findings need a relative analysis, not ${differenceType}`,
+    );
+  }
+
   const units = results.map((result) =>
     result.variations.reduce((sum, variation) => sum + variation.users, 0),
   );
@@ -164,7 +178,7 @@ export function getDimensionFindingRows({
 
   let testsRun = 0;
   const testsByMetric: Record<string, number> = {};
-  const findings: ExperimentFindingRow[] = [];
+  const findings: DimensionFindingRow[] = [];
   metricIds.forEach((metricId) => {
     for (
       let variationIndex = 1;
@@ -223,8 +237,8 @@ export function getDimensionFindingRows({
 
 function getTier(
   pValueAdjusted: number | null,
-  settings: ExperimentFindingsSettings,
-): ExperimentFindingTier | null {
+  settings: DimensionFindingsSettings,
+): DimensionFindingTier | null {
   if (pValueAdjusted === null) return null;
   if (pValueAdjusted <= settings.fdrHigh) return "high";
   if (pValueAdjusted <= settings.fdrSome) return "some";
@@ -237,22 +251,22 @@ function getTier(
  * counted tests for its metric. The rows must have been stored with
  * `settings.fdrSome`.
  */
-export function getExperimentFindings({
+export function combineDimensionFindings({
   dimensions,
   settings,
 }: {
-  dimensions: Record<string, ExperimentFindingsDimension>;
-  settings: ExperimentFindingsSettings;
+  dimensions: Record<string, DimensionFindingsEntry>;
+  settings: DimensionFindingsSettings;
 }): {
   status: "analyzing" | "done";
   familySize: number;
   testsByMetric: Record<string, number>;
-  rows: ExperimentFindingComputedRow[];
+  rows: DimensionFindingComputedRow[];
 } {
   const entries = Object.entries(dimensions);
   let familySize = 0;
   const testsByMetric: Record<string, number> = {};
-  const stored: (ExperimentFindingRow & { dimensionId: string })[] = [];
+  const stored: (DimensionFindingRow & { dimensionId: string })[] = [];
   const tests: { index: number; pValue: number }[] = [];
   entries.forEach(([dimensionId, entry]) => {
     if (entry.status !== "succeeded") return;

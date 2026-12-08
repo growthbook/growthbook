@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import {
-  ExperimentFindingsDimension,
-  experimentFindingsDimension,
+  DimensionFindingsEntry,
+  dimensionFindingsEntry,
   getPendingDimensionFindingsEntry,
 } from "shared/enterprise";
 import {
@@ -28,7 +28,7 @@ const context = {
   models: {},
 } as unknown as Context;
 
-const succeededEntry: ExperimentFindingsDimension = {
+const succeededEntry: DimensionFindingsEntry = {
   status: "succeeded",
   snapshotId: "snp_a",
   testsRun: 1,
@@ -59,7 +59,8 @@ describe("DimensionFindingsModel", () => {
       organization?: string;
       snapshotId?: string;
       completedAt?: Date | null;
-      dimensions?: Record<string, ExperimentFindingsDimension>;
+      experiment?: string;
+      dimensions?: Record<string, DimensionFindingsEntry>;
     } = {},
   ) =>
     collection().insertOne({
@@ -88,8 +89,9 @@ describe("DimensionFindingsModel", () => {
   });
 
   beforeEach(async () => {
-    canReadSingleProjectResource.mockReturnValue(true);
-    hasPremiumFeature.mockReturnValue(true);
+    // Shared across tests, so call history has to be dropped between them.
+    canReadSingleProjectResource.mockClear().mockReturnValue(true);
+    hasPremiumFeature.mockClear().mockReturnValue(true);
     model = new DimensionFindingsModel(context);
     await waitForIndexes();
   });
@@ -186,7 +188,7 @@ describe("DimensionFindingsModel", () => {
         model.setDimensionFindingsEntry("snp_main", "dim_country", {
           ...succeededEntry,
           testsRun: "two",
-        } as unknown as ExperimentFindingsDimension),
+        } as unknown as DimensionFindingsEntry),
       ).rejects.toThrow();
       expect(await readDimensions("dfnd_1")).toEqual({
         dim_country: getPendingDimensionFindingsEntry(),
@@ -355,7 +357,7 @@ describe("DimensionFindingsModel", () => {
 
       const entry = (await readDimensions("dfnd_1")).dim_country;
       expect("snapshotId" in entry).toBe(false);
-      expect(experimentFindingsDimension.safeParse(entry).success).toBe(true);
+      expect(dimensionFindingsEntry.safeParse(entry).success).toBe(true);
     });
 
     it("truncates a long error", async () => {
@@ -385,6 +387,22 @@ describe("DimensionFindingsModel", () => {
       canReadSingleProjectResource.mockReturnValue(false);
 
       expect(await model.getBySnapshotId("snp_main")).toBeNull();
+    });
+
+    it("returns null when the experiment cannot be read", async () => {
+      // An unreadable experiment is left out of foreignRefs entirely, so the
+      // ref is missing rather than present-and-denied.
+      await seed("dfnd_1", { experiment: "exp_hidden" });
+
+      expect(await model.getBySnapshotId("snp_main")).toBeNull();
+      // Never reached: a missing ref must not fall through to the org-wide check.
+      expect(canReadSingleProjectResource).not.toHaveBeenCalled();
+    });
+
+    it("leaves out a document whose experiment cannot be read", async () => {
+      await seed("dfnd_1", { experiment: "exp_hidden" });
+
+      expect(await model.getBySnapshotIds(["snp_main"])).toEqual([]);
     });
 
     it("returns nothing for an empty list of ids", async () => {

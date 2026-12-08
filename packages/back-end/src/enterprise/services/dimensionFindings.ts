@@ -1,6 +1,6 @@
 import {
-  DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
-  ExperimentFindingsDimension,
+  DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  DimensionFindingsEntry,
   getDimensionFindingRows,
   getHealthSettings,
   getPendingDimensionFindingsEntry,
@@ -12,6 +12,7 @@ import {
 } from "shared/experiments";
 import { getSnapshotAnalysis } from "shared/util";
 import { ExperimentReportResultDimension } from "shared/types/report";
+import { DifferenceType } from "shared/types/stats";
 import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
@@ -34,6 +35,7 @@ export type DimensionFindingRowsArgs = Parameters<
 >[0];
 
 export function getDimensionFindingRowsArgs({
+  differenceType,
   results,
   overall,
   settings,
@@ -42,6 +44,7 @@ export function getDimensionFindingRowsArgs({
   srmThreshold,
   fdrSome,
 }: {
+  differenceType: DifferenceType;
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
   settings: Pick<
@@ -76,6 +79,7 @@ export function getDimensionFindingRowsArgs({
   );
 
   return {
+    differenceType,
     results,
     overall,
     // The analysis pairs results with variations by index, baseline first.
@@ -144,10 +148,9 @@ export async function createDimensionFindingsForUpdate({
   }
   if (!safeDimensionIds.length) return;
 
-  const dimensions: Record<string, ExperimentFindingsDimension> =
-    Object.fromEntries(
-      safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
-    );
+  const dimensions: Record<string, DimensionFindingsEntry> = Object.fromEntries(
+    safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
+  );
 
   try {
     await context.models.dimensionFindings.create({
@@ -156,7 +159,7 @@ export async function createDimensionFindingsForUpdate({
       snapshotId: snapshot.id,
       // Set when the update stops producing entries; see markComplete.
       completedAt: null,
-      settings: DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
+      settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
       dimensions,
     });
   } catch (e) {
@@ -190,7 +193,8 @@ export async function writeDimensionFindingsForBreakdown({
     return;
   }
 
-  const results = getSnapshotAnalysis(snapshot)?.results ?? null;
+  const analysis = getSnapshotAnalysis(snapshot);
+  const results = analysis?.results ?? null;
   const mainSnapshot = await findSnapshotById(context, sourceSnapshotId);
   const overall = mainSnapshot
     ? (getSnapshotAnalysis(mainSnapshot)?.results[0] ?? null)
@@ -210,8 +214,24 @@ export async function writeDimensionFindingsForBreakdown({
     return;
   }
 
+  // getDimensionFindingRows only combines relative lifts. Fail the dimension
+  // rather than let it throw out of the worker.
+  const differenceType = analysis?.settings.differenceType ?? "relative";
+  if (differenceType !== "relative") {
+    await context.models.dimensionFindings.markDimensionFindingsFailed(
+      sourceSnapshotId,
+      dimensionId,
+      {
+        breakdownSnapshotId: snapshot.id,
+        error: `Dimension findings need a relative analysis, not ${differenceType}`,
+      },
+    );
+    return;
+  }
+
   const { testsRun, testsByMetric, findings } = getDimensionFindingRows(
     getDimensionFindingRowsArgs({
+      differenceType,
       results,
       overall,
       settings: snapshot.settings,

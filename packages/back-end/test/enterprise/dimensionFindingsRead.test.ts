@@ -1,6 +1,6 @@
 import {
   DimensionFindingsInterface,
-  ExperimentFindingsDimension,
+  DimensionFindingsEntry,
 } from "shared/enterprise";
 import { ApiReqContext } from "back-end/types/api";
 import {
@@ -11,8 +11,8 @@ import {
 } from "back-end/src/enterprise/services/dimensionFindingsRead";
 
 function entry(
-  overrides: Partial<ExperimentFindingsDimension> = {},
-): ExperimentFindingsDimension {
+  overrides: Partial<DimensionFindingsEntry> = {},
+): DimensionFindingsEntry {
   return {
     status: "pending",
     testsRun: 0,
@@ -37,7 +37,7 @@ function signal(overrides = {}) {
   };
 }
 
-function succeededEntry(overrides = {}): ExperimentFindingsDimension {
+function succeededEntry(overrides = {}): DimensionFindingsEntry {
   return entry({
     status: "succeeded",
     snapshotId: "snp_breakdown",

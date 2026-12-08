@@ -1,7 +1,7 @@
 import {
   MAX_FINDINGS_ERROR_LENGTH,
   dimensionFindingsValidator,
-  experimentFindingsDimension,
+  dimensionFindingsEntry,
   getPendingDimensionFindingsEntry,
   isSafeDimensionFindingsKey,
 } from "shared/enterprise";
@@ -72,7 +72,7 @@ describe("isSafeDimensionFindingsKey", () => {
 describe("getPendingDimensionFindingsEntry", () => {
   it("is a valid pending entry", () => {
     expect(
-      experimentFindingsDimension.parse(getPendingDimensionFindingsEntry()),
+      dimensionFindingsEntry.parse(getPendingDimensionFindingsEntry()),
     ).toEqual({
       status: "pending",
       testsRun: 0,

@@ -10,7 +10,7 @@ import {
   toMetricResultsList,
   VariationAdjustmentImpact,
 } from "shared/experiments";
-import { ExperimentFindingComputedRow } from "shared/enterprise";
+import { DimensionFindingComputedRow } from "shared/enterprise";
 import { getSnapshotAnalysis } from "shared/util";
 import { ApiAdvisory, MAX_API_ADVISORIES, Variation } from "shared/validators";
 import { DifferenceType } from "shared/types/stats";
@@ -243,7 +243,7 @@ function getDimensionLabel(dimensionId: string): string {
 }
 
 type TieredRow = {
-  row: ExperimentFindingComputedRow;
+  row: DimensionFindingComputedRow;
   tier: "high" | "some";
   pValueAdjusted: number;
   metric: ExperimentMetricInterface;
@@ -290,7 +290,7 @@ export function toDimensionFindingAdvisories({
   differenceType,
   limit,
 }: {
-  rows: ExperimentFindingComputedRow[];
+  rows: DimensionFindingComputedRow[];
   metricMap: Map<string, ExperimentMetricInterface>;
   variationsByKey: Map<string, Pick<Variation, "id" | "name">>;
   metricRoles: MetricRoles;

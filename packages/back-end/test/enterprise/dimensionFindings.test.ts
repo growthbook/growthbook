@@ -136,6 +136,7 @@ beforeEach(() => {
 
 describe("getDimensionFindingRowsArgs", () => {
   const base = {
+    differenceType: "relative" as const,
     results: [resultDimension("US")],
     overall: resultDimension(""),
     metricMap: new Map<string, ExperimentMetricInterface>(),
