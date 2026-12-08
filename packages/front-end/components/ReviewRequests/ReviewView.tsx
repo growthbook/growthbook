@@ -41,6 +41,7 @@ import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import { TextField } from "@/ui/TextField";
 import QuickEditButton, {
   revealsQuickEdit,
@@ -711,15 +712,10 @@ function ReviewContent({
               </Callout>
             )}
             {view.divergence && (
-              <Callout
-                status="warning"
-                size="sm"
-                mb="3"
-                icon={<PiGitMergeBold />}
-              >
+              <HelperText status="warning" mt="3" icon={<PiGitMergeBold />}>
                 Live changed after this draft was created. The summary shows how
                 to bring it up to date.
-              </Callout>
+              </HelperText>
             )}
           </>
         }
