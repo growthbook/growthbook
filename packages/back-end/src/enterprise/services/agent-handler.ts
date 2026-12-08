@@ -544,7 +544,8 @@ async function executeAgentTurn<TParams>({
       overrideModel,
       abortController.signal,
     );
-    if (await checkCancellation()) return;
+    // The signal, not the stored flag: the save that marks this turn streaming may not have landed.
+    if (abortController.signal.aborted) return;
 
     const stream = await streamingChatCompletion({
       context,
