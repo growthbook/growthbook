@@ -223,7 +223,10 @@ function sqlNumberCompare(
  * permission: a client key that reaches the SQL comes back.
  */
 function rowsMatchingSessionReplaySql(sql: string): SessionReplayRow[] {
-  if (sql.includes("FROM session_replay_metadata")) {
+  if (!sql.includes("FROM session_replay_sessions")) {
+    if (!sql.includes("FROM session_replay_metadata")) {
+      throw new Error(`Unexpected session replay query: ${sql}`);
+    }
     const sessionId = sqlColumnEquals(sql, "session_replay_id");
     return FIXTURES.filter(
       (fixture) =>
@@ -231,14 +234,10 @@ function rowsMatchingSessionReplaySql(sql: string): SessionReplayRow[] {
     );
   }
 
-  if (!sql.includes("FROM session_replay_sessions")) {
-    throw new Error(`Unexpected session replay query: ${sql}`);
-  }
-
   let rows = FIXTURES.slice();
-  const clientKeys = sqlStringIn(sql, "client_key");
-  if (clientKeys) {
-    rows = rows.filter((fixture) => clientKeys.includes(fixture.client_key));
+  const allowedKeys = sqlStringIn(sql, "client_key NOT");
+  if (allowedKeys) {
+    rows = rows.filter((fixture) => allowedKeys.includes(fixture.client_key));
   }
   const clientKey = sqlColumnEquals(sql, "client_key");
   if (clientKey !== null) {
@@ -272,19 +271,19 @@ function rowsMatchingSessionReplaySql(sql: string): SessionReplayRow[] {
       fixture.experiment_keys.includes(experimentKey),
     );
   }
-  const minDuration = sqlNumberCompare(sql, "duration_ms", ">=");
+  const minDuration = sqlNumberCompare(sql, "max\\(duration_ms\\)", ">=");
   if (minDuration !== null) {
     rows = rows.filter((fixture) => fixture.duration_ms >= minDuration);
   }
-  const maxDuration = sqlNumberCompare(sql, "duration_ms", "<=");
+  const maxDuration = sqlNumberCompare(sql, "max\\(duration_ms\\)", "<=");
   if (maxDuration !== null) {
     rows = rows.filter((fixture) => fixture.duration_ms <= maxDuration);
   }
-  const minEvents = sqlNumberCompare(sql, "event_count", ">=");
+  const minEvents = sqlNumberCompare(sql, "sum\\(event_count\\)", ">=");
   if (minEvents !== null) {
     rows = rows.filter((fixture) => fixture.event_count >= minEvents);
   }
-  const maxEvents = sqlNumberCompare(sql, "event_count", "<=");
+  const maxEvents = sqlNumberCompare(sql, "sum\\(event_count\\)", "<=");
   if (maxEvents !== null) {
     rows = rows.filter((fixture) => fixture.event_count <= maxEvents);
   }
