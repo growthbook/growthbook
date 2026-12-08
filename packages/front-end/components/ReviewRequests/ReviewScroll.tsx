@@ -37,6 +37,7 @@ import type {
 } from "@/components/Notifications/types";
 import Avatar from "@/ui/Avatar";
 import ScrollArea from "@/ui/ScrollArea";
+import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Heading from "@/ui/Heading";
@@ -1020,7 +1021,7 @@ export default function ReviewScroll({
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
   copyAs?: ReactNode;
-  // The versions compared, e.g. "v1 → v3", beside the changes' label.
+  // The versions compared, e.g. "v1 → v3", across from the changes' label.
   versions?: string | null;
   notices: ReactNode;
   // The changes, given what a card's comment button should open.
@@ -2187,16 +2188,24 @@ export default function ReviewScroll({
               Changes
             </Heading>
             {sections.length > 0 && (
-              <Text size="lg" color="text-low">
-                {sections.length}
-              </Text>
+              <Badge
+                label={String(sections.length)}
+                color="gray"
+                variant="soft"
+                radius="full"
+                size="sm"
+              />
             )}
-            {versions && (
-              <Text size="sm" color="text-low">
-                {versions}
-              </Text>
+            {(versions || copyAs) && (
+              <div className={styles.groupActions}>
+                {versions && (
+                  <Text size="sm" color="text-low">
+                    Revision {versions}
+                  </Text>
+                )}
+                {copyAs}
+              </div>
             )}
-            {copyAs && <div className={styles.groupActions}>{copyAs}</div>}
           </div>
           {/* The first change's own room above it is the gap. */}
           <Separator size="4" />
