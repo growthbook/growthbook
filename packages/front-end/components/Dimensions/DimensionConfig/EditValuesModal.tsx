@@ -80,6 +80,7 @@ export default function EditValuesModal({
   const pendingRun =
     refreshFinished && run?.status === "succeeded" && !run.saved ? run : null;
   const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
+  const updated = pendingRun?.runStarted ?? query.lastUpdated;
   const topValues = traffic?.topValues ?? [];
 
   const dirty =
@@ -241,11 +242,11 @@ export default function EditValuesModal({
               />
             </Flex>
             <Flex align="center" gap="3">
-              {query.lastUpdated && (
-                <Tooltip content={datetime(query.lastUpdated)}>
+              {updated && (
+                <Tooltip content={datetime(updated)}>
                   <Flex display="inline-flex" tabIndex={0}>
                     <Text size="sm" color="text-low">
-                      Updated {ago(query.lastUpdated)}
+                      Updated {ago(updated)}
                     </Text>
                   </Flex>
                 </Tooltip>
