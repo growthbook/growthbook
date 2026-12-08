@@ -898,8 +898,8 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   );
 }
 
-// Request changes and Approve. The one you chose stays, pressed, and opens a
-// menu to take it back.
+// Request changes and Approve. The one you chose wears a check and opens a
+// menu to edit or take it back.
 // Opens the review form with Approve chosen, wherever it's offered.
 export function approveButton(short = false) {
   return (
@@ -940,7 +940,6 @@ function ReviewDecisions({
       trigger={
         <Button
           size="md"
-          variant={color === "green" ? "solid" : "outline"}
           color={color}
           className={styles.chosenVerdict}
           icon={revisionStatusIcon(
@@ -976,7 +975,6 @@ function ReviewDecisions({
         : reviewPopover(
             <Button
               size="md"
-              variant="outline"
               color="red"
               icon={revisionStatusIcon("changes-requested")}
             >
