@@ -1,10 +1,12 @@
 import {
+  BIG_NUMBER_TILES_MAX_COLUMNS,
   DASHBOARD_GRID_COLS,
-  DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
+  DASHBOARD_GRID_MARGIN,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
   getBlockSizeBounds,
+  getBigNumberTilesHeight,
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
@@ -13,15 +15,6 @@ import {
   isBigNumberTiles,
   type ExplorationConfig,
 } from "shared/validators";
-import { BIG_NUMBER_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
-
-export const DASHBOARD_GRID_MARGIN = 12;
-
-// The title and padding around a block's content.
-export const BLOCK_CHROME_PX = 60;
-
-// One row of Big Numbers tiles: padding, label, value and delta line.
-const BIG_NUMBER_TILE_ROW_PX = 110;
 
 export type BlockInsertionPlacement = "before" | "after" | "gap";
 
@@ -333,16 +326,9 @@ export function getBigNumberTilesBlockHeight(
   tileCount: number,
   layout: { w: number; h: number },
 ): number {
-  const tileRows = Math.max(
-    1,
-    Math.ceil(tileCount / BIG_NUMBER_TILES_MAX_COLUMNS),
-  );
-  const neededPx = BLOCK_CHROME_PX + tileRows * BIG_NUMBER_TILE_ROW_PX;
-  const neededHeight = Math.ceil(
-    (neededPx + DASHBOARD_GRID_MARGIN) /
-      (DASHBOARD_GRID_ROW_HEIGHT_DEFAULT + DASHBOARD_GRID_MARGIN),
-  );
-  return tileRows === 1 && layout.w === DASHBOARD_GRID_COLS
+  const neededHeight = getBigNumberTilesHeight(tileCount);
+  return tileCount <= BIG_NUMBER_TILES_MAX_COLUMNS &&
+    layout.w === DASHBOARD_GRID_COLS
     ? Math.min(layout.h, neededHeight)
     : Math.max(layout.h, neededHeight);
 }

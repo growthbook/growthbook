@@ -13,6 +13,7 @@ import {
   dashboardBlockHasIds,
   DashboardInterface,
   DASHBOARD_GRID_COLS,
+  DASHBOARD_GRID_MARGIN,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
@@ -35,7 +36,6 @@ import { getAvailableBlockTypes } from "./dashboardBlockTypes";
 import {
   AddBlockOptions,
   blockFitsGap,
-  DASHBOARD_GRID_MARGIN,
   getHorizontalGridGaps,
   gridRectToPixels,
 } from "./dashboardLayout";

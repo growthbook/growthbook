@@ -1,3 +1,4 @@
+import type { ExplorationConfig } from "../../src/validators/product-analytics";
 import {
   DEFAULT_BLOCK_SIZE_BY_TYPE,
   getBlockSizeBounds,
@@ -34,6 +35,33 @@ describe("getBlockSizeBounds", () => {
       }),
     ).toEqual(defaults);
     expect(getBlockSizeBounds("metric-exploration")).toEqual(defaults);
+  });
+});
+
+describe("getBlockSizeBounds for Big Numbers tiles", () => {
+  const withValues = (count: number) =>
+    ({
+      chartType: "bigNumber",
+      chartSettings: tiles,
+      dataset: {
+        type: "metric",
+        values: Array.from({ length: count }, () => ({})),
+      },
+    }) as unknown as ExplorationConfig;
+
+  it("fits up to 4 tiles, one row, in the compact height", () => {
+    expect(
+      getBlockSizeBounds("metric-exploration", withValues(4)),
+    ).toMatchObject({ h: 4, minH: 3 });
+  });
+
+  it("makes a new block tall enough for every row of wrapped tiles", () => {
+    expect(
+      getBlockSizeBounds("metric-exploration", withValues(5)),
+    ).toMatchObject({ h: 6, minH: 3 });
+    expect(
+      getBlockSizeBounds("metric-exploration", withValues(9)),
+    ).toMatchObject({ h: 8, minH: 3 });
   });
 });
 

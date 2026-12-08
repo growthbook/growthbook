@@ -12,6 +12,7 @@ import {
   experimentBlockOptedOutOfGlobalFilters,
   getBlockSizeBoundsForBlock,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
+  BLOCK_CHROME_PX,
 } from "shared/enterprise";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
 import { PiDotsSixVertical, PiPencilSimpleFill } from "react-icons/pi";
@@ -51,10 +52,7 @@ import ScrollArea from "@/ui/ScrollArea";
 import { isSubmittableConfig } from "@/enterprise/components/ProductAnalytics/util";
 import { DashboardBlockTypeMenuItems } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlockTypeMenu";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
-import {
-  BLOCK_CHROME_PX,
-  gridRowsToPixels,
-} from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
+import { gridRowsToPixels } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 import MarkdownBlock from "./MarkdownBlock";
 import ExperimentMetadataBlock from "./ExperimentMetadataBlock";
 import ExperimentMetricBlock from "./ExperimentMetricBlock";

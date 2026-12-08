@@ -14,7 +14,8 @@ import {
   comparisonModeValidator,
   dateGranularity,
   ExplorationDateRange,
-  BaseExplorationConfig,
+  ExplorationConfig,
+  datasetHasValues,
   isBigNumberTiles,
 } from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange } from "../product-analytics/sql";
@@ -25,6 +26,11 @@ import { differenceTypes, pinSources } from "../dashboards/utils";
 // and as the default the back-end clamps to. Height is intentionally
 // uncapped - users can grow a block as tall as they need.
 export const DASHBOARD_GRID_COLS = 24;
+export const DASHBOARD_GRID_ROW_HEIGHT_DEFAULT = 40;
+export const DASHBOARD_GRID_MARGIN = 12;
+
+// The title and padding around a block's content.
+export const BLOCK_CHROME_PX = 60;
 
 // Per-block layout only stores user-driven coordinates. Per-type sizing
 // constraints (initial w/h, drag/resize min) live in
@@ -86,14 +92,34 @@ export const DEFAULT_BLOCK_SIZE_BY_TYPE: Record<
   "funnel-exploration": { w: DASHBOARD_GRID_COLS, h: 8, minW: 8, minH: 6 },
 };
 
-// Big Numbers tiles fit in a short strip: one row of tiles under the block header.
-// With 40px rows and 12px margins, h 4 is 196px: the 60px header plus a ~110px
-// row of tiles. minH 3 (144px) is the smallest that still shows the values.
-const BIG_NUMBER_TILES_BLOCK_SIZE = { h: 4, minH: 3 };
+// The most Big Numbers tiles in one row; a narrow container fits fewer.
+export const BIG_NUMBER_TILES_MAX_COLUMNS = 4;
+
+// One row of Big Numbers tiles: padding, label, value and delta line.
+const BIG_NUMBER_TILE_ROW_PX = 110;
+
+// minH 3 (144px) is the smallest that still shows one row of values.
+const BIG_NUMBER_TILES_MIN_H = 3;
+
+/**
+ * Grid rows a full-width Big Numbers tiles block needs to show every row of
+ * tiles. One row (up to 4 tiles) is h 4: the 60px header plus a ~110px row.
+ */
+export function getBigNumberTilesHeight(tileCount: number): number {
+  const tileRows = Math.max(
+    1,
+    Math.ceil(tileCount / BIG_NUMBER_TILES_MAX_COLUMNS),
+  );
+  const neededPx = BLOCK_CHROME_PX + tileRows * BIG_NUMBER_TILE_ROW_PX;
+  return Math.ceil(
+    (neededPx + DASHBOARD_GRID_MARGIN) /
+      (DASHBOARD_GRID_ROW_HEIGHT_DEFAULT + DASHBOARD_GRID_MARGIN),
+  );
+}
 
 type BlockSizeConfig = Pick<
-  Partial<BaseExplorationConfig>,
-  "chartType" | "chartSettings"
+  Partial<ExplorationConfig>,
+  "chartType" | "chartSettings" | "dataset"
 >;
 
 export function getBlockSizeBounds(
@@ -103,9 +129,15 @@ export function getBlockSizeBounds(
   const bounds =
     DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
     DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
-  return isBigNumberTiles(config)
-    ? { ...bounds, ...BIG_NUMBER_TILES_BLOCK_SIZE }
-    : bounds;
+  if (!isBigNumberTiles(config)) return bounds;
+  const tileCount = datasetHasValues(config?.dataset)
+    ? config.dataset.values.length
+    : 0;
+  return {
+    ...bounds,
+    h: getBigNumberTilesHeight(tileCount),
+    minH: BIG_NUMBER_TILES_MIN_H,
+  };
 }
 
 /** The size bounds for a block, including its chart type's and style's. */

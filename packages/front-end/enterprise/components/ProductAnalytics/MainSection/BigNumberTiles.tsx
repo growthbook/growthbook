@@ -1,10 +1,10 @@
 import { Box, Flex, Grid, VisuallyHidden } from "@radix-ui/themes";
 import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
+import { BIG_NUMBER_TILES_MAX_COLUMNS } from "shared/enterprise";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import type { BigNumberDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
-import { BIG_NUMBER_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 import styles from "./BigNumberTiles.module.scss";
 
 /** `value` is null when the metric has no value for the period. */
