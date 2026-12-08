@@ -915,4 +915,21 @@ describe("buildExplorationTableColumnFormats", () => {
     expect(formats.curr).toEqual({ type: "number", fractionDigits: 2 });
     expect(formats.prev).toEqual({ type: "number", fractionDigits: 2 });
   });
+
+  it("gives a group its value format, keeping the shared decimal count", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["count"], ["curr", "prev"]],
+      { groupValueFormats: ["", "currency"], currency: "USD" },
+    );
+    expect(formats.count).toEqual({ type: "number", fractionDigits: 0 });
+    expect(formats.prev).toEqual({
+      type: "value",
+      format: "currency",
+      currency: "USD",
+      fractionDigits: 2,
+    });
+    expect(formatExplorationTableCell(4, formats.curr)).toBe("$4.00");
+  });
 });

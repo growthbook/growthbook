@@ -1460,7 +1460,7 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
                 )}
                 <FeatureVariationsInput
                   valueType="string"
-                  coverage={form.watch("phases.0.coverage")}
+                  coverage={form.watch("phases.0.coverage") ?? 1}
                   setCoverage={(coverage) =>
                     form.setValue("phases.0.coverage", coverage)
                   }

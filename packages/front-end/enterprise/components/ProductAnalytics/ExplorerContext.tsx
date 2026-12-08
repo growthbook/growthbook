@@ -833,18 +833,33 @@ export function ExplorerProvider({
       config?: ExplorerDraftConfig;
       setDraft?: boolean;
     }) => {
-      if (submitOptions?.setDraft && submitOptions.config) {
+      let config = submitOptions?.config;
+      if (submitOptions?.setDraft && config) {
+        // Submit what the draft will hold: normalizing can change the config, and
+        // a mismatch makes the auto-submit run the query again.
+        config = normalizeExplorerDraft(config, {
+          getFactTableById,
+          getFactMetricById,
+          getFullFactTableById,
+          fullFactTablesLoadedFor,
+        });
         skipNextAutoSubmitRef.current = true;
-        setDraftExploreState(submitOptions.config);
+        setDraftExploreState(config);
       }
 
-      if (submitOptions?.force) {
-        await doSubmit({ cache: "never", config: submitOptions?.config });
-      } else {
-        await doSubmit({ cache: "preferred", config: submitOptions?.config });
-      }
+      await doSubmit({
+        cache: submitOptions?.force ? "never" : "preferred",
+        config,
+      });
     },
-    [doSubmit, setDraftExploreState],
+    [
+      doSubmit,
+      setDraftExploreState,
+      getFactTableById,
+      getFactMetricById,
+      getFullFactTableById,
+      fullFactTablesLoadedFor,
+    ],
   );
 
   /** Handle auto-submit based on needsFetch and needsUpdate */
