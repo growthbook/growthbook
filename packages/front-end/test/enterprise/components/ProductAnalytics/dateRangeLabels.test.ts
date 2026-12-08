@@ -20,38 +20,78 @@ const lookback = (
 });
 
 describe("getKpiComparisonText", () => {
-  it.each<[string, ExplorationDateRange, string]>([
-    ["today", { predefined: "today" }, "vs prior day"],
-    ["yesterday", { predefined: "yesterday" }, "vs prior day"],
-    ["past 7 days", { predefined: "last7Days" }, "vs prior 7 d"],
-    ["past 30 days", { predefined: "last30Days" }, "vs prior 30 d"],
-    ["past 90 days", { predefined: "last90Days" }, "vs prior 90 d"],
-    ["past 12 months", { predefined: "last12Months" }, "vs prior 12 mo"],
-    ["a lookback in hours", lookback(6, "hour"), "vs prior 6 h"],
-    ["a lookback in days", lookback(45, "day"), "vs prior 45 d"],
-    ["a lookback in weeks", lookback(8, "week"), "vs prior 8 wk"],
-    ["a lookback in months", lookback(3, "month"), "vs prior 3 mo"],
-    [
-      "a 10-day custom range",
-      custom("2026-10-01", "2026-10-10"),
-      "vs prior 10 d",
-    ],
-    [
-      "a 14-day custom range",
-      custom("2026-10-01", "2026-10-14"),
-      "vs prior 2 wk",
-    ],
-    [
-      "a 7-day custom range",
-      custom("2026-10-01", "2026-10-07"),
-      "vs prior 7 d",
-    ],
-    [
-      "a 21-day custom range",
-      custom("2026-10-01", "2026-10-21"),
-      "vs prior 3 wk",
-    ],
-  ])("names the window length for %s", (_, dateRange, short) => {
+  it.each<{ name: string; dateRange: ExplorationDateRange; short: string }>([
+    {
+      name: "today",
+      dateRange: { predefined: "today" },
+      short: "vs prior day",
+    },
+    {
+      name: "yesterday",
+      dateRange: { predefined: "yesterday" },
+      short: "vs prior day",
+    },
+    {
+      name: "past 7 days",
+      dateRange: { predefined: "last7Days" },
+      short: "vs prior 7 d",
+    },
+    {
+      name: "past 30 days",
+      dateRange: { predefined: "last30Days" },
+      short: "vs prior 30 d",
+    },
+    {
+      name: "past 90 days",
+      dateRange: { predefined: "last90Days" },
+      short: "vs prior 90 d",
+    },
+    {
+      name: "past 12 months",
+      dateRange: { predefined: "last12Months" },
+      short: "vs prior 12 mo",
+    },
+    {
+      name: "a lookback in hours",
+      dateRange: lookback(6, "hour"),
+      short: "vs prior 6 h",
+    },
+    {
+      name: "a lookback in days",
+      dateRange: lookback(45, "day"),
+      short: "vs prior 45 d",
+    },
+    {
+      name: "a lookback in weeks",
+      dateRange: lookback(8, "week"),
+      short: "vs prior 8 wk",
+    },
+    {
+      name: "a lookback in months",
+      dateRange: lookback(3, "month"),
+      short: "vs prior 3 mo",
+    },
+    {
+      name: "a 10-day custom range",
+      dateRange: custom("2026-10-01", "2026-10-10"),
+      short: "vs prior 10 d",
+    },
+    {
+      name: "a 14-day custom range",
+      dateRange: custom("2026-10-01", "2026-10-14"),
+      short: "vs prior 2 wk",
+    },
+    {
+      name: "a 7-day custom range",
+      dateRange: custom("2026-10-01", "2026-10-07"),
+      short: "vs prior 7 d",
+    },
+    {
+      name: "a 21-day custom range",
+      dateRange: custom("2026-10-01", "2026-10-21"),
+      short: "vs prior 3 wk",
+    },
+  ])("names the window length for $name", ({ dateRange, short }) => {
     expect(getKpiComparisonText(dateRange, "previousPeriod").short).toBe(short);
   });
 
@@ -74,51 +114,49 @@ describe("getKpiComparisonText", () => {
     expect(getKpiComparisonText(dateRange, "previousPeriod").long).toBe(long);
   });
 
-  it.each<
-    [
-      string,
-      ExplorationDateRange,
-      Parameters<typeof getKpiComparisonText>[1],
-      string,
-    ]
-  >([
-    [
-      "previous year",
-      { predefined: "last30Days" },
-      "previousYear",
-      "vs previous year",
-    ],
-    [
-      "previous year matching day of week",
-      { predefined: "last30Days" },
-      "previousYearMatchDayOfWeek",
-      "vs previous year",
-    ],
-    [
-      "a custom comparison",
-      { predefined: "last30Days" },
-      "custom",
-      "vs custom range",
-    ],
-    [
-      "last calendar year",
-      { predefined: "lastCalendarYear" },
-      "previousPeriod",
-      "vs previous period",
-    ],
-    [
-      "a custom range without a start",
-      custom(null, "2026-10-10"),
-      "previousPeriod",
-      "vs previous period",
-    ],
-    [
-      "a custom range without an end",
-      custom("2026-10-01", null),
-      "previousPeriod",
-      "vs previous period",
-    ],
-  ])("falls back to the mode for %s", (_, dateRange, mode, text) => {
+  it.each<{
+    name: string;
+    dateRange: ExplorationDateRange;
+    mode: Parameters<typeof getKpiComparisonText>[1];
+    text: string;
+  }>([
+    {
+      name: "previous year",
+      dateRange: { predefined: "last30Days" },
+      mode: "previousYear",
+      text: "vs previous year",
+    },
+    {
+      name: "previous year matching day of week",
+      dateRange: { predefined: "last30Days" },
+      mode: "previousYearMatchDayOfWeek",
+      text: "vs previous year",
+    },
+    {
+      name: "a custom comparison",
+      dateRange: { predefined: "last30Days" },
+      mode: "custom",
+      text: "vs custom range",
+    },
+    {
+      name: "last calendar year",
+      dateRange: { predefined: "lastCalendarYear" },
+      mode: "previousPeriod",
+      text: "vs previous period",
+    },
+    {
+      name: "a custom range without a start",
+      dateRange: custom(null, "2026-10-10"),
+      mode: "previousPeriod",
+      text: "vs previous period",
+    },
+    {
+      name: "a custom range without an end",
+      dateRange: custom("2026-10-01", null),
+      mode: "previousPeriod",
+      text: "vs previous period",
+    },
+  ])("falls back to the mode for $name", ({ dateRange, mode, text }) => {
     expect(getKpiComparisonText(dateRange, mode)).toEqual({
       short: text,
       long: text,
