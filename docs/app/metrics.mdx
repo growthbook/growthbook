@@ -352,11 +352,13 @@ However, you can also set metric specific priors by opening the Edit Metric moda
 
 Additionally, you can use experiment metric overrides to further customize these priors for each experiment.
 
-If you fit a normal-mixture prior outside GrowthBook, you can publish it through the REST API in a fact metric's `customPrior` field. Each version lists the components and the population they apply to. Set `fitCutoff` to a date before `effectiveFrom`. Once published, a version is immutable. To withdraw a fit for new phases, append a version with `withdrawn: true`.
+You can read more about Bayesian priors on [our statistical details page](/statistics/details).
 
-A metric can have up to 120 published versions, plus one final withdrawal. Each version can list up to 32 exposure query IDs and 32 identifier types, with up to 128 characters per entry. The optional label can contain up to 200 characters.
+#### Fitted mixture priors
 
-Component means and standard deviations use relative lift. In this example, `"stddev": 0.01` means a standard deviation of one percentage point of lift.
+If you fit a mixture of normal distributions to past experiments, you can use it as the prior for a Fact Metric. Set `customPrior` when you [update the metric through the REST API](/api/fact-metrics/operation/updateFactMetric).
+
+For example, suppose most experiments have very small effects on a metric, but a few have larger effects. The prior below puts 80% of its weight on a normal distribution with a standard deviation of 0.1% relative lift and 20% on a wider one with a standard deviation of 1%. Both are centered at zero.
 
 ```json
 {
@@ -377,11 +379,13 @@ Component means and standard deviations use relative lift. In this example, `"st
 }
 ```
 
-For an overall Bayesian analysis, GrowthBook uses the newest version in effect when the phase started. Refreshing or reordering phases keeps that choice. If you correct the start date, GrowthBook selects a fit using the new date. Earlier snapshots keep their results. A phase that already had a successful comparison for the metric before its first fit keeps its original analysis.
+For overall Bayesian results, GrowthBook uses the latest version in effect when the phase started. In this example, the phase must start on or after November 2 (UTC) and use the `assignment` exposure query. An experiment-level prior override takes precedence. If the standard error of relative lift exceeds `maxStandardError`, GrowthBook skips the fitted prior in both the relative and absolute views.
 
-An experiment-level prior override takes precedence. Both absolute and relative lift use the relative standard error to check `maxStandardError`. When GrowthBook applies the fit, the results table labels the adjusted lift and the drilldown shows the observed lift alongside it.
+When GrowthBook uses the fitted prior, you'll see **Adjusted estimate** in the results table. Click the metric and open **Stats Adjustments** to compare it with **Observed lift (flat prior)**.
 
-You can read more about Bayesian priors on [our statistical details page](/statistics/details).
+To publish a new fit, keep the existing versions and add one with a later `effectiveFrom`. Its `fitCutoff` must be before that date. To withdraw a fit for new phases, add a version with `withdrawn: true`. A metric can have up to 120 versions plus a final withdrawal.
+
+Each phase keeps its prior when you refresh results or reorder phases. If you correct a phase's start date, GrowthBook uses the new date on the next refresh. Earlier snapshots keep their results. If the metric already had a successful comparison in that phase before you published its first fit, it keeps its original analysis.
 
 ## Metric Slices
 
