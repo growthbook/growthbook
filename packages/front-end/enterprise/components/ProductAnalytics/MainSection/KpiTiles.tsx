@@ -2,6 +2,7 @@ import { Box, Flex, Grid, VisuallyHidden } from "@radix-ui/themes";
 import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 import styles from "./KpiTiles.module.scss";
@@ -78,9 +79,12 @@ export default function KpiTiles({
     >
       {tiles.map((tile, i) => (
         <Flex key={i} direction="column" gap="1" p="3" className={styles.tile}>
-          <Text color="text-mid" overflowWrap="anywhere">
-            {tile.label}
-          </Text>
+          <TruncatedText
+            text={tile.label}
+            maxLines={2}
+            size="md"
+            color="text-mid"
+          />
           <Box className={styles.value}>
             <Text size="inherit" weight="semibold" color="text-high">
               {tile.value}
