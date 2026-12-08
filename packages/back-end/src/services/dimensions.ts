@@ -7,6 +7,7 @@ import {
 import {
   getExposureQueryIdentifierTypes,
   getSavedQueriesSharingId,
+  isEventForwarderManaged,
   resolveAnalysisIdentifierType,
 } from "shared/util";
 import {
@@ -1013,12 +1014,18 @@ function getColumnFromKey(dimension: string): string {
   return parsed.column;
 }
 
-function findExposureQuery(
+// Event Forwarder rejects any change to the queries it manages
+function findEditableExposureQuery(
   settings: DataSourceSettings,
   id: string,
 ): ExposureQuery {
   const query = settings.queries?.exposure?.find((q) => q.id === id);
   if (!query) throw new BadRequestError(`Unknown assignment query: ${id}`);
+  if (isEventForwarderManaged(query)) {
+    throw new BadRequestError(
+      `${query.name} is managed by Event Forwarder, so its values can't be changed`,
+    );
+  }
   return query;
 }
 
@@ -1105,7 +1112,7 @@ export async function saveDimensionValues(
   );
   const changed = new Map<string, ExposureQuery>();
   for (const update of updates) {
-    const query = findExposureQuery(settings, update.source.id);
+    const query = findEditableExposureQuery(settings, update.source.id);
     const column = getColumnFromKey(update.dimension);
     if (!(query.dimensions ?? []).includes(column)) {
       throw new BadRequestError(`${query.name} has no ${column} column`);
@@ -1163,7 +1170,7 @@ export function assertCanStartDimensionValuesRun(
   datasource: DataSourceInterface,
   exposureQueryId: string,
 ): ExposureQuery {
-  const query = findExposureQuery(datasource.settings, exposureQueryId);
+  const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
   if (!query.dimensions?.length) {
     throw new BadRequestError(`${query.name} has no dimension columns`);
   }

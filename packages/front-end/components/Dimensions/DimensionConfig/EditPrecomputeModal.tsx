@@ -6,7 +6,10 @@ import {
 } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
-import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import {
+  DataSourceInterfaceWithParams,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -32,6 +35,34 @@ export type PrecomputeRow = DimensionConfigRow & {
   sourceLabel: string;
   sqlDimension: DimensionInterface | null;
 };
+
+export function getColumnPrecomputeDisabledReason({
+  row,
+  datasource,
+  canEditColumns,
+  canUpdateExposureQuery,
+}: {
+  row: Pick<DimensionConfigRow, "name" | "dimension">;
+  datasource: DataSourceInterfaceWithParams;
+  canEditColumns: boolean;
+  canUpdateExposureQuery: (
+    query: ExposureQuery,
+    datasource: DataSourceInterfaceWithParams,
+  ) => boolean;
+}): string | null {
+  if (!canEditColumns) {
+    return "You don't have permission to edit this Data Source's settings.";
+  }
+  // The queries whose post-stratification the save would change
+  const queries = (datasource.settings.queries?.exposure ?? []).filter(
+    (q) =>
+      getColumnsWithValues(q).has(row.name) ||
+      q.postStratificationDimensions?.includes(row.dimension),
+  );
+  return queries.every((q) => canUpdateExposureQuery(q, datasource))
+    ? null
+    : "You don't have permission to edit every assignment query that uses this dimension.";
+}
 
 export default function EditPrecomputeModal({
   datasource,
@@ -72,20 +103,12 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
-      if (!canEditColumns) {
-        return "You don't have permission to edit this Data Source's settings.";
-      }
-      // The queries whose post-stratification the save would change
-      const queries = (datasource.settings.queries?.exposure ?? []).filter(
-        (q) =>
-          getColumnsWithValues(q).has(row.name) ||
-          q.postStratificationDimensions?.includes(row.dimension),
-      );
-      return queries.every((q) =>
-        permissionsUtil.canUpdateExposureQuery(q, datasource),
-      )
-        ? null
-        : "You don't have permission to edit every assignment query that uses this dimension.";
+      return getColumnPrecomputeDisabledReason({
+        row,
+        datasource,
+        canEditColumns,
+        canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
+      });
     }
     const dimension = row.sqlDimension;
     if (!dimension) return null;

@@ -56,6 +56,36 @@ import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
 import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
+// Whether pre-compute can be turned on or off for assignment query columns
+export function usePrecomputeAccess(
+  datasource: DataSourceInterfaceWithParams | null,
+) {
+  const { hasCommercialFeature } = useUser();
+  const orgSettings = useOrgSettings();
+  const permissionsUtil = usePermissionsUtil();
+  const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
+  // A missing setting counts as off, to match the snapshot code
+  const precomputeOffForOrg =
+    !hasPrecomputeFeature ||
+    orgSettings?.disablePrecomputedDimensions !== false;
+  return {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditColumns:
+      !!datasource &&
+      !hasFileConfig() &&
+      !precomputeOffForOrg &&
+      permissionsUtil.canUpdateDataSourceSettings(datasource),
+  };
+}
+
+export function getDimensionDetailPath(
+  datasourceId: string,
+  dimension: string,
+): string {
+  return `/dimensions/${encodeURIComponent(datasourceId)}/${encodeURIComponent(dimension)}`;
+}
+
 const SOURCE_LABELS: Record<DimensionConfigRow["source"], string> = {
   exposureQuery: "Assignment Query",
   sql: "SQL",
@@ -70,8 +100,8 @@ export default function DimensionsList() {
     useDefinitions();
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
-  const orgSettings = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
+  const precomputeAccess = usePrecomputeAccess(datasource);
 
   const [dimensionForm, setDimensionForm] =
     useState<Partial<DimensionInterface> | null>(null);
@@ -160,16 +190,10 @@ export default function DimensionsList() {
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
-  const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
-  // A missing setting counts as off, to match the snapshot code
-  const precomputeOffForOrg =
-    !hasPrecomputeFeature ||
-    orgSettings?.disablePrecomputedDimensions !== false;
+  const { hasPrecomputeFeature, precomputeOffForOrg, canEditColumns } =
+    precomputeAccess;
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
-  const canEditColumns =
-    canEditPrecompute &&
-    permissionsUtil.canUpdateDataSourceSettings(datasource);
   const hasPipeline = datasourceHasWritablePipeline(
     datasource,
     hasCommercialFeature("pipeline-mode"),
@@ -402,7 +426,18 @@ export default function DimensionsList() {
                 {items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell>
-                      <TruncatedText text={row.name} maxWidth={320} />
+                      {row.source === "exposureQuery" ? (
+                        <Link
+                          href={getDimensionDetailPath(
+                            datasource.id,
+                            row.dimension,
+                          )}
+                        >
+                          <TruncatedText text={row.name} maxWidth={320} />
+                        </Link>
+                      ) : (
+                        <TruncatedText text={row.name} maxWidth={320} />
+                      )}
                     </TableCell>
                     <TableCell>{row.sourceLabel}</TableCell>
                     <TableCell>
@@ -486,7 +521,8 @@ function RowActions({
     !dimension.managedBy &&
     permissionsUtil.canDeleteDimension(dimension);
   const canManage = !dimension && !isManagedWarehouse;
-  if (!canEdit && !canDelete && !canManage) return null;
+  const hasValues = row.source === "exposureQuery";
+  if (!canEdit && !canDelete && !canManage && !hasValues) return null;
   return (
     <DropdownMenu
       trigger={<RowMenuTrigger label={`Actions for ${row.name}`} />}
@@ -510,6 +546,15 @@ function RowActions({
           }}
         >
           Delete
+        </DropdownMenuItem>
+      )}
+      {hasValues && (
+        <DropdownMenuItem
+          onClick={() => {
+            router.push(getDimensionDetailPath(datasource.id, row.dimension));
+          }}
+        >
+          Edit Values
         </DropdownMenuItem>
       )}
       {canManage && (
