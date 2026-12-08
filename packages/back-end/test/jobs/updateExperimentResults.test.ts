@@ -7,6 +7,7 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { updateSingleExperiment } from "back-end/src/jobs/updateExperimentResults";
+import { SnapshotPriorConflictError } from "back-end/src/util/errors";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   ...jest.requireActual("back-end/src/models/DataSourceModel"),
@@ -373,5 +374,17 @@ describe("failing scheduled updates", () => {
 
     const doc = await experiments().findOne({ id: "exp_flaky" });
     expect(doc?.autoSnapshots).toBe(true);
+  });
+
+  it("keeps auto-updates on when the fitted prior changes during planning", async () => {
+    jest
+      .mocked(getDataSourceById)
+      .mockRejectedValueOnce(new SnapshotPriorConflictError());
+    const id = "exp_prior_conflict";
+    await experiments().insertOne({ ...running, id, type: "standard" });
+
+    await updateSingleExperiment(jobFor(id));
+
+    expect((await experiments().findOne({ id }))?.autoSnapshots).toBe(true);
   });
 });

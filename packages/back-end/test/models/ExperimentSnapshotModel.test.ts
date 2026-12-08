@@ -33,6 +33,7 @@ import { updateExperimentTimeSeries } from "back-end/src/services/experimentTime
 import { runEagerExperimentAndUnitDimensionsAnalyses } from "back-end/src/services/experimentDimensionAnalyses";
 import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
 import { snapshotFactory } from "back-end/test/factories/Snapshot.factory";
+import { SnapshotPriorConflictError } from "back-end/src/util/errors";
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   getPhasePriorDecisions: (
@@ -449,6 +450,10 @@ describe("ExperimentSnapshotModel", () => {
       expect(
         outcomes.filter((result) => result.status === "fulfilled"),
       ).toHaveLength(1);
+      expect(outcomes).toContainEqual({
+        status: "rejected",
+        reason: expect.any(SnapshotPriorConflictError),
+      });
       const decisions = await getPhasePriorDecisions(
         getSnapshotUpdateContext(),
         id,

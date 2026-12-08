@@ -65,6 +65,7 @@ import {
   orgHasAutoExperimentFeature,
 } from "back-end/src/services/autoExperiments";
 import { logger } from "back-end/src/util/logger";
+import { SnapshotPriorConflictError } from "back-end/src/util/errors";
 import {
   migrateSnapshot,
   upgradeExperimentDoc,
@@ -729,10 +730,7 @@ export async function pinSnapshotPriors(
     },
     { $addToSet: { metricPriorDecisions: { $each: decisions } } },
   );
-  if (!result.matchedCount)
-    throw new Error(
-      "The phase or its fitted prior changed while planning this snapshot. Refresh again.",
-    );
+  if (!result.matchedCount) throw new SnapshotPriorConflictError();
 }
 
 async function findExperiments(

@@ -20,6 +20,7 @@ import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnal
 import { findLatestSuccessfulSnapshotEndDate } from "back-end/src/models/ExperimentSnapshotModel";
 import {
   SnapshotInProgressError,
+  SnapshotPriorConflictError,
   UnrecoverableSnapshotError,
 } from "back-end/src/util/errors";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
@@ -278,6 +279,10 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
       return;
     }
 
+    if (e instanceof SnapshotPriorConflictError) {
+      logger.info({ experimentId }, e.message);
+      return;
+    }
     logger.error(e, "Failed to update experiment: " + experimentId);
     // Turn off auto-updating for the future (bandits keep retrying unless the failure is deterministic)
     if (
