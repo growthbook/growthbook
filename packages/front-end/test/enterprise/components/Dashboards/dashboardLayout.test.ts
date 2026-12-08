@@ -66,6 +66,23 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
     ).toBe(6);
   });
 
+  it("keeps a taller tiles block's height when a metric is added or removed", () => {
+    expect(
+      getBigNumberTilesHeightAfterEdit(
+        config("bigNumber", 2, "tiles"),
+        config("bigNumber", 3, "tiles"),
+        fullWidth(10),
+      ),
+    ).toBe(10);
+    expect(
+      getBigNumberTilesHeightAfterEdit(
+        config("bigNumber", 3, "tiles"),
+        config("bigNumber", 2, "tiles"),
+        fullWidth(10),
+      ),
+    ).toBe(10);
+  });
+
   it("leaves the height alone when the tile count doesn't change", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(

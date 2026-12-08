@@ -344,6 +344,7 @@ const tileCount = (config: BigNumberTilesConfig) =>
 /**
  * The block height after a config edit, or null to keep it: set when a block
  * switches to Big Numbers tiles, and again whenever its tile count changes.
+ * Only the switch can shrink the block; later edits keep a height the user set.
  */
 export function getBigNumberTilesHeightAfterEdit(
   prev: BigNumberTilesConfig | undefined,
@@ -351,10 +352,11 @@ export function getBigNumberTilesHeightAfterEdit(
   layout: { w: number; h: number },
 ): number | null {
   if (!isBigNumberTiles(next)) return null;
-  if (prev && isBigNumberTiles(prev) && tileCount(prev) === tileCount(next)) {
-    return null;
+  if (!prev || !isBigNumberTiles(prev)) {
+    return getBigNumberTilesBlockHeight(tileCount(next), layout);
   }
-  return getBigNumberTilesBlockHeight(tileCount(next), layout);
+  if (tileCount(prev) === tileCount(next)) return null;
+  return Math.max(layout.h, getBigNumberTilesHeight(tileCount(next)));
 }
 
 export function gridRectToPixels({
