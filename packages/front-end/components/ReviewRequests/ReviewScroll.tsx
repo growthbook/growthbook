@@ -49,7 +49,6 @@ import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import ReviewerList from "./ReviewerList";
 import ReviewPublishPanel from "./ReviewPublishPanel";
-import { ReviewStateBadge } from "./ReviewStateBadge";
 import { anchorLabel, CommentThread, type OwnComments } from "./ReviewRail";
 import type { Reacting } from "./Reactions";
 import { anchorCovers } from "./diffAnchors";
@@ -895,25 +894,54 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   );
 }
 
-// Request changes and Approve, each replaced by your verdict once you've
-// given it, or dropped where your verdict is said already.
+// Request changes and Approve. The one you chose stays, pressed, and opens a
+// menu to take it back.
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
+  onRetract,
   short,
   side,
-  stamped = true,
 }: {
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
+  onRetract: () => Promise<void>;
   short?: boolean;
   side?: "top" | "bottom";
-  stamped?: boolean;
 }) {
+  const chosen = (
+    color: "red" | "green",
+    label: string,
+    retractLabel: string,
+  ) => (
+    <DropdownMenu
+      menuSide={side}
+      menuPlacement="end"
+      trigger={
+        <Button
+          size="md"
+          variant="soft"
+          color={color}
+          icon={<PiCaretDown />}
+          iconPosition="right"
+        >
+          {label}
+        </Button>
+      }
+    >
+      <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
+        {retractLabel}
+      </DropdownMenuItem>
+    </DropdownMenu>
+  );
   return (
     <>
       {myVerdict === "changes-requested"
-        ? stamped && <ReviewStateBadge state="changes" />
+        ? chosen(
+            "red",
+            short ? "Requested" : "Changes requested",
+            "Retract change request",
+          )
         : reviewPopover(
             <Button
               size="md"
@@ -926,7 +954,7 @@ function ReviewDecisions({
             { decisionOnOpen: "request-changes", side },
           )}
       {myVerdict === "approved"
-        ? stamped && <ReviewStateBadge state="approved" />
+        ? chosen("green", "Approved", "Retract approval")
         : reviewPopover(
             <Button
               size="md"
@@ -1407,6 +1435,10 @@ export default function ReviewScroll({
       await apiCall(endpoints.resolveUrl(id), { method: "POST" });
       await refresh();
     },
+  };
+  const retractVerdict = async () => {
+    await apiCall(`${endpoints.base}/undo-review`, { method: "POST" });
+    await refresh();
   };
   const reply = (parentId: string, text: string) =>
     post(text, { type: "comment", id: parentId });
@@ -2129,7 +2161,7 @@ export default function ReviewScroll({
                       <ReviewDecisions
                         myVerdict={myVerdict}
                         reviewPopover={reviewPopover}
-                        stamped={false}
+                        onRetract={retractVerdict}
                       />
                     </div>
                   </Flex>
@@ -2318,6 +2350,7 @@ export default function ReviewScroll({
                       <ReviewDecisions
                         myVerdict={myVerdict}
                         reviewPopover={reviewPopover}
+                        onRetract={retractVerdict}
                         short
                         side="top"
                       />
