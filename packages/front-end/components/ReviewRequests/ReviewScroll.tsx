@@ -1525,13 +1525,17 @@ export default function ReviewScroll({
     ? placed.filter((p) => !bubbled.has(p.item.comment.id))
     : placed;
   // Narrow, threads on the same spot share one marker, with their count.
+  // The revision's own threads have theirs beside its Comment button.
+  const general = inline ? unbubbled.filter((p) => p.el === headingEl) : [];
   const marked = inline
     ? unbubbled.filter(
-        (p, i) => unbubbled.findIndex((q) => q.el === p.el) === i,
+        (p, i) =>
+          p.el !== headingEl && unbubbled.findIndex((q) => q.el === p.el) === i,
       )
     : unbubbled;
   const markerCount = (p: Placed) =>
     unbubbled.filter((q) => q.el === p.el && !q.item.comment.deleted).length;
+  const generalCount = general[0] ? markerCount(general[0]) : 0;
   const railIds = [
     ...marked.map((p) => p.item.comment.id),
     // Narrow, a draft is written in the sheet.
@@ -2048,15 +2052,31 @@ export default function ReviewScroll({
             <div className={styles.headingMain}>
               {heading(
                 mode !== "full",
-                view.permissions.canComment ? (
-                  <Button
-                    variant="outline"
-                    size="md"
-                    icon={<PiChatCircle />}
-                    onClick={() => commentOnRevision()}
-                  >
-                    Comment…
-                  </Button>
+                view.permissions.canComment || general.length > 0 ? (
+                  <Flex align="center" gap="3">
+                    {view.permissions.canComment && (
+                      <Button
+                        variant="outline"
+                        size="md"
+                        icon={<PiChatCircle />}
+                        onClick={() => commentOnRevision()}
+                      >
+                        Comment…
+                      </Button>
+                    )}
+                    {general.length > 0 && (
+                      <CommentBubble
+                        shown
+                        count={generalCount > 1 ? generalCount : 0}
+                        aria-label={
+                          generalCount > 1
+                            ? `Open ${generalCount} comments`
+                            : "Open comment"
+                        }
+                        onClick={() => jumpToThread(general[0])}
+                      />
+                    )}
+                  </Flex>
                 ) : null,
               )}
             </div>

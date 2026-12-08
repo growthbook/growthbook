@@ -1067,11 +1067,6 @@ button.decisionBox {
     grid-area: 1 / 1;
   }
 
-  // The heading's comments marker sits beside its first line.
-  .headingMain > * > :first-child {
-    padding-right: calc(var(--review-rail-w) + var(--space-2));
-  }
-
   > .railColumn {
     justify-self: end;
     margin-right: calc(1px + var(--space-1));

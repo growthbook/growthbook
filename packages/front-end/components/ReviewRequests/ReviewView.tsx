@@ -774,8 +774,24 @@ function ReviewContent({
           notice={askNotice}
           heading={(people, comment) => (
             <Box>
+              <div className={styles.titleRow}>
+                {titleBlock}
+                <div className={styles.titleBadge}>
+                  <RevisionStateBadge
+                    status={
+                      view.versions.live !== null &&
+                      view.versions.live === view.versions.draft
+                        ? "live"
+                        : view.status === "merged"
+                          ? "published"
+                          : (view.status as RevisionStatus)
+                    }
+                    actions={stateActions}
+                  />
+                </div>
+              </div>
               {(view.author || dates.length > 0) && (
-                <Flex align="center" gap="2" wrap="wrap" mb="3">
+                <Flex align="center" gap="2" wrap="wrap" mt="2" mb="3">
                   {view.author && (
                     <>
                       <PersonAvatar name={view.author.name} />
@@ -798,22 +814,6 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
-              <div className={styles.titleRow}>
-                {titleBlock}
-                <div className={styles.titleBadge}>
-                  <RevisionStateBadge
-                    status={
-                      view.versions.live !== null &&
-                      view.versions.live === view.versions.draft
-                        ? "live"
-                        : view.status === "merged"
-                          ? "published"
-                          : (view.status as RevisionStatus)
-                    }
-                    actions={stateActions}
-                  />
-                </div>
-              </div>
               <RevisionDetails view={view} changes={changesLine} />
               {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
