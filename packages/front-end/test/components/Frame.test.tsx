@@ -46,4 +46,18 @@ describe("Frame padding", () => {
       "rt-r-py-5",
     ]);
   });
+
+  it("keeps p below the first breakpoint a responsive px names", () => {
+    expect(paddingClasses({ p: "3", px: { md: "2" } })).toEqual([
+      "md:rt-r-px-2",
+      "rt-r-px-3",
+      "rt-r-py-3",
+    ]);
+  });
+
+  it("lets a responsive px win over p from its first breakpoint up", () => {
+    expect(
+      paddingClasses({ p: { initial: "4", md: "5" }, px: { sm: "2" } }),
+    ).toEqual(["md:rt-r-py-5", "rt-r-px-4", "rt-r-py-4", "sm:rt-r-px-2"]);
+  });
 });

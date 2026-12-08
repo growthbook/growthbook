@@ -3,12 +3,30 @@ import { Box, BoxProps } from "@radix-ui/themes";
 
 type Padding = BoxProps["p"];
 
+const BREAKPOINTS = ["initial", "xs", "sm", "md", "lg", "xl"] as const;
+
 // Radix's `px`/`py` rules beat its `p` rules in the cascade, so a caller's `p`
 // has to replace the default `px`/`py` rather than sit beside them.
-function axisPadding(p: Padding, fallback: string): Padding {
+function paddingFromP(p: Padding, fallback: string): Padding {
   if (p === undefined) return fallback;
   if (typeof p === "string") return p;
   return { initial: fallback, ...p };
+}
+
+// A responsive `px`/`py` only names some breakpoints. Below the first one it
+// names, the padding still comes from `p` or the default.
+function axisPadding(p: Padding, axis: Padding, fallback: string): Padding {
+  const base = paddingFromP(p, fallback);
+  if (axis === undefined) return base;
+  if (typeof axis === "string") return axis;
+
+  const baseByBreakpoint = typeof base === "string" ? { initial: base } : base;
+  const merged: Exclude<Padding, string | undefined> = {};
+  for (const breakpoint of BREAKPOINTS) {
+    if (axis[breakpoint] !== undefined) break;
+    merged[breakpoint] = baseByBreakpoint?.[breakpoint];
+  }
+  return { ...merged, ...axis };
 }
 
 export default forwardRef<
@@ -19,15 +37,15 @@ export default forwardRef<
     className?: string;
   } & BoxProps
 >(function Frame(
-  { children, noBackground, className, p, ...containerProps },
+  { children, noBackground, className, p, px, py, ...containerProps },
   ref,
 ) {
   return (
     <Box
       ref={ref}
       mb="4"
-      py={axisPadding(p, "5")}
-      px={axisPadding(p, "6")}
+      py={axisPadding(p, py, "5")}
+      px={axisPadding(p, px, "6")}
       className={`appbox ${noBackground ? "nobg" : ""} ${
         className ? className : ""
       }`}
