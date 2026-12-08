@@ -47,7 +47,10 @@ const KEY = "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----";
 describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
   "%s column previews",
   (type) => {
-    it("previews the table in the schema that was asked for", async () => {
+    it.each([
+      ["the schema that was asked for", "public", /FROM\s+public\.events\s/],
+      ["the default schema when none is given", "", /FROM\s+events\s/],
+    ])("previews the table in %s", async (_, tableSchema, from) => {
       const query = jest
         .fn()
         .mockResolvedValue({ json: async () => ({ data: [], meta: [] }) });
@@ -64,7 +67,7 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
           { type, settings: {} } as DataSourceInterface,
           {
             databaseName: "analytics",
-            tableSchema: "public",
+            tableSchema,
             tableName: "events",
             columns: ["country"],
             limit: 5,
@@ -72,9 +75,7 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
         ),
       ).resolves.toMatchObject({ status: "success" });
       expect(query).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.stringMatching(/FROM\s+public\.events\s/),
-        }),
+        expect.objectContaining({ query: expect.stringMatching(from) }),
       );
     });
 

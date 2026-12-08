@@ -237,17 +237,20 @@ export async function previewWarehouseColumnValues(
   }
   const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
+  // A named schema is always part of the path. Without one, the table is read
+  // from the connection's default schema on engines that allow it.
+  const hasSchema = input.tableSchema !== "";
   integration.assertPlainTablePathNames(
     input.tableName,
     input.tableSchema,
     input.databaseName,
-    true,
+    hasSchema,
   );
   const tablePath = integration.generateTablePath(
     input.tableName,
     input.tableSchema,
     input.databaseName,
-    true,
+    hasSchema,
   );
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;
