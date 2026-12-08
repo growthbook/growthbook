@@ -113,12 +113,14 @@ dataSourceSchema.index({ id: 1, organization: 1 }, { unique: true });
 // Managed Warehouse recreate state isn't part of the datasource and is written
 // outside this schema: `recreateRequest` by super admins, `recreateStatus` and
 // the lock's `lockOwner` by the license server. Only the admin endpoints read
-// them (services/managedWarehouseRecreate).
+// them (services/managedWarehouseRecreate). Likewise `migrationFailure`, which
+// the migration job writes (jobs/migrateManagedWarehouse).
 dataSourceSchema.set("toJSON", {
   transform: (doc, ret) => {
     delete ret.recreateRequest;
     delete ret.recreateStatus;
     delete ret.lockOwner;
+    delete ret.migrationFailure;
     return ret;
   },
 });
