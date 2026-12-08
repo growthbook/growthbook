@@ -246,7 +246,7 @@ const ConstantReviews: FC = () => {
 
   const statusFilterItems = [
     {
-      name: "Pending review",
+      name: "Ready for review",
       id: "pending-review",
       searchValue: "pending-review",
     },

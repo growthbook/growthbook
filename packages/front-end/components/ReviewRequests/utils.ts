@@ -252,7 +252,7 @@ export function statusLabel(status: string): string {
     case "draft":
       return "Draft";
     case "pending-review":
-      return "Pending review";
+      return "Ready for review";
     case "approved":
       return "Approved";
     case "changes-requested":

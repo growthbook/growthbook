@@ -1734,7 +1734,7 @@ export default function ReviewAndPublish({
                 {isDiscarded ? (
                   <>
                     This revision was discarded. Reopen it as a draft to
-                    continue editing, request review, and publish.
+                    continue editing, mark it ready for review, and publish.
                   </>
                 ) : isLive ? (
                   <>
@@ -1810,7 +1810,7 @@ export default function ReviewAndPublish({
             submit={doReopen}
           >
             This will reopen the revision and allow you to make further changes
-            or request review again.
+            or mark it ready for review again.
           </ModalStandard>
         )}
         {readonlyHeader}
@@ -3345,8 +3345,8 @@ export default function ReviewAndPublish({
                       {state.submitAction === "request-review" &&
                         !canAdvanceDraft && (
                           <PermissionBlocker mt="2">
-                            You don&apos;t have permission to request review for
-                            this draft.
+                            You don&apos;t have permission to mark this draft
+                            ready for review.
                           </PermissionBlocker>
                         )}
                     </Box>
@@ -3365,7 +3365,7 @@ export default function ReviewAndPublish({
 
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts
-                  unless an admin can bypass — then Request Review stands alone. */}
+                  unless an admin can bypass — then Ready for review stands alone. */}
                   {showPublishSection && (
                     <Box
                       // Without the divider, still clear of a step action above.

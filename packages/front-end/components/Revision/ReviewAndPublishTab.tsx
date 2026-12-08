@@ -1383,7 +1383,7 @@ function ReviewAndPublishRevision<T>({
             {revision.status === "discarded" ? (
               <>
                 This revision was discarded. Reopen it as a draft to continue
-                editing, request review, and publish.
+                editing, mark it ready for review, and publish.
               </>
             ) : isLive ? (
               <>
@@ -1618,8 +1618,8 @@ function ReviewAndPublishRevision<T>({
                   the Feature flow. */}
                 {!canAdvanceDraft && (
                   <PermissionBlocker mt="2">
-                    You don&apos;t have permission to request review for this
-                    draft.
+                    You don&apos;t have permission to mark this draft ready for
+                    review.
                   </PermissionBlocker>
                 )}
               </Box>
@@ -1803,7 +1803,7 @@ function ReviewAndPublishRevision<T>({
                       style={{ width: "100%" }}
                     >
                       {/* Until the bypass is checked this is the publish to
-                        come, not a second Request Review. */}
+                        come, not a second Ready for review. */}
                       {scheduledPending
                         ? "Publish now"
                         : state.submitAction === "publish"
@@ -1911,7 +1911,7 @@ function ReviewAndPublishRevision<T>({
           }}
         >
           This will reopen the revision and allow you to make further changes or
-          request review again.
+          mark it ready for review again.
         </ModalStandard>
       )}
 

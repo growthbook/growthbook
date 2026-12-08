@@ -134,7 +134,7 @@ const RevisionList: React.FC<RevisionListProps> = ({
 
   const revisionStatusItems = [
     {
-      name: "Pending review",
+      name: "Ready for review",
       id: "pending-review",
       searchValue: "pending-review",
     },

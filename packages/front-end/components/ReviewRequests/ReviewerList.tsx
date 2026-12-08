@@ -526,7 +526,7 @@ export default function ReviewerList({
         })
       }
     >
-      Request review
+      Ready for review
     </Button>
   ) : null;
 
