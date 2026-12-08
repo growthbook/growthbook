@@ -11,11 +11,11 @@ import { MakeModelClass } from "./BaseModel";
 
 // The query runner renews an import's heartbeat every 30 seconds, so this
 // allows a few missed renewals before the import counts as dead.
-export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
+export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000; // 2 minutes
 
 // A queued import (no runStarted yet) has no heartbeat while it waits for a
 // job slot, so it's only given up on after this long in the queue.
-export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000;
+export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000; // 1 hour
 
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
