@@ -1,12 +1,15 @@
 import React from "react";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { MetricDrilldownPrior } from "@/components/MetricDrilldown/MetricDrilldownPrior";
 
-vi.mock("@/components/Layout/pageTopOffset", () => ({
-  usePageTopOffset: () => 0,
-}));
+beforeAll(() => {
+  vi.stubGlobal("matchMedia", (media: string) =>
+    Object.assign(new EventTarget(), { media, matches: false }),
+  );
+});
+afterAll(() => vi.unstubAllGlobals());
 
 it.each(["relative", "absolute"] as const)(
   "attributes %s lift in its displayed units to the correct variations",
