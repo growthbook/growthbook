@@ -2,7 +2,10 @@ import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck } from "react-icons/pi";
-import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
+import {
+  MAX_PRECOMPUTED_DIMENSION_CELLS,
+  getColumnsWithValues,
+} from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -10,10 +13,7 @@ import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { envAllowsCreatingDimensions, hasFileConfig } from "@/services/env";
 import { useSearch } from "@/services/search";
-import {
-  datasourceHasWritablePipeline,
-  getIsExperimentIncludedInIncrementalRefresh,
-} from "@/services/experiments";
+import { datasourceHasWritablePipeline } from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import DataSourcePicker from "@/components/DataSourcePicker";
@@ -27,7 +27,6 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
-import LinkButton from "@/ui/LinkButton";
 import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -222,26 +221,20 @@ export default function DimensionsList() {
       </Flex>
     </Tooltip>
   );
+  // Without it, only the assignment queries with values pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  const precomputedQueryIds = (row: ListRow) =>
+    row.source === "exposureQuery" && !hasIncrementalRefresh
+      ? exposureQueries
+          .filter(
+            (q) =>
+              row.exposureQueryIds.includes(q.id) &&
+              getColumnsWithValues(q).has(row.name),
+          )
+          .map((q) => q.id)
+      : row.exposureQueryIds;
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
-  // Derived column settings match how experiments run today, so columns only
-  // warn once confirmed.
-  const columnsConfirmed =
-    !!datasource.settings?.exposureDimensionSettingsConfirmed;
-  const costlyCount = getIsExperimentIncludedInIncrementalRefresh(
-    datasource,
-    undefined,
-    "standard",
-  )
-    ? 0
-    : rows.filter(
-        (r) =>
-          r.precompute &&
-          (r.source === "sql" ||
-            (columnsConfirmed &&
-              r.exposureQueryIds.some(
-                (id) => !r.postStratificationExposureQueryIds.includes(id),
-              ))),
-      ).length;
 
   const queryList = (ids: string[]) =>
     ids
@@ -349,29 +342,6 @@ export default function DimensionsList() {
                 <Link href="/settings">Change it in General Settings</Link>
               </Callout>
             )}
-            {!precomputeOffForOrg && costlyCount > 0 && (
-              <Callout
-                status="warning"
-                action={
-                  canEditPipeline ? (
-                    <LinkButton
-                      href={`/datasources/${datasource.id}#settings`}
-                      color="inherit"
-                    >
-                      Change pipeline
-                    </LinkButton>
-                  ) : undefined
-                }
-              >
-                <Text as="div" weight="semibold">
-                  {costlyCount === 1
-                    ? "1 pre-computed dimension is adding query costs"
-                    : `${costlyCount} pre-computed dimensions are adding query costs`}
-                </Text>
-                {datasource.name} isn&apos;t on incremental refresh, so each one
-                runs its own queries on every experiment update.
-              </Callout>
-            )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
                 {overBudget.map((r, i) => (
@@ -448,23 +418,48 @@ export default function DimensionsList() {
                     </TableCell>
                     <TableCell justify="center">
                       {row.postStratificationExposureQueryIds.length ? (
-                        <PostStratificationStatus
+                        <QueryCoverage
+                          label="Post-stratification"
                           used={row.postStratificationExposureQueryIds}
                           all={row.exposureQueryIds}
-                          queryList={queryList}
+                          description={(used, unused) =>
+                            unused.length
+                              ? `Used in ${queryList(used)}. Not used in ${queryList(unused)}.`
+                              : `Used in ${queryList(used)}.`
+                          }
                         />
                       ) : null}
                     </TableCell>
                     <TableCell justify="center">
-                      {row.precompute && !precomputeOffForOrg && (
-                        <Flex
-                          role="img"
-                          aria-label="Pre-computed"
-                          display="inline-flex"
-                        >
-                          <PiCheck />
-                        </Flex>
-                      )}
+                      {row.precompute &&
+                        !precomputeOffForOrg &&
+                        (row.source === "exposureQuery" ? (
+                          <QueryCoverage
+                            label="Pre-compute"
+                            used={precomputedQueryIds(row)}
+                            all={row.exposureQueryIds}
+                            description={(used, unused) =>
+                              [
+                                used.length
+                                  ? `Pre-computed in ${queryList(used)}.`
+                                  : "",
+                                unused.length
+                                  ? `Not pre-computed in ${queryList(unused)}, which ${unused.length === 1 ? "has" : "have"} no values, since ${datasource.name} isn't on incremental refresh.`
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")
+                            }
+                          />
+                        ) : (
+                          <Flex
+                            role="img"
+                            aria-label="Pre-computed"
+                            display="inline-flex"
+                          >
+                            <PiCheck />
+                          </Flex>
+                        ))}
                     </TableCell>
                     <TableCell>
                       <RowActions
@@ -573,25 +568,26 @@ function RowActions({
   );
 }
 
-function PostStratificationStatus({
+// A check when every assignment query uses the dimension, else "1 of 2"
+function QueryCoverage({
+  label,
   used,
   all,
-  queryList,
+  description,
 }: {
+  label: string;
   used: string[];
   all: string[];
-  queryList: (ids: string[]) => string;
+  description: (used: string[], unused: string[]) => string;
 }) {
   const unused = all.filter((id) => !used.includes(id));
-  const description = unused.length
-    ? `Used in ${queryList(used)}. Not used in ${queryList(unused)}.`
-    : `Used in ${queryList(used)}.`;
+  const text = description(used, unused);
   return (
-    <Tooltip content={description}>
+    <Tooltip content={text}>
       <Flex
         tabIndex={0}
         role="img"
-        aria-label={`Post-stratification: ${description}`}
+        aria-label={`${label}: ${text}`}
         display="inline-flex"
       >
         {unused.length ? (
