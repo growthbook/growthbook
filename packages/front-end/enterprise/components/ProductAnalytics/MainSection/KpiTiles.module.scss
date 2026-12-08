@@ -1,6 +1,17 @@
-// Cells share the row equally, at most 4 per row (each is at least 25% wide),
-// and wrap below 12rem. A partial last row stretches, so no slot is empty.
+// Each tile takes a quarter of the row; --kpi-cols (the tile count, at most 4)
+// sets how many quarters the grid spans, so fewer tiles stay left-aligned.
+// Tiles are at least 12rem wide, so a narrow block fits fewer per row. The
+// 1px off the minimum keeps rounding from dropping a column.
 .grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(12rem, calc(100% / var(--kpi-cols) - 1px)), 1fr)
+  );
+  width: max(
+    calc(var(--kpi-cols) * 25%),
+    min(100%, calc(var(--kpi-cols) * 12rem))
+  );
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   overflow: hidden;
@@ -9,7 +20,6 @@
 // The negative margin lays each cell's right and bottom border over the
 // container's border, so outer edges don't double up.
 .tile {
-  flex: 1 0 min(100%, max(12rem, 25%));
   margin: 0 -1px -1px 0;
   border-right: 1px solid var(--gray-a5);
   border-bottom: 1px solid var(--gray-a5);

@@ -1,8 +1,11 @@
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import Text from "@/ui/Text";
 import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import styles from "./KpiTiles.module.scss";
+
+const MAX_COLUMNS = 4;
 
 export type KpiTile = { label: string; value: string; delta: KpiDelta };
 
@@ -61,7 +64,12 @@ export default function KpiTiles({
   comparisonText: { short: string; long: string };
 }) {
   return (
-    <Flex wrap="wrap" className={styles.grid}>
+    <Box
+      className={styles.grid}
+      style={
+        { "--kpi-cols": Math.min(tiles.length, MAX_COLUMNS) } as CSSProperties
+      }
+    >
       {tiles.map((tile, i) => (
         <Flex key={i} direction="column" gap="1" p="3" className={styles.tile}>
           <Text color="text-mid" overflowWrap="anywhere">
@@ -75,6 +83,6 @@ export default function KpiTiles({
           <KpiDeltaLine delta={tile.delta} comparisonText={comparisonText} />
         </Flex>
       ))}
-    </Flex>
+    </Box>
   );
 }
