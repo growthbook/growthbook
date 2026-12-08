@@ -20,6 +20,7 @@ import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataS
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
@@ -27,7 +28,6 @@ import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import PremiumCallout from "@/ui/PremiumCallout";
-import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Table, {
@@ -377,7 +377,7 @@ function PrecomputeSetting({
   }
 
   return (
-    <Frame px="3" py="3" mb="0">
+    <Frame px="5" py="4" mb="0">
       {confirmingOff && (
         <ConfirmDialog
           title={`Stop pre-computing ${column}?`}
@@ -391,23 +391,20 @@ function PrecomputeSetting({
         />
       )}
       <Flex direction="column" gap="2">
-        <Tooltip content={disabledReason} enabled={!!disabledReason}>
-          <Box tabIndex={disabledReason ? 0 : undefined}>
-            <Switch
-              value={locked || row.precompute}
-              disabled={!!disabledReason || saving}
-              onChange={(on) => {
-                if (!on && row.postStratificationExposureQueryIds.length) {
-                  setConfirmingOff(true);
-                  return;
-                }
-                void save(on);
-              }}
-              label="Pre-compute on every experiment update"
-              description="Applies to experiments analyzed by the identifier types below."
-            />
-          </Box>
-        </Tooltip>
+        <Checkbox
+          value={locked || row.precompute}
+          disabled={!!disabledReason || saving}
+          disabledMessage={disabledReason ?? undefined}
+          setValue={(on) => {
+            if (!on && row.postStratificationExposureQueryIds.length) {
+              setConfirmingOff(true);
+              return;
+            }
+            void save(on);
+          }}
+          label="Pre-compute on every experiment update"
+          description="Applies to experiments analyzed by the identifier types below."
+        />
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
     </Frame>
