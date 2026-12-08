@@ -476,19 +476,6 @@ button.decisionBox {
 }
 
 // Ghost icon buttons in the phone's bar, as tall as its other buttons.
-.dock .dockIcon {
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  padding: 0;
-
-  svg {
-    width: 24px;
-    height: 24px;
-  }
-}
-
 .dockSpacer {
   margin-left: auto;
 }

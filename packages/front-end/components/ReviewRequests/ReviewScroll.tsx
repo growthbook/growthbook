@@ -39,7 +39,6 @@ import Avatar from "@/ui/Avatar";
 import ScrollArea from "@/ui/ScrollArea";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
-import { radixSize } from "@/ui/sizes";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -2317,32 +2316,17 @@ export default function ReviewScroll({
                       </DropdownMenuItem>
                     </DropdownMenu>
                     <span className={styles.dockSpacer} />
-                    {/* A draft picks comment or change request itself. At
-                    the Summary, the verdicts take the room. */}
-                    {(view.permissions.canComment || here.length > 0) &&
-                      (shown === SUMMARY ? (
-                        <IconButton
-                          type="button"
-                          size={radixSize("md")}
-                          variant="ghost"
-                          aria-label={
-                            here.length ? `${here.length} comments` : "Comment"
-                          }
-                          className={styles.dockIcon}
-                          onClick={toggleComments}
-                        >
-                          <CommentCount count={here.length} />
-                        </IconButton>
-                      ) : (
-                        <Button
-                          size="md"
-                          variant="outline"
-                          icon={<CommentCount count={here.length} />}
-                          onClick={toggleComments}
-                        >
-                          Comment
-                        </Button>
-                      ))}
+                    {/* A draft picks comment or change request itself. */}
+                    {(view.permissions.canComment || here.length > 0) && (
+                      <Button
+                        size="md"
+                        variant="outline"
+                        icon={<CommentCount count={here.length} />}
+                        onClick={toggleComments}
+                      >
+                        Comment
+                      </Button>
+                    )}
                     {shown !== SUMMARY ? (
                       <Button
                         size="md"
