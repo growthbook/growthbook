@@ -62,6 +62,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   margin-bottom: var(--space-5);
   // Its last row as far from the box's bottom rule as from the line above.
   padding-bottom: calc(var(--space-3) + 1px);
+  // As far in from the box's right edge as from its left.
+  padding-right: var(--space-3);
 
   &::before {
     content: "";
@@ -201,7 +203,7 @@ button.decisionBox {
   gap: var(--space-3);
   min-height: 32px;
   margin-top: calc(-1 * var(--review-main-top));
-  padding: var(--space-1) 0;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
 
   &::before {
     content: "";
@@ -1049,6 +1051,12 @@ button.decisionBox {
   .headingNotice::before {
     right: calc(-1 * var(--review-phone-x));
     border-right: 0;
+  }
+
+  // The band runs to the window's edge, as far out as the content's margin.
+  .heading,
+  .headingNotice {
+    padding-right: 0;
   }
 
   // Edge to edge, as the ribbon is, so the content sits centred with the
