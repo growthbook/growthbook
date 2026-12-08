@@ -691,7 +691,7 @@ function ReviewContent({
             {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
             {people && (
-              <Flex direction="column" gap="3" mt="3">
+              <Flex direction="column" gap="3" mt="5">
                 <RevisionCoAuthors view={view} />
                 <ReviewerList view={view} mutate={refresh} compact />
               </Flex>
