@@ -1,5 +1,8 @@
 import Agenda from "agenda";
-import { getAgendaInstance } from "back-end/src/services/queueing";
+import {
+  ensureAgendaIndex,
+  getAgendaInstance,
+} from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 const JOB_NAME = "deleteOldAgendaJobs";
 
@@ -35,6 +38,7 @@ const deleteOldAgendaJobs = async () => {
 
 export default async function (agenda: Agenda) {
   agenda.define(JOB_NAME, deleteOldAgendaJobs);
+  ensureAgendaIndex(agenda, { lastFinishedAt: 1, nextRunAt: 1 });
 
   const job = agenda.create(JOB_NAME, {});
   job.unique({});

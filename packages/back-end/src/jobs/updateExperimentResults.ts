@@ -22,6 +22,7 @@ import {
   SnapshotInProgressError,
   UnrecoverableSnapshotError,
 } from "back-end/src/util/errors";
+import { ensureAgendaIndex } from "back-end/src/services/queueing";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { notifyAutoUpdate } from "back-end/src/services/experimentNotifications";
@@ -58,6 +59,9 @@ export default async function (agenda: Agenda) {
   });
 
   agenda.define(UPDATE_SINGLE_EXP, updateSingleExperiment);
+  // For the job.unique upsert below. updateExperimentStatus declares the
+  // same index.
+  ensureAgendaIndex(agenda, { experimentId: 1, name: 1, organization: 1 });
 
   // Update experiment results
   await startUpdateJob();
