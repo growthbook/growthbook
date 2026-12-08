@@ -1086,6 +1086,16 @@ button.decisionBox {
   }
 }
 
+// In the markers' column, as far in from the edge as they are.
+.generalBubble {
+  display: flex;
+  margin-right: calc(1px + var(--space-1));
+
+  > button {
+    margin-right: 0;
+  }
+}
+
 .railMarker {
   display: flex;
   justify-content: center;

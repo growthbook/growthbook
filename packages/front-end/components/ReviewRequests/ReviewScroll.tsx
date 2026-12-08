@@ -2053,7 +2053,7 @@ export default function ReviewScroll({
               {heading(
                 mode !== "full",
                 view.permissions.canComment || general.length > 0 ? (
-                  <Flex align="center" gap="3">
+                  <Flex align="center" gap="4">
                     {view.permissions.canComment && (
                       <Button
                         variant="outline"
@@ -2065,16 +2065,18 @@ export default function ReviewScroll({
                       </Button>
                     )}
                     {general.length > 0 && (
-                      <CommentBubble
-                        shown
-                        count={generalCount > 1 ? generalCount : 0}
-                        aria-label={
-                          generalCount > 1
-                            ? `Open ${generalCount} comments`
-                            : "Open comment"
-                        }
-                        onClick={() => jumpToThread(general[0])}
-                      />
+                      <span className={styles.generalBubble}>
+                        <CommentBubble
+                          shown
+                          count={generalCount > 1 ? generalCount : 0}
+                          aria-label={
+                            generalCount > 1
+                              ? `Open ${generalCount} comments`
+                              : "Open comment"
+                          }
+                          onClick={() => jumpToThread(general[0])}
+                        />
+                      </span>
                     )}
                   </Flex>
                 ) : null,
