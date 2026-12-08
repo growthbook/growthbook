@@ -32,7 +32,7 @@ export default function NoticeBanner({
     return (
       <Flex
         gap="3"
-        align="start"
+        align="center"
         className={styles.todo}
         data-publish-todo=""
         data-met={met ? "1" : "0"}
@@ -47,7 +47,7 @@ export default function NoticeBanner({
             borderRadius: "50%",
             background: `var(--${iconColor}-a3)`,
             color: `var(--${iconColor}-11)`,
-            fontSize: 15,
+            fontSize: 18,
           }}
         >
           {icon}

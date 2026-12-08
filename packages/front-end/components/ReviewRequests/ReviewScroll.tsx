@@ -871,7 +871,7 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   const foldMet = !showMet && counts.met > 0 && owed > 0;
   return (
     <div ref={ref} className={clsx(styles.card, foldMet && styles.foldMet)}>
-      <Flex align="baseline" gap="2" wrap="wrap" className={styles.cardHead}>
+      <Flex align="center" gap="2" wrap="wrap" className={styles.cardHead}>
         <Heading as="h4" size="sm" mb="0">
           {!counts.total
             ? "Publish"
