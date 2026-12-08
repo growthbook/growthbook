@@ -1605,6 +1605,8 @@ export default function ReviewScroll({
     );
 
   const here = placed.filter((p) => p.section === shown);
+  // At the Summary the verdicts share the phone's bar.
+  const crowded = shown === SUMMARY && canReview;
   // Each verdict that stands, with the thread it was given in, if any.
   const decisions = view.verdicts
     .filter((v) => !v.stale)
@@ -2358,10 +2360,7 @@ export default function ReviewScroll({
                   </div>
                 ) : (
                   <div
-                    className={clsx(
-                      styles.dock,
-                      shown === SUMMARY && canReview && styles.dockCrowded,
-                    )}
+                    className={clsx(styles.dock, crowded && styles.dockCrowded)}
                   >
                     <Button
                       variant="outline"
@@ -2424,16 +2423,27 @@ export default function ReviewScroll({
                     </DropdownMenu>
                     <span className={styles.dockSpacer} />
                     {/* A draft picks comment or change request itself. */}
-                    {(view.permissions.canComment || here.length > 0) && (
-                      <Button
-                        size="md"
-                        variant="outline"
-                        icon={<CommentCount count={here.length} />}
-                        onClick={toggleComments}
-                      >
-                        Comment
-                      </Button>
-                    )}
+                    {(view.permissions.canComment || here.length > 0) &&
+                      (crowded ? (
+                        <Button
+                          size="md"
+                          variant="outline"
+                          aria-label="Comment"
+                          className={styles.dockIcon}
+                          onClick={toggleComments}
+                        >
+                          <CommentCount count={here.length} />
+                        </Button>
+                      ) : (
+                        <Button
+                          size="md"
+                          variant="outline"
+                          icon={<CommentCount count={here.length} />}
+                          onClick={toggleComments}
+                        >
+                          Comment
+                        </Button>
+                      ))}
                     {shown !== SUMMARY ? (
                       <Button
                         size="md"

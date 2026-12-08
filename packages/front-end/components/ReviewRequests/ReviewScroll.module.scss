@@ -551,6 +551,12 @@ button.decisionBox {
   padding: 0;
 }
 
+// Comment as its icon alone, beside the verdicts.
+.dockIcon {
+  width: var(--base-button-height);
+  padding: 0;
+}
+
 // Too narrow to spell out beside the bar's buttons.
 @container review (max-width: 460px) {
   .pagerWord {
