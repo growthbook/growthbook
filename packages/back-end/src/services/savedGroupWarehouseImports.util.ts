@@ -9,7 +9,7 @@ import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
 
 // Warehouses without streamQuery hold the whole result in memory, so their
 // imports are capped low.
-export const MAX_WAREHOUSE_IMPORT_MEMBERS = 10_000;
+export const MAX_IN_MEMORY_IMPORT_MEMBERS = 10_000;
 
 // Imports streamed to storage stop at whichever limit comes first. The byte
 // limit is the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.

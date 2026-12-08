@@ -23,7 +23,7 @@ import {
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
   MAX_STREAMED_IMPORT_MEMBERS,
-  MAX_WAREHOUSE_IMPORT_MEMBERS,
+  MAX_IN_MEMORY_IMPORT_MEMBERS,
   streamMembersCsv,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner } from "./QueryRunner";
@@ -45,7 +45,7 @@ export interface SavedGroupWarehouseImportResult {
  * Lists a Population's members and records them as the next upload version of
  * a remote Saved Group. Warehouses with streamQuery stream rows straight to
  * storage. The rest hold the whole result in memory, so their query returns at
- * most one row past MAX_WAREHOUSE_IMPORT_MEMBERS. Either way the members are
+ * most one row past MAX_IN_MEMORY_IMPORT_MEMBERS. Either way the members are
  * written as one CSV: only their count is saved with the query, never the ids.
  */
 export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
@@ -119,7 +119,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   private memberCap(integration: SqlIntegration): number {
     return integration.streamQuery
       ? MAX_STREAMED_IMPORT_MEMBERS
-      : MAX_WAREHOUSE_IMPORT_MEMBERS;
+      : MAX_IN_MEMORY_IMPORT_MEMBERS;
   }
 
   private async writeMembers(
