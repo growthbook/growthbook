@@ -237,19 +237,12 @@ async function getFromOptimizely<T extends z.ZodType>(
 
 const V2_PAGE_SIZE = 100;
 
-// `?dummy=true` on the importer page swaps Optimizely for hard-coded data
-export const isDummyImport = () =>
-  typeof location !== "undefined" && location.search.includes("dummy=true");
-
 export async function fetchOptimizelyData(
   apiToken: string,
   projectId: string,
   apiCall: ApiCall,
   onProgress: (done: number, total: number) => void = () => undefined,
 ): Promise<OptimizelyData> {
-  if (isDummyImport()) {
-    return (await import("./dummy")).DUMMY_OPTIMIZELY_DATA;
-  }
   if (!/^\d+$/.test(projectId)) {
     throw new Error("The Optimizely project ID is a number");
   }
@@ -555,7 +548,7 @@ function ruleAudienceIds(rule: OptimizelyRule): string[] {
     return walkTree<string[]>(
       conditions,
       (leaf) =>
-        leaf.audience_id !== undefined ? [String(leaf.audience_id)] : [],
+        (leaf.audience_id ?? null) !== null ? [String(leaf.audience_id)] : [],
       (_, children) => children.flat(),
     );
   } catch {

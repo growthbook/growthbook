@@ -13,7 +13,6 @@ import {
   getFilterProperties,
   getImportedIds,
   ImportSettings,
-  isDummyImport,
   matchItems,
   OptimizelyCategory,
   OptimizelyData,
@@ -434,6 +433,7 @@ export default function ImportFromOptimizely() {
           />
           <SelectField
             label="GrowthBook Project"
+            legacyLabelFormatting={false}
             value={projectName}
             initialOption="All Projects"
             // Typing a new name creates that Project when the import starts
@@ -450,10 +450,7 @@ export default function ImportFromOptimizely() {
         <Box mt="4">
           <Button
             variant={data ? "outline" : "solid"}
-            disabled={
-              !!busy ||
-              (!isDummyImport() && (!apiToken || !optimizelyProjectId.trim()))
-            }
+            disabled={!!busy || !apiToken || !optimizelyProjectId.trim()}
             loading={busy === "fetching"}
             onClick={fetchData}
           >
@@ -478,6 +475,7 @@ export default function ImportFromOptimizely() {
           <Grid columns={{ initial: "1", md: "2" }} gap="4">
             <SelectField
               label="Data Source"
+              legacyLabelFormatting={false}
               value={datasourceId}
               initialOption="None"
               options={datasources.map((ds) => ({
@@ -493,6 +491,7 @@ export default function ImportFromOptimizely() {
             {datasourceId ? (
               <SelectField
                 label="Events Fact Table"
+                legacyLabelFormatting={false}
                 value={factTable?.id ?? ""}
                 initialOption="None"
                 options={datasourceFactTables.map((ft) => ({
