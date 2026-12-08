@@ -8,6 +8,11 @@ import {
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
+import {
+  datasetHasValues,
+  KPI_TILES_CHART_TYPE,
+  type ExplorationConfig,
+} from "shared/validators";
 import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 
 export const DASHBOARD_GRID_MARGIN = 12;
@@ -337,6 +342,30 @@ export function getKpiTilesBlockHeight(
   return tileRows === 1 && layout.w === DASHBOARD_GRID_COLS
     ? Math.min(layout.h, neededHeight)
     : Math.max(layout.h, neededHeight);
+}
+
+type KpiTilesConfig = Pick<ExplorationConfig, "chartType" | "dataset">;
+
+const tileCount = (config: KpiTilesConfig) =>
+  datasetHasValues(config.dataset) ? config.dataset.values.length : 0;
+
+/**
+ * The block height after a config edit, or null to keep it: set when a block
+ * switches to KPI tiles, and again whenever its tile count changes.
+ */
+export function getKpiTilesHeightAfterEdit(
+  prev: KpiTilesConfig | undefined,
+  next: KpiTilesConfig,
+  layout: { w: number; h: number },
+): number | null {
+  if (next.chartType !== KPI_TILES_CHART_TYPE) return null;
+  if (
+    prev?.chartType === KPI_TILES_CHART_TYPE &&
+    tileCount(prev) === tileCount(next)
+  ) {
+    return null;
+  }
+  return getKpiTilesBlockHeight(tileCount(next), layout);
 }
 
 export function gridRectToPixels({
