@@ -8,7 +8,7 @@ import {
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
-import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/MainSection/KpiTiles";
+import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 
 export const DASHBOARD_GRID_MARGIN = 12;
 

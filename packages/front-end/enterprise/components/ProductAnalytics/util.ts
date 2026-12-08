@@ -995,6 +995,9 @@ const CUMULATIVE_CHART_TYPES: Set<string> = new Set([
   "table",
 ]);
 
+// The most KPI tiles in one row; a narrow container fits fewer.
+export const KPI_TILES_MAX_COLUMNS = 4;
+
 // Chart types that show one aggregate value per metric, with no dimensions.
 export const SUMMARY_CHART_TYPES: Set<string> = new Set([
   "bigNumber",

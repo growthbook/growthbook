@@ -3,9 +3,8 @@ import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import Text from "@/ui/Text";
 import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 import styles from "./KpiTiles.module.scss";
-
-export const KPI_TILES_MAX_COLUMNS = 4;
 
 export type KpiTile = { label: string; value: string; delta: KpiDelta };
 
