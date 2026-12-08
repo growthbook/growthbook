@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
+import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
 import Button from "@/ui/Button";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
@@ -266,7 +267,20 @@ export default function ReviewCommentPopover({
   );
   const submitButton = (
     <Button
-      color={decision === "Approved" ? "green" : "violet"}
+      color={
+        decision === "Approved"
+          ? "green"
+          : decision === "Requested Changes"
+            ? "red"
+            : "violet"
+      }
+      icon={
+        decision === "Approved"
+          ? revisionStatusIcon("approved")
+          : decision === "Requested Changes"
+            ? revisionStatusIcon("changes-requested")
+            : undefined
+      }
       onClick={() => doSubmit(willPublish)}
       loading={loading}
       disabled={!canSubmit}
