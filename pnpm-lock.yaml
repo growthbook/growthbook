@@ -84,13 +84,13 @@ patchedDependencies:
     hash: 9a20bc019cac7fdedd7e3e3dc15d91158a5f0dc676edef9ecd8ee4823fce522a
     path: patches/@ephys__zod-to-ts@2.3.2.patch
   '@types/presto-client@1.0.2':
-    hash: 9ee3b1f8e84ea0f04a04f7188f2f046bc2cf0860af0ffc9fe11c7cf9354a562d
+    hash: 8da07244adab9c59fe0e108eaeb3034e8a3362b5b908192f71c26e6299bef0fe
     path: patches/@types__presto-client@1.0.2.patch
   agenda@5.0.0:
     hash: 043b22bcd76baf271350e363692bb4b5c7422fd6943c70c61c23c1ed7cbc71d8
     path: patches/agenda@5.0.0.patch
   presto-client@1.1.0:
-    hash: b7b6d2e3ad63d0d580e3e6539012e9ce94ddbafe856da5db4920be0776ecd48e
+    hash: f899ca88982bcfc4a891365b721988d9e4a8f5689970fb1610613ea78673bad8
     path: patches/presto-client@1.1.0.patch
   snowflake-sdk@3.4.1:
     hash: 3f0df3f98e89e50ba3562910a829dc13e557f2fb60190da17220aebcb4057906
@@ -441,7 +441,7 @@ importers:
         version: 10.5.0
       presto-client:
         specifier: ^1.1.0
-        version: 1.1.0(patch_hash=b7b6d2e3ad63d0d580e3e6539012e9ce94ddbafe856da5db4920be0776ecd48e)
+        version: 1.1.0(patch_hash=f899ca88982bcfc4a891365b721988d9e4a8f5689970fb1610613ea78673bad8)
       proxy-agent:
         specifier: ^6.5.0
         version: 6.5.0
@@ -559,7 +559,7 @@ importers:
         version: 8.16.0
       '@types/presto-client':
         specifier: ^1.0.2
-        version: 1.0.2(patch_hash=9ee3b1f8e84ea0f04a04f7188f2f046bc2cf0860af0ffc9fe11c7cf9354a562d)
+        version: 1.0.2(patch_hash=8da07244adab9c59fe0e108eaeb3034e8a3362b5b908192f71c26e6299bef0fe)
       '@types/uniqid':
         specifier: ^5.2.0
         version: 5.3.0
@@ -21137,7 +21137,7 @@ snapshots:
       pg-protocol: 1.6.0
       pg-types: 2.2.0
 
-  '@types/presto-client@1.0.2(patch_hash=9ee3b1f8e84ea0f04a04f7188f2f046bc2cf0860af0ffc9fe11c7cf9354a562d)': {}
+  '@types/presto-client@1.0.2(patch_hash=8da07244adab9c59fe0e108eaeb3034e8a3362b5b908192f71c26e6299bef0fe)': {}
 
   '@types/prettier@2.7.3': {}
 
@@ -27454,7 +27454,7 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  presto-client@1.1.0(patch_hash=b7b6d2e3ad63d0d580e3e6539012e9ce94ddbafe856da5db4920be0776ecd48e):
+  presto-client@1.1.0(patch_hash=f899ca88982bcfc4a891365b721988d9e4a8f5689970fb1610613ea78673bad8):
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3)
     transitivePeerDependencies:

@@ -99,7 +99,7 @@ describe("presto-client follow-ups", () => {
   });
 
   describe("behind an egress proxy", () => {
-    // A cluster host other than the configured one, as Starburst Galaxy polls on.
+    // A cluster host other than the configured one, as some managed services poll on.
     let workerPaths: string[] = [];
     const worker = http.createServer((req, res) => {
       workerPaths.push(`${req.method} ${req.url}`);

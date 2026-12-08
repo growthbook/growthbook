@@ -9,9 +9,9 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..2ec36bd592e4d338b40e7d7167060c9a
 +
 +    this.origin = coordinatorOrigin(this.protocol, this.host, this.port);
 +
-+    // Every request goes through it. Pass one only if it refuses internal
-+    // addresses (an egress proxy such as Smokescreen): nextUri is then followed
-+    // to the host it names.
++    // Routes every request through an egress proxy such as Smokescreen. The
++    // proxy blocks internal addresses, which is what makes it safe to follow
++    // nextUri to another host (see request()).
 +    this.agent = args.agent;
  };
  
@@ -30,11 +30,11 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..2ec36bd592e4d338b40e7d7167060c9a
          try {
              // "opts" argument should be an URL, probably nextUri
              var href = new URL(opts);
-+            // The server picks nextUri/infoUri. Behind client.agent, which refuses
-+            // internal addresses, follow its host: managed services such as Starburst
-+            // Galaxy poll on another host. Otherwise take only its path: following its
-+            // host would be SSRF, and proxies often return an internal or http:// one.
-+            // A change of protocol is never followed, so credentials stay on TLS.
++            // The server picks nextUri/infoUri. Some managed services poll on another
++            // host, so with client.agent, whose proxy blocks internal addresses, that
++            // host is followed. Without it only the path is kept, since the host could
++            // be an internal service, and proxies often return an internal or http://
++            // one. A change of protocol is not followed, so credentials stay on TLS.
 +            var follow = client.agent && href.protocol === client.protocol;
              opts = {
                  method: 'GET',

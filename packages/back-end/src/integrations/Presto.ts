@@ -81,9 +81,10 @@ export default class Presto extends SqlIntegration {
       ),
       checkInterval: 500,
     };
-    // On Cloud, Smokescreen refuses internal addresses, so behind it the client
-    // may follow a nextUri on another host (Starburst Galaxy). Self-hosted
-    // coordinators are often internal, so they keep connecting directly.
+    // On Cloud, WEBHOOK_PROXY is an egress proxy that blocks internal addresses.
+    // Routing through it lets the client follow nextUri to another host, as some
+    // managed services need. Self-hosted coordinators are often internal, so they
+    // keep connecting directly.
     if (IS_CLOUD && WEBHOOK_PROXY) {
       configOptions.agent = getHttpOptions().agent;
     }
