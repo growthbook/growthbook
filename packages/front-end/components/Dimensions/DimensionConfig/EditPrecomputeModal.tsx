@@ -49,14 +49,14 @@ export default function EditPrecomputeModal({
   const { hasCommercialFeature } = useUser();
   const [draft, setDraft] = useState<Record<string, boolean>>({});
 
-  // Post-stratified dimensions are always pre-computed, and change with
-  // post-stratification instead.
-  const postStratified = rows.filter(
-    (r) => r.postStratificationExposureQueryIds.length,
-  );
-  const editable = rows.filter(
-    (r) => !r.postStratificationExposureQueryIds.length,
-  );
+  // Post-stratified dimensions are always pre-computed. Until
+  // post-stratification is managed on its own, the pre-compute flag also
+  // turns it on and off, so only columns post-stratified without the flag
+  // are locked here.
+  const isLocked = (r: PrecomputeRow) =>
+    r.postStratificationExposureQueryIds.length > 0 && !r.precompute;
+  const postStratified = rows.filter(isLocked);
+  const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>
     draft[row.dimension] ?? row.precompute;
   const sqlCounts = countPrecomputedSqlDimensions(
