@@ -30,6 +30,7 @@ import {
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
   omitRenderOnlyFields,
+  SUMMARY_CHART_TYPES,
 } from "shared/validators";
 import {
   applyStepGroups,
@@ -997,12 +998,6 @@ const CUMULATIVE_CHART_TYPES: Set<string> = new Set([
 
 // The most KPI tiles in one row; a narrow container fits fewer.
 export const KPI_TILES_MAX_COLUMNS = 4;
-
-// Chart types that show one aggregate value per metric, with no dimensions.
-export const SUMMARY_CHART_TYPES: Set<string> = new Set([
-  "bigNumber",
-  "kpiTiles",
-]);
 
 export function isTimeSeriesChart(
   chartType: ExplorationConfig["chartType"],

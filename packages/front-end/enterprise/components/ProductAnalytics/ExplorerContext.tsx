@@ -19,6 +19,7 @@ import {
   ExplorationDateRange,
   MAX_JOURNEY_PATH_LENGTH,
   SqlValue,
+  SUMMARY_CHART_TYPES,
   type ComparisonMode,
   type ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
@@ -56,7 +57,6 @@ import {
   toFetchKey,
   normalizeExplorerDraft,
   withDefaultSqlRawTable,
-  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useFullFactTables from "@/hooks/useFullFactTables";

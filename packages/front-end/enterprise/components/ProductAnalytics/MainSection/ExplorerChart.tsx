@@ -15,7 +15,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
-import { datasetHasValues } from "shared/validators";
+import { datasetHasValues, SUMMARY_CHART_TYPES } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
@@ -41,7 +41,6 @@ import {
   formatDateByGranularity,
   type ResolvedGranularity,
   type RenderOpts,
-  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";

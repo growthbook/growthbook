@@ -15,6 +15,7 @@ import {
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
   ShowAs,
+  SUMMARY_CHART_TYPES,
 } from "shared/validators";
 import {
   ColumnInterface,
@@ -828,16 +829,18 @@ async function normalizeConfigForExplorer(
     );
   }
 
-  // The bigNumber / value count constraints below assume a `values` array.
+  // Summary charts (bigNumber, kpiTiles) show one value per metric.
+  if (SUMMARY_CHART_TYPES.has(config.chartType) && dims.length > 0) {
+    dims = [];
+    warnings.push(
+      `Removed all dimensions — ${config.chartType} charts do not support dimensions.`,
+    );
+  }
+
+  // The bigNumber value count constraint below assumes a `values` array.
   if (datasetHasValues(dataset)) {
-    // bigNumber: no dimensions, single value
+    // bigNumber: single value
     if (config.chartType === "bigNumber") {
-      if (dims.length > 0) {
-        dims = [];
-        warnings.push(
-          "Removed all dimensions — bigNumber charts do not support dimensions.",
-        );
-      }
       if (dataset.values.length > 1) {
         dataset = {
           ...dataset,

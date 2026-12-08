@@ -7,12 +7,12 @@ import type {
   ProductAnalyticsDynamicDimension,
   ProductAnalyticsStaticDimension,
 } from "shared/validators";
+import { SUMMARY_CHART_TYPES } from "shared/validators";
 import { configHasPopulation } from "shared/enterprise";
 import Button from "@/ui/Button";
 import {
   getMaxDimensions,
   getColumnTopValues,
-  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
