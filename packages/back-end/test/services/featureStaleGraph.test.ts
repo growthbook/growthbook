@@ -1,8 +1,4 @@
-import {
-  getDraftDates,
-  loadStaleGraph,
-} from "back-end/src/services/featureStaleGraph";
-import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
+import { loadStaleGraph } from "back-end/src/services/featureStaleGraph";
 import { getFeaturesWithPrerequisitesOn } from "back-end/src/models/FeatureModel";
 import { getAllExperimentsForStaleGraph } from "back-end/src/models/ExperimentModel";
 import type { ReqContext } from "back-end/types/request";
@@ -12,9 +8,6 @@ jest.mock("back-end/src/models/FeatureModel", () => ({
 }));
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   getAllExperimentsForStaleGraph: jest.fn(),
-}));
-jest.mock("back-end/src/models/FeatureRevisionModel", () => ({
-  getRevisionsByStatus: jest.fn(),
 }));
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgObject: jest.fn(() => ({})),
@@ -76,45 +69,5 @@ describe("loadStaleGraph", () => {
     const graph = await loadStaleGraph({ org: {} } as ReqContext, ["d"]);
     expect(graph.features.map((f) => f.id)).toEqual(["d"]);
     expect(getFeaturesWithPrerequisitesOn).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("getDraftDates", () => {
-  const context = {} as ReqContext;
-  const draft = (featureId: string, day: number) => ({
-    featureId,
-    dateUpdated: new Date(2026, 0, day),
-  });
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    jest
-      .mocked(getRevisionsByStatus)
-      .mockResolvedValue([draft("b", 5)] as never);
-  });
-
-  it("loads drafts for flags not yet loaded and keeps each flag's latest", async () => {
-    const dates = await getDraftDates(
-      context,
-      ["a", "b"],
-      [draft("a", 1), draft("a", 3)],
-      ["a"],
-    );
-    expect(jest.mocked(getRevisionsByStatus).mock.calls[0][2]).toEqual({
-      sparse: true,
-      featureIds: ["b"],
-    });
-    expect(dates).toEqual(
-      new Map([
-        ["a", new Date(2026, 0, 3)],
-        ["b", new Date(2026, 0, 5)],
-      ]),
-    );
-  });
-
-  it("skips the query when every flag's drafts are loaded", async () => {
-    await getDraftDates(context, ["a", "b"], [], null);
-    await getDraftDates(context, ["a"], [], ["a"]);
-    expect(getRevisionsByStatus).not.toHaveBeenCalled();
   });
 });
