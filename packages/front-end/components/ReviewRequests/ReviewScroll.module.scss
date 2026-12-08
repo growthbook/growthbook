@@ -405,6 +405,11 @@ button.decisionBox {
   background: var(--color-panel-solid);
   border-bottom: 1px solid var(--gray-a4);
   border-radius: var(--radius-4) var(--radius-4) 0 0;
+
+  // It overlaps a first checklist row's border; anything else gets room.
+  + :not(:has([data-publish-todo])) {
+    margin-top: calc(var(--space-4) + 1px);
+  }
 }
 
 // The phone's bar, pinned across the window's foot while the changes
