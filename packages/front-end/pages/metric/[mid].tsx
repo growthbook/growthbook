@@ -1017,6 +1017,7 @@ function MetricPageContent() {
               : (name) => update({ name })
         }
         stagesRename={isEditing}
+        nameChanged={changed("name")}
         onRenamingChange={setRenaming}
         badges={
           metric.status === "archived" ? (

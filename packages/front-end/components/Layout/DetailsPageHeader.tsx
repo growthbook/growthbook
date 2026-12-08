@@ -29,6 +29,7 @@ export function DetailsPageTitleBar({
   onRename = null,
   renameBlockedReason = null,
   stagesRename = false,
+  nameChanged = false,
   onRenamingChange,
   badges,
   actions,
@@ -45,6 +46,7 @@ export function DetailsPageTitleBar({
   renameBlockedReason?: string | null;
   // While the page is being edited, so the save bar saves the name.
   stagesRename?: boolean;
+  nameChanged?: boolean;
   onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
@@ -81,6 +83,7 @@ export function DetailsPageTitleBar({
             onRename={onRename}
             renameBlockedReason={renameBlockedReason}
             stagesRename={stagesRename}
+            changed={nameChanged}
             onRenamingChange={onRenamingChange}
           />
           {badges}

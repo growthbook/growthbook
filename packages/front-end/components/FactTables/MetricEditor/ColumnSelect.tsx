@@ -27,7 +27,7 @@ export function ColumnValue({
   return (
     <Text>
       {columnValueLabel(column, factTable)}
-      {agg ? <Muted> · {agg.toUpperCase()} per user</Muted> : null}
+      {agg ? <Muted> ({agg.toUpperCase()} per user)</Muted> : null}
     </Text>
   );
 }

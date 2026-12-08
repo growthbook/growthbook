@@ -45,13 +45,11 @@ const WINDOW_LABELS = {
 
 export const priorSummary = (p: Omit<MetricPriorSettings, "override">) =>
   p.proper
-    ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
+    ? `Proper prior, mean ${p.mean}, standard deviation ${p.stddev}`
     : "Improper prior";
 
 export const cupedText = (on: boolean | undefined, days: number | undefined) =>
-  on
-    ? `On · ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
-    : "Off";
+  on ? `On, ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS}-day lookback` : "Off";
 
 export function useOrgCupedText() {
   const settings = useOrgSettings();
@@ -68,7 +66,7 @@ export function cappingText(
 ) {
   if (!cs || !(percentile || absolute)) return null;
   return percentile
-    ? `Percentile ${cs.value}${cs.ignoreZeros ? " · Ignoring zeros" : ""}`
+    ? `Percentile ${cs.value}${cs.ignoreZeros ? ", ignoring zeros" : ""}`
     : `Absolute ${cs.value}`;
 }
 
@@ -98,7 +96,7 @@ export function OrgDefault({
   return (
     <Text>
       {text}
-      {overridden ? null : <Muted> · Organization default</Muted>}
+      {overridden ? null : <Muted> (organization default)</Muted>}
     </Text>
   );
 }
@@ -200,14 +198,14 @@ export function MetricWindowRow({
             {WINDOW_LABELS[type]}
             <Muted>
               {" "}
-              · {windowSettings.windowValue} {windowSettings.windowUnit}
+              of {windowSettings.windowValue} {windowSettings.windowUnit}
             </Muted>
           </Text>
         ) : (
           <Muted>
             {windowSettings.delayValue
-              ? "None · all data after exposure + metric delay"
-              : "None · all data after first exposure"}
+              ? "None (all data after the metric delay)"
+              : "None (all data after first exposure)"}
           </Muted>
         )}
       </ValueRow>
@@ -278,13 +276,7 @@ export function MetricWindowRow({
                 : "of the experiment"}
             </Text>
           </Flex>
-        ) : (
-          <HelperText status="info">
-            {windowSettings.delayValue
-              ? "Uses all data after exposure + metric delay"
-              : "Uses all data after a unit's first exposure"}
-          </HelperText>
-        )}
+        ) : null}
       </Flex>
     </SetupFieldRow>
   );

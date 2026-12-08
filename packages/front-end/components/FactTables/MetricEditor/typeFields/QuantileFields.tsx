@@ -93,7 +93,7 @@ export default function QuantileFields({
           <Text>
             {getPercentileLabel(quantileSettings.quantile)}
             {quantileSettings.ignoreZeros ? (
-              <Muted> · Ignoring zeros</Muted>
+              <Muted>, ignoring zeros</Muted>
             ) : null}
           </Text>
         </SetupFieldRow>

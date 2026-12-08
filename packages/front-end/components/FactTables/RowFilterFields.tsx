@@ -169,22 +169,24 @@ export function RowFilterEditorRows({
                 </Flex>
               )}
             </RowFilterFields>
-            <IconButton
-              variant="ghost"
-              color="gray"
-              aria-label="Remove filter"
-              title="Remove filter"
-              ml="1"
-              onClick={(e) => {
-                e.preventDefault();
-                const newFilters = [...value];
-                newFilters.splice(i, 1);
-                setValue(newFilters);
-                setRowDeleted(!rowDeleted);
-              }}
-            >
-              <PiX />
-            </IconButton>
+            <Flex align="center" height="32px">
+              <IconButton
+                variant="ghost"
+                color="gray"
+                aria-label="Remove filter"
+                title="Remove filter"
+                ml="1"
+                onClick={(e) => {
+                  e.preventDefault();
+                  const newFilters = [...value];
+                  newFilters.splice(i, 1);
+                  setValue(newFilters);
+                  setRowDeleted(!rowDeleted);
+                }}
+              >
+                <PiX />
+              </IconButton>
+            </Flex>
           </Flex>
         );
       })}

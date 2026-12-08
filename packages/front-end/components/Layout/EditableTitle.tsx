@@ -12,6 +12,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton";
+import UnsavedDot from "@/components/UnsavedDot";
 import styles from "./EditableTitle.module.scss";
 
 // Put on what holds the title, where that doesn't already fill its row.
@@ -32,6 +33,7 @@ export default function EditableTitle({
   onRename,
   renameBlockedReason = null,
   stagesRename = false,
+  changed = false,
   onRenamingChange,
   children,
 }: {
@@ -44,6 +46,8 @@ export default function EditableTitle({
   // A field for the whole of a page edit, each keystroke to `onRename`, for the
   // page's save bar to save.
   stagesRename?: boolean;
+  // Marks a staged name that differs from the saved one.
+  changed?: boolean;
   // For the page to hold its other edits while the name is open.
   onRenamingChange?: (renaming: boolean) => void;
   // After the pencil on the title's line, hidden while renaming.
@@ -96,6 +100,7 @@ export default function EditableTitle({
           className={styles.fieldWrap}
           style={{ "--title-text-width": `${textWidth}px` } as CSSProperties}
         >
+          {stagesRename && changed ? <UnsavedDot /> : null}
           <span ref={sizer} className={styles.sizer} aria-hidden>
             {value}
           </span>
