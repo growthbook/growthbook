@@ -1669,48 +1669,31 @@ function OrderCard({
         </>
       }
     >
-      <div className={styles.order}>
-        <div className={styles.side}>{ctx.versions.before}</div>
-        <div />
-        <div className={clsx(styles.side, styles.sideAfter)}>
-          {ctx.versions.after}
-        </div>
-        {order.after.map((a, i) => {
-          const b = order.before[i];
-          const moved = a.from !== null;
-          return (
-            <div key={a.row.id} className={styles.orderRow}>
-              <div className={clsx(styles.box, !moved && styles.boxQuiet)}>
-                <Num n={(b.row.beforeNo ?? 0) + off} /> {title(b.row)}
-              </div>
-              <div className={styles.orderMid}>
-                {moved ? <PiArrowsDownUp aria-hidden /> : "="}
-              </div>
-              <div
-                className={clsx(
-                  styles.box,
-                  moved ? styles.boxMoved : styles.boxQuiet,
-                )}
-              >
-                <Num n={(a.row.afterNo ?? 0) + off} /> {title(a.row)}
-                {moved && a.from !== null && (
-                  <Tag>
-                    {(a.row.afterNo ?? 0) < a.from ? "↑" : "↓"} from{" "}
-                    {a.from + off}
-                  </Tag>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className={styles.note}>
-        <b>What changes for users</b>
-        <div>
-          Rules are checked top to bottom. Users who match more than one of
-          these now get whichever comes first in the new order.
-        </div>
-      </div>
+      {/* The new order, each move marked where it came from. */}
+      {order.after.map((a) => {
+        const at = (a.row.afterNo ?? 0) + off;
+        return (
+          <div
+            key={a.row.id}
+            className={clsx(
+              styles.orderRow,
+              a.from === null && styles.fldMuted,
+            )}
+          >
+            <Num n={at} />
+            <TruncatedText
+              text={title(a.row)}
+              weight={a.from === null ? "regular" : "semibold"}
+              color={a.from === null ? undefined : "text-high"}
+            />
+            {a.from !== null && (
+              <Tag tone="changed">
+                {at < a.from + off ? "↑" : "↓"} from {a.from + off}
+              </Tag>
+            )}
+          </div>
+        );
+      })}
     </Card>
   );
 }

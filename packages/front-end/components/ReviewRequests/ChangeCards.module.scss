@@ -394,27 +394,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   gap: var(--space-2);
 }
 
-.side {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 22px;
-  margin-bottom: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--gray-10);
-}
-
-.sideAfter {
-  color: var(--green-11);
-
-  > :last-child {
-    margin-left: auto;
-  }
-}
-
 .box {
   min-height: 36px;
   padding: var(--space-2);
@@ -459,15 +438,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
 .markBody {
   min-width: 0;
-}
-
-.boxQuiet {
-  color: var(--gray-10);
-}
-
-.boxMoved {
-  border-color: var(--amber-a7);
-  background: var(--amber-a2);
 }
 
 .pre {
@@ -524,48 +494,17 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   padding: 0;
 }
 
-.order {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
-  row-gap: 6px;
-  padding: var(--space-3);
-}
-
 .orderRow {
-  display: contents;
-
-  .box {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 34px;
-    padding: 4px var(--space-2);
-
-    > :last-child:not(:first-child) {
-      margin-left: auto;
-    }
-  }
-}
-
-.orderMid {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
-  color: var(--gray-9);
-}
-
-.note {
-  margin: 0 var(--space-3) var(--space-3);
+  column-gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-3);
-  background: var(--amber-a2);
-  border: 1px solid var(--amber-a5);
-  font-size: var(--font-size-1);
-  color: var(--gray-12);
+  font-size: var(--font-size-2);
+  border-top: 1px solid var(--gray-a3);
 
-  b {
-    display: block;
-    margin-bottom: 2px;
+  &:first-child {
+    border-top: none;
   }
 }
 
