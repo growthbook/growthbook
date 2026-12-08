@@ -48,9 +48,29 @@ export const apiUpdateWebhookSecretBody = apiCreateWebhookSecretBody.partial();
 export type CreateWebhookSecretProps = CreateProps<WebhookSecretInterface>;
 export type UpdateWebhookSecretProps = UpdateProps<WebhookSecretInterface>;
 
-// The secrets a webhook's endpoint or headers reference: `{{ KEY }}`, or
-// `{{[key with spaces]}}` as the sender rewrites those.
+// A secret with allowed origins may only be sent to those.
+export const webhookSecretAllowsOrigin = (
+  secret: { allowedOrigins?: string[] },
+  origin: string,
+): boolean =>
+  !secret.allowedOrigins?.length || secret.allowedOrigins.includes(origin);
+
+// A secret reference in a webhook's endpoint or headers: `{{ KEY }}`, with
+// optional square brackets as in `{{[key with spaces]}}`. This is the whole
+// template language: plain substitution, nothing a URL's author can program.
+// Groups 1 and 3 capture the extra braces of a `{{{ KEY }}}`.
+// One class between the braces, so an unclosed `{{` can't backtrack.
+export const WEBHOOK_SECRET_REFERENCE = /(\{?)\{\{([^{}]+)\}\}(\}?)/g;
+
+// The key inside a reference's braces, without its optional square brackets.
+export const webhookSecretKey = (reference: string): string => {
+  const key = reference.trim();
+  return key.startsWith("[") && key.endsWith("]")
+    ? key.slice(1, -1).trim()
+    : key;
+};
+
 export const referencedWebhookSecrets = (text: string): string[] =>
-  [...text.matchAll(/\{\{\s*\[?([^\]{}]+?)\]?\s*\}\}/g)].map((match) =>
-    match[1].trim(),
+  [...text.matchAll(WEBHOOK_SECRET_REFERENCE)].map((match) =>
+    webhookSecretKey(match[2]),
   );

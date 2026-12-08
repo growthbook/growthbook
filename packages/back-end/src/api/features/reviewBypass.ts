@@ -2,11 +2,16 @@ import type { ApiRequestLocals } from "back-end/types/api";
 
 export type ReviewBypassRequest = Pick<
   ApiRequestLocals,
-  "context" | "isJwtAuth"
+  "context" | "isJwtAuth" | "apiKey"
 >;
 
+// API keys only: a session caller, the in-app assistant included, has no key
 export function canUseRestApiBypassSetting(req: ReviewBypassRequest): boolean {
-  return !req.isJwtAuth && !!req.context.org.settings?.restApiBypassesReviews;
+  return (
+    !req.isJwtAuth &&
+    !!req.apiKey &&
+    !!req.context.org.settings?.restApiBypassesReviews
+  );
 }
 
 /** For a flag, or an experiment whose start publishes its flags' drafts. */

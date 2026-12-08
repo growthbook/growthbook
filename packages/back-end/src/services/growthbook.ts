@@ -484,7 +484,7 @@ export function runAsRequestSource<T>(source: RequestSource, fn: () => T): T {
 }
 
 // Unknown when nothing marked the work: a request path or job that never set it.
-function currentRequestSource(): RequestSource {
+export function currentRequestSource(): RequestSource {
   return requestSources.getStore() ?? "unknown";
 }
 
@@ -513,8 +513,14 @@ export function trackEventForContext<K extends AppEventName>(
   context: ReqContext,
   eventName: K,
   properties: AppEvents[K],
+  // Server-derived only, like the attributes these are added to.
+  extraAttributes: Record<string, unknown> = {},
 ): void {
-  logAppEvent(eventName, properties, eventUserContext(context));
+  const userContext = eventUserContext(context);
+  logAppEvent(eventName, properties, {
+    ...userContext,
+    attributes: { ...userContext.attributes, ...extraAttributes },
+  });
 }
 
 function logAppEvent<K extends AppEventName>(

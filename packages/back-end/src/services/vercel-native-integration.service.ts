@@ -1,4 +1,5 @@
 import { Promise as BluebirdPromise } from "bluebird";
+import { z } from "zod";
 import { OrganizationInterface } from "shared/types/organization";
 import { FeatureInterface } from "shared/types/feature";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -10,6 +11,7 @@ import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findSDKConnectionsById } from "back-end/src/models/SdkConnectionModel";
 import { findOrganizationById } from "back-end/src/models/OrganizationModel";
+import { fetch } from "back-end/src/util/http.util";
 
 export const VERCEL_URL = "https://api.vercel.com";
 
@@ -62,25 +64,83 @@ export const getVercelSSOToken = async ({
   return data.id_token;
 };
 
+const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+const accessTokenResponseValidator = z.object({
+  access_token: z.string(),
+  expires_in: z.number(),
+});
+
+const cachedAccessTokens = new Map<
+  string,
+  { token: string; expiresAt: number }
+>();
+const pendingAccessTokens = new Map<string, Promise<string>>();
+
+const requestVercelAccessToken = async (installationId: string) => {
+  const res = await fetch(`${VERCEL_URL}/v2/oauth/access_token`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(
+        `${VERCEL_CLIENT_ID}:${VERCEL_CLIENT_SECRET}`,
+      ).toString("base64")}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      installation_id: installationId,
+    }).toString(),
+  });
+
+  if (!res.ok)
+    throw new Error(
+      `Error requesting Vercel access token for ${installationId}: ${await res.text()}`,
+    );
+
+  const { access_token, expires_in } = accessTokenResponseValidator.parse(
+    await res.json(),
+  );
+
+  cachedAccessTokens.set(installationId, {
+    token: access_token,
+    expiresAt: Date.now() + expires_in * 1000,
+  });
+
+  return access_token;
+};
+
+// Short-lived (~1h) installation token, cached and de-duplicated per installation.
+export const getVercelAccessToken = (
+  installationId: string,
+): Promise<string> => {
+  const cached = cachedAccessTokens.get(installationId);
+  if (cached && cached.expiresAt - Date.now() > TOKEN_REFRESH_MARGIN_MS)
+    return Promise.resolve(cached.token);
+
+  let pending = pendingAccessTokens.get(installationId);
+  if (!pending) {
+    pending = requestVercelAccessToken(installationId).finally(() =>
+      pendingAccessTokens.delete(installationId),
+    );
+    pendingAccessTokens.set(installationId, pending);
+  }
+  return pending;
+};
+
 const getVercelInstallationData = async (
   organizationId: string,
   projectId: string,
 ) => {
-  const {
-    installationId,
-    resources,
-    upsertData: {
-      payload: {
-        credentials: { access_token: accessToken },
-      },
-    },
-  } = await findVercelInstallationByOrganization(organizationId);
+  const { installationId, resources } =
+    await findVercelInstallationByOrganization(organizationId);
 
   const resource = resources.find((r) => r.projectId === projectId);
 
   if (!resource) throw new Error("Invalid installation!");
 
   const { id: resourceId } = resource;
+
+  const accessToken = await getVercelAccessToken(installationId);
 
   return { installationId, resourceId, accessToken };
 };
@@ -376,6 +436,7 @@ export const syncVercelSdkConnection = async (organization: string) => {
       }
     } else {
       if (!webhook) {
+        // Drops the legacy long-lived token secret; the token is now added when the webhook fires.
         await context.models.webhookSecrets.deleteByKey(
           VERCEL_WEBHOOK_TOKEN_SECRET_NAME(sdkConnection.id),
         );
@@ -391,16 +452,6 @@ export const syncVercelSdkConnection = async (organization: string) => {
             type: "vercel",
             resourceId: resource.id,
           },
-          headers: JSON.stringify({
-            Authorization: `Bearer {{${VERCEL_WEBHOOK_TOKEN_SECRET_NAME(
-              sdkConnection.id,
-            )}}}`,
-          }),
-        });
-
-        await context.models.webhookSecrets.create({
-          key: VERCEL_WEBHOOK_TOKEN_SECRET_NAME(sdkConnection.id),
-          value: nativeIntegration.upsertData.payload.credentials.access_token,
         });
 
         // Webhook needs to fire after returning so that vercel

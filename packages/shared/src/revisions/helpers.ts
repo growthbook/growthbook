@@ -1008,7 +1008,10 @@ export const sdkConnectionSettingsEqual = (
 // How the payload reads a setting a snapshot leaves out. A revert sends these
 // for what the older snapshot lacked, so options added since are turned back
 // off rather than kept. The legacy saved-group boolean is left out: sent on its
-// own it would switch the format to inline.
+// own it would switch the format to inline. So are `allowCustomJs` and
+// `allowCrossOriginRedirects`: a snapshot from before them served both, so a
+// revert keeps what the connection has now rather than cutting off experiments
+// that are running.
 const ABSENT_SDK_SETTING_VALUES: Record<string, unknown> = {
   hashSecureAttributes: false,
   includeVisualExperiments: false,
@@ -1249,7 +1252,8 @@ export function landedOps(
       continue;
     }
     if (op.op !== "replace" && op.op !== "add") continue;
-    if (isEqual(op.value, baseSnapshot[field])) continue;
+    // A clear of a field the snapshot never had changes nothing, so live wins.
+    if (isEqual(op.value ?? null, baseSnapshot[field] ?? null)) continue;
     const nested = mergeNestedBranch(
       field,
       baseSnapshot[field],

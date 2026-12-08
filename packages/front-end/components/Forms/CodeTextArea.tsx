@@ -3,11 +3,14 @@ import {
   type ComponentType,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   createElement,
   useId,
 } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import type { Ace } from "ace-builds";
 import type { IAceEditorProps } from "react-ace";
 import clsx from "clsx";
@@ -22,11 +25,18 @@ import {
 } from "@/components/SyntaxHighlighting/codeTheme";
 import { darkCss } from "@/components/SyntaxHighlighting/darkColors";
 import { FullscreenIcon } from "@/ui/ActionIcons";
+import { RadixStatusIcon } from "@/ui/HelperText";
 import FieldIndicator, {
   CopyFieldIndicator,
   FieldIndicatorCorner,
 } from "@/ui/FieldIndicator";
+import {
+  getJsonLinePath,
+  getJsonPathLine,
+} from "@/components/Features/jsonFieldLines";
+import { EDITOR_LINE_HEIGHT } from "@/components/Forms/codeEditorHeight";
 import Field, { FieldProps } from "./Field";
+import { describeJsonSyntaxError } from "./jsonSyntaxHints";
 import styles from "./CodeTextArea.module.scss";
 
 export type AceCompletion = {
@@ -124,6 +134,21 @@ const AceEditor = dynamic(
         };
       }
     ).Tokenizer.prototype.$setMaxTokenCount(100_000);
+
+    // Ace draws its own gutter, so a marked line's icon is CSS: HelperText's
+    // icon for each status, rendered once into a mask.
+    for (const status of ["error", "warning", "info"] as const) {
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      flushSync(() =>
+        root.render(<RadixStatusIcon status={status} size="sm" />),
+      );
+      document.documentElement.style.setProperty(
+        `--code-mark-${status}`,
+        `url("data:image/svg+xml,${encodeURIComponent(host.innerHTML)}")`,
+      );
+      root.unmount();
+    }
 
     const langTools = aceTyped.require("ace/ext/language_tools") as LangTools;
 
@@ -247,8 +272,10 @@ export type Language =
   | "golang"
   | "rust";
 
-export const FIVE_LINES_HEIGHT = 97;
-export const TEN_LINES_HEIGHT = 194;
+export const FIVE_LINES_HEIGHT = Math.round(5 * EDITOR_LINE_HEIGHT);
+export const TEN_LINES_HEIGHT = Math.round(10 * EDITOR_LINE_HEIGHT);
+// A header's, added to a resizable editor's height so its lines keep theirs.
+const HEADER_HEIGHT = 29;
 
 type CodeTextAreaFieldProps = Omit<
   FieldProps,
@@ -260,6 +287,13 @@ type CodeTextAreaFieldProps = Omit<
   | "render"
   | "ref"
 >;
+
+// `line` is 1-based.
+export type LineMark = {
+  line: number;
+  text: string;
+  type: "error" | "warning";
+};
 
 export type Props = CodeTextAreaFieldProps & {
   language: Language;
@@ -290,10 +324,22 @@ export type Props = CodeTextAreaFieldProps & {
   // A value's editor: framed like the value's display, with quieter chrome (no
   // print margin, cursor line only while focused, scrollbars only on hover).
   matchValueDisplay?: boolean;
-  // 1-based lines to highlight, marking fields that differ from sibling values.
+  // 1-based lines to highlight, marking what differs: from sibling values, or
+  // from what a sparse value inherits.
   highlightLines?: number[];
+  // Marks in the gutter, each with its message on hover.
+  lineMarks?: LineMark[];
   // More `EditorAction`s, shown before copy and fullscreen.
   actions?: ReactNode;
+  // A slim bar inside the frame, above the first line.
+  header?: ReactNode;
+  // Read-only without looking disabled, e.g. a computed view of an editor's.
+  readOnly?: boolean;
+  // Focuses the editor once it loads, its cursor at the start.
+  autoFocus?: boolean;
+  // Which form of a value the text is, where one editor shows several. Undo
+  // stops at a switch, as it would put one form's text in another's place.
+  historyKey?: string;
 };
 
 // Ace re-wraps a line on every edit, so wrapping one this long (minified JSON)
@@ -330,6 +376,32 @@ export function EditorAction({
   );
 }
 
+// The editor's frame and header bar, around a plain text area used in its
+// place.
+export function CodeTextAreaFrame({
+  header,
+  children,
+}: {
+  header: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={clsx(styles.frame, styles.withHeader)}>
+      <div className={styles.header} style={{ height: HEADER_HEIGHT }}>
+        {header}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// Past this, finding the cursor's place on every outside change isn't worth it.
+const MAX_PLACE_KEPT = 100_000;
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
 type AceRange = new (
   startRow: number,
   startColumn: number,
@@ -360,8 +432,13 @@ export default function CodeTextArea({
   onEditorLoad,
   matchValueDisplay = false,
   highlightLines,
+  lineMarks,
   actions,
+  header,
   containerClassName,
+  readOnly = false,
+  autoFocus = false,
+  historyKey,
   ...otherProps
 }: Props) {
   const fieldProps = otherProps as CodeTextAreaFieldProps;
@@ -369,12 +446,15 @@ export default function CodeTextArea({
   const [editor, setEditor] = useState<null | Ace.Editor>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const editorBox = useRef<HTMLDivElement>(null);
   const editorUid = useId();
   const editorScope = `[data-editor-uid="${editorUid}"]`;
   const codeTheme = getCodeTheme(theme);
+  const showHeader = !!header && !isFullscreen;
 
   // Throttle cursor updates to avoid excessive re-renders
   const cursorUpdateTimeoutRef = useRef<NodeJS.Timeout>();
+  const loadTimeoutRef = useRef<NodeJS.Timeout>();
 
   const heightProps =
     fullHeight || resizable ? { height: "100%" } : { minLines, maxLines };
@@ -418,7 +498,8 @@ export default function CodeTextArea({
     const session = editor.session;
     const markers = highlightLines.map((line) =>
       session.addMarker(
-        new Range(line - 1, 0, line - 1, 1),
+        // To the line's end, so a wrapped line is marked on every row.
+        new Range(line - 1, 0, line - 1, Infinity),
         styles.highlightedLine,
         "fullLine",
       ),
@@ -426,18 +507,123 @@ export default function CodeTextArea({
     return () => markers.forEach((id) => session.removeMarker(id));
   }, [editor, highlightLines]);
 
+  // The gutter's marks: the caller's, kept beside the editor's own (which it
+  // replaces on each re-check), and a plainly worded JSON syntax error.
+  useEffect(() => {
+    if (!editor || (language !== "json" && !lineMarks?.length)) return;
+    const session = editor.session;
+    const mine: Ace.Annotation[] = (lineMarks ?? []).map(
+      ({ line, text, type }) => ({ row: line - 1, column: 0, text, type }),
+    );
+    const tidy = () => {
+      const current = session.getAnnotations();
+      const own = current.filter((a) => !mine.includes(a));
+      const plain =
+        language === "json"
+          ? own.map((a) => {
+              const text = describeJsonSyntaxError(
+                session.getValue(),
+                a.row ?? 0,
+                a.column ?? 0,
+                a.text,
+              );
+              return text === a.text ? a : { ...a, text };
+            })
+          : own;
+      if (
+        plain.every((a, i) => a === own[i]) &&
+        mine.every((a) => current.includes(a))
+      ) {
+        return;
+      }
+      session.setAnnotations([...plain, ...mine]);
+    };
+    tidy();
+    // Missing from Ace's typed event names.
+    const events = session as unknown as {
+      on: (name: "changeAnnotation", callback: () => void) => void;
+      off: (name: "changeAnnotation", callback: () => void) => void;
+    };
+    events.on("changeAnnotation", tidy);
+    return () => {
+      events.off("changeAnnotation", tidy);
+      session.setAnnotations(
+        session.getAnnotations().filter((a) => !mine.includes(a)),
+      );
+    };
+  }, [editor, lineMarks, language]);
+
+  // JSON replaced from outside keeps the cursor on the value it was in. Read
+  // here, while the editor still holds the text it's leaving.
+  const leaving =
+    editor && language === "json" && value.length < MAX_PLACE_KEPT
+      ? editor.getValue()
+      : value;
+  // Until the editor has been focused, its cursor is only where loading the
+  // text left it, which isn't a place to keep.
+  const [cursorPlaced, setCursorPlaced] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const placed = () => setCursorPlaced(true);
+    editor.on("focus", placed);
+    return () => editor.off("focus", placed);
+  }, [editor]);
+  const cursor =
+    editor && cursorPlaced && leaving !== value
+      ? editor.getCursorPosition()
+      : null;
+  const place =
+    editor && cursor
+      ? {
+          path: getJsonLinePath(leaving, cursor.row + 1, cursor.column),
+          column: cursor.column - indentOf(editor.session.getLine(cursor.row)),
+        }
+      : null;
+  useEffect(() => {
+    if (!editor || !place?.path) return;
+    const line = getJsonPathLine(value, place.path);
+    if (line === null) return;
+    const row = line - 1;
+    editor.moveCursorTo(
+      row,
+      Math.max(0, indentOf(editor.session.getLine(row)) + place.column),
+    );
+    editor.clearSelection();
+    editor.scrollToLine(row, true, false, () => {});
+    // Only for the replaced text; `place` is that render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, value]);
+
+  useEffect(() => {
+    editor?.session.getUndoManager().reset();
+  }, [editor, historyKey]);
+
+  // A height the user dragged to stays, whatever the default becomes.
+  const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
+  const frameHeight =
+    draggedHeight ?? defaultHeight + (showHeader ? HEADER_HEIGHT : 0);
+  const renderedHeight = useRef(frameHeight);
+  useLayoutEffect(() => {
+    renderedHeight.current = frameHeight;
+  }, [frameHeight]);
+
   // Auto-resize editor when container size changes
   useEffect(() => {
-    if (!editor || !containerRef.current) return;
+    const container = containerRef.current;
+    if (!editor || !container) return;
     if (!fullHeight && !resizable && !isFullscreen) return;
 
     // Debounce resize calls to avoid excessive editor.resize() calls
     let resizeTimeout: NodeJS.Timeout;
     const resizeObserver = new ResizeObserver(() => {
+      const height = parseFloat(container.style.height);
+      if (Number.isFinite(height) && height !== renderedHeight.current) {
+        setDraggedHeight(height);
+      }
       clearTimeout(resizeTimeout);
       resizeTimeout = setTimeout(() => editor.resize(), 100);
     });
-    resizeObserver.observe(containerRef.current);
+    resizeObserver.observe(container);
 
     return () => {
       clearTimeout(resizeTimeout);
@@ -457,6 +643,37 @@ export default function CodeTextArea({
     }, 50);
     return () => clearTimeout(timer);
   }, [editor, isFullscreen]);
+
+  // Full screen lifts the editor out of what would keep it under the rest of
+  // the page: an isolated box around it (a scroll area's) or a sticky one.
+  useLayoutEffect(() => {
+    if (!isFullscreen) return;
+    const lifted: [HTMLElement, string, string, string][] = [];
+    const lift = (el: HTMLElement, prop: string, value: string) => {
+      lifted.push([
+        el,
+        prop,
+        el.style.getPropertyValue(prop),
+        el.style.getPropertyPriority(prop),
+      ]);
+      el.style.setProperty(prop, value, "important");
+    };
+    for (
+      let el = editorBox.current?.parentElement;
+      el && el !== document.body;
+      el = el.parentElement
+    ) {
+      const { isolation, position } = getComputedStyle(el);
+      if (isolation === "isolate") lift(el, "isolation", "auto");
+      if (position === "sticky") lift(el, "position", "static");
+    }
+    return () => {
+      for (const [el, prop, value, priority] of lifted) {
+        if (value) el.style.setProperty(prop, value, priority);
+        else el.style.removeProperty(prop);
+      }
+    };
+  }, [isFullscreen]);
 
   // Escape key to exit fullscreen
   useEffect(() => {
@@ -478,6 +695,8 @@ export default function CodeTextArea({
       if (cursorUpdateTimeoutRef.current) {
         clearTimeout(cursorUpdateTimeoutRef.current);
       }
+      // An editor gone before its load timer fires has no selection to clear.
+      clearTimeout(loadTimeoutRef.current);
     };
   }, []);
 
@@ -509,10 +728,12 @@ export default function CodeTextArea({
               ${getAceCodeCss(editorScope, codeTheme, language)}
             `}</style>
             <div
+              ref={editorBox}
               id={editorUid}
               data-editor-uid={editorUid}
-              className={clsx({
+              className={clsx(styles.editor, {
                 [styles.valueEditor]: matchValueDisplay,
+                [styles.readOnly]: readOnly,
                 "ace-editor-disabled": fieldProps.disabled,
                 "h-100": fullHeight && !isFullscreen,
                 "code-editor-fullscreen": isFullscreen,
@@ -537,10 +758,11 @@ export default function CodeTextArea({
               <div
                 ref={containerRef}
                 className={clsx(
-                  "position-relative border rounded",
+                  styles.frame,
                   "gb-field-indicator-host",
                   wrapperClassName,
                   {
+                    [styles.withHeader]: showHeader,
                     "h-100": fullHeight,
                     "editor-container": isFullscreen,
                   },
@@ -551,7 +773,7 @@ export default function CodeTextArea({
                         resize: "vertical",
                         // Only so it resizes; the editor scrolls itself.
                         overflow: "hidden",
-                        height: !fullHeight ? defaultHeight : undefined,
+                        height: !fullHeight ? frameHeight : undefined,
                       }
                     : {}),
                 }}
@@ -574,14 +796,25 @@ export default function CodeTextArea({
                     }
                   `}</style>
                 )}
+                {showHeader ? (
+                  <div
+                    className={styles.header}
+                    style={{ height: HEADER_HEIGHT }}
+                  >
+                    {header}
+                  </div>
+                ) : null}
                 <AceEditor
                   name={id}
                   onLoad={(e) => {
                     setEditor(e);
                     onEditorLoad?.(e);
                     // Clear auto-selection after editor loads
-                    setTimeout(() => {
+                    loadTimeoutRef.current = setTimeout(() => {
                       e.clearSelection();
+                      if (!autoFocus) return;
+                      e.moveCursorTo(0, 0);
+                      e.focus();
                     }, 100);
                   }}
                   mode={language}
@@ -604,7 +837,7 @@ export default function CodeTextArea({
                         }
                       : {}),
                   }}
-                  readOnly={fieldProps.disabled}
+                  readOnly={fieldProps.disabled || readOnly}
                   onCursorChange={(e) => {
                     if (!setCursorData) return;
                     // Throttle cursor updates to reduce performance impact on large files
@@ -631,7 +864,9 @@ export default function CodeTextArea({
                         label={
                           isFullscreen
                             ? "Exit full screen (ESC)"
-                            : "Edit in full screen"
+                            : readOnly
+                              ? "View in full screen"
+                              : "Edit in full screen"
                         }
                         icon={<FullscreenIcon exit={isFullscreen} size="sm" />}
                         onClick={() => {

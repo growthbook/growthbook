@@ -58,7 +58,10 @@ interface ChanceToWinThresholdFieldProps<
   defaultValue?: number;
   helpTextAppend?: ReactNode;
   containerClassName?: string;
-  rules?: Omit<RegisterOptions<TFormValues, TName>, "min" | "max">;
+  rules?: Omit<
+    RegisterOptions<TFormValues, TName>,
+    "min" | "max" | "pattern" | "valueAsNumber" | "valueAsDate"
+  >;
 }
 
 export default function ChanceToWinThresholdField<

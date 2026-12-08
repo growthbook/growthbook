@@ -5,6 +5,7 @@ import {
   assertExperimentPrecomputedUnitDimensionIdsAreValid,
   datasourceHasWritableEphemeralPipeline,
   getEligiblePrecomputedUnitDimensionIds,
+  planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
@@ -58,7 +59,10 @@ const writableEphemeralPipeline = {
   writeDataset: "gb",
 };
 
-const context = { org: { id: "org_1" } } as never;
+const context = {
+  org: { id: "org_1" },
+  permissions: { canReadMultiProjectResource: () => true },
+} as never;
 
 function mockPipelineEligible() {
   (getSourceIntegrationObject as jest.Mock).mockReturnValue({
@@ -258,6 +262,50 @@ describe("getEligiblePrecomputedUnitDimensionIds", () => {
   });
 });
 
+describe("planSnapshotDimensions", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPipelineEligible();
+    (getExposureQuery as jest.Mock).mockReturnValue({ userIdType: "user_id" });
+    (findDimensionsByIds as jest.Mock).mockResolvedValue([
+      makeDimension({ id: "dim_country" }),
+    ]);
+  });
+
+  it.each([
+    { expected: ["dim_country"] },
+    { snapshotType: "exploratory" as const, expected: [] },
+    { dimension: "exp:browser", expected: [] },
+    { experimentType: "multi-armed-bandit" as const, expected: [] },
+  ])(
+    "computes standalone dimensions only inside the Overall Results of a standard experiment: %o",
+    async ({
+      snapshotType = "standard",
+      dimension = null,
+      experimentType = "standard",
+      expected,
+    }) => {
+      const planned = await planSnapshotDimensions({
+        context,
+        experiment: {
+          id: "exp_1",
+          type: experimentType,
+          exposureQueryId: "exposure",
+          precomputedUnitDimensionIds: ["dim_country"],
+          variations: [{ name: "Control" }, { name: "Treatment" }],
+          phases: [{}],
+        } as unknown as ExperimentInterface,
+        datasource: makeDatasource(writableEphemeralPipeline),
+        runnerKind: "results",
+        snapshotType,
+        dimension,
+        unitsTableDimensions: null,
+      });
+      expect(planned.precomputedUnitDimensionIds).toEqual(expected);
+    },
+  );
+});
+
 describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -386,5 +434,31 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
         dimensionIds: ["dim_country"],
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it("accepts an experiment the Incremental Pipeline covers, and only that one", async () => {
+    (findDimensionsByIds as jest.Mock).mockResolvedValue([
+      makeDimension({ id: "dim_country" }),
+    ]);
+    const validate = (experimentId?: string) =>
+      assertExperimentPrecomputedUnitDimensionIdsAreValid({
+        context,
+        datasource: makeDatasource({
+          allowWriting: true,
+          mode: "incremental",
+          writeDataset: "gb",
+          excludedExperimentIds: ["exp_excluded"],
+        }),
+        experimentId,
+        exposureQueryId: "exposure",
+        dimensionIds: ["dim_country"],
+      });
+
+    await expect(validate("exp_1")).resolves.toBeUndefined();
+    // A new experiment has no ID yet
+    await expect(validate()).resolves.toBeUndefined();
+    await expect(validate("exp_excluded")).rejects.toThrow(
+      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled",
+    );
   });
 });

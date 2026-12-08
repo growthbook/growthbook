@@ -43,6 +43,12 @@ export const docSections = {
   productAnalytics: "/app/product-analytics",
   "sdkWebhooks#payload-format": "/app/webhooks/sdk-webhooks#payload-format",
   webhookSecrets: "/app/webhooks#webhook-secrets",
+  datadogChangeEvents: "/integrations/datadog#send-changes-to-datadog",
+  datadogRollbacks: "/integrations/datadog#roll-back-ramp-ups",
+  slackTroubleshooting: "/integrations/slack#troubleshooting",
+  slackLegacyWebhooks:
+    "/integrations/slack/legacy-webhooks#move-to-the-slack-app",
+  discord: "/integrations/discord",
   bandits: "/bandits/overview",
   contextualBandits: "/bandits/contextual",
   targeting: "/features/targeting",

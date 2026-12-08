@@ -308,15 +308,15 @@ function OrganizationDetail({
             {
               suspend: "Suspend Organization",
               unsuspend: "Unsuspend Organization",
-              disable: "Disable Organization",
-              enable: "Enable Organization",
+              disable: "Archive Organization",
+              enable: "Unarchive Organization",
             }[dangerAction]
           }
           content={
             {
-              suspend: `Members of ${org.name} won't be able to use the app or API until it's unsuspended.`,
+              suspend: `Members of ${org.name} won't be able to use the app or API, and scheduled experiment updates will stop. SDK endpoints keep serving Feature Flags.`,
               unsuspend: `Members of ${org.name} will regain access.`,
-              disable: `Members of ${org.name} will lose access, and its SSO connections will be disabled.`,
+              disable: `${org.name} will be hidden from its members, who will lose access, and its SSO connections will be disabled. Use this for duplicate or abandoned organizations.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
             }[dangerAction]
           }
@@ -324,8 +324,8 @@ function OrganizationDetail({
             {
               suspend: "Suspend",
               unsuspend: "Unsuspend",
-              disable: "Disable",
-              enable: "Enable",
+              disable: "Archive",
+              enable: "Unarchive",
             }[dangerAction]
           }
           color={
@@ -915,7 +915,7 @@ function OrganizationDetail({
                       </Text>
                     ) : org.disabled ? (
                       <Text size="sm" color="text-mid">
-                        Enable this organization first.
+                        Unarchive this organization first.
                       </Text>
                     ) : null}
                   </Flex>
@@ -931,10 +931,11 @@ function OrganizationDetail({
                     {org.suspended ? "Unsuspend" : "Suspend"}
                   </Button>
                 </Flex>
+                {/* Stored as `disabled`. For duplicate or abandoned orgs, not abuse */}
                 <Flex align="center" justify="between" gap="3">
                   <Flex direction="column">
                     <Text>
-                      {org.disabled ? "Enable" : "Disable"} organization
+                      {org.disabled ? "Unarchive" : "Archive"} organization
                     </Text>
                     {isCurrent && (
                       <Text size="sm" color="text-mid">
@@ -951,7 +952,7 @@ function OrganizationDetail({
                       setDangerAction(org.disabled ? "enable" : "disable")
                     }
                   >
-                    {org.disabled ? "Enable" : "Disable"}
+                    {org.disabled ? "Unarchive" : "Archive"}
                   </Button>
                 </Flex>
               </Flex>

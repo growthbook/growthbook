@@ -31,10 +31,6 @@ import {
   OAUTH_AS_ENABLED,
   SENTRY_DSN,
 } from "./util/secrets";
-import {
-  getExperimentConfig,
-  getExperimentsScript,
-} from "./controllers/config";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
 import { trackRequestCompletion } from "./services/growthbook";
@@ -118,6 +114,7 @@ import { getCustomLogProps, httpLogger, logger } from "./util/logger";
 import {
   ApiError,
   shouldSkipErrorLog,
+  SchemaValidationError,
   SoftWarningError,
   SQLExecutionError,
 } from "./util/errors";
@@ -156,6 +153,7 @@ import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
 import { environmentRouter } from "./routers/environment/environment.router";
 import { teamRouter } from "./routers/teams/teams.router";
+import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/experiment-qa-overrides.router";
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
 import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
@@ -179,6 +177,8 @@ import { productAnalyticsRouter } from "./routers/product-analytics/product-anal
 import { sessionReplayRouter } from "./routers/session-replay/session-replay.router";
 import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
+import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
+import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
 const app = express();
@@ -322,8 +322,14 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Visual Designer js file (does not require JWT or cors)
-app.get("/js/:key.js", getExperimentsScript);
+// Legacy Visual Designer script, removed. Still valid JS so old script tags don't error.
+app.get("/js/:key.js", (req, res) => {
+  res.setHeader("Content-Type", "text/javascript");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(
+    `console.warn("GrowthBook: this legacy visual editor script is no longer active. Remove this script tag.");window.growthbook=window.growthbook||{refresh:function(){}};`,
+  );
+});
 
 // Inbound Slack traffic (Events API + Interactivity). Mounted ahead of the
 // global JSON parser because Slack signs the raw request bytes (see the
@@ -358,14 +364,17 @@ app.use((req, res, next) => {
   bodyParser.json({ limit: needsLargeBody ? "10mb" : "2mb" })(req, res, next);
 });
 
-// Public API routes (does not require JWT, does require cors with origin = *)
+// Legacy experiment overrides endpoint, removed. Always empty so old clients keep parsing it.
 app.get(
   "/config/:key",
   cors({
     credentials: false,
     origin: "*",
   }),
-  getExperimentConfig,
+  (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.json({ status: 200, overrides: {}, experiments: {} });
+  },
 );
 
 // Public features for SDKs
@@ -910,6 +919,9 @@ app.use("/templates", templateRouter);
 // Decision Criteria
 app.use("/decision-criteria", decisionCriteriaRouter);
 
+// Experiment QA Overrides
+app.use("/qa-overrides", experimentQaOverrideRouter);
+
 // Safe Rollouts
 app.use("/safe-rollout", safeRolloutRouter);
 
@@ -1127,10 +1139,6 @@ app.post(
   "/datasource/:id/event-forwarder/restart",
   datasourcesController.postRestartEventForwarder,
 );
-app.post(
-  "/datasource/:id/event-forwarder/migrate",
-  datasourcesController.postMigrateEventForwarder,
-);
 app.put(
   "/datasource/:id/event-forwarder/environments",
   datasourcesController.putEventForwarderEnvironments,
@@ -1155,10 +1163,6 @@ app.post(
 app.post(
   "/datasource/:datasourceId/managed-warehouse/remove-legacy-identifier",
   datasourcesController.postRemoveManagedWarehouseLegacyIdentifier,
-);
-app.put(
-  "/datasource/:datasourceId/managed-warehouse/id-attribute-identifier",
-  datasourcesController.putManagedWarehouseIdAttributeIdentifier,
 );
 
 if (IS_CLOUD) {
@@ -1295,6 +1299,8 @@ app.post(
   adminController._dangerousAdminUpsertSSOConnection,
 );
 app.use(adminManagedWarehouseRouter);
+app.use(adminAutoExperimentsRouter);
+app.use(superAdminTokensRouter);
 
 // License
 app.get("/license", licenseController.getLicenseData);
@@ -1309,19 +1315,18 @@ app.post(
 );
 app.post("/license/verify-email", licenseController.postVerifyEmail);
 
-app.get("/generated-hypothesis/:uuid", (async (
-  req: express.Request,
-  res: express.Response,
-  _next: express.NextFunction,
-) => {
-  const authReq = req as AuthRequest<null, { uuid: string }>;
-  const context = getContextFromReq(authReq);
-  const generatedHypothesis = await findOrCreateGeneratedHypothesis(
-    context,
-    authReq.params.uuid,
-  );
-  return res.json({ generatedHypothesis });
-}) as unknown as RequestHandler);
+app.get(
+  "/generated-hypothesis/:uuid",
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthRequest<null, { uuid: string }>;
+    const context = getContextFromReq(authReq);
+    const generatedHypothesis = await findOrCreateGeneratedHypothesis(
+      context,
+      authReq.params.uuid,
+    );
+    res.json({ generatedHypothesis });
+  }),
+);
 
 // Dashboards
 app.use("/dashboards", dashboardsRouter);
@@ -1388,6 +1393,7 @@ const errorHandler: ErrorRequestHandler = (
     message: string;
     errorId?: string;
     warnings?: string[];
+    override?: "skipSchemaValidation";
     code?: string;
     details?: unknown;
     sql?: string;
@@ -1399,6 +1405,10 @@ const errorHandler: ErrorRequestHandler = (
   // Picked up by front-end (when combined with 422 status code) to show a "Save anyway" dialog
   if (err instanceof SoftWarningError) {
     body.warnings = err.warnings;
+  }
+  // Picked up by the front-end to offer its schema bypass.
+  if (err instanceof SchemaValidationError) {
+    body.override = "skipSchemaValidation";
   }
   // Surface the rendered SQL so the front-end can display it alongside the error
   if (err instanceof SQLExecutionError) {

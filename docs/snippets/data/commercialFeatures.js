@@ -77,6 +77,10 @@ export default {
     plan: "pro",
     displayName: "Decision Framework",
   },
+  "dimension-findings": {
+    plan: "enterprise",
+    displayName: "Dimension Findings",
+  },
   "encrypt-features-endpoint": {
     plan: "pro",
     displayName: "Encrypt Features Endpoint",

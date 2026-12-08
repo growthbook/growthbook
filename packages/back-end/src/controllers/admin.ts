@@ -7,9 +7,14 @@ import {
   canChangeSuperAdmin,
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
+  superAdminTokenGrantPermissions,
   normalizeSuperAdmin,
 } from "shared/permissions";
-import { SuperAdminPermission, superAdminValidator } from "shared/validators";
+import {
+  postSuperAdminTokenBody,
+  SuperAdminPermission,
+  superAdminValidator,
+} from "shared/validators";
 import { AdminOrgSummary, getAdminOrgSummary } from "shared/enterprise";
 import {
   OrganizationInterface,
@@ -26,13 +31,21 @@ import {
   _dangerousSetSSOConnectionsDisabled,
 } from "back-end/src/models/SSOConnectionModel";
 import {
+  _dangerousCreateSuperAdminToken,
+  _dangerousDeleteSuperAdminToken,
+  _dangerousGetAllSuperAdminTokens,
+  _dangerousGetSuperAdminTokenById,
+} from "back-end/src/models/SuperAdminTokenModel";
+import {
   getAllUsersFiltered,
   getTotalNumUsers,
   getUserById,
   getUsersByIds,
   updateUser,
 } from "back-end/src/models/UserModel";
+import { getRecentUserLogins } from "back-end/src/models/UserLoginModel";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
   findAllOrganizations,
   findOrganizationsByMemberIds,
@@ -44,6 +57,7 @@ import {
 } from "back-end/src/services/organizations";
 import {
   auditDetailsCreate,
+  auditDetailsDelete,
   auditDetailsUpdate,
 } from "back-end/src/services/audit";
 import { _dangerourslyGetAllDatasourcesByOrganizations } from "back-end/src/models/DataSourceModel";
@@ -517,6 +531,116 @@ export async function _dangerousAdminGetMembers(
   });
 }
 
+export async function _dangerousAdminGetSuperAdminTokens(
+  req: AuthRequest,
+  res: Response,
+) {
+  if (!hasSuperAdminPermission(req.superAdmin, "view")) {
+    return permissionDenied(res, "view");
+  }
+  return res.status(200).json({
+    status: 200,
+    tokens: await _dangerousGetAllSuperAdminTokens(),
+  });
+}
+
+export async function _dangerousAdminPostSuperAdminToken(
+  req: AuthRequest<unknown>,
+  res: Response,
+) {
+  // Nothing on Cloud needs one. Remove this check if that changes.
+  if (IS_CLOUD) {
+    return res.status(403).json({
+      status: 403,
+      message: "Super admin tokens can't be created on GrowthBook Cloud",
+    });
+  }
+  if (!hasSuperAdminPermission(req.superAdmin, "grant")) {
+    return permissionDenied(res, "grant");
+  }
+
+  const parsed = postSuperAdminTokenBody.safeParse(req.body);
+  const expiresAt = parsed.data?.expiresAt
+    ? new Date(parsed.data.expiresAt)
+    : null;
+  if (!parsed.success || (expiresAt && expiresAt <= new Date())) {
+    return res.status(400).json({
+      status: 400,
+      message:
+        "A name and at least one permission are required, and any expiration date must be in the future",
+    });
+  }
+  const { description, permissions } = parsed.data;
+
+  // Like granting to a user: capped by what the granter holds
+  if (
+    !holdsAllSuperAdminPermissions(
+      req.superAdmin,
+      superAdminTokenGrantPermissions(permissions),
+    )
+  ) {
+    return res.status(403).json({
+      status: 403,
+      message: "You can only give a token permissions you hold yourself",
+    });
+  }
+
+  const { token, key } = await _dangerousCreateSuperAdminToken({
+    description,
+    permissions,
+    createdBy: req.email,
+    expiresAt,
+  });
+
+  await req.audit({
+    event: "apiKey.create",
+    entity: { object: "apiKey", id: token.id, name: description },
+    details: auditDetailsCreate({ superAdminToken: true, permissions }),
+  });
+
+  return res.status(200).json({ status: 200, key });
+}
+
+export async function _dangerousAdminDeleteSuperAdminToken(
+  req: AuthRequest<null, { id: string }>,
+  res: Response,
+) {
+  if (!hasSuperAdminPermission(req.superAdmin, "grant")) {
+    return permissionDenied(res, "grant");
+  }
+
+  const token = await _dangerousGetSuperAdminTokenById(req.params.id);
+  if (!token) {
+    return res.status(404).json({ status: 404, message: "Token not found" });
+  }
+  // Like creating one: capped by what the admin holds, so `grant` alone
+  // can't revoke a token it couldn't have issued
+  if (
+    !holdsAllSuperAdminPermissions(
+      req.superAdmin,
+      superAdminTokenGrantPermissions(token.permissions),
+    )
+  ) {
+    return res.status(403).json({
+      status: 403,
+      message:
+        "You can only delete a token whose permissions you hold yourself",
+    });
+  }
+  await _dangerousDeleteSuperAdminToken(token.id);
+
+  await req.audit({
+    event: "apiKey.delete",
+    entity: { object: "apiKey", id: token.id, name: token.description },
+    details: auditDetailsDelete({
+      superAdminToken: true,
+      permissions: token.permissions,
+    }),
+  });
+
+  return res.status(200).json({ status: 200 });
+}
+
 export async function _dangerousAdminGetUser(
   req: AuthRequest<null, { userId: string }>,
   res: Response,
@@ -533,11 +657,15 @@ export async function _dangerousAdminGetUser(
     });
   }
 
-  const orgs = await findOrganizationsByMemberIds([user.id]);
+  const [orgs, logins] = await Promise.all([
+    findOrganizationsByMemberIds([user.id]),
+    getRecentUserLogins(user.id),
+  ]);
 
   return res.status(200).json({
     status: 200,
     user: { ...user, passwordHash: "" },
+    logins,
     organizations: orgs.map((org) => {
       const member = org.members.find((m) => m.id === user.id);
       return {
@@ -618,6 +746,7 @@ export async function _dangerousAdminPutMember(
     verified: boolean;
     superAdmin?: unknown;
     resetAuthSubject?: boolean;
+    suspended?: boolean;
   }>,
   res: Response,
 ) {
@@ -625,8 +754,15 @@ export async function _dangerousAdminPutMember(
     return permissionDenied(res, "view");
   }
 
-  const { userId, email, verified, name, superAdmin, resetAuthSubject } =
-    req.body;
+  const {
+    userId,
+    email,
+    verified,
+    name,
+    superAdmin,
+    resetAuthSubject,
+    suspended,
+  } = req.body;
   const updates: Partial<UserInterface> = {};
   const member = await getUserById(userId);
   if (!member) {
@@ -673,6 +809,25 @@ export async function _dangerousAdminPutMember(
     )
   ) {
     return permissionDenied(res, "users");
+  }
+
+  if (
+    typeof suspended === "boolean" &&
+    suspended !== (member.suspended ?? false)
+  ) {
+    if (member.id === req.userId) {
+      return res.status(403).json({
+        status: 403,
+        message: "You cannot suspend your own account",
+      });
+    }
+    if (
+      !hasSuperAdminPermission(req.superAdmin, "suspend") ||
+      !holdsAllSuperAdminPermissions(req.superAdmin, member.superAdmin)
+    ) {
+      return permissionDenied(res, "suspend");
+    }
+    updates.suspended = suspended;
   }
 
   if (superAdmin !== undefined) {

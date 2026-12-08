@@ -248,7 +248,7 @@ export default {
   },
   php: {
     name: "PHP SDK",
-    version: "3.0.1",
+    version: "3.1.0",
     github: "https://github.com/growthbook/growthbook-php",
     examples: [],
     packageRepos: [
@@ -263,6 +263,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v3.1.0",
       },
       {
         savedGroupReferencesV2: "≥ v3.0.0",
@@ -387,7 +390,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.0.0",
+    version: "2.1.1",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -407,6 +410,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v2.1.0",
       },
       {
         caseInsensitiveMembership: "≥ v2.0.0",
@@ -445,7 +451,7 @@ export default {
   },
   python: {
     name: "Python SDK",
-    version: "4.0.1",
+    version: "4.1.1",
     github: "https://github.com/growthbook/growthbook-python",
     examples: [],
     packageRepos: [
@@ -460,6 +466,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v4.1.0",
       },
       {
         savedGroupReferencesV2: "≥ v3.2.0",
@@ -507,7 +516,7 @@ export default {
   },
   go: {
     name: "Go SDK",
-    version: "0.7.0",
+    version: "0.8.0",
     github: "https://github.com/growthbook/growthbook-golang",
     examples: [
       {
@@ -527,6 +536,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v0.8.0",
       },
       {
         savedGroupReferencesV2: "≥ v0.6.0",
@@ -632,7 +644,7 @@ export default {
   },
   java: {
     name: "Java SDK",
-    version: "0.12.0",
+    version: "0.13.0",
     github: "https://github.com/growthbook/growthbook-sdk-java",
     examples: [
       {
@@ -711,7 +723,7 @@ export default {
   },
   csharp: {
     name: "C# SDK",
-    version: "2.1.0",
+    version: "2.2.0",
     github: "https://github.com/growthbook/growthbook-c-sharp",
     examples: [
       {
@@ -731,6 +743,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v2.2.0",
       },
       {
         savedGroupReferencesV2: "≥ v2.0.0",
@@ -819,7 +834,7 @@ export default {
   },
   kotlin: {
     name: "Kotlin SDK",
-    version: "10.2.0",
+    version: "10.3.0",
     github: "https://github.com/growthbook/growthbook-kotlin",
     examples: [],
     packageRepos: [
@@ -887,7 +902,7 @@ export default {
   },
   swift: {
     name: "Swift SDK",
-    version: "2.1.0",
+    version: "2.1.1",
     github: "https://github.com/growthbook/growthbook-swift",
     examples: [],
     packageRepos: [
@@ -1047,7 +1062,7 @@ export default {
   },
   edgeCloudflare: {
     name: "Cloudflare Workers App & SDK",
-    version: "0.3.0",
+    version: "0.4.0",
     github:
       "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-cloudflare",
     examples: [
@@ -1130,7 +1145,7 @@ export default {
   },
   edgeFastly: {
     name: "Fastly Compute App & SDK",
-    version: "0.3.0",
+    version: "0.4.0",
     github:
       "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-fastly",
     examples: [
@@ -1213,7 +1228,7 @@ export default {
   },
   edgeLambda: {
     name: "Lambda@Edge App & SDK",
-    version: "0.3.0",
+    version: "0.4.0",
     github:
       "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-lambda",
     examples: [],
@@ -1291,7 +1306,7 @@ export default {
   },
   edgeUtils: {
     name: "Edge Utils",
-    version: "0.3.0",
+    version: "0.4.0",
     github:
       "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-utils",
     examples: [],
@@ -1369,7 +1384,7 @@ export default {
   },
   flutter: {
     name: "Flutter SDK",
-    version: "5.0.1",
+    version: "5.1.1",
     github: "https://github.com/growthbook/growthbook-flutter",
     examples: [],
     packageRepos: [
@@ -1384,6 +1399,12 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesV2: "≥ v5.1.0",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v5.1.0",
       },
       {
         caseInsensitiveRegex: "≥ v4.3.0",

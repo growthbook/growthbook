@@ -2,7 +2,6 @@ import { resumeEventForwarderThroughLicenseServer } from "back-end/src/services/
 import { postResumeEventForwarderToLicenseServer } from "back-end/src/enterprise/licenseUtil";
 
 jest.mock("back-end/src/enterprise/licenseUtil", () => ({
-  postPauseEventForwarderToLicenseServer: jest.fn(),
   postProvisionEventForwarderToLicenseServer: jest.fn(),
   postResumeEventForwarderToLicenseServer: jest.fn(),
   postTeardownEventForwarderToLicenseServer: jest.fn(),

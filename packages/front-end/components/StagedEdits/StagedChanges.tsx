@@ -10,12 +10,12 @@ import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import { RadixStatusIcon } from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
+import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 
 export type StagedReview = { before: unknown; after: unknown };
 
-// A save bar's list of staged edits, opened from its count.
 export function StagedChangesPopover({
   open,
   onOpenChange,
@@ -35,6 +35,7 @@ export function StagedChangesPopover({
       align="start"
       sideOffset={8}
       contentStyle={{ width: 640, maxWidth: "90vw", padding: "12px 16px" }}
+      maxHeight={480}
       trigger={
         <Button
           variant="ghost"
@@ -42,7 +43,7 @@ export function StagedChangesPopover({
           icon={<PiCaretUp />}
           iconPosition="right"
         >
-          {count} staged {count === 1 ? "change" : "changes"}
+          {count} unsaved {count === 1 ? "change" : "changes"}
         </Button>
       }
       content={
@@ -135,7 +136,7 @@ export function StagedChange({
         {title}
       </CollapseTrigger>
       <Collapse open={open}>
-        <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
+        <ScrollArea style={{ maxHeight: 240, marginTop: "var(--space-1)" }}>
           <LazyDiffViewer
             oldValue={before}
             newValue={after}
@@ -148,7 +149,7 @@ export function StagedChange({
               rightTitle: "My version",
             })}
           />
-        </Box>
+        </ScrollArea>
       </Collapse>
     </Box>
   );

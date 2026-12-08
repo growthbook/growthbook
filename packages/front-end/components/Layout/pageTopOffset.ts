@@ -1,7 +1,13 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useHeaderHeight } from "./headerHeight";
+import {
+  removeRootProperty,
+  ROOT_PROPERTY,
+  setRootProperty,
+} from "./rootState";
 
-/** Keep in sync with --header-height in global.scss. */
-const HEADER_HEIGHT_PX = 56;
+/** A pinned tab row's height. Keep in sync with --tabs-bar-height in global.scss. */
+const TABS_BAR_HEIGHT_PX = 45;
 
 // A bar pinned under the app header (the getting-started bar) pushes down
 // what sticks or fills the window below it. The tallest is
@@ -16,11 +22,10 @@ function update() {
   const next = Math.max(0, ...barHeights.values());
   if (next === barHeight) return;
   barHeight = next;
-  const root = document.documentElement.style;
   if (next === 0) {
-    root.removeProperty("--pinned-bar-height");
+    removeRootProperty(ROOT_PROPERTY.pinnedBarHeight);
   } else {
-    root.setProperty("--pinned-bar-height", `${next}px`);
+    setRootProperty(ROOT_PROPERTY.pinnedBarHeight, `${next}px`);
   }
   listeners.forEach((listener) => listener());
 }
@@ -71,21 +76,21 @@ export function usePageTopOffset(): number {
     () => barHeight,
     () => 0,
   );
-  return HEADER_HEIGHT_PX + pinnedBarHeight;
+  return useHeaderHeight() + pinnedBarHeight;
 }
 
 /**
  * 1px under the header and any bar under it, so pinned tabs cover its edge.
  * Keep in sync with --tabs-top in global.scss.
  */
-export function useTabsTop(): number {
+function useTabsTop(): number {
   return usePageTopOffset() - 1;
 }
 
-// The original feature page's tab row (--tabs-bar-height there). Banners pin
-// under it on both versions of the feature page.
-const FEATURE_TABS_BAR_HEIGHT_PX = 40;
-
-export function useFeatureTabsBottom(): number {
-  return useTabsTop() + FEATURE_TABS_BAR_HEIGHT_PX;
+/**
+ * Under pinned tabs, where what sticks beneath them pins. Keep in sync with
+ * --tabs-bottom in global.scss.
+ */
+export function useTabsBottom(): number {
+  return useTabsTop() + TABS_BAR_HEIGHT_PX;
 }

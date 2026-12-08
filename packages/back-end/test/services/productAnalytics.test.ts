@@ -11,6 +11,7 @@ import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
@@ -155,6 +156,51 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       'Funnel unit "user_id" must exist on every step\'s fact table',
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("records an error on the exploration when its queries fail to start", async () => {
+    const exploration = {
+      id: "ae_1",
+      config: makeConfig(),
+      queries: [],
+      status: "running",
+    };
+    const startContext = {
+      org: { id: "org_1" },
+      permissions: makePermissions(),
+      models: {
+        factMetrics: { getByIds: jest.fn(async () => []) },
+        analyticsExplorations: {
+          findLatestByConfig: jest.fn(),
+          getConfigHashes: jest.fn(() => ({
+            generalSettingsHash: "hash",
+            valueHashes: [],
+          })),
+          create: jest.fn(async () => exploration),
+          getById: jest.fn(async () => exploration),
+          update: jest.fn(async (existing, updates) => ({
+            ...existing,
+            ...updates,
+          })),
+        },
+      },
+    } as unknown as ReqContext;
+    jest
+      .spyOn(ProductAnalyticsExplorationQueryRunner.prototype, "startQueries")
+      .mockRejectedValueOnce(new Error("Unknown column"));
+    getFactTablesByIdsMock.mockResolvedValue([
+      makeFactTable("ft_1"),
+      makeFactTable("ft_2"),
+    ]);
+
+    const result = await runProductAnalyticsExploration(
+      startContext,
+      makeConfig(),
+      { cache: "never" },
+    );
+
+    expect(result?.status).toBe("error");
+    expect(result?.error).toBe("Error starting queries: Unknown column");
   });
 });
 
@@ -458,27 +504,26 @@ describe("metric dataset population validation", () => {
     expect(findLatestByConfig).not.toHaveBeenCalled();
   });
   it("rejects the request when any metric is incompatible with the population", async () => {
-    const mean = {
+    const retention = {
       ...metric,
       id: "fact_2",
-      name: "Revenue",
-      metricType: "mean",
-      numerator: { factTableId: "ft_1", column: "revenue" },
+      name: "Returning users",
+      metricType: "retention",
     };
     const getByIds = context.models.factMetrics.getByIds as jest.Mock;
-    getByIds.mockResolvedValueOnce([metric, mean]);
+    getByIds.mockResolvedValueOnce([metric, retention]);
     const testConfig = structuredClone(config);
     if (testConfig.dataset.type !== "metric")
       throw new Error("Expected metric dataset");
     testConfig.dataset.values.push({
       ...testConfig.dataset.values[0],
-      metricId: mean.id,
-      name: "Revenue",
+      metricId: retention.id,
+      name: "Returning users",
     });
     const result = runUncached(testConfig);
     await expect(result).rejects.toThrow(BadRequestError);
     await expect(result).rejects.toThrow(
-      'Metric "Revenue" can\'t be combined with a Population.',
+      'Metric "Returning users" can\'t be combined with a Population.',
     );
     // Metrics and Fact Tables are loaded once, together.
     expect(getByIds).toHaveBeenCalledTimes(1);

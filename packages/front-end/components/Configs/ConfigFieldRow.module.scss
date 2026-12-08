@@ -6,8 +6,85 @@
     transition: opacity 250ms ease;
   }
 
-  &:hover .copyButton {
+  &:hover .copyButton,
+  &:has(:focus-visible) .copyButton {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+// Fields table: room left of each key for its row's status icons.
+.fieldsTable {
+  --key-gutter: 24px;
+}
+
+.fieldsTable tr > :first-child {
+  padding-left: var(--key-gutter);
+}
+
+// A key's first line sits where a one-line cell's text does, and what's
+// beside the key lines up with it.
+$line-height: 20px;
+$row-height: 32px;
+
+.keyName {
+  display: block;
+  min-width: 0;
+  padding-block: calc(($row-height - $line-height) / 2);
+  line-height: $line-height;
+}
+
+.keyInfo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: $row-height;
+  color: var(--slate-9);
+}
+
+.statusIcons {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  height: $row-height;
+  margin-right: 5px;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 2px;
+}
+
+.menuColumnHidden :global(.rt-TableRow) > :last-child:not([colspan]) {
+  width: 0;
+  padding: 0;
+
+  > * {
+    display: none;
+  }
+
+  // Nothing is pinned, so nothing fades in under it. Important: the Table's
+  // fade rule is far more specific.
+  &::before {
+    display: none !important;
+  }
+}
+
+// Keeps a code editor's scrollbar under the pinned column.
+.jsonCell {
+  isolation: isolate;
+}
+
+// An edit's rows read as one block, with no lines between them.
+.joined {
+  --table-row-box-shadow: none;
+}
+
+// A JSON value's editor sits in its own row right under this one, with no
+// line between them.
+.editorBelow {
+  --table-row-box-shadow: none;
+
+  > :global(.rt-TableCell) {
+    padding-bottom: 0;
   }
 }

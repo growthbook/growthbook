@@ -58,7 +58,8 @@ export async function resolveOwnerForCreate(
 }
 
 // In-memory userId → email cache. Safe to key by userId alone because
-// UserModel ids are globally unique (users live outside any single org).
+// UserModel ids are globally unique (users live outside any single org);
+// it is shared across orgs, so only look up ids of the caller's members.
 // Stale for up to TTL when a user changes their email — same trade-off
 // as expandedMemberInfoCache in services/organizations.
 const USER_EMAIL_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -100,11 +101,17 @@ async function buildOwnerEmailMap(
   const now = Date.now();
   const map = new Map<string, string | undefined>();
 
-  const userIds = [
+  const candidateIds = [
     ...new Set(
       ownerValues.filter((o): o is string => !!o && o.startsWith("u_")),
     ),
   ];
+  // Only resolve this org's members, filtered before the shared cache.
+  const memberIds =
+    candidateIds.length > 0
+      ? new Set(context.org.members.map((m) => m.id))
+      : new Set<string>();
+  const userIds = candidateIds.filter((id) => memberIds.has(id));
 
   const userEmailMap = new Map<string, string>();
   const missingIds: string[] = [];
@@ -173,7 +180,7 @@ export async function getOwnerEmail(
  *
  * - If the doc has no string `owner` field, it is returned unchanged.
  * - If the `owner` cannot be resolved to an email (e.g. a legacy display name
- *   or a userId no longer in the DB), the doc is returned unchanged.
+ *   or a userId that is not a member of the org), the doc is returned unchanged.
  * - Otherwise a shallow copy of the doc is returned with `ownerEmail` set.
  *
  * For lists of docs, prefer `resolveOwnerEmails` so the DB lookup is batched.

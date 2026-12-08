@@ -47,8 +47,13 @@ export async function updateRampUpSchedule({
     const step = rampUpCompleted
       ? rampUpSchedule.step // keep the step the same if it is completed
       : rampUpSchedule.step + 1;
+    const now = new Date();
+    // Schedule from this advance, not the previous one, or nextUpdate lands in the past.
     const { nextRampUp } = determineNextSafeRolloutSnapshotAttempt(
-      safeRollout,
+      {
+        ...safeRollout,
+        rampUpSchedule: { ...rampUpSchedule, lastUpdate: now },
+      },
       context.org,
     );
     await context.models.safeRollout.update(safeRollout, {
@@ -56,10 +61,10 @@ export async function updateRampUpSchedule({
         ...rampUpSchedule,
         step,
         steps: rampUpSchedule.steps.map((stepObj, index) =>
-          index === step ? { ...stepObj, dateRampedUp: new Date() } : stepObj,
+          index === step ? { ...stepObj, dateRampedUp: now } : stepObj,
         ),
         rampUpCompleted,
-        lastUpdate: new Date(),
+        lastUpdate: now,
         nextUpdate: nextRampUp,
       },
     });
@@ -122,7 +127,7 @@ export async function checkAndRollbackSafeRollout({
     "rollback-now" === safeRolloutStatus.status
   ) {
     status = "rolled-back";
-    const revision = await createRevision({
+    const draft = await createRevision({
       context,
       feature,
       user: context.auditUser,
@@ -130,10 +135,11 @@ export async function checkAndRollbackSafeRollout({
       baseVersion: feature.version,
       org: context.org,
     });
-    await editFeatureRule(
+    // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+    const revision = await editFeatureRule(
       context,
       feature,
-      revision,
+      draft,
       ruleId,
       { status },
       context.auditUser,
@@ -235,17 +241,20 @@ export function determineNextSafeRolloutSnapshotAttempt(
   const fullRampUpTimeInSeconds = maxDurationInSeconds * 0.25; // hard coded to 25% of the max duration that is the ramp up time
   const rampUpTimeBetweenStepsInSeconds =
     fullRampUpTimeInSeconds / rampUpSchedule.steps.length;
+  const now = Date.now();
+  const stepMs = rampUpTimeBetweenStepsInSeconds * 1000;
+  const nextRampUp = (rampUpSchedule.lastUpdate?.getTime() ?? now) + stepMs;
+  // A stalled ramp leaves these in the past; scheduling there would refresh every minute.
+  const upcoming = [
+    nextRampUp,
+    rampUpSchedule.nextUpdate?.getTime() ?? Infinity,
+  ].filter((t) => t > now);
   return {
     nextSnapshot: new Date(
-      Math.min(
-        (rampUpSchedule.lastUpdate?.getTime() ?? Date.now()) +
-          rampUpTimeBetweenStepsInSeconds * 1000,
-        rampUpSchedule.nextUpdate?.getTime() ?? Infinity,
-      ),
+      upcoming.length
+        ? Math.min(...upcoming)
+        : Math.min(now + stepMs, nextUpdate.getTime()),
     ),
-    nextRampUp: new Date(
-      (rampUpSchedule.lastUpdate?.getTime() ?? Date.now()) +
-        rampUpTimeBetweenStepsInSeconds * 1000,
-    ),
+    nextRampUp: new Date(nextRampUp),
   };
 }
