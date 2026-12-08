@@ -939,7 +939,7 @@ function ReviewDecisions({
       trigger={
         <Button
           size="md"
-          variant="outline"
+          variant="soft-outline"
           color={color}
           icon={<PiCaretDown />}
           iconPosition="right"
