@@ -53,24 +53,22 @@ export default function SavedGroupRevertModal({ savedGroup, ...rest }: Props) {
       }),
     ),
   ];
+  // The API returns at most 100 requested versions. The server checks the
+  // rest on restore.
+  const checkedVersions = targetVersions.slice(0, 100);
   // Deleted uploads aren't returned
-  const { data: uploadsData } = useApi<{
-    uploads: ApiSavedGroupUpload[];
-    total: number;
-  }>(
-    `/saved-groups/${savedGroup.id}/uploads?limit=100&versions=${targetVersions.join(",")}`,
-    { shouldRun: () => targetVersions.length > 0 },
+  const { data: uploadsData } = useApi<{ uploads: ApiSavedGroupUpload[] }>(
+    `/saved-groups/${savedGroup.id}/uploads?versions=${checkedVersions.join(",")}`,
+    { shouldRun: () => checkedVersions.length > 0 },
   );
 
   // A remote group can only use a valid upload that still exists
   const getTargetProblem = (target: SavedGroupInterface) => {
     if (!uploadsData) return null;
-    const { uploads, total } = uploadsData;
     for (const version of getUsedUploadVersions(target)) {
-      const upload = uploads.find((u) => u.version === version);
+      if (!checkedVersions.includes(version)) continue;
+      const upload = uploadsData.uploads.find((u) => u.version === version);
       if (!upload) {
-        // Past the first page of results, the server checks it on restore
-        if (total > uploads.length) continue;
         return `This revision uses upload version ${version}, which has been deleted, so it can't be restored.`;
       }
       if (upload.status.type !== "valid") {

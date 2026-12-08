@@ -336,9 +336,19 @@ const SavedGroupForm: FC<{
     currentUploadVersion: current.currentUploadVersion,
     environmentOverrides: current.environmentOverrides ?? {},
   });
-  const [uploadTarget, setUploadTarget] = useState<UploadTarget>({
-    environments: null,
-  });
+  const [targetsEnvironments, setTargetsEnvironments] = useState(false);
+  const formOverrides = form.watch("environmentOverrides");
+  // The checked environments are read from the form, so taking their version
+  // in a conflict unchecks the environments it changed.
+  const uploadTarget: UploadTarget = {
+    environments: targetsEnvironments
+      ? environments
+          .map((e) => e.id)
+          .filter(
+            (id) => formOverrides?.[id]?.uploadVersion === useUploadVersion,
+          )
+      : null,
+  };
   const [chosenEnvironmentUpload, setChosenEnvironmentUpload] =
     useState<EnvironmentUploadChoice>(() =>
       environmentUploadChoice(
@@ -359,7 +369,7 @@ const SavedGroupForm: FC<{
       ? chosenEnvironmentUpload
       : environmentUploadChoice(editedOverride);
   const applyUploadTarget = (target: UploadTarget) => {
-    setUploadTarget(target);
+    setTargetsEnvironments(target.environments !== null);
     if (useUploadVersion === undefined) return;
     const next = withUploadVersion(
       uploadBase.current,
