@@ -9,9 +9,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
 import {
+  getConversationGroupLabel,
+  getWideGroupLabel,
   groupConversationsByRecency,
   type ConversationGroup,
 } from "./chatHistoryUtils";
@@ -25,12 +28,16 @@ const ITEM_CONTENT_WIDTH = HISTORY_MENU_WIDTH - 48;
  * is refetched each time the menu opens, via `onOpenChange`, so freshly
  * persisted chats appear without a manual refresh.
  */
-export function useConversationHistory(path = "/agent/chat") {
+export function useConversationHistory(path = "/agent/chat", wide = false) {
   const { data, mutate } = useApi<{ conversations: ConversationSummary[] }>(
     path,
   );
   const conversations = data?.conversations ?? [];
-  const groups = groupConversationsByRecency(conversations);
+  const groups = groupConversationsByRecency(
+    conversations,
+    undefined,
+    wide ? getWideGroupLabel : getConversationGroupLabel,
+  );
 
   const onOpenChange = useCallback(
     (open: boolean) => {
@@ -48,12 +55,15 @@ export default function ConversationHistoryList({
   activeConversationId,
   onSelect,
   onDelete,
+  dividers = false,
   emptyState,
 }: {
   groups: ConversationGroup[];
   activeConversationId: string;
   onSelect: (id: string) => void;
   onDelete?: (id: string) => void;
+  // A line between groups.
+  dividers?: boolean;
   emptyState: ReactNode;
 }) {
   if (groups.length === 0) return <>{emptyState}</>;
@@ -61,6 +71,7 @@ export default function ConversationHistoryList({
     <>
       {groups.map((group, groupIdx) => (
         <DropdownMenuGroup key={group.label}>
+          {dividers && groupIdx > 0 ? <DropdownMenuSeparator /> : null}
           <DropdownMenuLabel
             textSize="sm"
             style={{
@@ -108,6 +119,17 @@ function ConversationItem({
 }) {
   const title = conv.title || "Untitled";
   const created = new Date(conv.createdAt);
+  const time = (
+    <Text
+      as="div"
+      size="sm"
+      color="text-low"
+      whiteSpace="nowrap"
+      title={datetime(created)}
+    >
+      {formatShortAgo(created)}
+    </Text>
+  );
 
   return (
     <DropdownMenuItem
@@ -127,52 +149,48 @@ function ConversationItem({
         gap="1"
         style={{ width: ITEM_CONTENT_WIDTH, minWidth: 0 }}
       >
-        <Flex align="start" justify="between" gap="2" style={{ minWidth: 0 }}>
-          <Text
-            as="div"
-            size="md"
-            weight={isActive ? "semibold" : "medium"}
-            color="text-high"
-            truncate
-            title={title}
-          >
-            {title}
-          </Text>
-          {onDelete ? (
-            <Button
-              variant="ghost"
-              color="gray"
-              size="sm"
-              stopPropagation
-              aria-label={`Delete ${title}`}
-              // Its icon, not its padding, lines up with the time below; ghost margins are forced to 0.
-              style={{ position: "relative", left: "var(--space-2)" }}
-              onClick={() => onDelete(conv.conversationId)}
+        <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              as="div"
+              size="md"
+              weight={isActive ? "semibold" : "medium"}
+              color="text-high"
+              truncate
+              title={title}
             >
-              <PiTrash aria-hidden />
-            </Button>
+              {title}
+            </Text>
+          </Box>
+          {/* With a delete button, the time sits beside it on the title line. */}
+          {onDelete ? (
+            <>
+              {time}
+              <Button
+                variant="ghost"
+                color="gray"
+                size="sm"
+                stopPropagation
+                aria-label={`Delete ${title}`}
+                // Its icon, not its padding, sits on the row's edge; ghost margins are forced to 0.
+                style={{ position: "relative", left: "var(--space-2)" }}
+                onClick={() => onDelete(conv.conversationId)}
+              >
+                <PiTrash aria-hidden />
+              </Button>
+            </>
           ) : null}
         </Flex>
-        <Flex align="center" gap="2" style={{ minWidth: 0 }}>
-          {conv.preview ? (
+        {conv.preview || !onDelete ? (
+          <Flex align="center" gap="2" style={{ minWidth: 0 }}>
             <Box style={{ flex: 1, minWidth: 0 }}>
               <Text as="div" size="sm" color="text-low" truncate>
                 {conv.preview}
               </Text>
             </Box>
-          ) : (
-            <Box style={{ flex: 1 }} />
-          )}
-          <Text
-            as="div"
-            size="sm"
-            color="text-low"
-            whiteSpace="nowrap"
-            title={datetime(created)}
-          >
-            {formatShortAgo(created)}
-          </Text>
-        </Flex>
+            {onDelete ? null : time}
+          </Flex>
+        ) : null}
       </Flex>
     </DropdownMenuItem>
   );

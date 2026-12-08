@@ -2,7 +2,6 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { RefObject } from "react";
 import clsx from "clsx";
 import { PiChatText, PiCircle, PiPencilSimple, PiX } from "react-icons/pi";
-import type { IconType } from "react-icons";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText } from "shared/ai-chat";
 import CollapsedSteps from "@/enterprise/components/AIChat/CollapsedSteps";
@@ -13,7 +12,6 @@ import ConfirmActionCard, {
 import Badge from "@/ui/Badge";
 import ExpandableBlock from "@/ui/ExpandableBlock";
 import Callout from "@/ui/Callout";
-import SegmentedControl from "@/ui/SegmentedControl";
 import Text from "@/ui/Text";
 import { AIUsageIndicator } from "@/enterprise/components/AIChat/AIUsageWidget";
 import {
@@ -321,19 +319,9 @@ export function useDockedPanels(width: number): boolean {
   return docked;
 }
 
-export type AssistantMode<M extends string> = {
-  value: M;
-  label: string;
-  icon: IconType;
-  placeholder: string;
-  // One line under the composer on what this mode may change.
-  hint: string;
-};
-
-export default function AssistantRail<M extends string>({
-  modes,
-  mode,
-  setMode,
+export default function AssistantRail({
+  placeholder,
+  hint,
   input,
   setInput,
   onSend,
@@ -348,10 +336,9 @@ export default function AssistantRail<M extends string>({
   onScroll,
   ...messages
 }: AssistantMessagesProps & {
-  // The toggle shows only when there is more than one.
-  modes: AssistantMode<M>[];
-  mode: M;
-  setMode: (mode: M) => void;
+  placeholder: string;
+  // One line under the composer on what the assistant may change.
+  hint: string;
   input: string;
   setInput: (value: string) => void;
   onSend: (text: string, mentions?: AIChatMention[]) => void;
@@ -367,7 +354,6 @@ export default function AssistantRail<M extends string>({
   onScroll: () => void;
 }) {
   const { name, loading } = messages;
-  const current = modes.find((m) => m.value === mode) ?? modes[0];
   const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside);
 
   return (
@@ -407,31 +393,9 @@ export default function AssistantRail<M extends string>({
       {/* The live chat bubble would sit on the input, so it hides while this is open, as for the global panel. */}
       <PylonChatVisibility hidden />
       <Flex direction="column" className={styles.railFooter}>
-        {modes.length > 1 ? (
-          // The rows around the composer carry their own padding.
-          <Flex align="center" justify="between" gap="2" px="3" py="2">
-            <SegmentedControl
-              aria-label="Mode"
-              size="sm"
-              value={mode}
-              setValue={setMode}
-              options={modes.map(({ value, label, icon: Icon }) => ({
-                value,
-                label: (
-                  <Flex align="center" gap="1">
-                    <Icon />
-                    {label}
-                  </Flex>
-                ),
-              }))}
-            />
-          </Flex>
-        ) : null}
         {/* The composer pads itself by 24px a side; this narrow panel keeps 12px. */}
         <Box mx="-3">
           <ChatComposer
-            // The editor reads its placeholder once, so each mode gets its own.
-            key={mode}
             variant="compact"
             seamless
             value={input}
@@ -442,13 +406,13 @@ export default function AssistantRail<M extends string>({
             isLocalStream={isLocalStream}
             mentionItems={mentionItems}
             mentionItemsReady={mentionItemsReady}
-            placeholder={current.placeholder}
+            placeholder={placeholder}
           />
         </Box>
         {/* Pulled up into the room the composer leaves under itself. */}
         <Flex align="center" justify="between" gap="3" px="3" pb="3" mt="-5">
-          <Text color="text-low" size="sm" truncate title={current.hint}>
-            {current.hint}
+          <Text color="text-low" size="sm" truncate title={hint}>
+            {hint}
           </Text>
           <AIUsageIndicator busy={loading} />
         </Flex>

@@ -34,6 +34,9 @@ function body(args: Record<string, unknown>): Record<string, unknown> {
 function action(call: AssistantToolCall): Action | null {
   const args = call.args ?? {};
   if (call.toolName === "planDashboard") return { label: "plan", write: true };
+  if (call.toolName === "buildDashboard") {
+    return { label: "start_build", detail: str(args.title) };
+  }
   if (call.toolName === "loadSkill") {
     return { label: "load_skill", detail: str(args.name) };
   }

@@ -8,7 +8,6 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useAssistantChat } from "@/enterprise/components/AIChat/useAssistantChat";
 import { useMetricMentionItems } from "@/enterprise/components/AIChat/Composer/useMetricMentionItems";
 import { useDefaultDataSourceId } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
-import type { BuilderMode } from "./DashboardBuilderRail";
 import { takeDashboardBuilderHandoff } from "./dashboardBuilderHandoff";
 
 // Whether the AI builder can run here: the flag, the plan and the org's AI setting.
@@ -47,7 +46,6 @@ export function useDashboardBuilderChat(
     dashboardId ? takeDashboardBuilderHandoff(dashboardId) : null,
   );
   const handoffSent = useRef(false);
-  const [mode, setMode] = useState<BuilderMode>(handoff?.mode ?? "build");
   const explorerDatasourceId = useDefaultDataSourceId() ?? "";
   // Kept per dashboard so a reload keeps building from the same Data Source.
   const [savedDatasourceId, setDatasourceId] = useLocalStorage<string>(
@@ -71,7 +69,6 @@ export function useDashboardBuilderChat(
     body: () => ({
       ...(dashboardId ? { dashboardId } : {}),
       datasourceId,
-      mode,
     }),
     onChange: onDraftChange,
   });
@@ -85,14 +82,11 @@ export function useDashboardBuilderChat(
 
   return {
     ...chat,
-    mode,
     datasourceName,
     // Spread onto DashboardBuilderRail, which also needs onClose.
     rail: {
       ...chat.rail,
       datasourceName,
-      mode,
-      setMode,
       mentionItems,
       mentionItemsReady,
     },

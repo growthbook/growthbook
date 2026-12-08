@@ -159,7 +159,7 @@ export default function DashboardBuilderView({
   const draft = draftData?.draft ?? null;
   const content = draft?.content ?? dashboard;
 
-  const { mode, datasourceName, loading, activeTurnItems, rail } =
+  const { datasourceName, loading, activeTurnItems, rail } =
     useDashboardBuilderChat(dashboard.id, () => void mutateDraft());
 
   const buildingBlocks = activeTurnItems.flatMap((item) => {
@@ -175,7 +175,7 @@ export default function DashboardBuilderView({
       ? []
       : [{ id: item.toolCallId, title: title || "New block" }];
   });
-  const building = loading && mode === "build";
+  const building = loading;
   const blockCount = content.blocks.length;
 
   const draftCall = async (path: string, body: unknown = {}) => {
@@ -346,7 +346,7 @@ export default function DashboardBuilderView({
               </Text>
               <Text size="sm" color="text-low">
                 {building
-                  ? "AI Dashboard Builder is building…"
+                  ? "AI Dashboard Builder is working…"
                   : "Draft autosaved"}
               </Text>
             </Flex>

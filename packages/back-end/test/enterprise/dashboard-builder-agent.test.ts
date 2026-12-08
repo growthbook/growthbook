@@ -3,43 +3,28 @@ import type { ConversationBuffer } from "back-end/src/enterprise/services/conver
 import { dashboardBuilderAgentConfig } from "back-end/src/enterprise/services/dashboard-builder-agent";
 import { isReadOnlyAgentCall } from "back-end/src/agent/general-agent";
 
-const tools = (mode: unknown) =>
+const tools = (dashboardId?: string) =>
   Object.keys(
     dashboardBuilderAgentConfig.buildTools(
       {} as ReqContext,
       {} as ConversationBuffer,
-      dashboardBuilderAgentConfig.parseParams({ dashboardId: "d", mode }),
+      dashboardBuilderAgentConfig.parseParams({ dashboardId }),
     ),
   );
 
 describe("dashboard builder agent", () => {
-  it("gives both modes the skill and API tools, and only build the plan tool", () => {
-    expect(tools("build")).toEqual(
+  it("gives a dashboard's chat the skill, API and plan tools", () => {
+    expect(tools("d")).toEqual(
       expect.arrayContaining(["loadSkill", "callApi", "planDashboard"]),
     );
-    expect(tools("ask")).toEqual(
-      expect.arrayContaining(["loadSkill", "callApi"]),
-    );
-    expect(tools("ask")).not.toContain("planDashboard");
+    expect(tools("d")).not.toContain("buildDashboard");
   });
 
-  it("keeps planning read-only: no dashboard means no plan tool, whatever the mode", () => {
-    const planning = Object.keys(
-      dashboardBuilderAgentConfig.buildTools(
-        {} as ReqContext,
-        {} as ConversationBuffer,
-        dashboardBuilderAgentConfig.parseParams({ mode: "build" }),
-      ),
+  it("keeps planning read-only: no dashboard means only the build tool", () => {
+    expect(tools()).toEqual(
+      expect.arrayContaining(["callApi", "buildDashboard"]),
     );
-    expect(planning).toContain("callApi");
-    expect(planning).not.toContain("planDashboard");
-  });
-
-  it("defaults to build and ignores an unknown mode", () => {
-    expect(dashboardBuilderAgentConfig.parseParams({}).mode).toBe("build");
-    expect(dashboardBuilderAgentConfig.parseParams({ mode: "x" }).mode).toBe(
-      "build",
-    );
+    expect(tools()).not.toContain("planDashboard");
   });
 });
 

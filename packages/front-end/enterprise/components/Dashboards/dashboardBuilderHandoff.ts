@@ -6,7 +6,6 @@ const handoffValidator = z.object({
   text: z.string().min(1),
   mentions: aiChatMentionValidator.array(),
   datasourceId: z.string(),
-  mode: z.enum(["build", "ask"]),
 });
 export type DashboardBuilderHandoff = z.infer<typeof handoffValidator>;
 

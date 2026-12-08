@@ -33,6 +33,10 @@ interface AgentChatHistoryProps {
   trigger?: (title: string) => ReactNode;
   // Gives each chat a delete button; the caller confirms first.
   onDelete?: (id: string) => void;
+  // Groups by week and month, with a line between groups, for a short list.
+  wideGroups?: boolean;
+  // Which edge of the trigger the menu lines up with.
+  menuPlacement?: "start" | "end";
 }
 
 /**
@@ -48,9 +52,13 @@ export default function AgentChatHistory({
   historyPath,
   trigger,
   onDelete,
+  wideGroups = false,
+  menuPlacement = "start",
 }: AgentChatHistoryProps) {
-  const { conversations, groups, onOpenChange } =
-    useConversationHistory(historyPath);
+  const { conversations, groups, onOpenChange } = useConversationHistory(
+    historyPath,
+    wideGroups,
+  );
   // Closed before a delete, so its confirmation isn't drawn under the menu.
   const [open, setOpen] = useState(false);
 
@@ -65,7 +73,7 @@ export default function AgentChatHistory({
         setOpen(o);
         onOpenChange(o);
       }}
-      menuPlacement="start"
+      menuPlacement={menuPlacement}
       menuWidth={HISTORY_MENU_WIDTH}
       menuMaxHeight={420}
       menuZIndex={AGENT_PANEL_PORTAL_Z_INDEX}
@@ -136,6 +144,7 @@ export default function AgentChatHistory({
         groups={groups}
         activeConversationId={activeConversationId}
         onSelect={onSelect}
+        dividers={wideGroups}
         onDelete={
           onDelete &&
           ((id) => {
