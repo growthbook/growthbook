@@ -5,6 +5,7 @@ import {
   KEEP_TURNS,
   loadedSkills,
   planCompaction,
+  summaryPrompt,
 } from "back-end/src/enterprise/services/conversation-compaction";
 
 function userMessage(overrides: Partial<AIChatMessage> = {}): AIChatMessage {
@@ -249,6 +250,7 @@ describe("planCompaction", () => {
     const short = [1, 2, 3].flatMap((n) => turn(n, 10));
     expect(planCompaction(short, undefined)).toEqual({
       summary: undefined,
+      skills: [],
       recent: short,
       old: [],
     });
@@ -272,12 +274,28 @@ describe("planCompaction", () => {
     expect(plan.recent[0].id).toBe("u3");
   });
 
-  it("drops a summary whose last message is gone", () => {
+  it("keeps the summary when the message cap trimmed its last message", () => {
     const plan = planCompaction(
-      [1, 2].flatMap((n) => turn(n, 10)),
-      { summary: "stale", throughMessageId: "missing" },
+      [3, 4].flatMap((n) => turn(n, 10)),
+      { summary: "earlier", throughMessageId: "r2", skills: ["skill-1"] },
     );
-    expect(plan.summary).toBeUndefined();
-    expect(plan.recent).toHaveLength(8);
+    expect(plan.summary).toBe("earlier");
+    expect(plan.skills).toEqual(["skill-1"]);
+    expect(plan.recent[0].id).toBe("u3");
+  });
+
+  it("gives the summarizer the request's mentions and fences tool output", () => {
+    const prompt = summaryPrompt(undefined, [
+      {
+        role: "user",
+        id: "u1",
+        ts: 0,
+        content: "how is @Revenue doing?",
+        mentions: [{ type: "metric", id: "met_abc", name: "Revenue" }],
+      },
+      ...turn(1, 10).slice(1),
+    ]);
+    expect(prompt).toContain("Revenue (metric: met_abc)");
+    expect(prompt).toContain("[loadSkill returned] <data>xxxxxxxxxx</data>");
   });
 });

@@ -4,7 +4,10 @@ import type { ModelMessage, ToolSet, TextStreamPart } from "ai";
 import type { AIModel, AIPromptType } from "shared/ai";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText, stringifyToolResultForStorage } from "shared/ai-chat";
-import type { AIAgentPendingAction } from "shared/validators";
+import type {
+  AIAgentPendingAction,
+  AIConversationCompaction,
+} from "shared/validators";
 import { offScreenDashboardWriteRejection } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -496,14 +499,6 @@ async function executeAgentTurn<TParams>({
     logger.error(err, "Failed to persist user message");
   });
 
-  const messagesForLLM = await compactedModelMessages(
-    context,
-    config,
-    conversationId,
-    buffer.getMessages(),
-    overrideModel,
-  );
-
   const titlePromise: Promise<void> = isFirstMessage
     ? generateTitle(context, config, message, overrideModel, buffer, emit)
     : Promise.resolve();
@@ -540,6 +535,17 @@ async function executeAgentTurn<TParams>({
   onBeforeStream?.(heartbeats.stopSseKeepalive);
 
   try {
+    // Inside the turn's heartbeats and cancellation, as a summary can take a while.
+    const messagesForLLM = await compactedModelMessages(
+      context,
+      config,
+      conversationId,
+      buffer.getMessages(),
+      overrideModel,
+      abortController.signal,
+    );
+    if (await checkCancellation()) return;
+
     const stream = await streamingChatCompletion({
       context,
       system,
@@ -970,14 +976,26 @@ async function compactedModelMessages<TParams>(
   conversationId: string,
   messages: AIChatMessage[],
   overrideModel: AIModel | undefined,
+  abortSignal: AbortSignal,
 ): Promise<ModelMessage[]> {
-  const doc = await context.models.aiConversations.getById(conversationId);
-  const { summary, recent, old } = planCompaction(messages, doc?.compaction);
-  const withSummary = (text: string | undefined, rest: AIChatMessage[]) => [
-    ...(text ? [summaryMessage(text)] : []),
+  let compaction: AIConversationCompaction | undefined;
+  try {
+    compaction = (await context.models.aiConversations.getById(conversationId))
+      ?.compaction;
+  } catch (err) {
+    logger.warn(err, "Could not read the conversation's summary");
+    return toModelMessages(messages);
+  }
+  const { summary, skills, recent, old } = planCompaction(messages, compaction);
+  const withSummary = (
+    text: string | undefined,
+    loaded: string[],
+    rest: AIChatMessage[],
+  ) => [
+    ...(text ? [summaryMessage(text, loaded)] : []),
     ...toModelMessages(rest),
   ];
-  if (!old.length) return withSummary(summary, recent);
+  if (!old.length) return withSummary(summary, skills, recent);
   try {
     const written = await simpleCompletion({
       context,
@@ -987,21 +1005,21 @@ async function compactedModelMessages<TParams>(
       isDefaultPrompt: true,
       overrideModel,
       lowEffort: true,
+      abortSignal,
     });
     if (!written.trim()) throw new Error("Empty summary");
-    const skills = loadedSkills(old);
-    const next =
-      written.trim() +
-      (skills.length
-        ? `\n\nSkills loaded in those turns, whose docs were dropped with them: ${skills.join(", ")}. Load them again with loadSkill before using their endpoints.`
-        : "");
+    const next = {
+      summary: written.trim(),
+      throughMessageId: old[old.length - 1].id,
+      skills: Array.from(new Set([...skills, ...loadedSkills(old)])),
+    };
     await context.models.aiConversations.updateById(conversationId, {
-      compaction: { summary: next, throughMessageId: old[old.length - 1].id },
+      compaction: next,
     });
-    return withSummary(next, recent);
+    return withSummary(next.summary, next.skills, recent);
   } catch (err) {
     logger.warn(err, "Conversation compaction failed; sending it uncompacted");
-    return withSummary(summary, [...old, ...recent]);
+    return withSummary(summary, skills, [...old, ...recent]);
   }
 }
 

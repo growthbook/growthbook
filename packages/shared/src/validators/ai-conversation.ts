@@ -196,6 +196,8 @@ export const aiConversationCompactionValidator = z
     summary: z.string(),
     /** The last message the summary covers. */
     throughMessageId: z.string(),
+    /** Skills loaded in the summarized turns, named so the model loads them again. */
+    skills: z.array(z.string()).optional(),
   })
   .strict();
 
