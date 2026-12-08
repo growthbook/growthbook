@@ -31,6 +31,7 @@ import ProjectBadges from "@/components/ProjectBadges";
 import UITooltip from "@/ui/Tooltip";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 
 type ExperimentAssignmentQueriesProps = DataSourceQueryEditingModalBaseProps;
 type UIMode = "view" | "edit" | "add" | "dimension";
@@ -227,13 +228,6 @@ export const ExperimentAssignmentQueries: FC<
                       <em className="text-muted">none</em>
                     )}
                   </Box>
-                  {dimensionsPage && query.dimensions.length > 0 && (
-                    <Link
-                      href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
-                    >
-                      Manage Dimensions
-                    </Link>
-                  )}
                   <Box>
                     <strong className="font-weight-semibold">Projects: </strong>
                     {query.projects?.length ? (
@@ -370,6 +364,19 @@ export const ExperimentAssignmentQueries: FC<
                   containerClassName="mb-0"
                   expandable
                 />
+              </Box>
+            )}
+            {dimensionsPage && query.dimensions.length > 0 && (
+              <Box px="2" pb="2" pt={isOpen ? "2" : "3"}>
+                <Text color="text-mid">
+                  Pre-computing and values for these columns are set on the
+                  Dimensions page.{" "}
+                  <Link
+                    href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
+                  >
+                    Manage Dimensions
+                  </Link>
+                </Text>
               </Box>
             )}
           </Card>
