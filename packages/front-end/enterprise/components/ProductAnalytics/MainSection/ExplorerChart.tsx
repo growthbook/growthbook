@@ -319,7 +319,7 @@ function ExplorerChartPanel({
             : card.label,
         value:
           card.value === null
-            ? "—"
+            ? null
             : formatExplorerValue(card.value, format, {
                 currency: displayCurrency,
                 compact: true,

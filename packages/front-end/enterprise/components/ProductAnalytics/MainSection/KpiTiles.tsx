@@ -7,7 +7,8 @@ import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparis
 import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 import styles from "./KpiTiles.module.scss";
 
-export type KpiTile = { label: string; value: string; delta: KpiDelta };
+/** `value` is null when the metric has no value for the period. */
+export type KpiTile = { label: string; value: string | null; delta: KpiDelta };
 
 function KpiDeltaLine({
   delta,
@@ -90,9 +91,20 @@ export default function KpiTiles({
             color="text-mid"
           />
           <Box className={styles.value}>
-            <Text size="inherit" weight="semibold" color="text-high">
-              {tile.value}
-            </Text>
+            {tile.value === null ? (
+              <>
+                <Box aria-hidden>
+                  <Text size="inherit" weight="semibold" color="text-high">
+                    —
+                  </Text>
+                </Box>
+                <VisuallyHidden>No data</VisuallyHidden>
+              </>
+            ) : (
+              <Text size="inherit" weight="semibold" color="text-high">
+                {tile.value}
+              </Text>
+            )}
           </Box>
           <KpiDeltaLine delta={tile.delta} comparisonText={comparisonText} />
         </Flex>
