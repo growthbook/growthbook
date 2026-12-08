@@ -156,7 +156,8 @@ export function getPrecomputedUnitDimensionIds(
     const snapshotUnitDimensionIds =
       snapshot.settings.precomputedUnitDimensionIds ?? [];
 
-    return experimentUnitDimensionIds
+    // An empty list means the Data Source's pre-computed dimensions ran
+    return experimentUnitDimensionIds?.length
       ? snapshotUnitDimensionIds.filter((id) =>
           experimentUnitDimensionIds.includes(id),
         )

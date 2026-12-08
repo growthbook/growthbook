@@ -15,6 +15,7 @@ import {
   getExperimentDimensionKey,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
+  isDimensionOfferedForProject,
   parseDimensionId,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -487,7 +488,9 @@ export function planResultsRunnerQueryDimensions({
   };
 }
 
-async function getQueuedUnitDimensionIds({
+// An experiment's own list overrides the dimensions its Data Source
+// pre-computes for the experiment's identifier type and Project.
+export async function getRequestedPrecomputedUnitDimensionIds({
   context,
   experiment,
   datasource,
@@ -496,9 +499,43 @@ async function getQueuedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  const requestedDimensionIds = [
-    ...new Set(experiment.precomputedUnitDimensionIds),
-  ];
+  if (experiment.precomputedUnitDimensionIds?.length) {
+    return [...new Set(experiment.precomputedUnitDimensionIds)];
+  }
+  // Saving the flag requires a writable pipeline, so this skips the lookup
+  // for most Data Sources.
+  if (!datasource.settings.pipelineSettings?.allowWriting) return [];
+  const exposureQuery = datasource.settings.queries?.exposure?.find(
+    (q) => q.id === experiment.exposureQueryId,
+  );
+  if (!exposureQuery) return [];
+  const userIdType = resolveAnalysisIdentifierType(
+    exposureQuery,
+    experiment.exposureQueryIdentifierType,
+  );
+  return (await findDimensionsByOrganization(context.org.id))
+    .filter(
+      (d) =>
+        d.precompute &&
+        d.datasource === datasource.id &&
+        d.userIdType === userIdType &&
+        isDimensionOfferedForProject(d, experiment.project, []),
+    )
+    .map((d) => d.id)
+    .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
+}
+
+async function getQueuedUnitDimensionIds({
+  context,
+  experiment,
+  datasource,
+  requestedDimensionIds,
+}: {
+  context: ReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  requestedDimensionIds: string[];
+}): Promise<string[]> {
   const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
     context,
     datasource,
@@ -736,16 +773,31 @@ export async function planSnapshotDimensions({
   // Kept apart from `dimensions`, which would cross every one of them into
   // every main metric query: each gets a units table column and its own
   // metric queries instead.
+  const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
+  // A failed lookup pre-computes nothing rather than failing the update
+  const requestedUnitDimensionIds =
+    precomputesBreakdowns || queuesBreakdowns
+      ? await getRequestedPrecomputedUnitDimensionIds({
+          context,
+          experiment,
+          datasource,
+        }).catch((e) => {
+          logger.error(
+            { err: e, experimentId: experiment.id },
+            "Failed to look up the Data Source's pre-computed dimensions",
+          );
+          return [];
+        })
+      : [];
+
   const precomputedUnitDimensionIds = precomputesBreakdowns
     ? await getEligiblePrecomputedUnitDimensionIds({
         context,
         experiment,
         datasource,
-        dimensionIds: experiment.precomputedUnitDimensionIds ?? [],
+        dimensionIds: requestedUnitDimensionIds,
       })
     : [];
-
-  const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
 
   let queuedExposureDimensions: string[] = [];
   let queuedStandaloneDimensions: string[] = [];
@@ -761,6 +813,7 @@ export async function planSnapshotDimensions({
       context,
       experiment,
       datasource,
+      requestedDimensionIds: requestedUnitDimensionIds,
     }).catch((e) => {
       logger.error(
         { err: e, experimentId: experiment.id },

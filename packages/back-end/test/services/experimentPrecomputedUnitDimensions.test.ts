@@ -5,11 +5,15 @@ import {
   assertExperimentPrecomputedUnitDimensionIdsAreValid,
   datasourceHasWritableEphemeralPipeline,
   getEligiblePrecomputedUnitDimensionIds,
+  getRequestedPrecomputedUnitDimensionIds,
   planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
-import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
+import {
+  findDimensionsByIds,
+  findDimensionsByOrganization,
+} from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 
 jest.mock("back-end/src/services/datasource", () => ({
@@ -22,6 +26,7 @@ jest.mock("back-end/src/enterprise", () => ({
 
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionsByIds: jest.fn(),
+  findDimensionsByOrganization: jest.fn(),
 }));
 
 jest.mock("back-end/src/integrations/sql/queries/exposure-query", () => ({
@@ -460,5 +465,131 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
     await expect(validate("exp_excluded")).rejects.toThrow(
       "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled",
     );
+  });
+});
+
+describe("getRequestedPrecomputedUnitDimensionIds", () => {
+  const datasource = (pipelineSettings: Record<string, unknown>) =>
+    ({
+      id: "ds_1",
+      settings: {
+        pipelineSettings,
+        queries: {
+          exposure: [
+            {
+              id: "exposure",
+              userIdType: "user_id",
+              userIdTypes: ["user_id", "anonymous_id"],
+            },
+          ],
+        },
+      },
+    }) as unknown as DataSourceInterface;
+  const experiment = (overrides: Partial<ExperimentInterface> = {}) =>
+    ({
+      id: "exp_1",
+      project: "prj_a",
+      exposureQueryId: "exposure",
+      precomputedUnitDimensionIds: [],
+      ...overrides,
+    }) as unknown as ExperimentInterface;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (findDimensionsByOrganization as jest.Mock).mockResolvedValue([
+      makeDimension({ id: "dim_flagged", precompute: true }),
+      makeDimension({ id: "dim_off", precompute: false }),
+      makeDimension({
+        id: "dim_other_ds",
+        datasource: "ds_2",
+        precompute: true,
+      }),
+      makeDimension({
+        id: "dim_anon",
+        userIdType: "anonymous_id",
+        precompute: true,
+      }),
+      makeDimension({ id: "dim_prj_a", projects: ["prj_a"], precompute: true }),
+      makeDimension({ id: "dim_prj_b", projects: ["prj_b"], precompute: true }),
+    ]);
+  });
+
+  it("uses the experiment's own list over the Data Source's", async () => {
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment({
+          precomputedUnitDimensionIds: ["dim_x", "dim_x", "dim_y"],
+        }),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual(["dim_x", "dim_y"]);
+  });
+
+  it("uses the Data Source's pre-computed dimensions of the experiment's identifier type and Project", async () => {
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment(),
+        datasource: datasource({ allowWriting: true, mode: "incremental" }),
+      }),
+    ).toEqual(["dim_flagged", "dim_prj_a"]);
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment({ exposureQueryIdentifierType: "anonymous_id" }),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual(["dim_anon"]);
+  });
+
+  it("requests none without a writable pipeline", async () => {
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment(),
+        datasource: datasource({ allowWriting: false }),
+      }),
+    ).toEqual([]);
+  });
+
+  it("plans the Data Source's dimensions for an experiment without its own list", async () => {
+    mockPipelineEligible();
+    (getExposureQuery as jest.Mock).mockReturnValue({ userIdType: "user_id" });
+    (findDimensionsByIds as jest.Mock).mockImplementation(async (ids) =>
+      ids.map((id: string) => makeDimension({ id })),
+    );
+    const plan = (pipelineSettings: Record<string, unknown>) =>
+      planSnapshotDimensions({
+        context,
+        experiment: {
+          ...experiment(),
+          type: "standard",
+          variations: [{ name: "Control" }, { name: "Treatment" }],
+          phases: [{}],
+        } as unknown as ExperimentInterface,
+        datasource: datasource(pipelineSettings),
+        runnerKind:
+          pipelineSettings.mode === "incremental"
+            ? "incremental-full"
+            : "results",
+        snapshotType: "standard",
+        dimension: null,
+        unitsTableDimensions: null,
+      });
+
+    const ephemeral = await plan(writableEphemeralPipeline);
+    expect(ephemeral.precomputedUnitDimensionIds).toEqual([
+      "dim_flagged",
+      "dim_prj_a",
+    ]);
+    const incremental = await plan({
+      ...writableEphemeralPipeline,
+      mode: "incremental",
+    });
+    expect(incremental.queuedStandaloneDimensions).toEqual([
+      "dim_flagged",
+      "dim_prj_a",
+    ]);
   });
 });

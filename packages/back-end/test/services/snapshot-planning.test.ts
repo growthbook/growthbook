@@ -122,6 +122,7 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
 
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionsByIds: jest.fn(),
+  findDimensionsByOrganization: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("back-end/src/services/datasource", () => ({
