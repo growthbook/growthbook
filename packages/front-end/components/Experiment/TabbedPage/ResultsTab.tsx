@@ -7,7 +7,7 @@ import {
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
 } from "shared/experiments";
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
   ExperimentSnapshotReportArgs,
   ReportInterface,
@@ -124,9 +124,13 @@ export default function ResultsTab({
     [],
   );
   // Another dimension has other values.
-  useEffect(() => {
+  const [filteredDimension, setFilteredDimension] = useState(
+    analysisBarSettings.dimension,
+  );
+  if (filteredDimension !== analysisBarSettings.dimension) {
+    setFilteredDimension(analysisBarSettings.dimension);
     setDimensionValuesFilter([]);
-  }, [analysisBarSettings.dimension]);
+  }
 
   const router = useRouter();
   const resultsRedesign = useResultsRedesign();

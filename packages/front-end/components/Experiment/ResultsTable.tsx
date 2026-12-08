@@ -252,17 +252,16 @@ export default function ResultsTable({
   sampleSizeFrom,
   redesign,
 }: ResultsTableProps) {
-  if (variationFilter?.includes(baselineRow)) {
-    variationFilter = variationFilter.filter((v) => v !== baselineRow);
-  }
   // A baseline switch can leave every compared variation filtered out.
-  if (
-    redesign &&
+  const noVariationShown =
+    !!redesign &&
     variations.every(
       (_, index) => index === baselineRow || variationFilter?.includes(index),
-    )
-  ) {
-    variationFilter = [];
+    );
+  if (noVariationShown || variationFilter?.includes(baselineRow)) {
+    variationFilter = noVariationShown
+      ? []
+      : variationFilter?.filter((v) => v !== baselineRow);
   }
 
   // Detect drilldown context for automatic row click handling

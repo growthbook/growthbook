@@ -725,7 +725,7 @@
   },
   "packages/front-end/components/Experiment/ResultsTable.tsx": {
     "react-hooks/immutability": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -809,9 +809,6 @@
   },
   "packages/front-end/components/Experiment/TabbedPage/ResultsTab.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
