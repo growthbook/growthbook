@@ -127,6 +127,23 @@ function CreatableNoMenuStory() {
   );
 }
 
+function PatternStory() {
+  const [value, setValue] = useState<string[]>(["42"]);
+  return (
+    <MultiSelectField
+      label="Pattern (creatable)"
+      helpText="Type a letter and press Enter to see it refused"
+      value={value}
+      options={[]}
+      onChange={setValue}
+      creatable
+      noMenu
+      pattern="^\d+$"
+      patternMessage="Enter whole numbers only"
+    />
+  );
+}
+
 function DisabledStory() {
   return (
     <MultiSelectField
@@ -213,6 +230,7 @@ export default function MultiSelectFieldStories() {
       <GroupedStory />
       <CreatableStory />
       <CreatableNoMenuStory />
+      <PatternStory />
       <NoCopyButtonStory />
       <NonSortableStory />
       <NotSearchableStory />
