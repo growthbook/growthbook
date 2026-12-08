@@ -2068,27 +2068,12 @@ export async function removeHoldoutFromFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
   holdoutId: string,
-): Promise<void> {
+) {
   if (feature.holdout?.id !== holdoutId) return;
-  // Advance the stamp so a landing that read the old holdout loses its guard.
-  const stamp = advancedGuardStamp(feature.dateUpdated);
-  const result = await FeatureModel.updateOne(
-    {
-      organization: context.org.id,
-      id: feature.id,
-      "holdout.id": holdoutId,
-    },
-    { $unset: { holdout: "" }, $set: { dateUpdated: stamp } },
+  await FeatureModel.updateOne(
+    { organization: context.org.id, id: feature.id, "holdout.id": holdoutId },
+    { $unset: { holdout: "" } },
   );
-  if (result.matchedCount === 0) return;
-
-  const updatedFeature: FeatureInterface = {
-    ...omit(feature, ["holdout"]),
-    dateUpdated: stamp,
-  };
-  onFeatureUpdate(context, feature, updatedFeature).catch((e) => {
-    logger.error(e, "Error refreshing SDK Payload on feature update");
-  });
 }
 
 export async function removeProjectFromFeatures(
