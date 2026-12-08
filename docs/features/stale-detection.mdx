@@ -27,6 +27,7 @@ Hover over the verdict in the **Stale** column to see the reason for each enviro
 A flag is considered stale if it hasn't been updated in two weeks **and** meets at least one of these criteria:
 
 - No active environments (the flag is disabled everywhere)
+- No enabled rules in any active environment
 - One-sided rules that send 100% of traffic to a single variation
 - The only thing an environment serves is the released variation of an experiment that stopped more than 30 days ago
 
