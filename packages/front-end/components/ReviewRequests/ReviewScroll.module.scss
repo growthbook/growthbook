@@ -1168,16 +1168,3 @@ button.decisionBox {
     justify-self: center;
   }
 }
-
-// Each word its own line, in the phone's bar.
-.stackedDecision {
-  width: min-content;
-  white-space: normal;
-  line-height: 1.15;
-  text-align: left;
-
-  // Sized to its longest word, the button would squeeze its icon.
-  > svg {
-    flex-shrink: 0;
-  }
-}
