@@ -18,12 +18,13 @@
   flex-shrink: 0;
 }
 
-// The negative margin lays each cell's right and bottom border over the
-// container's border, so outer edges don't double up.
+// Each cell draws the divider on its leading edges, so a later cell's
+// background can't paint over it. The negative margin tucks the first
+// column's left and first row's top border under the container's border.
 .tile {
-  margin: 0 -1px -1px 0;
-  border-right: 1px solid var(--gray-a5);
-  border-bottom: 1px solid var(--gray-a5);
+  margin: -1px 0 0 -1px;
+  border-left: 1px solid var(--gray-a5);
+  border-top: 1px solid var(--gray-a5);
   background: var(--color-panel-solid);
 }
 
