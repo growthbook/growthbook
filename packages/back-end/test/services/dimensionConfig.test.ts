@@ -13,6 +13,9 @@ import {
   saveDimensionConfig,
   saveDimensionValues,
 } from "back-end/src/services/dimensions";
+import { createDimensionSlices } from "back-end/src/models/DimensionSlicesModel";
+import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
+import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { setupApp } from "../api/api.setup";
 
 // The license is outside this code.
@@ -458,6 +461,35 @@ describe("dimension values runs", () => {
         customSlices: false,
       },
     ]);
+  });
+
+  it("saves a run started from the Dimensions page when it finishes", async () => {
+    await seedValues();
+    const context = makeContext("admin");
+    const run = await createDimensionSlices({
+      organization: ORG_ID,
+      dataSourceId: DS_ID,
+      queryId: "q1",
+      applyValues: true,
+    });
+    const datasource = await getDataSourceById(context, DS_ID);
+    const runner = new DimensionSlicesQueryRunner(context, run, {
+      datasource,
+    } as SourceIntegrationInterface);
+
+    const finished = await runner.updateModel({
+      queries: [],
+      result: [
+        {
+          dimension: "browser",
+          dimensionSlices: [{ name: "Firefox", percent: 90 }],
+        },
+      ],
+    });
+
+    expect(finished.changedDimensions).toEqual(["exp:browser"]);
+    const { query } = await storedQuery();
+    expect(query?.dimensionSlicesId).toBe(run.id);
   });
 
   it("reads values with their traffic share and the latest run", async () => {

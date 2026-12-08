@@ -32,7 +32,8 @@ const dimensionSlicesSchema = new mongoose.Schema({
   ],
   error: String,
   applyValues: Boolean,
-  changedDimensions: [String],
+  // Unset until the run is applied, so no default
+  changedDimensions: { type: [String], default: undefined },
 });
 
 type DimensionSlicesDocument = mongoose.Document & DimensionSlicesInterface;
