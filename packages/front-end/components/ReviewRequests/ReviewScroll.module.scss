@@ -492,20 +492,9 @@ button.decisionBox {
   }
 
   // At the Summary the verdicts need the room: Back steps out without the
-  // page menu, and Comment keeps its icon and count.
-  .dockCrowded {
-    .pagerMenu {
-      display: none;
-    }
-
-    .dockComment {
-      width: calc(var(--base-button-height) * 1.5);
-      padding: 0;
-    }
-
-    .dockCommentLabel {
-      display: none;
-    }
+  // page menu.
+  .dockCrowded .pagerMenu {
+    display: none;
   }
 }
 

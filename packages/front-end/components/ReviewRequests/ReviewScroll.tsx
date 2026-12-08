@@ -2319,11 +2319,9 @@ export default function ReviewScroll({
                         size="md"
                         variant="outline"
                         icon={<CommentCount count={here.length} />}
-                        aria-label="Comment"
-                        className={styles.dockComment}
                         onClick={toggleComments}
                       >
-                        <span className={styles.dockCommentLabel}>Comment</span>
+                        Comment
                       </Button>
                     )}
                     {shown !== SUMMARY ? (
