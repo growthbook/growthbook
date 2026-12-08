@@ -479,6 +479,7 @@ function ReviewContent({
       onSuccess={() => refresh()}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
+      sheet={opts?.sheet}
       trigger={trigger}
     />
   );

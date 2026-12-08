@@ -1,0 +1,47 @@
+.trigger {
+  display: contents;
+}
+
+// Radix centers a dialog in padded scroll space; a sheet meets the bottom edge.
+:global(.rt-BaseDialogScrollPadding):has(> .sheet) {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.sheet.sheet {
+  margin: auto 0 var(--sheet-keyboard-inset, 0px);
+  width: 100%;
+  max-width: none;
+  max-height: calc(var(--sheet-viewport-height, 100dvh) * 0.85);
+  padding: var(--space-4) var(--space-4)
+    calc(var(--space-4) + env(safe-area-inset-bottom));
+  border-radius: var(--radius-5) var(--radius-5) 0 0;
+
+  &[data-state="open"] {
+    animation: sheetIn 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  &[data-state="closed"] {
+    animation: sheetOut 0.18s ease-in forwards;
+  }
+}
+
+@keyframes sheetIn {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheetOut {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet.sheet[data-state] {
+    animation: none;
+  }
+}

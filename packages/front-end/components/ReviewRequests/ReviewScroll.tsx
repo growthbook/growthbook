@@ -108,6 +108,7 @@ export type ReviewPopover = (
   opts?: {
     decisionOnOpen?: "approve" | "request-changes";
     side?: "top" | "bottom";
+    sheet?: boolean;
   },
 ) => ReactNode;
 
@@ -902,12 +903,15 @@ function ReviewDecisions({
   onRetract,
   short,
   side,
+  sheet,
 }: {
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
   short?: boolean;
   side?: "top" | "bottom";
+  // On a phone, the review form opens as a bottom sheet.
+  sheet?: boolean;
 }) {
   const chosen = (
     color: "red" | "green",
@@ -951,7 +955,7 @@ function ReviewDecisions({
             >
               {short ? "Request" : "Request changes"}
             </Button>,
-            { decisionOnOpen: "request-changes", side },
+            { decisionOnOpen: "request-changes", side, sheet },
           )}
       {myVerdict === "approved"
         ? chosen("green", "Approved", "Retract approval")
@@ -963,7 +967,7 @@ function ReviewDecisions({
             >
               Approve
             </Button>,
-            { decisionOnOpen: "approve", side },
+            { decisionOnOpen: "approve", side, sheet },
           )}
     </>
   );
@@ -2353,6 +2357,7 @@ export default function ReviewScroll({
                         onRetract={retractVerdict}
                         short
                         side="top"
+                        sheet
                       />
                     ) : null}
                   </div>

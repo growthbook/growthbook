@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { Popover } from "@/ui/Popover";
+import BottomSheet from "@/ui/BottomSheet";
 import Button from "@/ui/Button";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
@@ -115,6 +116,8 @@ interface Props {
   align?: "start" | "center" | "end";
   // Opening selects this verdict, for a trigger that names one.
   decisionOnOpen?: "approve" | "request-changes";
+  // On a phone: a bottom sheet rather than a popover.
+  sheet?: boolean;
 }
 
 export default function ReviewCommentPopover({
@@ -137,6 +140,7 @@ export default function ReviewCommentPopover({
   align = "end",
   storageKey,
   decisionOnOpen,
+  sheet = false,
 }: Props) {
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
@@ -342,20 +346,38 @@ export default function ReviewCommentPopover({
   const resolvedTrigger =
     typeof trigger === "function" ? trigger({ open }) : trigger;
 
+  const onOpenChange = (o: boolean) => {
+    // Closing keeps the in-progress draft (persisted in sessionStorage); only
+    // clear the transient error.
+    if (!o) setError(null);
+    if (o && decisionOnOpen) {
+      const preset =
+        decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
+      if (allowed[preset]) setDecision(preset);
+    }
+    setOpen(o);
+  };
+
+  if (sheet) {
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Submit review"
+        trigger={resolvedTrigger}
+        // Not into the text: the keyboard would cover half the sheet before
+        // anyone chose to write.
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {content}
+      </BottomSheet>
+    );
+  }
+
   return (
     <Popover
       open={open}
-      onOpenChange={(o) => {
-        // Closing the popover keeps the in-progress draft (persisted in
-        // sessionStorage); only clear the transient error.
-        if (!o) setError(null);
-        if (o && decisionOnOpen) {
-          const preset =
-            decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
-          if (allowed[preset]) setDecision(preset);
-        }
-        setOpen(o);
-      }}
+      onOpenChange={onOpenChange}
       trigger={resolvedTrigger}
       content={content}
       side={side}
