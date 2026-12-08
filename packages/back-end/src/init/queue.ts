@@ -77,21 +77,17 @@ export async function queueInit() {
   initRampScheduleHooks();
   // GrowthBook Cloud already has these with their default names. Keep the keys
   // exact and pass no name or options, or createIndex conflicts there.
-  const indexes: { keys: IndexSpecification; purpose: string }[] = [
-    {
-      keys: { lastFinishedAt: 1, nextRunAt: 1 },
-      purpose: "deleteOldAgendaJobs",
-    },
-    { keys: { lockedAt: 1, nextRunAt: 1 }, purpose: "job locking" },
-    { keys: { "data.eventId": 1, name: 1 }, purpose: "unique event jobs" },
-    {
-      keys: { experimentId: 1, name: 1, organization: 1 },
-      purpose: "unique experiment update jobs",
-    },
+  const indexes: IndexSpecification[] = [
+    // deleteOldAgendaJobs
+    { lastFinishedAt: 1, nextRunAt: 1 },
+    // job.unique in EventNotifier
+    { "data.eventId": 1, name: 1 },
+    // job.unique in updateExperimentResults and updateExperimentStatus
+    { experimentId: 1, name: 1, organization: 1 },
   ];
-  indexes.forEach(({ keys, purpose }) => {
-    agenda._collection.createIndex(keys).catch((e) => {
-      logger.error(`Error creating index needed for ${purpose}: ` + e);
+  indexes.forEach((keys) => {
+    agenda._collection.createIndex(keys).catch((err) => {
+      logger.error({ err, keys }, "Error creating agendaJobs index");
     });
   });
   deleteOldAgendaJobs(agenda);

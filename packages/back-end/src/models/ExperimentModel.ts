@@ -485,6 +485,8 @@ const experimentSchema = new mongoose.Schema({
   precomputedUnitDimensionIds: [String],
 });
 
+// getExperimentById
+experimentSchema.index({ organization: 1, id: 1 });
 // Compound indexes for API list filtering
 experimentSchema.index({ organization: 1, datasource: 1 });
 experimentSchema.index({ organization: 1, project: 1 });
@@ -496,7 +498,6 @@ experimentSchema.index(
 );
 // The lifecycle reminders scan runs across organizations by status.
 experimentSchema.index({ status: 1 });
-experimentSchema.index({ organization: 1, id: 1 });
 // The auto-update poller runs across organizations.
 experimentSchema.index({
   status: 1,
