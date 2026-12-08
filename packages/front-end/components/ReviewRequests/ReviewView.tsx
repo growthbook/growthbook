@@ -548,6 +548,7 @@ function ReviewContent({
       <Box mr="auto">
         <SegmentedControl
           aria-label="Show changes as"
+          borderless
           value={diffFormat === "formatted" ? "formatted" : "json"}
           setValue={setDiffFormat}
           options={[
