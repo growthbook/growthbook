@@ -1275,6 +1275,12 @@ button.decisionBox {
   pointer-events: none;
 }
 
+// Your verdict so far, beside the buttons that change it until it needs to
+// wrap.
+.reviewStatus {
+  flex: 1 1 15rem;
+}
+
 // Each verdict as wide as its words, sharing any room left; out of room,
 // they stack.
 .decisions {
@@ -1282,6 +1288,7 @@ button.decisionBox {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+  margin-left: auto;
 
   > * {
     flex: 1 0 auto;

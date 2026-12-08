@@ -2263,20 +2263,24 @@ export default function ReviewScroll({
                   <Heading as="h4" size="sm" mb="1">
                     Your review
                   </Heading>
-                  <Flex align="center" gap="2" mb="3">
-                    {(myVerdict === "approved" ||
-                      myVerdict === "changes-requested") && (
-                      <ReviewerVerdictIcon status={myVerdict} name="You" />
-                    )}
-                    <Text color="text-low">
-                      {myVerdict === "approved"
-                        ? "You approved this draft"
-                        : myVerdict === "changes-requested"
-                          ? "You requested changes to this draft"
-                          : "Approve this draft, or request changes before it publishes"}
-                    </Text>
-                  </Flex>
-                  <Flex justify="end">
+                  <Flex align="center" justify="between" gap="3" wrap="wrap">
+                    <Flex
+                      align="center"
+                      gap="2"
+                      className={styles.reviewStatus}
+                    >
+                      {(myVerdict === "approved" ||
+                        myVerdict === "changes-requested") && (
+                        <ReviewerVerdictIcon status={myVerdict} name="You" />
+                      )}
+                      <Text color="text-low">
+                        {myVerdict === "approved"
+                          ? "You approved this draft"
+                          : myVerdict === "changes-requested"
+                            ? "You requested changes to this draft"
+                            : "Approve this draft, or request changes before it publishes"}
+                      </Text>
+                    </Flex>
                     <div className={styles.decisions}>
                       <ReviewDecisions
                         myVerdict={myVerdict}
