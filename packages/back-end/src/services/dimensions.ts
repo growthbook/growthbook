@@ -17,6 +17,7 @@ import {
 import {
   applyDimensionConfigChanges,
   countPrecomputedSqlDimensions,
+  getColumnsWithValues,
   DEFAULT_DIMENSION_TIMING,
   DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
@@ -861,6 +862,26 @@ export async function saveDimensionConfig(
       throw new BadRequestError(e.message);
     }
     const saved = datasource.settings?.queries?.exposure ?? [];
+    // Without incremental refresh, only the queries with values pre-compute
+    // a column, so one with no values anywhere would never run
+    const hasIncrementalRefresh =
+      datasource.settings.pipelineSettings?.mode === "incremental" &&
+      datasourceHasWritablePipeline({ context, datasource });
+    if (
+      !hasIncrementalRefresh &&
+      changes.some((c) => {
+        const parsed = parseDimensionId(c.dimension);
+        return (
+          c.precompute &&
+          parsed.kind === "experiment" &&
+          !saved.some((q) => getColumnsWithValues(q).has(parsed.column))
+        );
+      })
+    ) {
+      throw new BadRequestError(
+        "Pre-computing a dimension without values requires a Data Source with incremental refresh enabled",
+      );
+    }
     const changedQueryIds = new Set(
       changes.flatMap((c) => c.postStratificationExposureQueryIds),
     );

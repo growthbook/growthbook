@@ -13,6 +13,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
+import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Checkbox from "@/ui/Checkbox";
 import LabelWithHelp from "@/ui/LabelWithHelp";
@@ -62,6 +63,16 @@ export default function EditPrecomputeModal({
   const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>
     draft[row.dimension] ?? row.precompute;
+  const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  // Without it, only the assignment queries with values pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  const queriesWithValues = (row: PrecomputeRow) =>
+    exposureQueries.filter(
+      (q) =>
+        row.exposureQueryIds.includes(q.id) &&
+        getColumnsWithValues(q).has(row.name),
+    );
   const sqlCounts = countPrecomputedSqlDimensions(
     rows.flatMap((r) =>
       r.sqlDimension
@@ -76,16 +87,32 @@ export default function EditPrecomputeModal({
         return "You don't have permission to edit this Data Source's settings.";
       }
       // The queries whose post-stratification the save would change
-      const queries = (datasource.settings.queries?.exposure ?? []).filter(
+      const queries = exposureQueries.filter(
         (q) =>
           getColumnsWithValues(q).has(row.name) ||
           q.postStratificationDimensions?.includes(row.dimension),
       );
-      return queries.every((q) =>
-        permissionsUtil.canUpdateExposureQuery(q, datasource),
-      )
-        ? null
-        : "You don't have permission to edit every assignment query that uses this dimension.";
+      if (
+        !queries.every((q) =>
+          permissionsUtil.canUpdateExposureQuery(q, datasource),
+        )
+      ) {
+        return "You don't have permission to edit every assignment query that uses this dimension.";
+      }
+      if (
+        checked(row) ||
+        hasIncrementalRefresh ||
+        queriesWithValues(row).length
+      ) {
+        return null;
+      }
+      if (!datasource.properties?.supportsWritingTables) {
+        return `${datasource.name} doesn't support incremental refresh, so dimensions without values can't be pre-computed.`;
+      }
+      if (!hasCommercialFeature("pipeline-mode")) {
+        return "Pre-computing dimensions without values needs incremental refresh, which your plan doesn't include.";
+      }
+      return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
     }
     const dimension = row.sqlDimension;
     if (!dimension) return null;
@@ -117,6 +144,14 @@ export default function EditPrecomputeModal({
   const changes = editable.filter(
     (r) => r.dimension in draft && draft[r.dimension] !== r.precompute,
   );
+  const partlyPrecomputed = hasIncrementalRefresh
+    ? []
+    : changes.filter(
+        (r) =>
+          r.source === "exposureQuery" &&
+          draft[r.dimension] &&
+          queriesWithValues(r).length < r.exposureQueryIds.length,
+      );
 
   return (
     <ModalStandard
@@ -141,6 +176,16 @@ export default function EditPrecomputeModal({
       }}
     >
       <Flex direction="column" gap="4">
+        {partlyPrecomputed.length > 0 && (
+          <Callout status="warning">
+            {partlyPrecomputed.map((r) => r.name).join(", ")}{" "}
+            {partlyPrecomputed.length === 1 ? "is" : "are"} only pre-computed in
+            assignment queries with values, since {datasource.name} isn&apos;t
+            on incremental refresh. Turn on incremental refresh to pre-compute{" "}
+            {partlyPrecomputed.length === 1 ? "it" : "them"} in every assignment
+            query.
+          </Callout>
+        )}
         {postStratified.length > 0 && (
           <Frame px="3" py="3" mb="0">
             <Flex align="center" gap="2" wrap="wrap">
