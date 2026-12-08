@@ -21,9 +21,14 @@ function KpiDeltaLine({
       return null;
     case "unavailable":
       return (
-        <Text size="sm" color="text-low">
-          —
-        </Text>
+        <Box>
+          <Box aria-hidden>
+            <Text size="sm" color="text-low">
+              —
+            </Text>
+          </Box>
+          <VisuallyHidden>No comparison available</VisuallyHidden>
+        </Box>
       );
     case "flat":
     case "changed": {
