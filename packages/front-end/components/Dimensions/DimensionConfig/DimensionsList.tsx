@@ -179,17 +179,15 @@ export default function DimensionsList() {
     hasCommercialFeature("pipeline-mode");
   const orgCanCreateDimensions =
     !hasFileConfig() || envAllowsCreatingDimensions();
+  const canCreateDimension = permissionsUtil.canCreateDimension({});
   const addButton = !orgCanCreateDimensions ? null : (
     <Tooltip
       content="You don't have permission to add dimensions."
-      enabled={!permissionsUtil.canCreateDimension({})}
+      enabled={!canCreateDimension}
     >
-      <Flex
-        display="inline-flex"
-        tabIndex={permissionsUtil.canCreateDimension({}) ? undefined : 0}
-      >
+      <Flex display="inline-flex" tabIndex={canCreateDimension ? undefined : 0}>
         <Button
-          disabled={!permissionsUtil.canCreateDimension({})}
+          disabled={!canCreateDimension}
           onClick={() => setDimensionForm({ datasource: datasource.id })}
         >
           Add dimension
@@ -198,10 +196,8 @@ export default function DimensionsList() {
     </Tooltip>
   );
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
-  // Pre-computed dimensions outside post-stratification run their own queries
-  // on each update unless incremental refresh covers new experiments. Derived
-  // column settings mirror how experiments run today, so columns only warn
-  // once confirmed; SQL dimension flags are always set explicitly.
+  // Derived column settings match how experiments run today, so columns only
+  // warn once confirmed.
   const columnsConfirmed =
     !!datasource.settings?.exposureDimensionSettingsConfirmed;
   const costlyCount = getIsExperimentIncludedInIncrementalRefresh(
@@ -409,53 +405,51 @@ export default function DimensionsList() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {items.map((row) => {
-                  return (
-                    <TableRow key={row.id}>
-                      <TableCell>
-                        <TruncatedText text={row.name} maxWidth={320} />
-                      </TableCell>
-                      <TableCell>{row.sourceLabel}</TableCell>
-                      <TableCell>
-                        <IdentifierTypeBadges types={row.identifierTypes} />
-                      </TableCell>
-                      <TableCell justify="center">
-                        {row.postStratificationExposureQueryIds.length ? (
-                          <PostStratificationStatus
-                            used={row.postStratificationExposureQueryIds}
-                            all={row.exposureQueryIds}
-                            queryList={queryList}
-                          />
-                        ) : null}
-                      </TableCell>
-                      <TableCell justify="center">
-                        {row.precompute && !precomputeOffForOrg && (
-                          <Flex
-                            role="img"
-                            aria-label="Pre-computed"
-                            display="inline-flex"
-                          >
-                            <PiCheck />
-                          </Flex>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <RowActions
-                          row={row}
-                          datasource={datasource}
-                          isManagedWarehouse={isManagedWarehouse}
-                          onEdit={setDimensionForm}
-                          onDelete={async (dimension) => {
-                            await apiCall(`/dimensions/${dimension.id}`, {
-                              method: "DELETE",
-                            });
-                            await mutateDefinitions();
-                          }}
+                {items.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>
+                      <TruncatedText text={row.name} maxWidth={320} />
+                    </TableCell>
+                    <TableCell>{row.sourceLabel}</TableCell>
+                    <TableCell>
+                      <IdentifierTypeBadges types={row.identifierTypes} />
+                    </TableCell>
+                    <TableCell justify="center">
+                      {row.postStratificationExposureQueryIds.length ? (
+                        <PostStratificationStatus
+                          used={row.postStratificationExposureQueryIds}
+                          all={row.exposureQueryIds}
+                          queryList={queryList}
                         />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                      ) : null}
+                    </TableCell>
+                    <TableCell justify="center">
+                      {row.precompute && !precomputeOffForOrg && (
+                        <Flex
+                          role="img"
+                          aria-label="Pre-computed"
+                          display="inline-flex"
+                        >
+                          <PiCheck />
+                        </Flex>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <RowActions
+                        row={row}
+                        datasource={datasource}
+                        isManagedWarehouse={isManagedWarehouse}
+                        onEdit={setDimensionForm}
+                        onDelete={async (dimension) => {
+                          await apiCall(`/dimensions/${dimension.id}`, {
+                            method: "DELETE",
+                          });
+                          await mutateDefinitions();
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
             {isFiltered && items.length === 0 && (
@@ -489,51 +483,50 @@ function RowActions({
   const router = useRouter();
   const permissionsUtil = usePermissionsUtil();
   const dimension = row.sqlDimension;
-  const items = dimension
-    ? !dimension.managedBy
-      ? [
-          permissionsUtil.canUpdateDimension(dimension, {}) && (
-            <DropdownMenuItem key="edit" onClick={() => onEdit(dimension)}>
-              Edit
-            </DropdownMenuItem>
-          ),
-          permissionsUtil.canDeleteDimension(dimension) && (
-            <DropdownMenuItem
-              key="delete"
-              color="red"
-              confirmation={{
-                confirmationTitle: `Delete ${dimension.name}?`,
-                cta: "Delete",
-                ctaColor: "red",
-                submit: () => onDelete(dimension),
-                getConfirmationContent: async () =>
-                  "Experiments that use this dimension will no longer be able to break down results by it.",
-              }}
-            >
-              Delete
-            </DropdownMenuItem>
-          ),
-        ].filter(Boolean)
-      : []
-    : isManagedWarehouse
-      ? []
-      : [
-          <DropdownMenuItem
-            key="manage"
-            onClick={() => {
-              router.push(`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`);
-            }}
-          >
-            Manage via Data Source
-          </DropdownMenuItem>,
-        ];
-  if (!items.length) return null;
+  const canEdit =
+    !!dimension &&
+    !dimension.managedBy &&
+    permissionsUtil.canUpdateDimension(dimension, {});
+  const canDelete =
+    !!dimension &&
+    !dimension.managedBy &&
+    permissionsUtil.canDeleteDimension(dimension);
+  const canManage = !dimension && !isManagedWarehouse;
+  if (!canEdit && !canDelete && !canManage) return null;
   return (
     <DropdownMenu
       trigger={<RowMenuTrigger label={`Actions for ${row.name}`} />}
       menuPlacement="end"
     >
-      {items}
+      {dimension && canEdit && (
+        <DropdownMenuItem onClick={() => onEdit(dimension)}>
+          Edit
+        </DropdownMenuItem>
+      )}
+      {dimension && canDelete && (
+        <DropdownMenuItem
+          color="red"
+          confirmation={{
+            confirmationTitle: `Delete ${dimension.name}?`,
+            cta: "Delete",
+            ctaColor: "red",
+            submit: () => onDelete(dimension),
+            getConfirmationContent: async () =>
+              "Experiments that use this dimension will no longer be able to break down results by it.",
+          }}
+        >
+          Delete
+        </DropdownMenuItem>
+      )}
+      {canManage && (
+        <DropdownMenuItem
+          onClick={() => {
+            router.push(`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`);
+          }}
+        >
+          Manage via Data Source
+        </DropdownMenuItem>
+      )}
     </DropdownMenu>
   );
 }
@@ -550,7 +543,7 @@ function PostStratificationStatus({
   const unused = all.filter((id) => !used.includes(id));
   const description = unused.length
     ? `Used in ${queryList(used)}. Not used in ${queryList(unused)}.`
-    : `Used in ${queryList(used)}`;
+    : `Used in ${queryList(used)}.`;
   return (
     <Tooltip content={description}>
       <Flex

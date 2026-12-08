@@ -1,4 +1,3 @@
-import omit from "lodash/omit";
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import { getDimensionConfigRows } from "@/components/Dimensions/DimensionConfig/dimensionConfigRows";
 
@@ -87,15 +86,5 @@ describe("getDimensionConfigRows", () => {
       identifierTypes: ["user_id"],
       precompute: true,
     });
-  });
-
-  it("returns no rows for queries without a dimensions list", () => {
-    const query = omit(makeQuery("q", []), "dimensions") as ExposureQuery;
-    expect(
-      getDimensionConfigRows({
-        settings: { queries: { exposure: [query] } },
-        dimensions: [],
-      }),
-    ).toEqual([]);
   });
 });

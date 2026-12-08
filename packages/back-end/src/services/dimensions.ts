@@ -783,7 +783,7 @@ export async function saveDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
   dimensionSettings: DimensionConfigSetting[],
-): Promise<DimensionConfigChange[]> {
+): Promise<void> {
   const isColumn = (s: DimensionConfigSetting) =>
     parseDimensionId(s.dimension).kind === "experiment";
   const columnSettings = dimensionSettings.filter(isColumn);
@@ -884,5 +884,4 @@ export async function saveDimensionConfig(
   for (const { dimension, precompute } of sqlUpdates) {
     await updateDimension(context, dimension, { precompute });
   }
-  return changes;
 }

@@ -1,5 +1,4 @@
 import type { Response } from "express";
-import { DimensionConfigChange } from "shared/experiments";
 import { z } from "zod";
 import { putDimensionConfigBodyValidator } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -16,7 +15,6 @@ type PutDimensionConfigRequest = AuthRequest<
 
 type PutDimensionConfigResponse = {
   status: 200;
-  changes: DimensionConfigChange[];
 };
 
 /**
@@ -38,10 +36,6 @@ export const putDimensionConfig = async (
     throw new NotFoundError("Could not find Data Source");
   }
 
-  const changes = await saveDimensionConfig(
-    context,
-    datasource,
-    req.body.dimensionSettings,
-  );
-  res.status(200).json({ status: 200, changes });
+  await saveDimensionConfig(context, datasource, req.body.dimensionSettings);
+  res.status(200).json({ status: 200 });
 };

@@ -4,7 +4,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 
-// The Dimensions pages take the Data Source from the URL, then the org default,
+// The Dimensions page takes the Data Source from the URL, then the org default,
 // then the last one used, then the first.
 export default function useSelectedDatasource(): {
   datasource: DataSourceInterfaceWithParams | null;

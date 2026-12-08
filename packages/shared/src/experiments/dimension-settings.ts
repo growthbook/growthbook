@@ -298,8 +298,7 @@ export function applyDimensionConfigChanges(
   return { settings, changes };
 }
 
-// Capped at MAX_PRECOMPUTED_UNIT_DIMENSIONS per identifier type, like the
-// experiment-level list.
+// Per identifier type, for the MAX_PRECOMPUTED_UNIT_DIMENSIONS cap
 export function countPrecomputedSqlDimensions(
   dimensions: Pick<DimensionInterface, "userIdType" | "precompute">[],
 ): Map<string, number> {
