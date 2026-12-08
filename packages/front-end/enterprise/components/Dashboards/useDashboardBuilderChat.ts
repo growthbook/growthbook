@@ -24,17 +24,17 @@ export function useDashboardBuilderEnabled() {
   );
 }
 
-// The dashboard's one AI conversation: everything the rail needs, plus what the page reads.
-// Where a dashboard's conversation id is kept; "new" is the planning chat before one exists.
+// Where a dashboard's conversation id is kept.
 // `owner` is the org and user: a conversation is readable only by the one who started it.
-export const builderChatKey = (dashboardId: string | null, owner: string) =>
-  `dashboard-builder-chat:${dashboardId ?? "new"}:${owner}`;
+export const builderChatKey = (dashboardId: string, owner: string) =>
+  `dashboard-builder-chat:${dashboardId}:${owner}`;
 
 export function useBuilderChatOwner() {
   const { organization, userId } = useUser();
   return `${organization.id}:${userId}`;
 }
 
+// The dashboard's one AI conversation: everything the rail needs, plus what the page reads.
 export function useDashboardBuilderChat(
   // Null while planning a dashboard that does not exist yet: read-only, on `planningDatasourceId`.
   dashboardId: string | null,
@@ -64,7 +64,10 @@ export function useDashboardBuilderChat(
 
   const chat = useAssistantChat({
     endpoint: "/dashboards/chat",
-    conversationStorageKey: builderChatKey(dashboardId, owner),
+    // A planning chat starts fresh on each visit; earlier ones open from the chat menu.
+    conversationStorageKey: dashboardId
+      ? builderChatKey(dashboardId, owner)
+      : undefined,
     body: () => ({
       ...(dashboardId ? { dashboardId } : {}),
       datasourceId,

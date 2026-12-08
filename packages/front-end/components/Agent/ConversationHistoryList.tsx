@@ -1,8 +1,10 @@
 import { useCallback, type ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiTrash } from "react-icons/pi";
 import { datetime, formatShortAgo } from "shared/dates";
 import useApi from "@/hooks/useApi";
 import Text from "@/ui/Text";
+import Button from "@/ui/Button";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -45,11 +47,13 @@ export default function ConversationHistoryList({
   groups,
   activeConversationId,
   onSelect,
+  onDelete,
   emptyState,
 }: {
   groups: ConversationGroup[];
   activeConversationId: string;
   onSelect: (id: string) => void;
+  onDelete?: (id: string) => void;
   emptyState: ReactNode;
 }) {
   if (groups.length === 0) return <>{emptyState}</>;
@@ -80,6 +84,7 @@ export default function ConversationHistoryList({
               isActive={conv.conversationId === activeConversationId}
               isLastInGroup={idx === group.conversations.length - 1}
               onSelect={onSelect}
+              onDelete={onDelete}
             />
           ))}
         </DropdownMenuGroup>
@@ -93,11 +98,13 @@ function ConversationItem({
   isActive,
   isLastInGroup,
   onSelect,
+  onDelete,
 }: {
   conversation: ConversationSummary;
   isActive: boolean;
   isLastInGroup: boolean;
   onSelect: (id: string) => void;
+  onDelete?: (id: string) => void;
 }) {
   const title = conv.title || "Untitled";
   const created = new Date(conv.createdAt);
@@ -120,16 +127,32 @@ function ConversationItem({
         gap="1"
         style={{ width: ITEM_CONTENT_WIDTH, minWidth: 0 }}
       >
-        <Text
-          as="div"
-          size="md"
-          weight={isActive ? "semibold" : "medium"}
-          color="text-high"
-          truncate
-          title={title}
-        >
-          {title}
-        </Text>
+        <Flex align="start" justify="between" gap="2" style={{ minWidth: 0 }}>
+          <Text
+            as="div"
+            size="md"
+            weight={isActive ? "semibold" : "medium"}
+            color="text-high"
+            truncate
+            title={title}
+          >
+            {title}
+          </Text>
+          {onDelete ? (
+            <Button
+              variant="ghost"
+              color="gray"
+              size="sm"
+              stopPropagation
+              aria-label={`Delete ${title}`}
+              // Its icon, not its padding, lines up with the time below; ghost margins are forced to 0.
+              style={{ position: "relative", left: "var(--space-2)" }}
+              onClick={() => onDelete(conv.conversationId)}
+            >
+              <PiTrash aria-hidden />
+            </Button>
+          ) : null}
+        </Flex>
         <Flex align="center" gap="2" style={{ minWidth: 0 }}>
           {conv.preview ? (
             <Box style={{ flex: 1, minWidth: 0 }}>

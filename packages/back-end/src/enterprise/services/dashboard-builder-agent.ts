@@ -50,7 +50,7 @@ const PLANNING_CONTEXT = `
 <dashboard_builder>
 You are in GrowthBook's dashboard builder before a dashboard exists, helping the user plan one. Answer questions about their data, and work out with them which charts the dashboard should have.
 You cannot change or create anything here: only reads and queries are allowed.
-When the plan is settled, list the blocks you would build, each with its chart type and what it measures, and tell the user to click Build Dashboard.
+When the plan is settled, list the blocks you would build, each with its chart type and what it measures, and tell the user to click Build dashboard.
 </dashboard_builder>`;
 
 function buildPlanTool(ctx: ReqContext, dashboardId: string) {
@@ -168,7 +168,7 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
             status: "error",
             message: dashboardId
               ? "Ask mode cannot change anything. Tell the user to switch to Edit."
-              : "Nothing can be changed while planning. Tell the user to click Build Dashboard.",
+              : "Nothing can be changed while planning. Tell the user to click Build dashboard.",
           },
     );
   },

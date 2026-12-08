@@ -1,6 +1,6 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PiCaretDown, PiChatText, PiLayout, PiSparkle } from "react-icons/pi";
 import { DashboardBlockType, DashboardInterface } from "shared/enterprise";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -17,6 +17,7 @@ import SegmentedControl from "@/ui/SegmentedControl";
 import { Select, SelectItem } from "@/ui/Select";
 import { dataSourceConnections } from "@/services/eventSchema";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import AgentChatHistory from "@/components/Agent/AgentChatHistory";
 import { useHideAgentPanel } from "@/components/Agent/AgentPanelContext";
@@ -76,9 +77,8 @@ export default function DashboardBuilderEmptyState() {
   const [storedDatasourceId, setDatasourceId] = useDefaultDataSource();
   const datasourceId = storedDatasourceId ?? "";
   // Ask mode plans here, read-only; no dashboard exists until a build starts.
-  // Each visit reopens the latest plan in Ask, or starts fresh in Build.
+  // Each visit starts fresh in Build; earlier plans open from Ask's chat menu.
   const owner = useBuilderChatOwner();
-  useState(() => sessionStorage.removeItem(builderChatKey(null, owner)));
   const {
     newChat,
     conversationId,
@@ -94,17 +94,8 @@ export default function DashboardBuilderEmptyState() {
   useEffect(() => {
     if (!chat.loading) void mutatePlans();
   }, [chat.loading, mutatePlans]);
-  // Once, when the list first arrives; later refetches leave the view alone.
-  const reopened = useRef(false);
-  useEffect(() => {
-    const latest = planData?.conversations[0];
-    if (!planData || reopened.current) return;
-    reopened.current = true;
-    if (latest) {
-      void loadConversation(latest.conversationId).then(() => setMode("ask"));
-    }
-  }, [planData, loadConversation]);
-  const [discarding, setDiscarding] = useState(false);
+  // The planning chat waiting to be deleted.
+  const [discarding, setDiscarding] = useState<string | null>(null);
   const planned = chat.messages.length > 0;
 
   const startBuild = useCallback(
@@ -145,6 +136,16 @@ export default function DashboardBuilderEmptyState() {
             builderChatKey(res.dashboard.id, owner),
             conversationId,
           );
+          // No longer a plan, so a later visit doesn't list it.
+          void mutatePlans(
+            (d) =>
+              d && {
+                conversations: d.conversations.filter(
+                  (c) => c.conversationId !== conversationId,
+                ),
+              },
+            { revalidate: false },
+          );
         }
         storeDashboardBuilderHandoff(res.dashboard.id, {
           text: trimmed,
@@ -165,6 +166,7 @@ export default function DashboardBuilderEmptyState() {
       datasourceId,
       mode,
       mutateDashboards,
+      mutatePlans,
       owner,
       planned,
       project,
@@ -204,6 +206,8 @@ export default function DashboardBuilderEmptyState() {
   }
 
   const asking = mode === "ask";
+  // Ask keeps the input in place until the first question is sent or a plan reopened.
+  const chatting = asking && (planned || chat.loading);
   const breadcrumb = (
     <PageHead
       breadcrumb={[
@@ -220,7 +224,7 @@ export default function DashboardBuilderEmptyState() {
         // The editor reads its placeholder once, so each mode gets its own.
         key={mode}
         variant="hero"
-        minRows={asking && planned ? 2 : 4}
+        minRows={chatting ? 2 : 4}
         dense
         autoFocus
         placeholder={
@@ -232,7 +236,12 @@ export default function DashboardBuilderEmptyState() {
         onChange={setInput}
         onSend={
           asking
-            ? ({ text, mentions }) => chat.onSend(text, mentions)
+            ? ({ text, mentions }) => {
+                const send = () => void chat.onSend(text, mentions);
+                // The first question moves the input to the bottom.
+                if (planned) send();
+                else withViewTransition(send);
+              }
             : startBuild
         }
         onCancel={chat.onCancel}
@@ -245,17 +254,12 @@ export default function DashboardBuilderEmptyState() {
         heroToolbar={
           <>
             {/* Once planning has started, Build dashboard is the way on. */}
-            {asking && planned ? null : (
+            {chatting ? null : (
               <SegmentedControl
                 aria-label="Mode"
                 size="sm"
                 value={mode}
-                setValue={(next) => {
-                  if (next === "ask" && !planned && plans[0]) {
-                    void loadConversation(plans[0].conversationId);
-                  }
-                  switchMode(next);
-                }}
+                setValue={switchMode}
                 options={[
                   {
                     value: "build",
@@ -278,12 +282,14 @@ export default function DashboardBuilderEmptyState() {
                 ]}
               />
             )}
-            {asking ? (
+            {/* Earlier plans, once there are any; Build always starts fresh. */}
+            {asking && plans.length ? (
               <AgentChatHistory
                 activeConversationId={conversationId}
                 historyPath={PLANS_PATH}
                 onSelect={(id) => void loadConversation(id)}
                 onNewChat={newChat}
+                onDelete={setDiscarding}
                 trigger={(title) => (
                   <Button
                     variant="outline"
@@ -293,7 +299,11 @@ export default function DashboardBuilderEmptyState() {
                     iconPosition="right"
                     aria-label={`${title}. Chats: start a new one or open an earlier one`}
                   >
-                    <span className={styles.chatTitle}>{title}</span>
+                    <TruncatedText
+                      text={title}
+                      maxWidth={200}
+                      focusable={false}
+                    />
                   </Button>
                 )}
               />
@@ -332,30 +342,29 @@ export default function DashboardBuilderEmptyState() {
   );
 
   // Planning: the conversation runs above an input pinned to the bottom; nothing is created yet.
-  if (asking) {
+  const deleteDialog = discarding ? (
+    <ConfirmDialog
+      title="Delete Chat"
+      content={`This deletes the planning chat “${
+        plans.find((p) => p.conversationId === discarding)?.title ?? "New Chat"
+      }”. You can't reopen it.`}
+      yesText="Delete chat"
+      color="red"
+      onConfirm={async () => {
+        await apiCall(`/dashboards/chat/${discarding}`, { method: "DELETE" });
+        void mutatePlans();
+        if (discarding === conversationId) newChat();
+        setDiscarding(null);
+      }}
+      onCancel={() => setDiscarding(null)}
+    />
+  ) : null;
+
+  if (chatting) {
     return (
       <Flex direction="column" className={styles.shell}>
         {breadcrumb}
-        {discarding ? (
-          <ConfirmDialog
-            title="Discard Chat"
-            content={`This deletes the planning chat “${
-              plans.find((p) => p.conversationId === conversationId)?.title ??
-              "New Chat"
-            }”. You can't reopen it.`}
-            yesText="Discard chat"
-            color="red"
-            onConfirm={async () => {
-              await apiCall(`/dashboards/chat/${conversationId}`, {
-                method: "DELETE",
-              });
-              void mutatePlans();
-              newChat();
-              setDiscarding(false);
-            }}
-            onCancel={() => setDiscarding(false)}
-          />
-        ) : null}
+        {deleteDialog}
         <div
           className={styles.messages}
           role="log"
@@ -414,9 +423,9 @@ export default function DashboardBuilderEmptyState() {
                   variant="ghost"
                   color="red"
                   disabled={creating || chat.loading}
-                  onClick={() => setDiscarding(true)}
+                  onClick={() => setDiscarding(conversationId)}
                 >
-                  Discard chat
+                  Delete chat
                 </Button>
                 <Button
                   icon={<PiSparkle />}
@@ -444,6 +453,7 @@ export default function DashboardBuilderEmptyState() {
   return (
     <Box className="container-fluid pagecontents">
       {breadcrumb}
+      {deleteDialog}
       <Flex
         direction="column"
         gap="5"

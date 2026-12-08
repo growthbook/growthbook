@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   PiCaretDownBold,
@@ -31,6 +31,8 @@ interface AgentChatHistoryProps {
   historyPath?: string;
   // Replaces the header-title trigger; gets the current title.
   trigger?: (title: string) => ReactNode;
+  // Gives each chat a delete button; the caller confirms first.
+  onDelete?: (id: string) => void;
 }
 
 /**
@@ -45,9 +47,12 @@ export default function AgentChatHistory({
   newChatDisabled = false,
   historyPath,
   trigger,
+  onDelete,
 }: AgentChatHistoryProps) {
   const { conversations, groups, onOpenChange } =
     useConversationHistory(historyPath);
+  // Closed before a delete, so its confirmation isn't drawn under the menu.
+  const [open, setOpen] = useState(false);
 
   const currentTitle =
     conversations.find((c) => c.conversationId === activeConversationId)
@@ -55,7 +60,11 @@ export default function AgentChatHistory({
 
   return (
     <DropdownMenu
-      onOpenChange={onOpenChange}
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        onOpenChange(o);
+      }}
       menuPlacement="start"
       menuWidth={HISTORY_MENU_WIDTH}
       menuMaxHeight={420}
@@ -107,21 +116,33 @@ export default function AgentChatHistory({
         )
       }
     >
-      <DropdownMenuItem
-        onClick={onNewChat}
-        disabled={newChatDisabled}
-        style={{ padding: "8px 10px" }}
-      >
-        <Flex align="center" gap="2">
-          <PiPlus size={14} aria-hidden="true" />
-          New Conversation
-        </Flex>
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
+      {/* With no earlier chats, the one open is already new. */}
+      {conversations.length ? (
+        <>
+          <DropdownMenuItem
+            onClick={onNewChat}
+            disabled={newChatDisabled}
+            style={{ padding: "8px 10px" }}
+          >
+            <Flex align="center" gap="2">
+              <PiPlus size={14} aria-hidden="true" />
+              New Conversation
+            </Flex>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       <ConversationHistoryList
         groups={groups}
         activeConversationId={activeConversationId}
         onSelect={onSelect}
+        onDelete={
+          onDelete &&
+          ((id) => {
+            setOpen(false);
+            onDelete(id);
+          })
+        }
         emptyState={
           <Flex direction="column" align="center" gap="2" px="4" py="6">
             <PiChatCircleDots

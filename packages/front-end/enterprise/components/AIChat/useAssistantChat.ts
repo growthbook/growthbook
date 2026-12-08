@@ -14,7 +14,8 @@ export function useAssistantChat({
 }: {
   // Its chat route; the conversation and cancel routes hang off it.
   endpoint: string;
-  conversationStorageKey: string;
+  // Where the conversation id is kept across reloads; without one, each mount starts fresh.
+  conversationStorageKey?: string;
   // The page's own request fields, read at each send.
   body: () => Record<string, unknown>;
   // A finished call or reply may have changed what the page shows.

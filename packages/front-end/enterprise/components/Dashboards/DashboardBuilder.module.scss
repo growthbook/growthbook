@@ -82,14 +82,6 @@
   }
 }
 
-// A long first question is cut to keep the toolbar on one line.
-.chatTitle {
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 // Fills the page frame from under the header to the bottom edge.
 .shell {
   height: calc(100vh - var(--page-top-offset));
