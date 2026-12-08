@@ -75,7 +75,7 @@ export default function EditableTitle({
   const commit = async () => {
     if (draft === null || saving || !onRename) return;
     const next = draft.trim();
-    if (!next) return;
+    if (!next) return setError("Enter a name");
     if (next === name) return close();
     setSaving(true);
     setError(null);
@@ -117,6 +117,7 @@ export default function EditableTitle({
               const next = e.target.value.replace(/\n/g, " ");
               if (stagesRename) onRename?.(next);
               else setDraft(next);
+              setError(null);
             }}
             onKeyDown={(e) => {
               // An IME's Enter picks a candidate; 229 is Safari's, after compositionend.

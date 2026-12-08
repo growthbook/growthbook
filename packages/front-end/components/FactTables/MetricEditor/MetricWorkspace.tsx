@@ -214,11 +214,12 @@ export default function MetricWorkspace({
   const metricType = form.watch("metricType");
   const name = form.watch("name");
   useEffect(() => {
-    onNameField?.(
-      isEditing
-        ? { value: name, set: (next) => form.setValue("name", next) }
-        : null,
-    );
+    // The title shows each keystroke at once, so its field keeps the caret.
+    const set = (next: string) => {
+      form.setValue("name", next);
+      onNameField?.({ value: next, set });
+    };
+    onNameField?.(isEditing ? { value: name, set } : null);
     return () => onNameField?.(null);
   }, [isEditing, name, onNameField, form]);
   const numeratorTable = form.watch("numerator.factTableId");
@@ -259,13 +260,16 @@ export default function MetricWorkspace({
   // for the overwhelmingly common case (a fresh create, or an ordinary
   // existing metric) while MetricEditor's own effect reports the real value.
   const [representable, setRepresentable] = useState(true);
-  const saveBlockedReason = detailsOnly
-    ? null
-    : !representable
-      ? "This definition can't be edited here"
-      : !hasFactTables
-        ? "Choose a fact table for each part"
-        : null;
+  const saveBlockedReason =
+    existing && !name.trim()
+      ? "Enter a name"
+      : detailsOnly
+        ? null
+        : !representable
+          ? "This definition can't be edited here"
+          : !hasFactTables
+            ? "Choose a fact table for each part"
+            : null;
   // A duplicateFrom with a real (non-null - a funnel duplicate's is null,
   // not this) numerator but no factTableId is an incomplete template seed:
   // nothing else ever constructs one - existing is always a real stored
