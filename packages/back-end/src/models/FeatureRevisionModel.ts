@@ -224,6 +224,8 @@ featureRevisionSchema.index(
   { partialFilterExpression: { id: { $exists: true } } },
 );
 featureRevisionSchema.index({ organization: 1, status: 1 });
+// Org-wide revision lists filter by status and sort by version.
+featureRevisionSchema.index({ organization: 1, status: 1, version: 1 });
 // Sparse: only scheduled revisions carry scheduledPublishAt, so the cross-org
 // due-poller scans a tiny set.
 featureRevisionSchema.index({ scheduledPublishAt: 1 }, { sparse: true });
