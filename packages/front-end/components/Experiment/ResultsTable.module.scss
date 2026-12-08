@@ -156,6 +156,14 @@ button.expandButton {
   margin: -4px;
 }
 
+.dimensionChooserTrigger {
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
 .stickyName {
   position: sticky;
   // Below the sticky column header (36px), with the name cell's top padding.

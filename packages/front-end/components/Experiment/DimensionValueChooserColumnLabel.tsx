@@ -11,6 +11,7 @@ import {
   DropdownMenuLabel,
 } from "@/ui/DropdownMenu";
 import TruncatedText from "@/ui/TruncatedText";
+import styles from "./ResultsTable.module.scss";
 
 export interface DimensionValueChooserColumnLabelProps {
   label: ReactNode;
@@ -63,9 +64,9 @@ export default function DimensionValueChooserColumnLabel({
   return (
     <DropdownMenu
       trigger={
-        <Flex align="center" style={{ cursor: "pointer" }}>
+        <Flex align="center" className={styles.dimensionChooserTrigger}>
           <Box minWidth="0">{label}</Box>
-          <PiCaretDownFill style={{ fontSize: "12px", flexShrink: 0 }} />
+          <PiCaretDownFill size={12} />
         </Flex>
       }
       open={dropdownOpen}
