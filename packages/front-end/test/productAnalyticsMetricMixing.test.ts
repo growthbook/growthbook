@@ -324,6 +324,28 @@ describe("getExperimentPopulationIdentifierTypes", () => {
     ).toEqual([]);
   });
 
+  it("uses the default assignment query for an experiment saved without one", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            exposureQuery("anonymous_id", "anonymous_id"),
+            exposureQuery("user_id", "user_id"),
+          ],
+        },
+      },
+    } as Datasource;
+    expect(
+      getExperimentIdentifierTypes({ exposureQueryId: "" }, datasource),
+    ).toEqual(["anonymous_id"]);
+    expect(
+      getExperimentIdentifierTypes(
+        { exposureQueryId: "", userIdType: "user" },
+        datasource,
+      ),
+    ).toEqual(["user_id"]);
+  });
+
   it("fits an experiment that has an identifier type the chart can use", () => {
     const datasource = {
       settings: {

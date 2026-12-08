@@ -11,6 +11,7 @@ import {
   POPULATION_MEMBER_COLUMNS,
 } from "shared/enterprise";
 import {
+  getExperimentExposureQueryId,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
   getExposureQueryIdentifierTypes,
@@ -80,8 +81,9 @@ export async function resolveExperimentExposurePopulation(
     );
   }
 
+  const exposureQueryId = getExperimentExposureQueryId(experiment);
   const exposureQuery = datasource.settings?.queries?.exposure?.find(
-    (q) => q.id === experiment.exposureQueryId,
+    (q) => q.id === exposureQueryId,
   );
   if (!exposureQuery) {
     throw new BadRequestError(
@@ -104,9 +106,12 @@ export async function resolveExperimentExposurePopulation(
 
   const dialect = getDataSourceSqlDialect(datasource.type);
   if (!dialect) {
-    throw new BadRequestError("Datasource is not a SQL datasource");
+    throw new BadRequestError("The Data Source is not a SQL Data Source.");
   }
 
+  // As experiment results do, for experiments saved without a tracking key.
+  const trackingKey = experiment.trackingKey || experiment.id;
+  const customFields = experiment.customFields;
   const startDate = phase.dateStarted;
   const endDate = phase.dateEnded ?? null;
 
@@ -115,9 +120,9 @@ export async function resolveExperimentExposurePopulation(
     {
       startDate,
       endDate: endDate ?? undefined,
-      experimentId: experiment.trackingKey,
+      experimentId: trackingKey,
       phase: { index: String(phaseIndex) },
-      customFields: experiment.customFields,
+      customFields,
     },
     dialect,
   );
@@ -143,7 +148,7 @@ export async function resolveExperimentExposurePopulation(
       MIN(${dialect.castUserDateCol(rawTimestampColumn)}) AS ${POPULATION_MEMBER_COLUMNS.firstExposure}
     FROM ${POPULATION_EXPOSURES_CTE} e
     WHERE
-      e.${getExposureQueryExperimentIdColumn(exposureQuery)} = ${quote(experiment.trackingKey)}
+      e.${getExposureQueryExperimentIdColumn(exposureQuery)} = ${quote(trackingKey)}
       AND ${rawTimestampColumn} >= ${dialect.toTimestamp(startDate)}
       ${endDate ? `AND ${rawTimestampColumn} <= ${dialect.toTimestamp(endDate)}` : ""}
       AND ${unitColumn} IS NOT NULL
@@ -167,15 +172,17 @@ export async function resolveExperimentExposurePopulation(
     cacheKey: {
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
-      version: 3,
+      version: 4,
       source,
-      trackingKey: experiment.trackingKey,
+      trackingKey,
+      customFields: customFields ?? null,
       exposureQuery: {
         id: exposureQuery.id,
         query: exposureQuery.query,
         columnMapping: exposureQuery.columnMapping ?? null,
       },
       phaseIndex,
+      phaseName: phase.name,
       startDate: startDate.toISOString(),
       endDate: endDate?.toISOString() ?? null,
       variationKeys,

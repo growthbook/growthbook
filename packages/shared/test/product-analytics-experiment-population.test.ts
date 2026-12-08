@@ -171,6 +171,25 @@ describe("metric explorations with an experiment exposure population", () => {
     });
   });
 
+  it("leaves out members exposed after the date range in its last bucket", () => {
+    const result = run(
+      explore({
+        metrics: [purchasers],
+        population: experimentUsers,
+        dimensions: [{ ...DAILY[0], dateGranularity: "month" }],
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: "2026-09-01",
+          endDate: "2026-09-02",
+        },
+      }),
+    );
+    // Erin and Frank were exposed on 9/3, in the same month.
+    expect(Object.values(result)).toEqual([
+      { populationCount: 3, values: [{ value: 2, runningTotal: 2 }] },
+    ]);
+  });
+
   it("counts every member exposed by the end of the date range overall", () => {
     expect(
       run(

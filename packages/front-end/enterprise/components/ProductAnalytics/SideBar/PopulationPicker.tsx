@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { omit } from "lodash";
 import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -10,6 +10,7 @@ import {
   type MetricValue,
 } from "shared/validators";
 import { isExperimentExposurePopulationStep } from "shared/populations";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Callout from "@/ui/Callout";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
@@ -37,6 +38,7 @@ import {
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { usePopulations } from "@/hooks/usePopulations";
 import { useExperiments } from "@/hooks/useExperiments";
+import useApi from "@/hooks/useApi";
 import ExperimentPopulationFields from "./ExperimentPopulationFields";
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
@@ -137,13 +139,39 @@ export default function PopulationPicker({
   // Fetched up front so the option can say when no experiment fits, rather
   // than after it's picked.
   const {
-    experiments,
-    loading: experimentsLoading,
+    experiments: listedExperiments,
+    loading: experimentsListLoading,
     error: experimentsError,
     mutateExperiments,
   } = useExperiments(project, false, "standard", {
     enabled: populationsEnabled || experimentStep !== null,
   });
+  // The list leaves out archived experiments and other Projects, so a chart's
+  // experiment that isn't in it is fetched on its own.
+  const appliedExperimentId = experimentStep?.source.experimentId ?? "";
+  const appliedIsUnlisted =
+    !!appliedExperimentId &&
+    !experimentsListLoading &&
+    !experimentsError &&
+    !listedExperiments.some((e) => e.id === appliedExperimentId);
+  const { data: appliedExperimentData, error: appliedExperimentError } =
+    useApi<{ experiment: ExperimentInterfaceStringDates }>(
+      `/experiment/${appliedExperimentId}`,
+      { shouldRun: () => appliedIsUnlisted },
+    );
+  const appliedExperiment = appliedIsUnlisted
+    ? (appliedExperimentData?.experiment ?? null)
+    : null;
+  const experiments = useMemo(
+    () =>
+      appliedExperiment
+        ? [...listedExperiments, appliedExperiment]
+        : listedExperiments,
+    [listedExperiments, appliedExperiment],
+  );
+  const experimentsLoading =
+    experimentsListLoading ||
+    (appliedIsUnlisted && !appliedExperimentData && !appliedExperimentError);
   // With metrics, an experiment fits when it has any identifier type they
   // can all be counted by; picking it switches the chart to that one.
   const experimentChartUnits = noMetrics

@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useId, useMemo } from "react";
 import { Flex } from "@radix-ui/themes";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
@@ -67,6 +67,7 @@ export default function ExperimentPopulationFields({
   /** `unit` is set when the experiment chosen changes the identifier type. */
   onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
+  const experimentSelectId = useId();
   const { getDatasourceById } = useDefinitions();
   const datasourceObj = getDatasourceById(datasource);
 
@@ -111,7 +112,7 @@ export default function ExperimentPopulationFields({
       {/* The label sits outside the legacy select, laid out as @/ui/Select
           lays out its own, so it lines up with the selects around it. */}
       <Flex direction="column">
-        <Text as="label" weight="medium">
+        <Text as="label" weight="medium" htmlFor={experimentSelectId}>
           <LabelWithHelp
             label="Experiment"
             help="Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
@@ -119,7 +120,7 @@ export default function ExperimentPopulationFields({
         </Text>
         <SelectField
           // Kept for its search, since the experiment list can be long.
-          aria-label="Experiment"
+          id={experimentSelectId}
           value={source.experimentId}
           options={options}
           placeholder={loading ? "Loading..." : "Select an experiment..."}

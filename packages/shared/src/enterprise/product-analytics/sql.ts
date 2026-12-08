@@ -1417,8 +1417,10 @@ function generateFactTableCTE(
     membersJoin = `
     INNER JOIN ${POPULATION_MEMBERS_CTE} p
       ON (p.${POPULATION_MEMBER_COLUMNS.unit} = ${unitColumn})`;
+    // Cast as the first exposure is, since BigQuery won't compare a
+    // TIMESTAMP with a DATETIME.
     whereClauses.push(
-      `${timestampColumn} >= p.${POPULATION_MEMBER_COLUMNS.firstExposure}`,
+      `${helpers.castUserDateCol(timestampColumn)} >= p.${POPULATION_MEMBER_COLUMNS.firstExposure}`,
     );
     // Later events can come from another phase or a rolled-out variation.
     if (members.phaseEndDate) {
@@ -2527,6 +2529,7 @@ function generateExposurePopulationColumns(
       incrementsSql: `
     SELECT ${bucketExpr} AS bucket, COUNT(*) AS increment
     FROM ${POPULATION_MEMBERS_CTE}
+    WHERE ${firstExposure} <= ${dialect.toTimestamp(dateRange.endDate)}
     GROUP BY ${bucketExpr}`,
     },
     ...cumulativeSeries.map((series) => ({
@@ -2562,7 +2565,7 @@ function generateExposurePopulationColumns(
     SELECT r.${bucketAlias} AS bucket, SUM(n.increment) AS total
     FROM ${resultCTE.name} r
     CROSS JOIN ${incrementsCTE.name} n
-    WHERE n.bucket <= r.${bucketAlias}
+    WHERE ${dialect.castUserDateCol("n.bucket")} <= ${dialect.castUserDateCol(`r.${bucketAlias}`)}
     GROUP BY r.${bucketAlias}
   `,
     };

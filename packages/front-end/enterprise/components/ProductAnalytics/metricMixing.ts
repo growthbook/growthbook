@@ -24,6 +24,7 @@ import {
 } from "shared/enterprise";
 import type { PopulationRuleFactTable } from "shared/populations";
 import {
+  getExperimentExposureQueryId,
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
 } from "shared/util";
@@ -234,17 +235,20 @@ export function getExperimentPopulationIdentifierTypes(
   ];
 }
 
+type ExperimentAssignment = Parameters<typeof getExperimentExposureQueryId>[0];
+
 /**
  * The identifier types one experiment's population can be counted by: those
  * of its assignment query. Empty when the query is no longer on the Data
  * Source.
  */
 export function getExperimentIdentifierTypes(
-  experiment: { exposureQueryId: string },
+  experiment: ExperimentAssignment,
   datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
 ): string[] {
+  const exposureQueryId = getExperimentExposureQueryId(experiment);
   const query = (datasource?.settings?.queries?.exposure ?? []).find(
-    (q) => q.id === experiment.exposureQueryId,
+    (q) => q.id === exposureQueryId,
   );
   return query ? getExposureQueryIdentifierTypes(query) : [];
 }
@@ -256,9 +260,8 @@ export function getExperimentIdentifierTypes(
  * metric is chosen, when the experiment picked supplies the identifier type.
  */
 export function experimentFitsPopulationChart(
-  experiment: {
+  experiment: ExperimentAssignment & {
     datasource: string;
-    exposureQueryId: string;
     phases: unknown[];
   },
   chart: {
