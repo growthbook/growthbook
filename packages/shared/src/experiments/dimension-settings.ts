@@ -1,4 +1,5 @@
 import { omit } from "lodash";
+import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -221,4 +222,42 @@ export function syncExposureDimensionSettingsWithSavedValues({
       }
     });
   return { exposureDimensionSettings, postStratificationDimensions };
+}
+
+// Experiments saved before the override could be turned off override when
+// they list dimensions of their own.
+export function overridesPrecomputedUnitDimensions(experiment: {
+  overridePrecomputedUnitDimensions?: boolean;
+  precomputedUnitDimensionIds?: string[];
+}): boolean {
+  return (
+    experiment.overridePrecomputedUnitDimensions ??
+    !!experiment.precomputedUnitDimensionIds?.length
+  );
+}
+
+// What an experiment pre-computes when it doesn't override its Data Source.
+// Saving the flag is capped per identifier type; the slice guards a race.
+export function getDatasourcePrecomputedUnitDimensions<
+  T extends Pick<
+    DimensionInterface,
+    "id" | "datasource" | "userIdType" | "precompute" | "projects"
+  >,
+>(
+  dimensions: T[],
+  {
+    datasourceId,
+    userIdType,
+    project,
+  }: { datasourceId: string; userIdType: string; project: string | undefined },
+): T[] {
+  return dimensions
+    .filter(
+      (d) =>
+        d.precompute &&
+        d.datasource === datasourceId &&
+        d.userIdType === userIdType &&
+        isDimensionOfferedForProject(d, project, []),
+    )
+    .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
 }

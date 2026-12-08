@@ -2227,6 +2227,7 @@ describe("experiments API", () => {
           ...withSelection,
           segment: "seg_old",
           precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: true,
         });
         const running = await move({
           datasourceId: "ds_other",
@@ -2235,7 +2236,12 @@ describe("experiments API", () => {
         expect(running.status).toBe(200);
         expect(
           (updateExperiment as jest.Mock).mock.calls.at(-1)[0].changes,
-        ).toMatchObject({ segment: "", precomputedUnitDimensionIds: [] });
+        ).toMatchObject({
+          segment: "",
+          precomputedUnitDimensionIds: [],
+          // Back to the new source's pre-computed dimensions
+          overridePrecomputedUnitDimensions: false,
+        });
       });
 
       it("accepts re-sending a selection whose query no longer declares it", async () => {

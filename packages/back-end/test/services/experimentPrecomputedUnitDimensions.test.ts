@@ -543,6 +543,26 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
     ).toEqual(["dim_anon"]);
   });
 
+  it("follows the override over whether the experiment lists dimensions", async () => {
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment({ overridePrecomputedUnitDimensions: true }),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual([]);
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment({
+          precomputedUnitDimensionIds: ["dim_x"],
+          overridePrecomputedUnitDimensions: false,
+        }),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual(["dim_flagged", "dim_prj_a"]);
+  });
+
   it("requests none without a writable pipeline", async () => {
     expect(
       await getRequestedPrecomputedUnitDimensionIds({

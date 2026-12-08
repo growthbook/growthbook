@@ -18,8 +18,10 @@ import {
 import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
   getClusterSubUnit,
+  getDatasourcePrecomputedUnitDimensions,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
+  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -47,7 +49,6 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import StatsEngineSelect from "@/components/Settings/forms/StatsEngineSelect";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
-import MultiSelectField from "@/ui/MultiSelectField";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
@@ -67,6 +68,7 @@ import AdvancedSection from "@/components/AdvancedSection";
 import MetricAnalysisWindowSelector from "./MetricAnalysisWindowSelector";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
+import PrecomputedUnitDimensionsField from "./PrecomputedUnitDimensionsField";
 import {
   EditMetricsFormInterface,
   fixMetricOverridesBeforeSaving,
@@ -262,6 +264,8 @@ const AnalysisForm: FC<{
       secondaryMetrics: experiment.secondaryMetrics || [],
       customMetricSlices: experiment.customMetricSlices || [],
       precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds || [],
+      overridePrecomputedUnitDimensions:
+        overridesPrecomputedUnitDimensions(experiment),
       metricOverrides: getDefaultMetricOverridesFormValue(
         experiment.metricOverrides || [],
         getExperimentMetricById,
@@ -489,18 +493,16 @@ const AnalysisForm: FC<{
     hasMetrics;
   const selectedPrecomputedUnitDimensionIds =
     form.watch("precomputedUnitDimensionIds") || [];
-  const precomputedUnitDimensionLimitReached =
-    selectedPrecomputedUnitDimensionIds.length >=
-    MAX_PRECOMPUTED_UNIT_DIMENSIONS;
-  const precomputedUnitDimensionOptionsWithTooltips =
-    precomputedUnitDimensionOptions.map((option) => ({
-      ...option,
-      tooltip:
-        precomputedUnitDimensionLimitReached &&
-        !selectedPrecomputedUnitDimensionIds.includes(option.value)
-          ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} always-computed unit dimensions.`
-          : undefined,
-    }));
+  const datasourcePrecomputedUnitDimensions = exposureQuery
+    ? getDatasourcePrecomputedUnitDimensions(dimensions, {
+        datasourceId: datasourceField,
+        userIdType: resolveAnalysisIdentifierType(
+          exposureQuery,
+          exposureQueryIdentifierType,
+        ),
+        project: experiment.project,
+      })
+    : [];
 
   const removeInvalidPrecomputedUnitDimensionIds = ({
     datasourceId,
@@ -776,6 +778,8 @@ const AnalysisForm: FC<{
                   removeInvalidPrecomputedUnitDimensionIds({
                     datasourceId: newDatasource,
                   });
+                  // An empty override would pre-compute nothing there
+                  form.setValue("overridePrecomputedUnitDimensions", false);
                 }}
                 options={datasources
                   .filter(
@@ -1202,24 +1206,32 @@ const AnalysisForm: FC<{
                           label="Unit dimensions"
                           tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
                         >
-                          <MultiSelectField
-                            value={selectedPrecomputedUnitDimensionIds}
-                            options={
-                              precomputedUnitDimensionOptionsWithTooltips
+                          <PrecomputedUnitDimensionsField
+                            override={
+                              !!form.watch("overridePrecomputedUnitDimensions")
                             }
-                            isOptionDisabled={(option) =>
-                              "value" in option &&
-                              precomputedUnitDimensionLimitReached &&
-                              !selectedPrecomputedUnitDimensionIds.includes(
-                                option.value,
-                              )
+                            dimensionIds={selectedPrecomputedUnitDimensionIds}
+                            options={precomputedUnitDimensionOptions}
+                            datasourceDimensions={
+                              datasourcePrecomputedUnitDimensions
                             }
-                            onChange={(v) =>
-                              form.setValue(
-                                "precomputedUnitDimensionIds",
-                                v.slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS),
-                              )
-                            }
+                            onChange={(changes) => {
+                              if (
+                                changes.overridePrecomputedUnitDimensions !==
+                                undefined
+                              ) {
+                                form.setValue(
+                                  "overridePrecomputedUnitDimensions",
+                                  changes.overridePrecomputedUnitDimensions,
+                                );
+                              }
+                              if (changes.precomputedUnitDimensionIds) {
+                                form.setValue(
+                                  "precomputedUnitDimensionIds",
+                                  changes.precomputedUnitDimensionIds,
+                                );
+                              }
+                            }}
                           />
                         </SetupFieldRow>
                       )}

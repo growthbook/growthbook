@@ -1283,6 +1283,32 @@ describe("putMetricApiPayloadToMetricInterface", () => {
       } as unknown as ExperimentInterface;
     }
 
+    it.each([
+      { payload: { precomputedUnitDimensionIds: ["dim_a"] }, expected: true },
+      {
+        payload: {
+          precomputedUnitDimensionIds: ["dim_a"],
+          overridePrecomputedUnitDimensions: false,
+        },
+        expected: false,
+      },
+      { payload: { overridePrecomputedUnitDimensions: true }, expected: true },
+      { payload: { precomputedUnitDimensionIds: [] }, expected: undefined },
+      { payload: {}, expected: undefined },
+    ])(
+      "overrides the data source's unit dimensions when sent a list of its own: %o",
+      ({ payload, expected }) => {
+        expect(
+          updateExperimentApiPayloadToInterface(
+            payload,
+            makeExperiment(),
+            new Map(),
+            organization,
+          ).overridePrecomputedUnitDimensions,
+        ).toBe(expected);
+      },
+    );
+
     it("does not overwrite phase variations on phases-only updates", () => {
       const experiment = makeExperiment();
       const changes = updateExperimentApiPayloadToInterface(

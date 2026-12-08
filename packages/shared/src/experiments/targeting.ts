@@ -141,6 +141,7 @@ const FIELD_LABELS: Record<keyof ExperimentChangesFields, string> = {
   statsEngine: "stats engine",
   customMetricSlices: "custom Metric Slices",
   precomputedUnitDimensionIds: "unit dimensions",
+  overridePrecomputedUnitDimensions: "unit dimensions",
 };
 
 // Each field once, by its name on the page.

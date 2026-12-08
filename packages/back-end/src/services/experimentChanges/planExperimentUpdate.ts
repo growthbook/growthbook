@@ -178,6 +178,7 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "defaultDashboardId",
   "customMetricSlices",
   "precomputedUnitDimensionIds",
+  "overridePrecomputedUnitDimensions",
 ];
 
 const DEEP_COMPARED_KEYS = new Set<keyof ExperimentInterface>([

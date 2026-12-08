@@ -12,6 +12,7 @@ import {
   SourceSnapshotRef,
 } from "shared/enterprise";
 import { getSnapshotAnalysis } from "shared/util";
+import { overridesPrecomputedUnitDimensions } from "shared/experiments";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import {
@@ -152,14 +153,13 @@ export function getPrecomputedUnitDimensionIds(
   const getSnapshotUnitDimensionIds = (
     snapshot: ExperimentSnapshotInterface,
   ) => {
-    const experimentUnitDimensionIds = experiment?.precomputedUnitDimensionIds;
     const snapshotUnitDimensionIds =
       snapshot.settings.precomputedUnitDimensionIds ?? [];
 
-    // An empty list means the Data Source's pre-computed dimensions ran
-    return experimentUnitDimensionIds?.length
+    // Otherwise the Data Source's pre-computed dimensions ran
+    return experiment && overridesPrecomputedUnitDimensions(experiment)
       ? snapshotUnitDimensionIds.filter((id) =>
-          experimentUnitDimensionIds.includes(id),
+          (experiment.precomputedUnitDimensionIds ?? []).includes(id),
         )
       : snapshotUnitDimensionIds;
   };

@@ -32,17 +32,30 @@ describe("SnapshotProvider helpers", () => {
     ).toEqual(["dim_lsmi63z9mostosl7"]);
   });
 
-  it("shows the Data Source's pre-computed dimensions when the experiment has no list of its own", () => {
+  it("shows the Data Source's pre-computed dimensions unless the experiment overrides them", () => {
     const snapshot = {
       type: "standard",
       dimension: null,
       settings: { dimensions: [], precomputedUnitDimensionIds: ["dim_ds"] },
     } as unknown as ExperimentSnapshotInterface;
-    const experiment = (precomputedUnitDimensionIds: string[]) =>
-      ({ precomputedUnitDimensionIds }) as ExperimentInterfaceStringDates;
+    const experiment = (
+      precomputedUnitDimensionIds: string[],
+      overridePrecomputedUnitDimensions?: boolean,
+    ) =>
+      ({
+        precomputedUnitDimensionIds,
+        overridePrecomputedUnitDimensions,
+      }) as ExperimentInterfaceStringDates;
 
     expect(
       getPrecomputedUnitDimensionIds(experiment([]), snapshot, undefined),
+    ).toEqual(["dim_ds"]);
+    expect(
+      getPrecomputedUnitDimensionIds(
+        experiment(["dim_x"], false),
+        snapshot,
+        undefined,
+      ),
     ).toEqual(["dim_ds"]);
     expect(
       getPrecomputedUnitDimensionIds(

@@ -13,9 +13,10 @@ import {
   DEFAULT_DIMENSION_TIMING,
   getDimensionsWithSpecifiedSlices,
   getExperimentDimensionKey,
+  getDatasourcePrecomputedUnitDimensions,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
-  isDimensionOfferedForProject,
+  overridesPrecomputedUnitDimensions,
   parseDimensionId,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -499,7 +500,7 @@ export async function getRequestedPrecomputedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  if (experiment.precomputedUnitDimensionIds?.length) {
+  if (overridesPrecomputedUnitDimensions(experiment)) {
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
   // Saving the flag requires a writable pipeline, so this skips the lookup
@@ -513,16 +514,10 @@ export async function getRequestedPrecomputedUnitDimensionIds({
     exposureQuery,
     experiment.exposureQueryIdentifierType,
   );
-  return (await findDimensionsByOrganization(context.org.id))
-    .filter(
-      (d) =>
-        d.precompute &&
-        d.datasource === datasource.id &&
-        d.userIdType === userIdType &&
-        isDimensionOfferedForProject(d, experiment.project, []),
-    )
-    .map((d) => d.id)
-    .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
+  return getDatasourcePrecomputedUnitDimensions(
+    await findDimensionsByOrganization(context.org.id),
+    { datasourceId: datasource.id, userIdType, project: experiment.project },
+  ).map((d) => d.id);
 }
 
 async function getQueuedUnitDimensionIds({

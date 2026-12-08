@@ -483,6 +483,7 @@ const experimentSchema = new mongoose.Schema({
     },
   ],
   precomputedUnitDimensionIds: [String],
+  overridePrecomputedUnitDimensions: Boolean,
 });
 
 // Compound indexes for API list filtering

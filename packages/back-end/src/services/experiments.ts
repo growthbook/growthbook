@@ -101,6 +101,7 @@ import {
   getSnapshotSideEffects,
   getNewMetricsUpdate,
   getResultsDateEnd,
+  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -4296,6 +4297,8 @@ export async function toExperimentApiInterface(
     customFields: experiment.customFields ?? {},
     customMetricSlices: experiment.customMetricSlices ?? [],
     precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds ?? [],
+    overridePrecomputedUnitDimensions:
+      overridesPrecomputedUnitDimensions(experiment),
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {
@@ -5785,6 +5788,8 @@ export function postExperimentApiPayloadToInterface(
     shareLevel: payload.shareLevel,
     customMetricSlices: payload.customMetricSlices || [],
     precomputedUnitDimensionIds: payload.precomputedUnitDimensionIds || [],
+    overridePrecomputedUnitDimensions:
+      overridesPrecomputedUnitDimensions(payload),
     customFields: payload.customFields,
     templateId: payload.templateId || undefined,
     ...(payload.defaultDashboardId !== undefined
@@ -6091,6 +6096,7 @@ export function updateExperimentApiPayloadToInterface(
     shareLevel,
     customMetricSlices,
     precomputedUnitDimensionIds,
+    overridePrecomputedUnitDimensions,
     customFields,
     autoRefresh,
     banditScheduleValue,
@@ -6167,6 +6173,14 @@ export function updateExperimentApiPayloadToInterface(
     ...(customMetricSlices !== undefined ? { customMetricSlices } : {}),
     ...(precomputedUnitDimensionIds !== undefined
       ? { precomputedUnitDimensionIds }
+      : {}),
+    ...(overridePrecomputedUnitDimensions !== undefined ||
+    precomputedUnitDimensionIds?.length
+      ? {
+          overridePrecomputedUnitDimensions: overridesPrecomputedUnitDimensions(
+            { overridePrecomputedUnitDimensions, precomputedUnitDimensionIds },
+          ),
+        }
       : {}),
     ...(customFields !== undefined ? { customFields } : {}),
     ...(autoRefresh !== undefined

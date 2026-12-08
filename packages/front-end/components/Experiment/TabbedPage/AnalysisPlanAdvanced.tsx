@@ -3,7 +3,9 @@ import { Box, Flex, Separator } from "@radix-ui/themes";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   expandMetricGroups,
+  getDatasourcePrecomputedUnitDimensions,
   isDimensionOfferedForProject,
+  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
@@ -34,7 +36,7 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import ActivationMetricRow from "@/components/Experiment/ActivationMetricRow";
 import MetricAnalysisWindowSelector from "@/components/Experiment/MetricAnalysisWindowSelector";
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
-import MultiSelectField from "@/ui/MultiSelectField";
+import PrecomputedUnitDimensionsField from "@/components/Experiment/PrecomputedUnitDimensionsField";
 import AdvancedSection from "@/components/AdvancedSection";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
@@ -228,12 +230,13 @@ export default function AnalysisPlanAdvanced({
     !!experiment.skipPartialData ||
       (experiment.attributionModel || defaultAttributionModel) !==
         defaultAttributionModel ||
-      !!experiment.precomputedUnitDimensionIds?.length ||
+      overridesPrecomputedUnitDimensions(experiment) ||
       !!experiment.customMetricSlices?.length,
     {
       skipPartialData: false,
       attributionModel: defaultAttributionModel,
       precomputedUnitDimensionIds: [],
+      overridePrecomputedUnitDimensions: false,
       customMetricSlices: [],
     },
   );
@@ -299,7 +302,13 @@ export default function AnalysisPlanAdvanced({
       savedUnitDimensionIds,
     ],
   );
-  const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];
+  const datasourceUnitDimensions = identifierType
+    ? getDatasourcePrecomputedUnitDimensions(dimensions, {
+        datasourceId,
+        userIdType: identifierType,
+        project: experiment.project,
+      })
+    : [];
   const datasourceSegments = segments.filter(
     (s) => s.datasource === datasourceId,
   );
@@ -545,23 +554,12 @@ export default function AnalysisPlanAdvanced({
                 label="Unit dimensions"
                 tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
               >
-                <MultiSelectField
-                  value={unitDimensionIds}
+                <PrecomputedUnitDimensionsField
+                  override={overridesPrecomputedUnitDimensions(experiment)}
+                  dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
                   options={unitDimensionOptions}
-                  isOptionDisabled={(option) =>
-                    "value" in option &&
-                    unitDimensionIds.length >=
-                      MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
-                    !unitDimensionIds.includes(option.value)
-                  }
-                  onChange={(value) =>
-                    stage({
-                      precomputedUnitDimensionIds: value.slice(
-                        0,
-                        MAX_PRECOMPUTED_UNIT_DIMENSIONS,
-                      ),
-                    })
-                  }
+                  datasourceDimensions={datasourceUnitDimensions}
+                  onChange={stage}
                   disabled={disabled}
                 />
               </SetupFieldRow>

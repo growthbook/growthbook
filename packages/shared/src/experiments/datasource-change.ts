@@ -8,6 +8,7 @@ type DatasourceBoundSettings = Pick<
   | "activationMetric"
   | "segment"
   | "precomputedUnitDimensionIds"
+  | "overridePrecomputedUnitDimensions"
 >;
 
 // What moving an experiment to another data source drops: the metrics and the
@@ -41,6 +42,10 @@ export function datasourceChangeDrops(
   }
   if (experiment.precomputedUnitDimensionIds?.length) {
     drops.precomputedUnitDimensionIds = [];
+  }
+  // An empty override would pre-compute nothing on the new data source
+  if (experiment.overridePrecomputedUnitDimensions) {
+    drops.overridePrecomputedUnitDimensions = false;
   }
   return drops;
 }
