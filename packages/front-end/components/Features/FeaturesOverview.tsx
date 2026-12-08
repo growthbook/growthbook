@@ -42,7 +42,7 @@ import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
+  ruleRowMenuClass,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
 import Heading from "@/ui/Heading";
@@ -997,13 +997,24 @@ export default function FeaturesOverview({
               ruleId={DEFAULT_RULE_ID}
               name="the default value"
             />
-            {/* Shown on hover, as a rule's is. */}
-            {canEditDrafts && showsControls ? (
-              <RuleEditButton
-                onClick={() => setEdit(true)}
-                disabledReason={lockReason}
-              />
-            ) : null}
+            {!canEditDrafts || !showsControls ? null : lockReason ? (
+              <LockedRowMenu className={ruleRowMenuClass} />
+            ) : (
+              <DropdownMenu
+                trigger={
+                  <MoreMenuTrigger
+                    label="Default value actions"
+                    className={ruleRowMenuClass}
+                  />
+                }
+                menuPlacement="end"
+                variant="soft"
+              >
+                <DropdownMenuItem onClick={() => setEdit(true)}>
+                  Edit
+                </DropdownMenuItem>
+              </DropdownMenu>
+            )}
           </Flex>
         </Flex>
       }

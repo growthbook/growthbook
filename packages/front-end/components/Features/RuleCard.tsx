@@ -5,7 +5,6 @@ import { PiDotsSixVertical } from "react-icons/pi";
 import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import CopyableCode from "@/components/Settings/CopyableCode";
-import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
@@ -13,34 +12,8 @@ import styles from "./RuleCard.module.scss";
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
 
-// A rule card's ⋮, shown on hover with the card's other actions.
-export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
-
-// A rule card's Edit, in its header and shown on hover, as its ⋮ is.
-export function RuleEditButton({
-  onClick,
-  disabledReason = null,
-}: {
-  onClick: () => void;
-  // Shown disabled, with this as its tooltip.
-  disabledReason?: string | null;
-}) {
-  return (
-    <Tooltip content={disabledReason} enabled={!!disabledReason}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cornerStyles.actions}
-        // Wider than its label, so it's an easier target.
-        style={{ minWidth: "var(--space-7)" }}
-        disabled={!!disabledReason}
-        onClick={onClick}
-      >
-        Edit
-      </Button>
-    </Tooltip>
-  );
-}
+// A rule card's ⋮, which holds Edit and the card's other actions.
+export const ruleRowMenuClass = styles.rowMenu;
 
 // A rule card's id under its title, for "Show rule IDs".
 export function RuleIdLine({ id }: { id: string }) {

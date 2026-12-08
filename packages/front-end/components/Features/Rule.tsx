@@ -92,7 +92,6 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleProjectScopeBadges from "@/components/Features/RuleProjectScopeBadges";
 import RuleCard, {
-  RuleEditButton,
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
@@ -985,9 +984,6 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                   ruleId={rule.id}
                   name={`rule ${holdout ? globalRuleIdx + 2 : globalRuleIdx + 1}`}
                 />
-                {/* Ahead of the ramp's CTAs, which stay by the menu. Shown on
-                    hover, as the menu is. */}
-                {canEditRule ? <RuleEditButton onClick={editRule} /> : null}
                 {rampSchedule &&
                   safeRollout &&
                   canControlRamp &&
@@ -1067,6 +1063,16 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                     >
                       {canEdit && !locked && (
                         <DropdownMenuGroup>
+                          {canEditRule && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setDropdownOpen(false);
+                                editRule();
+                              }}
+                            >
+                              Edit
+                            </DropdownMenuItem>
+                          )}
                           {rule.type !== "experiment-ref" &&
                             rule.type !== "contextual-bandit-ref" && (
                               <DropdownMenuItem
@@ -1080,7 +1086,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                                   setDropdownOpen(false);
                                 }}
                               >
-                                Duplicate rule
+                                Duplicate
                               </DropdownMenuItem>
                             )}
                           {(rule.type === "force" || rule.type === "rollout") &&
@@ -1606,7 +1612,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
                               setDropdownOpen(false);
                             }}
                           >
-                            Delete rule
+                            Delete
                           </DropdownMenuItem>
                         </DropdownMenuGroup>
                       )}
