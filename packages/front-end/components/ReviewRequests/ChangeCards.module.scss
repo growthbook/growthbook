@@ -380,9 +380,10 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
+// Live above draft at any width, so long values keep their room.
 .ba {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
@@ -636,8 +637,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// Narrow: labels sit above their values, and the two sides stack.
-// Narrow: the two sides stack; labels keep their column.
+// Narrow: labels keep a slimmer column.
 @container review (max-width: 560px) {
   .fld,
   .envRow,
@@ -651,10 +651,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   .envRow {
     grid-template-columns: 88px auto minmax(0, 1fr) auto;
-  }
-
-  .ba {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .order {
