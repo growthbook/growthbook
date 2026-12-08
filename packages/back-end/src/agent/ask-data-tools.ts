@@ -2,11 +2,12 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { FactTableInterface } from "shared/types/fact-table";
 import type { ExplorationConfig } from "shared/validators";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { quoteIdentifier } from "shared/sql";
+import { isSafeInsideIdentifierQuotes, quoteIdentifier } from "shared/sql";
 import type { ReqContext } from "back-end/types/request";
 import { createCompletedQuery } from "back-end/src/models/QueryModel";
 import {
   getIntegrationIdentifierQuote,
+  getIntegrationSqlDialect,
   getSourceIntegrationObject,
   runFreeFormQuery,
 } from "back-end/src/services/datasource";
@@ -226,17 +227,27 @@ export async function previewWarehouseColumnValues(
     throw new Error("This Data Source does not support column previews.");
   }
   const q = getIntegrationIdentifierQuote(integration);
+  if (
+    getIntegrationSqlDialect(integration)?.identifierBackslashEscapes &&
+    input.columns.some((name) => !isSafeInsideIdentifierQuotes(name, q))
+  ) {
+    throw new Error(
+      `Column names cannot contain ${q}, a backslash, or a control character.`,
+    );
+  }
   const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
   integration.assertPlainTablePathNames(
     input.tableName,
     input.tableSchema,
     input.databaseName,
+    true,
   );
   const tablePath = integration.generateTablePath(
     input.tableName,
     input.tableSchema,
     input.databaseName,
+    true,
   );
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;

@@ -1,10 +1,12 @@
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
-import { ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { Dimension } from "shared/types/integrations";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import type { BigQuery as BigQueryClient } from "@google-cloud/bigquery";
 import BigQuery from "back-end/src/integrations/BigQuery";
+import { previewWarehouseColumnValues } from "back-end/src/agent/ask-data-tools";
+import type { ReqContext } from "back-end/types/request";
 import { createBigQueryClient } from "back-end/src/services/bigqueryClient";
 import { getAggregationMetadata } from "back-end/src/integrations/sql/fact-metrics/aggregation-metadata";
 import { getQuantileSketchGridColumns } from "back-end/src/integrations/sql/columns/quantile-sketch-grid-columns";
@@ -13,7 +15,6 @@ import { getFactTableTypeFromBigQueryType } from "back-end/src/services/bigquery
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
-// Only the GA4 export tests use this. The other tests replace getClient.
 jest.mock("back-end/src/services/bigqueryClient", () => ({
   createBigQueryClient: jest.fn(),
 }));
@@ -23,6 +24,60 @@ type MockBigQueryJob = {
   getQueryResults: jest.Mock;
   getMetadata: jest.Mock;
 };
+
+describe("BigQuery column previews", () => {
+  const createQueryJob = jest.fn();
+  function preview(columns: string[]) {
+    const context = {
+      permissions: { canRunSqlExplorerQueries: () => true },
+      models: { queryLogs: { create: jest.fn() } },
+    } as unknown as ReqContext;
+    return previewWarehouseColumnValues(
+      context,
+      { type: "bigquery", settings: {} } as DataSourceInterface,
+      {
+        databaseName: "project",
+        tableSchema: "analytics",
+        tableName: "events_*",
+        columns,
+        limit: 5,
+      },
+    );
+  }
+
+  beforeEach(() => {
+    createQueryJob.mockReset().mockResolvedValue([
+      {
+        getQueryResults: async () => [[]],
+        getMetadata: async () => [{}],
+      },
+    ]);
+    jest.mocked(createBigQueryClient).mockReturnValue({
+      createQueryJob,
+    } as unknown as BigQueryClient);
+  });
+
+  it("quotes a flexible column name in the submitted preview", async () => {
+    await expect(preview(["Order Total"])).resolves.toMatchObject({
+      status: "success",
+    });
+    expect(createQueryJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.stringContaining("`Order Total`"),
+      }),
+    );
+  });
+
+  it.each(["bad`name", "bad\\name"])(
+    "rejects column %j before submitting the preview",
+    async (name) => {
+      await expect(preview(["Order Total", name])).rejects.toThrow(
+        /column name/i,
+      );
+      expect(createQueryJob).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("BigQuery reservation job config", () => {
   let integration: BigQuery;

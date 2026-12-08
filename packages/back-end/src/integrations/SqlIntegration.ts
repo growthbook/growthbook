@@ -34,6 +34,7 @@ import {
   format,
   isMultiStatementSQL,
   isPlainSqlIdentifier,
+  isSafeInsideIdentifierQuotes,
   SQL_ROW_LIMIT,
   getSqlStringRules,
 } from "shared/sql";
@@ -378,6 +379,7 @@ export default abstract class SqlIntegration
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
+    values?: string[],
   ): Promise<QueryResponse>;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
@@ -406,6 +408,7 @@ export default abstract class SqlIntegration
       sql: string,
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
+      values?: string[],
     ) => {
       if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
         throw new Error("Multi-statement queries are not supported");
@@ -427,6 +430,7 @@ export default abstract class SqlIntegration
             await setExternalId?.(id, idMetadata);
           },
           metadata,
+          values,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
           response,
@@ -1394,8 +1398,9 @@ export default abstract class SqlIntegration
       : path;
   }
 
-  // generateTablePath splices names in unquoted, so a caller-supplied name it
-  // uses must be a single identifier.
+  // generateTablePath splices names in as given, so a caller-supplied name it
+  // uses must not be able to end the path: a single identifier when the path is
+  // unquoted, or free of the quote character when it is quoted.
   assertPlainTablePathNames(
     tableName: string | null,
     schema?: string,
@@ -1407,12 +1412,21 @@ export default abstract class SqlIntegration
       this.requiresSchema || queryRequiresSchema ? schema : null,
       this.requiresDatabase ? database : null,
     ];
+    const quote = this.escapePathCharacter;
     for (const name of names) {
-      if (name && !isPlainSqlIdentifier(name)) {
-        throw new Error(
-          "Table, schema, and database names must each be a single identifier.",
-        );
+      if (!name) continue;
+      if (
+        quote
+          ? isSafeInsideIdentifierQuotes(name, quote)
+          : isPlainSqlIdentifier(name)
+      ) {
+        continue;
       }
+      throw new Error(
+        quote
+          ? `Table, schema, and database names cannot contain ${quote}, a backslash, or a line break.`
+          : "Table, schema, and database names must each be a single identifier.",
+      );
     }
   }
 
@@ -1477,6 +1491,11 @@ export default abstract class SqlIntegration
       this.assertPlainTablePathNames(null, tableSchema, databaseName);
     }
     const { escapeStringLiteral } = this.getSqlDialect();
+    const names = [tableName, tableSchema, databaseName];
+    const bindNames = this.datasource.type === "postgres";
+    const [table, schema, catalog] = names.map((name, index) =>
+      bindNames ? `$${index + 1}` : `'${escapeStringLiteral(name)}'`,
+    );
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -1489,14 +1508,15 @@ export default abstract class SqlIntegration
   FROM
     ${this.getInformationSchemaTable(tableSchema, databaseName)}
   WHERE
-    table_name = '${escapeStringLiteral(tableName)}'
-    AND table_schema = '${escapeStringLiteral(tableSchema)}'
-    AND table_catalog = '${escapeStringLiteral(databaseName)}'`;
+    table_name = ${table}
+    AND table_schema = ${schema}
+    AND table_catalog = ${catalog}`;
 
     const results = await this.runQuery(
       format(sql, this.getSqlDialect().formatDialect),
       undefined,
       { queryType: "tableColumns" },
+      bindNames ? names : undefined,
     );
 
     return { tableData: results.rows };

@@ -20,6 +20,9 @@ export const previewColumnValues = createApiRequestHandler(
   if (!req.context.permissions.canRunSchemaQueries(datasource)) {
     req.context.permissions.throwPermissionError();
   }
+  if (!req.context.permissions.canRunSqlExplorerQueries(datasource)) {
+    req.context.permissions.throwPermissionError();
+  }
 
   const result = await previewWarehouseColumnValues(req.context, datasource, {
     ...req.body,

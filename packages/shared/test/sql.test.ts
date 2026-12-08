@@ -8,7 +8,9 @@ import {
   ensureLimit,
   hasStartDateFilter,
   isMultiStatementSQL,
+  isPlainSqlIdentifier,
   isReadOnlySQL,
+  isSafeInsideIdentifierQuotes,
   sqlReferencesColumn,
   sqlReferencesColumnAllowingQualified,
   stripTrailingSemicolon,
@@ -1577,4 +1579,56 @@ describe("dateTrunc weeks", () => {
     );
     expect(mssqlDialect.dateTrunc("ts", "month")).toBe("DATETRUNC(month, ts)");
   });
+});
+
+describe("isPlainSqlIdentifier", () => {
+  it.each([
+    "events",
+    "events_20240101",
+    "my-project-1",
+    "ANALYTICS$PROD",
+    "données",
+    "1a",
+  ])("accepts %j", (name) => {
+    expect(isPlainSqlIdentifier(name)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "a b",
+    "a.b",
+    "a--b",
+    "-a",
+    "a-",
+    "a;b",
+    "a'b",
+    'a"b',
+    "a`b",
+    "a/*b",
+    "a(b)",
+    "a\\b",
+    "a\nb",
+    "a\n",
+    "$$a",
+    "a-$$b",
+    "a-$1",
+  ])("rejects %j", (name) => {
+    expect(isPlainSqlIdentifier(name)).toBe(false);
+  });
+});
+
+describe("isSafeInsideIdentifierQuotes", () => {
+  it.each(["events_*", "example.com:my-project", "my table", "a'b", "a--b"])(
+    "accepts %j inside backticks",
+    (name) => {
+      expect(isSafeInsideIdentifierQuotes(name, "`")).toBe(true);
+    },
+  );
+
+  it.each(["a`b", "a\\", "a\nb", "a\rb", "a\u0000b"])(
+    "rejects %j inside backticks",
+    (name) => {
+      expect(isSafeInsideIdentifierQuotes(name, "`")).toBe(false);
+    },
+  );
 });

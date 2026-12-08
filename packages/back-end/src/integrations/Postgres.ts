@@ -1,5 +1,6 @@
 import { SqlDialect } from "shared/types/sql";
-import { QueryResponse } from "shared/types/integrations";
+import { ExternalIdCallback, QueryResponse } from "shared/types/integrations";
+import type { RunQueryMetadata } from "shared/types/query";
 import { PostgresConnectionParams } from "shared/types/integrations/postgres";
 import {
   decryptDataSourceParams,
@@ -23,11 +24,16 @@ export default class Postgres extends SqlIntegration {
       defaultSchema: this.params.defaultSchema || "",
     };
   }
-  runQuery(sql: string): Promise<QueryResponse> {
+  runQuery(
+    sql: string,
+    setExternalId?: ExternalIdCallback,
+    metadata?: RunQueryMetadata,
+    values?: string[],
+  ): Promise<QueryResponse> {
     return runPostgresQuery(
       this.params,
       sql,
-      [],
+      values,
       getFactTableTypeFromPostgresOid,
       getServerCertCheck(this.datasource),
     );

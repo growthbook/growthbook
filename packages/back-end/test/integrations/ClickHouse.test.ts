@@ -4,7 +4,10 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 import { createClient } from "@clickhouse/client";
+import type { DataSourceInterface } from "shared/types/datasource";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
+import { previewWarehouseColumnValues } from "back-end/src/agent/ask-data-tools";
+import type { ReqContext } from "back-end/types/request";
 import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
@@ -40,6 +43,65 @@ const mockCreateClient = createClient as jest.MockedFunction<
 const CA = "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----";
 const CERT = "-----BEGIN CERTIFICATE-----\ncert\n-----END CERTIFICATE-----";
 const KEY = "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----";
+
+describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
+  "%s column previews",
+  (type) => {
+    it("previews the table in the schema that was asked for", async () => {
+      const query = jest
+        .fn()
+        .mockResolvedValue({ json: async () => ({ data: [], meta: [] }) });
+      mockCreateClient.mockReturnValue({
+        query,
+        close: jest.fn(),
+      } as unknown as ReturnType<typeof createClient>);
+      await expect(
+        previewWarehouseColumnValues(
+          {
+            permissions: { canRunSqlExplorerQueries: () => true },
+            models: { queryLogs: { create: jest.fn() } },
+          } as unknown as ReqContext,
+          { type, settings: {} } as DataSourceInterface,
+          {
+            databaseName: "analytics",
+            tableSchema: "public",
+            tableName: "events",
+            columns: ["country"],
+            limit: 5,
+          },
+        ),
+      ).resolves.toMatchObject({ status: "success" });
+      expect(query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringMatching(/FROM\s+public\.events\s/),
+        }),
+      );
+    });
+
+    it.each(['bad"name', "bad\\name", "bad\nname"])(
+      "rejects column %j before contacting the warehouse",
+      async (name) => {
+        mockCreateClient.mockClear();
+        await expect(
+          previewWarehouseColumnValues(
+            {
+              permissions: { canRunSqlExplorerQueries: () => true },
+            } as unknown as ReqContext,
+            { type, settings: {} } as DataSourceInterface,
+            {
+              databaseName: "analytics",
+              tableSchema: "public",
+              tableName: "events",
+              columns: ["Order Total", name],
+              limit: 5,
+            },
+          ),
+        ).rejects.toThrow(/column names cannot contain/i);
+        expect(mockCreateClient).not.toHaveBeenCalled();
+      },
+    );
+  },
+);
 
 describe("getClickHouseTLSOptions", () => {
   it("returns nothing when SSL is off, even if certs are set", async () => {

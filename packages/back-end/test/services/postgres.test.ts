@@ -1,7 +1,40 @@
+import type { DataSourceInterface } from "shared/types/datasource";
+import Postgres from "back-end/src/integrations/Postgres";
+import type { ReqContext } from "back-end/types/request";
 import {
   getNextVerifyServerCert,
   getPostgresSSLConfig,
 } from "back-end/src/services/postgres";
+
+const mockQuery = jest.fn();
+jest.mock("pg", () => ({
+  Client: jest.fn(() => ({
+    on: jest.fn(),
+    connect: async () => {},
+    query: mockQuery,
+    end: async () => {},
+  })),
+}));
+
+it("binds PostgreSQL schema lookup values when calling the driver", async () => {
+  const integration = new Postgres(
+    { models: { queryLogs: { create: jest.fn() } } } as unknown as ReqContext,
+    { type: "postgres", settings: {} } as DataSourceInterface,
+  );
+  const rows = [{ column_name: "id", data_type: "integer" }];
+  mockQuery.mockResolvedValueOnce({ rows, fields: [] });
+  const table = "owner's events";
+  const schema = "analytics\\archive";
+  await expect(
+    integration.getTableData("warehouse", schema, table),
+  ).resolves.toEqual({ tableData: rows });
+  expect(mockQuery).toHaveBeenCalledWith(
+    expect.stringMatching(
+      /table_name\s*=\s*\$1\s+AND\s+table_schema\s*=\s*\$2\s+AND\s+table_catalog\s*=\s*\$3/i,
+    ),
+    [table, schema, "warehouse"],
+  );
+});
 
 describe("getPostgresSSLConfig", () => {
   it("disables TLS when ssl is off", () => {

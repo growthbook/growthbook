@@ -122,10 +122,23 @@ export function quoteIdentifier(name: string, q: SqlIdentifierQuote): string {
 }
 
 // Whether a name can be spliced into SQL unquoted as one identifier. Hyphens
-// are allowed singly between word characters for names like BigQuery project
-// IDs; a doubled hyphen would start a comment.
+// are allowed singly between word characters; a doubled hyphen would start a
+// comment. `$` may not lead a segment, where Postgres reads `$$` as a string
+// delimiter and `$1` as a parameter.
 export function isPlainSqlIdentifier(name: string): boolean {
-  return /^[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*$/.test(name);
+  return /^[\p{L}\p{N}_][\p{L}\p{N}_$]*(?:-[\p{L}\p{N}_][\p{L}\p{N}_$]*)*$/u.test(
+    name,
+  );
+}
+
+// Whether a name can sit between `quote` characters as it is, with no
+// escaping. Only the quote itself, a backslash escape, or a control character
+// can end a quoted identifier early.
+export function isSafeInsideIdentifierQuotes(
+  name: string,
+  quote: string,
+): boolean {
+  return !name.includes(quote) && !/[\\\p{Cc}]/u.test(name);
 }
 
 // Quotes a column the user named in their own SQL. Quoting is exact-match, so

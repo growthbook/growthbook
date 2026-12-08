@@ -105,6 +105,8 @@ export interface SqlDialect {
   // escapes (Postgres, Vertica). Read when parsing user SQL.
   eStrings: boolean;
   unquotedIdentifierFold?: UnquotedIdentifierFold;
+  // Whether quoted identifiers recognize backslash escapes (BigQuery, ClickHouse).
+  identifierBackslashEscapes?: boolean;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;
   globMatch: GlobMatchFn;

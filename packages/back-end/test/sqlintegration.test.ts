@@ -3608,3 +3608,74 @@ describe("getInformationSchemaColumns", () => {
     ]);
   });
 });
+
+describe("getTableData", () => {
+  function setup() {
+    // @ts-expect-error -- context not needed for test
+    const sf = new Snowflake("", { type: "snowflake", settings: {} });
+    const runQuery = jest.spyOn(sf, "runQuery").mockResolvedValue({ rows: [] });
+    return { sf, runQuery };
+  }
+
+  it("escapes the names it compares as string literals", async () => {
+    const { sf, runQuery } = setup();
+    await sf.getTableData("db", "sch\\", "t' OR '1'='1");
+    const sql = runQuery.mock.calls[0][0];
+    expect(sql).toContain("table_name = 't'' OR ''1''=''1'");
+    expect(sql).toContain("table_schema = 'sch\\\\'");
+  });
+
+  it("rejects a database name that would extend the table path", async () => {
+    const { sf, runQuery } = setup();
+    await expect(
+      sf.getTableData("db x UNION ALL SELECT 1 --", "sch", "t"),
+    ).rejects.toThrow();
+    expect(runQuery).not.toHaveBeenCalled();
+  });
+});
+
+describe("assertPlainTablePathNames", () => {
+  // @ts-expect-error -- context not needed for test
+  const bq = new BigQuery("", { type: "bigquery", settings: {} });
+  // @ts-expect-error -- context not needed for test
+  const sf = new Snowflake("", { type: "snowflake", settings: {} });
+
+  it("accepts any name a backtick-quoted BigQuery path can hold", () => {
+    expect(() =>
+      bq.assertPlainTablePathNames(
+        "events_*",
+        "analytics_123",
+        "example.com:my-project",
+      ),
+    ).not.toThrow();
+  });
+
+  it("rejects a BigQuery name that would close the backtick-quoted path", () => {
+    expect(() =>
+      bq.assertPlainTablePathNames("events` UNION ALL SELECT 1 --", "ds", "p"),
+    ).toThrow();
+    expect(() => bq.assertPlainTablePathNames("events\\", "ds", "p")).toThrow();
+  });
+
+  it("accepts $ and non-ASCII letters in an unquoted path", () => {
+    expect(() =>
+      sf.assertPlainTablePathNames(null, "public", "ANALYTICS$PROD"),
+    ).not.toThrow();
+    expect(() =>
+      sf.assertPlainTablePathNames(null, "public", "données"),
+    ).not.toThrow();
+  });
+
+  it("still rejects a name that is not a single identifier in an unquoted path", () => {
+    expect(() =>
+      sf.assertPlainTablePathNames(
+        null,
+        "public",
+        "db x UNION ALL SELECT 1 --",
+      ),
+    ).toThrow();
+    expect(() =>
+      sf.assertPlainTablePathNames("events_*", "public", "db"),
+    ).toThrow();
+  });
+});
