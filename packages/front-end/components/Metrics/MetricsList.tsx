@@ -36,7 +36,12 @@ import {
 import { useAuth } from "@/services/auth";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
 import AutoGenerateMetricsButton from "@/components/AutoGenerateMetricsButton";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import Tooltip from "@/ui/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -414,6 +419,8 @@ const MetricsList = (): React.ReactElement => {
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
 
+  const showOfficial = hasOfficialItem(combinedMetrics);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const metrics = useAddComputedFields(
     combinedMetrics,
     (m) => ({
@@ -669,14 +676,8 @@ const MetricsList = (): React.ReactElement => {
       <Table variant="list" stickyHeader roundedCorners className="appbox">
         <TableHeader>
           <TableRow>
-            <TableColumnHeader
-              style={{
-                paddingInline: "var(--space-2)",
-              }}
-            >
-              <span className="sr-only">Official</span>
-            </TableColumnHeader>
-            <SortableTableColumnHeader field="name">
+            {showOfficial ? <OfficialColumnHeader /> : null}
+            <SortableTableColumnHeader field="name" style={nameCellStyle}>
               Metric Name
             </SortableTableColumnHeader>
             <SortableTableColumnHeader field="type">
@@ -727,33 +728,13 @@ const MetricsList = (): React.ReactElement => {
                   color: metric.archived ? "var(--gray-11)" : undefined,
                 }}
               >
-                <TableCell
-                  style={{
-                    maxWidth: 36,
-                    textAlign: "center",
-                    verticalAlign: "middle",
-                    whiteSpace: "nowrap",
-                    paddingInline: "var(--space-4)",
-                    paddingBlock: "var(--space-2)",
-                    boxSizing: "border-box",
-                    lineHeight: 1,
-                  }}
-                >
-                  <Box
-                    style={{
-                      display: "inline-flex",
-                      justifyContent: "center",
-                      maxWidth: "100%",
-                      marginRight: -3,
-                    }}
-                  >
-                    <OfficialBadge
-                      type="metric"
-                      managedBy={metric.managedBy || ""}
-                    />
-                  </Box>
-                </TableCell>
-                <TableCell>
+                {showOfficial ? (
+                  <OfficialCell
+                    type="metric"
+                    managedBy={metric.managedBy || ""}
+                  />
+                ) : null}
+                <TableCell style={nameCellStyle}>
                   <Link
                     href={getMetricLink(metric.id)}
                     style={{
@@ -820,7 +801,10 @@ const MetricsList = (): React.ReactElement => {
 
           {!items.length && isFiltered && (
             <TableRow>
-              <TableCell colSpan={8} style={{ textAlign: "center" }}>
+              <TableCell
+                colSpan={showOfficial ? 8 : 7}
+                style={{ textAlign: "center" }}
+              >
                 No matching metrics
               </TableCell>
             </TableRow>
