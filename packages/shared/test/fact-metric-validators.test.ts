@@ -104,6 +104,51 @@ describe("fitted metric priors", () => {
       patch([fit, { effectiveFrom: "2026-12-02", withdrawn: true }]).success,
     ).toBe(true);
   });
+  it("reserves a final withdrawal when the history is full", () => {
+    const versions = Array.from({ length: 120 }, (_, month) => ({
+      ...fit,
+      effectiveFrom: new Date(Date.UTC(2027, month, 1))
+        .toISOString()
+        .slice(0, 10),
+    }));
+    const withdrawal = { effectiveFrom: "2037-01-01", withdrawn: true };
+    const nextFit = { ...fit, effectiveFrom: withdrawal.effectiveFrom };
+    expect(patch(versions).success).toBe(true);
+    expect(patch([withdrawal, ...versions]).success).toBe(true);
+    for (const history of [
+      [nextFit, ...versions],
+      [{ ...withdrawal, effectiveFrom: "2026-12-01" }, ...versions],
+      [...versions, withdrawal, { ...withdrawal, effectiveFrom: "2037-02-01" }],
+    ]) {
+      expect(patch(history).success).toBe(false);
+    }
+  });
+  it("bounds labels and population rules in each version", () => {
+    const label = "x".repeat(200);
+    const ids = Array.from({ length: 32 }, (_, i) =>
+      String(i).padStart(128, "x"),
+    );
+    const rules = {
+      exposureQueryIds: ids,
+      identifierTypes: ids,
+      experimentTypes: ["standard", "holdout"],
+    };
+    expect(patch([{ ...fit, label, appliesTo: rules }]).success).toBe(true);
+    const tooMany = [...ids, "extra"];
+    const tooLong = [ids[0] + "x"];
+    for (const fields of [
+      { label: label + "x" },
+      { appliesTo: { exposureQueryIds: tooMany } },
+      { appliesTo: { identifierTypes: tooMany } },
+      { appliesTo: { exposureQueryIds: tooLong } },
+      { appliesTo: { identifierTypes: tooLong } },
+      {
+        appliesTo: { experimentTypes: [...rules.experimentTypes, "standard"] },
+      },
+    ]) {
+      expect(patch([{ ...fit, ...fields }]).success).toBe(false);
+    }
+  });
   it("rejects overlapping history and invalid fits", () => {
     for (const versions of [
       [fit, fit],

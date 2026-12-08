@@ -83909,6 +83909,7 @@ components:
           const: normalMixture
         versions:
           minItems: 1
+          maxItems: 121
           type: array
           items:
             anyOf:
@@ -83926,21 +83927,27 @@ components:
                       ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
                   label:
                     type: string
+                    maxLength: 200
                   appliesTo:
                     type: object
                     properties:
                       exposureQueryIds:
                         minItems: 1
+                        maxItems: 32
                         type: array
                         items:
                           type: string
+                          maxLength: 128
                       identifierTypes:
                         minItems: 1
+                        maxItems: 32
                         type: array
                         items:
                           type: string
+                          maxLength: 128
                       experimentTypes:
                         minItems: 1
+                        maxItems: 2
                         type: array
                         items:
                           type: string
@@ -83994,6 +84001,9 @@ components:
                   - effectiveFrom
                   - withdrawn
                 additionalProperties: false
+          description: >-
+            A metric can have up to 120 published versions, plus one final
+            withdrawal.
       required:
         - type
         - versions

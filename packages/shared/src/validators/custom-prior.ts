@@ -2,6 +2,9 @@ import { z } from "zod";
 import { componentSchema } from "./openapi-helpers";
 
 const date = z.string().date();
+const maxPriorVersions = 120;
+const versionLimit = `A metric can have up to ${maxPriorVersions} published versions, plus one final withdrawal.`;
+const populationIds = z.array(z.string().max(128)).min(1).max(32);
 const component = z
   .object({
     mean: z.number().finite(),
@@ -14,14 +17,15 @@ const fitted = z
   .object({
     effectiveFrom: date,
     fitCutoff: date,
-    label: z.string().optional(),
+    label: z.string().max(200).optional(),
     appliesTo: z
       .object({
-        exposureQueryIds: z.array(z.string()).min(1).optional(),
-        identifierTypes: z.array(z.string()).min(1).optional(),
+        exposureQueryIds: populationIds.optional(),
+        identifierTypes: populationIds.optional(),
         experimentTypes: z
           .array(z.enum(["standard", "holdout"]))
           .min(1)
+          .max(2)
           .optional(),
         minUsersPerVariation: z.number().int().nonnegative().optional(),
       })
@@ -55,7 +59,16 @@ export const customPriorValidator = componentSchema(
               .strict(),
           ]),
         )
-        .min(1),
+        .min(1)
+        .max(maxPriorVersions + 1)
+        .refine((versions) => {
+          if (versions.length !== maxPriorVersions + 1) return true;
+          const latest = versions.reduce((a, b) =>
+            a.effectiveFrom > b.effectiveFrom ? a : b,
+          );
+          return "withdrawn" in latest;
+        }, versionLimit)
+        .describe(versionLimit),
     })
     .strict()
     .refine(

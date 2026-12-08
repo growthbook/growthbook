@@ -354,6 +354,8 @@ Additionally, you can use experiment metric overrides to further customize these
 
 If you fit a normal-mixture prior outside GrowthBook, you can publish it through the REST API in a fact metric's `customPrior` field. Each version lists the components and the population they apply to. Set `fitCutoff` to a date before `effectiveFrom`. Once published, a version is immutable. To withdraw a fit for new phases, append a version with `withdrawn: true`.
 
+A metric can have up to 120 published versions, plus one final withdrawal. Each version can list up to 32 exposure query IDs and 32 identifier types, with up to 128 characters per entry. The optional label can contain up to 200 characters.
+
 Component means and standard deviations use relative lift. In this example, `"stddev": 0.01` means a standard deviation of one percentage point of lift.
 
 ```json
