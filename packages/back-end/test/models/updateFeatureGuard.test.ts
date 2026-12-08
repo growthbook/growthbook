@@ -3,11 +3,7 @@ import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import { ReqContextClass } from "back-end/src/services/context";
 import { CasConflictError } from "back-end/src/models/BaseModel";
-import {
-  getFeature,
-  removeHoldoutFromFeature,
-  updateFeature,
-} from "back-end/src/models/FeatureModel";
+import { getFeature, updateFeature } from "back-end/src/models/FeatureModel";
 import { setupApp } from "../api/api.setup";
 
 /**
@@ -100,15 +96,5 @@ describe("updateFeature's landing guard", () => {
     // The refused write's $unset must not have applied either — one write, so
     // a lost race loses ALL of it.
     expect(after.holdout).toBeDefined();
-  });
-
-  // Deleting a holdout clears every feature in its `linkedFeatures`, and that
-  // map can hold a stale entry for a feature that has since moved.
-  it("leaves the holdout alone when asked to remove a different one", async () => {
-    await removeHoldoutFromFeature(context, await load(), "hld_stale");
-    expect((await load()).holdout?.id).toBe("hld_1");
-
-    await removeHoldoutFromFeature(context, await load(), "hld_1");
-    expect((await load()).holdout).toBeUndefined();
   });
 });

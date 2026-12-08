@@ -2062,16 +2062,13 @@ export async function removeTagInFeature(
   });
 }
 
-// Clears the holdout only while the stored feature still points at `holdoutId`,
-// so a stale linkage entry cannot clear a feature that moved to another holdout.
 export async function removeHoldoutFromFeature(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
-  holdoutId: string,
 ) {
-  if (feature.holdout?.id !== holdoutId) return;
+  if (!feature.holdout) return;
   await FeatureModel.updateOne(
-    { organization: context.org.id, id: feature.id, "holdout.id": holdoutId },
+    { organization: context.org.id, id: feature.id },
     { $unset: { holdout: "" } },
   );
 }
