@@ -32,7 +32,7 @@ export default function NoticeBanner({
     return (
       <Flex
         gap="3"
-        align="center"
+        align="start"
         className={styles.todo}
         data-publish-todo=""
         data-met={met ? "1" : "0"}
@@ -53,9 +53,12 @@ export default function NoticeBanner({
           {icon}
         </Flex>
         <Box flexGrow="1" minWidth="0">
-          <Text as="div" size="md" weight="semibold" color="text-high">
-            {title}
-          </Text>
+          {/* As tall as the icon, so the title sits level with it. */}
+          <Flex align="center" minHeight="28px">
+            <Text as="div" size="md" weight="semibold" color="text-high">
+              {title}
+            </Text>
+          </Flex>
           {body && (
             <Text as="div" size="sm" color="text-low">
               {body}
