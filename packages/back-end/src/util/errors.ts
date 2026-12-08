@@ -6,6 +6,16 @@ import {
 import { experimentFieldLabels } from "shared/experiments";
 import { capitalizeFirstCharacter } from "shared/util";
 import type { PublishGate } from "back-end/src/revisions/publishGates";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+
+// Self-hosted suspensions come from the instance's own admin, not GrowthBook
+export function suspendedMessage(
+  subject: "Your account" | "This organization",
+) {
+  return `${subject} has been suspended. Please contact ${
+    IS_CLOUD ? "support@growthbook.io" : "your GrowthBook administrator"
+  } for assistance.`;
+}
 
 export abstract class ApiError<C extends ApiErrorCode> extends Error {
   readonly code: C;
@@ -175,6 +185,10 @@ export class BadRequestError extends Error {
   }
 }
 
+// Refused for values that don't match a schema. A caller with bypass authority
+// may re-submit with `skipSchemaValidation`.
+export class SchemaValidationError extends BadRequestError {}
+
 export class UnauthorizedError extends Error {
   status = 401;
   constructor(message: string) {
@@ -189,6 +203,14 @@ export class PaymentRequiredError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PaymentRequiredError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = "ForbiddenError";
   }
 }
 
@@ -217,6 +239,14 @@ export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ConflictError";
+  }
+}
+
+export class TooManyRequestsError extends Error {
+  status = 429;
+  constructor(message: string) {
+    super(message);
+    this.name = "TooManyRequestsError";
   }
 }
 

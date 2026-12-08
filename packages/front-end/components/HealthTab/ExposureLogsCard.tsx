@@ -5,7 +5,7 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   isManagedWarehouse,
   isManagedWarehousePendingQueryError,
-  isManagedWarehouseUnavailable,
+  isManagedWarehouseAwaitingProvisioning,
   resolveAnalysisIdentifierType,
   truncateString,
 } from "shared/util";
@@ -97,6 +97,8 @@ export interface Props {
   phase: number;
   /** Bumped each time another card asks to see the multiply-exposed units. */
   multipleExposuresRequest?: number;
+  exposureSource?: "live" | "qa";
+  title?: string;
 }
 
 export function useCanRunExposureLogs(
@@ -113,7 +115,7 @@ export function useCanRunExposureLogs(
   return (
     !!datasource &&
     hasHealthData(datasource) &&
-    !isManagedWarehouseUnavailable(datasource) &&
+    !isManagedWarehouseAwaitingProvisioning(datasource) &&
     !!exposureQuery &&
     permissionsUtil.canRunHealthQueries(datasource)
   );
@@ -124,6 +126,8 @@ export default function ExposureLogsCard({
   isTabActive,
   phase,
   multipleExposuresRequest = 0,
+  exposureSource,
+  title = "Exposure Logs",
 }: Props) {
   const { getDatasourceById } = useDefinitions();
   const canRun = useCanRunExposureLogs(experiment);
@@ -191,6 +195,7 @@ export default function ExposureLogsCard({
       rowFilters,
       phase,
       cache,
+      ...(exposureSource ? { exposureSource } : {}),
     }),
   });
   const multipleExposuresOnly = (query.appliedRowFilters ?? []).some(
@@ -453,7 +458,7 @@ export default function ExposureLogsCard({
   return (
     <Box ref={containerRef} style={{ scrollMarginTop: "100px" }}>
       <RecordsPanel
-        title="Exposure Logs"
+        title={title}
         query={query}
         columns={columns}
         getRowId={(r, i) =>

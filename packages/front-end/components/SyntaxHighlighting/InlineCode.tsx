@@ -90,11 +90,8 @@ export interface Props {
   language: Language;
   className?: string;
   inTooltip?: boolean;
-  // 1-based line numbers to bold (e.g. the overridden keys of a sparse JSON
-  // value).
-  boldLines?: number[];
-  // 1-based line numbers to tint, marking where values shown side by side
-  // differ.
+  // 1-based line numbers to tint, marking what differs: between values shown
+  // side by side, or from what a sparse value inherits.
   highlightLines?: number[];
   // When set, matching substrings of the rendered code become links (see
   // LinkifyConfig). Used to make `@const:key` references clickable.
@@ -103,7 +100,7 @@ export interface Props {
   fontSize?: string;
   // Tighter leading lets a dense surface (a variation card) fit more rows.
   lineHeight?: number;
-  // Line number of the first line of `code`, so `boldLines` still matches when
+  // Line number of the first line of `code`, so `highlightLines` still matches when
   // `code` is one slice of a longer value (see VirtualizedCode).
   firstLineNumber?: number;
   monochrome?: boolean;
@@ -114,7 +111,6 @@ export default function InlineCode({
   language,
   className,
   inTooltip,
-  boldLines,
   highlightLines,
   linkify,
   fontSize = CODE_FONT_SIZE,
@@ -137,7 +133,6 @@ export default function InlineCode({
     });
   }
 
-  const boldLineSet = boldLines?.length ? new Set(boldLines) : null;
   const highlightLineSet = highlightLines?.length
     ? new Set(highlightLines)
     : null;
@@ -163,17 +158,16 @@ export default function InlineCode({
         style={style}
         className={clsx("border-0 p-0 m-0 bg-transparent wrap-code", className)}
         showLineNumbers={false}
-        // Wrap each line so we can bold specific ones via lineProps. Only
-        // enabled when boldLines are supplied to avoid changing the default
+        // Wrap each line so we can mark specific ones via lineProps. Only
+        // enabled when lines are supplied to avoid changing the default
         // (unwrapped) rendering everywhere else. NB: react-syntax-highlighter
         // overwrites a line's `className` (see createLineElement), so we style
-        // via `style` instead — it's merged through and the JSON tokens carry
-        // no font-weight of their own, so the heavier weight inherits down.
-        wrapLines={!!boldLineSet || !!highlightLineSet}
+        // via `style` instead, which is merged through.
+        wrapLines={!!highlightLineSet}
         // A custom renderer rebuilds the token tree, turning `@const:` references
         // into links. lineProps styling is already baked into the row nodes, so
         // delegating each row to the library's createElement preserves the
-        // boldLines behavior above.
+        // line marks above.
         renderer={
           linkify
             ? ({ rows, stylesheet, useInlineStyles }) =>
@@ -188,17 +182,13 @@ export default function InlineCode({
             : undefined
         }
         lineProps={
-          boldLineSet || highlightLineSet
+          highlightLineSet
             ? () => {
                 renderedLine += 1;
                 return {
-                  style: {
-                    ...(boldLineSet?.has(renderedLine) && {
-                      fontWeight: 700,
-                    }),
-                    ...(highlightLineSet?.has(renderedLine) &&
-                      HIGHLIGHTED_LINE),
-                  },
+                  style: highlightLineSet.has(renderedLine)
+                    ? HIGHLIGHTED_LINE
+                    : {},
                 };
               }
             : undefined
