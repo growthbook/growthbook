@@ -93,6 +93,8 @@ export type ReviewViewReviewer = InboxReviewer & {
   viaTeamId: string | null;
   canApprove: boolean;
   requiredByPolicy: boolean;
+  // Who made the open ask.
+  askedById: string | null;
 };
 
 export type ReviewEngine = "feature" | "generic";

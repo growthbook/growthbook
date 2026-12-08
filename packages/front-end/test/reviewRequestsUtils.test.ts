@@ -44,6 +44,7 @@ const reviewer = (
   viaTeamId: null,
   canApprove: true,
   requiredByPolicy: false,
+  askedById: null,
   ...over,
 });
 
@@ -87,6 +88,7 @@ describe("reRequestRef", () => {
         viaTeamId: null,
         canApprove: false,
         requiredByPolicy: false,
+        askedById: null,
       }),
     ).toBeNull();
   });
@@ -168,6 +170,7 @@ const asked = (
   viaTeamId: null,
   canApprove: true,
   requiredByPolicy: false,
+  askedById: null,
 });
 
 const verdict = (

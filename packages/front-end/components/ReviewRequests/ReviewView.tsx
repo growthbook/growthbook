@@ -738,16 +738,19 @@ function ReviewContent({
               {statusRow}
             </>
           }
+          notice={
+            // Only the one asked sees it, until they answer.
+            myAsk &&
+            IN_REVIEW.includes(view.status) && (
+              <Callout status="info" size="sm">
+                {myAsk.previousState
+                  ? "You've been asked to review this again"
+                  : "You've been asked to review this"}
+              </Callout>
+            )
+          }
           heading={(people, comment) => (
             <Box>
-              {/* Only the one asked sees it, until they answer. */}
-              {myAsk && IN_REVIEW.includes(view.status) && (
-                <Callout status="info" size="sm" mb="4">
-                  {myAsk.previousState
-                    ? "You've been asked to review this again"
-                    : "You've been asked to review this"}
-                </Callout>
-              )}
               {(view.author || dates.length > 0) && (
                 <Flex align="center" gap="2" wrap="wrap" mb="3">
                   {view.author && (

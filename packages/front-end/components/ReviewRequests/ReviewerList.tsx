@@ -553,7 +553,7 @@ export default function ReviewerList({
     );
 
   // Asking someone again is between them and the asker: their verdict still
-  // counts, so the row shows it as before.
+  // counts, so the row shows it as before, and only the asker sees the ask.
   const standing = (r: ReviewViewReviewer): "approved" | "changes" | null => {
     if (r.kind !== "ask" || r.type !== "user") return null;
     const v = view.verdicts.find((v) => v.userId === r.userId && !v.stale);
@@ -661,13 +661,16 @@ export default function ReviewerList({
                     expanded={expanded}
                     onToggle={teamId ? () => toggleTeam(teamId) : undefined}
                     hint={
-                      compact
-                        ? r.requiredByPolicy
-                          ? "Required"
-                          : undefined
-                        : r.previousState && !standing(r)
-                          ? PREVIOUSLY[r.previousState]
-                          : undefined
+                      // Whoever asked again sees that they're waiting.
+                      standing(r) && r.askedById === userId
+                        ? "Asked again"
+                        : compact
+                          ? r.requiredByPolicy
+                            ? "Required"
+                            : undefined
+                          : r.previousState && !standing(r)
+                            ? PREVIOUSLY[r.previousState]
+                            : undefined
                     }
                     className={clsx(styles.row, compact && styles.compact)}
                   >

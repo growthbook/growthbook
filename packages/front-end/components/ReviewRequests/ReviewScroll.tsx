@@ -995,6 +995,7 @@ export default function ReviewScroll({
   history,
   stickyTop,
   heading,
+  notice,
   ribbonActions,
   copyAs,
   notices,
@@ -1013,6 +1014,8 @@ export default function ReviewScroll({
   // Given whether to name who else wrote it, which the outline does when
   // shown, and the way to comment on the revision as a whole, to place.
   heading: (people: boolean, comment: ReactNode) => ReactNode;
+  // Atop the heading, clear of the comment markers beside it.
+  notice?: ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
   copyAs?: ReactNode;
@@ -2039,6 +2042,7 @@ export default function ReviewScroll({
         >
           <div ref={setHeadingEl} className={styles.heading}>
             <div className={styles.headingMain}>
+              {notice && <div className={styles.headingNotice}>{notice}</div>}
               {heading(
                 mode !== "full",
                 view.permissions.canComment ? (

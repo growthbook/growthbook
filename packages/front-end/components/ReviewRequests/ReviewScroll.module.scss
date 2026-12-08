@@ -190,6 +190,15 @@ button.decisionBox {
   min-width: 0;
 }
 
+.headingNotice {
+  margin-bottom: var(--space-4);
+
+  // The comment markers sit over the content's right edge here.
+  .mainRibbon & {
+    margin-right: calc(var(--review-rail-w) + var(--space-1));
+  }
+}
+
 .ribbonActions {
   flex: 1;
   min-width: 0;

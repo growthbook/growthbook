@@ -168,6 +168,8 @@ export type ReviewViewReviewer = ReviewerRef & {
   canApprove: boolean;
   // Judged live from the org's approval rules; such an ask can't be removed.
   requiredByPolicy: boolean;
+  // Who made the open ask, so only they and the one asked see it as such.
+  askedById: string | null;
 };
 
 export type ReviewRequestView = {
@@ -310,6 +312,7 @@ export async function buildReviewView(
           e.kind === "ask" &&
           ref.type === "team" &&
           policyTeams.has(ref.teamId),
+        askedById: e.kind === "ask" ? e.ask.requestedByUserId : null,
       };
     }),
     verdicts: engine.verdicts.map((v) => ({
