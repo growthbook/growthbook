@@ -504,21 +504,22 @@ export class FactMetricModel extends BaseClass<WriteOptions> {
         throw new Error("Publish fitted priors through the REST API.");
       const published = existing.customPrior?.versions ?? [];
       const incoming = newDoc.customPrior?.versions ?? [];
-      const latest = published
-        .map((v) => v.effectiveFrom)
-        .sort()
-        .at(-1);
+      const publishedDates = new Set(published.map((v) => v.effectiveFrom));
+      const latestPublishedDate = [...publishedDates].sort().at(-1);
       const incomingVersions = new Map(
         incoming.map((v) => [v.effectiveFrom, v]),
       );
-      if (
-        published.some(
-          (v) => !isEqual(v, incomingVersions.get(v.effectiveFrom)),
-        ) ||
-        (latest &&
-          incoming.filter((v) => v.effectiveFrom <= latest).length !==
-            published.length)
-      ) {
+      const publishedVersionChanged = published.some(
+        (v) => !isEqual(v, incomingVersions.get(v.effectiveFrom)),
+      );
+      const hasBackdatedVersion =
+        latestPublishedDate !== undefined &&
+        incoming.some(
+          (v) =>
+            !publishedDates.has(v.effectiveFrom) &&
+            v.effectiveFrom <= latestPublishedDate,
+        );
+      if (publishedVersionChanged || hasBackdatedVersion) {
         throw new Error(
           "Published prior versions are immutable. Append a later fit or withdrawal.",
         );

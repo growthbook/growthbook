@@ -755,6 +755,19 @@ export function getReportSnapshotSettings({
         : undefined;
 
   const reportPriorSource = getReportPriorSource(sourceSettings);
+  const reportSettings = report.experimentAnalysisSettings;
+  const sameExposurePopulation =
+    reportPriorSource &&
+    reportPriorSource.experimentId === reportSettings.trackingKey &&
+    (reportPriorSource.activationMetric || null) ===
+      (reportSettings.activationMetric || null) &&
+    reportPriorSource.datasourceId === (reportSettings.datasource || "") &&
+    reportPriorSource.exposureQueryId === reportSettings.exposureQueryId &&
+    reportPriorSource.exposureQueryIdentifierType ===
+      exposureQueryIdentifierType &&
+    (reportPriorSource.segment || "") === (reportSettings.segment || "") &&
+    (reportPriorSource.queryFilter || "") ===
+      (reportSettings.queryFilter || "");
 
   // Use the scrubbed lists so metricSettings lines up with the goal/secondary/
   // guardrail lists returned below (a scrubbed metric must not be queried).
@@ -777,24 +790,8 @@ export function getReportSnapshotSettings({
           const source = reportPriorSource?.metricPriors.find(
             (m) => m.id === metric.id,
           )?.selection;
-          if (!source || !reportPriorSource) return undefined;
-          if (
-            reportPriorSource.experimentId !==
-              report.experimentAnalysisSettings.trackingKey ||
-            (reportPriorSource.activationMetric || null) !==
-              (report.experimentAnalysisSettings.activationMetric || null) ||
-            reportPriorSource.datasourceId !==
-              (report.experimentAnalysisSettings.datasource || "") ||
-            reportPriorSource.exposureQueryId !==
-              report.experimentAnalysisSettings.exposureQueryId ||
-            reportPriorSource.exposureQueryIdentifierType !==
-              exposureQueryIdentifierType ||
-            (reportPriorSource.segment || "") !==
-              (report.experimentAnalysisSettings.segment || "") ||
-            (reportPriorSource.queryFilter || "") !==
-              (report.experimentAnalysisSettings.queryFilter || "")
-          )
-            return { skipped: "population" };
+          if (!source) return undefined;
+          if (!sameExposurePopulation) return { skipped: "population" };
           if (
             "prior" in source &&
             new Date(startDate).getTime() < Date.parse(source.prior.version)
@@ -802,9 +799,8 @@ export function getReportSnapshotSettings({
             return { skipped: "noVersion" };
           }
           if (
-            report.experimentAnalysisSettings.metricOverrides?.find(
-              (o) => o.id === metric.id,
-            )?.properPriorOverride
+            reportSettings.metricOverrides?.find((o) => o.id === metric.id)
+              ?.properPriorOverride
           )
             return { skipped: "experimentOverride" };
           return source;
