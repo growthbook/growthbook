@@ -638,6 +638,20 @@ describe("applyTimestampColumn", () => {
     ).toBe("created_at");
   });
 
+  it.each(["bigNumber", "kpiTiles"] as const)(
+    "keeps a %s chart free of dimensions when a timestamp appears",
+    (chartType) => {
+      const config = sqlDraft({
+        chartType,
+        dimensions: [],
+        dataset: { timestampColumn: null },
+      });
+      const next = applyTimestampColumn(config, "created_at");
+      expect(next.chartType).toBe(chartType);
+      expect(next.dimensions).toEqual([]);
+    },
+  );
+
   it("resets a line chart, date dimension, and comparison window when the timestamp is cleared", () => {
     const config = sqlDraft({
       previousTimeFrame: {

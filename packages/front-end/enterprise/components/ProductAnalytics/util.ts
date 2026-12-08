@@ -1062,8 +1062,10 @@ export function applyTimestampColumn<T extends ExplorerDraftConfig>(
     if (chartType === "bar" || chartType === "table") {
       chartType = "line";
     }
+    // Summary charts show one value per metric, so they never take a date.
     if (
       chartType !== "rawTable" &&
+      !SUMMARY_CHART_TYPES.has(chartType) &&
       !dimensions.some((dimension) => dimension.dimensionType === "date")
     ) {
       dimensions = [DEFAULT_DATE_DIMENSION, ...dimensions];
