@@ -32,7 +32,8 @@
   line-height: var(--line-height-7);
 }
 
-// The same colors experiment results use for won and lost.
+// The same colors as experiment results. Keep in sync with `.impact-results
+// .won` and `.lost` in styles/global.scss.
 .good {
   color: var(--jade-11);
 }
