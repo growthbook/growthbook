@@ -44557,9 +44557,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -45018,9 +45018,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -45450,9 +45450,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -45899,9 +45899,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -46348,9 +46348,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -48102,9 +48102,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -48555,9 +48555,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -48979,9 +48979,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -49420,9 +49420,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -49861,9 +49861,9 @@ paths:
                                       bigNumberStyle:
                                         description: >-
                                           Big Numbers only: `cards` (default)
-                                          shows separate cards; `tiles` shows one
-                                          joined row with colored changes vs the
-                                          comparison period.
+                                          shows separate cards; `tiles` shows
+                                          joined tiles, up to 4 per row, each with
+                                          its change from the comparison period.
                                         type: string
                                         enum:
                                           - cards
@@ -51842,9 +51842,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -52292,9 +52292,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -52714,9 +52714,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -53153,9 +53153,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -53592,9 +53592,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -55584,9 +55584,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -56034,9 +56034,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -56456,9 +56456,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -56895,9 +56895,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -57334,9 +57334,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -62109,8 +62109,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -62603,9 +62603,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -62991,8 +62991,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -63464,9 +63464,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -63824,8 +63824,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -64314,9 +64314,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -64691,8 +64691,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -65184,9 +65184,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -65564,8 +65564,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -66050,9 +66050,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -66423,8 +66423,8 @@ paths:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -66931,9 +66931,9 @@ paths:
                                   bigNumberStyle:
                                     description: >-
                                       Big Numbers only: `cards` (default) shows
-                                      separate cards; `tiles` shows one joined
-                                      row with colored changes vs the comparison
-                                      period.
+                                      separate cards; `tiles` shows joined
+                                      tiles, up to 4 per row, each with its
+                                      change from the comparison period.
                                     type: string
                                     enum:
                                       - cards
@@ -88465,8 +88465,9 @@ components:
                           bigNumberStyle:
                             description: >-
                               Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows one joined row with colored
-                              changes vs the comparison period.
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
                             type: string
                             enum:
                               - cards
@@ -88917,8 +88918,9 @@ components:
                           bigNumberStyle:
                             description: >-
                               Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows one joined row with colored
-                              changes vs the comparison period.
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
                             type: string
                             enum:
                               - cards
@@ -89344,8 +89346,9 @@ components:
                           bigNumberStyle:
                             description: >-
                               Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows one joined row with colored
-                              changes vs the comparison period.
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
                             type: string
                             enum:
                               - cards
@@ -89788,8 +89791,9 @@ components:
                           bigNumberStyle:
                             description: >-
                               Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows one joined row with colored
-                              changes vs the comparison period.
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
                             type: string
                             enum:
                               - cards
@@ -90235,8 +90239,9 @@ components:
                           bigNumberStyle:
                             description: >-
                               Big Numbers only: `cards` (default) shows separate
-                              cards; `tiles` shows one joined row with colored
-                              changes vs the comparison period.
+                              cards; `tiles` shows joined tiles, up to 4 per
+                              row, each with its change from the comparison
+                              period.
                             type: string
                             enum:
                               - cards
@@ -92213,8 +92218,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -92660,8 +92665,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -93086,8 +93091,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -93529,8 +93534,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -93975,8 +93980,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -95713,8 +95718,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -96153,8 +96158,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -96572,8 +96577,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -97008,8 +97013,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -97444,8 +97449,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -99392,8 +99397,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -99721,8 +99726,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -100029,8 +100034,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -100354,8 +100359,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -100682,8 +100687,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards
@@ -101003,8 +101008,8 @@ components:
                     bigNumberStyle:
                       description: >-
                         Big Numbers only: `cards` (default) shows separate
-                        cards; `tiles` shows one joined row with colored changes
-                        vs the comparison period.
+                        cards; `tiles` shows joined tiles, up to 4 per row, each
+                        with its change from the comparison period.
                       type: string
                       enum:
                         - cards

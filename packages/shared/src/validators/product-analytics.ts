@@ -438,7 +438,7 @@ const chartSettingsValidator = z.object({
   bigNumberStyle: bigNumberStyleValidator
     .optional()
     .describe(
-      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows one joined row with colored changes vs the comparison period.",
+      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
     ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
