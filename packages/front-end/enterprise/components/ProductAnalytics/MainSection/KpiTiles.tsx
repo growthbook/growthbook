@@ -5,7 +5,7 @@ import Text from "@/ui/Text";
 import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import styles from "./KpiTiles.module.scss";
 
-const MAX_COLUMNS = 4;
+export const KPI_TILES_MAX_COLUMNS = 4;
 
 export type KpiTile = { label: string; value: string; delta: KpiDelta };
 
@@ -67,7 +67,9 @@ export default function KpiTiles({
     <Box
       className={styles.grid}
       style={
-        { "--kpi-cols": Math.min(tiles.length, MAX_COLUMNS) } as CSSProperties
+        {
+          "--kpi-cols": Math.min(tiles.length, KPI_TILES_MAX_COLUMNS),
+        } as CSSProperties
       }
     >
       {tiles.map((tile, i) => (

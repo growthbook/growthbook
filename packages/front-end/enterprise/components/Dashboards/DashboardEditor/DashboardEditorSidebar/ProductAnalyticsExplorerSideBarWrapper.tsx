@@ -9,14 +9,15 @@ import {
   blockUsesDashboardDateControl,
   FunnelExplorationBlockInterface,
   getEffectiveExplorationConfig,
-  getBlockSizeBounds,
   restoreBlockLocalDateControls,
 } from "shared/enterprise";
 import type { BlockComparison } from "shared/enterprise";
+import { datasetHasValues, KPI_TILES_CHART_TYPE } from "shared/validators";
 import { isEqual } from "lodash";
 import ExplorerSideBar from "@/enterprise/components/ProductAnalytics/SideBar/ExplorerSideBar";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { stripExplorerDraftFields } from "@/enterprise/components/ProductAnalytics/util";
+import { getKpiTilesBlockHeight } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 
 export default function ProductAnalyticsExplorerSideBarWrapper({
   block,
@@ -125,17 +126,23 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
       shouldInvalidateResults ||
       linkedMetricChanged
     ) {
-      // KPI tiles start at their compact height when the block switches to them.
+      // KPI tiles start at the height their rows need when the block switches
+      // to them.
       const switchedToKpiTiles =
-        nextConfig.chartType === "kpiTiles" &&
-        block.config?.chartType !== "kpiTiles";
+        nextConfig.chartType === KPI_TILES_CHART_TYPE &&
+        block.config?.chartType !== KPI_TILES_CHART_TYPE;
       setBlock({
         ...block,
         ...(switchedToKpiTiles && block.layout
           ? {
               layout: {
                 ...block.layout,
-                h: getBlockSizeBounds(block.type, "kpiTiles").h,
+                h: getKpiTilesBlockHeight(
+                  datasetHasValues(nextConfig.dataset)
+                    ? nextConfig.dataset.values.length
+                    : 0,
+                  block.layout.h,
+                ),
               },
             }
           : {}),

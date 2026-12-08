@@ -51,7 +51,10 @@ import ScrollArea from "@/ui/ScrollArea";
 import { isSubmittableConfig } from "@/enterprise/components/ProductAnalytics/util";
 import { DashboardBlockTypeMenuItems } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardBlockTypeMenu";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
-import { gridRowsToPixels } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
+import {
+  BLOCK_CHROME_PX,
+  gridRowsToPixels,
+} from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 import MarkdownBlock from "./MarkdownBlock";
 import ExperimentMetadataBlock from "./ExperimentMetadataBlock";
 import ExperimentMetricBlock from "./ExperimentMetricBlock";
@@ -160,9 +163,6 @@ const BLOCK_COMPONENTS: {
   "sql-exploration": ProductAnalyticsExplorerBlock,
   "funnel-exploration": ProductAnalyticsExplorerBlock,
 };
-
-// The title and padding around a block's content.
-const BLOCK_CHROME_PX = 60;
 
 export default function DashboardBlock<T extends DashboardBlockInterface>({
   isTabActive,

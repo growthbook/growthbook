@@ -1,5 +1,6 @@
 import {
   DASHBOARD_GRID_COLS,
+  DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
@@ -7,8 +8,15 @@ import {
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
+import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/MainSection/KpiTiles";
 
 export const DASHBOARD_GRID_MARGIN = 12;
+
+// The title and padding around a block's content.
+export const BLOCK_CHROME_PX = 60;
+
+// One row of KPI tiles: padding, label, value and delta line.
+const KPI_TILE_ROW_PX = 110;
 
 export type BlockInsertionPlacement = "before" | "after" | "gap";
 
@@ -308,6 +316,25 @@ export function blockFitsGap(
 
 export function gridRowsToPixels(rows: number, rowHeight: number) {
   return rows * rowHeight + (rows - 1) * DASHBOARD_GRID_MARGIN;
+}
+
+/**
+ * A block's height in grid rows after it switches to KPI tiles: one row of
+ * tiles only ever shrinks the block, and wrapped rows only ever grow it.
+ */
+export function getKpiTilesBlockHeight(
+  tileCount: number,
+  currentHeight: number,
+): number {
+  const tileRows = Math.max(1, Math.ceil(tileCount / KPI_TILES_MAX_COLUMNS));
+  const neededPx = BLOCK_CHROME_PX + tileRows * KPI_TILE_ROW_PX;
+  const neededHeight = Math.ceil(
+    (neededPx + DASHBOARD_GRID_MARGIN) /
+      (DASHBOARD_GRID_ROW_HEIGHT_DEFAULT + DASHBOARD_GRID_MARGIN),
+  );
+  return tileRows === 1
+    ? Math.min(currentHeight, neededHeight)
+    : Math.max(currentHeight, neededHeight);
 }
 
 export function gridRectToPixels({
