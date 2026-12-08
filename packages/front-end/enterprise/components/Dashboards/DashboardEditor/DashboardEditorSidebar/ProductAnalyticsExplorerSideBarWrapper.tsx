@@ -141,7 +141,7 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
                   datasetHasValues(nextConfig.dataset)
                     ? nextConfig.dataset.values.length
                     : 0,
-                  block.layout.h,
+                  block.layout,
                 ),
               },
             }

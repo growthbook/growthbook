@@ -319,12 +319,14 @@ export function gridRowsToPixels(rows: number, rowHeight: number) {
 }
 
 /**
- * A block's height in grid rows after it switches to KPI tiles: one row of
- * tiles only ever shrinks the block, and wrapped rows only ever grow it.
+ * A block's height in grid rows after it switches to KPI tiles. The row count
+ * assumes 4 tiles per row, which only a full-width block is sure to fit, so
+ * only a full-width block with one row of tiles shrinks. Otherwise the block
+ * only grows, to fit its rows of tiles.
  */
 export function getKpiTilesBlockHeight(
   tileCount: number,
-  currentHeight: number,
+  layout: { w: number; h: number },
 ): number {
   const tileRows = Math.max(1, Math.ceil(tileCount / KPI_TILES_MAX_COLUMNS));
   const neededPx = BLOCK_CHROME_PX + tileRows * KPI_TILE_ROW_PX;
@@ -332,9 +334,9 @@ export function getKpiTilesBlockHeight(
     (neededPx + DASHBOARD_GRID_MARGIN) /
       (DASHBOARD_GRID_ROW_HEIGHT_DEFAULT + DASHBOARD_GRID_MARGIN),
   );
-  return tileRows === 1
-    ? Math.min(currentHeight, neededHeight)
-    : Math.max(currentHeight, neededHeight);
+  return tileRows === 1 && layout.w === DASHBOARD_GRID_COLS
+    ? Math.min(layout.h, neededHeight)
+    : Math.max(layout.h, neededHeight);
 }
 
 export function gridRectToPixels({
