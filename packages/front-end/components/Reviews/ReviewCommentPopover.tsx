@@ -243,11 +243,57 @@ export default function ReviewCommentPopover({
     }
   };
 
+  const cancelButton = (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        clearDraft();
+        setOpen(false);
+      }}
+    >
+      Cancel
+    </Button>
+  );
+  const publishButton = showPublishOption && (
+    <Button
+      variant="outline"
+      onClick={() => doSubmit(true)}
+      loading={loading}
+      disabled={!canSubmit}
+    >
+      {publishCtaLabel}
+    </Button>
+  );
+  const submitButton = (
+    <Button
+      color={decision === "Approved" ? "green" : "violet"}
+      onClick={() => doSubmit(willPublish)}
+      loading={loading}
+      disabled={!canSubmit}
+    >
+      {willPublish ? publishCtaLabel : SUBMIT_LABEL[decision]}
+    </Button>
+  );
+
   const content = (
     <Box>
-      <Heading as="h5" size="sm" mb="3">
-        Submit review
-      </Heading>
+      {sheet ? (
+        // Header actions, as a phone's compose sheets have them: away from
+        // the bar's button that opened the sheet, and above the keyboard.
+        <Flex align="center" gap="3" mb="3">
+          {cancelButton}
+          <Box flexGrow="1">
+            <Heading as="h5" size="sm" mb="0">
+              Submit review
+            </Heading>
+          </Box>
+          {submitButton}
+        </Flex>
+      ) : (
+        <Heading as="h5" size="sm" mb="3">
+          Submit review
+        </Heading>
+      )}
 
       <RichTextEditor
         ref={editorRef}
@@ -311,35 +357,19 @@ export default function ReviewCommentPopover({
         </HelperText>
       ) : null}
 
-      <Flex gap="2" mt="3" justify="end">
-        <Button
-          variant="ghost"
-          onClick={() => {
-            clearDraft();
-            setOpen(false);
-          }}
-        >
-          Cancel
-        </Button>
-        {showPublishOption && (
-          <Button
-            variant="outline"
-            onClick={() => doSubmit(true)}
-            loading={loading}
-            disabled={!canSubmit}
-          >
-            {publishCtaLabel}
-          </Button>
-        )}
-        <Button
-          color={decision === "Approved" ? "green" : "violet"}
-          onClick={() => doSubmit(willPublish)}
-          loading={loading}
-          disabled={!canSubmit}
-        >
-          {willPublish ? publishCtaLabel : SUBMIT_LABEL[decision]}
-        </Button>
-      </Flex>
+      {sheet ? (
+        publishButton && (
+          <Flex justify="end" mt="3">
+            {publishButton}
+          </Flex>
+        )
+      ) : (
+        <Flex gap="2" mt="3" justify="end">
+          {cancelButton}
+          {publishButton}
+          {submitButton}
+        </Flex>
+      )}
     </Box>
   );
 
