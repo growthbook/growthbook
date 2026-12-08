@@ -15,14 +15,17 @@ import type {
   ExplorationConfig,
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
+  ShowAs,
 } from "shared/validators";
 import {
   formatDateByGranularity,
   getExplorationRenderOpts,
   getEffectiveMetricValue,
+  round1,
   type RenderOpts,
   type ResolvedGranularity,
 } from "@/enterprise/components/ProductAnalytics/util";
+import type { ExplorerValueFormat } from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 type BigNumberComparisonTrend = {
   currentValue: number;
@@ -1753,4 +1756,76 @@ export function buildExplorerChartTooltipFormatter({
   }
 
   return undefined;
+}
+
+/**
+ * How a KPI value reads as a percentage, if at all:
+ * - "fraction-percent": a percent-formatted ratio stored as 0-1
+ * - "population-percent": a % of Population value, already scaled to 0-100
+ * - "plain": anything else, including a proportion metric's total count
+ */
+export type KpiValueKind = "fraction-percent" | "population-percent" | "plain";
+
+export function getKpiValueKind(
+  format: ExplorerValueFormat,
+  showAs: ShowAs | null,
+): KpiValueKind {
+  if (format === "percent") return "fraction-percent";
+  if (showAs === "percent_of_population") return "population-percent";
+  return "plain";
+}
+
+/** What a KPI tile's delta line shows. */
+export type KpiDelta =
+  | { state: "off" }
+  | { state: "unavailable" }
+  | { state: "flat"; text: string }
+  | {
+      state: "changed";
+      direction: "up" | "down";
+      tone: "good" | "bad";
+      text: string;
+    };
+
+/**
+ * The change from the previous period: percentage points for a percentage,
+ * a relative percent change otherwise. Rounded to 1 decimal.
+ */
+export function getKpiDelta({
+  compareEnabled,
+  current,
+  previous,
+  kind,
+  inverse,
+}: {
+  compareEnabled: boolean;
+  current: number | null;
+  previous: number | null;
+  kind: KpiValueKind;
+  inverse: boolean;
+}): KpiDelta {
+  if (!compareEnabled || current === null) return { state: "off" };
+  if (previous === null) return { state: "unavailable" };
+
+  let amount: number;
+  let unit: string;
+  if (kind === "plain") {
+    if (previous === 0) return { state: "unavailable" };
+    amount = round1(((current - previous) / Math.abs(previous)) * 100);
+    unit = "%";
+  } else {
+    const scale = kind === "fraction-percent" ? 100 : 1;
+    amount = round1((current - previous) * scale);
+    unit = " pts";
+  }
+
+  const text = `${Math.abs(amount).toFixed(1)}${unit}`;
+  if (amount === 0) return { state: "flat", text };
+  const up = amount > 0;
+  return {
+    state: "changed",
+    direction: up ? "up" : "down",
+    tone: up !== inverse ? "good" : "bad",
+    text,
+  };
 }

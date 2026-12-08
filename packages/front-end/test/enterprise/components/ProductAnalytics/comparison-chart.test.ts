@@ -25,6 +25,8 @@ import {
   sortProductAnalyticsTooltipAxisItems,
   getProductAnalyticsTooltipRowOrder,
   getSeriesValueAxes,
+  getKpiDelta,
+  getKpiValueKind,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 
 describe("buildCompareChartLegendModel", () => {
@@ -1323,5 +1325,133 @@ describe("compareBarFramePx", () => {
   it("keeps the frame within the limits", () => {
     expect(compareBarFramePx(4, 2, 20, 0.15)).toBe(2);
     expect(compareBarFramePx(500, 2, 20, 0.15)).toBe(20);
+  });
+});
+
+describe("getKpiValueKind", () => {
+  it("treats a percent format as a fraction", () => {
+    expect(getKpiValueKind("percent", null)).toBe("fraction-percent");
+  });
+
+  it("treats % of Population as a value already in percent", () => {
+    expect(getKpiValueKind("", "percent_of_population")).toBe(
+      "population-percent",
+    );
+  });
+
+  it("treats a proportion total as a plain value", () => {
+    expect(getKpiValueKind("", "total")).toBe("plain");
+  });
+});
+
+describe("getKpiDelta", () => {
+  const base = { compareEnabled: true, kind: "plain", inverse: false } as const;
+
+  it("shows a relative rise as good when higher is better", () => {
+    expect(getKpiDelta({ ...base, current: 103.1, previous: 100 })).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "3.1%",
+    });
+  });
+
+  it("shows a rise as bad for an inverse metric", () => {
+    expect(
+      getKpiDelta({ ...base, inverse: true, current: 110, previous: 100 }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "bad",
+      text: "10.0%",
+    });
+  });
+
+  it("shows a fall as good for an inverse metric", () => {
+    expect(
+      getKpiDelta({ ...base, inverse: true, current: 90, previous: 100 }),
+    ).toEqual({
+      state: "changed",
+      direction: "down",
+      tone: "good",
+      text: "10.0%",
+    });
+  });
+
+  it("measures against the magnitude of a negative previous value", () => {
+    expect(getKpiDelta({ ...base, current: -50, previous: -100 })).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "50.0%",
+    });
+  });
+
+  it("shows percentage points for a fraction", () => {
+    expect(
+      getKpiDelta({
+        ...base,
+        kind: "fraction-percent",
+        current: 0.412,
+        previous: 0.4,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "1.2 pts",
+    });
+  });
+
+  it("shows percentage points for a % of Population value without rescaling", () => {
+    expect(
+      getKpiDelta({
+        ...base,
+        kind: "population-percent",
+        current: 41.2,
+        previous: 40,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "1.2 pts",
+    });
+  });
+
+  it("shows a change that rounds to zero as flat", () => {
+    expect(getKpiDelta({ ...base, current: 100.04, previous: 100 })).toEqual({
+      state: "flat",
+      text: "0.0%",
+    });
+  });
+
+  it("shows a tiny fall as flat, not -0.0", () => {
+    expect(
+      getKpiDelta({
+        ...base,
+        kind: "fraction-percent",
+        current: 0.3999,
+        previous: 0.4,
+      }),
+    ).toEqual({ state: "flat", text: "0.0 pts" });
+  });
+
+  it("is unavailable when the previous value is 0 or missing", () => {
+    expect(getKpiDelta({ ...base, current: 5, previous: 0 })).toEqual({
+      state: "unavailable",
+    });
+    expect(getKpiDelta({ ...base, current: 5, previous: null })).toEqual({
+      state: "unavailable",
+    });
+  });
+
+  it("is off when the current value is missing or compare is off", () => {
+    expect(getKpiDelta({ ...base, current: null, previous: 5 })).toEqual({
+      state: "off",
+    });
+    expect(
+      getKpiDelta({ ...base, compareEnabled: false, current: 6, previous: 5 }),
+    ).toEqual({ state: "off" });
   });
 });
