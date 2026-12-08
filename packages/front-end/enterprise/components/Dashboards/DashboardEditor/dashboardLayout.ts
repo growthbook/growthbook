@@ -10,7 +10,7 @@ import {
 import { LayoutItem } from "react-grid-layout";
 import {
   datasetHasValues,
-  KPI_TILES_CHART_TYPE,
+  isBigNumberTiles,
   type ExplorationConfig,
 } from "shared/validators";
 import { BIG_NUMBER_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
@@ -347,7 +347,10 @@ export function getBigNumberTilesBlockHeight(
     : Math.max(layout.h, neededHeight);
 }
 
-type BigNumberTilesConfig = Pick<ExplorationConfig, "chartType" | "dataset">;
+type BigNumberTilesConfig = Pick<
+  ExplorationConfig,
+  "chartType" | "chartSettings" | "dataset"
+>;
 
 const tileCount = (config: BigNumberTilesConfig) =>
   datasetHasValues(config.dataset) ? config.dataset.values.length : 0;
@@ -361,11 +364,8 @@ export function getBigNumberTilesHeightAfterEdit(
   next: BigNumberTilesConfig,
   layout: { w: number; h: number },
 ): number | null {
-  if (next.chartType !== KPI_TILES_CHART_TYPE) return null;
-  if (
-    prev?.chartType === KPI_TILES_CHART_TYPE &&
-    tileCount(prev) === tileCount(next)
-  ) {
+  if (!isBigNumberTiles(next)) return null;
+  if (prev && isBigNumberTiles(prev) && tileCount(prev) === tileCount(next)) {
     return null;
   }
   return getBigNumberTilesBlockHeight(tileCount(next), layout);

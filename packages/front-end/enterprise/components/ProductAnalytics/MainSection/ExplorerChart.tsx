@@ -15,7 +15,11 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
-import { datasetHasValues, SUMMARY_CHART_TYPES } from "shared/validators";
+import {
+  datasetHasValues,
+  isBigNumberTiles,
+  SUMMARY_CHART_TYPES,
+} from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
@@ -290,7 +294,7 @@ function ExplorerChartPanel({
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
 
   const tiles = useMemo(() => {
-    if (submittedExploreState.chartType !== "kpiTiles" || !bigNumberCards) {
+    if (!isBigNumberTiles(submittedExploreState) || !bigNumberCards) {
       return null;
     }
     const values = datasetHasValues(submittedExploreState.dataset)

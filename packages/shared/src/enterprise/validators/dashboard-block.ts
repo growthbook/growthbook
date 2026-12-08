@@ -13,9 +13,9 @@ import {
   explorationDateRangeValidator,
   comparisonModeValidator,
   dateGranularity,
-  ExplorationConfig,
   ExplorationDateRange,
-  KPI_TILES_CHART_TYPE,
+  BaseExplorationConfig,
+  isBigNumberTiles,
 } from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange } from "../product-analytics/sql";
 import { hasTimestampColumn } from "../product-analytics/utils";
@@ -91,24 +91,29 @@ export const DEFAULT_BLOCK_SIZE_BY_TYPE: Record<
 // row of tiles. minH 3 (144px) is the smallest that still shows the values.
 const BIG_NUMBER_TILES_BLOCK_SIZE = { h: 4, minH: 3 };
 
+type BlockSizeConfig = Pick<
+  Partial<BaseExplorationConfig>,
+  "chartType" | "chartSettings"
+>;
+
 export function getBlockSizeBounds(
   blockType: DashboardBlockType | string,
-  chartType?: ExplorationConfig["chartType"],
+  config?: BlockSizeConfig,
 ): BlockSizeBounds {
   const bounds =
     DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
     DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
-  return chartType === KPI_TILES_CHART_TYPE
+  return isBigNumberTiles(config)
     ? { ...bounds, ...BIG_NUMBER_TILES_BLOCK_SIZE }
     : bounds;
 }
 
-/** The size bounds for a block, including its chart type's. */
+/** The size bounds for a block, including its chart type's and style's. */
 export function getBlockSizeBoundsForBlock(block: {
   type: string;
-  config?: { chartType?: ExplorationConfig["chartType"] };
+  config?: BlockSizeConfig;
 }): BlockSizeBounds {
-  return getBlockSizeBounds(block.type, block.config?.chartType);
+  return getBlockSizeBounds(block.type, block.config);
 }
 
 const baseBlockInterface = z

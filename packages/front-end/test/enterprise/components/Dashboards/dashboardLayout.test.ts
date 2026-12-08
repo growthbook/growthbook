@@ -35,20 +35,22 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   const config = (
     chartType: ExplorationConfig["chartType"],
     valueCount: number,
+    bigNumberStyle?: "cards" | "tiles",
   ) =>
     ({
       chartType,
+      ...(bigNumberStyle ? { chartSettings: { bigNumberStyle } } : {}),
       dataset: {
         type: "metric",
         values: Array.from({ length: valueCount }, () => ({})),
       },
     }) as unknown as ExplorationConfig;
 
-  it("sizes a block that switches to Big Numbers tiles", () => {
+  it("sizes a Big Numbers block that switches from Cards to Tiles", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("bar", 3),
-        config("kpiTiles", 3),
+        config("bigNumber", 3),
+        config("bigNumber", 3, "tiles"),
         fullWidth(8),
       ),
     ).toBe(4);
@@ -57,8 +59,8 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   it("grows a Big Numbers tiles block when a metric adds a row of tiles", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("kpiTiles", 4),
-        config("kpiTiles", 5),
+        config("bigNumber", 4, "tiles"),
+        config("bigNumber", 5, "tiles"),
         fullWidth(4),
       ),
     ).toBe(6);
@@ -67,18 +69,28 @@ describe("getBigNumberTilesHeightAfterEdit", () => {
   it("leaves the height alone when the tile count doesn't change", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
-        config("kpiTiles", 5),
-        config("kpiTiles", 5),
+        config("bigNumber", 5, "tiles"),
+        config("bigNumber", 5, "tiles"),
         fullWidth(10),
       ),
     ).toBeNull();
   });
 
-  it("leaves other chart types alone", () => {
+  it("leaves Big Numbers cards alone", () => {
+    expect(
+      getBigNumberTilesHeightAfterEdit(
+        config("bigNumber", 3, "cards"),
+        config("bigNumber", 5, "cards"),
+        fullWidth(8),
+      ),
+    ).toBeNull();
+  });
+
+  it("ignores a Tiles style on other chart types", () => {
     expect(
       getBigNumberTilesHeightAfterEdit(
         config("bar", 3),
-        config("bar", 5),
+        config("bar", 5, "tiles"),
         fullWidth(8),
       ),
     ).toBeNull();
