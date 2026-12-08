@@ -41,11 +41,7 @@ export default function DashboardViewQueriesButton({
                 disabled={count === 0}
                 onClick={onClick}
                 className={className}
-                variant={
-                  buttonProps.variant === "soft-outline"
-                    ? "soft"
-                    : (buttonProps.variant ?? "ghost")
-                }
+                variant={buttonProps.variant ?? "ghost"}
                 // A failed refresh always wins; otherwise the caller picks the
                 // accent (the icon inherits it via currentColor).
                 color={

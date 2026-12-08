@@ -543,6 +543,14 @@ button.decisionBox {
 
 .dockSpacer {
   margin-left: auto;
+  // One gap around it, not two.
+  margin-right: calc(-1 * var(--space-2));
+}
+
+// Room for the page menu beside the verdicts.
+.dockCrowded :global(.rt-Button):not(.dockPrevious, .dockIcon) {
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
 }
 
 // Back is the lesser way through: a caret, half again as wide as it is tall.
@@ -558,15 +566,18 @@ button.decisionBox {
   .pagerWord {
     display: none;
   }
+}
 
-  // At the Summary the verdicts need the room: Back steps out without the
-  // page menu.
+// Only when the verdicts truly need the room does the page menu step out.
+@container review (max-width: 400px) {
   .dockCrowded .pagerMenu {
     display: none;
   }
 }
 
 .pagerLabelChange {
+  overflow: hidden;
+  text-overflow: ellipsis;
   animation: fadeUp 0.25s $ease;
 }
 
@@ -1192,6 +1203,7 @@ button.decisionBox {
 .pagerMenu {
   all: unset;
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-1);
   padding: 6px var(--space-2);
@@ -1237,6 +1249,11 @@ button.decisionBox {
 // The two verdicts as wide as each other; one already given keeps its own size.
 .approveButton {
   min-width: 140px;
+}
+
+// The caret is its own breathing room.
+.chosenVerdict {
+  padding-right: var(--space-2);
 }
 
 .decisions {

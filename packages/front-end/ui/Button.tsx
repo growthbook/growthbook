@@ -7,14 +7,12 @@ import {
   useState,
 } from "react";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
-import clsx from "clsx";
 import { radixSize, Size as SharedSize } from "@/ui/sizes";
-import styles from "./Button.module.scss";
 
 // "inherit" drops the forced accent color so the button inherits the
 // surrounding Radix accent context (e.g. a Callout's status color).
 export type Color = "violet" | "red" | "green" | "gray" | "inherit";
-export type Variant = "solid" | "soft" | "outline" | "ghost" | "soft-outline";
+export type Variant = "solid" | "soft" | "outline" | "ghost";
 export type Size = SharedSize<"sm" | "md" | "lg" | "xl">;
 
 export type Props = {
@@ -69,7 +67,6 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       wrap = false,
       truncate = false,
       style,
-      className,
       ...otherProps
     },
     ref: ForwardedRef<HTMLButtonElement>,
@@ -87,10 +84,6 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       <RadixButton
         ref={ref}
         {...otherProps}
-        className={clsx(
-          variant === "soft-outline" && styles.softOutline,
-          className,
-        )}
         style={
           wrap
             ? {
@@ -123,7 +116,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
             : undefined
         }
         color={color === "inherit" ? undefined : color}
-        variant={variant === "soft-outline" ? "soft" : variant}
+        variant={variant}
         size={radixSize(size)}
         disabled={disabled}
         loading={loading}
@@ -190,7 +183,7 @@ export const WhiteButton = forwardRef<HTMLButtonElement, WhiteButtonProps>(
               }
             : undefined
         }
-        variant={variant === "soft-outline" ? "soft" : variant}
+        variant={variant}
         size={radixSize(size)}
         disabled={disabled}
         loading={loading}

@@ -939,13 +939,14 @@ function ReviewDecisions({
       trigger={
         <Button
           size="md"
-          variant="soft-outline"
+          variant="outline"
           color={color}
+          className={styles.chosenVerdict}
           icon={revisionStatusIcon(
             color === "green" ? "approved" : "changes-requested",
           )}
         >
-          <Flex as="span" align="center" gap="2">
+          <Flex as="span" align="center" gap="1">
             {label}
             <PiCaretDown aria-hidden />
           </Flex>
