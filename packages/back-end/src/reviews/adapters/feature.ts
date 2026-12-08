@@ -53,7 +53,7 @@ export function featureLogComment(entry: {
   if (entry.deleted) return deletedComment(entry);
   const decision = COMMENT_ACTIONS[entry.action];
   if (!decision) return null;
-  const payload = logPayload(entry.value || "{}");
+  const payload = logPayload(entry.value);
   const text = typeof payload.comment === "string" ? payload.comment : "";
   if (decision === "comment" && !text) return null;
   const anchor = reviewAnchorSchema.safeParse(entry.anchor);

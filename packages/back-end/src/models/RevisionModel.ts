@@ -12,6 +12,7 @@ import {
   getApprovalFlowSettings,
   entityProjects,
   isRevisionEditLockedBySchedule,
+  isInReviewCycle,
   REVIEW_CYCLE_STATUSES,
   reviewCycleOf,
   reviewCycleSupersededMessage,
@@ -1580,13 +1581,9 @@ export class RevisionModel extends BaseClass {
       async (existing) => {
         await assertCasAuthority(authority, existing);
         if (reviewCycleOf(existing) !== expectedReviewCycle) {
-          throw new Error(reviewCycleSupersededMessage("retraction"));
+          throw new Error(reviewCycleSupersededMessage("resolution"));
         }
-        if (
-          !(REVIEW_CYCLE_STATUSES as readonly string[]).includes(
-            existing.status,
-          )
-        ) {
+        if (!isInReviewCycle(existing.status)) {
           throw new Error(
             `Can only resolve a change request while the revision is in review (status is "${existing.status}")`,
           );

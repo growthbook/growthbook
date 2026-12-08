@@ -460,7 +460,6 @@ function RailThread({
   own,
   open,
   active = false,
-  dim,
   rule,
   onOpen,
   onReply,
@@ -473,7 +472,6 @@ function RailThread({
   own: OwnComments;
   open: boolean;
   active?: boolean;
-  dim: boolean;
   rule: string | null;
   reacting: Reacting | null;
   onOpen: () => void;
@@ -519,7 +517,6 @@ function RailThread({
         headless && styles.threadHeadless,
         layered && styles.threadLayered,
       )}
-      data-dim={dim ? "1" : undefined}
       data-thread
     >
       {/* Opens on its own while you're on its change; a click opens it now. */}
@@ -544,13 +541,11 @@ function RailThread({
           <div className={styles.threadBody}>
             <CommentThread
               item={item}
-              view={view}
               canReply={canReply}
               onReply={onReply}
               own={own}
               reacting={reacting}
               aside={headless ? verdict : null}
-              beside
             />
             {onNewThread && (
               <div className={styles.newThread}>
@@ -623,7 +618,7 @@ function DraftCard({
       ?.querySelector<HTMLElement>("[contenteditable='true'], textarea")
       ?.focus({ preventScroll: true });
   }, [placed]);
-  const about = anchorLabel(
+  const label = threadLabel(
     {
       id: "draft",
       author: null,
@@ -636,8 +631,8 @@ function DraftCard({
       deleted: false,
     },
     view.changes,
+    rule,
   );
-  const label = about && rule ? `${rule}: ${about}` : about;
   return (
     <div
       ref={box}
@@ -1275,7 +1270,6 @@ export default function ReviewScroll({
   // the revision's heading. A verdict is a thread even with nothing said, so
   // it can take replies; a retracted one with nothing said isn't.
   const placed = useMemo(() => {
-    const top = headingEl;
     const first = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
     return threads.flatMap((item): Placed[] => {
       if (item.kind !== "comment") return [];
@@ -1286,7 +1280,9 @@ export default function ReviewScroll({
         !!c.text ||
         c.deleted ||
         (c.decision !== "comment" && !item.withdrawn && !isVerdictLine(c));
-      return shown && top ? [{ item, section: first, el: top }] : [];
+      return shown && headingEl
+        ? [{ item, section: first, el: headingEl }]
+        : [];
     });
   }, [threads, sections, headingEl, inline]);
 
@@ -1461,8 +1457,7 @@ export default function ReviewScroll({
   }, [linkedComment, placedCount]);
 
   const draftEl = draft
-    ? ((draft.anchor ? changeElement(draft.anchor) : null) ??
-      (draft.anchor ? null : headingEl) ??
+    ? ((draft.anchor ? changeElement(draft.anchor) : headingEl) ??
       sections.find((s) => s.key === draft.section)?.el ??
       null)
     : null;
@@ -1476,8 +1471,8 @@ export default function ReviewScroll({
           ) ?? []),
         ]
       : [];
-    const spots = icons.map(
-      (el) => JSON.parse(el.dataset.commentOn ?? "") as ReviewAnchor,
+    const spots = icons.flatMap(
+      (el) => parseAnchor(el.dataset.commentOn) ?? [],
     );
     // Icons that name the threads they show, as the raw diff's lines do.
     const shown = new Set(
@@ -1533,8 +1528,7 @@ export default function ReviewScroll({
         ? draft.under
         : "draft"
       : (generalFocus?.id ??
-        placed.find((p) => p.item.comment.id === activeThread)?.item.comment
-          .id ??
+        working?.item.comment.id ??
         placed.find((p) => openOverride[p.item.comment.id])?.item.comment.id ??
         placed.find((p) => p.section === current && isGeneral(p) === atHeading)
           ?.item.comment.id ??
@@ -1572,19 +1566,14 @@ export default function ReviewScroll({
       verdict: v,
       thread: placed.find((p) => isVerdictOf(p.item.comment, v)),
     }));
-  const hasGeneral = decisions.length > 0;
 
   // Which change is under review. On a phone, the page you're on. Wider,
   // only while you're at it: pointing at it, or in its comments.
   const engaged =
     mode === "phone"
       ? shown
-      : (preview ??
-        draft?.section ??
-        placed.find((p) => p.item.comment.id === activeThread)?.section ??
-        null);
+      : (preview ?? draft?.section ?? working?.section ?? null);
   useEffect(() => {
-    if (sections.length < 1) return;
     // The Summary isn't a page you select.
     sections.forEach((s) =>
       s.el.setAttribute("data-review-dim", s.key === engaged ? "0" : "1"),
@@ -1729,6 +1718,22 @@ export default function ReviewScroll({
   };
   const setDraftMode = (requestChanges: boolean) =>
     setDraft((d) => d && { ...d, requestChanges });
+  const draftCard = (d: Draft, ready: boolean, bare = false) => (
+    <DraftCard
+      bare={bare}
+      draft={d}
+      view={view}
+      rule={ruleNo(sections, d.section, d.anchor)}
+      placed={ready}
+      canRequestChanges={canRequestChanges}
+      onMode={setDraftMode}
+      onCancel={() => setDraft(null)}
+      onPost={async (text) => {
+        await post(text, d.anchor, d.requestChanges);
+        setDraft(null);
+      }}
+    />
+  );
   const toggleComments = () => {
     if (sheetShown) {
       setSheetOpen(false);
@@ -1745,9 +1750,7 @@ export default function ReviewScroll({
     total: sections.length,
     flagged: (key) => flagged.has(key),
     pending: draft?.anchor ?? null,
-    active:
-      placed.find((p) => p.item.comment.id === activeThread)?.item.comment
-        .anchor ?? null,
+    active: working?.item.comment.anchor ?? null,
     home: (id) =>
       placed.find((p) => p.item.comment.id === id && p.el !== headingEl)?.el ??
       null,
@@ -1797,7 +1800,6 @@ export default function ReviewScroll({
         view={view}
         own={own}
         open={isOpen(p)}
-        dim={false}
         rule={ruleNo(sections, p.section, p.item.comment.anchor)}
         canReply={view.permissions.canComment}
         onReply={reply}
@@ -1846,22 +1848,9 @@ export default function ReviewScroll({
                 )}
               </>
             )}
-            {draft && draft.section === shown && (
-              <DraftCard
-                bare
-                draft={draft}
-                view={view}
-                rule={ruleNo(sections, draft.section, draft.anchor)}
-                placed={sheetShown}
-                canRequestChanges={canRequestChanges}
-                onMode={setDraftMode}
-                onCancel={() => setDraft(null)}
-                onPost={async (text) => {
-                  await post(text, draft.anchor, draft.requestChanges);
-                  setDraft(null);
-                }}
-              />
-            )}
+            {draft &&
+              draft.section === shown &&
+              draftCard(draft, sheetShown, true)}
             {!draft && shown !== SUMMARY && view.permissions.canComment && (
               <Box>
                 <Button
@@ -2043,72 +2032,67 @@ export default function ReviewScroll({
               )}
             </div>
           </div>
-          {hasGeneral && (
+          {decisions.length > 0 && (
             <Flex direction="column" gap="2" className={styles.general}>
-              {decisions.length > 0 && (
-                <Flex direction="column" gap="2">
-                  {decisions.map(({ verdict: v, thread }) => {
-                    const changes = v.decision === "changes-requested";
-                    const row = (
-                      <Flex align="center" gap="2">
-                        <ReviewerVerdictIcon
-                          status={v.decision}
-                          name={v.name}
-                          timestamp={v.dateCreated ?? undefined}
-                        />
-                        {/* One line of text, so it all sits on one baseline. */}
-                        {/* What they said follows on the same line, cut short. */}
-                        <span className={styles.decisionLine}>
-                          <span className={styles.decisionWho}>
-                            <Text size="sm" whiteSpace="nowrap">
-                              <Text
-                                size="inherit"
-                                weight="medium"
-                                color="text-high"
-                              >
-                                {v.name}
-                              </Text>{" "}
-                              {changes ? "requested changes" : "approved"}
-                              {v.dateCreated && (
-                                <Text size="inherit" color="text-low">
-                                  {" "}
-                                  · {formatShortAgo(new Date(v.dateCreated))}
-                                </Text>
-                              )}
+              {decisions.map(({ verdict: v, thread }) => {
+                const changes = v.decision === "changes-requested";
+                const row = (
+                  <Flex align="center" gap="2">
+                    <ReviewerVerdictIcon
+                      status={v.decision}
+                      name={v.name}
+                      timestamp={v.dateCreated ?? undefined}
+                    />
+                    {/* One line of text, so it all sits on one baseline;
+                            what they said follows, cut short. */}
+                    <span className={styles.decisionLine}>
+                      <span className={styles.decisionWho}>
+                        <Text size="sm" whiteSpace="nowrap">
+                          <Text
+                            size="inherit"
+                            weight="medium"
+                            color="text-high"
+                          >
+                            {v.name}
+                          </Text>{" "}
+                          {changes ? "requested changes" : "approved"}
+                          {v.dateCreated && (
+                            <Text size="inherit" color="text-low">
+                              {" "}
+                              · {formatShortAgo(new Date(v.dateCreated))}
                             </Text>
-                          </span>
-                          {thread?.item.comment.text && (
-                            <span className={styles.decisionComment}>
-                              <Text size="sm" whiteSpace="nowrap">
-                                {"\u00a0· "}
-                                {thread.item.comment.text}
-                              </Text>
-                            </span>
                           )}
+                        </Text>
+                      </span>
+                      {thread?.item.comment.text && (
+                        <span className={styles.decisionComment}>
+                          <Text size="sm" whiteSpace="nowrap">
+                            {"\u00a0· "}
+                            {thread.item.comment.text}
+                          </Text>
                         </span>
-                        {thread && (
-                          <PiCaretRightBold className={styles.decisionCaret} />
-                        )}
-                      </Flex>
-                    );
-                    const box = styles.decisionBox;
-                    return thread ? (
-                      <button
-                        key={v.userId}
-                        type="button"
-                        className={box}
-                        onClick={() => jumpToThread(thread)}
-                      >
-                        {row}
-                      </button>
-                    ) : (
-                      <div key={v.userId} className={box}>
-                        {row}
-                      </div>
-                    );
-                  })}
-                </Flex>
-              )}
+                      )}
+                    </span>
+                    {thread && (
+                      <PiCaretRightBold className={styles.decisionCaret} />
+                    )}
+                  </Flex>
+                );
+                return thread ? (
+                  <button
+                    key={v.userId}
+                    type="button"
+                    className={styles.decisionBox}
+                    onClick={() => jumpToThread(thread)}
+                  >
+                    {row}
+                  </button>
+                ) : (
+                  <div key={v.userId} className={styles.decisionBox}>
+                    {row}
+                  </div>
+                );
+              })}
             </Flex>
           )}
           <div className={styles.groupHead}>
@@ -2364,6 +2348,7 @@ export default function ReviewScroll({
             {marked.map((p) => {
               const id = p.item.comment.id;
               if (inline) {
+                const count = markerCount(p);
                 return (
                   <div
                     key={id}
@@ -2375,11 +2360,9 @@ export default function ReviewScroll({
                   >
                     <CommentBubble
                       shown
-                      count={markerCount(p) > 1 ? markerCount(p) : 0}
+                      count={count > 1 ? count : 0}
                       aria-label={
-                        markerCount(p) > 1
-                          ? `Open ${markerCount(p)} comments`
-                          : "Open comment"
+                        count > 1 ? `Open ${count} comments` : "Open comment"
                       }
                       onClick={() => jumpToThread(p)}
                     />
@@ -2415,7 +2398,6 @@ export default function ReviewScroll({
                     own={own}
                     open={isOpen(p)}
                     active={activeThread === id && isOpen(p)}
-                    dim={false}
                     rule={ruleNo(sections, p.section, p.item.comment.anchor)}
                     canReply={view.permissions.canComment}
                     onReply={reply}
@@ -2441,19 +2423,7 @@ export default function ReviewScroll({
                   transform: `translateY(${layout.tops.draft ?? 0}px)`,
                 }}
               >
-                <DraftCard
-                  draft={draft}
-                  view={view}
-                  rule={ruleNo(sections, draft.section, draft.anchor)}
-                  placed={layout.tops.draft !== undefined}
-                  canRequestChanges={canRequestChanges}
-                  onMode={setDraftMode}
-                  onCancel={() => setDraft(null)}
-                  onPost={async (text) => {
-                    await post(text, draft.anchor, draft.requestChanges);
-                    setDraft(null);
-                  }}
-                />
+                {draftCard(draft, layout.tops.draft !== undefined)}
               </div>
             )}
           </div>

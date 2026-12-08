@@ -220,10 +220,10 @@ export interface Props {
   // With actionsOnly: the host's current description, sent with a request or
   // a publish in place of this section's own copy of the draft.
   description?: string;
-  // The server's answers for this revision, when the host has them. They
-  // replace this section's own predictions.
   // With actionsOnly: counts the host's requests to publish past review.
   bypassAsked?: number;
+  // The server's answers for this revision, when the host has them. They
+  // replace this section's own predictions.
   serverRights?: {
     canRequestReview: boolean;
     canRecall: boolean;

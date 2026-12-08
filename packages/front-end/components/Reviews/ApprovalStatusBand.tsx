@@ -75,13 +75,10 @@ function RequirementLine({
   footprint,
   unmet,
   unmetProjects = [],
-  teamsOnly = false,
 }: {
   footprint?: ReviewFootprint;
   unmet: UnmetTeams;
   unmetProjects?: UnmetProjects;
-  // Leaves out what the draft reaches, where the page already lists it.
-  teamsOnly?: boolean;
 }) {
   const envs =
     footprint?.scope === "environments" ? (footprint.environments ?? []) : null;
@@ -93,7 +90,7 @@ function RequirementLine({
   // Only "everywhere" (a global value change) truly lands in every
   // environment. "unbound" is metadata-only and "any" sanctions nothing, so
   // neither claims reach.
-  const reach = teamsOnly ? null : envs?.length ? (
+  const reach = envs?.length ? (
     <>
       changes <strong>{envs.join(", ")}</strong>
     </>
@@ -189,26 +186,26 @@ export default function ApprovalStatusBand({
             </>
           }
         />
-        {teamRules.map((rule) => (
+        {[
+          ...teamRules.map((rule) => ({
+            key: rule.teams.map((t) => t.id).join(","),
+            met: rule.met,
+            title: `Approval from ${describeApproverTeams(rule.teams)}`,
+          })),
+          ...projectRules.map((project) => ({
+            key: project.id,
+            met: project.met,
+            title: project.name
+              ? `Approval from a ${project.name} Project reviewer`
+              : "Approval from a reviewer in a Project you don't have access to",
+          })),
+        ].map(({ key, met, title }) => (
           <NoticeBanner
-            key={rule.teams.map((t) => t.id).join(",")}
+            key={key}
             todo
-            icon={rule.met ? <PiCheckBold /> : <PiUsersThreeBold />}
-            iconColor={rule.met ? "green" : owedColor}
-            title={`Approval from ${describeApproverTeams(rule.teams)}`}
-          />
-        ))}
-        {projectRules.map((project) => (
-          <NoticeBanner
-            key={project.id}
-            todo
-            icon={project.met ? <PiCheckBold /> : <PiUsersThreeBold />}
-            iconColor={project.met ? "green" : owedColor}
-            title={
-              project.name
-                ? `Approval from a ${project.name} Project reviewer`
-                : "Approval from a reviewer in a Project you don't have access to"
-            }
+            icon={met ? <PiCheckBold /> : <PiUsersThreeBold />}
+            iconColor={met ? "green" : owedColor}
+            title={title}
           />
         ))}
       </>

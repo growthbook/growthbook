@@ -3,7 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
 import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
-import Button from "@/ui/Button";
+import Button, { type Color as ButtonColor } from "@/ui/Button";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
@@ -21,14 +21,25 @@ const REVIEW_DECISIONS: ReviewDecision[] = [
 
 const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
 
-// Wire-format decisions for the generic revision system
-// (POST /revision/:id/review).
-const SUBMIT_LABEL: Record<ReviewDecision, string> = {
-  Comment: "Comment",
-  "Requested Changes": "Request changes",
-  Approved: "Approve",
+const SUBMIT: Record<
+  ReviewDecision,
+  { label: string; color: ButtonColor; icon?: React.ReactNode }
+> = {
+  Comment: { label: "Comment", color: "violet" },
+  "Requested Changes": {
+    label: "Request changes",
+    color: "red",
+    icon: revisionStatusIcon("changes-requested"),
+  },
+  Approved: {
+    label: "Approve",
+    color: "green",
+    icon: revisionStatusIcon("approved"),
+  },
 };
 
+// Wire-format decisions for the generic revision system
+// (POST /revision/:id/review).
 export type GenericReviewDecision = "comment" | "request-changes" | "approve";
 
 const GENERIC_DECISIONS: Record<ReviewDecision, GenericReviewDecision> = {
@@ -267,25 +278,13 @@ export default function ReviewCommentPopover({
   );
   const submitButton = (
     <Button
-      color={
-        decision === "Approved"
-          ? "green"
-          : decision === "Requested Changes"
-            ? "red"
-            : "violet"
-      }
-      icon={
-        decision === "Approved"
-          ? revisionStatusIcon("approved")
-          : decision === "Requested Changes"
-            ? revisionStatusIcon("changes-requested")
-            : undefined
-      }
+      color={SUBMIT[decision].color}
+      icon={SUBMIT[decision].icon}
       onClick={() => doSubmit(willPublish)}
       loading={loading}
       disabled={!canSubmit}
     >
-      {willPublish ? publishCtaLabel : SUBMIT_LABEL[decision]}
+      {willPublish ? publishCtaLabel : SUBMIT[decision].label}
     </Button>
   );
 

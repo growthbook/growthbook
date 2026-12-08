@@ -153,7 +153,7 @@ export function ReviewerRow({
 // stands, soft with an hourglass once stale, a dashed ring when it can't count
 // toward approval, a spinner while it's awaited, and a bubble for a comment
 // without one.
-export function ReviewerGlyph({ r }: { r: ReviewViewReviewer }) {
+function ReviewerGlyph({ r }: { r: ReviewViewReviewer }) {
   if (r.state === "approved" || r.state === "changes") {
     return (
       <ReviewerVerdictIcon
@@ -192,16 +192,6 @@ export function ReviewerGlyph({ r }: { r: ReviewViewReviewer }) {
         </Avatar>
       </span>
     </Tooltip>
-  );
-}
-
-// Who may be asked for a review, while the revision is open.
-export function canAskReviewers(view: ReviewRequestView): boolean {
-  return (
-    view.permissions.canManageAsks &&
-    ["draft", "pending-review", "approved", "changes-requested"].includes(
-      view.status,
-    )
   );
 }
 
@@ -474,7 +464,11 @@ export default function ReviewerList({
   const { teams, userId } = useUser();
   const [error, setError] = useState<string | null>(null);
   const base = reviewApiPath(view.engine, view.ref);
-  const editable = canAskReviewers(view);
+  const editable =
+    view.permissions.canManageAsks &&
+    ["draft", "pending-review", "approved", "changes-requested"].includes(
+      view.status,
+    );
   const [openTeams, setOpenTeams] = useState<Set<string>>(new Set());
   const toggleTeam = (id: string) =>
     setOpenTeams((open) => {

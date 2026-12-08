@@ -616,8 +616,7 @@ export default function ExperimentHeader({
       />
     </Text>
   ) : (
-    // Short of room, it ends in an ellipsis; its tooltip
-    // has every date.
+    // Short of room, it ends in an ellipsis; its tooltip has every date.
     <Box
       ref={datesBox}
       minWidth="0"

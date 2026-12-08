@@ -2,8 +2,6 @@ import type { ReviewAnchor } from "shared/validators";
 
 // Comments on the raw diff's lines use the same anchors as the change cards,
 // so a comment made in either view shows in both, at about the same place.
-// Comments from the old diff's line references (a diff-ref block in their
-// text) carry no anchor; we're not trying to place those precisely.
 
 export type Side = "L" | "R";
 
@@ -20,7 +18,7 @@ export type DiffSectionScope =
 // lookup finds it by (none for a rule as a whole, found by its section).
 export type LineSpot = { anchor: ReviewAnchor; target: string | null };
 
-const escapePointer = (key: string) =>
+export const escapePointer = (key: string) =>
   key.replace(/~/g, "~0").replace(/\//g, "~1");
 const unescapePointer = (key: string) =>
   key.replace(/~1/g, "/").replace(/~0/g, "~");

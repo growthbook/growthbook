@@ -22,7 +22,7 @@ export function isSameReviewCycle(
 }
 
 export function reviewCycleSupersededMessage(
-  what: "review" | "retraction",
+  what: "review" | "retraction" | "resolution",
 ): string {
   return `This review request was superseded — the draft was recalled and resubmitted while your ${what} was in flight. Reload and review the current request.`;
 }
@@ -40,6 +40,19 @@ export function foldVerdict<T extends { decision: string; resolved?: boolean }>(
   return next;
 }
 
+// Each reviewer's verdict once foldVerdict has run over theirs, in order.
+export function latestVerdicts<
+  T extends { userId: string; decision: string; resolved?: boolean },
+>(verdicts: Iterable<T>): T[] {
+  const latest = new Map<string, T>();
+  for (const r of verdicts) {
+    const standing = foldVerdict(latest.get(r.userId), r);
+    if (standing) latest.set(r.userId, standing);
+    else latest.delete(r.userId);
+  }
+  return [...latest.values()];
+}
+
 // Each reviewer's latest verdict still in force. Comments carry none, and
 // stale verdicts were given on older content or an earlier review cycle.
 export function standingReviews<
@@ -50,14 +63,9 @@ export function standingReviews<
     resolved?: boolean;
   },
 >(reviews: readonly T[]): T[] {
-  const latest = new Map<string, T>();
-  for (const r of reviews) {
-    if (r.decision === "comment" || r.stale) continue;
-    const standing = foldVerdict(latest.get(r.userId), r);
-    if (standing) latest.set(r.userId, standing);
-    else latest.delete(r.userId);
-  }
-  return [...latest.values()];
+  return latestVerdicts(
+    reviews.filter((r) => r.decision !== "comment" && !r.stale),
+  );
 }
 
 // Changes requested outrank approvals; callers choose the no-verdict fallback.

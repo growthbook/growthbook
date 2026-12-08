@@ -12,7 +12,10 @@ import {
 } from "shared/validators";
 import type { RevisionLog } from "shared/types/feature-revision";
 import type { RadixColor } from "@/ui/HelperText";
-import { pathSegments } from "@/components/ReviewRequests/diffAnchors";
+import {
+  escapePointer,
+  pathSegments,
+} from "@/components/ReviewRequests/diffAnchors";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import type {
   ReviewComment,
@@ -109,7 +112,7 @@ export function keyedDiff(
 
 // The path a comment on one of a field's keys anchors to (JSON Pointer).
 export function keyPath(field: string, key: string): string {
-  return `/${field}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+  return `/${field}/${escapePointer(key)}`;
 }
 
 export function splitFeatureRef(ref: string): {

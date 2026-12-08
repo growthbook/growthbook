@@ -7,7 +7,7 @@ import type {
 } from "shared/types/organization";
 import type { TeamInterface } from "shared/types/team";
 import type { ConstantInterface } from "shared/types/constant";
-import { foldVerdict } from "../enterprise/reviewCycle";
+import { latestVerdicts } from "../enterprise/reviewCycle";
 import type {
   RevisionTargetType,
   Revision,
@@ -963,21 +963,14 @@ export function toHookReviewerVerdicts<U, T>(
   timestamp: Date;
   teams: T[];
 }[] {
-  const ordered = [...reviews].sort(
-    (a, b) => a.dateCreated.getTime() - b.dateCreated.getTime(),
-  );
-  const latest = new Map<string, (typeof reviews)[number]>();
-  for (const r of ordered) {
-    if (!VERDICT_BASE[r.decision]) continue;
-    const standing = foldVerdict(latest.get(r.userId), r);
-    if (standing) latest.set(r.userId, standing);
-    else latest.delete(r.userId);
-  }
-  return Array.from(latest, ([userId, r]) => {
+  const ordered = reviews
+    .filter((r) => VERDICT_BASE[r.decision])
+    .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime());
+  return latestVerdicts(ordered).map((r) => {
     const base = VERDICT_BASE[r.decision];
-    const enriched = enrich(userId);
+    const enriched = enrich(r.userId);
     return {
-      userId,
+      userId: r.userId,
       user: r.user ?? enriched.user,
       teams: enriched.teams,
       status: (r.stale ? `${base}-stale` : base) as ReviewerVerdictStatus,

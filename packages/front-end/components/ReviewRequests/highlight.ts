@@ -64,14 +64,6 @@ export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   return null;
 }
 
-export function revealInChanges(anchor: ReviewAnchor): void {
-  const el =
-    changeElement(anchor) ??
-    (anchor.type === "rule" ? find(target(`env:${anchor.env}`)) : null) ??
-    find(target("changes"));
-  if (el) flashElement(el);
-}
-
 // Changes loads on its own, so wait a few seconds for the change to be drawn.
 // One never drawn (inside a collapsed group) leaves the page where it is.
 export function revealWhenDrawn(anchor: ReviewAnchor): () => void {

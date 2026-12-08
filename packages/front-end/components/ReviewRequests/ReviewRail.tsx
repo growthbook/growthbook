@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { PiArrowRight, PiTrash } from "react-icons/pi";
+import { PiTrash } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { formatShortAgo } from "shared/dates";
 import Markdown from "@/components/Markdown/Markdown";
@@ -15,7 +15,6 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Avatar from "@/ui/Avatar";
 import Badge from "@/ui/Badge";
-import Tooltip from "@/ui/Tooltip";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -25,14 +24,9 @@ import { ReviewerRow } from "./ReviewerList";
 import { ReviewStateBadge } from "./ReviewStateBadge";
 import { RULE_TYPE_LABEL } from "./RuleCards";
 import { ruleFieldLabel } from "./ChangeCards";
-import { commentDomId, revealInChanges } from "./highlight";
+import { commentDomId } from "./highlight";
 import styles from "./ReviewRail.module.scss";
-import {
-  anchorFieldLabel,
-  isVerdictLine,
-  type ReviewEvent,
-  type ThreadItem,
-} from "./utils";
+import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -52,7 +46,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// Who and what the revision is, under its title.
 // The revision in brief, atop the outline: its name on one line, then who
 // wrote it.
 export function RevisionAbout({
@@ -228,68 +221,6 @@ function CommentHeader({
   );
 }
 
-function CommentCard({
-  comment: c,
-  label,
-  onShow,
-  plain,
-}: {
-  comment: ReviewComment;
-  label: string | null;
-  onShow?: () => void;
-  // Inside a card already: the text alone.
-  plain: boolean;
-}) {
-  return (
-    <Box
-      data-comment-card=""
-      mt="1"
-      px={plain ? "0" : "3"}
-      py={plain ? "0" : "2"}
-      style={
-        plain
-          ? undefined
-          : {
-              background: "var(--color-panel-solid)",
-              border: "1px solid var(--gray-a5)",
-              borderRadius: "var(--radius-3)",
-            }
-      }
-    >
-      {label && (
-        <Flex mb="2" style={{ marginTop: -2 }}>
-          {onShow ? (
-            <Tooltip content="Show in Changes">
-              <button
-                type="button"
-                className={styles.anchorTag}
-                onClick={onShow}
-              >
-                <Badge
-                  label={
-                    <>
-                      {label}
-                      <PiArrowRight className={styles.jumpIcon} />
-                    </>
-                  }
-                  color="gray"
-                  size="xs"
-                  radius="small"
-                />
-              </button>
-            </Tooltip>
-          ) : (
-            <Badge label={label} color="gray" size="xs" radius="small" />
-          )}
-        </Flex>
-      )}
-      <Text as="div" size="sm">
-        <Markdown>{c.text}</Markdown>
-      </Text>
-    </Box>
-  );
-}
-
 export type OwnComments = {
   canEdit: (c: ReviewComment) => boolean;
   canDelete: (c: ReviewComment) => boolean;
@@ -302,26 +233,20 @@ export type OwnComments = {
 
 function CommentEntry({
   comment: c,
-  label,
   reply = false,
   withdrawn = false,
   superseded = false,
   own,
-  onShow,
-  plain = false,
   reactions = [],
   reacting = null,
   aside = null,
   footer = null,
 }: {
   comment: ReviewComment;
-  label: string | null;
   reply?: boolean;
   withdrawn?: boolean;
   superseded?: boolean;
   own: OwnComments;
-  onShow?: () => void;
-  plain?: boolean;
   reactions?: ReviewComment[];
   reacting?: Reacting | null;
   aside?: ReactNode;
@@ -351,7 +276,7 @@ function CommentEntry({
         reply={reply}
         withdrawn={withdrawn}
         superseded={superseded}
-        stateless={plain && !reply}
+        stateless={!reply}
         aside={aside}
         actions={
           !editing &&
@@ -413,12 +338,11 @@ function CommentEntry({
         </Box>
       ) : (
         c.text && (
-          <CommentCard
-            comment={c}
-            label={label}
-            onShow={onShow}
-            plain={plain}
-          />
+          <Box data-comment-card="" mt="1">
+            <Text as="div" size="sm">
+              <Markdown>{c.text}</Markdown>
+            </Text>
+          </Box>
         )
       )}
       {!editing && (
@@ -434,26 +358,20 @@ function CommentEntry({
   );
 }
 
+// A thread, in its card beside the change it's about.
 export function CommentThread({
   item,
-  view,
   canReply,
   onReply,
   own,
-  onReveal,
-  beside = false,
   reacting = null,
   aside = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
-  view: ReviewRequestView;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;
   own: OwnComments;
-  onReveal?: () => void;
   reacting?: Reacting | null;
-  // In a card beside the change it's about: no label, no frame of its own.
-  beside?: boolean;
   // At the end of its author's line.
   aside?: ReactNode;
 }) {
@@ -464,17 +382,12 @@ export function CommentThread({
     if (replying) replyBox.current?.scrollIntoView({ block: "nearest" });
   }, [replying]);
   const c = item.comment;
-  const label = beside ? null : anchorLabel(c, view.changes);
-  const anchor = c.anchor;
-  const showable =
-    anchor && anchor.type !== "comment" && !c.anchorMissing ? anchor : null;
   // A verdict takes replies even with nothing said, and a deleted comment's
   // thread stays open to them.
   const replyable =
     canReply &&
     (!!c.text || c.deleted || c.decision !== "comment") &&
     !isVerdictLine(c);
-  const threaded = item.replies.length > 0 || replying;
   const replyLink = (
     <Link size="sm" weight="medium" onClick={() => setReplying(true)}>
       Reply
@@ -499,11 +412,9 @@ export function CommentThread({
     >
       <Flex
         align="start"
-        position="relative"
         className={styles.comment}
         style={{ gap: AVATAR_GAP }}
       >
-        {threaded && !beside && <TrunkLine top={AVATAR_TOP + 24 + 4} />}
         <AvatarSlot>
           {c.deleted ? (
             <Avatar size="sm" variant="soft" color="gray">
@@ -523,34 +434,19 @@ export function CommentThread({
           ) : (
             <CommentEntry
               comment={c}
-              label={label}
               withdrawn={item.withdrawn}
               superseded={item.superseded}
               own={own}
-              plain={beside}
               reactions={item.reactions[c.id]}
               reacting={reacting}
               aside={aside}
               footer={footer(c.id)}
-              onShow={
-                showable
-                  ? () => {
-                      onReveal?.();
-                      revealInChanges(showable);
-                    }
-                  : undefined
-              }
             />
           )}
         </Box>
       </Flex>
-      {item.replies.map((r, i) => (
-        <ReplyRow
-          key={r.id}
-          flat={beside}
-          elbow={i === 0 ? LINE_H / 2 : null}
-          chained={replying || i < item.replies.length - 1}
-        >
+      {item.replies.map((r) => (
+        <Box key={r.id} pt="3">
           <Flex
             align="start"
             id={commentDomId(r.id)}
@@ -567,39 +463,31 @@ export function CommentThread({
             <Box flexGrow="1" minWidth="0">
               <CommentEntry
                 comment={r}
-                label={beside ? null : anchorLabel(r, view.changes)}
                 reply
                 own={own}
-                plain={beside}
                 reactions={item.reactions[r.id]}
                 reacting={reacting}
                 footer={footer(r.id)}
               />
             </Box>
           </Flex>
-        </ReplyRow>
+        </Box>
       ))}
       {replying && (
-        <ReplyRow
-          flat={beside}
-          elbow={item.replies.length ? null : 18}
-          chained={false}
-        >
-          <Box ref={replyBox}>
-            <CommentComposer
-              autofocus
-              mentions
-              compact
-              cta="Reply"
-              placeholder="Reply…"
-              onCancel={() => setReplying(false)}
-              onSubmit={async (text) => {
-                await onReply(c.id, text);
-                setReplying(false);
-              }}
-            />
-          </Box>
-        </ReplyRow>
+        <Box pt="3" ref={replyBox}>
+          <CommentComposer
+            autofocus
+            mentions
+            compact
+            cta="Reply"
+            placeholder="Reply…"
+            onCancel={() => setReplying(false)}
+            onSubmit={async (text) => {
+              await onReply(c.id, text);
+              setReplying(false);
+            }}
+          />
+        </Box>
       )}
       {/* One reply for the whole thread, at its end. */}
       {replyable && !replying && !replyBeside && (
@@ -616,8 +504,6 @@ export function CommentThread({
   );
 }
 
-const THREAD_LINE_X = 11;
-const THREAD_LINE_COLOR = "var(--gray-6)";
 const AVATAR_GAP = 6;
 // A comment's header line is 28px; its 24px avatar centres on it.
 const LINE_H = 28;
@@ -628,99 +514,5 @@ function AvatarSlot({ children }: { children: ReactNode }) {
     <Box flexShrink="0" style={{ marginTop: AVATAR_TOP, lineHeight: 0 }}>
       {children}
     </Box>
-  );
-}
-// A reply's avatar sits under its parent's text.
-const REPLY_INDENT = 24 + AVATAR_GAP;
-
-function TrunkLine({ top }: { top: number }) {
-  return (
-    <Box
-      aria-hidden
-      position="absolute"
-      style={{
-        left: THREAD_LINE_X,
-        width: 1,
-        top,
-        bottom: 0,
-        background: THREAD_LINE_COLOR,
-      }}
-    />
-  );
-}
-
-// Indented under the parent's text. The first row takes an elbow off the
-// parent's line, `elbow` px below its top padding; a `chained` row's avatar
-// joins the next row's start.
-function ReplyRow({
-  elbow,
-  chained,
-  flat = false,
-  children,
-}: {
-  elbow: number | null;
-  chained: boolean;
-  // Under its parent with no indent or lines, as in a card beside its change.
-  flat?: boolean;
-  children: ReactNode;
-}) {
-  if (flat) return <Box pt="3">{children}</Box>;
-  return (
-    <Box position="relative" pt="2" style={{ paddingLeft: REPLY_INDENT }}>
-      {elbow !== null && (
-        <Box
-          aria-hidden
-          position="absolute"
-          style={{
-            left: THREAD_LINE_X,
-            top: 0,
-            width: REPLY_INDENT - THREAD_LINE_X - 4,
-            height: `calc(var(--space-2) + ${elbow + 1}px)`,
-            borderLeft: `1px solid ${THREAD_LINE_COLOR}`,
-            borderBottom: `1px solid ${THREAD_LINE_COLOR}`,
-            borderBottomLeftRadius: 14,
-          }}
-        />
-      )}
-      {chained && (
-        <Box
-          aria-hidden
-          position="absolute"
-          style={{
-            left: REPLY_INDENT + THREAD_LINE_X,
-            width: 1,
-            top: `calc(var(--space-2) + ${AVATAR_TOP + 24 + 4}px)`,
-            bottom: `calc(${4 - AVATAR_TOP}px - var(--space-2))`,
-            background: THREAD_LINE_COLOR,
-          }}
-        />
-      )}
-      {children}
-    </Box>
-  );
-}
-
-// The log does not record who a request went to, so the line does not say.
-export function EventItem({ event }: { event: ReviewEvent }) {
-  return (
-    <Flex align="start" style={{ gap: AVATAR_GAP }}>
-      <UserAvatar name={event.name} size="sm" variant="soft" />
-      <Box flexGrow="1" minWidth="0" pt="1">
-        <Text size="sm" color="text-mid">
-          <Text size="sm" weight="semibold" color="text-high">
-            {event.name || "Someone"}
-          </Text>{" "}
-          {event.verb}{" "}
-          <Text size="sm" whiteSpace="nowrap">
-            · {formatShortAgo(new Date(event.date))}
-          </Text>
-        </Text>
-        {event.comment && (
-          <Text as="div" size="sm" mt="1">
-            <Markdown>{event.comment}</Markdown>
-          </Text>
-        )}
-      </Box>
-    </Flex>
   );
 }

@@ -18,7 +18,7 @@ describe("planCommentRemoval", () => {
     );
   });
 
-  it("drops reactions from a comment left as a placeholder", () => {
+  it("leaves a placeholder for a comment with replies, dropping its reactions", () => {
     expect(
       planCommentRemoval(
         [{ id: "a" }, reply("r1", "a"), reaction("x1", "a")],
@@ -27,7 +27,7 @@ describe("planCommentRemoval", () => {
     ).toEqual({ placeholder: true, remove: ["x1"] });
   });
 
-  it("removes a placeholder once only reactions are left", () => {
+  it("removes the placeholder with its last reply and that reply's reactions", () => {
     const entries = [
       { id: "a", deleted: true },
       reply("r1", "a"),
@@ -52,13 +52,6 @@ describe("planCommentRemoval", () => {
     });
   });
 
-  it("leaves a placeholder for a comment with replies", () => {
-    expect(planCommentRemoval([{ id: "a" }, reply("r1", "a")], "a")).toEqual({
-      placeholder: true,
-      remove: [],
-    });
-  });
-
   it("keeps a placeholder while other replies remain", () => {
     const entries = [
       { id: "a", deleted: true },
@@ -68,14 +61,6 @@ describe("planCommentRemoval", () => {
     expect(planCommentRemoval(entries, "r1")).toEqual({
       placeholder: false,
       remove: ["r1"],
-    });
-  });
-
-  it("removes the placeholder with its last reply", () => {
-    const entries = [{ id: "a", deleted: true }, reply("r1", "a")];
-    expect(planCommentRemoval(entries, "r1")).toEqual({
-      placeholder: false,
-      remove: ["r1", "a"],
     });
   });
 

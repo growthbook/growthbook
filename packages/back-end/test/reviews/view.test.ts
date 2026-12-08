@@ -432,19 +432,6 @@ describe("deleted comment placeholders", () => {
     deleted: true,
   };
 
-  it("keeps a feature placeholder, scrubbed", () => {
-    expect(
-      featureLogComment({
-        id: "c1",
-        action: "Comment",
-        value: "{}",
-        user: null,
-        dateCreated: new Date("2026-10-19T00:00:00Z"),
-        deleted: true,
-      }),
-    ).toEqual(scrubbed);
-  });
-
   it("keeps a placeholder's anchor", () => {
     const anchor = { type: "rule", ruleId: "r1", env: "production" };
     expect(

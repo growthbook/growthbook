@@ -40,35 +40,6 @@
   display: none;
 }
 
-// The tag a comment points at doubles as its "Show in Changes" button.
-.anchorTag {
-  all: unset;
-  cursor: pointer;
-  display: inline-flex;
-  border-radius: var(--radius-1);
-
-  &:hover :global(.rt-Badge),
-  &:focus-visible :global(.rt-Badge) {
-    background: var(--violet-a3);
-    color: var(--violet-11);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--violet-8);
-    outline-offset: 2px;
-  }
-}
-
-.jumpIcon {
-  display: none;
-  margin-left: 2px;
-
-  .anchorTag:hover &,
-  .anchorTag:focus-visible & {
-    display: inline;
-  }
-}
-
 .reactButton {
   all: unset;
   box-sizing: border-box;

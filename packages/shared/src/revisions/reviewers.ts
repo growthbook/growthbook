@@ -3,7 +3,7 @@ import type {
   ReviewerInput,
   ReviewerRef,
 } from "../validators/review-requests";
-import { foldVerdict } from "../enterprise/reviewCycle";
+import { latestVerdicts } from "../enterprise/reviewCycle";
 
 // `not-reviewed` = still awaiting when the revision was published, merged or
 // discarded; there is nothing left to review. `commented` = unasked, joined in
@@ -107,15 +107,9 @@ export function verdictsFromRevisionReviews(
       }[]
     | undefined,
 ): ReviewerVerdict[] {
-  type Entry = NonNullable<typeof reviews>[number];
-  const latest = new Map<string, Entry>();
-  for (const r of reviews ?? []) {
-    if (r.decision === "comment") continue;
-    const standing = foldVerdict(latest.get(r.userId), r);
-    if (standing) latest.set(r.userId, standing);
-    else latest.delete(r.userId);
-  }
-  return [...latest.values()].map((r) => ({
+  return latestVerdicts(
+    (reviews ?? []).filter((r) => r.decision !== "comment"),
+  ).map((r) => ({
     userId: r.userId,
     decision: r.decision === "approve" ? "approved" : "changes-requested",
     stale: !!r.stale,

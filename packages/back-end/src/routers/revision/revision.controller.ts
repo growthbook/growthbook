@@ -1795,23 +1795,30 @@ export const postUndoReview = async (
 
   // Retracting a request-changes can flip the revision back to approved; if it's
   // armed, auto-publish like the review path.
-  if (revision.status === "approved" && revision.autoPublishOnApproval) {
-    const entityModel = getEntityModel(context, revision.target.type);
-    const entity = entityModel
-      ? await entityModel.getById(revision.target.id)
-      : null;
-    if (entity) {
-      const afterAutoPublish = await maybeAutoPublishRevision(
-        context,
-        revision,
-        entity as Record<string, unknown>,
-      );
-      return res.status(200).json({ status: 200, revision: afterAutoPublish });
-    }
-  }
-
-  res.status(200).json({ status: 200, revision });
+  res.status(200).json({
+    status: 200,
+    revision: await autoPublishIfArmed(context, revision),
+  });
 };
+
+async function autoPublishIfArmed(
+  context: ReqContext,
+  revision: Revision,
+): Promise<Revision> {
+  if (revision.status !== "approved" || !revision.autoPublishOnApproval) {
+    return revision;
+  }
+  const entityModel = getEntityModel(context, revision.target.type);
+  const entity = entityModel
+    ? await entityModel.getById(revision.target.id)
+    : null;
+  if (!entity) return revision;
+  return maybeAutoPublishRevision(
+    context,
+    revision,
+    entity as Record<string, unknown>,
+  );
+}
 
 // endregion POST /revision/:id/undo-review
 
@@ -1864,22 +1871,10 @@ export const postResolveChangeRequest = async (
     );
   }
 
-  if (revision.status === "approved" && revision.autoPublishOnApproval) {
-    const entityModel = getEntityModel(context, revision.target.type);
-    const entity = entityModel
-      ? await entityModel.getById(revision.target.id)
-      : null;
-    if (entity) {
-      const afterAutoPublish = await maybeAutoPublishRevision(
-        context,
-        revision,
-        entity as Record<string, unknown>,
-      );
-      return res.status(200).json({ status: 200, revision: afterAutoPublish });
-    }
-  }
-
-  res.status(200).json({ status: 200, revision });
+  res.status(200).json({
+    status: 200,
+    revision: await autoPublishIfArmed(context, revision),
+  });
 };
 
 // endregion POST /revision/:id/comment/:reviewId/resolve

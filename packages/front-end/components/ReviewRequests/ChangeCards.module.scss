@@ -212,16 +212,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--red-11);
 }
 
-.bd_value {
-  background: var(--violet-a3);
-  color: var(--violet-11);
-}
-
-.bd_warn {
-  background: var(--orange-a3);
-  color: var(--orange-11);
-}
-
 .fld {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr) auto;

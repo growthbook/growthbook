@@ -75,13 +75,7 @@ import {
   inEnv,
   type RuleRow,
 } from "./ruleDiff";
-import {
-  listDiff,
-  orderChange,
-  planRules,
-  wordDiff,
-  type RulePlanItem,
-} from "./changePlan";
+import { listDiff, orderChange, planRules, wordDiff } from "./changePlan";
 import { envToggleField, joinNames, keyPath, splitFeatureRef } from "./utils";
 import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
@@ -149,6 +143,12 @@ function saidIn(
   ).length;
 }
 
+function commentLabel(count: number, on: string): string {
+  return count
+    ? `${count} ${count === 1 ? "comment" : "comments"} on ${on}`
+    : `Comment on ${on}`;
+}
+
 // A change's comments: their count once there are any, otherwise a way to
 // start one that shows on hover.
 export function Bubble({
@@ -200,11 +200,7 @@ export function Bubble({
         writing ||
         (!!active && covers(active) && (!activeId || here(activeId, active)))
       }
-      aria-label={
-        count
-          ? `${count} ${count === 1 ? "comment" : "comments"} on ${on}`
-          : `Comment on ${on}`
-      }
+      aria-label={commentLabel(count, on)}
       data-comment-on={JSON.stringify(anchor)}
       data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
       onClick={() =>
@@ -272,11 +268,7 @@ export function DiffLineSpot({
         count={count}
         shown={comments.length > 0}
         filled={isOn}
-        aria-label={
-          count
-            ? `${count} ${count === 1 ? "comment" : "comments"} on ${on}`
-            : `Comment on ${on}`
-        }
+        aria-label={commentLabel(count, on)}
         data-comment-on={spot ? JSON.stringify(spot.anchor) : undefined}
         data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
         data-line-comment={isOn ? "on" : ""}
@@ -336,7 +328,7 @@ export const CommentBubble = forwardRef<
   );
 });
 
-export type ChangeTone = "new" | "changed" | "removed";
+type ChangeTone = "new" | "changed" | "removed";
 
 // Where a change sits among them, and whether a reviewer asked to change it.
 export function SectionMeta({ id }: { id: string }) {
@@ -473,7 +465,7 @@ export function Tag({
   tone,
   children,
 }: {
-  tone?: "changed" | "new" | "removed" | "value" | "warn";
+  tone?: "changed" | "new" | "removed";
   children: ReactNode;
 }) {
   return (
@@ -507,9 +499,7 @@ function Val({ v }: { v: string }) {
   if (open) {
     return (
       <span className={styles.valOpen}>
-        <pre className={styles.pre}>
-          {/^\s*[[{]/.test(v) ? prettyJson(v) : v}
-        </pre>
+        <pre className={styles.pre}>{looksLikeJson(v) ? prettyJson(v) : v}</pre>
         <Link size="sm" onClick={() => setOpen(false)}>
           Show less
         </Link>
@@ -952,7 +942,7 @@ const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 
 // A JSON value reformatted is the same value.
 function comparable(v: unknown): unknown {
-  if (typeof v === "string" && /^\s*[[{]/.test(v)) {
+  if (typeof v === "string" && looksLikeJson(v)) {
     try {
       return JSON.parse(v);
     } catch {
@@ -1258,6 +1248,7 @@ function ServeRows({
   const key = serveKey(rule);
   const anchor = ruleAnchor(rule, ctx.envIds);
   const served = servedVariations(rule, ctx.experiments);
+  const prevServed = before ? servedVariations(before, ctx.experiments) : null;
   const single = singleValue(rule);
   const items: ServeItem[] = served
     ? served.map((v) => ({
@@ -1266,11 +1257,7 @@ function ServeRows({
         no: v.i,
         name: v.name,
         value: v.value,
-        prev: before
-          ? servedVariations(before, ctx.experiments)?.find(
-              (p) => p.id === v.id,
-            )?.value
-          : undefined,
+        prev: prevServed?.find((p) => p.id === v.id)?.value,
       }))
     : single !== null
       ? [
@@ -1420,15 +1407,7 @@ function ServeItemRows({
       ? valueKeys(item.prev, baseConfigKey)
       : null;
   const rows: KeyChange[] = keys
-    ? prevKeys
-      ? keyChanges(prevKeys, keys)
-      : keys.keys.map((k) => ({
-          path: k.path,
-          label: k.label,
-          before: undefined,
-          after: k.value,
-          status: "new",
-        }))
+    ? keyChanges(prevKeys ?? { configKey: null, keys: [] }, keys)
     : [];
   const configKey = keys?.configKey ?? null;
   // What it sets on top of a config, or of the default: all of it, with the
@@ -1983,37 +1962,29 @@ function OrderCard({
   );
 }
 
-function ValueCard({
+// A Feature Flag field with a card of its own: what changed, then the two sides.
+function FieldCard({
   field,
+  title,
+  on,
   before,
   after,
   ctx,
   versions,
-  label,
 }: {
   field: string;
-  before: unknown;
-  after: unknown;
+  title: string;
+  on: string;
+  before: ReactNode;
+  after: ReactNode;
   ctx: CardContext;
   versions: { before: string; after: string };
-  label: string;
 }) {
-  const str = (v: unknown) =>
-    typeof v === "string" ? v : JSON.stringify(v ?? null, null, 2);
-  const json = (v: string) => /^\s*[[{]/.test(v);
-  const show = (v: unknown) => {
-    const s = str(v);
-    return json(s) ? (
-      <pre className={styles.pre}>{prettyJson(s)}</pre>
-    ) : (
-      <Val v={s} />
-    );
-  };
   return (
     <Card
       head={
         <>
-          <b>{valueSummary(before, after)}</b>
+          <b>{title}</b>
           <Tag tone="changed">Changed</Tag>
         </>
       }
@@ -2021,16 +1992,26 @@ function ValueCard({
       <div data-review-target={`field:${field}`}>
         <BeforeAfter
           versions={versions}
-          before={show(before)}
-          after={show(after)}
-          aside={
-            <Bubble ctx={ctx} anchor={{ type: "field", field }} on={label} />
-          }
+          before={before}
+          after={after}
+          aside={<Bubble ctx={ctx} anchor={{ type: "field", field }} on={on} />}
         />
       </div>
     </Card>
   );
 }
+
+function DefaultValue({ value }: { value: unknown }) {
+  const s =
+    typeof value === "string" ? value : JSON.stringify(value ?? null, null, 2);
+  return looksLikeJson(s) ? (
+    <pre className={styles.pre}>{prettyJson(s)}</pre>
+  ) : (
+    <Val v={s} />
+  );
+}
+
+const looksLikeJson = (s: string) => /^\s*[[{]/.test(s);
 
 function prettyJson(s: string): string {
   try {
@@ -2104,19 +2085,15 @@ function GeneralValue({
   );
 }
 
-function GeneralCard({
-  rows,
-  ctx,
-}: {
-  rows: {
-    key: string;
-    field: string;
-    label: string;
-    before: unknown;
-    after: unknown;
-  }[];
-  ctx: CardContext;
-}) {
+type GeneralRow = {
+  key: string;
+  field: string;
+  label: string;
+  before: unknown;
+  after: unknown;
+};
+
+function GeneralCard({ rows, ctx }: { rows: GeneralRow[]; ctx: CardContext }) {
   return (
     <Card
       head={
@@ -2152,13 +2129,9 @@ function GeneralCard({
   );
 }
 
-function generalRows(fields: ReviewRequestView["changes"]["fields"]): {
-  key: string;
-  field: string;
-  label: string;
-  before: unknown;
-  after: unknown;
-}[] {
+function generalRows(
+  fields: ReviewRequestView["changes"]["fields"],
+): GeneralRow[] {
   return fields.flatMap((f) => {
     if (f.field !== "metadata") {
       return [
@@ -2473,11 +2446,12 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Default value"
         anchor={{ type: "field", field: "defaultValue" }}
       >
-        <ValueCard
+        <FieldCard
           field="defaultValue"
-          label="Default value"
-          before={defaultValue.before}
-          after={defaultValue.after}
+          title={valueSummary(defaultValue.before, defaultValue.after)}
+          on="Default value"
+          before={<DefaultValue value={defaultValue.before} />}
+          after={<DefaultValue value={defaultValue.after} />}
           ctx={ctx}
           versions={versions}
         />
@@ -2492,35 +2466,19 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Prerequisites"
         anchor={{ type: "field", field: "prerequisites" }}
       >
-        <Card
-          head={
-            <>
-              <b>
-                {countSummary(
-                  prerequisiteList(prerequisites.before).length,
-                  prerequisiteList(prerequisites.after).length,
-                  "prerequisite",
-                )}
-              </b>
-              <Tag tone="changed">Changed</Tag>
-            </>
-          }
-        >
-          <div data-review-target="field:prerequisites">
-            <BeforeAfter
-              versions={versions}
-              before={<PrerequisiteSet value={prerequisites.before} />}
-              after={<PrerequisiteSet value={prerequisites.after} />}
-              aside={
-                <Bubble
-                  ctx={ctx}
-                  anchor={{ type: "field", field: "prerequisites" }}
-                  on="the prerequisites"
-                />
-              }
-            />
-          </div>
-        </Card>
+        <FieldCard
+          field="prerequisites"
+          title={countSummary(
+            prerequisiteList(prerequisites.before).length,
+            prerequisiteList(prerequisites.after).length,
+            "prerequisite",
+          )}
+          on="the prerequisites"
+          before={<PrerequisiteSet value={prerequisites.before} />}
+          after={<PrerequisiteSet value={prerequisites.after} />}
+          ctx={ctx}
+          versions={versions}
+        />
       </ChangeSection>,
     );
   }
@@ -2532,37 +2490,23 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
         label="Holdout"
         anchor={{ type: "field", field: "holdout" }}
       >
-        <Card
-          head={
-            <>
-              <b>
-                {isRecord(holdout.after) && holdout.after.id
-                  ? "Joins a holdout"
-                  : "Leaves its holdout"}
-              </b>
-              <Tag tone="changed">Changed</Tag>
-            </>
+        <FieldCard
+          field="holdout"
+          title={
+            isRecord(holdout.after) && holdout.after.id
+              ? "Joins a holdout"
+              : "Leaves its holdout"
           }
-        >
-          <div data-review-target="field:holdout">
-            <BeforeAfter
-              versions={versions}
-              before={
-                <HoldoutValue value={holdout.before} feature={loaded.feature} />
-              }
-              after={
-                <HoldoutValue value={holdout.after} feature={loaded.feature} />
-              }
-              aside={
-                <Bubble
-                  ctx={ctx}
-                  anchor={{ type: "field", field: "holdout" }}
-                  on="the holdout"
-                />
-              }
-            />
-          </div>
-        </Card>
+          on="the holdout"
+          before={
+            <HoldoutValue value={holdout.before} feature={loaded.feature} />
+          }
+          after={
+            <HoldoutValue value={holdout.after} feature={loaded.feature} />
+          }
+          ctx={ctx}
+          versions={versions}
+        />
       </ChangeSection>,
     );
   }
@@ -2578,7 +2522,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       </ChangeSection>,
     );
   }
-  plan.rules.forEach((item: RulePlanItem<FeatureRule>, i) => {
+  plan.rules.forEach((item, i) => {
     const rule = item.row.after ?? item.row.before;
     if (!rule) return;
     const n = (item.row.afterNo ?? item.row.beforeNo ?? 0) + holdoutOffset;
@@ -2610,7 +2554,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   if (!sections.length) {
     return (
       <Text size="sm" color="text-low">
-        No changes.
+        No changes
       </Text>
     );
   }

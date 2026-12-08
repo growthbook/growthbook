@@ -497,10 +497,7 @@ function ReviewContent({
 
   // The next step for this viewer, one click from anywhere in the review: it
   // lands on the publish controls, the bypass already chosen when it's one.
-  const publishable =
-    ["draft", "pending-review", "approved", "changes-requested"].includes(
-      view.status,
-    ) && view.permissions.canPublish;
+  const publishable = active && view.permissions.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const [diffFormat, setDiffFormat] = useDiffFormat();
   const quickAction = ({ startPublish, publishPopover }: RibbonTools) => {
@@ -510,16 +507,17 @@ function ReviewContent({
       endpoints.requestReview.url,
       endpoints.requestReview.body(view.description),
     );
-    if (canRequestReviewNow(view) && !view.permissions.canManageAsks)
+    const canRequestNow = canRequestReviewNow(view);
+    if (canRequestNow && !view.permissions.canManageAsks)
       return <Button onClick={requestNow}>Request review</Button>;
-    if (inviting || canRequestReviewNow(view))
+    if (inviting || canRequestNow)
       return (
         <AskReviewers
           view={view}
           mutate={refresh}
           onOpenChange={(open) => {
             setInviting(open);
-            if (open && canRequestReviewNow(view)) requestNow();
+            if (open && canRequestNow) requestNow();
           }}
           trigger={
             // Requested the moment it's clicked, while you pick who to ask.

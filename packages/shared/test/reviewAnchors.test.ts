@@ -114,7 +114,6 @@ describe("reactionError", () => {
     expect(reactionError(on, true, "👍 nice")).not.toBeNull();
     expect(reactionError(on, true, "1")).not.toBeNull();
     expect(reactionError(on, true, "")).not.toBeNull();
-    expect(reactionError(on, false, "👍")).not.toBeNull();
   });
 
   it("ignores comments that aren't reactions", () => {

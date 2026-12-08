@@ -248,11 +248,11 @@ export interface ReviewAndPublishTabProps<T> {
   // With reviewTodo: ends the list in a disabled Publish until it can
   // publish.
   publishPlaceholder?: boolean;
+  // With actionsOnly: counts the host's requests to publish past review.
+  bypassAsked?: number;
   // The server's answers for this revision, when the host has them. They
   // replace the predictions made from the live entity, which a revision whose
   // snapshot predates a move does not answer to.
-  // With actionsOnly: counts the host's requests to publish past review.
-  bypassAsked?: number;
   serverRights?: {
     canRequestReview: boolean;
     canRecall: boolean;

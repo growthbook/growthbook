@@ -669,7 +669,6 @@ export function CompactInlineDiff({
   rightTitle?: string;
 }) {
   if (a === b) return null;
-
   return (
     <LazyDiffViewer
       oldValue={a}

@@ -3235,8 +3235,8 @@ export async function recallReview(
 
 // Replay the review lifecycle from the merged log to find each reviewer's
 // active verdict. `Review Requested` / `Recall Review` / `reopen` start a new
-// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict,
-// and a resolved change request counts as in the shared foldVerdict.
+// cycle (clearing all verdicts); `Undo Review` removes that reviewer's verdict;
+// a resolved change request folds as in foldVerdict.
 // Returns entries in the baked `reviews` shape so callers can use it as a
 // drop-in fallback for revisions that predate the denormalized field.
 export function activeReviewsFromLog(
@@ -3262,7 +3262,6 @@ export function activeReviewsFromLog(
     }
     const key = eventUserIdentity(entry.user);
     if (key === null) continue;
-    // A change request its reviewer resolved stops counting (see foldVerdict).
     if (isResolvedChangeRequest(entry)) {
       if (byReviewer.get(key)?.status !== "changes-requested") {
         byReviewer.delete(key);

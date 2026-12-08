@@ -72,11 +72,11 @@ import {
   fieldName,
   humanizeField as humanize,
   keyedDiff,
+  type KeyedRow,
   reviewVersions,
   splitFeatureRef,
 } from "./utils";
 import { fieldTitle, metadataRows } from "./fieldChanges";
-import type { KeyedRow } from "./utils";
 import {
   FeatureMetadataRow,
   HoldoutValue,
@@ -967,13 +967,14 @@ function GenericChanges({
       const n = rows.after.filter((r) => r.status === status).length;
       return n ? `${n} ${verb}` : "";
     };
-    const fieldSummary = [
-      counts("new", "added"),
-      counts("changed", "changed"),
-      counts("removed", "removed"),
-    ]
-      .filter(Boolean)
-      .join(", ");
+    const fieldSummary =
+      [
+        counts("new", "added"),
+        counts("changed", "changed"),
+        counts("removed", "removed"),
+      ]
+        .filter(Boolean)
+        .join(", ") || "changed";
     cards.push(
       card(
         "value",
