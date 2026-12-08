@@ -40,6 +40,8 @@ import { getFeature } from "back-end/src/models/FeatureModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { findRecentAuditByUserIdAndOrganization } from "back-end/src/models/AuditModel";
 import { NotFoundError } from "back-end/src/util/errors";
+import { recordUserLogin } from "back-end/src/models/UserLoginModel";
+import { getUserLoginPropertiesFromRequest } from "back-end/src/services/users";
 
 function isValidWatchEntityType(type: string): boolean {
   if (type === "experiment" || type === "feature") {
@@ -84,6 +86,8 @@ export async function getUser(req: AuthRequest, res: Response) {
     });
     req.userId = user.id;
     req.currentUser = user;
+    // The login callback ran before this user existed, so it recorded nothing
+    await recordUserLogin(user.id, getUserLoginPropertiesFromRequest(req));
   }
 
   if (!req.userId) {
