@@ -546,14 +546,10 @@ button.decisionBox {
 }
 
 // Back is the lesser way through: a caret, half again as wide as it is tall.
-.dockPrevious {
-  width: calc(var(--base-button-height) * 1.5);
-  padding: 0;
-}
-
-// Comment as its icon alone, beside the verdicts.
+// Comment, beside the verdicts, takes the same shape with its icon alone.
+.dockPrevious,
 .dockIcon {
-  width: var(--base-button-height);
+  width: calc(var(--base-button-height) * 1.5);
   padding: 0;
 }
 
