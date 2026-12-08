@@ -103,8 +103,8 @@ export const putDimensionValues = async (
 
 /**
  * POST /datasource/:id/dimension-values/refresh
- * Starts a values run for one assignment query. When it finishes, its values
- * are saved to the query's Top Values dimensions.
+ * Starts a values run for one assignment query. Its values are saved only
+ * with PUT /datasource/:id/dimension-values.
  */
 export const postDimensionValuesRefresh = async (
   req: AuthRequest<
@@ -139,7 +139,6 @@ export const postDimensionValuesRefresh = async (
     organization: context.org.id,
     dataSourceId: datasource.id,
     queryId: query.id,
-    applyValues: true,
   });
   const runner = new DimensionSlicesQueryRunner(context, model, integration);
   const run = await runner.startAnalysis({

@@ -76,6 +76,11 @@ export default function EditValuesModal({
     (refreshRunId === null || run.id === refreshRunId);
   const refreshFinished =
     refreshRunId !== null && run?.id === refreshRunId && !refreshing;
+  // This modal's refresh, which saves along with the values
+  const pendingRun =
+    refreshFinished && run?.status === "succeeded" && !run.saved ? run : null;
+  const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
+  const topValues = traffic?.topValues ?? [];
 
   const dirty =
     mode !== entry.mode ||
@@ -83,20 +88,31 @@ export default function EditValuesModal({
       (selected.length !== entry.values.length ||
         selected.some((v, i) => v !== entry.values[i])));
 
-  const shares = new Map(entry.topValues.map((v) => [v.value, v.share]));
+  const shares = new Map(topValues.map((v) => [v.value, v.share]));
   const customOptions = [
-    ...new Set([
-      ...entry.topValues.map((v) => v.value),
-      ...entry.values,
-      ...added,
-    ]),
+    ...new Set([...topValues.map((v) => v.value), ...entry.values, ...added]),
   ];
   const valuesToSave =
     mode === "custom"
       ? selected
-      : entry.topValues.length
-        ? entry.topValues.map((v) => v.value)
+      : topValues.length
+        ? topValues.map((v) => v.value)
         : entry.values;
+  // Everything in traffic that isn't a value
+  const inTraffic = valuesToSave.filter((v) => shares.has(v));
+  const otherShare = traffic
+    ? Math.max(
+        0,
+        1 - inTraffic.reduce((sum, v) => sum + (shares.get(v) ?? 0), 0),
+      )
+    : null;
+  const otherCount =
+    traffic?.totalValues !== null && traffic?.totalValues !== undefined
+      ? Math.max(0, traffic.totalValues - inTraffic.length)
+      : null;
+  const showOther =
+    otherShare !== null &&
+    (otherCount !== null ? otherCount > 0 : otherShare > 0);
   const atCap = selected.length >= MAX_DIMENSION_VALUES;
   const trimmed = newValue.trim();
   const canAdd = !!trimmed && !customOptions.includes(trimmed) && !atCap;
@@ -115,8 +131,6 @@ export default function EditValuesModal({
 
   const startRefresh = async () => {
     setRefreshError(null);
-    setDraft(null);
-    setAdded([]);
     try {
       const res = await apiCall<{ run: { id: string } }>(
         `/datasource/${datasourceId}/dimension-values/refresh`,
@@ -134,31 +148,8 @@ export default function EditValuesModal({
     }
   };
 
-  const hasAnyValues = entry.values.length > 0 || entry.topValues.length > 0;
-  const refreshButton = (
-    <Tooltip
-      content="Save or cancel your changes before refreshing"
-      enabled={dirty}
-    >
-      <Flex display="inline-flex" tabIndex={dirty ? 0 : undefined}>
-        <Button
-          variant="soft"
-          size="sm"
-          icon={<PiArrowClockwise />}
-          disabled={dirty || refreshing}
-          onClick={startRefresh}
-        >
-          {refreshing ? "Refreshing…" : hasAnyValues ? "Refresh" : "Get values"}
-        </Button>
-      </Flex>
-    </Tooltip>
-  );
-
-  const changedCount = refreshFinished
-    ? (run?.changedDimensions.length ?? 0)
-    : 0;
-  const finishedCleanly = refreshFinished && run?.status === "succeeded";
-
+  const hasAnyValues = entry.values.length > 0 || topValues.length > 0;
+  const changedCount = pendingRun?.changedDimensions.length ?? 0;
   return (
     <ModalStandard
       open
@@ -166,14 +157,15 @@ export default function EditValuesModal({
       header="Edit Values"
       subheader={`${query.name} (${query.identifierTypes.join(", ")})`}
       trackingEventModalType="edit-dimension-values"
-      cta={finishedCleanly && !dirty ? "Done" : "Save"}
+      cta="Save"
       ctaEnabled={
         !refreshing &&
-        (dirty ? mode === "topValues" || selected.length > 0 : finishedCleanly)
+        (dirty ? mode === "topValues" || selected.length > 0 : !!pendingRun)
       }
       close={close}
       submit={async () => {
-        if (!dirty) return;
+        if (!dirty && !pendingRun) return;
+        const run = pendingRun ? { run: pendingRun.id } : {};
         await apiCall(`/datasource/${datasourceId}/dimension-values`, {
           method: "PUT",
           body: JSON.stringify({
@@ -184,8 +176,14 @@ export default function EditValuesModal({
                     dimension: entry.dimension,
                     mode,
                     values: selected,
+                    ...run,
                   }
-                : { source: query.source, dimension: entry.dimension, mode },
+                : {
+                    source: query.source,
+                    dimension: entry.dimension,
+                    mode,
+                    ...run,
+                  },
             ],
           }),
         });
@@ -204,11 +202,11 @@ export default function EditValuesModal({
           </Callout>
         )}
         {refreshError && <Callout status="error">{refreshError}</Callout>}
-        {finishedCleanly && (
-          <Callout status="success">
+        {pendingRun && (
+          <Callout status="info">
             {changedCount === 0
               ? `Refresh found no new values in ${query.name}.`
-              : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}.`}
+              : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}. Save to use them.`}
           </Callout>
         )}
 
@@ -252,7 +250,19 @@ export default function EditValuesModal({
                   </Flex>
                 </Tooltip>
               )}
-              {refreshButton}
+              <Button
+                variant="soft"
+                size="sm"
+                icon={<PiArrowClockwise />}
+                disabled={refreshing}
+                onClick={startRefresh}
+              >
+                {refreshing
+                  ? "Refreshing…"
+                  : hasAnyValues
+                    ? "Refresh"
+                    : "Get values"}
+              </Button>
             </Flex>
           </Flex>
 
@@ -350,15 +360,19 @@ export default function EditValuesModal({
                     );
                   },
                 )}
-                {entry.otherShare !== null && (
+                {showOther && (
                   <TableRow>
                     {mode === "custom" && <TableCell />}
                     <TableCell>
-                      <Text color="text-low">Other</Text>
+                      <Text color="text-low">
+                        Other
+                        {otherCount !== null &&
+                          ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
+                      </Text>
                     </TableCell>
                     <TableCell justify="end">
                       <Text color="text-low">
-                        {formatShare(entry.otherShare)}
+                        {formatShare(otherShare ?? 0)}
                       </Text>
                     </TableCell>
                     {mode === "custom" && <TableCell />}

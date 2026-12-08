@@ -7,15 +7,10 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
 import {
-  applyDimensionValuesRun,
-  assertCanStartDimensionValuesRun,
   getDimensionValues,
   saveDimensionConfig,
   saveDimensionValues,
 } from "back-end/src/services/dimensions";
-import { createDimensionSlices } from "back-end/src/models/DimensionSlicesModel";
-import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
-import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { setupApp } from "../api/api.setup";
 
 // The license is outside this code.
@@ -405,48 +400,57 @@ describe("saveDimensionValues", () => {
 });
 
 describe("dimension values runs", () => {
-  it("can't be started without Data Source permission when they could turn pre-compute on", async () => {
-    await seedValues({ confirmed: true, queryProjects: ["p1"] });
-    const context = makeContext("engineer", "admin");
-    const datasource = await getDataSourceById(context, DS_ID);
-    if (!datasource) throw new Error("seed missing");
-
-    expect(() =>
-      assertCanStartDimensionValuesRun(context, datasource, "q1"),
-    ).toThrow("You do not have permission");
-    // Once every Top Values column has values, a run can't turn pre-compute on
-    const [query] = datasource.settings.queries?.exposure ?? [];
-    query.dimensionMetadata = [
-      { dimension: "country", specifiedSlices: ["US"], customSlices: true },
-      { dimension: "browser", specifiedSlices: ["Chrome"] },
-    ];
-    expect(() =>
-      assertCanStartDimensionValuesRun(context, datasource, "q1"),
-    ).not.toThrow();
-  });
-
-  it("saves a finished run to Top Values columns only and reports which changed", async () => {
+  it("saves a finished refresh only with the values, to Top Values columns", async () => {
     await seedValues();
-    const context = makeContext("admin");
-    const run = {
+    await dimensionSlices().insertOne({
       id: "run2",
       organization: ORG_ID,
       datasource: DS_ID,
       exposureQueryId: "q1",
-      runStarted: new Date(),
-      queries: [],
-      results: [],
-    };
+      runStarted: new Date("2026-12-02"),
+      error: "",
+      queries: [
+        { query: "qry_2", status: "succeeded", name: "dimensionSlices" },
+      ],
+      results: [
+        {
+          dimension: "country",
+          dimensionSlices: [{ name: "UK", percent: 90 }],
+          totalValues: 3,
+        },
+        {
+          dimension: "browser",
+          dimensionSlices: [{ name: "Firefox", percent: 90 }],
+          totalValues: 2,
+        },
+      ],
+    });
+    const context = makeContext("admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
 
-    const changed = await applyDimensionValuesRun(context, run, [
-      { dimension: "country", dimensionSlices: [{ name: "UK", percent: 90 }] },
+    const [unsaved] = await getDimensionValues(context, datasource, {});
+    expect(unsaved.latestRun).toMatchObject({
+      id: "run2",
+      saved: false,
+      changedDimensions: ["exp:browser"],
+    });
+    expect(unsaved.dimensions[1].pendingTraffic).toEqual({
+      topValues: [{ value: "Firefox", share: 0.9 }],
+      totalValues: 2,
+    });
+    expect((await storedQuery()).query?.dimensionSlicesId).toBe("run1");
+
+    await saveDimensionValues(context, datasource, [
       {
-        dimension: "browser",
-        dimensionSlices: [{ name: "Firefox", percent: 90 }],
+        source: { type: "exposureQuery", id: "q1" },
+        dimension: "exp:country",
+        mode: "custom",
+        values: ["US", "CA"],
+        run: "run2",
       },
     ]);
 
-    expect(changed).toEqual(["exp:browser"]);
     const { query } = await storedQuery();
     expect(query?.dimensionSlicesId).toBe("run2");
     expect(query?.dimensionMetadata).toEqual([
@@ -463,36 +467,7 @@ describe("dimension values runs", () => {
     ]);
   });
 
-  it("saves a run started from the Dimensions page when it finishes", async () => {
-    await seedValues();
-    const context = makeContext("admin");
-    const run = await createDimensionSlices({
-      organization: ORG_ID,
-      dataSourceId: DS_ID,
-      queryId: "q1",
-      applyValues: true,
-    });
-    const datasource = await getDataSourceById(context, DS_ID);
-    const runner = new DimensionSlicesQueryRunner(context, run, {
-      datasource,
-    } as SourceIntegrationInterface);
-
-    const finished = await runner.updateModel({
-      queries: [],
-      result: [
-        {
-          dimension: "browser",
-          dimensionSlices: [{ name: "Firefox", percent: 90 }],
-        },
-      ],
-    });
-
-    expect(finished.changedDimensions).toEqual(["exp:browser"]);
-    const { query } = await storedQuery();
-    expect(query?.dimensionSlicesId).toBe(run.id);
-  });
-
-  it("reads values with their traffic share and the latest run", async () => {
+  it("reads values with their traffic and the latest run", async () => {
     await seedValues();
     await dimensionSlices().insertOne({
       id: "run2",
@@ -513,18 +488,25 @@ describe("dimension values runs", () => {
     });
 
     expect(query.lastUpdated).toEqual(new Date("2026-12-01"));
-    expect(query.latestRun).toMatchObject({ id: "run2", status: "running" });
+    expect(query.latestRun).toMatchObject({
+      id: "run2",
+      status: "running",
+      saved: false,
+    });
     expect(query.dimensions).toEqual([
       {
         dimension: "exp:country",
         column: "country",
         mode: "custom",
         values: ["US", "CA"],
-        topValues: [
-          { value: "US", share: 0.6 },
-          { value: "UK", share: 0.3 },
-        ],
-        otherShare: expect.closeTo(0.1),
+        traffic: {
+          topValues: [
+            { value: "US", share: 0.6 },
+            { value: "UK", share: 0.3 },
+          ],
+          totalValues: null,
+        },
+        pendingTraffic: null,
       },
     ]);
   });

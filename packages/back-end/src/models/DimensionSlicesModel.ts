@@ -28,12 +28,10 @@ const dimensionSlicesSchema = new mongoose.Schema({
           percent: Number,
         },
       ],
+      totalValues: Number,
     },
   ],
   error: String,
-  applyValues: Boolean,
-  // Unset until the run is applied, so no default
-  changedDimensions: { type: [String], default: undefined },
 });
 
 type DimensionSlicesDocument = mongoose.Document & DimensionSlicesInterface;
@@ -109,12 +107,10 @@ export async function createDimensionSlices({
   organization,
   dataSourceId,
   queryId,
-  applyValues,
 }: {
   organization: string;
   dataSourceId: string;
   queryId: string;
-  applyValues?: boolean;
 }) {
   const now = new Date();
   const doc = await DimensionSlicesModel.create({
@@ -125,7 +121,6 @@ export async function createDimensionSlices({
     runStarted: now,
     error: "",
     queries: [],
-    ...(applyValues ? { applyValues } : {}),
   });
 
   return toInterface(doc);

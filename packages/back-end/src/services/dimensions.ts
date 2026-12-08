@@ -16,6 +16,7 @@ import {
   DimensionConfigSetting,
   DimensionValuesQuery,
   DimensionValuesRunStatus,
+  DimensionValuesTraffic,
   DimensionValuesUpdate,
   dimensionTimingValidator,
 } from "shared/validators";
@@ -47,7 +48,6 @@ import {
 import {
   DimensionInterface,
   DimensionSlicesInterface,
-  DimensionSlicesResult,
 } from "shared/types/dimension";
 import {
   DimensionForSnapshot,
@@ -64,10 +64,7 @@ import {
   findDimensionsByDataSource,
   updateDimension,
 } from "back-end/src/models/DimensionModel";
-import {
-  getDataSourceById,
-  updateDataSource,
-} from "back-end/src/models/DataSourceModel";
+import { updateDataSource } from "back-end/src/models/DataSourceModel";
 import {
   getDimensionSlicesByIds,
   getLatestDimensionSlicesByQuery,
@@ -1079,6 +1076,11 @@ export async function getDimensionValues(
         (r) => r.id === q.dimensionSlicesId && r.exposureQueryId === q.id,
       ) ?? null;
     const latest = latestRuns.get(q.id) ?? null;
+    const status = latest ? getDimensionValuesRunStatus(latest) : null;
+    const pending =
+      latest && status === "succeeded" && latest.id !== applied?.id
+        ? latest
+        : null;
     const columns = (q.dimensions ?? []).filter(
       (c) => column === null || c === column,
     );
@@ -1087,51 +1089,63 @@ export async function getDimensionValues(
       name: q.name,
       identifierTypes: getExposureQueryIdentifierTypes(q),
       lastUpdated: applied?.runStarted ?? null,
-      latestRun: latest
-        ? {
-            id: latest.id,
-            status: getDimensionValuesRunStatus(latest),
-            error: latest.error ?? "",
-            runStarted: latest.runStarted,
-            changedDimensions: latest.changedDimensions ?? [],
-          }
-        : null,
+      latestRun:
+        latest && status
+          ? {
+              id: latest.id,
+              status,
+              error: latest.error ?? "",
+              runStarted: latest.runStarted,
+              saved: latest.id === applied?.id,
+              changedDimensions: pending
+                ? applyRunToQuery(cloneDeep(q), pending)
+                : [],
+            }
+          : null,
       dimensions: columns.map((c) => {
         const metadata = q.dimensionMetadata?.find((m) => m.dimension === c);
-        const result = applied?.results.find((r) => r.dimension === c);
-        const topValues = (result?.dimensionSlices ?? []).map((s) => ({
-          value: s.name,
-          share: s.percent / 100,
-        }));
         return {
           dimension: getExperimentDimensionKey(c),
           column: c,
           mode: metadata?.customSlices ? "custom" : "topValues",
           values: metadata?.specifiedSlices ?? [],
-          topValues,
-          otherShare: result
-            ? Math.max(0, 1 - topValues.reduce((sum, v) => sum + v.share, 0))
-            : null,
+          traffic: applied ? getColumnTraffic(applied, c) : null,
+          pendingTraffic: pending ? getColumnTraffic(pending, c) : null,
         };
       }),
     };
   });
 }
 
+function getColumnTraffic(
+  run: DimensionSlicesInterface,
+  column: string,
+): DimensionValuesTraffic {
+  const result = run.results.find((r) => r.dimension === column);
+  return {
+    topValues: (result?.dimensionSlices ?? []).map((s) => ({
+      value: s.name,
+      share: s.percent / 100,
+    })),
+    totalValues: result?.totalValues ?? null,
+  };
+}
+
 // Saves values from the Dimensions page for any number of assignment queries.
-// Top Values takes the values from the run the query's values came from.
+// Top Values takes the values from the run the query's values come from: the
+// update's finished refresh when it has one, else the run saved before.
 export async function saveDimensionValues(
   context: ReqContext,
   datasource: DataSourceInterface,
   updates: DimensionValuesUpdate[],
 ): Promise<void> {
   const settings = cloneDeep(datasource.settings);
-  const appliedRuns = await getDimensionSlicesByIds(
-    context.org.id,
-    (settings.queries?.exposure ?? []).flatMap((q) =>
+  const runs = await getDimensionSlicesByIds(context.org.id, [
+    ...(settings.queries?.exposure ?? []).flatMap((q) =>
       q.dimensionSlicesId ? [q.dimensionSlicesId] : [],
     ),
-  );
+    ...updates.flatMap((u) => (u.run ? [u.run] : [])),
+  ]);
   const changed = new Map<string, ExposureQuery>();
   for (const update of updates) {
     const query = findEditableExposureQuery(settings, update.source.id);
@@ -1140,11 +1154,26 @@ export async function saveDimensionValues(
       throw new BadRequestError(`${query.name} has no ${column} column`);
     }
     const previous = cloneDeep(query);
+    let savedRun = false;
+    if (update.run && update.run !== query.dimensionSlicesId) {
+      const run = runs.find(
+        (r) =>
+          r.id === update.run &&
+          r.datasource === datasource.id &&
+          r.exposureQueryId === query.id,
+      );
+      if (!run) throw new BadRequestError(`Unknown refresh: ${update.run}`);
+      if (getDimensionValuesRunStatus(run) !== "succeeded") {
+        throw new BadRequestError("Only a finished refresh can be saved");
+      }
+      applyRunToQuery(query, run);
+      savedRun = true;
+    }
     let values: string[];
     if (update.mode === "custom") {
       values = [...new Set(update.values)];
     } else {
-      const run = appliedRuns.find(
+      const run = runs.find(
         (r) =>
           r.id === query.dimensionSlicesId && r.exposureQueryId === query.id,
       );
@@ -1159,7 +1188,8 @@ export async function saveDimensionValues(
         [];
     }
     if (
-      setDimensionValues(query, column, values, update.mode === "custom") &&
+      (setDimensionValues(query, column, values, update.mode === "custom") ||
+        savedRun) &&
       !changed.has(query.id)
     ) {
       changed.set(query.id, previous);
@@ -1185,8 +1215,7 @@ export async function saveDimensionValues(
   );
 }
 
-// A values run only rewrites Top Values dimensions, so who can start one is
-// checked up front: the run applies its results without anyone saving.
+// A refresh only runs the query: its values are saved with the values.
 export function assertCanStartDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1199,45 +1228,21 @@ export function assertCanStartDimensionValuesRun(
   if (!context.permissions.canRunHealthQueries(datasource)) {
     context.permissions.throwPermissionError();
   }
-  assertCanUpdateExposureQuery(context, datasource, query.id);
-  // A Top Values column getting its first values turns pre-compute on
-  const mayTurnOnPrecompute =
-    !!datasource.settings.exposureDimensionSettingsConfirmed &&
-    query.dimensions.some((c) => {
-      const metadata = query.dimensionMetadata?.find((m) => m.dimension === c);
-      return !metadata?.customSlices && !metadata?.specifiedSlices?.length;
-    });
-  if (
-    mayTurnOnPrecompute &&
-    !context.permissions.canUpdateDataSourceSettings(datasource)
-  ) {
-    context.permissions.throwPermissionError();
-  }
   return query;
 }
 
-// Saves a finished run's values to the assignment query's Top Values
-// dimensions and returns the keys of the ones that changed.
-export async function applyDimensionValuesRun(
-  context: ReqContext | ApiReqContext,
+// Saves a finished run's values to the query's Top Values dimensions and
+// returns the keys of the ones that changed.
+function applyRunToQuery(
+  query: ExposureQuery,
   run: DimensionSlicesInterface,
-  results: DimensionSlicesResult[],
-): Promise<string[]> {
-  const datasource = await getDataSourceById(context, run.datasource);
-  if (!datasource) return [];
-  const settings = cloneDeep(datasource.settings);
-  const query = settings.queries?.exposure?.find(
-    (q) => q.id === run.exposureQueryId,
-  );
-  if (!query) return [];
-  const previous = cloneDeep(query);
-
+): string[] {
   const changedDimensions = (query.dimensions ?? []).flatMap((column) => {
     const metadata = query.dimensionMetadata?.find(
       (m) => m.dimension === column,
     );
     if (metadata?.customSlices) return [];
-    const values = results
+    const values = run.results
       .find((r) => r.dimension === column)
       ?.dimensionSlices.map((s) => s.name);
     if (!values?.length) return [];
@@ -1247,18 +1252,5 @@ export async function applyDimensionValuesRun(
   });
   // Custom lists show this run's shares too
   query.dimensionSlicesId = run.id;
-  syncDimensionSettingsWithSavedValues({
-    context,
-    datasource,
-    settings,
-    previous,
-    checkPermissions: false,
-  });
-  await updateDataSource(
-    context,
-    datasource,
-    { settings, dateUpdated: new Date() },
-    { skipExposureQueryValidation: true },
-  );
   return changedDimensions;
 }

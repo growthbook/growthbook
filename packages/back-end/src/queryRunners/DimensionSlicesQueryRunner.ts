@@ -13,8 +13,6 @@ import {
   getDimensionSlicesById,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
-import { applyDimensionValuesRun } from "back-end/src/services/dimensions";
-import { logger } from "back-end/src/util/logger";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
 export type DimensionSlicesParams = {
@@ -96,8 +94,12 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
 
     // Group by experiment and exposureQuery
     const dimValueMap = new Map<string, { name: string; percent: number }[]>();
+    const totalValues = new Map<string, number>();
     dimensionSlices.forEach((d) => {
       const dimName = d.dimension_name.replace(/^dim_exp_/g, "");
+      if (d.total_values !== undefined) {
+        totalValues.set(dimName, d.total_values);
+      }
       const dimArray = dimValueMap.get(dimName);
       if (dimArray) {
         dimArray.push({
@@ -119,6 +121,9 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
       results.push({
         dimension: dimName,
         dimensionSlices: dimValues,
+        ...(totalValues.has(dimName)
+          ? { totalValues: totalValues.get(dimName) }
+          : {}),
       });
     });
     return results;
@@ -142,34 +147,11 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
     result?: DimensionSlicesResult[] | undefined;
     error?: string | undefined;
   }): Promise<DimensionSlicesInterface> {
-    const model = await updateDimensionSlices(this.model, {
+    return updateDimensionSlices(this.model, {
       queries,
       runStarted,
       results,
       error,
     });
-    // Once, when a run from the Dimensions page finishes
-    if (
-      !model.applyValues ||
-      !results ||
-      error ||
-      model.changedDimensions !== undefined
-    ) {
-      return model;
-    }
-    try {
-      const changedDimensions = await applyDimensionValuesRun(
-        this.context,
-        model,
-        results,
-      );
-      return updateDimensionSlices(model, { changedDimensions });
-    } catch (e) {
-      logger.error(e, "Failed to save dimension values from run " + model.id);
-      return updateDimensionSlices(model, {
-        changedDimensions: [],
-        error: `Values could not be saved: ${e.message}`,
-      });
-    }
   }
 }

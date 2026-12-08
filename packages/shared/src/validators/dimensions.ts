@@ -44,12 +44,17 @@ export const MAX_DIMENSION_VALUES = 20;
 export const dimensionValuesModeValidator = z.enum(["topValues", "custom"]);
 export type DimensionValuesMode = z.infer<typeof dimensionValuesModeValidator>;
 
+// A finished refresh to save to the query's Top Values dimensions along with
+// the update. Refreshes are only saved this way.
+const dimensionValuesRunIdValidator = z.string();
+
 export const dimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
   z
     .object({
       source: dimensionValuesSourceValidator,
       dimension: z.string(),
       mode: z.literal("topValues"),
+      run: dimensionValuesRunIdValidator.optional(),
     })
     .strict(),
   z
@@ -58,6 +63,7 @@ export const dimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
       dimension: z.string(),
       mode: z.literal("custom"),
       values: z.array(z.string().min(1)).min(1).max(MAX_DIMENSION_VALUES),
+      run: dimensionValuesRunIdValidator.optional(),
     })
     .strict(),
 ]);
@@ -79,16 +85,23 @@ export const getDimensionValuesQueryValidator = z
 
 export type DimensionValuesRunStatus = "running" | "succeeded" | "failed";
 
+// A column's traffic from one values run
+export type DimensionValuesTraffic = {
+  topValues: { value: string; share: number }[];
+  // How many values the column has in all, or null for older runs
+  totalValues: number | null;
+};
+
 export type DimensionValuesEntry = {
   // Dimension key, `exp:<column>`
   dimension: string;
   column: string;
   mode: DimensionValuesMode;
   values: string[];
-  // From the run the saved values came from; empty when there is none
-  topValues: { value: string; share: number }[];
-  // Share of units outside the top values, or null without a run
-  otherShare: number | null;
+  // From the run the saved values came from
+  traffic: DimensionValuesTraffic | null;
+  // From the latest run when it finished but hasn't been saved
+  pendingTraffic: DimensionValuesTraffic | null;
 };
 
 export type DimensionValuesQuery = {
@@ -103,7 +116,9 @@ export type DimensionValuesQuery = {
     status: DimensionValuesRunStatus;
     error: string;
     runStarted: Date;
-    // Dimension keys whose Top Values the run changed
+    // Whether the query's values came from this run
+    saved: boolean;
+    // Dimension keys whose Top Values saving the run would change
     changedDimensions: string[];
   } | null;
   dimensions: DimensionValuesEntry[];

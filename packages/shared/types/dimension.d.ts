@@ -26,6 +26,8 @@ export interface DimensionInterface {
 export interface DimensionSlicesResult {
   dimension: string;
   dimensionSlices: { name: string; percent: number }[];
+  // How many values the dimension has, missing on older runs
+  totalValues?: number;
 }
 
 export interface DimensionSlicesInterface {
@@ -40,9 +42,4 @@ export interface DimensionSlicesInterface {
   exposureQueryId: string;
 
   results: DimensionSlicesResult[];
-  // Runs started from the Dimensions page save their results to the
-  // assignment query's Top Values dimensions when they finish
-  applyValues?: boolean;
-  // Dimension keys whose values the run changed, once applied
-  changedDimensions?: string[];
 }
