@@ -380,6 +380,9 @@ export const chartTypes = [
   "rawTable",
 ] as const;
 
+export const KPI_TILES_CHART_TYPE =
+  "kpiTiles" satisfies (typeof chartTypes)[number];
+
 export const dateRangePredefined = [
   "today",
   "yesterday",

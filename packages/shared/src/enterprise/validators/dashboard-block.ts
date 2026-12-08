@@ -13,7 +13,9 @@ import {
   explorationDateRangeValidator,
   comparisonModeValidator,
   dateGranularity,
+  ExplorationConfig,
   ExplorationDateRange,
+  KPI_TILES_CHART_TYPE,
 } from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange } from "../product-analytics/sql";
 import { hasTimestampColumn } from "../product-analytics/utils";
@@ -85,16 +87,18 @@ export const DEFAULT_BLOCK_SIZE_BY_TYPE: Record<
 };
 
 // KPI tiles fit in a short strip: one row of tiles under the block header.
+// With 40px rows and 12px margins, h 4 is 196px: the 60px header plus a ~110px
+// row of tiles. minH 3 (144px) is the smallest that still shows the values.
 const KPI_TILES_BLOCK_SIZE = { h: 4, minH: 3 };
 
 export function getBlockSizeBounds(
   blockType: DashboardBlockType | string,
-  chartType?: string,
+  chartType?: ExplorationConfig["chartType"],
 ): BlockSizeBounds {
   const bounds =
     DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
     DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
-  return chartType === "kpiTiles"
+  return chartType === KPI_TILES_CHART_TYPE
     ? { ...bounds, ...KPI_TILES_BLOCK_SIZE }
     : bounds;
 }
@@ -102,7 +106,7 @@ export function getBlockSizeBounds(
 /** The size bounds for a block, including its chart type's. */
 export function getBlockSizeBoundsForBlock(block: {
   type: string;
-  config?: { chartType?: string };
+  config?: { chartType?: ExplorationConfig["chartType"] };
 }): BlockSizeBounds {
   return getBlockSizeBounds(block.type, block.config?.chartType);
 }
