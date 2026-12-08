@@ -23,9 +23,9 @@ const ITEM_CONTENT_WIDTH = HISTORY_MENU_WIDTH - 48;
  * is refetched each time the menu opens, via `onOpenChange`, so freshly
  * persisted chats appear without a manual refresh.
  */
-export function useConversationHistory() {
+export function useConversationHistory(path = "/agent/chat") {
   const { data, mutate } = useApi<{ conversations: ConversationSummary[] }>(
-    "/agent/chat",
+    path,
   );
   const conversations = data?.conversations ?? [];
   const groups = groupConversationsByRecency(conversations);

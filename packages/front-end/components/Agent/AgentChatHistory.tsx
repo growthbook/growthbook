@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   PiCaretDownBold,
@@ -26,6 +27,10 @@ interface AgentChatHistoryProps {
   onNewChat: () => void;
   /** No new conversations (e.g. at the usage limit). */
   newChatDisabled?: boolean;
+  // Where to list chats from, in place of the global assistant's.
+  historyPath?: string;
+  // Replaces the header-title trigger; gets the current title.
+  trigger?: (title: string) => ReactNode;
 }
 
 /**
@@ -38,8 +43,11 @@ export default function AgentChatHistory({
   onSelect,
   onNewChat,
   newChatDisabled = false,
+  historyPath,
+  trigger,
 }: AgentChatHistoryProps) {
-  const { conversations, groups, onOpenChange } = useConversationHistory();
+  const { conversations, groups, onOpenChange } =
+    useConversationHistory(historyPath);
 
   const currentTitle =
     conversations.find((c) => c.conversationId === activeConversationId)
@@ -54,47 +62,49 @@ export default function AgentChatHistory({
       menuZIndex={AGENT_PANEL_PORTAL_Z_INDEX}
       variant="soft"
       trigger={
-        // Pulled left by its 12px padding, so its text lines up with the content
-        // below.
-        <Button
-          variant="ghost"
-          color="gray"
-          size="md"
-          icon={<PiCaretDownBold size={12} />}
-          iconPosition="right"
-          className={styles.titleButton}
-          aria-label={`${currentTitle}. Conversations: start a new one or open a recent one`}
-          style={{
-            maxWidth: "100%",
-            // Shifted, not a margin: the app forces ghost buttons'
-            // margins to 0 (.rt-Button.rt-variant-ghost, !important).
-            position: "relative",
-            left: "calc(-1 * var(--space-3))",
-            color: "var(--slate-12)",
-          }}
-        >
-          {/* On one line with the title: Button wraps its children, where they'd
+        trigger?.(currentTitle) ?? (
+          // Pulled left by its 12px padding, so its text lines up with the content
+          // below.
+          <Button
+            variant="ghost"
+            color="gray"
+            size="md"
+            icon={<PiCaretDownBold size={12} />}
+            iconPosition="right"
+            className={styles.titleButton}
+            aria-label={`${currentTitle}. Conversations: start a new one or open a recent one`}
+            style={{
+              maxWidth: "100%",
+              // Shifted, not a margin: the app forces ghost buttons'
+              // margins to 0 (.rt-Button.rt-variant-ghost, !important).
+              position: "relative",
+              left: "calc(-1 * var(--space-3))",
+              color: "var(--slate-12)",
+            }}
+          >
+            {/* On one line with the title: Button wraps its children, where they'd
             stack. */}
-          <Flex as="span" align="center" gap="2" minWidth="0">
-            <PiSparkleBold
-              size={16}
-              aria-hidden="true"
-              style={{ flexShrink: 0 }}
-            />
-            <span
-              style={{
-                display: "block",
-                minWidth: 0,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                fontWeight: 500,
-              }}
-            >
-              {currentTitle}
-            </span>
-          </Flex>
-        </Button>
+            <Flex as="span" align="center" gap="2" minWidth="0">
+              <PiSparkleBold
+                size={16}
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              />
+              <span
+                style={{
+                  display: "block",
+                  minWidth: 0,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  fontWeight: 500,
+                }}
+              >
+                {currentTitle}
+              </span>
+            </Flex>
+          </Button>
+        )
       }
     >
       <DropdownMenuItem

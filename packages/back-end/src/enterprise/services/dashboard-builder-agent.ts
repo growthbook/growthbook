@@ -1,10 +1,12 @@
 import { z } from "zod";
 import type { ReqContext } from "back-end/types/request";
 import { aiTool } from "back-end/src/enterprise/services/ai";
+import { getContextFromReq } from "back-end/src/services/organizations";
 import {
   AgentConfig,
   createAgentHandler,
 } from "back-end/src/enterprise/services/agent-handler";
+import { makeListChats } from "back-end/src/routers/utils/chat-controllers";
 import {
   buildGeneralAgentSystemPrompt,
   buildCoreAgentTools,
@@ -172,6 +174,28 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
   },
 };
 
-export const postDashboardBuilderChat = createAgentHandler(
-  dashboardBuilderAgentConfig,
-);
+// Chats from before a dashboard exists, kept apart so they can be listed.
+const PLANNING_AGENT_TYPE = "dashboard-planning";
+const postBuilderChat = createAgentHandler(dashboardBuilderAgentConfig);
+const postPlanningChat = createAgentHandler({
+  ...dashboardBuilderAgentConfig,
+  agentType: PLANNING_AGENT_TYPE,
+});
+
+export const postDashboardBuilderChat: typeof postBuilderChat = async (
+  req,
+  res,
+) => {
+  if (!req.body.dashboardId) return postPlanningChat(req, res);
+  // A plan that became a dashboard leaves the planning list.
+  const { aiConversations } = getContextFromReq(req).models;
+  const doc = await aiConversations.getById(req.body.conversationId);
+  if (doc?.agentType === PLANNING_AGENT_TYPE) {
+    await aiConversations.updateById(doc.id, {
+      agentType: dashboardBuilderAgentConfig.agentType,
+    });
+  }
+  return postBuilderChat(req, res);
+};
+
+export const listDashboardPlanningChats = makeListChats(PLANNING_AGENT_TYPE);

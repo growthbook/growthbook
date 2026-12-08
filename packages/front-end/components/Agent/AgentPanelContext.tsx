@@ -42,6 +42,8 @@ interface AgentPanelContextValue {
   /** A page's own assistant, which the AI Assistant button drives instead. */
   pageAssistant: PageAssistant | null;
   setPageAssistant: (assistant: PageAssistant | null) => void;
+  // Takes the AI Assistant off a page that has its own input.
+  setHidden: (hidden: boolean) => void;
 }
 
 type PageAssistant = {
@@ -78,7 +80,9 @@ export function AgentPanelProvider({
 }) {
   const { hasCommercialFeature } = useUser();
   const { aiEnabled } = useAISettings();
-  const available = hasCommercialFeature("ai-suggestions") && aiEnabled;
+  const [hidden, setHiddenState] = useState(false);
+  const available =
+    hasCommercialFeature("ai-suggestions") && aiEnabled && !hidden;
   const [pageAssistant, setPageAssistant] = useState<PageAssistant | null>(
     null,
   );
@@ -124,6 +128,11 @@ export function AgentPanelProvider({
     // Runs on arrival only, not each time the page's assistant opens or closes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPageAssistant]);
+
+  const setHidden = useCallback((next: boolean) => {
+    setHiddenState(next);
+    if (next) setOpen(false);
+  }, []);
 
   const toggleExpanded = useCallback(() => {
     setExpanded((prev) => !prev);
@@ -176,6 +185,7 @@ export function AgentPanelProvider({
         toggleExpanded,
         pageAssistant,
         setPageAssistant,
+        setHidden,
       }}
     >
       {children}
@@ -216,4 +226,13 @@ export function usePageAssistant(
     if (!enabled) return;
     return () => setPageAssistant(null);
   }, [enabled, setPageAssistant]);
+}
+
+// Hides the AI Assistant button and panel while the calling page is mounted.
+export function useHideAgentPanel() {
+  const { setHidden } = useAgentPanel();
+  useEffect(() => {
+    setHidden(true);
+    return () => setHidden(false);
+  }, [setHidden]);
 }

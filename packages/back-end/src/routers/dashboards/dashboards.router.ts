@@ -104,6 +104,7 @@ router.post(
   }),
   dashboardsController.postDashboardBuilderChat,
 );
+router.get("/chat", dashboardsController.listDashboardPlanningChats);
 router.get(
   "/chat/:conversationId",
   validateRequestMiddleware({ params: conversationParams }),

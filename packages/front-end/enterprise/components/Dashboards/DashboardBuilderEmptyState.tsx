@@ -1,31 +1,25 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
-import { useCallback, useState } from "react";
-import {
-  PiCaretDown,
-  PiChatText,
-  PiLayout,
-  PiPlus,
-  PiSparkle,
-} from "react-icons/pi";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PiCaretDown, PiChatText, PiLayout, PiSparkle } from "react-icons/pi";
 import { DashboardBlockType, DashboardInterface } from "shared/enterprise";
-import { datetime, formatShortAgo } from "shared/dates";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
 import { useDashboards } from "@/hooks/useDashboards";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
+import useApi from "@/hooks/useApi";
+import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import PageHead from "@/components/Layout/PageHead";
 import Heading from "@/ui/Heading";
 import LinkButton from "@/ui/LinkButton";
-import { Popover } from "@/ui/Popover";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { Select, SelectItem } from "@/ui/Select";
 import { dataSourceConnections } from "@/services/eventSchema";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import ConfirmDialog from "@/ui/ConfirmDialog";
+import AgentChatHistory from "@/components/Agent/AgentChatHistory";
+import { useHideAgentPanel } from "@/components/Agent/AgentPanelContext";
 import {
   withViewTransition,
   viewTransitionProps,
@@ -62,11 +56,13 @@ const BUILD_FROM_PLAN = "Build the dashboard we planned.";
 
 const noop = () => undefined;
 
-// A planning chat this browser can reopen, shown by its first question.
-type PlanningChat = { id: string; text: string; at: number };
+// The user's planning chats, newest first; the dropdown shares this cache.
+const PLANS_PATH = "/dashboards/chat";
 
 export default function DashboardBuilderEmptyState() {
   const router = useRouter();
+  // This page has its own AI input.
+  useHideAgentPanel();
   const { apiCall } = useAuth();
   const { datasources, project } = useDefinitions();
   const { mutateDashboards } = useDashboards(false);
@@ -80,7 +76,7 @@ export default function DashboardBuilderEmptyState() {
   const [storedDatasourceId, setDatasourceId] = useDefaultDataSource();
   const datasourceId = storedDatasourceId ?? "";
   // Ask mode plans here, read-only; no dashboard exists until a build starts.
-  // Each visit starts a fresh chat; earlier ones are reopened from the list.
+  // Each visit reopens the latest plan in Ask, or starts fresh in Build.
   const owner = useBuilderChatOwner();
   useState(() => sessionStorage.removeItem(builderChatKey(null, owner)));
   const {
@@ -90,14 +86,24 @@ export default function DashboardBuilderEmptyState() {
     rail: { scrollContainerRef, messagesEndRef, onScroll, ...chat },
   } = useDashboardBuilderChat(null, noop, datasourceId);
   const { input, setInput } = chat;
-  // ponytail: remembered per browser, newest first; list them from the server if they must follow the user.
-  const [plans, setPlans] = useLocalStorage<PlanningChat[]>(
-    `dashboard-builder-plans:${owner}`,
-    [],
-  );
-  const forgetPlan = (id: string) =>
-    setPlans((all) => all.filter((p) => p.id !== id));
-  const [resumeOpen, setResumeOpen] = useState(false);
+  const { data: planData, mutate: mutatePlans } = useApi<{
+    conversations: ConversationSummary[];
+  }>(PLANS_PATH);
+  const plans = planData?.conversations ?? [];
+  // A finished reply may have created the chat or named it.
+  useEffect(() => {
+    if (!chat.loading) void mutatePlans();
+  }, [chat.loading, mutatePlans]);
+  // Once, when the list first arrives; later refetches leave the view alone.
+  const reopened = useRef(false);
+  useEffect(() => {
+    const latest = planData?.conversations[0];
+    if (!planData || reopened.current) return;
+    reopened.current = true;
+    if (latest) {
+      void loadConversation(latest.conversationId).then(() => setMode("ask"));
+    }
+  }, [planData, loadConversation]);
   const [discarding, setDiscarding] = useState(false);
   const planned = chat.messages.length > 0;
 
@@ -139,7 +145,6 @@ export default function DashboardBuilderEmptyState() {
             builderChatKey(res.dashboard.id, owner),
             conversationId,
           );
-          setPlans((all) => all.filter((p) => p.id !== conversationId));
         }
         storeDashboardBuilderHandoff(res.dashboard.id, {
           text: trimmed,
@@ -164,7 +169,6 @@ export default function DashboardBuilderEmptyState() {
       planned,
       project,
       router,
-      setPlans,
     ],
   );
 
@@ -228,19 +232,7 @@ export default function DashboardBuilderEmptyState() {
         onChange={setInput}
         onSend={
           asking
-            ? ({ text, mentions }) => {
-                chat.onSend(text, mentions);
-                // Listed by its first question, and moved to the top.
-                setPlans((all) => [
-                  {
-                    id: conversationId,
-                    text:
-                      all.find((p) => p.id === conversationId)?.text ?? text,
-                    at: Date.now(),
-                  },
-                  ...all.filter((p) => p.id !== conversationId),
-                ]);
-              }
+            ? ({ text, mentions }) => chat.onSend(text, mentions)
             : startBuild
         }
         onCancel={chat.onCancel}
@@ -254,99 +246,58 @@ export default function DashboardBuilderEmptyState() {
           <>
             {/* Once planning has started, Build dashboard is the way on. */}
             {asking && planned ? null : (
-              <div className={styles.modeToggle}>
-                <SegmentedControl
-                  aria-label="Mode"
-                  size="sm"
-                  value={mode}
-                  setValue={(next) =>
-                    next === "ask" && plans.length
-                      ? setResumeOpen(true)
-                      : switchMode(next)
+              <SegmentedControl
+                aria-label="Mode"
+                size="sm"
+                value={mode}
+                setValue={(next) => {
+                  if (next === "ask" && !planned && plans[0]) {
+                    void loadConversation(plans[0].conversationId);
                   }
-                  options={[
-                    {
-                      value: "build",
-                      label: (
-                        <Flex align="center" gap="1">
-                          <PiLayout />
-                          Build
-                        </Flex>
-                      ),
-                    },
-                    {
-                      value: "ask",
-                      label: (
-                        <Flex align="center" gap="1">
-                          <PiChatText />
-                          Ask
-                        </Flex>
-                      ),
-                    },
-                  ]}
-                />
-                <Popover
-                  open={resumeOpen}
-                  onOpenChange={setResumeOpen}
-                  anchorOnly
-                  triggerAsChild
-                  side="bottom"
-                  align="start"
-                  content={
-                    <Flex direction="column" gap="2" width="420px">
-                      <Flex align="center" justify="between" gap="3">
-                        <Heading as="h2" size="sm" mb="0">
-                          Earlier Planning Chats
-                        </Heading>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          icon={<PiPlus />}
-                          onClick={() => {
-                            newChat();
-                            setResumeOpen(false);
-                            switchMode("ask");
-                          }}
-                        >
-                          New question
-                        </Button>
+                  switchMode(next);
+                }}
+                options={[
+                  {
+                    value: "build",
+                    label: (
+                      <Flex align="center" gap="1">
+                        <PiLayout />
+                        Build
                       </Flex>
-                      <Flex direction="column" className={styles.planList}>
-                        {plans.map((plan) => (
-                          // On the row itself, so keyboard focus shows the exact time too.
-                          <Tooltip
-                            key={plan.id}
-                            content={datetime(new Date(plan.at))}
-                            side="right"
-                          >
-                            <Button
-                              variant="ghost"
-                              color="gray"
-                              className={styles.planRow}
-                              icon={<PiChatText className={styles.planIcon} />}
-                              onClick={() => {
-                                void loadConversation(plan.id);
-                                setResumeOpen(false);
-                                switchMode("ask");
-                              }}
-                            >
-                              <span className={styles.planText}>
-                                {plan.text}
-                              </span>
-                              <Text size="sm" color="text-low">
-                                {formatShortAgo(plan.at)}
-                              </Text>
-                            </Button>
-                          </Tooltip>
-                        ))}
+                    ),
+                  },
+                  {
+                    value: "ask",
+                    label: (
+                      <Flex align="center" gap="1">
+                        <PiChatText />
+                        Ask
                       </Flex>
-                    </Flex>
-                  }
-                  // Over the Ask half, so the arrow points at it.
-                  trigger={<span className={styles.askAnchor} />}
-                />
-              </div>
+                    ),
+                  },
+                ]}
+              />
             )}
+            {asking ? (
+              <AgentChatHistory
+                activeConversationId={conversationId}
+                historyPath={PLANS_PATH}
+                onSelect={(id) => void loadConversation(id)}
+                onNewChat={newChat}
+                trigger={(title) => (
+                  <Button
+                    variant="outline"
+                    color="gray"
+                    size="sm"
+                    icon={<PiCaretDown />}
+                    iconPosition="right"
+                    aria-label={`${title}. Chats: start a new one or open an earlier one`}
+                  >
+                    <span className={styles.chatTitle}>{title}</span>
+                  </Button>
+                )}
+              />
+            ) : null}
             <Flex align="center" gap="2">
               <Text color="text-mid" size="sm">
                 Data Source
@@ -388,9 +339,9 @@ export default function DashboardBuilderEmptyState() {
         {discarding ? (
           <ConfirmDialog
             title="Discard Chat"
-            content={`This deletes the planning chat that starts with “${
-              plans.find((p) => p.id === conversationId)?.text ??
-              "your first question"
+            content={`This deletes the planning chat “${
+              plans.find((p) => p.conversationId === conversationId)?.title ??
+              "New Chat"
             }”. You can't reopen it.`}
             yesText="Discard chat"
             color="red"
@@ -398,7 +349,7 @@ export default function DashboardBuilderEmptyState() {
               await apiCall(`/dashboards/chat/${conversationId}`, {
                 method: "DELETE",
               });
-              forgetPlan(conversationId);
+              void mutatePlans();
               newChat();
               setDiscarding(false);
             }}
