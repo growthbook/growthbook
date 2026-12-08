@@ -1034,7 +1034,7 @@ def create_core_and_supplemental_results(
 
     cuped_adjusted = metric.statistic_type in ["ratio_ra", "mean_ra"]
     compute_uncapped_metric = metric.compute_uncapped_metric
-    analysis_bayesian = analysis.stats_engine == "bayesian" and (
+    compute_flat_prior_comparison = analysis.stats_engine == "bayesian" and (
         metric.prior_proper
         or (
             metric.custom_prior is not None
@@ -1104,7 +1104,7 @@ def create_core_and_supplemental_results(
         )
     else:
         result_uncapped = None
-    if analysis_bayesian:
+    if compute_flat_prior_comparison:
         metric_flat_prior = dataclasses.replace(
             metric, prior_proper=False, custom_prior=None
         )

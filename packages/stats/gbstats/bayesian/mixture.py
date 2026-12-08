@@ -42,13 +42,13 @@ def normal_mixture_result(
 
     marginal_sds = np.hypot(prior_sds, standard_error)
     active = prior_weights > 0
-    z = np.abs((estimate - prior_means[active]) / marginal_sds[active])
+    marginal_z = np.abs((estimate - prior_means[active]) / marginal_sds[active])
     # Use the closest component as a reference to avoid squaring large z scores.
-    closest = z.min()
+    closest = marginal_z.min()
     with np.errstate(over="ignore"):
-        log_likelihood = -(z - closest) * (0.5 * z + 0.5 * closest) - np.log(
-            marginal_sds[active]
-        )
+        log_likelihood = -(marginal_z - closest) * (
+            0.5 * marginal_z + 0.5 * closest
+        ) - np.log(marginal_sds[active])
     weights = np.zeros_like(prior_weights)
     weights[active] = softmax(np.log(prior_weights[active]) + log_likelihood)
 
@@ -62,11 +62,13 @@ def normal_mixture_result(
     # Center first to preserve the within-component variance at nonzero means.
     sd = float(np.hypot.reduce(np.sqrt(weights) * np.hypot(stddevs, means - mean)))
 
-    z = means / stddevs
-    chance = float(np.clip(weights @ ndtr(-z if inverse else z), 0, 1))
+    posterior_z = means / stddevs
+    chance = float(
+        np.clip(weights @ ndtr(-posterior_z if inverse else posterior_z), 0, 1)
+    )
     with np.errstate(over="ignore"):
-        density = np.exp(-0.5 * z**2) / np.sqrt(2 * np.pi)
-    tail = np.maximum(0, stddevs * density - np.abs(means) * ndtr(-np.abs(z)))
+        density = np.exp(-0.5 * posterior_z**2) / np.sqrt(2 * np.pi)
+    tail = np.maximum(0, stddevs * density - np.abs(means) * ndtr(-np.abs(posterior_z)))
     risk_ctrl = float(weights @ (np.maximum(means, 0) + tail))
     risk_trt = float(weights @ (np.maximum(-means, 0) + tail))
     lower = _mixture_quantile(alpha / 2, weights, means, stddevs)
