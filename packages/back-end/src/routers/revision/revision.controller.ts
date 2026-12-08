@@ -4,6 +4,7 @@ import type { Response } from "express";
 import type { ReviewAnchor, ReviewerInput } from "shared/validators";
 import { z } from "zod";
 import {
+  isReaction,
   Revision,
   RevisionTargetType,
   Conflict,
@@ -33,6 +34,10 @@ import {
   verdictRefusals,
 } from "back-end/src/reviews/rights";
 import { retractedVerdictEntry } from "back-end/src/reviews/commentRemoval";
+import {
+  answerAsksByComment,
+  dismissOwnAsks,
+} from "back-end/src/reviews/answerAsks";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -847,6 +852,10 @@ export const postReview = async (
       ...(comment ? { comment } : {}),
     },
   );
+
+  if (decision === "comment" && !isReaction(req.body.anchor)) {
+    await answerAsksByComment(context, { engine: "generic", id });
+  }
 
   if (decision === "approve" && !skipAutoPublish) {
     const entityModel = getEntityModel(context, existingRevision.target.type);
@@ -1822,6 +1831,24 @@ async function autoPublishIfArmed(
 }
 
 // endregion POST /revision/:id/undo-review
+
+// region POST /revision/:id/dismiss-ask
+
+/**
+ * POST /revision/:id/dismiss-ask
+ * The asked reviewer, or a member of the asked team, answers their open asks
+ * without a verdict
+ */
+export const postDismissAsk = async (
+  req: AuthRequest<never, { id: string }>,
+  res: Response<{ status: 200 } | ApiErrorResponse>,
+) => {
+  const context = getContextFromReq(req);
+  await dismissOwnAsks(context, { engine: "generic", id: req.params.id });
+  res.status(200).json({ status: 200 });
+};
+
+// endregion POST /revision/:id/dismiss-ask
 
 // region POST /revision/:id/comment/:reviewId/resolve
 

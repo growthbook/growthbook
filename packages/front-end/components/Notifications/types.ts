@@ -95,6 +95,8 @@ export type ReviewViewReviewer = InboxReviewer & {
   requiredByPolicy: boolean;
   // Who made the open ask.
   askedById: string | null;
+  // The one asked dismissed or commented on the ask since it was made.
+  askAnswered: boolean;
 };
 
 export type ReviewEngine = "feature" | "generic";

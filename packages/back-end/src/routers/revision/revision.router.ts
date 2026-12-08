@@ -352,6 +352,15 @@ router.post(
   revisionController.postUndoReview,
 );
 
+// Answer your own open review asks without a verdict
+router.post(
+  "/:id/dismiss-ask",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+  }),
+  revisionController.postDismissAsk,
+);
+
 // Edit a comment you authored
 router.put(
   "/:id/comment/:reviewId",

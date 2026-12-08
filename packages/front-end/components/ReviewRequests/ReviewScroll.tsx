@@ -995,7 +995,6 @@ export default function ReviewScroll({
   history,
   stickyTop,
   heading,
-  notice,
   ribbonActions,
   copyAs,
   notices,
@@ -1005,6 +1004,7 @@ export default function ReviewScroll({
   publishBlockedReason,
   linkedComment,
   about,
+  notice,
 }: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;
@@ -1014,8 +1014,6 @@ export default function ReviewScroll({
   // Given whether to name who else wrote it, which the outline does when
   // shown, and the way to comment on the revision as a whole, to place.
   heading: (people: boolean, comment: ReactNode) => ReactNode;
-  // Atop the heading, clear of the comment markers beside it.
-  notice?: ReactNode;
   ribbonActions: (tools: RibbonTools) => ReactNode;
   // Copies the changes; beside their label, not on the ribbon.
   copyAs?: ReactNode;
@@ -1030,6 +1028,8 @@ export default function ReviewScroll({
   linkedComment: string | null;
   // The revision in brief, atop the outline.
   about?: ReactNode;
+  // What's asked of you, across the top of the heading's box.
+  notice?: ReactNode;
 }) {
   const { apiCall } = useAuth();
   const { userId } = useUser();

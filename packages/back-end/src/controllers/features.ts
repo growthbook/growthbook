@@ -54,6 +54,7 @@ import {
   statusFromStandingVerdicts,
   getHealthSettings,
   isInReviewCycle,
+  isReaction,
   reviewCycleOf,
 } from "shared/enterprise";
 import { SAFE_ROLLOUT_TRACKING_KEY_PREFIX } from "shared/constants";
@@ -119,6 +120,10 @@ import {
   holdsAnyFeatureReview,
   verdictRefusals,
 } from "back-end/src/reviews/rights";
+import {
+  answerAsksByComment,
+  dismissOwnAsks,
+} from "back-end/src/reviews/answerAsks";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
@@ -1428,6 +1433,14 @@ export async function postFeatureReviewOrComment(
     { id: logId, anchor },
   );
 
+  if (review === "Comment" && !isReaction(anchor)) {
+    await answerAsksByComment(context, {
+      engine: "feature",
+      featureId: feature.id,
+      version: revision.version,
+    });
+  }
+
   if (review === "Approved") {
     await maybeAutoPublishFeatureRevision(context, feature, finalRevision);
   }
@@ -1880,6 +1893,21 @@ export async function postFeatureUndoReview(
     revision,
     res.locals.eventAudit,
   );
+  res.status(200).json({ status: 200 });
+}
+
+// The asked reviewer, or a member of the asked team, answers their open asks
+// without a verdict.
+export async function postFeatureDismissAsk(
+  req: AuthRequest<Record<string, never>, { id: string; version: string }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  await dismissOwnAsks(context, {
+    engine: "feature",
+    featureId: req.params.id,
+    version: parseInt(req.params.version),
+  });
   res.status(200).json({ status: 200 });
 }
 

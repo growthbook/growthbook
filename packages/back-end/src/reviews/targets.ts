@@ -157,8 +157,12 @@ export async function loadReviewTarget(
           skipped = next === null;
           return next;
         },
-        // Asks carry no authority; canManageAsks was checked by the caller.
-        { authorizedByFlow: "review asks gated by canManageAsks" },
+        // Asks carry no authority. The caller checked canManageAsks, or, to
+        // answer asks, that the one asked may comment.
+        {
+          authorizedByFlow:
+            "review asks gated by canManageAsks, or answered by the one asked",
+        },
       );
       if (!updated && !skipped) {
         throw new NotFoundError("Could not find revision");

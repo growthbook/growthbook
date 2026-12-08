@@ -1,10 +1,15 @@
-import { isInReviewCycle, teamMembersLookup } from "shared/enterprise";
+import {
+  askAnswered,
+  isInReviewCycle,
+  teamMembersLookup,
+} from "shared/enterprise";
 import { recipientKey, toRecipient } from "shared/validators";
 import type {
   ChannelId,
   NotificationEntity,
   NotificationInterface,
   NotificationRecipient,
+  NotificationType,
   ReviewerRef,
   UserNotificationSettingsInterface,
 } from "shared/validators";
@@ -178,8 +183,29 @@ export async function applyRules(
   }
 }
 
-// Only asks that still stand: in review, not withdrawn, and for a team not
-// fulfilled by another member.
+// An ask answered without a verdict (dismissed, or commented on) has no event
+// of its own; its rows close here, and stillOpen settles any that land later.
+export async function closeAnsweredAsks(
+  ctx: Context,
+  entity: NotificationEntity,
+  recipients: ReviewerRef[],
+  date: Date,
+): Promise<void> {
+  if (!recipients.length) return;
+  const type: NotificationType = "reviews.requested";
+  await ctx.models.notifications.dangerousClose(
+    {
+      type,
+      ...entityFilter(entity),
+      recipient: { $in: recipients.map(toRecipient) },
+    },
+    new Date(),
+    date,
+  );
+}
+
+// Only asks that still stand: in review, not withdrawn or answered, and for a
+// team not fulfilled by another member.
 export function reopenRecipients(
   recipients: ReviewerRef[],
   hydrated: Hydrated | undefined,
@@ -189,11 +215,14 @@ export function reopenRecipients(
     return [];
   const asks = hydrated.asks;
   const fulfilled = new Set(hydrated.fulfilledTeams ?? []);
-  return recipients.filter(
-    (r) =>
-      (asks === undefined || !!liveAsk(r, asks)) &&
-      (r.type !== "team" || !fulfilled.has(r.teamId)),
-  );
+  return recipients.filter((r) => {
+    const ask = asks === undefined ? undefined : liveAsk(r, asks);
+    return (
+      ask !== null &&
+      !(ask && askAnswered(ask)) &&
+      (r.type !== "team" || !fulfilled.has(r.teamId))
+    );
+  });
 }
 
 // A recipient with an open row already is left alone: the fold index allows

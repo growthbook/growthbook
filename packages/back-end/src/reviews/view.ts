@@ -1,4 +1,5 @@
 import {
+  askAnswered,
   isReaction,
   liveReviewers,
   reviewerEntries,
@@ -170,6 +171,9 @@ export type ReviewViewReviewer = ReviewerRef & {
   requiredByPolicy: boolean;
   // Who made the open ask, so only they and the one asked see it as such.
   askedById: string | null;
+  // The one asked dismissed or commented on the ask since it was made. A first
+  // ask stays awaiting a verdict.
+  askAnswered: boolean;
 };
 
 export type ReviewRequestView = {
@@ -313,6 +317,7 @@ export async function buildReviewView(
           ref.type === "team" &&
           policyTeams.has(ref.teamId),
         askedById: e.kind === "ask" ? e.ask.requestedByUserId : null,
+        askAnswered: !!e.ask && askAnswered(e.ask),
       };
     }),
     verdicts: engine.verdicts.map((v) => ({

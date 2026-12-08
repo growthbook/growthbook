@@ -45,6 +45,7 @@ const reviewer = (
   canApprove: true,
   requiredByPolicy: false,
   askedById: null,
+  askAnswered: false,
   ...over,
 });
 
@@ -89,6 +90,7 @@ describe("reRequestRef", () => {
         canApprove: false,
         requiredByPolicy: false,
         askedById: null,
+        askAnswered: false,
       }),
     ).toBeNull();
   });
@@ -171,6 +173,7 @@ const asked = (
   canApprove: true,
   requiredByPolicy: false,
   askedById: null,
+  askAnswered: false,
 });
 
 const verdict = (

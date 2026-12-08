@@ -1,4 +1,4 @@
-import { isInReviewCycle } from "shared/enterprise";
+import { askAnswered, isInReviewCycle } from "shared/enterprise";
 import {
   defineNotification,
   revisionEvents,
@@ -33,12 +33,19 @@ export const reviewRequested = defineNotification({
   reopensOn: [
     { events: revisionEvents(["reviewRetracted"]), match: "reviewer" },
   ],
-  // A field the factory did not load settles nothing.
-  stillOpen: ({ recipient, since, live, membersOf }) =>
-    live.exists &&
-    (live.status === undefined || isInReviewCycle(live.status)) &&
-    (live.asks === undefined || !!liveAsk(recipient, live.asks)) &&
-    answerSince(recipient, live.verdicts, membersOf, since) === null,
+  // A field the factory did not load settles nothing. An ask answered without
+  // a verdict (dismissed, or commented on) is closed by closeAnsweredAsks.
+  stillOpen: ({ recipient, since, live, membersOf }) => {
+    const ask =
+      live.asks === undefined ? undefined : liveAsk(recipient, live.asks);
+    return (
+      live.exists &&
+      (live.status === undefined || isInReviewCycle(live.status)) &&
+      ask !== null &&
+      !(ask && askAnswered(ask)) &&
+      answerSince(recipient, live.verdicts, membersOf, since) === null
+    );
+  },
   render: (e, entity, { recipient, actor, team }) =>
     said({
       actor: actorName(actor),

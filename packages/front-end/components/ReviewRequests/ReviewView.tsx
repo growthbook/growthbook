@@ -11,12 +11,13 @@ import {
 import clsx from "clsx";
 import { useRouter } from "next/router";
 import type { RevisionStatus } from "shared/validators";
-import { Box, Flex, Separator } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCards,
   PiGitDiff,
   PiGitMergeBold,
+  PiX,
 } from "react-icons/pi";
 import { date, formatShortAgo } from "shared/dates";
 import { getFeatureAutopublishOnApproval } from "shared/util";
@@ -34,6 +35,7 @@ import { useRefreshNotifications } from "@/components/Notifications/useRefreshNo
 import type {
   ReviewEngine,
   ReviewRequestView,
+  ReviewViewReviewer,
 } from "@/components/Notifications/types";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -245,6 +247,46 @@ function RevisionDescription({
   );
 }
 
+// Seen only by whoever is asked, by name or through a team, until they
+// answer or dismiss it.
+function AskNotice({
+  ask,
+  onDismiss,
+}: {
+  ask: ReviewViewReviewer;
+  onDismiss: () => void;
+}) {
+  const { users, teams } = useUser();
+  const asker = ask.askedById ? users.get(ask.askedById)?.name : undefined;
+  const team =
+    ask.type === "team"
+      ? teams?.find((t) => t.id === ask.teamId)?.name
+      : undefined;
+  const whom = team ? `your team ${team}` : "you";
+  const again = ask.previousState ? " again" : "";
+  return (
+    <>
+      <HelperText status="info" size="sm">
+        {asker
+          ? `${asker} asked ${whom} to review this${again}`
+          : `${team ? `Your team ${team} has` : "You've"} been asked to review this${again}`}
+      </HelperText>
+      <Tooltip content="Dismiss">
+        <IconButton
+          type="button"
+          variant="ghost"
+          color="gray"
+          size="1"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+        >
+          <PiX />
+        </IconButton>
+      </Tooltip>
+    </>
+  );
+}
+
 // The revision's state; with something to do about it, the badge's other half
 // opens those actions.
 function RevisionStateBadge({
@@ -270,9 +312,9 @@ function RevisionStateBadge({
       variant={variant}
     />
   );
-  if (!actions.length) return <div className={styles.stateRow}>{badge}</div>;
+  if (!actions.length) return badge;
   return (
-    <div className={clsx(styles.stateRow, styles.stateSplit)}>
+    <div className={styles.stateSplit}>
       {badge}
       <DropdownMenu
         variant="soft"
@@ -466,6 +508,15 @@ function ReviewContent({
     }
   };
 
+  const askNotice = myAsk &&
+    !myAsk.askAnswered &&
+    IN_REVIEW.includes(view.status) && (
+      <AskNotice
+        ask={myAsk}
+        onDismiss={post(`${endpoints.base}/dismiss-ask`)}
+      />
+    );
+
   const saveTitle = async () => {
     const next = (editingTitle ?? "").trim();
     setEditingTitle(null);
@@ -533,19 +584,6 @@ function ReviewContent({
       : []),
     ...hostActions,
   ];
-  const statusRow = (
-    <RevisionStateBadge
-      status={
-        view.versions.live !== null &&
-        view.versions.live === view.versions.draft
-          ? "live"
-          : view.status === "merged"
-            ? "published"
-            : (view.status as RevisionStatus)
-      }
-      actions={stateActions}
-    />
-  );
 
   // Marking it ready offers review only once the reviewer picker closes.
   const canReview =
@@ -732,23 +770,8 @@ function ReviewContent({
           canReview={canReview}
           publishBlockedReason={publishBlockedReason}
           linkedComment={linkedComment}
-          about={
-            <>
-              <RevisionAbout view={view} title={title} />
-              {statusRow}
-            </>
-          }
-          notice={
-            // Only the one asked sees it, until they answer.
-            myAsk &&
-            IN_REVIEW.includes(view.status) && (
-              <Callout status="info" size="sm">
-                {myAsk.previousState
-                  ? "You've been asked to review this again"
-                  : "You've been asked to review this"}
-              </Callout>
-            )
-          }
+          about={<RevisionAbout view={view} title={title} />}
+          notice={askNotice}
           heading={(people, comment) => (
             <Box>
               {(view.author || dates.length > 0) && (
@@ -777,12 +800,24 @@ function ReviewContent({
               )}
               {titleBlock}
               <RevisionDetails view={view} changes={changesLine} />
+              <Box mt="3">
+                <RevisionStateBadge
+                  status={
+                    view.versions.live !== null &&
+                    view.versions.live === view.versions.draft
+                      ? "live"
+                      : view.status === "merged"
+                        ? "published"
+                        : (view.status as RevisionStatus)
+                  }
+                  actions={stateActions}
+                />
+              </Box>
               {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />
-                  {statusRow}
                   <ReviewerList view={view} mutate={refresh} compact />
                 </Flex>
               )}

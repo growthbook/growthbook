@@ -550,6 +550,14 @@ describe("asks against the live revision", () => {
     expect(
       open(type, guy, inReview({ asks: [asked(guy, after), asked(platform)] })),
     ).toBe(false);
+    // Dismissed or commented on since the ask, first ask or not.
+    expect(
+      open(
+        type,
+        platform,
+        inReview({ asks: [{ ...asked(platform), dateAnswered: after }] }),
+      ),
+    ).toBe(false);
     expect(open(type, ana, inReview())).toBe(false);
     for (const status of ["draft", "published", "merged", "discarded"]) {
       expect(open(type, guy, inReview({ status }))).toBe(false);

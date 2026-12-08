@@ -1017,6 +1017,10 @@ app.post(
   "/feature/:id/:version/undo-review",
   featuresController.postFeatureUndoReview,
 );
+app.post(
+  "/feature/:id/:version/dismiss-ask",
+  featuresController.postFeatureDismissAsk,
+);
 app.get("/feature/:id/:version/log", featuresController.getRevisionLog);
 app.put(
   "/feature/:id/:version/log/:logId",

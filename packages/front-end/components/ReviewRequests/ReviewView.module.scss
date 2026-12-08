@@ -13,11 +13,6 @@
 
 // The state badge's actions half: the badge's own colours, its right end
 // rounded as the badge is.
-// The pill's rounded end reads as inset; this lines it up with the rows.
-.stateRow {
-  margin-left: -3px;
-}
-
 .stateSplit {
   display: inline-flex;
   align-items: stretch;
