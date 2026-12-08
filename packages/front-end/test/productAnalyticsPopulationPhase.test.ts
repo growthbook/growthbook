@@ -1,7 +1,5 @@
 import {
-  comparePhaseToDateRange,
   getBucketsAfterPhaseEnd,
-  getPhaseDateRange,
   getPopulationPhaseMarkers,
   type PopulationPhaseDates,
 } from "@/enterprise/components/ProductAnalytics/populationPhase";
@@ -81,48 +79,6 @@ describe("getBucketsAfterPhaseEnd", () => {
   it("lists every bucket when the phase ended before the first", () => {
     expect(getBucketsAfterPhaseEnd(DAYS, utc("2026-10-01T00:00:00"))).toEqual(
       DAYS,
-    );
-  });
-});
-
-describe("comparePhaseToDateRange", () => {
-  it("finds nothing to note when the range covers the phase's days", () => {
-    expect(
-      comparePhaseToDateRange(ended, range("2026-11-03", "2026-11-05")),
-    ).toEqual({ startsAfterPhaseStart: false, runsPastPhaseEnd: false });
-  });
-
-  it("notes a range that starts after the phase did", () => {
-    expect(
-      comparePhaseToDateRange(ended, range("2026-11-04", "2026-11-05"))
-        .startsAfterPhaseStart,
-    ).toBe(true);
-  });
-
-  it("notes a range that runs past the day the phase ended", () => {
-    expect(
-      comparePhaseToDateRange(ended, range("2026-11-03", "2026-11-06"))
-        .runsPastPhaseEnd,
-    ).toBe(true);
-    expect(
-      comparePhaseToDateRange(running, range("2026-11-03", "2026-11-30"))
-        .runsPastPhaseEnd,
-    ).toBe(false);
-  });
-});
-
-describe("getPhaseDateRange", () => {
-  it("covers the phase's days", () => {
-    expect(getPhaseDateRange(ended)).toMatchObject({
-      predefined: "customDateRange",
-      startDate: "2026-11-03",
-      endDate: "2026-11-05",
-    });
-  });
-
-  it("runs up to today while the phase is running", () => {
-    expect(getPhaseDateRange(running, utc("2026-11-20T08:00:00")).endDate).toBe(
-      "2026-11-20",
     );
   });
 });

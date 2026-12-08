@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import { Flex } from "@radix-ui/themes";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
-import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import type { ExperimentExposurePopulationSource } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
@@ -19,12 +18,6 @@ import {
   experimentFitsPopulationChart,
   getExperimentIdentifierTypes,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
-import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
-import {
-  comparePhaseToDateRange,
-  getPhaseDateRange,
-  type PopulationPhaseDates,
-} from "@/enterprise/components/ProductAnalytics/populationPhase";
 import styles from "./ExperimentPopulationFields.module.scss";
 
 // Radix Select items can't use an empty string.
@@ -40,10 +33,6 @@ function formatPhaseDates(phase: {
   return phase.dateEnded
     ? formatCollapsedDateRange(start, getValidDate(phase.dateEnded))
     : `Since ${formatCollapsedDateRange(start, start)}`;
-}
-
-function formatDay(date: Date): string {
-  return formatCollapsedDateRange(date, date);
 }
 
 /**
@@ -79,7 +68,6 @@ export default function ExperimentPopulationFields({
   onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
   const { getDatasourceById } = useDefinitions();
-  const { draftExploreState, setDraftExploreState } = useExplorerContext();
   const datasourceObj = getDatasourceById(datasource);
 
   const selected = experiments.find((e) => e.id === source.experimentId);
@@ -116,22 +104,6 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
-  const phaseIndex = source.phase ?? latestPhase;
-  const phase = selected?.phases[phaseIndex];
-  const phaseStart = phase?.dateStarted
-    ? getValidDate(phase.dateStarted)
-    : null;
-  const phaseDates: PopulationPhaseDates | null = phaseStart
-    ? {
-        index: phaseIndex,
-        startDate: phaseStart,
-        endDate: phase?.dateEnded ? getValidDate(phase.dateEnded) : null,
-      }
-    : null;
-  const range = calculateProductAnalyticsDateRange(draftExploreState.dateRange);
-  const rangeVsPhase = phaseDates
-    ? comparePhaseToDateRange(phaseDates, range)
-    : null;
   const missing = !loading && !!source.experimentId && !selected;
 
   return (
@@ -142,7 +114,7 @@ export default function ExperimentPopulationFields({
         <Text as="label" weight="medium">
           <LabelWithHelp
             label="Experiment"
-            help="Members are those exposed during the phase. Only events after a member's first exposure count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
+            help="Members are those exposed during the phase. Only events after a member's first exposure and before the phase ends count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
           />
         </Text>
         <SelectField
@@ -251,36 +223,6 @@ export default function ExperimentPopulationFields({
           ))}
         </Select>
       )}
-      {phaseDates &&
-        (rangeVsPhase?.startsAfterPhaseStart ||
-          rangeVsPhase?.runsPastPhaseEnd) && (
-          <HelperText status="info">
-            {rangeVsPhase.startsAfterPhaseStart && (
-              <>
-                Counts activity from {formatDay(range.startDate)}. Phase{" "}
-                {phaseDates.index + 1} started {formatDay(phaseDates.startDate)}
-                .{" "}
-              </>
-            )}
-            {rangeVsPhase.runsPastPhaseEnd && phaseDates.endDate && (
-              <>
-                Phase {phaseDates.index + 1} ended{" "}
-                {formatDay(phaseDates.endDate)}. Later activity isn&apos;t
-                counted.{" "}
-              </>
-            )}
-            <Link
-              onClick={() =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  dateRange: getPhaseDateRange(phaseDates),
-                }))
-              }
-            >
-              Use phase dates
-            </Link>
-          </HelperText>
-        )}
     </Flex>
   );
 }

@@ -889,13 +889,19 @@ function ExplorerChartPanel({
                 },
                 label: {
                   formatter: "{b}",
-                  position: "insideEndTop" as const,
                   color: textColor,
                   fontSize: 11,
                 },
                 data: phaseMarkers.map((marker) => ({
                   name: marker.label,
                   xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
                 })),
               },
             },

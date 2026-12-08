@@ -1,8 +1,5 @@
 import { parseWarehouseDate } from "shared/dates";
-import type {
-  ExplorationDateRange,
-  ExplorationPopulationPhase,
-} from "shared/validators";
+import type { ExplorationPopulationPhase } from "shared/validators";
 
 /** The experiment phase a population's members were exposed in. */
 export type PopulationPhaseDates = {
@@ -30,12 +27,6 @@ export type PopulationPhaseMarker = {
 };
 
 type DateWindow = { startDate: Date; endDate: Date };
-
-function endOfUtcDay(date: Date): number {
-  const end = new Date(date);
-  end.setUTCHours(23, 59, 59, 999);
-  return end.getTime();
-}
 
 function bucketTimeAt(bucketTimes: number[], time: number): number | null {
   const atOrBefore = bucketTimes.filter((t) => t <= time);
@@ -94,41 +85,4 @@ export function getBucketsAfterPhaseEnd(
   // The phase ended before the first bucket, so none of them has its events.
   if (endBucket === null) return [...bucketIsos];
   return bucketIsos.filter((_, i) => times[i] > endBucket);
-}
-
-/** How a chart's date range sits against the phase its population comes from. */
-export function comparePhaseToDateRange(
-  phase: PopulationPhaseDates,
-  range: DateWindow,
-): {
-  /** Activity between the phase's start and the range's is left out. */
-  startsAfterPhaseStart: boolean;
-  /** The range covers days after the phase ended, which aren't counted. */
-  runsPastPhaseEnd: boolean;
-} {
-  return {
-    startsAfterPhaseStart:
-      range.startDate.getTime() > phase.startDate.getTime(),
-    runsPastPhaseEnd:
-      phase.endDate !== null &&
-      range.endDate.getTime() > endOfUtcDay(phase.endDate),
-  };
-}
-
-function toUtcYyyyMmDd(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-/** A custom date range covering the phase, up to today while it's running. */
-export function getPhaseDateRange(
-  phase: PopulationPhaseDates,
-  now: Date = new Date(),
-): ExplorationDateRange {
-  return {
-    predefined: "customDateRange",
-    lookbackValue: null,
-    lookbackUnit: null,
-    startDate: toUtcYyyyMmDd(phase.startDate),
-    endDate: toUtcYyyyMmDd(phase.endDate ?? now),
-  };
 }
