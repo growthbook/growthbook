@@ -1733,6 +1733,10 @@ export default function ReviewScroll({
   const pagerLabel =
     shown === SUMMARY || changeCount === 0 ? (
       <>Summary</>
+    ) : changeCount === 1 ? (
+      <>
+        <b>1</b> change
+      </>
     ) : (
       <>
         <span className={styles.pagerWord}>Change </span>
