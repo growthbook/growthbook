@@ -39,6 +39,7 @@ import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/Exp
 import { usePopulations } from "@/hooks/usePopulations";
 import { useExperiments } from "@/hooks/useExperiments";
 import useApi from "@/hooks/useApi";
+import { ApiCallError } from "@/services/apiCallError";
 import ExperimentPopulationFields from "./ExperimentPopulationFields";
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
@@ -154,10 +155,22 @@ export default function PopulationPicker({
     !experimentsListLoading &&
     !experimentsError &&
     !listedExperiments.some((e) => e.id === appliedExperimentId);
-  const { data: appliedExperimentData, error: appliedExperimentError } =
-    useApi<{ experiment: ExperimentInterfaceStringDates }>(
-      `/experiment/${appliedExperimentId}`,
-      { shouldRun: () => appliedIsUnlisted },
+  const {
+    data: appliedExperimentData,
+    error: appliedExperimentError,
+    mutate: retryAppliedExperiment,
+  } = useApi<{ experiment: ExperimentInterfaceStringDates }>(
+    `/experiment/${appliedExperimentId}`,
+    { shouldRun: () => appliedIsUnlisted },
+  );
+  // A 404 means the experiment was deleted or can't be read, which the fields
+  // explain. Anything else is a failed request that can be retried.
+  const appliedExperimentFailed =
+    appliedIsUnlisted &&
+    !!appliedExperimentError &&
+    !(
+      appliedExperimentError instanceof ApiCallError &&
+      appliedExperimentError.status === 404
     );
   const appliedExperiment = appliedIsUnlisted
     ? (appliedExperimentData?.experiment ?? null)
@@ -438,8 +451,10 @@ export default function PopulationPicker({
           units={experimentChartUnits}
           experiments={experiments}
           loading={experimentsLoading}
-          error={!!experimentsError}
-          onRetry={() => mutateExperiments()}
+          error={!!experimentsError || appliedExperimentFailed}
+          onRetry={() =>
+            experimentsError ? mutateExperiments() : retryAppliedExperiment()
+          }
           onChange={handleExperimentSourceChange}
         />
       )}

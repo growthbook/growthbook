@@ -1,6 +1,8 @@
 import {
   AdHocExplorationPopulation,
+  ExplorationConfig,
   ResolvedExperimentExposurePopulation,
+  isSavedExplorationPopulation,
 } from "shared/validators";
 import {
   getSinglePopulationStep,
@@ -25,6 +27,28 @@ import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
+
+/**
+ * Whether the caller can read every experiment an exploration's population is
+ * built from. Its results are that experiment's members, so reading the Data
+ * Source alone isn't enough. True when there is no experiment population.
+ */
+export async function canReadExplorationPopulation(
+  context: ReqContext | ApiReqContext,
+  config: ExplorationConfig,
+): Promise<boolean> {
+  const population =
+    config.dataset.type === "metric" ? config.dataset.population : undefined;
+  if (!population || isSavedExplorationPopulation(population)) return true;
+  const experimentIds = population.steps
+    .filter(isExperimentExposurePopulationStep)
+    .map((step) => step.source.experimentId);
+  for (const experimentId of new Set(experimentIds)) {
+    // Returns null when the experiment doesn't exist or can't be read.
+    if (!(await getExperimentById(context, experimentId))) return false;
+  }
+  return true;
+}
 
 /**
  * Turns an exploration's ad-hoc experiment exposure population into the SQL

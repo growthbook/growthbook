@@ -38,6 +38,7 @@ import {
 import { migrateBlock } from "back-end/src/enterprise/models/DashboardModel";
 import { generateDashboardBlockIds } from "back-end/src/enterprise/services/dashboardBlocks";
 import { NotFoundError } from "back-end/src/util/errors";
+import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
 import { canReadSnapshot } from "back-end/src/services/reports";
 import * as dashboardVersions from "back-end/src/enterprise/services/dashboardVersions";
 import {
@@ -421,7 +422,7 @@ export async function getDashboardSnapshots(
     ),
   ];
 
-  const explorations: ProductAnalyticsExploration[] =
+  const foundExplorations: ProductAnalyticsExploration[] =
     explorerAnalysisIds.length > 0
       ? (
           await context.models.analyticsExplorations.getByIds(
@@ -429,6 +430,14 @@ export async function getDashboardSnapshots(
           )
         ).filter((e): e is ProductAnalyticsExploration => e != null)
       : [];
+  const readableExplorations = await Promise.all(
+    foundExplorations.map((e) =>
+      canReadExplorationPopulation(context, e.config),
+    ),
+  );
+  const explorations = foundExplorations.filter(
+    (_, i) => readableExplorations[i],
+  );
 
   return res.status(200).json({
     status: 200,
