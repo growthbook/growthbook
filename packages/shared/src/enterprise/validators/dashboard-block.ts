@@ -84,13 +84,27 @@ export const DEFAULT_BLOCK_SIZE_BY_TYPE: Record<
   "funnel-exploration": { w: DASHBOARD_GRID_COLS, h: 8, minW: 8, minH: 6 },
 };
 
+// KPI tiles fit in a short strip: one row of tiles under the block header.
+const KPI_TILES_BLOCK_SIZE = { h: 4, minH: 3 };
+
 export function getBlockSizeBounds(
   blockType: DashboardBlockType | string,
+  chartType?: string,
 ): BlockSizeBounds {
-  return (
+  const bounds =
     DEFAULT_BLOCK_SIZE_BY_TYPE[blockType as DashboardBlockType] ??
-    DEFAULT_BLOCK_SIZE_BY_TYPE.markdown
-  );
+    DEFAULT_BLOCK_SIZE_BY_TYPE.markdown;
+  return chartType === "kpiTiles"
+    ? { ...bounds, ...KPI_TILES_BLOCK_SIZE }
+    : bounds;
+}
+
+/** The size bounds for a block, including its chart type's. */
+export function getBlockSizeBoundsForBlock(block: {
+  type: string;
+  config?: { chartType?: string };
+}): BlockSizeBounds {
+  return getBlockSizeBounds(block.type, block.config?.chartType);
 }
 
 const baseBlockInterface = z

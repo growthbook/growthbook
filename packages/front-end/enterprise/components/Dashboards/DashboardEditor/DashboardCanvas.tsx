@@ -14,7 +14,7 @@ import {
   DashboardInterface,
   DASHBOARD_GRID_COLS,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
-  getBlockSizeBounds,
+  getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { isDefined } from "shared/util";
 import { Box, Card, Flex } from "@radix-ui/themes";
@@ -66,7 +66,7 @@ export function buildRGLLayout(
   });
   return blocks.map((block, index) => {
     const i = getGridKeyForBlock(block, index);
-    const bounds = getBlockSizeBounds(block.type);
+    const bounds = getBlockSizeBoundsForBlock(block);
     const maxW = cols;
     if (block.layout) {
       const item: LayoutItem = {

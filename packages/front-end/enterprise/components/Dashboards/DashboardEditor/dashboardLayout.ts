@@ -4,6 +4,7 @@ import {
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
   getBlockSizeBounds,
+  getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
 
@@ -51,7 +52,7 @@ function tryInsertInAnchorRow({
     anchorIndex >= 0 ? blocks[anchorIndex]?.layout : undefined;
   if (!anchorLayout) return null;
 
-  const bounds = getBlockSizeBounds(block.type);
+  const bounds = getBlockSizeBoundsForBlock(block);
   const inferredWidth = block.layout?.w ?? anchorLayout.w;
   const inferredHeight = block.layout?.h ?? anchorLayout.h;
   if (inferredWidth < bounds.minW || inferredHeight < bounds.minH) return null;
@@ -163,7 +164,7 @@ function insertInNewRow(
   index: number,
   placement?: Exclude<BlockInsertionPlacement, "gap">,
 ): DashboardBlock[] {
-  const bounds = getBlockSizeBounds(block.type);
+  const bounds = getBlockSizeBoundsForBlock(block);
   const w = block.layout?.w ?? bounds.w;
   const h = block.layout?.h ?? bounds.h;
   const anchorIndex =

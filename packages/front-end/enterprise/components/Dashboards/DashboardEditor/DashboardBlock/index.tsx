@@ -10,7 +10,7 @@ import {
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   experimentBlockOptedOutOfGlobalFilters,
-  getBlockSizeBounds,
+  getBlockSizeBoundsForBlock,
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
 } from "shared/enterprise";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
@@ -758,7 +758,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           fill
           fillMinHeight={`${
             gridRowsToPixels(
-              getBlockSizeBounds(block.type).minH,
+              getBlockSizeBoundsForBlock(block).minH,
               DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
             ) - BLOCK_CHROME_PX
           }px`}

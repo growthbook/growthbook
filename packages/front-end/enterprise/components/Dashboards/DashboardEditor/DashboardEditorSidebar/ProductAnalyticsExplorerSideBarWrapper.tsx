@@ -9,6 +9,7 @@ import {
   blockUsesDashboardDateControl,
   FunnelExplorationBlockInterface,
   getEffectiveExplorationConfig,
+  getBlockSizeBounds,
   restoreBlockLocalDateControls,
 } from "shared/enterprise";
 import type { BlockComparison } from "shared/enterprise";
@@ -124,8 +125,20 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
       shouldInvalidateResults ||
       linkedMetricChanged
     ) {
+      // KPI tiles start at their compact height when the block switches to them.
+      const switchedToKpiTiles =
+        nextConfig.chartType === "kpiTiles" &&
+        block.config?.chartType !== "kpiTiles";
       setBlock({
         ...block,
+        ...(switchedToKpiTiles && block.layout
+          ? {
+              layout: {
+                ...block.layout,
+                h: getBlockSizeBounds(block.type, "kpiTiles").h,
+              },
+            }
+          : {}),
         config: nextConfig,
         comparison: nextComparison,
         // Only invalidate the cached analysis when the change requires new data
