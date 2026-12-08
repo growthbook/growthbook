@@ -18,6 +18,7 @@ import { datasourceHasWritablePipeline } from "@/services/experiments";
 import PageHead from "@/components/Layout/PageHead";
 import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
@@ -213,7 +214,9 @@ function DimensionDetailContent({
                         Not available. This assignment query has no {column}{" "}
                         column.
                       </Text>
-                    ) : !data ? null : entry?.values.length ? (
+                    ) : !data ? (
+                      <LoadingSpinner />
+                    ) : entry?.values.length ? (
                       <ValueBadges values={entry.values} />
                     ) : (
                       <Text color="text-low">

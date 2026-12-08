@@ -34,6 +34,9 @@ const dimensionSlicesSchema = new mongoose.Schema({
   error: String,
 });
 
+// Matches and sorts the latest-run-per-query lookup
+dimensionSlicesSchema.index({ organization: 1, datasource: 1, runStarted: -1 });
+
 type DimensionSlicesDocument = mongoose.Document & DimensionSlicesInterface;
 
 const DimensionSlicesModel = mongoose.model<DimensionSlicesInterface>(

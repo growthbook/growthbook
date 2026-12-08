@@ -62,7 +62,8 @@ export const dimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
       source: dimensionValuesSourceValidator,
       dimension: z.string(),
       mode: z.literal("custom"),
-      values: z.array(z.string().min(1)).min(1).max(MAX_DIMENSION_VALUES),
+      // "" is a value the warehouse can return, so it's allowed here
+      values: z.array(z.string()).min(1).max(MAX_DIMENSION_VALUES),
       run: dimensionValuesRunIdValidator.optional(),
     })
     .strict(),

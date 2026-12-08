@@ -14,7 +14,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   assertCanStartDimensionValuesRun,
   getDimensionValues,
-  getDimensionValuesRunStatus,
+  getDimensionValuesRunStatuses,
   saveDimensionConfig,
   saveDimensionValues,
 } from "back-end/src/services/dimensions";
@@ -125,7 +125,11 @@ export const postDimensionValuesRefresh = async (
   const latest = (
     await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
   ).get(query.id);
-  if (latest && getDimensionValuesRunStatus(latest) === "running") {
+  if (
+    latest &&
+    (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
+      "running"
+  ) {
     res.status(200).json({ status: 200, run: latest });
     return;
   }

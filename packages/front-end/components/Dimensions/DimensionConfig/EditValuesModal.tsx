@@ -12,6 +12,8 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
+import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -76,9 +78,9 @@ export default function EditValuesModal({
     (refreshRunId === null || run.id === refreshRunId);
   const refreshFinished =
     refreshRunId !== null && run?.id === refreshRunId && !refreshing;
-  // This modal's refresh, which saves along with the values
-  const pendingRun =
-    refreshFinished && run?.status === "succeeded" && !run.saved ? run : null;
+  // A finished refresh nobody saved, kept when the modal closes; it saves
+  // along with the values
+  const pendingRun = run?.status === "succeeded" && !run.saved ? run : null;
   const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
   const updated = pendingRun?.runStarted ?? query.lastUpdated;
   const topValues = traffic?.topValues ?? [];
@@ -233,7 +235,9 @@ export default function EditValuesModal({
         <Flex direction="column" gap="2">
           <Flex align="center" justify="between" gap="3">
             <Flex align="center" gap="2">
-              <Text weight="semibold">Values</Text>
+              <Heading as="h3" size="sm" mb="0">
+                Values
+              </Heading>
               <Badge
                 label={String(valuesToSave.length)}
                 color="gray"
@@ -277,7 +281,7 @@ export default function EditValuesModal({
               <TableHeader>
                 <TableRow>
                   {mode === "custom" && (
-                    <TableColumnHeader style={{ width: 44 }}>
+                    <TableColumnHeader width="44px">
                       <VisuallyHidden>Include</VisuallyHidden>
                     </TableColumnHeader>
                   )}
@@ -286,7 +290,7 @@ export default function EditValuesModal({
                     Share of traffic
                   </TableColumnHeader>
                   {mode === "custom" && (
-                    <TableColumnHeader style={{ width: 44 }}>
+                    <TableColumnHeader width="44px">
                       <VisuallyHidden>Remove</VisuallyHidden>
                     </TableColumnHeader>
                   )}
@@ -341,6 +345,7 @@ export default function EditValuesModal({
                             {added.includes(value) && (
                               <Flex align="center" justify="center">
                                 <IconButton
+                                  type="button"
                                   variant="ghost"
                                   color="gray"
                                   size="1"
@@ -420,6 +425,11 @@ export default function EditValuesModal({
                 )}
               </TableBody>
             </Table>
+          )}
+          {mode === "custom" && selected.length === 0 && (
+            <HelperText status="info">
+              Select or add at least one value to save a custom list.
+            </HelperText>
           )}
         </Flex>
       </Flex>

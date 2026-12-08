@@ -467,6 +467,36 @@ describe("dimension values runs", () => {
     ]);
   });
 
+  it("reads a run whose server stopped as failed once its queries are", async () => {
+    await seedValues();
+    await dimensionSlices().insertOne({
+      id: "run2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      exposureQueryId: "q1",
+      runStarted: new Date("2026-12-02"),
+      error: "",
+      // The runner stopped before it could record the query's end
+      queries: [{ query: "qry_2", status: "running", name: "dimensionSlices" }],
+      results: [],
+    });
+    await mongoose.connection.collection("queries").insertOne({
+      id: "qry_2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      status: "failed",
+      createdAt: new Date("2026-12-02"),
+      finishedAt: new Date("2026-12-02"),
+    });
+    const context = makeContext("admin");
+    const datasource = await getDataSourceById(context, DS_ID);
+    if (!datasource) throw new Error("seed missing");
+
+    const [query] = await getDimensionValues(context, datasource, {});
+
+    expect(query.latestRun).toMatchObject({ id: "run2", status: "failed" });
+  });
+
   it("reads values with their traffic and the latest run", async () => {
     await seedValues();
     await dimensionSlices().insertOne({
@@ -478,6 +508,14 @@ describe("dimension values runs", () => {
       error: "",
       queries: [{ query: "qry_2", status: "running", name: "dimensionSlices" }],
       results: [],
+    });
+    await mongoose.connection.collection("queries").insertOne({
+      id: "qry_2",
+      organization: ORG_ID,
+      datasource: DS_ID,
+      status: "running",
+      createdAt: new Date(),
+      heartbeat: new Date(),
     });
     const context = makeContext("admin");
     const datasource = await getDataSourceById(context, DS_ID);

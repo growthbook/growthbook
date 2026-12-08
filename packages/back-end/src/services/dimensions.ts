@@ -65,6 +65,7 @@ import {
   updateDimension,
 } from "back-end/src/models/DimensionModel";
 import { updateDataSource } from "back-end/src/models/DataSourceModel";
+import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import {
   getDimensionSlicesByIds,
   getLatestDimensionSlicesByQuery,
@@ -985,6 +986,9 @@ export function syncDimensionSettingsWithSavedValues({
   updated.postStratificationDimensions = synced.postStratificationDimensions;
 }
 
+// How long a run may go without a sign of life before it counts as failed
+const DIMENSION_VALUES_RUN_GRACE_MS = 2 * 60 * 1000;
+
 export function getDimensionValuesRunStatus(
   run: Pick<DimensionSlicesInterface, "queries" | "error" | "results">,
 ): DimensionValuesRunStatus {
@@ -995,6 +999,51 @@ export function getDimensionValuesRunStatus(
   if (!run.queries.length || run.queries.some((q) => q.status === "failed"))
     return "failed";
   return "succeeded";
+}
+
+// A run's stored statuses only move while the runner that started it is
+// alive, so a run whose server stopped would read as running forever. Its
+// queries are failed by the stale-query job, so those decide instead.
+export async function getDimensionValuesRunStatuses(
+  context: ReqContext,
+  runs: DimensionSlicesInterface[],
+): Promise<Map<string, DimensionValuesRunStatus>> {
+  const now = Date.now();
+  const recent = (date: Date | undefined) =>
+    !!date && now - new Date(date).getTime() < DIMENSION_VALUES_RUN_GRACE_MS;
+  const statuses = new Map(
+    runs.map((r) => {
+      // Just created: its queries are still being started
+      if (!r.queries.length && !r.error && recent(r.runStarted)) {
+        return [r.id, "running" as const];
+      }
+      return [r.id, getDimensionValuesRunStatus(r)];
+    }),
+  );
+  const running = runs.filter(
+    (r) => r.queries.length && statuses.get(r.id) === "running",
+  );
+  if (!running.length) return statuses;
+  const queries = new Map(
+    (
+      await getQueriesByIds(
+        context,
+        running.flatMap((r) => r.queries.map((q) => q.query)),
+        false,
+      )
+    ).map((q) => [q.id, q]),
+  );
+  for (const run of running) {
+    const alive = run.queries.some((pointer) => {
+      const query = queries.get(pointer.query);
+      if (!query) return false;
+      if (query.status === "running" || query.status === "queued") return true;
+      // Finished, and its runner may still be saving the results
+      return recent(query.finishedAt);
+    });
+    if (!alive) statuses.set(run.id, "failed");
+  }
+  return statuses;
 }
 
 function setDimensionValues(
@@ -1068,6 +1117,9 @@ export async function getDimensionValues(
     ),
     getLatestDimensionSlicesByQuery(context.org.id, datasource.id),
   ]);
+  const statuses = await getDimensionValuesRunStatuses(context, [
+    ...latestRuns.values(),
+  ]);
 
   return exposureQueries.map((q) => {
     // A run from another query's id would show the wrong traffic
@@ -1076,7 +1128,7 @@ export async function getDimensionValues(
         (r) => r.id === q.dimensionSlicesId && r.exposureQueryId === q.id,
       ) ?? null;
     const latest = latestRuns.get(q.id) ?? null;
-    const status = latest ? getDimensionValuesRunStatus(latest) : null;
+    const status = latest ? (statuses.get(latest.id) ?? null) : null;
     const pending =
       latest && status === "succeeded" && latest.id !== applied?.id
         ? latest
