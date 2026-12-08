@@ -1,4 +1,7 @@
-import { calculateProductAnalyticsDateRange } from "shared/enterprise";
+import {
+  getInclusiveUtcCalendarDayCount,
+  getPrimaryUtcDayBounds,
+} from "shared/enterprise";
 import { dateRangePredefined, lookbackUnit } from "shared/validators";
 import type { ComparisonMode, ExplorationDateRange } from "shared/validators";
 
@@ -91,79 +94,74 @@ const KPI_WINDOW_UNIT_ABBREVIATIONS: Record<
   string
 > = { hour: "h", day: "d", week: "wk", month: "mo" };
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-// The current window's length, or null when it has no fixed length that the
-// previous period repeats (a calendar year, an incomplete custom range).
-function getKpiWindowLength(
-  dateRange: ExplorationDateRange,
-): { value: number; unit: (typeof lookbackUnit)[number] } | null {
-  switch (dateRange.predefined) {
-    case "today":
-    case "yesterday":
-      return { value: 1, unit: "day" };
-    case "last7Days":
-      return { value: 7, unit: "day" };
-    case "last30Days":
-      return { value: 30, unit: "day" };
-    case "last90Days":
-      return { value: 90, unit: "day" };
-    case "last12Months":
-      return { value: 12, unit: "month" };
-    case "lastCalendarYear":
-      return null;
-    case "customLookback": {
-      const value = dateRange.lookbackValue ?? 0;
-      // Matches calculateProductAnalyticsDateRange's 30-day fallback.
-      if (!(value > 0) || !dateRange.lookbackUnit) {
-        return { value: 30, unit: "day" };
-      }
-      return { value, unit: dateRange.lookbackUnit };
-    }
-    case "customDateRange": {
-      if (!dateRange.startDate || !dateRange.endDate) return null;
-      const { startDate, endDate } =
-        calculateProductAnalyticsDateRange(dateRange);
-      // The range runs from the start of its first day to the end of its last.
-      const days = Math.round(
-        (endDate.getTime() - startDate.getTime()) / MS_PER_DAY,
-      );
-      if (!(days > 0)) return null;
-      return days >= 14 && days % 7 === 0
-        ? { value: days / 7, unit: "week" }
-        : { value: days, unit: "day" };
-    }
-    default: {
-      const exhaustiveCheck: never = dateRange.predefined;
-      return exhaustiveCheck;
-    }
+// Month-based windows keep their months: the previous period repeats the
+// same number of days, which is the same calendar length.
+function getWindowMonths(dateRange: ExplorationDateRange): number | null {
+  if (dateRange.predefined === "last12Months") return 12;
+  if (
+    dateRange.predefined === "customLookback" &&
+    dateRange.lookbackUnit === "month" &&
+    (dateRange.lookbackValue ?? 0) > 0
+  ) {
+    return dateRange.lookbackValue ?? null;
   }
+  return null;
+}
+
+const same = (text: string) => ({ short: text, long: text });
+
+function priorWindowText(
+  value: number,
+  unit: (typeof lookbackUnit)[number],
+): { short: string; long: string } {
+  if (value === 1) return same(`vs prior ${unit}`);
+  return {
+    short: `vs prior ${value} ${KPI_WINDOW_UNIT_ABBREVIATIONS[unit]}`,
+    long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
+  };
 }
 
 /**
  * What a KPI tile's change is measured against, e.g. "vs prior 8 wk", with
- * the units written out in `long` for screen readers.
+ * the units written out in `long` for screen readers. Built from the UTC days
+ * the comparison actually covers (see buildComparisonDateRangeForMode), and
+ * "vs previous period" when no short label would be exact.
  */
 export function getKpiComparisonText(
   dateRange: ExplorationDateRange,
   mode: ComparisonMode,
 ): { short: string; long: string } {
   if (mode === "previousYear" || mode === "previousYearMatchDayOfWeek") {
-    return { short: "vs previous year", long: "vs previous year" };
+    return same("vs previous year");
   }
-  if (mode === "custom") {
-    return { short: "vs custom range", long: "vs custom range" };
+  if (mode === "custom") return same("vs custom range");
+  const fallback = same("vs previous period");
+  if (
+    dateRange.predefined === "lastCalendarYear" ||
+    (dateRange.predefined === "customDateRange" &&
+      (!dateRange.startDate || !dateRange.endDate))
+  ) {
+    return fallback;
   }
-  const length = getKpiWindowLength(dateRange);
-  if (!length) {
-    return { short: "vs previous period", long: "vs previous period" };
+
+  const bounds = getPrimaryUtcDayBounds(dateRange);
+  const days = getInclusiveUtcCalendarDayCount(
+    bounds.startDate,
+    bounds.endDate,
+  );
+  if (days < 1) return fallback;
+
+  // Matching day of week shifts back by whole weeks, so only a whole-week
+  // window still compares with the window right before it.
+  if (mode === "previousPeriodMatchDayOfWeek" && days % 7 !== 0) {
+    if (days === 1) return same("vs same day last week");
+    if (days < 7) return same("vs same period last week");
+    return fallback;
   }
-  const { value, unit } = length;
-  if (value === 1) {
-    return { short: `vs prior ${unit}`, long: `vs prior ${unit}` };
-  }
-  return {
-    short: `vs prior ${value} ${KPI_WINDOW_UNIT_ABBREVIATIONS[unit]}`,
-    long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
-  };
+
+  const months = getWindowMonths(dateRange);
+  if (months !== null) return priorWindowText(months, "month");
+  return days >= 14 && days % 7 === 0
+    ? priorWindowText(days / 7, "week")
+    : priorWindowText(days, "day");
 }

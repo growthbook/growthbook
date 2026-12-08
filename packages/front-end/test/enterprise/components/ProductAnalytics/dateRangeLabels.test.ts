@@ -1,4 +1,4 @@
-import type { ExplorationDateRange } from "shared/validators";
+import type { ComparisonMode, ExplorationDateRange } from "shared/validators";
 import { getKpiComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 
 const custom = (
@@ -19,7 +19,18 @@ const lookback = (
   lookbackUnit,
 });
 
+const same = (text: string) => ({ short: text, long: text });
+
 describe("getKpiComparisonText", () => {
+  // Hour lookbacks resolve to the UTC days they touch, so pin the clock.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each<{ name: string; dateRange: ExplorationDateRange; short: string }>([
     {
       name: "today",
@@ -52,9 +63,14 @@ describe("getKpiComparisonText", () => {
       short: "vs prior 12 mo",
     },
     {
-      name: "a lookback in hours",
+      name: "an hour lookback within one UTC day",
       dateRange: lookback(6, "hour"),
-      short: "vs prior 6 h",
+      short: "vs prior day",
+    },
+    {
+      name: "an hour lookback across UTC midnight",
+      dateRange: lookback(18, "hour"),
+      short: "vs prior 2 d",
     },
     {
       name: "a lookback in days",
@@ -91,33 +107,58 @@ describe("getKpiComparisonText", () => {
       dateRange: custom("2026-10-01", "2026-10-21"),
       short: "vs prior 3 wk",
     },
-  ])("names the window length for $name", ({ dateRange, short }) => {
+  ])("names the previous window for $name", ({ dateRange, short }) => {
     expect(getKpiComparisonText(dateRange, "previousPeriod").short).toBe(short);
   });
 
-  it("names the window length when matching day of week", () => {
-    expect(
-      getKpiComparisonText(
-        { predefined: "last30Days" },
-        "previousPeriodMatchDayOfWeek",
-      ),
-    ).toEqual({ short: "vs prior 30 d", long: "vs prior 30 days" });
-  });
-
-  it.each<[ExplorationDateRange, string]>([
-    [{ predefined: "today" }, "vs prior day"],
-    [lookback(6, "hour"), "vs prior 6 hours"],
-    [lookback(1, "hour"), "vs prior hour"],
-    [lookback(8, "week"), "vs prior 8 weeks"],
-    [{ predefined: "last12Months" }, "vs prior 12 months"],
-  ])("writes the units out in full in the long text", (dateRange, long) => {
+  it.each<{ dateRange: ExplorationDateRange; long: string }>([
+    { dateRange: { predefined: "today" }, long: "vs prior day" },
+    { dateRange: lookback(18, "hour"), long: "vs prior 2 days" },
+    { dateRange: lookback(8, "week"), long: "vs prior 8 weeks" },
+    { dateRange: { predefined: "last12Months" }, long: "vs prior 12 months" },
+  ])("writes the units out in full in the long text", ({ dateRange, long }) => {
     expect(getKpiComparisonText(dateRange, "previousPeriod").long).toBe(long);
   });
+
+  it.each<{ name: string; dateRange: ExplorationDateRange; text: object }>([
+    {
+      name: "today",
+      dateRange: { predefined: "today" },
+      text: same("vs same day last week"),
+    },
+    {
+      name: "yesterday",
+      dateRange: { predefined: "yesterday" },
+      text: same("vs same day last week"),
+    },
+    {
+      name: "a 3-day range",
+      dateRange: custom("2026-10-01", "2026-10-03"),
+      text: same("vs same period last week"),
+    },
+    {
+      name: "a whole number of weeks",
+      dateRange: lookback(4, "week"),
+      text: { short: "vs prior 4 wk", long: "vs prior 4 weeks" },
+    },
+    {
+      name: "a range that isn't whole weeks",
+      dateRange: { predefined: "last30Days" },
+      text: same("vs previous period"),
+    },
+  ])(
+    "describes the shifted window when matching day of week for $name",
+    ({ dateRange, text }) => {
+      expect(
+        getKpiComparisonText(dateRange, "previousPeriodMatchDayOfWeek"),
+      ).toEqual(text);
+    },
+  );
 
   it.each<{
     name: string;
     dateRange: ExplorationDateRange;
-    mode: Parameters<typeof getKpiComparisonText>[1];
+    mode: ComparisonMode;
     text: string;
   }>([
     {
@@ -157,9 +198,6 @@ describe("getKpiComparisonText", () => {
       text: "vs previous period",
     },
   ])("falls back to the mode for $name", ({ dateRange, mode, text }) => {
-    expect(getKpiComparisonText(dateRange, mode)).toEqual({
-      short: text,
-      long: text,
-    });
+    expect(getKpiComparisonText(dateRange, mode)).toEqual(same(text));
   });
 });
