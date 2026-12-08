@@ -475,9 +475,14 @@ button.decisionBox {
   }
 }
 
-// Ghost icon buttons in the phone's bar, as tall as its other buttons.
 .dockSpacer {
   margin-left: auto;
+}
+
+// Back is the lesser way through: a caret, half again as wide as it is tall.
+.dockPrevious {
+  width: calc(var(--base-button-height) * 1.5);
+  padding: 0;
 }
 
 // Too narrow to spell out beside the bar's buttons.
@@ -1098,6 +1103,7 @@ button.decisionBox {
   border-radius: var(--radius-2);
   font-size: var(--font-size-2);
   color: var(--gray-11);
+  white-space: nowrap;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 

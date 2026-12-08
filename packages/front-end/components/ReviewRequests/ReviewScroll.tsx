@@ -2261,11 +2261,12 @@ export default function ReviewScroll({
                     <Button
                       variant="outline"
                       size="md"
-                      icon={<PiCaretLeft />}
+                      aria-label="Previous"
+                      className={styles.dockPrevious}
                       disabled={index <= 0}
                       onClick={() => go(order[Math.max(0, index - 1)])}
                     >
-                      Previous
+                      <PiCaretLeft aria-hidden />
                     </Button>
                     <DropdownMenu
                       menuSide="top"
