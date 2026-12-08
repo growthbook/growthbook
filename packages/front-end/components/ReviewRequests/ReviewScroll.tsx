@@ -916,12 +916,14 @@ function ReviewDecisions({
   myVerdict,
   reviewPopover,
   onRetract,
+  onEdit,
   short,
   side,
 }: {
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
+  onEdit?: () => void;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
@@ -946,6 +948,9 @@ function ReviewDecisions({
         </Button>
       }
     >
+      {onEdit && (
+        <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
+      )}
       <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
         {retractLabel}
       </DropdownMenuItem>
@@ -1432,6 +1437,10 @@ export default function ReviewScroll({
     (!!c.text || c.decision !== "comment") &&
     !isVerdictLine(c) &&
     c.author?.id === userId;
+  const [editRequest, setEditRequest] = useState<{
+    id: string;
+    at: number;
+  } | null>(null);
   const own: OwnComments = {
     canEdit: mine,
     canDelete: mine,
@@ -1464,6 +1473,7 @@ export default function ReviewScroll({
       view.verdicts.some((v) => v.userId === userId && !v.stale),
     canRetract: RETRACTABLE.includes(view.status),
     onRetract: () => retractVerdict(),
+    editRequest,
   };
   async function retractVerdict() {
     await apiCall(`${endpoints.base}/undo-review`, { method: "POST" });
@@ -1639,6 +1649,20 @@ export default function ReviewScroll({
     revealThread(p);
     if (inline) setSheetOpen(true);
   };
+  // Your standing verdict's own comment, opened to edit in its thread.
+  const myVerdictThread = decisions.find(
+    (d) => d.verdict.userId === userId,
+  )?.thread;
+  const editMyReview =
+    myVerdictThread && own.canEdit(myVerdictThread.item.comment)
+      ? () => {
+          jumpToThread(myVerdictThread);
+          setEditRequest((r) => ({
+            id: myVerdictThread.item.comment.id,
+            at: (r?.at ?? 0) + 1,
+          }));
+        }
+      : undefined;
   // As they sit down the page: the revision's own first, then by change.
   const pageOrder = [...placed].sort((a, b) =>
     a.el === b.el
@@ -2142,6 +2166,7 @@ export default function ReviewScroll({
                         <RetractVerdictMenu
                           approved={!changes}
                           onRetract={retractVerdict}
+                          onEdit={editMyReview}
                         >
                           {icon}
                         </RetractVerdictMenu>
@@ -2248,6 +2273,7 @@ export default function ReviewScroll({
                         myVerdict={myVerdict}
                         reviewPopover={publishingPopover}
                         onRetract={retractVerdict}
+                        onEdit={editMyReview}
                       />
                     </div>
                   </Flex>
@@ -2428,6 +2454,7 @@ export default function ReviewScroll({
                         myVerdict={myVerdict}
                         reviewPopover={publishingPopover}
                         onRetract={retractVerdict}
+                        onEdit={editMyReview}
                         short
                         side="top"
                       />

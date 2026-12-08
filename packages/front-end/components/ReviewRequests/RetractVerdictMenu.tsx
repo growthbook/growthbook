@@ -6,14 +6,17 @@ export function retractLabel(approved: boolean) {
   return approved ? "Retract approval" : "Retract change request";
 }
 
-// Your own verdict's icon, wherever it shows: a click offers to take it back.
+// Your own verdict's icon, wherever it shows: a click offers to take it back,
+// and where its thread is at hand, to edit what it says.
 export default function RetractVerdictMenu({
   approved,
   onRetract,
+  onEdit,
   children,
 }: {
   approved: boolean;
   onRetract: () => Promise<void>;
+  onEdit?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -30,6 +33,9 @@ export default function RetractVerdictMenu({
         </button>
       }
     >
+      {onEdit && (
+        <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
+      )}
       <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
         {retractLabel(approved)}
       </DropdownMenuItem>
