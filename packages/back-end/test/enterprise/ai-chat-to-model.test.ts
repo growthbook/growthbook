@@ -300,6 +300,12 @@ describe("planCompaction", () => {
     expect(prompt).toContain("[loadSkill returned] <data>xxxxxxxxxx</data>");
   });
 
+  it("gives the summarizer only a short input and outcome per tool call", () => {
+    const prompt = summaryPrompt(undefined, turn(1, 5_000));
+    expect(prompt).toContain(`<data>${"x".repeat(200)}…</data>`);
+    expect(prompt).not.toContain("x".repeat(201));
+  });
+
   it("keeps tool output from closing its fence", () => {
     const [, , tool] = turn(1, 0);
     if (tool.role !== "tool") throw new Error("expected a tool message");
