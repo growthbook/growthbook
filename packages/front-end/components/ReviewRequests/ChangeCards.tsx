@@ -470,7 +470,11 @@ function Val({ v }: { v: string }) {
 function Label({ text, mono }: { text: string; mono?: boolean }) {
   return (
     <span className={styles.k}>
-      <TruncatedText text={text} className={mono ? styles.mono : undefined} />
+      <TruncatedText
+        text={text}
+        maxLines={2}
+        className={mono ? styles.mono : undefined}
+      />
     </span>
   );
 }
