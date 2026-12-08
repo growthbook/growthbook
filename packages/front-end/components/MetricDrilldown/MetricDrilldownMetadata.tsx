@@ -202,6 +202,7 @@ export function MetricDrilldownMetadata({
                     : undefined
                 }
                 differenceType={differenceType}
+                priorSettings={metricSnapshotSettings}
                 variations={variations}
                 results={row.variations}
               />
