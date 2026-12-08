@@ -9,7 +9,7 @@ import type {
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import RevertModal from "@/components/Reviews/Feature/RevertModal";
-import ReviewView, { type ReviewMenuAction } from "./ReviewView";
+import ReviewView, { type ReviewStateAction } from "./ReviewView";
 import { previousPublishedFeatureVersion, revertChoice } from "./utils";
 
 export default function FeatureReviewTab({
@@ -49,7 +49,7 @@ export default function FeatureReviewTab({
     permissionsUtil.canEditFeatureDrafts(feature) ||
     permissionsUtil.canRevertFeature(feature, NO_ENVIRONMENT_BINDING);
 
-  const menuActions: ReviewMenuAction[] = [
+  const stateActions: ReviewStateAction[] = [
     ...(revert && canRevert
       ? [
           {
@@ -67,7 +67,7 @@ export default function FeatureReviewTab({
         engine="feature"
         refKey={`${feature.id}:${revision.version}`}
         stickyTop={stickyTop}
-        menuActions={menuActions}
+        stateActions={stateActions}
         onChange={mutate}
       />
       {revertOpen && revert && (

@@ -10,6 +10,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/router";
+import type { RevisionStatus } from "shared/validators";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
@@ -52,10 +53,12 @@ import QuickEditButton, {
   revealsQuickEdit,
 } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
-  DropdownMenu,
-  DropdownMenuItem,
-  MoreMenuTrigger,
-} from "@/ui/DropdownMenu";
+  revisionStatusBadgeVariant,
+  revisionStatusColor,
+  revisionStatusLabel,
+} from "@/components/Reviews/RevisionStatusBadge";
+import Badge from "@/ui/Badge";
+import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, {
@@ -241,7 +244,61 @@ function RevisionDescription({
   );
 }
 
-export type ReviewMenuAction = {
+// The revision's state; with something to do about it, the badge's other half
+// opens those actions.
+function RevisionStateBadge({
+  status,
+  actions,
+}: {
+  status: RevisionStatus | "live";
+  actions: ReviewStateAction[];
+}) {
+  const color = revisionStatusColor(status);
+  const variant = revisionStatusBadgeVariant(status);
+  const badge = (
+    <Badge
+      label={revisionStatusLabel(status)}
+      size="md"
+      radius="full"
+      color={color}
+      variant={variant}
+    />
+  );
+  if (!actions.length) return <div>{badge}</div>;
+  return (
+    <div className={styles.stateSplit}>
+      {badge}
+      <DropdownMenu
+        menuPlacement="start"
+        trigger={
+          <button
+            type="button"
+            className={styles.stateCaret}
+            data-accent-color={color}
+            data-variant={variant}
+            aria-label="Revision actions"
+          >
+            <PiCaretDown aria-hidden />
+          </button>
+        }
+      >
+        {actions.map((a) => (
+          <DropdownMenuItem
+            key={a.label}
+            color={a.color}
+            disabled={!!a.disabledReason}
+            tooltip={a.disabledReason}
+            onClick={a.onSelect}
+          >
+            {a.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenu>
+    </div>
+  );
+}
+
+export type ReviewStateAction = {
   label: string;
   onSelect: () => void;
   color?: "red";
@@ -252,8 +309,8 @@ export type ReviewMenuAction = {
 type HostProps = {
   // Where the rail sticks: under the host page's own fixed header and tabs.
   stickyTop?: number;
-  // The host's own revision tools (compare, revert), in the More menu.
-  menuActions?: ReviewMenuAction[];
+  // The host's own revision tools (revert, roll back), on the state badge.
+  stateActions?: ReviewStateAction[];
   // Why the host page refuses to publish (e.g. a locked Config).
   publishBlockedReason?: string;
   // The host page's data, refreshed after anything changes here.
@@ -304,7 +361,7 @@ function ReviewContent({
   endpoints,
   refresh,
   stickyTop,
-  menuActions = [],
+  stateActions: hostActions = [],
   publishBlockedReason,
 }: {
   view: ReviewRequestView;
@@ -358,7 +415,6 @@ function ReviewContent({
     IN_REVIEW.includes(view.status) &&
     view.verdicts.some((v) => v.userId === userId && !v.stale);
   const canRecall = p.canRecall && IN_REVIEW.includes(view.status);
-  const canDiscard = p.canDiscard && active;
   const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of, by name or through a team; for
   // everyone else it's secondary.
@@ -413,20 +469,6 @@ function ReviewContent({
     await refresh();
   };
 
-  const menuItem = (a: ReviewMenuAction) => (
-    <DropdownMenuItem
-      key={a.label}
-      color={a.color}
-      disabled={!!a.disabledReason}
-      tooltip={a.disabledReason}
-      onClick={a.onSelect}
-    >
-      {a.label}
-    </DropdownMenuItem>
-  );
-  const hasMenu =
-    canRecall || myVerdict || canDiscard || canReopen || menuActions.length > 0;
-
   const titleBlock = (
     <div className={clsx(styles.title, revealsQuickEdit)}>
       {editingTitle !== null ? (
@@ -464,47 +506,35 @@ function ReviewContent({
     </div>
   );
 
-  const actionsMenu = hasMenu && (
-    <DropdownMenu
-      menuPlacement="end"
-      trigger={<MoreMenuTrigger label="Review actions" />}
-    >
-      {menuActions.filter((a) => a.color !== "red").map(menuItem)}
-      {canRecall && (
-        <DropdownMenuItem onClick={post(`${endpoints.base}/recall-review`)}>
-          Return to draft state
-        </DropdownMenuItem>
-      )}
-      {myVerdict && (
-        <DropdownMenuItem onClick={post(`${endpoints.base}/undo-review`)}>
-          Retract review
-        </DropdownMenuItem>
-      )}
-      {canReopen && (
-        <DropdownMenuItem onClick={post(`${endpoints.base}/reopen`)}>
-          Reopen as draft
-        </DropdownMenuItem>
-      )}
-      {menuActions.filter((a) => a.color === "red").map(menuItem)}
-      {canDiscard && (
-        <DropdownMenuItem
-          color="red"
-          confirmation={{
-            confirmationTitle: "Discard Draft?",
-            getConfirmationContent: async () =>
-              "This closes the request without publishing it. You can reopen it as a draft later.",
-            cta: "Discard",
-            ctaColor: "red",
-            submit: post(
-              endpoints.discard,
-              engine === "generic" ? "{}" : undefined,
-            ),
-          }}
-        >
-          Discard draft
-        </DropdownMenuItem>
-      )}
-    </DropdownMenu>
+  const stateActions: ReviewStateAction[] = [
+    ...(canRecall
+      ? [
+          {
+            label: "Return to draft",
+            onSelect: post(`${endpoints.base}/recall-review`),
+          },
+        ]
+      : []),
+    ...(canReopen
+      ? [
+          {
+            label: "Reopen as draft",
+            onSelect: post(`${endpoints.base}/reopen`),
+          },
+        ]
+      : []),
+    ...hostActions,
+  ];
+  const statusRow = (
+    <RevisionStateBadge
+      status={
+        view.versions.live !== null &&
+        view.versions.live === view.versions.draft
+          ? "live"
+          : (view.status as RevisionStatus)
+      }
+      actions={stateActions}
+    />
   );
 
   const canReview =
@@ -690,10 +720,15 @@ function ReviewContent({
           canReview={canReview}
           publishBlockedReason={publishBlockedReason}
           linkedComment={linkedComment}
-          about={<RevisionAbout view={view} title={title} />}
+          about={
+            <>
+              <RevisionAbout view={view} title={title} />
+              {statusRow}
+            </>
+          }
           heading={(people, comment) => (
             <Box>
-              {(view.author || dates.length > 0 || actionsMenu) && (
+              {(view.author || dates.length > 0) && (
                 <Flex align="center" gap="2" wrap="wrap" mb="3">
                   {view.author && (
                     <>
@@ -715,7 +750,6 @@ function ReviewContent({
                       </Fragment>
                     ))}
                   </Text>
-                  {actionsMenu && <Box ml="auto">{actionsMenu}</Box>}
                 </Flex>
               )}
               {titleBlock}
@@ -725,6 +759,7 @@ function ReviewContent({
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />
+                  {statusRow}
                   <ReviewerList view={view} mutate={refresh} compact />
                 </Flex>
               )}

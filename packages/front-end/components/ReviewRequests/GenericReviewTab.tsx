@@ -1,5 +1,5 @@
 import type { Revision } from "shared/enterprise";
-import ReviewView, { type ReviewMenuAction } from "./ReviewView";
+import ReviewView, { type ReviewStateAction } from "./ReviewView";
 import { mergedNewestFirst, revertChoice } from "./utils";
 
 export default function GenericReviewTab({
@@ -29,7 +29,7 @@ export default function GenericReviewTab({
     self: revision,
     previousPublished: isLive ? (merged[1] ?? null) : null,
   });
-  const menuActions: ReviewMenuAction[] = [
+  const stateActions: ReviewStateAction[] = [
     ...(revert && canRevert
       ? [
           {
@@ -46,7 +46,7 @@ export default function GenericReviewTab({
       engine="generic"
       refKey={revision.id}
       stickyTop={stickyTop}
-      menuActions={menuActions}
+      stateActions={stateActions}
       publishBlockedReason={publishBlockedReason}
       onChange={onChange}
     />
