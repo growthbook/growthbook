@@ -345,6 +345,10 @@ describe("getEffectivePrecomputedUnitDimensionIds", () => {
     expect(ids({ exposureQueryId: "" })).toEqual(["dim_anon"]);
   });
 
+  it("gives a Bandit none, as the planner never pre-computes one", () => {
+    expect(ids({ type: "multi-armed-bandit" })).toEqual([]);
+  });
+
   it("follows the override over whether the experiment lists dimensions", () => {
     expect(ids({ precomputedUnitDimensionIds: ["dim_x", "dim_x"] })).toEqual([
       "dim_x",

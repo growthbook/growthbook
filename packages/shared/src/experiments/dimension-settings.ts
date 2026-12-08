@@ -281,6 +281,7 @@ export function getEffectivePrecomputedUnitDimensionIds<
     exposureQueryIdentifierType?: string;
     userIdType?: "anonymous" | "user";
     project?: string;
+    type?: string;
   },
   datasource:
     | { id: string; settings: Pick<DataSourceSettings, "queries"> }
@@ -288,6 +289,8 @@ export function getEffectivePrecomputedUnitDimensionIds<
     | undefined,
   dimensions: T[],
 ): string[] {
+  // Bandits are never pre-computed
+  if (experiment.type === "multi-armed-bandit") return [];
   if (overridesPrecomputedUnitDimensions(experiment)) {
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
