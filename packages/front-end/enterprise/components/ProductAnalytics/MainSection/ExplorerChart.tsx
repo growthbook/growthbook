@@ -297,7 +297,11 @@ function ExplorerChartPanel({
     const values = datasetHasValues(submittedExploreState.dataset)
       ? submittedExploreState.dataset.values
       : [];
+    // Tiles show bare names, keeping the show-as note only where two would
+    // otherwise read the same.
+    const bareNames = values.map((value, i) => getValueName(value, i));
     return bigNumberCards.map((card, metricIndex) => {
+      const bareName = bareNames[metricIndex];
       const kind = getKpiValueKind(
         valueFormats[metricIndex]?.value ?? "",
         renderOpts.values[metricIndex]?.showAs ?? null,
@@ -308,8 +312,11 @@ function ExplorerChartPanel({
           ? (getFactMetricById(value.metricId)?.inverse ?? false)
           : false;
       return {
-        // The bare name: a tile has no legend to tell modes apart.
-        label: value ? getValueName(value, metricIndex) : card.label,
+        label:
+          bareName !== undefined &&
+          bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
+            ? bareName
+            : card.label,
         value:
           card.value === null
             ? "—"
