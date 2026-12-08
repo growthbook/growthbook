@@ -55,6 +55,7 @@ import QuickEditButton, {
 import {
   revisionStatusBadgeVariant,
   revisionStatusColor,
+  revisionStatusIcon,
   revisionStatusLabel,
 } from "@/components/Reviews/RevisionStatusBadge";
 import Badge from "@/ui/Badge";
@@ -257,7 +258,12 @@ function RevisionStateBadge({
   const variant = revisionStatusBadgeVariant(status);
   const badge = (
     <Badge
-      label={revisionStatusLabel(status)}
+      label={
+        <Flex align="center" gap="1">
+          {revisionStatusIcon(status)}
+          {revisionStatusLabel(status)}
+        </Flex>
+      }
       size="md"
       radius="full"
       color={color}
@@ -531,7 +537,9 @@ function ReviewContent({
         view.versions.live !== null &&
         view.versions.live === view.versions.draft
           ? "live"
-          : (view.status as RevisionStatus)
+          : view.status === "merged"
+            ? "published"
+            : (view.status as RevisionStatus)
       }
       actions={stateActions}
     />
