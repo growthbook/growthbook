@@ -558,122 +558,125 @@ export default function ReviewerList({
   return (
     <PanelSection title="Reviewers" dense={compact}>
       <Flex direction="column" gap={compact ? "2" : "3"}>
-        {view.reviewers.length === 0 ? (
-          <Text size="sm" color="text-low">
-            No reviewers yet.
-          </Text>
-        ) : (
-          view.reviewers.map((r) => {
-            const you = r.type === "user" && r.userId === userId;
-            const again = canReRequest && !you ? reRequestRef(r) : null;
-            const removable =
-              editable && r.kind === "ask" && !r.requiredByPolicy;
-            const actions = (again || removable) && (
-              <Flex align="center" gap="1">
-                {again && (
-                  <Tooltip content="Re-request review">
-                    <IconButton
-                      variant="ghost"
-                      color="violet"
-                      size="1"
-                      radius="full"
-                      style={{ margin: 0 }}
-                      aria-label={`Re-request review from ${
-                        again.type === "team"
-                          ? (teams?.find((t) => t.id === again.teamId)?.name ??
-                            "their team")
-                          : r.name
-                      }`}
-                      onClick={() =>
-                        run(() => patchReviewers({ reRequest: [again] }))
-                      }
-                    >
-                      <PiArrowClockwise />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {removable && (
-                  <Tooltip content="Remove">
-                    <IconButton
-                      variant="ghost"
-                      color="gray"
-                      size="1"
-                      radius="full"
-                      style={{ margin: 0 }}
-                      aria-label={`Remove ${r.name}`}
-                      onClick={() =>
-                        run(() => patchReviewers({ remove: [reviewerRef(r)] }))
-                      }
-                    >
-                      <PiX />
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Flex>
-            );
-            const teamId = r.type === "team" ? r.teamId : null;
-            const expanded = !!teamId && openTeams.has(teamId);
-            const members = teamId
-              ? (teams?.find((t) => t.id === teamId)?.members ?? [])
-              : [];
-            return (
-              <Fragment key={`${r.kind}:${reviewerKey(r)}`}>
-                <ReviewerRow
-                  name={r.name}
-                  team={r.type === "team"}
-                  expanded={expanded}
-                  onToggle={teamId ? () => toggleTeam(teamId) : undefined}
-                  hint={
-                    compact
-                      ? r.requiredByPolicy
-                        ? "Required"
-                        : undefined
-                      : r.previousState
-                        ? PREVIOUSLY[r.previousState]
-                        : undefined
-                  }
-                  className={clsx(
-                    styles.row,
-                    compact && styles.compact,
-                    you && r.state === "awaiting" && styles.mine,
+        {view.reviewers.length === 0
+          ? // The invite row says it for those who can invite.
+            !add && (
+              <Text size="sm" color="text-low">
+                No reviewers yet.
+              </Text>
+            )
+          : view.reviewers.map((r) => {
+              const you = r.type === "user" && r.userId === userId;
+              const again = canReRequest && !you ? reRequestRef(r) : null;
+              const removable =
+                editable && r.kind === "ask" && !r.requiredByPolicy;
+              const actions = (again || removable) && (
+                <Flex align="center" gap="1">
+                  {again && (
+                    <Tooltip content="Re-request review">
+                      <IconButton
+                        variant="ghost"
+                        color="violet"
+                        size="1"
+                        radius="full"
+                        style={{ margin: 0 }}
+                        aria-label={`Re-request review from ${
+                          again.type === "team"
+                            ? (teams?.find((t) => t.id === again.teamId)
+                                ?.name ?? "their team")
+                            : r.name
+                        }`}
+                        onClick={() =>
+                          run(() => patchReviewers({ reRequest: [again] }))
+                        }
+                      >
+                        <PiArrowClockwise />
+                      </IconButton>
+                    </Tooltip>
                   )}
-                >
-                  {compact && actions}
-                  {status(r)}
-                  {!compact && actions}
-                </ReviewerRow>
-                {expanded && (
-                  <Flex direction="column" gap="2" pl="6">
-                    {members.length === 0 ? (
-                      <Text size="sm" color="text-low">
-                        No members
-                      </Text>
-                    ) : (
-                      members.map((m) => {
-                        // As they stand in this review, if they're in it.
-                        const own = view.reviewers.find(
-                          (x) => x.type === "user" && x.userId === m.id,
-                        );
-                        return (
-                          <ReviewerRow
-                            key={m.id}
-                            name={m.name || m.email}
-                            className={clsx(
-                              styles.row,
-                              compact && styles.compact,
-                            )}
-                          >
-                            {own && status(own)}
-                          </ReviewerRow>
-                        );
-                      })
+                  {removable && (
+                    <Tooltip content="Remove">
+                      <IconButton
+                        variant="ghost"
+                        color="gray"
+                        size="1"
+                        radius="full"
+                        style={{ margin: 0 }}
+                        aria-label={`Remove ${r.name}`}
+                        onClick={() =>
+                          run(() =>
+                            patchReviewers({ remove: [reviewerRef(r)] }),
+                          )
+                        }
+                      >
+                        <PiX />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Flex>
+              );
+              const teamId = r.type === "team" ? r.teamId : null;
+              const expanded = !!teamId && openTeams.has(teamId);
+              const members = teamId
+                ? (teams?.find((t) => t.id === teamId)?.members ?? [])
+                : [];
+              return (
+                <Fragment key={`${r.kind}:${reviewerKey(r)}`}>
+                  <ReviewerRow
+                    name={r.name}
+                    team={r.type === "team"}
+                    expanded={expanded}
+                    onToggle={teamId ? () => toggleTeam(teamId) : undefined}
+                    hint={
+                      compact
+                        ? r.requiredByPolicy
+                          ? "Required"
+                          : undefined
+                        : r.previousState
+                          ? PREVIOUSLY[r.previousState]
+                          : undefined
+                    }
+                    className={clsx(
+                      styles.row,
+                      compact && styles.compact,
+                      you && r.state === "awaiting" && styles.mine,
                     )}
-                  </Flex>
-                )}
-              </Fragment>
-            );
-          })
-        )}
+                  >
+                    {compact && actions}
+                    {status(r)}
+                    {!compact && actions}
+                  </ReviewerRow>
+                  {expanded && (
+                    <Flex direction="column" gap="2" pl="6">
+                      {members.length === 0 ? (
+                        <Text size="sm" color="text-low">
+                          No members
+                        </Text>
+                      ) : (
+                        members.map((m) => {
+                          // As they stand in this review, if they're in it.
+                          const own = view.reviewers.find(
+                            (x) => x.type === "user" && x.userId === m.id,
+                          );
+                          return (
+                            <ReviewerRow
+                              key={m.id}
+                              name={m.name || m.email}
+                              className={clsx(
+                                styles.row,
+                                compact && styles.compact,
+                              )}
+                            >
+                              {own && status(own)}
+                            </ReviewerRow>
+                          );
+                        })
+                      )}
+                    </Flex>
+                  )}
+                </Fragment>
+              );
+            })}
         {add}
         {requestReview}
         {error && <HelperText status="error">{error}</HelperText>}
