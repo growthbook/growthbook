@@ -107,7 +107,6 @@ export type ReviewPopover = (
   opts?: {
     decisionOnOpen?: "approve" | "request-changes";
     side?: "top" | "bottom";
-    sheet?: boolean;
   },
 ) => ReactNode;
 
@@ -228,11 +227,13 @@ function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
   return sections;
 }
 
+export const PHONE_QUERY = "(max-width: 767px)";
+
 // The phone's layout goes by the window, as the app's own does, so a panel
 // docking or floating beside the review never takes its comments away. Wider,
 // the outline goes first, when the review's own width can't hold it.
 function useMode(root: RefObject<HTMLElement | null>): Mode {
-  const phone = useMediaQuery("(max-width: 767px)");
+  const phone = useMediaQuery(PHONE_QUERY);
   const [wide, setWide] = useState(true);
   useEffect(() => {
     const el = root.current;
@@ -902,15 +903,12 @@ function ReviewDecisions({
   onRetract,
   short,
   side,
-  sheet,
 }: {
   myVerdict: string | null;
   reviewPopover: ReviewPopover;
   onRetract: () => Promise<void>;
   short?: boolean;
   side?: "top" | "bottom";
-  // On a phone, the review form opens as a bottom sheet.
-  sheet?: boolean;
 }) {
   const chosen = (
     color: "red" | "green",
@@ -954,7 +952,7 @@ function ReviewDecisions({
             >
               {short ? "Request" : "Request changes"}
             </Button>,
-            { decisionOnOpen: "request-changes", side, sheet },
+            { decisionOnOpen: "request-changes", side },
           )}
       {myVerdict === "approved"
         ? chosen("green", "Approved", "Retract approval")
@@ -966,7 +964,7 @@ function ReviewDecisions({
             >
               Approve
             </Button>,
-            { decisionOnOpen: "approve", side, sheet },
+            { decisionOnOpen: "approve", side },
           )}
     </>
   );
@@ -2346,7 +2344,6 @@ export default function ReviewScroll({
                         onRetract={retractVerdict}
                         short
                         side="top"
-                        sheet
                       />
                     ) : null}
                   </div>

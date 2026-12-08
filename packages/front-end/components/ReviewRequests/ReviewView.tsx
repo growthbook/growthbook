@@ -50,6 +50,7 @@ import {
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, {
   CodeChangeSections,
@@ -64,6 +65,7 @@ import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
+  PHONE_QUERY,
   type ReviewPopover,
   type RibbonTools,
 } from "./ReviewScroll";
@@ -457,6 +459,7 @@ function ReviewContent({
     IN_REVIEW.includes(view.status) &&
     view.author?.id !== userId &&
     (p.canRequestChanges || p.canComment);
+  const phone = useMediaQuery(PHONE_QUERY);
   const reviewPopover: ReviewPopover = (trigger, opts) => (
     <ReviewCommentPopover
       submitUrl={endpoints.submitUrl}
@@ -479,7 +482,8 @@ function ReviewContent({
       onSuccess={() => refresh()}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
-      sheet={opts?.sheet}
+      // On a phone, every way in opens the form as a sheet.
+      sheet={phone}
       trigger={trigger}
     />
   );
