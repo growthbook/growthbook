@@ -130,18 +130,20 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<{ memberCount: number }[]>> {
     let statistics: QueryResponse["statistics"];
-    const rowChunks: AsyncIterable<Record<string, unknown>[]> =
-      integration.streamQuery
-        ? integration.streamQuery(query, queryMetadata)
-        : (async function* () {
-            const result = await integration.runQuery(
-              query,
-              setExternalId,
-              queryMetadata,
-            );
-            statistics = result.statistics;
-            yield result.rows;
-          })();
+    const stream = integration.streamQuery?.(query, queryMetadata);
+    const rowChunks = (async function* () {
+      if (stream) {
+        statistics = yield* stream;
+        return;
+      }
+      const result = await integration.runQuery(
+        query,
+        setExternalId,
+        queryMetadata,
+      );
+      statistics = result.statistics;
+      yield result.rows;
+    })();
 
     this.written = { members: 0, bytes: 0 };
     await writeFileStream(

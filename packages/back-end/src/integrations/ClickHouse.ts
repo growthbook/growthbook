@@ -8,7 +8,10 @@ import {
   ClickHouseLogLevel,
   createClient,
   isException,
+  isProgressRow,
+  isRow,
   parseError,
+  ProgressRow,
   ResponseJSON,
 } from "@clickhouse/client";
 import {
@@ -25,7 +28,7 @@ import {
   ManagedWarehouseOutOfMemoryError,
   ManagedWarehousePendingError,
 } from "shared/util";
-import { RunQueryMetadata } from "shared/types/query";
+import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { getHost } from "back-end/src/util/sql";
 import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseColumnTypes";
@@ -268,24 +271,43 @@ export default class ClickHouse extends SqlIntegration {
   async *streamQuery(
     sql: string,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[]> {
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
     const client = await this.createQueryClient();
+    const startedAt = Date.now();
+    let progress: ProgressRow["progress"] | undefined;
     try {
-      // One JSON object per row. Closing this generator closes the client,
-      // which aborts the HTTP query when the caller stops early.
+      // One JSON object per line: a row, running progress totals, or an error.
+      // Closing this generator closes the client, which aborts the HTTP query
+      // when the caller stops early.
       const results = await client.query({
         query: sql,
-        format: "JSONEachRow",
+        format: "JSONEachRowWithProgress",
       });
       for await (const lines of results.stream<Record<string, unknown>>()) {
-        const rows = lines.map((line) => line.json());
-        // An error raised after rows were sent arrives as a last
-        // {"exception": ...} row in an otherwise normal response.
-        // Parsed as a ClickHouseError so toQueryError sees its code.
-        const failed = rows.find(isException);
-        if (failed) throw parseError(String(failed.exception));
+        const rows: Record<string, unknown>[] = [];
+        for (const line of lines) {
+          const event: unknown = line.json();
+          // An error raised after rows were sent arrives as an
+          // {"exception": ...} line in an otherwise normal response, which
+          // servers before 25.1 wrap as a row. Parsed as a ClickHouseError
+          // so toQueryError sees its code.
+          const error = isRow(event) ? event.row : event;
+          if (isException(error)) throw parseError(error.exception);
+          if (isRow<Record<string, unknown>>(event)) rows.push(event.row);
+          // The last one, sent after the last row, is the query's total.
+          else if (isProgressRow(event)) progress = event.progress;
+        }
         if (rows.length) yield rows;
       }
+      return progress
+        ? {
+            // Servers before 25.1 report elapsed_ns as 0.
+            executionDurationMs:
+              Number(progress.elapsed_ns) / 1e6 || Date.now() - startedAt,
+            rowsProcessed: Number(progress.read_rows),
+            bytesProcessed: Number(progress.read_bytes),
+          }
+        : undefined;
     } catch (e) {
       throw this.toQueryError(e, metadata);
     } finally {

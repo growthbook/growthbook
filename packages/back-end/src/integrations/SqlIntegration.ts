@@ -138,6 +138,7 @@ import {
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
+  QueryStatistics,
   QueryType,
   RunQueryMetadata,
 } from "shared/types/query";
@@ -378,12 +379,13 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
-  // Chunks of rows as they arrive. The caller stopping this iterator ends the
-  // query. No external id is registered, so another request cannot cancel it.
+  // Chunks of rows as they arrive, then returns the query's statistics if the
+  // warehouse reports them. The caller stopping this iterator ends the query.
+  // No external id is registered, so another request cannot cancel it.
   streamQuery?(
     sql: string,
     metadata: RunQueryMetadata,
-  ): AsyncIterable<Record<string, unknown>[]>;
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -464,12 +466,14 @@ export default abstract class SqlIntegration
     original: NonNullable<SqlIntegration["streamQuery"]>,
     sql: string,
     metadata: RunQueryMetadata,
-  ): AsyncGenerator<Record<string, unknown>[]> {
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
     const stamped = this.gateQuery(sql, metadata);
     const startedAt = new Date();
     let failure: unknown;
+    let statistics: QueryStatistics | undefined;
     try {
-      yield* original.call(this, sql, stamped);
+      statistics = yield* original.call(this, sql, stamped);
+      return statistics;
     } catch (e) {
       failure = e;
       throw e;
@@ -483,6 +487,7 @@ export default abstract class SqlIntegration
       } else {
         void this.recordQueryLog(stamped, startedAt, undefined, {
           streamed: true,
+          statistics,
         });
       }
     }
@@ -496,9 +501,11 @@ export default abstract class SqlIntegration
     outcome:
       | { response: QueryResponse }
       | { error: string; errorCode?: string }
-      | { streamed: true },
+      | { streamed: true; statistics?: QueryStatistics },
   ) {
     const response = "response" in outcome ? outcome.response : undefined;
+    const statistics =
+      "streamed" in outcome ? outcome.statistics : response?.statistics;
     try {
       await this.context.models.queryLogs.create({
         datasource: this.datasource.id,
@@ -516,7 +523,7 @@ export default abstract class SqlIntegration
         snapshotType: metadata.snapshotType,
         userId: metadata.userId || undefined,
         rowsReturned: response?.rows.length,
-        statistics: response?.statistics,
+        statistics,
         // Just enough for a short preview in the UI
         error:
           "error" in outcome
