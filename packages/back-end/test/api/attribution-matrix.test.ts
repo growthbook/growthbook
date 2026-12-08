@@ -1284,6 +1284,17 @@ describe("attribution across callers", () => {
       if (status === 400) expect(res.body.message).toMatch(/Requested-By/);
     });
 
+    it("rejects a personal token once its user is suspended", async () => {
+      expect((await createProject("token", null, "Web")).status).toBe(200);
+      await collection("users").updateOne(
+        { id: dana.id },
+        { $set: { suspended: true } },
+      );
+      const res = await createProject("token", null, "App");
+      expect(res.status).toBe(403);
+      expect(res.body.message).toMatch(/suspended/);
+    });
+
     it("records the named member, who owns what the key creates only for a User key", async () => {
       expect((await createProject("user", dana.email, "Web")).status).toBe(200);
       expect((await createProject("system", bob.email, "App")).status).toBe(

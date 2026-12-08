@@ -113,7 +113,14 @@ const BaseClass = MakeModelClass({
   collectionName: COLLECTION_NAME,
   idPrefix: "ae_",
   globallyUniquePrimaryKeys: false,
-  additionalIndexes: [],
+  additionalIndexes: [
+    // expireOldQueries scans running explorations across every org each minute.
+    {
+      fields: { dateCreated: 1 },
+      name: "running_dateCreated",
+      partialFilterExpression: { status: "running" },
+    },
+  ],
   apiConfig: {
     modelKey: "analyticsExplorations",
     openApiSpec: analyticsExplorationApiSpec,

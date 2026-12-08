@@ -18,6 +18,10 @@ import {
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  toPublicReport,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import { ReqContext } from "back-end/types/request";
 import { generateId } from "back-end/src/util/uuid";
 import { assumeUtc } from "back-end/src/util/dates";
@@ -66,6 +70,7 @@ import {
   getExperimentQueryMetadata,
 } from "back-end/src/services/experiments";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 
 export async function postReportFromSnapshot(
   req: AuthRequest<ExperimentSnapshotReportArgs, { snapshot: string }>,
@@ -111,6 +116,12 @@ export async function postReportFromSnapshot(
   if (!phase) {
     throw new Error("Unknown experiment phase");
   }
+
+  await validateReportDimension(
+    context,
+    { dimension: reportArgs.dimension, datasource: experiment.datasource },
+    { dimension: snapshot.dimension, datasource: experiment.datasource },
+  );
 
   const analysis = getSnapshotAnalysis(
     snapshot,
@@ -351,25 +362,24 @@ export async function getReportPublic(
   const _experiment = report.experimentId
     ? (await getExperimentById(context, report.experimentId || "")) || undefined
     : undefined;
-  const experiment = pick(_experiment, [
-    "id",
-    "name",
-    "type",
-    "uid",
-    "project",
-  ]);
+  const experiment = pick(_experiment, ["id", "name", "type", "project"]);
 
   const ssrData = await generateExperimentReportSSRData({
     context,
     organization: report.organization,
     project: _experiment?.project,
     snapshot,
+    listedMetricIds: [
+      ...report.experimentAnalysisSettings.goalMetrics,
+      ...report.experimentAnalysisSettings.secondaryMetrics,
+      ...report.experimentAnalysisSettings.guardrailMetrics,
+    ],
   });
 
   res.status(200).json({
     status: 200,
-    report,
-    snapshot,
+    report: toPublicReport(report),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     experiment,
     ssrData,
   });
@@ -629,6 +639,14 @@ export async function putReport(
     }
 
     if (updates.experimentAnalysisSettings) {
+      await validateReportDimension(
+        context,
+        updates.experimentAnalysisSettings,
+        report.experimentAnalysisSettings,
+      );
+    }
+
+    if (updates.experimentAnalysisSettings) {
       await applyReportAssignmentQuery(context, {
         previous: report.experimentAnalysisSettings,
         next: updates.experimentAnalysisSettings,
@@ -684,6 +702,7 @@ export async function putReport(
         experiment,
         requestedIdentifierType: req.body.args?.exposureQueryIdentifierType,
       });
+      await validateReportDimension(context, updates.args, report.args);
 
       needsRun = true;
     }

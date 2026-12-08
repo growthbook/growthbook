@@ -13,7 +13,8 @@ import {
   getDimensionSlicesById,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 export type DimensionSlicesParams = {
   exposureQueryId: string;
   lookbackDays: number;

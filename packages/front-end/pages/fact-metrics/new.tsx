@@ -19,7 +19,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
-import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace, {
+  MetricActionsSlot,
+} from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -174,7 +176,7 @@ export default function NewFactMetricPage() {
           </Heading>
           <Badge label="Draft" color="pink" variant="solid" radius="full" />
         </Flex>
-        <div ref={setActionsContainer} style={{ minHeight: 32, minWidth: 1 }} />
+        <MetricActionsSlot slotRef={setActionsContainer} reserveSpace />
       </Flex>
       {!canCreate ? (
         <Callout status="error">

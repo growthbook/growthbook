@@ -2590,13 +2590,14 @@ function generateExposurePopulationColumns(
  * table with empty dimensions, so the aggregate filter covers the whole date
  * range rather than each date bucket. Units with a NULL id are omitted, since
  * they can't be targeted. Fact table template variables must already be
- * compiled into `factTableMap`.
+ * compiled into `factTableMap`. Returns at most `limit` rows.
  */
 export function generatePopulationMembersSQL(
   population: ResolvedFactTablePopulation,
   factTableMap: FactTableMap,
   dialect: SqlDialect,
   dateRange: DateRange,
+  limit: number,
 ): string {
   const factTable = factTableMap.get(population.source.factTableId);
   if (!factTable) {
@@ -2622,13 +2623,20 @@ export function generatePopulationMembersSQL(
     seriesData,
   ]);
 
+  const membersCTE = {
+    name: "_members",
+    // As text, so drivers that return integers as JS numbers can't round ids
+    // above 2^53.
+    sql: `SELECT ${dialect.castToString(unitCTE.unitColumn)} AS unit_id
+  FROM ${unitCTE.name}
+  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL`,
+  };
+
   return format(
     `
   WITH
-    ${[factTableCTE, rowsCTE, unitCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  SELECT ${unitCTE.unitColumn} AS unit_id
-  FROM ${unitCTE.name}
-  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL
+    ${[factTableCTE, rowsCTE, unitCTE, membersCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
+  ${dialect.selectStarLimit(membersCTE.name, limit)}
   `,
     dialect.formatDialect,
   );
