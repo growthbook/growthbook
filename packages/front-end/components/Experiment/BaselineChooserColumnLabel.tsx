@@ -147,7 +147,7 @@ export default function BaselineChooserColumnLabel({
               number={variation.index}
               name={
                 variation.index === 0
-                  ? `${variation.name} (Default)`
+                  ? `${variation.name} (default)`
                   : variation.name
               }
               maxWidth="400px"

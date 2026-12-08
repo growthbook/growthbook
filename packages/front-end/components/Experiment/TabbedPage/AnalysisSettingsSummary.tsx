@@ -1,6 +1,8 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { FactTableColumnType } from "shared/types/fact-table";
 import React, {
+  ComponentProps,
+  forwardRef,
   useCallback,
   useMemo,
   useState,
@@ -151,6 +153,44 @@ function ToolbarGroup({
   }
   return <Flex align="center">{children}</Flex>;
 }
+
+// The popover hands its trigger props to this element. They go on to the
+// button, so the tooltip can wrap it and the button stays the popover's (and
+// the split button's) own child.
+const ViewOptionsButton = forwardRef<
+  HTMLButtonElement,
+  { activeFilterCount: number } & Omit<
+    ComponentProps<typeof Button>,
+    "children"
+  >
+>(function ViewOptionsButton({ activeFilterCount, ...triggerProps }, ref) {
+  return (
+    <Tooltip content="View options">
+      <Button
+        {...triggerProps}
+        ref={ref}
+        variant="outline"
+        color="gray"
+        size="md"
+        aria-label="View options"
+        preventDefault={false}
+      >
+        <Flex align="center" gap="1">
+          <PiSlidersHorizontal size={16} />
+          {activeFilterCount > 0 ? (
+            <Badge
+              color="indigo"
+              variant="solid"
+              radius="full"
+              label={String(activeFilterCount)}
+              style={{ minWidth: 18, height: 18 }}
+            />
+          ) : null}
+        </Flex>
+      </Button>
+    </Tooltip>
+  );
+});
 
 export default function AnalysisSettingsSummary({
   experiment,
@@ -1082,26 +1122,9 @@ export default function AnalysisSettingsSummary({
                         dimensionValuesFilter,
                         setDimensionValuesFilter,
                         trigger: (activeFilterCount: number) => (
-                          <Button
-                            variant="outline"
-                            color="gray"
-                            size="md"
-                            aria-label="View options"
-                            title="View options"
-                          >
-                            <Flex align="center" gap="1">
-                              <PiSlidersHorizontal size={16} />
-                              {activeFilterCount > 0 ? (
-                                <Badge
-                                  color="indigo"
-                                  variant="solid"
-                                  radius="full"
-                                  label={String(activeFilterCount)}
-                                  style={{ minWidth: 18, height: 18 }}
-                                />
-                              ) : null}
-                            </Flex>
-                          </Button>
+                          <ViewOptionsButton
+                            activeFilterCount={activeFilterCount}
+                          />
                         ),
                         viewOptions: (
                           <ResultsViewOptions

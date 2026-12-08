@@ -94,7 +94,7 @@ export default function ResultsViewOptions({
         <Box>
           <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
-              label="Difference type"
+              label="Difference Type"
               help="How each variation's change from the baseline is measured."
             />
           </Heading>
@@ -107,7 +107,7 @@ export default function ResultsViewOptions({
           >
             {[...differenceTypeMap.entries()].map(([value, label]) => (
               <SelectItem key={value} value={value}>
-                {value === "relative" ? `${label} (Default)` : label}
+                {value === "relative" ? `${label} (default)` : label}
               </SelectItem>
             ))}
           </Select>

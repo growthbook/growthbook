@@ -78,7 +78,7 @@ export default function DimensionValueChooserColumnLabel({
           textSize="sm"
           textStyle={{ textTransform: "uppercase", fontWeight: 600 }}
         >
-          Show Values
+          Show values
         </DropdownMenuLabel>
         <DropdownMenuItem
           className="multiline-item"
@@ -87,16 +87,17 @@ export default function DimensionValueChooserColumnLabel({
             setDropdownOpen(false);
           }}
         >
-          <Flex align="center" gap="2" style={{ width: "100%" }}>
+          <Flex align="center" gap="2" width="100%">
             {checkboxCell(
               <Checkbox
                 value={allSelected}
                 setValue={() => setValuesFilter([])}
+                aria-label="Select all dimension values"
                 size="sm"
                 disabled={allSelected}
               />,
             )}
-            <Text>Select All</Text>
+            <Text>Select all</Text>
           </Flex>
         </DropdownMenuItem>
         {values.map((value) => (
@@ -108,15 +109,16 @@ export default function DimensionValueChooserColumnLabel({
               setDropdownOpen(false);
             }}
           >
-            <Flex align="center" gap="2" style={{ width: "100%" }}>
+            <Flex align="center" gap="2" width="100%">
               {checkboxCell(
                 <Checkbox
                   value={shownValues.includes(value)}
                   setValue={() => handleToggleValue(value)}
+                  aria-label={`Show ${formatDimensionValueForDisplay(value)}`}
                   size="sm"
                 />,
               )}
-              <Box style={{ maxWidth: 200, flex: 1, minWidth: 0 }}>
+              <Box maxWidth="200px" flexGrow="1" flexBasis="0%" minWidth="0">
                 <TruncatedText text={formatDimensionValueForDisplay(value)} />
               </Box>
             </Flex>

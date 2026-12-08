@@ -70,6 +70,7 @@ import EmptyStateMessage from "@/components/EmptyStateMessage";
 import Callout from "@/ui/Callout";
 import TruncatedText from "@/ui/TruncatedText";
 import UsersTable from "./UsersTable";
+import styles from "./ResultsTable.module.scss";
 
 export const includeVariation = (
   d: ExperimentReportResultDimension,
@@ -597,8 +598,8 @@ const BreakDownResults: FC<{
                                 : `Expand ${childLabel} for ${rowName}`
                             }
                             onClick={() => toggleExpandedRow(parentRowId)}
-                            style={
-                              redesign ? { padding: 4, margin: -4 } : undefined
+                            className={
+                              redesign ? styles.expandButton : undefined
                             }
                           >
                             <ResultsRowCaret

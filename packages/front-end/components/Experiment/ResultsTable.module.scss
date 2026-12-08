@@ -76,6 +76,7 @@
     }
 
     td.dimensionCell {
+      position: relative;
       padding-left: 8px;
     }
 
@@ -124,11 +125,11 @@
     }
 
     tr > td {
-      border-top: 1px solid rgba(102, 102, 102, 0.05);
+      border-top: 1px solid var(--slate-a2);
     }
 
     tr:first-child > td {
-      border-top: 2px solid rgba(102, 102, 102, 0.1);
+      border-top: 2px solid var(--slate-a3);
     }
 
     tr.variationStart > td {
@@ -145,8 +146,14 @@
     + tbody:global(.child-row)
     tr:first-child
     > td {
-    border-top: 1px solid rgba(102, 102, 102, 0.05);
+    border-top: 1px solid var(--slate-a2);
   }
+}
+
+// At full size the ghost button's hover circle runs into the name.
+button.expandButton {
+  padding: 4px;
+  margin: -4px;
 }
 
 .stickyName {

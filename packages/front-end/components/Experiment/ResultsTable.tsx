@@ -1067,7 +1067,7 @@ export default function ResultsTable({
                 {rowsLayout && firstOfVariation
                   ? variationCell(v, group.values.length)
                   : null}
-                <td className={clsx("position-relative", styles.dimensionCell)}>
+                <td className={styles.dimensionCell}>
                   {renderLabelColumn({
                     label: row.label,
                     metric: row.metric,

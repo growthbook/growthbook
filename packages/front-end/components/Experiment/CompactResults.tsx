@@ -61,6 +61,7 @@ import StatsAdjustmentBadge, {
   useLargeAdjustmentImpacts,
 } from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import styles from "./CompactResults.module.scss";
+import resultsTableStyles from "./ResultsTable.module.scss";
 import { ExperimentTab } from "./TabbedPage";
 import MultipleExposureWarning from "./MultipleExposureWarning";
 import DataQualityWarning from "./DataQualityWarning";
@@ -717,13 +718,11 @@ export function getRenderLabelColumn({
           align="baseline"
           wrap="wrap"
           gapX="1"
-          style={{
-            position: "relative",
-            paddingLeft: REDESIGN_SLICE_INDENT,
-            minWidth: 0,
-            maxHeight: 40,
-            overflow: "hidden",
-          }}
+          position="relative"
+          pl={`${REDESIGN_SLICE_INDENT}px`}
+          minWidth="0"
+          maxHeight="40px"
+          overflow="hidden"
         >
           {row?.sliceLevels
             ? row.sliceLevels.map((dl, index) => (
@@ -732,7 +731,7 @@ export function getRenderLabelColumn({
                   wrap={wrapValue ? "wrap" : undefined}
                   gapX="1"
                   key={`${dl.column}-${index}`}
-                  style={{ minWidth: 0 }}
+                  minWidth="0"
                 >
                   <TruncatedText text={`${dl.column}:`} color="text-mid" />
                   {dl.levels.length ? (
@@ -937,8 +936,9 @@ export function getRenderLabelColumn({
                     disabled={
                       row?.labelOnly || sliceTagsFilter?.includes("overall")
                     }
-                    // At full size the hover circle runs into the name.
-                    style={redesign ? { padding: 4, margin: -4 } : undefined}
+                    className={
+                      redesign ? resultsTableStyles.expandButton : undefined
+                    }
                   >
                     <ResultsRowCaret open={isExpanded} redesign={redesign} />
                   </IconButton>
