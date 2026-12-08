@@ -52,8 +52,12 @@ export default function DivergenceNotice({
   const conflict = divergence === "conflict";
   const fix = conflict ? onResolveConflicts : onUpdateFromLive;
   useOfferRebase(
-    canRebase && divergence !== "current" && fix
-      ? { conflict, loading: updating, run: () => void fix() }
+    divergence !== "current"
+      ? {
+          conflict,
+          loading: updating,
+          run: canRebase && fix ? () => void fix() : null,
+        }
       : null,
   );
 

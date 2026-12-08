@@ -725,10 +725,10 @@ function ReviewContent({
                     icon={<PiGitMergeBold />}
                   >
                     {rebase?.conflict
-                      ? "The live revision has changed since this draft was created, and some of its changes conflict with this draft"
+                      ? "The live revision has changed since this draft was created, and some of its changes conflict with this draft. The changes below are the draft as written."
                       : "The live revision has changed since this draft was created"}
                   </HelperText>
-                  {rebase && (
+                  {rebase?.run && (
                     <Button
                       variant="outline"
                       color={rebase.conflict ? "red" : "violet"}

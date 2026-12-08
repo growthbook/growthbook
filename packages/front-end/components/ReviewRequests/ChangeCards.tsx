@@ -2339,14 +2339,6 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       </ChangeSection>,
     );
   }
-  if (sides.asDrafted) {
-    sections.unshift(
-      <Text key="drafted" as="div" size="sm" color="text-low" mb="2">
-        Could not merge this draft with live. The changes below are the draft as
-        written.
-      </Text>,
-    );
-  }
   if (!sections.length) {
     return (
       <Text size="sm" color="text-low">

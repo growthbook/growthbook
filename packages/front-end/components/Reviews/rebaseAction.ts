@@ -7,12 +7,13 @@ import {
   useState,
 } from "react";
 
-// Bringing a draft up to date with live, offered by the publish panel that owns
-// the merge so a notice elsewhere on the page can run the same action.
+// A draft behind live, as the publish panel that owns the merge sees it, so a
+// notice elsewhere on the page can say so and offer the same action. `run` is
+// null for a viewer who can't rebase.
 export type RebaseAction = {
   conflict: boolean;
   loading: boolean;
-  run: () => void;
+  run: (() => void) | null;
 };
 
 type Offer = (id: symbol, action: RebaseAction | null) => void;
@@ -43,12 +44,19 @@ export function useOfferRebase(action: RebaseAction | null) {
   const offered = action !== null;
   const conflict = action?.conflict ?? false;
   const loading = action?.loading ?? false;
+  const runnable = !!action?.run;
   useEffect(() => {
     if (!offer) return;
     offer(
       id,
-      offered ? { conflict, loading, run: () => run.current?.() } : null,
+      offered
+        ? {
+            conflict,
+            loading,
+            run: runnable ? () => run.current?.() : null,
+          }
+        : null,
     );
     return () => offer(id, null);
-  }, [offer, id, offered, conflict, loading]);
+  }, [offer, id, offered, conflict, loading, runnable]);
 }

@@ -601,12 +601,6 @@ function FeatureChanges({
 
   return (
     <RuleConflictGroups before={beforeRules} after={afterRules}>
-      {sides.asDrafted && (
-        <Text as="div" size="sm" color="text-low" mb="2">
-          Could not merge this draft with live. The rules below are the draft as
-          written.
-        </Text>
-      )}
       {defaultValue && (
         <Box
           data-review-target="field:defaultValue"
