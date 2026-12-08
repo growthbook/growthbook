@@ -2,6 +2,12 @@
   display: contents;
 }
 
+// The sheet scrolls itself, so Radix's scroll layer never needs to: sliding in
+// from below, the sheet would otherwise give it a second scrollbar.
+:global(.rt-BaseDialogScroll):has(.sheet) {
+  overflow: hidden;
+}
+
 // Radix centers a dialog in padded scroll space; a sheet meets the bottom edge.
 :global(.rt-BaseDialogScrollPadding):has(> .sheet) {
   display: flex;
