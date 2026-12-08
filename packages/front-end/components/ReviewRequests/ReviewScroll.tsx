@@ -18,6 +18,7 @@ import {
   PiCaretRightBold,
   PiChatCircle,
   PiCheckBold,
+  PiCheckFatFill,
   PiChatsCircle,
   PiPlus,
   PiTrash,
@@ -951,7 +952,7 @@ function ReviewDecisions({
             <PiCaretDown aria-hidden />
           </Flex>
           <span className={styles.chosenMark} aria-hidden>
-            <PiCheckBold />
+            <PiCheckFatFill />
           </span>
         </Button>
       }
