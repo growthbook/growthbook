@@ -167,7 +167,7 @@ export default function DimensionsList() {
     orgSettings?.disablePrecomputedDimensions !== false;
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
-  const canEditColumns =
+  const canEditExposureDimensions =
     canEditPrecompute &&
     permissionsUtil.canUpdateDataSourceSettings(datasource);
   const hasPipeline = datasourceHasWritablePipeline(
@@ -233,7 +233,7 @@ export default function DimensionsList() {
         <EditPrecomputeModal
           datasource={datasource}
           rows={rows}
-          canEditColumns={canEditColumns}
+          canEditExposureDimensions={canEditExposureDimensions}
           hasPipeline={hasPipeline}
           close={() => setEditingPrecompute(false)}
         />

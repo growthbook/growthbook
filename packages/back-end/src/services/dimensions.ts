@@ -784,12 +784,13 @@ export async function saveDimensionConfig(
   datasource: DataSourceInterface,
   dimensionSettings: DimensionConfigSetting[],
 ): Promise<void> {
-  const isColumn = (s: DimensionConfigSetting) =>
+  const isExposureDimension = (s: DimensionConfigSetting) =>
     parseDimensionId(s.dimension).kind === "experiment";
-  const columnSettings = dimensionSettings.filter(isColumn);
+  const exposureDimensionSettings =
+    dimensionSettings.filter(isExposureDimension);
   const sqlSettings = new Map(
     dimensionSettings
-      .filter((s) => !isColumn(s))
+      .filter((s) => !isExposureDimension(s))
       .map((s) => [s.dimension, s.precompute]),
   );
 
@@ -847,14 +848,14 @@ export async function saveDimensionConfig(
 
   let changes: DimensionConfigChange[] = [];
   let settings = datasource.settings;
-  if (columnSettings.length) {
+  if (exposureDimensionSettings.length) {
     if (!context.permissions.canUpdateDataSourceSettings(datasource)) {
       context.permissions.throwPermissionError();
     }
     try {
       ({ settings, changes } = applyDimensionConfigChanges(
         datasource.settings,
-        columnSettings,
+        exposureDimensionSettings,
       ));
     } catch (e) {
       throw new BadRequestError(e.message);

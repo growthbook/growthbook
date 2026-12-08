@@ -36,13 +36,13 @@ export type PrecomputeRow = DimensionConfigRow & {
 export default function EditPrecomputeModal({
   datasource,
   rows,
-  canEditColumns,
+  canEditExposureDimensions,
   hasPipeline,
   close,
 }: {
   datasource: DataSourceInterfaceWithParams;
   rows: PrecomputeRow[];
-  canEditColumns: boolean;
+  canEditExposureDimensions: boolean;
   hasPipeline: boolean;
   close: () => void;
 }) {
@@ -72,7 +72,7 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
-      if (!canEditColumns) {
+      if (!canEditExposureDimensions) {
         return "You don't have permission to edit this Data Source's settings.";
       }
       // The queries whose post-stratification the save would change
