@@ -211,6 +211,8 @@ button.decisionBox {
       linear-gradient(var(--violet-a3), var(--violet-a3)),
       var(--color-panel-solid);
     border-bottom: 1px solid var(--violet-a5);
+    // The box's own edge, run up past the strip.
+    border-right: 1px solid var(--gray-a5);
   }
 
   // The heading's box starts under it.
@@ -1045,6 +1047,7 @@ button.decisionBox {
 
   .headingNotice::before {
     right: calc(-1 * var(--review-phone-x));
+    border-right: 0;
   }
 
   // Edge to edge, as the ribbon is, so the content sits centred with the
