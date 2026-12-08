@@ -96,6 +96,7 @@ describe("listSessionReplays", () => {
     await listSessionReplays(context, {
       userId: "user'1",
       clientKey: "ck_1",
+      clientKeys: ["ck_1", "ck_2"],
       url: "https://example.com/path",
       country: "US",
       device: "desktop",
@@ -111,20 +112,21 @@ describe("listSessionReplays", () => {
 
     expect(runQuery).toHaveBeenCalledTimes(1);
     const query = runQuery.mock.calls[0][0] as string;
-    expect(query).toContain("deleted_at IS NULL");
-    expect(query).toContain("user_id = 'user\\'1'");
-    expect(query).toContain("client_key = 'ck_1'");
+    expect(query).toContain("max(deleted_at) IS NULL");
+    expect(query).toContain("countIf(user_id = 'user\\'1') > 0");
+    expect(query).toContain("countIf(client_key = 'ck_1') > 0");
+    expect(query).toContain("countIf(client_key NOT IN ('ck_1', 'ck_2')) = 0");
     expect(query).toContain(
-      "positionCaseInsensitive(url_first, 'https://example.com/path') > 0",
+      "countIf(positionCaseInsensitive(url_first, 'https://example.com/path') > 0) > 0",
     );
-    expect(query).toContain("country = 'US'");
-    expect(query).toContain("device = 'desktop'");
-    expect(query).toContain("duration_ms >= 1250");
-    expect(query).toContain("duration_ms <= 10000");
-    expect(query).toContain("event_count >= 5");
-    expect(query).toContain("event_count <= 25");
-    expect(query).toContain("has(feature_keys, 'flag\\'one')");
-    expect(query).toContain("has(experiment_keys, 'exp_one')");
+    expect(query).toContain("countIf(country = 'US') > 0");
+    expect(query).toContain("countIf(device = 'desktop') > 0");
+    expect(query).toContain("max(duration_ms) >= 1250");
+    expect(query).toContain("max(duration_ms) <= 10000");
+    expect(query).toContain("sum(event_count) >= 5");
+    expect(query).toContain("sum(event_count) <= 25");
+    expect(query).toContain("countIf(has(feature_keys, 'flag\\'one')) > 0");
+    expect(query).toContain("countIf(has(experiment_keys, 'exp_one')) > 0");
     expect(query).toContain("LIMIT 50");
     expect(query).toContain("OFFSET 100");
   });
@@ -265,6 +267,27 @@ describe("syncManagedWarehouseIdentifiers", () => {
     expect(synced.find((c) => c.column === "request_source_vc")?.deleted).toBe(
       false,
     );
+  });
+
+  it("saves pending settings in the same write as the identifiers they produce", async () => {
+    mockGetFactTableById.mockResolvedValue(null);
+
+    await syncManagedWarehouseIdentifiers(
+      context,
+      [{ property: "id", datatype: "string", hashAttribute: true }],
+      datasource,
+      { identifiersFromAttributes: true, migratedIdentifiers: ["device_id"] },
+    );
+
+    expect(mockUpdateDataSource).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDataSource.mock.calls[0][2].settings).toMatchObject({
+      identifiersFromAttributes: true,
+      migratedIdentifiers: ["device_id"],
+      userIdTypes: [
+        { userIdType: "id", description: "" },
+        { userIdType: "device_id", description: "" },
+      ],
+    });
   });
 
   it("does not write the fact table when nothing changed", async () => {

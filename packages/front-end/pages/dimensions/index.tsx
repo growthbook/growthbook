@@ -31,7 +31,12 @@ import Table, {
 } from "@/ui/Table";
 import MoreMenu from "@/components/Dropdown/MoreMenu";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import { useUser } from "@/services/UserContext";
 import DimensionsList from "@/components/Dimensions/DimensionConfig/DimensionsList";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
@@ -116,6 +121,9 @@ const LegacyDimensionsPage: FC = () => {
     ],
     pageSize: 10,
   });
+
+  const showOfficial = hasOfficialItem(dimensions);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const {
     items: unitDimensionsItems,
@@ -274,7 +282,11 @@ const LegacyDimensionsPage: FC = () => {
           >
             <TableHeader>
               <TableRow>
-                <SortableTableColumnHeaderUnit field="name">
+                {showOfficial ? <OfficialColumnHeader /> : null}
+                <SortableTableColumnHeaderUnit
+                  field="name"
+                  style={nameCellStyle}
+                >
                   Name
                 </SortableTableColumnHeaderUnit>
                 <SortableTableColumnHeaderUnit field="owner">
@@ -302,17 +314,12 @@ const LegacyDimensionsPage: FC = () => {
                   datasource?.properties?.queryLanguage || "sql";
                 return (
                   <TableRow key={s.id} className="hover-highlight">
-                    <TableCell>
-                      <>
-                        <OfficialBadge
-                          type="Dimension"
-                          managedBy={s.managedBy}
-                        />
-                        {s.name}{" "}
-                        {s.description ? (
-                          <Tooltip body={s.description} />
-                        ) : null}
-                      </>
+                    {showOfficial ? (
+                      <OfficialCell type="Dimension" managedBy={s.managedBy} />
+                    ) : null}
+                    <TableCell style={nameCellStyle}>
+                      {s.name}{" "}
+                      {s.description ? <Tooltip body={s.description} /> : null}
                     </TableCell>
                     <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
                     <TableCell className="d-none d-sm-table-cell">
