@@ -109,10 +109,10 @@ export default function ManagedWarehouseMigrations({
     <Frame py="4" px="5">
       {confirming && (
         <ConfirmDialog
-          title="Set Desired Version"
+          title="Set Version"
           content={`Set desired version ${selectedVersion} for ${
             target === "all"
-              ? "every Managed Warehouse"
+              ? `all ${total} Managed Warehouse${total === 1 ? "" : "s"}`
               : `${organizations.length} organization${organizations.length === 1 ? "" : "s"}`
           }? Migrations run in the background and can't be undone.`}
           yesText="Set version"
@@ -165,7 +165,7 @@ export default function ManagedWarehouseMigrations({
                 disabled={!!submitDisabledReason}
                 onClick={() => setConfirming(true)}
               >
-                Submit
+                Set version
               </Button>
             </span>
           </Tooltip>
