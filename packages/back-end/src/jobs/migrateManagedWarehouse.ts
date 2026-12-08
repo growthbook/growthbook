@@ -49,37 +49,56 @@ async function getWarehouse(orgId: string) {
 // v1: identifiers follow the attribute schema. Built-ins no hash attribute maps
 // to are kept as legacy identifiers so nothing that references them breaks.
 const useSchemaDerivedIdentifiers: Migration = async (context, datasource) => {
-  const orgId = context.org.id;
-  await getCollection("datasources").updateOne(
-    { organization: orgId, id: datasource.id },
-    {
-      $set: { "settings.identifiersFromAttributes": true },
-      $addToSet: {
-        "settings.migratedIdentifiers": {
-          $each: getManagedWarehouseUnmappedBuiltinIdentifiers(
-            datasource.settings,
-            context.org.settings?.attributeSchema,
-          ),
-        },
-      },
-    },
-  );
+  const attributeSchema = context.org.settings?.attributeSchema;
+  const unmapped = (schema: typeof attributeSchema) =>
+    getManagedWarehouseUnmappedBuiltinIdentifiers(datasource.settings, schema);
+  const migratedIdentifiers = [
+    ...new Set([
+      ...(datasource.settings.migratedIdentifiers ?? []),
+      ...unmapped(attributeSchema),
+    ]),
+  ];
 
-  const migrated = await getWarehouse(orgId);
-  if (!migrated?.datasource.settings.identifiersFromAttributes) return false;
-  await syncManagedWarehouseIdentifiers(migrated.context);
+  // One write for the flag and the identifiers it produces: if those can't be
+  // saved (say `id` next to a custom `ID`), the warehouse stays as it was.
+  await syncManagedWarehouseIdentifiers(context, attributeSchema, datasource, {
+    identifiersFromAttributes: true,
+    migratedIdentifiers,
+  });
 
-  // The sync persists output derived from the snapshot above, so a concurrent
-  // attribute or datasource change may have been overwritten. Retry if so.
-  const fresh = await getWarehouse(orgId);
-  const inputs = (w: typeof migrated) =>
+  // That write was derived from the snapshot above, so a concurrent attribute
+  // or datasource change may have been overwritten. Retry if so.
+  const fresh = await getWarehouse(context.org.id);
+  if (!fresh) return false;
+  const freshSchema = fresh.context.org.settings?.attributeSchema;
+  const inputs = (
+    schema: typeof attributeSchema,
+    settings: GrowthbookClickhouseDataSource["settings"],
+  ) =>
     JSON.stringify([
-      w.context.org.settings?.attributeSchema ?? [],
-      w.datasource.settings.migratedIdentifiers ?? [],
-      w.datasource.settings.migratedColumns ?? [],
+      schema ?? [],
+      settings.migratedIdentifiers ?? [],
+      settings.migratedColumns ?? [],
     ]);
-  if (!fresh || inputs(migrated) !== inputs(fresh)) return false;
-  return { "settings.identifiersFromAttributes": true };
+  if (
+    inputs(attributeSchema, { ...datasource.settings, migratedIdentifiers }) ===
+    inputs(freshSchema, fresh.datasource.settings)
+  ) {
+    return { "settings.identifiersFromAttributes": true };
+  }
+
+  // A built-in whose hash attribute went away mid-migration was still listed
+  // when it did, so the retry keeps it too.
+  const late = unmapped(freshSchema).filter(
+    (b) => !migratedIdentifiers.includes(b),
+  );
+  if (late.length) {
+    await getCollection("datasources").updateOne(
+      { organization: context.org.id, id: datasource.id },
+      { $addToSet: { "settings.migratedIdentifiers": { $each: late } } },
+    );
+  }
+  return false;
 };
 
 // Index + 1 is the version a migration brings a warehouse to. Append only.
@@ -151,10 +170,8 @@ export async function getManagedWarehouseMigrationSummary() {
 
 let agenda: Agenda;
 
-const migrateManagedWarehouse = async (job: MigrateJob) => {
-  const orgId = job.attrs.data?.organization;
-  if (!orgId) return;
-
+/** Applies, in order, each migration the org's warehouse is waiting on. */
+export async function migrateManagedWarehouse(orgId: string) {
   try {
     for (;;) {
       const warehouse = await getWarehouse(orgId);
@@ -187,7 +204,7 @@ const migrateManagedWarehouse = async (job: MigrateJob) => {
     // Version stays behind, so the next sweep pass retries this org.
     logger.error(e, `Failed to migrate managed warehouse for org ${orgId}`);
   }
-};
+}
 
 const sweepManagedWarehouseMigrations = async () => {
   // Random batch, so a warehouse that keeps failing can't starve the rest
@@ -217,7 +234,10 @@ export default async function (ag: Agenda) {
   agenda.define(
     MIGRATE_JOB,
     { concurrency: MIGRATE_CONCURRENCY, lockLimit: MIGRATE_CONCURRENCY },
-    migrateManagedWarehouse,
+    async (job: MigrateJob) => {
+      const orgId = job.attrs.data?.organization;
+      if (orgId) await migrateManagedWarehouse(orgId);
+    },
   );
   agenda.define(SWEEP_JOB, sweepManagedWarehouseMigrations);
 
