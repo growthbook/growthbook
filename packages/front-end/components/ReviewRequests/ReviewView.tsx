@@ -798,21 +798,23 @@ function ReviewContent({
                   </Text>
                 </Flex>
               )}
-              {titleBlock}
+              <div className={styles.titleRow}>
+                {titleBlock}
+                <div className={styles.titleBadge}>
+                  <RevisionStateBadge
+                    status={
+                      view.versions.live !== null &&
+                      view.versions.live === view.versions.draft
+                        ? "live"
+                        : view.status === "merged"
+                          ? "published"
+                          : (view.status as RevisionStatus)
+                    }
+                    actions={stateActions}
+                  />
+                </div>
+              </div>
               <RevisionDetails view={view} changes={changesLine} />
-              <Box mt="3">
-                <RevisionStateBadge
-                  status={
-                    view.versions.live !== null &&
-                    view.versions.live === view.versions.draft
-                      ? "live"
-                      : view.status === "merged"
-                        ? "published"
-                        : (view.status as RevisionStatus)
-                  }
-                  actions={stateActions}
-                />
-              </Box>
               {/* Without the outline, who wrote and reviews it is here, as it
                 lists them. */}
               {people && (

@@ -757,10 +757,12 @@ function useRailLayout({
     for (let i = pivot - 1; i >= 0; i--) {
       tops[i] = Math.min(rows[i].want, tops[i + 1] - rows[i].h - GAP);
     }
-    // Nothing above the rail's top: those that would be give way downward,
+    // Nothing above the first line anything is anchored to, so what sits
+    // over the heading stays clear: those that would be give way downward,
     // and only as far as they must.
+    const first = Math.max(0, rows[0]?.line ?? 0);
     for (let i = 0; i < rows.length; i++) {
-      const floor = i ? tops[i - 1] + rows[i - 1].h + GAP : 0;
+      const floor = i ? tops[i - 1] + rows[i - 1].h + GAP : first;
       if (tops[i] < floor) tops[i] = floor;
     }
     const next = {
@@ -1028,7 +1030,8 @@ export default function ReviewScroll({
   linkedComment: string | null;
   // The revision in brief, atop the outline.
   about?: ReactNode;
-  // What's asked of you, across the top of the heading's box.
+  // What's asked of you, across the top of the heading's box, above what
+  // the comments beside the heading line up with.
   notice?: ReactNode;
 }) {
   const { apiCall } = useAuth();
@@ -2040,9 +2043,9 @@ export default function ReviewScroll({
             active && mode !== "phone" && styles.pageActionRoom,
           )}
         >
+          {notice && <div className={styles.headingNotice}>{notice}</div>}
           <div ref={setHeadingEl} className={styles.heading}>
             <div className={styles.headingMain}>
-              {notice && <div className={styles.headingNotice}>{notice}</div>}
               {heading(
                 mode !== "full",
                 view.permissions.canComment ? (

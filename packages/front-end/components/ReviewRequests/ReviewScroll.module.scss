@@ -66,7 +66,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     content: "";
     position: absolute;
     z-index: -1;
-    top: calc(-1 * var(--space-5));
+    top: calc(-1 * var(--review-main-top));
     bottom: 0;
     left: -100vmax;
     right: calc(-1 * var(--space-3));
@@ -193,12 +193,13 @@ button.decisionBox {
 // A strip across the box's top, its band reaching the box's edges.
 .headingNotice {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   min-height: 40px;
-  margin: calc(-1 * var(--space-5)) 0 var(--space-4);
+  margin-top: calc(-1 * var(--review-main-top));
   padding: var(--space-2) 0;
 
   &::before {
@@ -206,13 +207,19 @@ button.decisionBox {
     position: absolute;
     z-index: -1;
     inset: 0 calc(-1 * var(--space-3)) 0 -100vmax;
-    background: var(--violet-a3);
+    background:
+      linear-gradient(var(--violet-a3), var(--violet-a3)),
+      var(--color-panel-solid);
     border-bottom: 1px solid var(--violet-a5);
   }
 
-  // Clear of the comment markers over the content's right edge.
-  .mainRibbon & {
-    padding-right: calc(var(--review-rail-w) + var(--space-1));
+  // The heading's box starts under it.
+  + .heading {
+    padding-top: var(--space-4);
+
+    &::before {
+      top: 0;
+    }
   }
 }
 
@@ -368,10 +375,11 @@ button.decisionBox {
 
 .main {
   --review-rail-w: 320px;
+  --review-main-top: var(--space-5);
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--review-rail-w);
   column-gap: var(--space-5);
-  padding: var(--space-5) max(var(--column-end), var(--space-5)) 0
+  padding: var(--review-main-top) max(var(--column-end), var(--space-5)) 0
     var(--space-5);
   // Keeps the heading's band to the column.
   overflow-x: clip;
@@ -1035,11 +1043,16 @@ button.decisionBox {
     border-bottom-right-radius: 0;
   }
 
+  .headingNotice::before {
+    right: calc(-1 * var(--review-phone-x));
+  }
+
   // Edge to edge, as the ribbon is, so the content sits centred with the
   // same margin either side (the layout already bleeds into the right one).
   .main {
+    --review-main-top: var(--space-4);
     margin-left: calc(-1 * var(--page-padding));
-    padding: var(--space-4) var(--review-phone-x) 0;
+    padding: var(--review-main-top) var(--review-phone-x) 0;
   }
 }
 
@@ -1052,6 +1065,11 @@ button.decisionBox {
 
   > * {
     grid-area: 1 / 1;
+  }
+
+  // The heading's comments marker sits beside its first line.
+  .headingMain > * > :first-child {
+    padding-right: calc(var(--review-rail-w) + var(--space-2));
   }
 
   > .railColumn {
