@@ -7,7 +7,6 @@ import type {
   ProductAnalyticsDynamicDimension,
   ProductAnalyticsStaticDimension,
 } from "shared/validators";
-import { SUMMARY_CHART_TYPES } from "shared/validators";
 import { configHasPopulation } from "shared/enterprise";
 import Button from "@/ui/Button";
 import {
@@ -253,7 +252,7 @@ export default function GroupBySection() {
     }));
   };
 
-  const isSummaryChart = SUMMARY_CHART_TYPES.has(draftExploreState.chartType);
+  const isBigNumber = draftExploreState.chartType === "bigNumber";
 
   return (
     <Flex
@@ -269,12 +268,10 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={
-            isSummaryChart || hasPopulation || commonColumns.length === 0
-          }
+          enabled={isBigNumber || hasPopulation || commonColumns.length === 0}
           content={
-            isSummaryChart
-              ? "KPI Tiles and Big Numbers can't be grouped."
+            isBigNumber
+              ? "Big Numbers can't be grouped."
               : hasPopulation
                 ? "Charts with a Population can only be grouped by date."
                 : "No group by columns are available."
@@ -288,7 +285,7 @@ export default function GroupBySection() {
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
-              isSummaryChart
+              isBigNumber
             }
             onClick={handleAddDimension}
           >

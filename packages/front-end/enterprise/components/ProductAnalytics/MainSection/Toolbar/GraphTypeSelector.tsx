@@ -9,7 +9,6 @@ import {
   PiChartLine,
   PiHash,
   PiListBullets,
-  PiSquaresFour,
   PiTable,
 } from "react-icons/pi";
 import {
@@ -61,7 +60,6 @@ const chartTypes: {
       },
       { value: "table", label: "Table", icon: PiTable },
       { value: "bigNumber", label: "Big Numbers", icon: PiHash },
-      { value: "kpiTiles", label: "KPI Tiles", icon: PiSquaresFour },
     ],
   },
   {

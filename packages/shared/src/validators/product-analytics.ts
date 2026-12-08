@@ -376,17 +376,8 @@ export const chartTypes = [
   "horizontalBar",
   "stackedHorizontalBar",
   "bigNumber",
-  "kpiTiles",
   "rawTable",
 ] as const;
-
-export const KPI_TILES_CHART_TYPE =
-  "kpiTiles" satisfies (typeof chartTypes)[number];
-
-// Chart types that show one aggregate value per metric, with no dimensions.
-export const SUMMARY_CHART_TYPES: ReadonlySet<string> = new Set<
-  (typeof chartTypes)[number]
->(["bigNumber", KPI_TILES_CHART_TYPE]);
 
 export const dateRangePredefined = [
   "today",

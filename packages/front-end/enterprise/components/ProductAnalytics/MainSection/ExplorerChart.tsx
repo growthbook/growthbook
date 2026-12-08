@@ -15,11 +15,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
-import {
-  datasetHasValues,
-  isBigNumberTiles,
-  SUMMARY_CHART_TYPES,
-} from "shared/validators";
+import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
@@ -277,7 +273,7 @@ function ExplorerChartPanel({
   const bigNumberCards = useMemo(() => {
     if (
       !exploration?.result?.rows?.length ||
-      !SUMMARY_CHART_TYPES.has(submittedExploreState.chartType)
+      submittedExploreState.chartType !== "bigNumber"
     ) {
       return null;
     }
@@ -371,8 +367,9 @@ function ExplorerChartPanel({
     if (
       !exploration?.result?.rows?.length ||
       !submittedExploreState ||
-      ["table", "timeseries-table"].includes(submittedExploreState.chartType) ||
-      SUMMARY_CHART_TYPES.has(submittedExploreState.chartType) ||
+      ["table", "timeseries-table", "bigNumber"].includes(
+        submittedExploreState.chartType,
+      ) ||
       // Funnels render through FunnelChart (early-returned below); this
       // ECharts config builder doesn't know how to read `row.steps`.
       submittedExploreState.dataset?.type === "funnel" ||

@@ -19,7 +19,6 @@ import {
   ExplorationDateRange,
   MAX_JOURNEY_PATH_LENGTH,
   SqlValue,
-  SUMMARY_CHART_TYPES,
   type ComparisonMode,
   type ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
@@ -1105,11 +1104,9 @@ export function ExplorerProvider({
           };
         }
 
-        // Summary charts have no dimensions; Big Numbers also keeps one value
-        if (SUMMARY_CHART_TYPES.has(chartType)) {
-          dimensions = [];
-        }
+        // Big Number: no dimensions; keep full dataset values unchanged
         if (chartType === "bigNumber") {
+          dimensions = [];
           // Funnels don't carry `values` and the bigNumber chart doesn't
           // apply to them anyway; the FunnelGraphTypeSelector doesn't
           // expose bigNumber, but guard defensively in case it slips in.

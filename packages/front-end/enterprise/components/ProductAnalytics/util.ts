@@ -30,7 +30,6 @@ import {
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
   omitRenderOnlyFields,
-  SUMMARY_CHART_TYPES,
 } from "shared/validators";
 import {
   applyStepGroups,
@@ -996,7 +995,6 @@ const CUMULATIVE_CHART_TYPES: Set<string> = new Set([
   "stackedHorizontalBar",
   "horizontalBar",
   "bigNumber",
-  "kpiTiles",
   "table",
 ]);
 
@@ -1061,10 +1059,10 @@ export function applyTimestampColumn<T extends ExplorerDraftConfig>(
     if (chartType === "bar" || chartType === "table") {
       chartType = "line";
     }
-    // Summary charts show one value per metric, so they never take a date.
+    // Big Numbers show one value per metric, so they never take a date.
     if (
       chartType !== "rawTable" &&
-      !SUMMARY_CHART_TYPES.has(chartType) &&
+      chartType !== "bigNumber" &&
       !dimensions.some((dimension) => dimension.dimensionType === "date")
     ) {
       dimensions = [DEFAULT_DATE_DIMENSION, ...dimensions];
