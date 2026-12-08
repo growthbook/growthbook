@@ -5,7 +5,6 @@ import {
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
-  getBlockSizeBounds,
   getBigNumberTilesHeight,
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
@@ -308,7 +307,7 @@ export function blockFitsGap(
   blockType: DashboardBlockType,
   gap: DashboardGridGap,
 ): boolean {
-  const bounds = getBlockSizeBounds(blockType);
+  const bounds = getBlockSizeBoundsForBlock({ type: blockType });
   return bounds.minW <= gap.w && bounds.minH <= gap.h;
 }
 
