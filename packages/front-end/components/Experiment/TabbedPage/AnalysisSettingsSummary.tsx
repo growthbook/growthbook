@@ -26,6 +26,7 @@ import {
   getResultsOutdatedReasonLabel,
   getNewMetricsUpdateRefusal,
   getPlannedCopiedMetricSettings,
+  getEffectivePrecomputedUnitDimensionIds,
 } from "shared/experiments";
 import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
@@ -155,6 +156,7 @@ export default function AnalysisSettingsSummary({
     factMetrics,
     metrics,
     mutateDefinitions,
+    dimensions,
   } = useDefinitions();
 
   const datasourceSettings = experiment.datasource
@@ -328,15 +330,15 @@ export default function AnalysisSettingsSummary({
   const honoredPrecomputedUnitDimensionIds = useMemo(
     () =>
       getHonoredPrecomputedUnitDimensionIds(
-        experiment.precomputedUnitDimensionIds,
+        getEffectivePrecomputedUnitDimensionIds(
+          experiment,
+          datasource,
+          dimensions,
+        ),
         datasource ?? undefined,
         hasPipelineModeFeature,
       ),
-    [
-      experiment.precomputedUnitDimensionIds,
-      datasource,
-      hasPipelineModeFeature,
-    ],
+    [experiment, datasource, dimensions, hasPipelineModeFeature],
   );
   const hasOverallResults = !!dimensionless && !dimensionless.dimension;
   // Overall-first rules apply only while incremental updates are active.

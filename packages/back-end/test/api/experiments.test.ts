@@ -2244,6 +2244,22 @@ describe("experiments API", () => {
         });
       });
 
+      it("doesn't check a unit dimension list kept while the override is off", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+          overridePrecomputedUnitDimensions: false,
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({
+            assignmentQuery: { id: "eq_multi", identifierType: "user_id" },
+          })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
+      });
+
       it("accepts re-sending a selection whose query no longer declares it", async () => {
         const res = await request(app)
           .post("/api/v1/experiments/exp_123")

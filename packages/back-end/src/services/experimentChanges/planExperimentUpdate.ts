@@ -10,6 +10,7 @@ import {
   getTargetingDefaults,
   isPhaseField,
   onlyTrafficFields,
+  overridesPrecomputedUnitDimensions,
   sameFieldValue,
 } from "shared/experiments";
 import type {
@@ -629,6 +630,7 @@ export async function planExperimentUpdate(
 
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
+    changes.overridePrecomputedUnitDimensions !== undefined ||
     changes.datasource !== undefined ||
     changes.exposureQueryId !== undefined ||
     changes.exposureQueryIdentifierType !== undefined;
@@ -645,7 +647,15 @@ export async function planExperimentUpdate(
       "exposureQueryIdentifierType" in changes
         ? changes.exposureQueryIdentifierType
         : experiment.exposureQueryIdentifierType;
-    if (effectivePrecomputedUnitDimensionIds.length > 0) {
+    // A list kept while the override is off isn't run, so isn't checked
+    const overrides = overridesPrecomputedUnitDimensions({
+      overridePrecomputedUnitDimensions:
+        "overridePrecomputedUnitDimensions" in changes
+          ? changes.overridePrecomputedUnitDimensions
+          : experiment.overridePrecomputedUnitDimensions,
+      precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+    });
+    if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       const effectiveDatasource = effectiveDatasourceId
         ? await getDataSourceById(context, effectiveDatasourceId)
         : null;

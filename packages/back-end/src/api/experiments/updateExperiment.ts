@@ -2,6 +2,7 @@ import { omit } from "lodash";
 import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
+  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -411,6 +412,7 @@ export const updateExperiment = createApiRequestHandler(
 
   const shouldValidatePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds !== undefined ||
+    payload.overridePrecomputedUnitDimensions !== undefined ||
     datasourceChanged ||
     (payload.assignmentQueryId !== undefined &&
       payload.assignmentQueryId !== experiment.exposureQueryId) ||
@@ -421,7 +423,17 @@ export const updateExperiment = createApiRequestHandler(
       payload.precomputedUnitDimensionIds ??
       (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
       [];
-    if (effectivePrecomputedUnitDimensionIds.length > 0) {
+    // A list kept while the override is off isn't run, so isn't checked
+    const overrides = overridesPrecomputedUnitDimensions({
+      overridePrecomputedUnitDimensions:
+        payload.overridePrecomputedUnitDimensions ??
+        (payload.precomputedUnitDimensionIds?.length
+          ? true
+          : (datasourceDrops.overridePrecomputedUnitDimensions ??
+            experiment.overridePrecomputedUnitDimensions)),
+      precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+    });
+    if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       await assertExperimentPrecomputedUnitDimensionIdsAreValid({
         context: req.context,
         datasource,

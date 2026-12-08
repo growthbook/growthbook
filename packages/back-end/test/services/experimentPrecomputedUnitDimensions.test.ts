@@ -514,55 +514,6 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
     ]);
   });
 
-  it("uses the experiment's own list over the Data Source's", async () => {
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment({
-          precomputedUnitDimensionIds: ["dim_x", "dim_x", "dim_y"],
-        }),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual(["dim_x", "dim_y"]);
-  });
-
-  it("uses the Data Source's pre-computed dimensions of the experiment's identifier type and Project", async () => {
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment(),
-        datasource: datasource({ allowWriting: true, mode: "incremental" }),
-      }),
-    ).toEqual(["dim_flagged", "dim_prj_a"]);
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment({ exposureQueryIdentifierType: "anonymous_id" }),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual(["dim_anon"]);
-  });
-
-  it("follows the override over whether the experiment lists dimensions", async () => {
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment({ overridePrecomputedUnitDimensions: true }),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual([]);
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment({
-          precomputedUnitDimensionIds: ["dim_x"],
-          overridePrecomputedUnitDimensions: false,
-        }),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual(["dim_flagged", "dim_prj_a"]);
-  });
-
   it("requests none without a writable pipeline", async () => {
     expect(
       await getRequestedPrecomputedUnitDimensionIds({

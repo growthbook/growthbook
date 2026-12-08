@@ -349,16 +349,17 @@ const AnalysisForm: FC<{
         form.getValues("precomputedUnitDimensionIds") || [];
       if (!selectedUnitDimensionIds.length) return;
       const datasourceId = form.getValues("datasource");
-      form.setValue(
-        "precomputedUnitDimensionIds",
-        selectedUnitDimensionIds.filter((id) => {
-          const dimension = dimensions.find((d) => d.id === id);
-          return (
-            dimension?.datasource === datasourceId &&
-            dimension.userIdType === identifierType
-          );
-        }),
-      );
+      const kept = selectedUnitDimensionIds.filter((id) => {
+        const dimension = dimensions.find((d) => d.id === id);
+        return (
+          dimension?.datasource === datasourceId &&
+          dimension.userIdType === identifierType
+        );
+      });
+      form.setValue("precomputedUnitDimensionIds", kept);
+      // An empty override would pre-compute nothing for the new type
+      if (!kept.length)
+        form.setValue("overridePrecomputedUnitDimensions", false);
     },
     [form, dimensions],
   );

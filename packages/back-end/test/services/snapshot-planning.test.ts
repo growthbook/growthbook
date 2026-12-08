@@ -1756,6 +1756,8 @@ describe("snapshot planning", () => {
         exposureQueryId: "eq_1",
       })),
     );
+    // Grouped by its saved values, as the main update would
+    expect(queuedSnapshots[0].settings.dimensions[0].slices).toHaveLength(300);
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
@@ -2547,7 +2549,7 @@ describe("planUpdateSnapshots", () => {
   const planWith = (queuedDimensions: string[]) =>
     planUpdateSnapshots({
       main: makeMainPlan(),
-      queuedDimensions,
+      queuedDimensions: queuedDimensions.map((id) => ({ id })),
       queuedSettings: settings,
     });
 

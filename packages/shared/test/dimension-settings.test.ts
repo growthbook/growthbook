@@ -11,6 +11,7 @@ import {
   deriveExposureDimensionSettings,
   derivePostStratificationDimensions,
   getDimensionsWithSpecifiedSlices,
+  getEffectivePrecomputedUnitDimensionIds,
   omitUnconfirmedExposureDimensionSettings,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
@@ -279,5 +280,81 @@ describe("queries without a dimensions list", () => {
     applyDerivedExposureDimensionSettings(settings);
     expect(settings.exposureDimensionSettings).toEqual([]);
     expect(query.postStratificationDimensions).toEqual([]);
+  });
+});
+
+describe("getEffectivePrecomputedUnitDimensionIds", () => {
+  const datasource = {
+    id: "ds_1",
+    settings: {
+      queries: {
+        exposure: [
+          {
+            id: "exposure",
+            userIdType: "user_id",
+            userIdTypes: ["user_id", "anonymous_id"],
+          },
+          { id: "anonymous_id", userIdType: "anonymous_id" },
+        ] as ExposureQuery[],
+      },
+    },
+  };
+  const dimension = (
+    id: string,
+    overrides: Partial<{
+      datasource: string;
+      userIdType: string;
+      precompute: boolean;
+      projects: string[];
+    }> = {},
+  ) => ({
+    id,
+    datasource: "ds_1",
+    userIdType: "user_id",
+    precompute: true,
+    projects: [] as string[],
+    ...overrides,
+  });
+  const dimensions = [
+    dimension("dim_flagged"),
+    dimension("dim_off", { precompute: false }),
+    dimension("dim_other_ds", { datasource: "ds_2" }),
+    dimension("dim_anon", { userIdType: "anonymous_id" }),
+    dimension("dim_prj_a", { projects: ["prj_a"] }),
+    dimension("dim_prj_b", { projects: ["prj_b"] }),
+  ];
+  const ids = (experiment: Record<string, unknown>) =>
+    getEffectivePrecomputedUnitDimensionIds(
+      { exposureQueryId: "exposure", project: "prj_a", ...experiment },
+      datasource,
+      dimensions,
+    );
+
+  it("uses the Data Source's of the experiment's identifier type and Project", () => {
+    expect(ids({})).toEqual(["dim_flagged", "dim_prj_a"]);
+    expect(ids({ exposureQueryIdentifierType: "anonymous_id" })).toEqual([
+      "dim_anon",
+    ]);
+  });
+
+  it("gives an experiment without a Project none scoped to Projects", () => {
+    expect(ids({ project: "" })).toEqual(["dim_flagged"]);
+  });
+
+  it("reads a legacy experiment's empty assignment query as the default", () => {
+    expect(ids({ exposureQueryId: "" })).toEqual(["dim_anon"]);
+  });
+
+  it("follows the override over whether the experiment lists dimensions", () => {
+    expect(ids({ precomputedUnitDimensionIds: ["dim_x", "dim_x"] })).toEqual([
+      "dim_x",
+    ]);
+    expect(ids({ overridePrecomputedUnitDimensions: true })).toEqual([]);
+    expect(
+      ids({
+        precomputedUnitDimensionIds: ["dim_x"],
+        overridePrecomputedUnitDimensions: false,
+      }),
+    ).toEqual(["dim_flagged", "dim_prj_a"]);
   });
 });

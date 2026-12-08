@@ -16860,15 +16860,15 @@ paths:
                   description: >-
                     A list of unit dimension ids that will be calculated every
                     update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled. Used instead of the data
-                    source's pre-computed dimensions when
+                    to have pipeline mode enabled. Used instead of the Data
+                    Source's pre-computed dimensions when
                     `overridePrecomputedUnitDimensions` is true, which sending a
                     non-empty list sets unless the request sets it.
                 overridePrecomputedUnitDimensions:
                   description: >-
                     Whether `precomputedUnitDimensionIds` replaces the
-                    dimensions the data source pre-computes for every
-                    experiment. When false, the data source's are used.
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
                   type: boolean
                 statusUpdateSchedule:
                   type: object
@@ -17756,15 +17756,15 @@ paths:
                   description: >-
                     A list of unit dimension ids that will be calculated every
                     update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled. Used instead of the data
-                    source's pre-computed dimensions when
+                    to have pipeline mode enabled. Used instead of the Data
+                    Source's pre-computed dimensions when
                     `overridePrecomputedUnitDimensions` is true, which sending a
                     non-empty list sets unless the request sets it.
                 overridePrecomputedUnitDimensions:
                   description: >-
                     Whether `precomputedUnitDimensionIds` replaces the
-                    dimensions the data source pre-computes for every
-                    experiment. When false, the data source's are used.
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
                   type: boolean
                 ignoreWarnings:
                   description: >-
@@ -76266,7 +76266,7 @@ components:
         overridePrecomputedUnitDimensions:
           description: >-
             Whether `precomputedUnitDimensionIds` replaces the dimensions the
-            data source pre-computes for every experiment.
+            Data Source pre-computes for every experiment.
           type: boolean
         defaultDashboardId:
           type: string
@@ -77432,7 +77432,7 @@ components:
         overridePrecomputedUnitDimensions:
           description: >-
             Whether `precomputedUnitDimensionIds` replaces the dimensions the
-            data source pre-computes for every experiment.
+            Data Source pre-computes for every experiment.
           type: boolean
         defaultDashboardId:
           type: string

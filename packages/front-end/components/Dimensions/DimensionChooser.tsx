@@ -15,6 +15,7 @@ import {
   buildComboDimensionId,
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
+  getEffectivePrecomputedUnitDimensionIds,
   isCustomDimensionId,
   isDimensionOfferedForProject,
   parseDimensionId,
@@ -373,6 +374,17 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const experimentUnitDimensionIds = useMemo(
+    () =>
+      experiment
+        ? getEffectivePrecomputedUnitDimensionIds(
+            experiment,
+            datasource,
+            dimensions,
+          )
+        : [],
+    [experiment, datasource, dimensions],
+  );
   const selectedDimensionIds = useMemo(() => {
     const parsed = parseDimensionId(value);
     return parsed.kind === "combo" ? parsed.constituentIds : [value];
@@ -382,13 +394,13 @@ export default function DimensionChooser({
       dimensions.filter((d) =>
         isDimensionOfferedForProject(d, experiment?.project, [
           ...selectedDimensionIds,
-          ...(experiment?.precomputedUnitDimensionIds ?? []),
+          ...experimentUnitDimensionIds,
         ]),
       ),
     [
       dimensions,
       experiment?.project,
-      experiment?.precomputedUnitDimensionIds,
+      experimentUnitDimensionIds,
       selectedDimensionIds,
     ],
   );
@@ -432,7 +444,7 @@ export default function DimensionChooser({
     // A snapshot only lists the ones it materialized itself, which is none
     // under the Incremental Pipeline, so the experiment's own list is used.
     precomputedUnitDimensionIds: incrementalRefresh
-      ? experiment?.precomputedUnitDimensionIds
+      ? experimentUnitDimensionIds
       : precomputedUnitDimensionIds,
     hasPipelineModeFeature,
     exposureQueryId,

@@ -139,6 +139,7 @@ import {
   MetricPriorSettings,
 } from "shared/types/fact-table";
 import {
+  DimensionForSnapshot,
   ExperimentAnalysisParamsContextData,
   ExperimentSnapshotAnalysis,
   ExperimentSnapshotAnalysisSettings,
@@ -2337,7 +2338,7 @@ export async function planResultsUpdate({
     },
     queuedDimensions: [
       ...queuedExposureDimensions,
-      ...queuedStandaloneDimensions,
+      ...queuedStandaloneDimensions.map((id) => ({ id })),
     ],
     queuedSettings: definition,
   });
@@ -2349,7 +2350,7 @@ export function planUpdateSnapshots({
   queuedSettings,
 }: {
   main: PlannedSnapshot;
-  queuedDimensions: string[];
+  queuedDimensions: DimensionForSnapshot[];
   queuedSettings: ExperimentSnapshotSettings;
 }): PlannedResultsUpdate {
   const mainAnalysisSettings = main.snapshot.analyses[0]?.settings;
@@ -2375,8 +2376,8 @@ export function planUpdateSnapshots({
       maxAttempts: 1,
     },
     ...queuedDimensions.map(
-      (dimension, i): DagNode => ({
-        id: dimension,
+      ({ id }, i): DagNode => ({
+        id,
         dependsOn: ["main"],
         type: "experiment-snapshot",
         targetId: queuedSnapshots[i].id,
@@ -2396,7 +2397,7 @@ function planQueuedSnapshot({
   mainSnapshot,
   mainAnalysisSettings,
 }: {
-  dimension: string;
+  dimension: DimensionForSnapshot;
   settings: ExperimentSnapshotSettings;
   mainSnapshot: RunnableSnapshot;
   mainAnalysisSettings: ExperimentSnapshotAnalysisSettings;
@@ -2406,15 +2407,15 @@ function planQueuedSnapshot({
   // regression adjustment is part of that hash.
   const defaultAnalysisSettings = {
     ...mainAnalysisSettings,
-    dimensions: [dimension],
+    dimensions: [dimension.id],
   };
   const data = buildSnapshotContent({
     organization: mainSnapshot.organization,
     experiment: mainSnapshot.experiment,
     phase: mainSnapshot.phase,
     type: "exploratory",
-    dimension,
-    snapshotSettings: { ...settings, dimensions: [{ id: dimension }] },
+    dimension: dimension.id,
+    snapshotSettings: { ...settings, dimensions: [dimension] },
     triggeredBy: "dag",
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(

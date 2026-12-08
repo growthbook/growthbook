@@ -10,7 +10,10 @@ import {
   ExposureQuery,
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
-import { isProjectListValidForProject } from "../util";
+import {
+  isProjectListValidForProject,
+  resolveAnalysisIdentifierType,
+} from "../util";
 
 export const MAX_PRECOMPUTED_DIMENSION_CELLS = 1000;
 // Data source defaults can't know an experiment's variation count, so the
@@ -257,7 +260,51 @@ export function getDatasourcePrecomputedUnitDimensions<
         d.precompute &&
         d.datasource === datasourceId &&
         d.userIdType === userIdType &&
-        isDimensionOfferedForProject(d, project, []),
+        // Unlike a picker, an experiment without a Project can't inherit a
+        // dimension scoped to Projects: its results would be readable outside
+        // them.
+        (!d.projects?.length || (!!project && d.projects.includes(project))),
     )
     .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
+}
+
+export function getEffectivePrecomputedUnitDimensionIds<
+  T extends Pick<
+    DimensionInterface,
+    "id" | "datasource" | "userIdType" | "precompute" | "projects"
+  >,
+>(
+  experiment: {
+    overridePrecomputedUnitDimensions?: boolean;
+    precomputedUnitDimensionIds?: string[];
+    exposureQueryId?: string;
+    exposureQueryIdentifierType?: string;
+    userIdType?: "anonymous" | "user";
+    project?: string;
+  },
+  datasource:
+    | { id: string; settings: Pick<DataSourceSettings, "queries"> }
+    | null
+    | undefined,
+  dimensions: T[],
+): string[] {
+  if (overridesPrecomputedUnitDimensions(experiment)) {
+    return [...new Set(experiment.precomputedUnitDimensionIds)];
+  }
+  // An empty id is a legacy default query, as the results runner reads it
+  const exposureQueryId =
+    experiment.exposureQueryId ||
+    (experiment.userIdType === "user" ? "user_id" : "anonymous_id");
+  const exposureQuery = datasource?.settings.queries?.exposure?.find(
+    (q) => q.id === exposureQueryId,
+  );
+  if (!datasource || !exposureQuery) return [];
+  return getDatasourcePrecomputedUnitDimensions(dimensions, {
+    datasourceId: datasource.id,
+    userIdType: resolveAnalysisIdentifierType(
+      exposureQuery,
+      experiment.exposureQueryIdentifierType,
+    ),
+    project: experiment.project,
+  }).map((d) => d.id);
 }

@@ -1121,7 +1121,7 @@ const apiExperimentShape = z.object({
     .boolean()
     .optional()
     .describe(
-      "Whether `precomputedUnitDimensionIds` replaces the dimensions the data source pre-computes for every experiment.",
+      "Whether `precomputedUnitDimensionIds` replaces the dimensions the Data Source pre-computes for every experiment.",
     ),
   defaultDashboardId: z
     .string()
@@ -1966,7 +1966,7 @@ const postExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the data source's pre-computed dimensions when `overridePrecomputedUnitDimensions` is true, which sending a non-empty list sets unless the request sets it.",
+        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed dimensions when `overridePrecomputedUnitDimensions` is true, which sending a non-empty list sets unless the request sets it.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
@@ -1974,7 +1974,7 @@ const postExperimentBody = z
       .boolean()
       .optional()
       .describe(
-        "Whether `precomputedUnitDimensionIds` replaces the dimensions the data source pre-computes for every experiment. When false, the data source's are used.",
+        "Whether `precomputedUnitDimensionIds` replaces the dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
       ),
     statusUpdateSchedule: apiStatusUpdateScheduleInput.optional(),
     ignoreWarnings: ignoreWarningsBodyField,
@@ -2229,7 +2229,7 @@ const updateExperimentBody = z
     precomputedUnitDimensionIds: z
       .array(z.string())
       .describe(
-        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the data source's pre-computed dimensions when `overridePrecomputedUnitDimensions` is true, which sending a non-empty list sets unless the request sets it.",
+        "A list of unit dimension ids that will be calculated every update and generate timeseries data. Requires the datasource to have pipeline mode enabled. Used instead of the Data Source's pre-computed dimensions when `overridePrecomputedUnitDimensions` is true, which sending a non-empty list sets unless the request sets it.",
       )
       .max(MAX_PRECOMPUTED_UNIT_DIMENSIONS, maxPrecomputedUnitDimensionsError)
       .optional(),
@@ -2237,7 +2237,7 @@ const updateExperimentBody = z
       .boolean()
       .optional()
       .describe(
-        "Whether `precomputedUnitDimensionIds` replaces the dimensions the data source pre-computes for every experiment. When false, the data source's are used.",
+        "Whether `precomputedUnitDimensionIds` replaces the dimensions the Data Source pre-computes for every experiment. When false, the Data Source's are used.",
       ),
     ignoreWarnings: ignoreWarningsBodyField,
     skipChecklist: z

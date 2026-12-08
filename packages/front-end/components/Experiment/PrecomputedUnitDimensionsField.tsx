@@ -1,8 +1,9 @@
 import { Flex } from "@radix-ui/themes";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 
 export type PrecomputedUnitDimensionsChange = {
   overridePrecomputedUnitDimensions?: boolean;
@@ -30,15 +31,15 @@ export default function PrecomputedUnitDimensionsField({
   const limitReached = dimensionIds.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS;
   return (
     <Flex direction="column" gap="2">
-      <Switch
+      <Checkbox
         label="Override Data Source dimensions"
         value={override}
         disabled={disabled}
-        onChange={(value) =>
+        setValue={(value) =>
           onChange({
             overridePrecomputedUnitDimensions: value,
             // Starts from the Data Source's, so turning it on changes nothing
-            ...(value && !dimensionIds.length
+            ...(value
               ? {
                   precomputedUnitDimensionIds: datasourceDimensions.map(
                     (d) => d.id,
@@ -48,38 +49,40 @@ export default function PrecomputedUnitDimensionsField({
           })
         }
       />
-      {override ? (
-        <MultiSelectField
-          value={dimensionIds}
-          options={options.map((option) => ({
-            ...option,
-            tooltip:
-              limitReached && !dimensionIds.includes(option.value)
-                ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} unit dimensions.`
-                : option.tooltip,
-          }))}
-          isOptionDisabled={(option) =>
-            "value" in option &&
-            limitReached &&
-            !dimensionIds.includes(option.value)
-          }
-          onChange={(value) =>
-            onChange({
-              precomputedUnitDimensionIds: value.slice(
-                0,
-                MAX_PRECOMPUTED_UNIT_DIMENSIONS,
-              ),
-            })
-          }
-          disabled={disabled}
-        />
-      ) : (
-        <Text color="text-mid">
-          {datasourceDimensions.length
-            ? datasourceDimensions.map((d) => d.name).join(", ")
-            : "None pre-computed by the Data Source"}
-        </Text>
-      )}
+      <Flex direction="column" pl="5">
+        {override ? (
+          <MultiSelectField
+            value={dimensionIds}
+            options={options.map((option) => ({
+              ...option,
+              tooltip:
+                limitReached && !dimensionIds.includes(option.value)
+                  ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} unit dimensions.`
+                  : option.tooltip,
+            }))}
+            isOptionDisabled={(option) =>
+              "value" in option &&
+              limitReached &&
+              !dimensionIds.includes(option.value)
+            }
+            onChange={(value) =>
+              onChange({
+                precomputedUnitDimensionIds: value.slice(
+                  0,
+                  MAX_PRECOMPUTED_UNIT_DIMENSIONS,
+                ),
+              })
+            }
+            disabled={disabled}
+          />
+        ) : datasourceDimensions.length ? (
+          datasourceDimensions.map((d) => (
+            <TruncatedText key={d.id} text={d.name} color="text-mid" />
+          ))
+        ) : (
+          <Text color="text-mid">None pre-computed by the Data Source</Text>
+        )}
+      </Flex>
     </Flex>
   );
 }

@@ -6,6 +6,7 @@ import {
   isDimensionPrecomputed,
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
+  getEffectivePrecomputedUnitDimensionIds,
 } from "shared/experiments";
 import React, { useState, useCallback, useMemo } from "react";
 import {
@@ -109,6 +110,7 @@ export default function ResultsTab({
     getSegmentById,
     getFactTableById,
     metricGroups,
+    dimensions,
   } = useDefinitions();
 
   const { apiCall } = useAuth();
@@ -133,12 +135,17 @@ export default function ResultsTab({
     !!experiment.project &&
     experiment.project ===
       getDemoDatasourceProjectIdForOrganization(organization.id);
+  const experimentDatasource = experiment.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
   const honoredPrecomputedUnitDimensionIds =
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
-      experiment.datasource
-        ? getDatasourceById(experiment.datasource)
-        : undefined,
+      getEffectivePrecomputedUnitDimensionIds(
+        experiment,
+        experimentDatasource,
+        dimensions,
+      ),
+      experimentDatasource,
       hasCommercialFeature("pipeline-mode"),
     );
 

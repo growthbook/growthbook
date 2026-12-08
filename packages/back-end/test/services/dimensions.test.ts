@@ -450,7 +450,9 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       { id: "precomputed:os", slices: ["ios"] },
       { id: "precomputed:country", slices: ["US"] },
     ]);
-    expect(planned.queuedExposureDimensions).toEqual(["exp:browser"]);
+    expect(planned.queuedExposureDimensions).toEqual([
+      { id: "exp:browser", slices: ["chrome"] },
+    ]);
   });
 
   it("queues a saved post-stratification column that does not fit the cell limit", async () => {
@@ -458,8 +460,8 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     const planned = await plan({ nVariations: 300 });
     expect(planned.exposureDimensions.postStratification).toEqual([os]);
     expect(planned.queuedExposureDimensions).toEqual([
-      "exp:country",
-      "exp:browser",
+      { id: "exp:country", slices: ["US"] },
+      { id: "exp:browser", slices: ["chrome"] },
     ]);
   });
 
@@ -486,6 +488,23 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
   ])("queues nothing for %o", async (args) => {
     expect((await plan(args)).queuedExposureDimensions).toEqual([]);
   });
+
+  it.each<Parameters<typeof plan>[0]>([
+    { runnerKind: "results" },
+    {
+      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
+    },
+  ])(
+    "pre-computes the other columns in the snapshot when none are queued, for %o",
+    async (args) => {
+      const planned = await plan(args);
+      expect(planned.dimensions).toEqual([
+        { id: "precomputed:os", slices: ["ios"] },
+        { id: "precomputed:country", slices: ["US"] },
+        { id: "precomputed:browser", slices: ["chrome"] },
+      ]);
+    },
+  );
 
   it("plans an unconfirmed Data Source as before the settings existed", async () => {
     // What reading the Data Source derives: every column with values fits the

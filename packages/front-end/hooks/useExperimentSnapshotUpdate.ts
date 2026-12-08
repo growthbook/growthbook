@@ -4,7 +4,11 @@ import {
   ExperimentSnapshotInterface,
   SnapshotUpdateScopeKind,
 } from "shared/types/experiment-snapshot";
-import { isDimensionPrecomputed } from "shared/experiments";
+import {
+  getEffectivePrecomputedUnitDimensionIds,
+  isDimensionPrecomputed,
+} from "shared/experiments";
+import { DimensionInterface } from "shared/types/dimension";
 import type { PostExperimentSnapshotBody } from "shared/validators";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
@@ -67,17 +71,23 @@ function getSnapshotDimensionForPostRequest({
   dimension,
   experiment,
   datasource,
+  dimensions,
   hasPipelineModeFeature,
 }: {
   dimension?: string;
   experiment: ExperimentInterfaceStringDates;
   datasource?: DataSourceInterfaceWithParams;
+  dimensions: DimensionInterface[];
   hasPipelineModeFeature: boolean;
 }): string {
   return isDimensionPrecomputed(
     dimension,
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
+      getEffectivePrecomputedUnitDimensionIds(
+        experiment,
+        datasource,
+        dimensions,
+      ),
       datasource,
       hasPipelineModeFeature,
     ),
@@ -119,7 +129,7 @@ export function useExperimentSnapshotUpdate({
   };
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById } = useDefinitions();
+  const { getDatasourceById, dimensions } = useDefinitions();
   const { hasCommercialFeature } = useUser();
 
   const [loading, setLoading] = useState(false);
@@ -294,6 +304,7 @@ export function useExperimentSnapshotUpdate({
           dimension,
           experiment,
           datasource,
+          dimensions,
           hasPipelineModeFeature: hasCommercialFeature("pipeline-mode"),
         });
         const force = options.force ?? false;
@@ -321,6 +332,7 @@ export function useExperimentSnapshotUpdate({
       dimension,
       experiment,
       getDatasourceById,
+      dimensions,
       hasCommercialFeature,
       promptFullRefresh,
     ],
