@@ -3,18 +3,22 @@ import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
-import type { KpiDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
-import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
-import styles from "./KpiTiles.module.scss";
+import type { BigNumberDelta } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { BIG_NUMBER_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
+import styles from "./BigNumberTiles.module.scss";
 
 /** `value` is null when the metric has no value for the period. */
-export type KpiTile = { label: string; value: string | null; delta: KpiDelta };
+export type BigNumberTile = {
+  label: string;
+  value: string | null;
+  delta: BigNumberDelta;
+};
 
-function KpiDeltaLine({
+function BigNumberDeltaLine({
   delta,
   comparisonText,
 }: {
-  delta: KpiDelta;
+  delta: BigNumberDelta;
   comparisonText: { short: string; long: string };
 }) {
   switch (delta.state) {
@@ -66,11 +70,11 @@ function KpiDeltaLine({
   }
 }
 
-export default function KpiTiles({
+export default function BigNumberTiles({
   tiles,
   comparisonText,
 }: {
-  tiles: KpiTile[];
+  tiles: BigNumberTile[];
   comparisonText: { short: string; long: string };
 }) {
   return (
@@ -78,7 +82,7 @@ export default function KpiTiles({
       className={styles.grid}
       style={
         {
-          "--kpi-cols": Math.min(tiles.length, KPI_TILES_MAX_COLUMNS),
+          "--tile-cols": Math.min(tiles.length, BIG_NUMBER_TILES_MAX_COLUMNS),
         } as CSSProperties
       }
     >
@@ -106,7 +110,10 @@ export default function KpiTiles({
               </Text>
             )}
           </Box>
-          <KpiDeltaLine delta={tile.delta} comparisonText={comparisonText} />
+          <BigNumberDeltaLine
+            delta={tile.delta}
+            comparisonText={comparisonText}
+          />
         </Flex>
       ))}
     </Grid>

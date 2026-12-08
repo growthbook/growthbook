@@ -5,7 +5,7 @@ import {
 } from "../../src/enterprise/validators/dashboard-block";
 
 describe("getBlockSizeBounds", () => {
-  it("gives KPI tiles a compact height but keeps the block type's width", () => {
+  it("gives Big Numbers tiles a compact height but keeps the block type's width", () => {
     expect(getBlockSizeBounds("metric-exploration", "kpiTiles")).toEqual({
       w: 24,
       h: 4,

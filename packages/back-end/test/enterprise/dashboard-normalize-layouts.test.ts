@@ -1,7 +1,7 @@
 import { normalizeLayouts } from "back-end/src/enterprise/services/dashboardBlocks";
 
 describe("normalizeLayouts", () => {
-  it("gives a new KPI tiles block the compact default height", () => {
+  it("gives a new Big Numbers tiles block the compact default height", () => {
     const [block] = normalizeLayouts([
       { type: "metric-exploration", config: { chartType: "kpiTiles" } },
     ] as unknown as Parameters<typeof normalizeLayouts>[0]);

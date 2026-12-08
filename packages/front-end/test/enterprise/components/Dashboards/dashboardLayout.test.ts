@@ -1,37 +1,37 @@
 import type { ExplorationConfig } from "shared/validators";
 import {
-  getKpiTilesBlockHeight,
-  getKpiTilesHeightAfterEdit,
+  getBigNumberTilesBlockHeight,
+  getBigNumberTilesHeightAfterEdit,
 } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 
 const fullWidth = (h: number) => ({ w: 24, h });
 
-describe("getKpiTilesBlockHeight", () => {
+describe("getBigNumberTilesBlockHeight", () => {
   it("fits one row of up to 4 tiles in the compact height", () => {
-    expect(getKpiTilesBlockHeight(1, fullWidth(8))).toBe(4);
-    expect(getKpiTilesBlockHeight(4, fullWidth(8))).toBe(4);
+    expect(getBigNumberTilesBlockHeight(1, fullWidth(8))).toBe(4);
+    expect(getBigNumberTilesBlockHeight(4, fullWidth(8))).toBe(4);
   });
 
   it("never grows a block of 4 or fewer tiles", () => {
-    expect(getKpiTilesBlockHeight(3, fullWidth(3))).toBe(3);
+    expect(getBigNumberTilesBlockHeight(3, fullWidth(3))).toBe(3);
   });
 
   it("keeps a narrower block's height, since its tiles may wrap", () => {
-    expect(getKpiTilesBlockHeight(4, { w: 12, h: 8 })).toBe(8);
-    expect(getKpiTilesBlockHeight(4, { w: 8, h: 3 })).toBe(4);
+    expect(getBigNumberTilesBlockHeight(4, { w: 12, h: 8 })).toBe(8);
+    expect(getBigNumberTilesBlockHeight(4, { w: 8, h: 3 })).toBe(4);
   });
 
   it("keeps a taller block's height when the tiles wrap", () => {
-    expect(getKpiTilesBlockHeight(6, fullWidth(10))).toBe(10);
+    expect(getBigNumberTilesBlockHeight(6, fullWidth(10))).toBe(10);
   });
 
   it("grows a block until each row of wrapped tiles fits", () => {
-    expect(getKpiTilesBlockHeight(6, fullWidth(4))).toBe(6);
-    expect(getKpiTilesBlockHeight(9, fullWidth(4))).toBe(8);
+    expect(getBigNumberTilesBlockHeight(6, fullWidth(4))).toBe(6);
+    expect(getBigNumberTilesBlockHeight(9, fullWidth(4))).toBe(8);
   });
 });
 
-describe("getKpiTilesHeightAfterEdit", () => {
+describe("getBigNumberTilesHeightAfterEdit", () => {
   const config = (
     chartType: ExplorationConfig["chartType"],
     valueCount: number,
@@ -44,9 +44,9 @@ describe("getKpiTilesHeightAfterEdit", () => {
       },
     }) as unknown as ExplorationConfig;
 
-  it("sizes a block that switches to KPI tiles", () => {
+  it("sizes a block that switches to Big Numbers tiles", () => {
     expect(
-      getKpiTilesHeightAfterEdit(
+      getBigNumberTilesHeightAfterEdit(
         config("bar", 3),
         config("kpiTiles", 3),
         fullWidth(8),
@@ -54,9 +54,9 @@ describe("getKpiTilesHeightAfterEdit", () => {
     ).toBe(4);
   });
 
-  it("grows a KPI tiles block when a metric adds a row of tiles", () => {
+  it("grows a Big Numbers tiles block when a metric adds a row of tiles", () => {
     expect(
-      getKpiTilesHeightAfterEdit(
+      getBigNumberTilesHeightAfterEdit(
         config("kpiTiles", 4),
         config("kpiTiles", 5),
         fullWidth(4),
@@ -66,7 +66,7 @@ describe("getKpiTilesHeightAfterEdit", () => {
 
   it("leaves the height alone when the tile count doesn't change", () => {
     expect(
-      getKpiTilesHeightAfterEdit(
+      getBigNumberTilesHeightAfterEdit(
         config("kpiTiles", 5),
         config("kpiTiles", 5),
         fullWidth(10),
@@ -76,7 +76,7 @@ describe("getKpiTilesHeightAfterEdit", () => {
 
   it("leaves other chart types alone", () => {
     expect(
-      getKpiTilesHeightAfterEdit(
+      getBigNumberTilesHeightAfterEdit(
         config("bar", 3),
         config("bar", 5),
         fullWidth(8),

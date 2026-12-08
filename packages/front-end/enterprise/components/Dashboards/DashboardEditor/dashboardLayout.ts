@@ -13,15 +13,15 @@ import {
   KPI_TILES_CHART_TYPE,
   type ExplorationConfig,
 } from "shared/validators";
-import { KPI_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
+import { BIG_NUMBER_TILES_MAX_COLUMNS } from "@/enterprise/components/ProductAnalytics/util";
 
 export const DASHBOARD_GRID_MARGIN = 12;
 
 // The title and padding around a block's content.
 export const BLOCK_CHROME_PX = 60;
 
-// One row of KPI tiles: padding, label, value and delta line.
-const KPI_TILE_ROW_PX = 110;
+// One row of Big Numbers tiles: padding, label, value and delta line.
+const BIG_NUMBER_TILE_ROW_PX = 110;
 
 export type BlockInsertionPlacement = "before" | "after" | "gap";
 
@@ -324,17 +324,20 @@ export function gridRowsToPixels(rows: number, rowHeight: number) {
 }
 
 /**
- * A block's height in grid rows after it switches to KPI tiles. The row count
+ * A block's height in grid rows after it switches to Big Numbers tiles. The row count
  * assumes 4 tiles per row, which only a full-width block is sure to fit, so
  * only a full-width block with one row of tiles shrinks. Otherwise the block
  * only grows, to fit its rows of tiles.
  */
-export function getKpiTilesBlockHeight(
+export function getBigNumberTilesBlockHeight(
   tileCount: number,
   layout: { w: number; h: number },
 ): number {
-  const tileRows = Math.max(1, Math.ceil(tileCount / KPI_TILES_MAX_COLUMNS));
-  const neededPx = BLOCK_CHROME_PX + tileRows * KPI_TILE_ROW_PX;
+  const tileRows = Math.max(
+    1,
+    Math.ceil(tileCount / BIG_NUMBER_TILES_MAX_COLUMNS),
+  );
+  const neededPx = BLOCK_CHROME_PX + tileRows * BIG_NUMBER_TILE_ROW_PX;
   const neededHeight = Math.ceil(
     (neededPx + DASHBOARD_GRID_MARGIN) /
       (DASHBOARD_GRID_ROW_HEIGHT_DEFAULT + DASHBOARD_GRID_MARGIN),
@@ -344,18 +347,18 @@ export function getKpiTilesBlockHeight(
     : Math.max(layout.h, neededHeight);
 }
 
-type KpiTilesConfig = Pick<ExplorationConfig, "chartType" | "dataset">;
+type BigNumberTilesConfig = Pick<ExplorationConfig, "chartType" | "dataset">;
 
-const tileCount = (config: KpiTilesConfig) =>
+const tileCount = (config: BigNumberTilesConfig) =>
   datasetHasValues(config.dataset) ? config.dataset.values.length : 0;
 
 /**
  * The block height after a config edit, or null to keep it: set when a block
- * switches to KPI tiles, and again whenever its tile count changes.
+ * switches to Big Numbers tiles, and again whenever its tile count changes.
  */
-export function getKpiTilesHeightAfterEdit(
-  prev: KpiTilesConfig | undefined,
-  next: KpiTilesConfig,
+export function getBigNumberTilesHeightAfterEdit(
+  prev: BigNumberTilesConfig | undefined,
+  next: BigNumberTilesConfig,
   layout: { w: number; h: number },
 ): number | null {
   if (next.chartType !== KPI_TILES_CHART_TYPE) return null;
@@ -365,7 +368,7 @@ export function getKpiTilesHeightAfterEdit(
   ) {
     return null;
   }
-  return getKpiTilesBlockHeight(tileCount(next), layout);
+  return getBigNumberTilesBlockHeight(tileCount(next), layout);
 }
 
 export function gridRectToPixels({

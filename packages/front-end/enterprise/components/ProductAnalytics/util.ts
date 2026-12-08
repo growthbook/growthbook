@@ -996,8 +996,8 @@ const CUMULATIVE_CHART_TYPES: Set<string> = new Set([
   "table",
 ]);
 
-// The most KPI tiles in one row; a narrow container fits fewer.
-export const KPI_TILES_MAX_COLUMNS = 4;
+// The most Big Numbers tiles in one row; a narrow container fits fewer.
+export const BIG_NUMBER_TILES_MAX_COLUMNS = 4;
 
 export function isTimeSeriesChart(
   chartType: ExplorationConfig["chartType"],

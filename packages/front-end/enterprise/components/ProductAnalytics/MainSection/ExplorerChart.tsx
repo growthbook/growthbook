@@ -76,10 +76,10 @@ import {
   type CompareCategoryAxisKey,
   compareBarFramePx,
   getComparisonPeriodValue,
-  getKpiDelta,
-  getKpiValueKind,
+  getBigNumberDelta,
+  getBigNumberValueKind,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
-import { getKpiComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import { getBigNumberComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import {
   formatExplorerAxisTick,
   formatExplorerValue,
@@ -95,7 +95,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import FunnelChart from "./FunnelChart";
-import KpiTiles from "./KpiTiles";
+import BigNumberTiles from "./BigNumberTiles";
 import JourneyChart from "./JourneyChart";
 
 // ECharts 6 treats these as a minimum around the plot, then shrinks the grid
@@ -289,7 +289,7 @@ function ExplorerChartPanel({
     });
   }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
 
-  const kpiTiles = useMemo(() => {
+  const tiles = useMemo(() => {
     if (submittedExploreState.chartType !== "kpiTiles" || !bigNumberCards) {
       return null;
     }
@@ -302,7 +302,7 @@ function ExplorerChartPanel({
     return bigNumberCards.map((card, metricIndex) => {
       const bareName = bareNames[metricIndex];
       const format = valueFormats[metricIndex]?.value ?? "";
-      const kind = getKpiValueKind(
+      const kind = getBigNumberValueKind(
         format,
         renderOpts.values[metricIndex]?.showAs ?? null,
       );
@@ -325,7 +325,7 @@ function ExplorerChartPanel({
                 compact: true,
                 formatPlain: formatNumber,
               }) + (kind === "population-percent" ? "%" : ""),
-        delta: getKpiDelta({
+        delta: getBigNumberDelta({
           compareEnabled,
           current: card.value,
           previous: getComparisonPeriodValue(
@@ -1162,8 +1162,8 @@ function ExplorerChartPanel({
     );
   }
 
-  // KPI tiles draw their own rounded border, so they skip this frame.
-  const showsKpiTiles = !error && !hasEmptyData && !!kpiTiles?.length;
+  // Big Numbers tiles draw their own rounded border, so they skip this frame.
+  const showsTiles = !error && !hasEmptyData && !!tiles?.length;
 
   return (
     <Flex
@@ -1172,10 +1172,10 @@ function ExplorerChartPanel({
       // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
       // otherwise.
       style={{
-        border: showsKpiTiles
+        border: showsTiles
           ? "none"
           : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
-        background: showsKpiTiles
+        background: showsTiles
           ? "transparent"
           : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
@@ -1215,10 +1215,10 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
-      ) : kpiTiles && kpiTiles.length > 0 ? (
-        <KpiTiles
-          tiles={kpiTiles}
-          comparisonText={getKpiComparisonText(
+      ) : tiles && tiles.length > 0 ? (
+        <BigNumberTiles
+          tiles={tiles}
+          comparisonText={getBigNumberComparisonText(
             submittedExploreState.dateRange,
             submittedComparisonMode ?? "previousPeriod",
           )}

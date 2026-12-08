@@ -89,10 +89,8 @@ export function formatExplorationDateRange(
   }
 }
 
-const KPI_WINDOW_UNIT_ABBREVIATIONS: Record<
-  (typeof lookbackUnit)[number],
-  string
-> = { hour: "h", day: "d", week: "wk", month: "mo" };
+const WINDOW_UNIT_ABBREVIATIONS: Record<(typeof lookbackUnit)[number], string> =
+  { hour: "h", day: "d", week: "wk", month: "mo" };
 
 // Month-based windows keep their months: the previous period repeats the
 // same number of days, which is the same calendar length.
@@ -116,18 +114,18 @@ function priorWindowText(
 ): { short: string; long: string } {
   if (value === 1) return same(`vs prior ${unit}`);
   return {
-    short: `vs prior ${value} ${KPI_WINDOW_UNIT_ABBREVIATIONS[unit]}`,
+    short: `vs prior ${value} ${WINDOW_UNIT_ABBREVIATIONS[unit]}`,
     long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
   };
 }
 
 /**
- * What a KPI tile's change is measured against, e.g. "vs prior 8 wk", with
+ * What a Big Numbers tile's change is measured against, e.g. "vs prior 8 wk", with
  * the units written out in `long` for screen readers. Built from the UTC days
  * the comparison actually covers (see buildComparisonDateRangeForMode), and
  * "vs previous period" when no short label would be exact.
  */
-export function getKpiComparisonText(
+export function getBigNumberComparisonText(
   dateRange: ExplorationDateRange,
   mode: ComparisonMode,
 ): { short: string; long: string } {

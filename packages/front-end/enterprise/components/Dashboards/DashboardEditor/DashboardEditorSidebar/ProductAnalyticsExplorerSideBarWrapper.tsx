@@ -16,7 +16,7 @@ import { isEqual } from "lodash";
 import ExplorerSideBar from "@/enterprise/components/ProductAnalytics/SideBar/ExplorerSideBar";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { stripExplorerDraftFields } from "@/enterprise/components/ProductAnalytics/util";
-import { getKpiTilesHeightAfterEdit } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
+import { getBigNumberTilesHeightAfterEdit } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardLayout";
 
 export default function ProductAnalyticsExplorerSideBarWrapper({
   block,
@@ -125,13 +125,17 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
       shouldInvalidateResults ||
       linkedMetricChanged
     ) {
-      const kpiTilesHeight = block.layout
-        ? getKpiTilesHeightAfterEdit(block.config, nextConfig, block.layout)
+      const tilesHeight = block.layout
+        ? getBigNumberTilesHeightAfterEdit(
+            block.config,
+            nextConfig,
+            block.layout,
+          )
         : null;
       setBlock({
         ...block,
-        ...(block.layout && kpiTilesHeight !== null
-          ? { layout: { ...block.layout, h: kpiTilesHeight } }
+        ...(block.layout && tilesHeight !== null
+          ? { layout: { ...block.layout, h: tilesHeight } }
           : {}),
         config: nextConfig,
         comparison: nextComparison,

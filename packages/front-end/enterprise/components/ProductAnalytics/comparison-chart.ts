@@ -1780,24 +1780,27 @@ export function buildExplorerChartTooltipFormatter({
 }
 
 /**
- * How a KPI value reads as a percentage, if at all:
+ * How a Big Numbers value reads as a percentage, if at all:
  * - "fraction-percent": a percent-formatted ratio stored as 0-1
  * - "population-percent": a % of Population value, already scaled to 0-100
  * - "plain": anything else, including a proportion metric's total count
  */
-export type KpiValueKind = "fraction-percent" | "population-percent" | "plain";
+export type BigNumberValueKind =
+  | "fraction-percent"
+  | "population-percent"
+  | "plain";
 
-export function getKpiValueKind(
+export function getBigNumberValueKind(
   format: ExplorerValueFormat,
   showAs: ShowAs | null,
-): KpiValueKind {
+): BigNumberValueKind {
   if (format === "percent") return "fraction-percent";
   if (showAs === "percent_of_population") return "population-percent";
   return "plain";
 }
 
-/** What a KPI tile's delta line shows. */
-export type KpiDelta =
+/** What a Big Numbers tile's delta line shows. */
+export type BigNumberDelta =
   | { state: "off" }
   | { state: "unavailable" }
   | { state: "flat"; text: string }
@@ -1812,7 +1815,7 @@ export type KpiDelta =
  * The change from the previous period: percentage points for a percentage,
  * a relative percent change otherwise. Rounded to 1 decimal.
  */
-export function getKpiDelta({
+export function getBigNumberDelta({
   compareEnabled,
   current,
   previous,
@@ -1822,9 +1825,9 @@ export function getKpiDelta({
   compareEnabled: boolean;
   current: number | null;
   previous: number | null;
-  kind: KpiValueKind;
+  kind: BigNumberValueKind;
   inverse: boolean;
-}): KpiDelta {
+}): BigNumberDelta {
   if (!compareEnabled || current === null) return { state: "off" };
   if (previous === null) return { state: "unavailable" };
 

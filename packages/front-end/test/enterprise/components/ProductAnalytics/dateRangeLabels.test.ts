@@ -1,5 +1,5 @@
 import type { ComparisonMode, ExplorationDateRange } from "shared/validators";
-import { getKpiComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import { getBigNumberComparisonText } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 
 const custom = (
   startDate: string | null,
@@ -21,7 +21,7 @@ const lookback = (
 
 const same = (text: string) => ({ short: text, long: text });
 
-describe("getKpiComparisonText", () => {
+describe("getBigNumberComparisonText", () => {
   // Hour lookbacks resolve to the UTC days they touch, so pin the clock.
   beforeEach(() => {
     vi.useFakeTimers();
@@ -108,7 +108,9 @@ describe("getKpiComparisonText", () => {
       short: "vs prior 3 wk",
     },
   ])("names the previous window for $name", ({ dateRange, short }) => {
-    expect(getKpiComparisonText(dateRange, "previousPeriod").short).toBe(short);
+    expect(getBigNumberComparisonText(dateRange, "previousPeriod").short).toBe(
+      short,
+    );
   });
 
   it.each<{ dateRange: ExplorationDateRange; long: string }>([
@@ -117,7 +119,9 @@ describe("getKpiComparisonText", () => {
     { dateRange: lookback(8, "week"), long: "vs prior 8 weeks" },
     { dateRange: { predefined: "last12Months" }, long: "vs prior 12 months" },
   ])("writes the units out in full in the long text", ({ dateRange, long }) => {
-    expect(getKpiComparisonText(dateRange, "previousPeriod").long).toBe(long);
+    expect(getBigNumberComparisonText(dateRange, "previousPeriod").long).toBe(
+      long,
+    );
   });
 
   it.each<{ name: string; dateRange: ExplorationDateRange; text: object }>([
@@ -150,7 +154,7 @@ describe("getKpiComparisonText", () => {
     "describes the shifted window when matching day of week for $name",
     ({ dateRange, text }) => {
       expect(
-        getKpiComparisonText(dateRange, "previousPeriodMatchDayOfWeek"),
+        getBigNumberComparisonText(dateRange, "previousPeriodMatchDayOfWeek"),
       ).toEqual(text);
     },
   );
@@ -198,6 +202,6 @@ describe("getKpiComparisonText", () => {
       text: "vs previous period",
     },
   ])("falls back to the mode for $name", ({ dateRange, mode, text }) => {
-    expect(getKpiComparisonText(dateRange, mode)).toEqual(same(text));
+    expect(getBigNumberComparisonText(dateRange, mode)).toEqual(same(text));
   });
 });
