@@ -278,15 +278,15 @@ export default function ReviewCommentPopover({
   const content = (
     <Box>
       {sheet ? (
-        // Header actions, as a phone's compose sheets have them: away from
-        // the bar's button that opened the sheet, and above the keyboard.
+        // Actions in the header: away from the bar's button that opened the
+        // sheet, and above the keyboard.
         <Flex align="center" gap="3" mb="3">
-          {cancelButton}
           <Box flexGrow="1">
             <Heading as="h5" size="sm" mb="0">
               Submit review
             </Heading>
           </Box>
+          {cancelButton}
           {submitButton}
         </Flex>
       ) : (
