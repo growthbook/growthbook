@@ -666,7 +666,10 @@ export async function planExperimentUpdate(
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
-        previousDimensionIds: experiment.precomputedUnitDimensionIds,
+        // A list saved while the override was off was never checked
+        previousDimensionIds: overridesPrecomputedUnitDimensions(experiment)
+          ? experiment.precomputedUnitDimensionIds
+          : [],
       });
     }
   }

@@ -442,7 +442,10 @@ export const updateExperiment = createApiRequestHandler(
           payload.assignmentQueryId ?? experiment.exposureQueryId,
         exposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
-        previousDimensionIds: experiment.precomputedUnitDimensionIds,
+        // A list saved while the override was off was never checked
+        previousDimensionIds: overridesPrecomputedUnitDimensions(experiment)
+          ? experiment.precomputedUnitDimensionIds
+          : [],
       });
     }
   }
