@@ -533,19 +533,28 @@ export function BeforeAfter({
       data-review-target={target}
     >
       {label && <Label text={label} mono={mono} />}
+      {/* Marked as a diff is, so it doesn't rest on red and green alone. */}
       <div className={styles.ba}>
-        <div>
-          <div className={styles.side}>{versions.before}</div>
-          <div className={clsx(styles.box, styles.boxBefore)}>{before}</div>
-        </div>
-        <div>
-          <div className={clsx(styles.side, styles.sideAfter)}>
-            {versions.after}
-            {aside}
+        <div className={clsx(styles.box, styles.boxBefore)}>
+          <span className={styles.mark} aria-hidden>
+            −
+          </span>
+          <div className={styles.markBody}>
+            <span className="sr-only">{versions.before}: </span>
+            {before}
           </div>
-          <div className={clsx(styles.box, styles.boxAfter)}>{after}</div>
+        </div>
+        <div className={clsx(styles.box, styles.boxAfter)}>
+          <span className={styles.mark} aria-hidden>
+            +
+          </span>
+          <div className={styles.markBody}>
+            <span className="sr-only">{versions.after}: </span>
+            {after}
+          </div>
         </div>
       </div>
+      {aside && <span className={styles.aside}>{aside}</span>}
     </div>
   );
 }

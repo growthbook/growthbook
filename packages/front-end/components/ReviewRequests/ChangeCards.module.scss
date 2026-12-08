@@ -360,23 +360,30 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .baWrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: start;
   padding: var(--space-2) var(--space-3) var(--space-3);
   border-top: 1px solid var(--gray-a3);
 
   &:first-child {
     border-top: none;
   }
+
+  // Level with the first line inside the live box.
+  > .aside {
+    align-self: start;
+    padding-top: var(--space-2);
+  }
 }
 
 // Named in the same column as the field rows around it.
 .baRow {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  column-gap: var(--space-3);
-  align-items: start;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
 
   > .k {
-    padding-top: 3px;
+    padding-top: var(--space-2);
   }
 }
 
@@ -427,6 +434,31 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 .boxAfter {
   border-color: var(--green-a6);
   background: var(--green-a2);
+}
+
+.boxBefore,
+.boxAfter {
+  display: grid;
+  grid-template-columns: 1ch minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+.mark {
+  font-family: var(--code-font-family);
+  font-weight: 600;
+  line-height: inherit;
+}
+
+.boxBefore > .mark {
+  color: var(--red-11);
+}
+
+.boxAfter > .mark {
+  color: var(--green-11);
+}
+
+.markBody {
+  min-width: 0;
 }
 
 .boxQuiet {
@@ -649,10 +681,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   .envRow,
   .baRow {
     grid-template-columns: 88px minmax(0, 1fr) auto;
-  }
-
-  .baRow {
-    grid-template-columns: 88px minmax(0, 1fr);
   }
 
   .envRow {
