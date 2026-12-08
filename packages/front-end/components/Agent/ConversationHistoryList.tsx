@@ -6,6 +6,7 @@ import useApi from "@/hooks/useApi";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import {
+  DropdownMenuField,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -131,7 +132,7 @@ function ConversationItem({
     </Text>
   );
 
-  return (
+  const item = (
     <DropdownMenuItem
       onClick={() => onSelect(conv.conversationId)}
       style={{
@@ -162,24 +163,8 @@ function ConversationItem({
               {title}
             </Text>
           </Box>
-          {/* With a delete button, the time sits beside it on the title line. */}
-          {onDelete ? (
-            <>
-              {time}
-              <Button
-                variant="ghost"
-                color="gray"
-                size="sm"
-                stopPropagation
-                aria-label={`Delete ${title}`}
-                // Its icon, not its padding, sits on the row's edge; ghost margins are forced to 0.
-                style={{ position: "relative", left: "var(--space-2)" }}
-                onClick={() => onDelete(conv.conversationId)}
-              >
-                <PiTrash aria-hidden />
-              </Button>
-            </>
-          ) : null}
+          {/* With a delete button, the time sits beside it on the title line, leaving room for it. */}
+          {onDelete ? <Box pr="5">{time}</Box> : null}
         </Flex>
         {conv.preview || !onDelete ? (
           <Flex align="center" gap="2" style={{ minWidth: 0 }}>
@@ -193,5 +178,25 @@ function ConversationItem({
         ) : null}
       </Flex>
     </DropdownMenuItem>
+  );
+  if (!onDelete) return item;
+  // Delete sits beside the item, not inside it, so arrow keys and screen readers reach it.
+  return (
+    <Box position="relative">
+      {item}
+      <Box position="absolute" top="2" right="0">
+        <DropdownMenuField>
+          <Button
+            variant="ghost"
+            color="gray"
+            size="sm"
+            aria-label={`Delete ${title}`}
+            onClick={() => onDelete(conv.conversationId)}
+          >
+            <PiTrash aria-hidden />
+          </Button>
+        </DropdownMenuField>
+      </Box>
+    </Box>
   );
 }

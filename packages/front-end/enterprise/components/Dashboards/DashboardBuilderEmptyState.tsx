@@ -90,12 +90,12 @@ export default function DashboardBuilderEmptyState() {
   // The planning chat waiting to be deleted.
   const [discarding, setDiscarding] = useState<string | null>(null);
   const planned = chat.messages.length > 0;
-  // Only a reply on this visit builds, never one in an earlier chat reopened from the menu.
-  const [sent, setSent] = useState(false);
+  // Only a reply in the chat sent to on this visit builds, never one in an earlier chat reopened from the menu.
+  const [sentIn, setSentIn] = useState<string | null>(null);
   // The assistant starting a build, in its reply to the latest message.
   const lastAsk = chat.messages.findLastIndex((m) => m.role === "user");
   const buildCall =
-    sent && !chat.loading
+    sentIn === conversationId && !chat.loading
       ? toolCallsFromMessages(chat.messages.slice(lastAsk + 1)).findLast(
           (c) => c.toolName === "buildDashboard" && c.status === "done",
         )
@@ -245,7 +245,7 @@ export default function DashboardBuilderEmptyState() {
         value={input}
         onChange={setInput}
         onSend={({ text, mentions }) => {
-          setSent(true);
+          setSentIn(conversationId);
           const send = () => void chat.onSend(text, mentions);
           // The first message moves the input to the bottom.
           if (planned) send();

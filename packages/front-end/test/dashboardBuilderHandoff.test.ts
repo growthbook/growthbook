@@ -8,7 +8,6 @@ const handoff = {
   text: "Build a signup funnel",
   mentions: [],
   datasourceId: "ds_1",
-  mode: "build" as const,
 };
 
 describe("dashboard builder handoff", () => {
