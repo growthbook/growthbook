@@ -1,7 +1,7 @@
 import type { AIChatMessage } from "shared/ai-chat";
 import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
 import {
-  COMPACT_AT_CHARS,
+  COMPACT_AT_TOKENS,
   KEEP_TURNS,
   loadedSkills,
   nextCompaction,
@@ -245,12 +245,12 @@ describe("planCompaction", () => {
     },
     { role: "assistant", id: `r${n}`, ts: 0, content: `answer ${n}` },
   ];
-  const big = COMPACT_AT_CHARS / 2;
-  const chat = [1, 2, 3, 4].flatMap((n) => turn(n, big));
+  const over = COMPACT_AT_TOKENS + 1;
+  const chat = [1, 2, 3, 4].flatMap((n) => turn(n, 100));
 
   it("leaves a chat under the limit alone", () => {
     const short = [1, 2, 3].flatMap((n) => turn(n, 10));
-    expect(planCompaction(short, undefined)).toEqual({
+    expect(planCompaction(short, undefined, COMPACT_AT_TOKENS)).toEqual({
       summary: undefined,
       skills: [],
       recent: short,
@@ -259,7 +259,7 @@ describe("planCompaction", () => {
   });
 
   it("folds all but the latest turns, cutting only before a user message", () => {
-    const { recent, old } = planCompaction(chat, undefined);
+    const { recent, old } = planCompaction(chat, undefined, over);
     expect(recent[0].id).toBe(`u${5 - KEEP_TURNS}`);
     expect(recent).toHaveLength(KEEP_TURNS * 4);
     expect([...old, ...recent]).toEqual(chat);
@@ -267,10 +267,11 @@ describe("planCompaction", () => {
   });
 
   it("sends only what came after the stored summary", () => {
-    const plan = planCompaction(chat, {
-      summary: "earlier",
-      throughMessageId: "r2",
-    });
+    const plan = planCompaction(
+      chat,
+      { summary: "earlier", throughMessageId: "r2" },
+      over,
+    );
     expect(plan.summary).toBe("earlier");
     expect(plan.old).toEqual([]);
     expect(plan.recent[0].id).toBe("u3");
@@ -280,6 +281,7 @@ describe("planCompaction", () => {
     const plan = planCompaction(
       [3, 4].flatMap((n) => turn(n, 10)),
       { summary: "earlier", throughMessageId: "r2", skills: ["skill-1"] },
+      over,
     );
     expect(plan.summary).toBe("earlier");
     expect(plan.skills).toEqual(["skill-1"]);
@@ -287,14 +289,14 @@ describe("planCompaction", () => {
   });
 
   it("keeps skills from an earlier compaction when folding again", () => {
-    const first = nextCompaction(planCompaction(chat, undefined), "one");
+    const first = nextCompaction(planCompaction(chat, undefined, over), "one");
     expect(first).toEqual({
       summary: "one",
       throughMessageId: "r2",
       skills: ["skill-1", "skill-2"],
     });
-    const later = [...chat, ...[5, 6].flatMap((n) => turn(n, big))];
-    const plan = planCompaction(later, first);
+    const later = [...chat, ...[5, 6].flatMap((n) => turn(n, 100))];
+    const plan = planCompaction(later, first, over);
     expect(plan.old[0].id).toBe("u3");
     expect(nextCompaction(plan, "two").skills).toEqual([
       "skill-1",
@@ -305,8 +307,8 @@ describe("planCompaction", () => {
   });
 
   it("skips a fold that would save little", () => {
-    const bigTail = [turn(1, 10), turn(2, big + 1), turn(3, big + 1)].flat();
-    expect(planCompaction(bigTail, undefined).old).toEqual([]);
+    const bigTail = [turn(1, 10), turn(2, 1_000), turn(3, 1_000)].flat();
+    expect(planCompaction(bigTail, undefined, over).old).toEqual([]);
   });
 
   it("gives the summarizer the request's mentions and fences tool output", () => {

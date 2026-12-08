@@ -32,6 +32,7 @@ export interface ConversationBufferSnapshot {
   agentType: string;
   /** `null` means there is no parked mutation awaiting confirmation. */
   pendingAction: AIAgentPendingAction | null;
+  lastInputTokens: number;
 }
 
 export interface ConversationBuffer {
@@ -44,6 +45,7 @@ export interface ConversationBuffer {
 
   getPendingAction(): AIAgentPendingAction | undefined;
   getCompaction(): AIConversationCompaction | undefined;
+  getLastInputTokens(): number;
 
   // Mutate (sync — safe to call from the streaming loop)
   appendMessages(messages: AIChatMessage[]): void;
@@ -54,6 +56,7 @@ export interface ConversationBuffer {
   setPendingAction(action: AIAgentPendingAction | undefined): void;
   /** In memory only: the caller writes the record itself. */
   setCompaction(compaction: AIConversationCompaction): void;
+  setLastInputTokens(tokens: number): void;
 
   /** Point-in-time snapshot of buffer state for persistence. */
   snapshot(): ConversationBufferSnapshot;
@@ -73,6 +76,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
   private readonly agentTypeValue: string;
   private pendingActionValue: AIAgentPendingAction | null;
   private compactionValue: AIConversationCompaction | null;
+  private lastInputTokensValue: number;
 
   constructor(
     public readonly conversationId: string,
@@ -85,6 +89,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
       model?: string;
       pendingAction?: AIAgentPendingAction | null;
       compaction?: AIConversationCompaction | null;
+      lastInputTokens?: number;
     },
   ) {
     this.messages = init.messages;
@@ -96,6 +101,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
     this.modelValue = init.model;
     this.pendingActionValue = init.pendingAction ?? null;
     this.compactionValue = init.compaction ?? null;
+    this.lastInputTokensValue = init.lastInputTokens ?? 0;
   }
 
   getMessages(): AIChatMessage[] {
@@ -162,6 +168,14 @@ export class LocalConversationBuffer implements ConversationBuffer {
     this.compactionValue = compaction;
   }
 
+  getLastInputTokens(): number {
+    return this.lastInputTokensValue;
+  }
+
+  setLastInputTokens(tokens: number): void {
+    this.lastInputTokensValue = tokens;
+  }
+
   snapshot(): ConversationBufferSnapshot {
     return {
       messages: this.messages,
@@ -172,6 +186,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
       model: this.modelValue,
       agentType: this.agentTypeValue,
       pendingAction: this.pendingActionValue,
+      lastInputTokens: this.lastInputTokensValue,
     };
   }
 }
@@ -227,6 +242,7 @@ export async function loadOrInitConversation(
       model: existing.model,
       pendingAction: existing.pendingAction ?? null,
       compaction: existing.compaction ?? null,
+      lastInputTokens: existing.lastInputTokens,
     });
   }
 
@@ -274,6 +290,7 @@ export async function persistConversation(
     model: conversationModel,
     agentType,
     pendingAction,
+    lastInputTokens,
   } = buffer.snapshot();
 
   const firstUserMsg = messages.find((m) => m.role === "user");
@@ -294,6 +311,7 @@ export async function persistConversation(
       model: conversationModel,
       agentType,
       pendingAction,
+      lastInputTokens,
     });
   } catch (err) {
     logger.error(err, "Failed to persist conversation to DB");

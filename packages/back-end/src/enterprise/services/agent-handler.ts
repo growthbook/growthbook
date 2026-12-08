@@ -584,6 +584,9 @@ async function executeAgentTurn<TParams>({
 
       try {
         await stream.result.response;
+        // The last step's request is the closest to what the next turn sends.
+        const { inputTokens } = await stream.result.usage;
+        if (inputTokens) buffer.setLastInputTokens(inputTokens);
       } catch {
         // Provider errors after stream close — already handled
       }
@@ -974,7 +977,11 @@ async function compactedModelMessages<TParams>(
   overrideModel: AIModel | undefined,
   abortSignal: AbortSignal,
 ): Promise<ModelMessage[]> {
-  const plan = planCompaction(buffer.getMessages(), buffer.getCompaction());
+  const plan = planCompaction(
+    buffer.getMessages(),
+    buffer.getCompaction(),
+    buffer.getLastInputTokens(),
+  );
   const { summary, skills, recent, old } = plan;
   const withSummary = (
     text: string | undefined,
@@ -995,6 +1002,7 @@ async function compactedModelMessages<TParams>(
       overrideModel,
       lowEffort: true,
       maxOutputTokens: 4_000,
+      rejectCutOff: true,
       abortSignal,
     });
     if (!written.trim()) throw new Error("Empty summary");
@@ -1003,6 +1011,8 @@ async function compactedModelMessages<TParams>(
       compaction: next,
     });
     buffer.setCompaction(next);
+    // Stale until this turn's first step reports, so don't fold again on it.
+    buffer.setLastInputTokens(0);
     return withSummary(next.summary, next.skills ?? [], recent);
   } catch (err) {
     logger.warn(err, "Conversation compaction failed; sending it uncompacted");

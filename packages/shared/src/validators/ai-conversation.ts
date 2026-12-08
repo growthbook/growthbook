@@ -232,6 +232,8 @@ export const aiConversationValidator = z
      */
     pendingAction: aiAgentPendingActionValidator.nullable().optional(),
     compaction: aiConversationCompactionValidator.optional(),
+    /** Input tokens of the latest model step: the whole request, system prompt and tools included. */
+    lastInputTokens: z.number().optional(),
   })
   .strict();
 
