@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { PiArrowClockwise, PiX } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
@@ -17,6 +17,7 @@ import HelperText from "@/ui/HelperText";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import RadioGroup from "@/ui/RadioGroup";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -71,6 +72,9 @@ export default function EditValuesModal({
   const [newValue, setNewValue] = useState("");
   const [refreshRunId, setRefreshRunId] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  // Lets the modal close after a save without asking to discard
+  const saved = useRef(false);
 
   const run = query.latestRun;
   const refreshing =
@@ -93,7 +97,12 @@ export default function EditValuesModal({
 
   const shares = new Map(topValues.map((v) => [v.value, v.share]));
   const customOptions = [
-    ...new Set([...topValues.map((v) => v.value), ...entry.values, ...added]),
+    ...new Set([
+      ...topValues.map((v) => v.value),
+      ...entry.values,
+      ...added,
+      ...selected,
+    ]),
   ];
   const valuesToSave =
     mode === "custom"
@@ -113,6 +122,8 @@ export default function EditValuesModal({
     traffic?.totalValues !== null && traffic?.totalValues !== undefined
       ? Math.max(0, traffic.totalValues - inTraffic.length)
       : null;
+  // A value outside the top 20 has no known share, so neither does Other
+  const otherUnknown = valuesToSave.some((v) => !shares.has(v));
   const showOther =
     otherShare !== null &&
     (otherCount !== null ? otherCount > 0 : otherShare > 0);
@@ -165,7 +176,10 @@ export default function EditValuesModal({
         !refreshing &&
         (dirty ? mode === "topValues" || selected.length > 0 : !!pendingRun)
       }
-      close={close}
+      close={() => {
+        if (dirty && !saved.current) setConfirmingClose(true);
+        else close();
+      }}
       submit={async () => {
         if (!dirty && !pendingRun) return;
         const run = pendingRun ? { run: pendingRun.id } : {};
@@ -191,8 +205,18 @@ export default function EditValuesModal({
           }),
         });
         await Promise.all([mutate(), mutateDefinitions()]);
+        saved.current = true;
       }}
     >
+      {confirmingClose && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          content="Your changes to these values haven't been saved."
+          yesText="Discard"
+          onConfirm={close}
+          onCancel={() => setConfirmingClose(false)}
+        />
+      )}
       <Flex direction="column" gap="4">
         {refreshing && (
           <Callout status="info">
@@ -351,7 +375,7 @@ export default function EditValuesModal({
                                   size="1"
                                   // Ghost buttons pull in their padding, which
                                   // throws off the row's centering
-                                  style={{ margin: 0 }}
+                                  m="0"
                                   aria-label={`Remove ${value}`}
                                   disabled={refreshing}
                                   onClick={() => removeValue(value)}
@@ -373,12 +397,13 @@ export default function EditValuesModal({
                       <Text color="text-low">
                         Other
                         {otherCount !== null &&
+                          !otherUnknown &&
                           ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
                       </Text>
                     </TableCell>
                     <TableCell justify="end">
                       <Text color="text-low">
-                        {formatShare(otherShare ?? 0)}
+                        {otherUnknown ? "—" : formatShare(otherShare ?? 0)}
                       </Text>
                     </TableCell>
                     {mode === "custom" && <TableCell />}

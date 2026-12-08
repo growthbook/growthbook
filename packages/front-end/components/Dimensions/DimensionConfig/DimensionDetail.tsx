@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
-import { parseDimensionId } from "shared/experiments";
+import { getColumnsWithValues, parseDimensionId } from "shared/experiments";
 import {
   getExposureQueryIdentifierTypes,
   isEventForwarderManaged,
@@ -31,6 +31,7 @@ import Link from "@/ui/Link";
 import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import Table, {
   TableBody,
   TableCell,
@@ -186,6 +187,14 @@ function DimensionDetailContent({
           </TableHeader>
           <TableBody>
             {exposureQueries.map((q) => {
+              // A column's first values turn pre-compute on once settings are
+              // confirmed, which changes the Data Source's settings
+              const turnsOnPrecompute = (query: typeof q) =>
+                !!datasource.settings.exposureDimensionSettingsConfirmed &&
+                !getColumnsWithValues(query).has(column) &&
+                datasource.settings.exposureDimensionSettings?.find(
+                  (s) => s.dimension === dimension,
+                )?.precompute !== true;
               const hasColumn = (q.dimensions ?? []).includes(column);
               const values = data?.queries.find((v) => v.source.id === q.id);
               const entry = values?.dimensions.find(
@@ -199,7 +208,12 @@ function DimensionDetailContent({
                     ? EVENT_FORWARDER_MANAGED_TOOLTIP
                     : !permissionsUtil.canUpdateExposureQuery(q, datasource)
                       ? "You don't have permission to edit this assignment query."
-                      : null;
+                      : turnsOnPrecompute(q) &&
+                          !permissionsUtil.canUpdateDataSourceSettings(
+                            datasource,
+                          )
+                        ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
+                        : null;
               return (
                 <TableRow key={q.id}>
                   <TableCell>
@@ -207,7 +221,9 @@ function DimensionDetailContent({
                       types={getExposureQueryIdentifierTypes(q)}
                     />
                   </TableCell>
-                  <TableCell>{q.name}</TableCell>
+                  <TableCell>
+                    <TruncatedText text={q.name} maxWidth={280} />
+                  </TableCell>
                   <TableCell>
                     {!hasColumn ? (
                       <Text color="text-low">
