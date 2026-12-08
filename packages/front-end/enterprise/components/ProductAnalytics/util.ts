@@ -926,6 +926,10 @@ function cleanChartSettings(
   if (chartSettings.separateValueCharts) {
     next.separateValueCharts = true;
   }
+  // Only persist the non-default: Cards is the default.
+  if (chartSettings.bigNumberStyle === "tiles") {
+    next.bigNumberStyle = "tiles";
+  }
   return Object.keys(next).length ? next : undefined;
 }
 

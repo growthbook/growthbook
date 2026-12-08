@@ -857,6 +857,19 @@ describe("stripExplorerDraftFields", () => {
       ).chartSettings,
     ).toEqual({ valueAxisLabel: "Revenue" });
   });
+
+  it("keeps the Tiles style for Big Numbers", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "tiles" }))
+        .chartSettings,
+    ).toEqual({ bigNumberStyle: "tiles" });
+  });
+
+  it("drops the Cards style, which is the default", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "cards" })),
+    ).not.toHaveProperty("chartSettings");
+  });
 });
 
 describe("formatExplorationTableCell", () => {
