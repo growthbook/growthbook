@@ -181,6 +181,8 @@ export async function listSessionReplays(
   // Pick the page's session ids from cheap aggregates first: selecting from
   // the view directly builds every session (arrays, JSON) before the LIMIT,
   // which exceeds the memory limit for orgs with long replay histories.
+  // started_at is second-granularity, so ties need session_replay_id to make
+  // the sort total — otherwise OFFSET paging can repeat or skip sessions.
   const { rows } = await integration.runQuery(
     `
     SELECT *, ingested_at AS created_at
@@ -190,11 +192,11 @@ export async function listSessionReplays(
       FROM session_replay_metadata
       GROUP BY session_replay_id
       HAVING ${allConditions.join(" AND ")}
-      ORDER BY min(started_at) DESC
+      ORDER BY min(started_at) DESC, session_replay_id DESC
       LIMIT ${limit}
       OFFSET ${offset}
     )
-    ORDER BY started_at DESC
+    ORDER BY started_at DESC, session_replay_id DESC
   `,
     undefined,
     { queryType: "sessionReplayList" },
