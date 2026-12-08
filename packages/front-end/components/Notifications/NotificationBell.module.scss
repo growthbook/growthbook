@@ -6,7 +6,8 @@
   width: 24px;
   height: 24px;
   margin-left: var(--space-3);
-  margin-right: 4px;
+  // Room for the count, which hangs off the top right.
+  margin-right: 8px;
   padding: 0;
   border: none;
   border-radius: var(--radius-2);
@@ -31,10 +32,11 @@
   }
 }
 
+// Clear of the bell, so its outline still reads underneath.
 .count {
   position: absolute;
-  top: -2px;
-  right: -3px;
+  top: -6px;
+  right: -8px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
