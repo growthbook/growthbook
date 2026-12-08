@@ -1,9 +1,9 @@
 import { MetricType } from "shared/types/metric";
 import {
-  ColumnInterface,
   ColumnRef,
   FactTableDefinition,
   FactMetricInterface,
+  NumberFormat,
   CompoundSettings,
   FunnelSettings,
   RowFilter,
@@ -106,6 +106,7 @@ export function getDefaultFactMetricProps({
   project,
   datasources,
   initialFactTable,
+  initialRowFilters,
   initialDatasource,
   managedBy,
 }: {
@@ -115,6 +116,9 @@ export function getDefaultFactMetricProps({
   datasources: DataSourceInterfaceWithParams[];
   existing?: Partial<FactMetricInterface>;
   initialFactTable?: FactTableDefinition;
+  // Row filters to start from on initialFactTable (e.g. "Add Fact Metric for
+  // this event" on the fact table page). Blank prompts are added for the rest.
+  initialRowFilters?: RowFilter[];
   // Starting data source when no fact table is chosen yet (e.g. "Add" from a
   // data source's page) - otherwise the org default wins.
   initialDatasource?: string;
@@ -131,7 +135,7 @@ export function getDefaultFactMetricProps({
       factTableId: initialFactTable?.id || "",
       column: "$$count",
       rowFilters: initialFactTable
-        ? getInitialInlineFilters(initialFactTable)
+        ? getInitialInlineFilters(initialFactTable, initialRowFilters)
         : [],
     },
     projects: existing?.projects || [],
@@ -601,14 +605,19 @@ export function formatKilobytes(value: number) {
   return formatByteSizeString(value * 1024, true);
 }
 
-export function getColumnFormatter(
-  column: ColumnInterface,
+/** How a metric value displays: a column's number format or a percentage. */
+export type MetricValueNumberFormat = NumberFormat | "percent";
+
+export function getNumberFormatFormatter(
+  format: MetricValueNumberFormat,
 ): (value: number, options?: Intl.NumberFormatOptions) => string {
-  switch (column.numberFormat) {
+  switch (format) {
     case "":
       return formatNumber;
     case "currency":
       return formatCurrency;
+    case "percent":
+      return formatPercent;
     case "time:seconds":
       return formatDurationSeconds;
     case "time:milliseconds":
@@ -622,25 +631,64 @@ export function getColumnFormatter(
   }
 }
 
-export function getColumnRefFormatter(
+type NumberFormatFactTable = Pick<FactTableDefinition, "columns">;
+
+/** A column ref's number format; "" (a plain number) for counts. */
+export function getColumnRefNumberFormat(
   columnRef: ColumnRef | null,
-  getFactTableById: (id: string) => FactTableDefinition | null,
-): (value: number, options?: Intl.NumberFormatOptions) => string {
+  getFactTableById: (id: string) => NumberFormatFactTable | null,
+): NumberFormat {
   if (
     !columnRef ||
     columnRef.column === "$$count" ||
     columnRef.column === "$$distinctUsers" ||
-    columnRef.column === "$$distinctDates"
+    columnRef.column === "$$distinctDates" ||
+    columnRef.aggregation === "count distinct"
   ) {
-    return formatNumber;
+    return "";
   }
-
-  const fact = getFactTableById(columnRef.factTableId)?.columns?.find(
+  const column = getFactTableById(columnRef.factTableId)?.columns?.find(
     (c) => c.column === columnRef.column,
   );
-  if (!fact) return formatNumber;
+  return column?.numberFormat ?? "";
+}
 
-  return getColumnFormatter(fact);
+export function getColumnRefFormatter(
+  columnRef: ColumnRef | null,
+  getFactTableById: (id: string) => FactTableDefinition | null,
+): (value: number, options?: Intl.NumberFormatOptions) => string {
+  return getNumberFormatFormatter(
+    getColumnRefNumberFormat(columnRef, getFactTableById),
+  );
+}
+
+/**
+ * The format of a mean, quantile or ratio metric's value, shared by experiment
+ * results and the Product Analytics Explorer.
+ */
+export function getFactMetricValueNumberFormat(
+  metric: Pick<
+    FactMetricInterface,
+    "metricType" | "numerator" | "denominator" | "displayAsPercentage"
+  >,
+  getFactTableById: (id: string) => NumberFormatFactTable | null,
+): MetricValueNumberFormat {
+  const numerator = getColumnRefNumberFormat(
+    metric.numerator,
+    getFactTableById,
+  );
+  if (metric.metricType !== "ratio") return numerator;
+
+  if (metric.displayAsPercentage) return "percent";
+
+  // The same unit cancels out: profit / revenue = $ / $ = a plain number.
+  const denominator = getColumnRefNumberFormat(
+    metric.denominator,
+    getFactTableById,
+  );
+  if (numerator === denominator) return "";
+
+  return numerator;
 }
 
 export function getExperimentMetricFormatter(
@@ -680,38 +728,12 @@ export function getExperimentMetricFormatter(
       }
       return formatPercent;
     case "ratio":
-      return (() => {
-        // If user has set displayAsPercentage to true, format as a percentage
-        if (metric.displayAsPercentage) {
-          return formatPercent;
-        }
-
-        // If the metric is ratio of the same unit, they cancel out
-        // For example: profit/revenue = $/$ = plain number
-        const numerator = getFactTableById(
-          metric.numerator.factTableId,
-        )?.columns?.find((c) => c.column === metric.numerator.column);
-        const denominator =
-          metric.denominator &&
-          getFactTableById(metric.denominator.factTableId)?.columns?.find(
-            (c) => c.column === metric.denominator?.column,
-          );
-        if (
-          numerator &&
-          denominator &&
-          numerator.numberFormat === denominator.numberFormat
-        ) {
-          return formatNumber;
-        }
-
-        // Otherwise, just use the numerator to figure out the value type
-        return getColumnRefFormatter(metric.numerator, getFactTableById);
-      })();
-
     case "quantile":
     case "mean":
     default:
-      return getColumnRefFormatter(metric.numerator, getFactTableById);
+      return getNumberFormatFormatter(
+        getFactMetricValueNumberFormat(metric, getFactTableById),
+      );
   }
 }
 

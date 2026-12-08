@@ -26,7 +26,7 @@ type RefreshResultsModel = {
   id: string;
   queries?: Queries;
   runStarted?: string | Date | null;
-  status?: "running" | "success" | "error";
+  status?: "queued" | "running" | "success" | "error";
 };
 
 export interface RefreshResultsButtonProps<T extends RefreshResultsModel> {

@@ -1,0 +1,240 @@
+import type { DateRange } from "shared/enterprise";
+import type {
+  SavedGroupWarehouseImportInterface,
+  ResolvedExplorationPopulation,
+} from "shared/validators";
+import type { FactTableMap } from "shared/types/fact-table";
+import type {
+  Queries,
+  QueryStatus,
+  RunQueryMetadata,
+} from "shared/types/query";
+import type { UpdateProps } from "shared/types/base-model";
+import type {
+  ExternalIdCallback,
+  QueryResponse,
+} from "shared/types/integrations";
+import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { uploadFile } from "back-end/src/services/files";
+import {
+  createRemoteSavedGroupUpload,
+  deleteStagedFile,
+} from "back-end/src/services/remoteSavedGroups";
+import {
+  importStatusForQuery,
+  logUnrecordedImportVersion,
+  MAX_WAREHOUSE_IMPORT_ID_LENGTH,
+  MAX_WAREHOUSE_IMPORT_MEMBERS,
+  toMembersCsv,
+  withWarehouseImportSlot,
+} from "back-end/src/services/savedGroupWarehouseImports.util";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
+
+export interface SavedGroupWarehouseImportParams {
+  population: ResolvedExplorationPopulation;
+  factTableMap: FactTableMap;
+  dateRange: DateRange;
+  attributeKey: string;
+}
+
+export interface SavedGroupWarehouseImportResult {
+  memberCount: number;
+  uploadVersion: number;
+}
+
+/**
+ * Lists a Population's members and records them as the next upload version of
+ * a remote Saved Group. The whole result is held in memory, so the query
+ * returns at most one row past MAX_WAREHOUSE_IMPORT_MEMBERS, and the members
+ * are written to storage by the query itself: only their count is saved with
+ * the query, never the ids.
+ */
+export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
+  SavedGroupWarehouseImportInterface,
+  SavedGroupWarehouseImportParams,
+  SavedGroupWarehouseImportResult
+> {
+  // Runs every 30 seconds from start until the import's final status is saved,
+  // so the hand-off after the query keeps the lock too.
+  protected override onHeartbeat(): void {
+    this.context.models.savedGroupWarehouseImports
+      .touchHeartbeat(this.model.id)
+      .catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to renew the warehouse import heartbeat",
+        ),
+      );
+  }
+
+  // Stops this runner once another request has already failed the import.
+  protected override isModelTerminal(
+    model: SavedGroupWarehouseImportInterface,
+  ): boolean {
+    return model.status !== "running";
+  }
+
+  checkPermissions(): boolean {
+    return this.context.permissions.canRunProductAnalyticsExplorationQueries(
+      this.integration.datasource,
+      "population",
+    );
+  }
+
+  async startQueries(
+    params: SavedGroupWarehouseImportParams,
+  ): Promise<Queries> {
+    const integration = this.integration;
+    if (!(integration instanceof SqlIntegration)) {
+      throw new Error("Populations only support SQL Data Sources");
+    }
+    const sql = integration.getPopulationMembersQuery(
+      params.population,
+      params.factTableMap,
+      params.dateRange,
+      MAX_WAREHOUSE_IMPORT_MEMBERS + 1,
+    );
+    return [
+      await this.startQuery({
+        name: "populationMembers",
+        query: sql,
+        dependencies: [],
+        run: (query, setExternalId, queryMetadata) =>
+          withWarehouseImportSlot(() =>
+            this.writeMembers(
+              integration,
+              params,
+              query,
+              setExternalId,
+              queryMetadata,
+            ),
+          ),
+        queryType: "populationImport",
+      }),
+    ];
+  }
+
+  private async writeMembers(
+    integration: SqlIntegration,
+    params: SavedGroupWarehouseImportParams,
+    query: string,
+    setExternalId: ExternalIdCallback,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<QueryResponse<{ memberCount: number }[]>> {
+    const { rows, statistics } = await integration.runQuery(
+      query,
+      setExternalId,
+      queryMetadata,
+    );
+    if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
+      throw new Error(
+        `This Population has more than ${MAX_WAREHOUSE_IMPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
+      );
+    }
+    if (!rows.length) {
+      throw new Error(
+        "This Population has no members in the selected date range.",
+      );
+    }
+    // Checked before the CSV is built, which unbounded ids could make huge.
+    if (
+      rows.some(
+        (row) => String(row.unit_id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH,
+      )
+    ) {
+      throw new Error(
+        `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
+      );
+    }
+    const csv = toMembersCsv(
+      rows.map((row) => row.unit_id),
+      params.attributeKey,
+    );
+    await uploadFile(this.model.stagingKey, "text/csv", Buffer.from(csv));
+    return { rows: [{ memberCount: rows.length }], statistics };
+  }
+
+  async runAnalysis(
+    queryMap: QueryMap,
+  ): Promise<SavedGroupWarehouseImportResult> {
+    const rows = queryMap.get("populationMembers")?.result as
+      | { memberCount: number }[]
+      | undefined;
+    if (!rows?.length) {
+      throw new Error("Warehouse import query result not found");
+    }
+    // Moves the heartbeat forward before the copy. A rejected update means
+    // this import was already marked failed, so the copy must not start.
+    const stillRunning =
+      await this.context.models.savedGroupWarehouseImports.touchHeartbeat(
+        this.model.id,
+      );
+    if (!stillRunning) {
+      throw new Error("The warehouse import stopped before it finished.");
+    }
+    // Safe to repeat: the same staged file always returns the same upload.
+    const upload = await createRemoteSavedGroupUpload(
+      this.context,
+      this.model.savedGroupId,
+      this.model.stagingKey,
+      this.model.fileName,
+      { type: "warehouseImport", warehouseImportId: this.model.id },
+    );
+    return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
+  }
+
+  async getLatestModel(): Promise<SavedGroupWarehouseImportInterface> {
+    const model = await this.context.models.savedGroupWarehouseImports.getById(
+      this.model.id,
+    );
+    if (!model) throw new Error("Warehouse import not found");
+    return model;
+  }
+
+  async updateModel({
+    status,
+    queries,
+    runStarted,
+    result,
+    error,
+  }: {
+    status: QueryStatus;
+    queries: Queries;
+    runStarted?: Date | undefined;
+    result?: SavedGroupWarehouseImportResult | undefined;
+    error?: string | undefined;
+  }): Promise<SavedGroupWarehouseImportInterface> {
+    const importStatus = importStatusForQuery(status);
+    const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
+      queries,
+      status: importStatus,
+      error: importStatus === "error" ? (error ?? null) : null,
+      memberCount: result?.memberCount ?? null,
+      uploadVersion: result?.uploadVersion ?? null,
+    };
+    if (runStarted) updates.runStarted = runStarted;
+    // Also when the update is lost: a runner that outlived its import's
+    // expiry may have staged the file after the expiry deleted it.
+    if (importStatus === "error") {
+      await deleteStagedFile(this.model.stagingKey);
+    }
+
+    const updated =
+      await this.context.models.savedGroupWarehouseImports.updateIfRunning(
+        this.model.id,
+        updates,
+      );
+    // A lost update is expected once the import is stale. Logging is for the
+    // case that already created a version, which the import then can't name.
+    // A process that died before this runs is logged when the import expires.
+    if (!updated) {
+      const latest = await this.getLatestModel();
+      if (result?.uploadVersion !== undefined) {
+        logUnrecordedImportVersion(this.context, latest, result.uploadVersion);
+      }
+      return latest;
+    }
+    return updated;
+  }
+}

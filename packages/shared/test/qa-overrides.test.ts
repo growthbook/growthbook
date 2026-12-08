@@ -245,14 +245,15 @@ describe("reorderQaOverridesInEnvironment", () => {
 
 describe("QA tracking key", () => {
   it("marks a key so QA exposures can be told apart from real ones", () => {
-    expect(getQaTrackingKey("checkout")).toBe("checkout::qa");
+    expect(getQaTrackingKey("checkout")).toBe("checkout::gb-qa");
     expect(isQaTrackingKey(getQaTrackingKey("checkout"))).toBe(true);
   });
 
   it("only matches the suffix", () => {
     expect(isQaTrackingKey("checkout")).toBe(false);
-    expect(isQaTrackingKey("checkout::qa::v2")).toBe(false);
-    expect(isQaTrackingKey("::qa-checkout")).toBe(false);
+    expect(isQaTrackingKey("checkout::gb-qa::v2")).toBe(false);
+    expect(isQaTrackingKey("::gb-qa-checkout")).toBe(false);
+    expect(isQaTrackingKey("checkout::qa")).toBe(false);
     expect(isQaTrackingKey("")).toBe(false);
     expect(isQaTrackingKey(undefined)).toBe(false);
   });
@@ -407,6 +408,40 @@ describe("getQaOverrideStatus", () => {
         none,
       ).invalidReasons,
     ).toEqual(["variation-removed", "no-matching-connection"]);
+  });
+
+  it("is partial while one linked Feature Flag serves it and another waits", () => {
+    const linkedFeatures = [
+      linked("live-flag", "live", { dev: "active" }),
+      linked("draft-flag", "draft"),
+    ];
+    const status = getQaOverrideStatus(base, { ...none, linkedFeatures });
+    expect(status.status).toBe("partial");
+    expect(status.waitingOn).toEqual([
+      { featureId: "draft-flag", reason: "draft" },
+    ]);
+  });
+
+  it("is partial when a waiting flag sits beside visual changes", () => {
+    expect(
+      getQaOverrideStatus(base, {
+        ...none,
+        experiment: { ...experiment, hasVisualChangesets: true },
+        linkedFeatures: [linked("draft-flag", "draft")],
+      }).status,
+    ).toBe("partial");
+  });
+
+  it("is waiting when every linked flag waits and nothing else serves it", () => {
+    expect(
+      getQaOverrideStatus(base, {
+        ...none,
+        linkedFeatures: [
+          linked("a", "draft"),
+          linked("b", "live", { dev: "disabled-rule" }),
+        ],
+      }).status,
+    ).toBe("waiting");
   });
 
   it("is waiting on a Feature Flag only when nothing is invalid", () => {

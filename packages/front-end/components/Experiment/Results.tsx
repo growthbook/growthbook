@@ -28,8 +28,11 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
 import usePValueThreshold from "@/hooks/usePValueThreshold";
 import { useAuth } from "@/services/auth";
-import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
-import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
+import {
+  getSnapshotQueryStatus,
+  SNAPSHOT_QUEUED_MESSAGE,
+  useSnapshot,
+} from "@/components/Experiment/SnapshotProvider";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import DateResults from "@/components/Experiment/DateResults";
 import VariationIdWarning from "@/components/Experiment/VariationIdWarning";
@@ -151,7 +154,7 @@ const Results: FC<{
   // here so the children stay decoupled from the option name.
   const mutateInPlace = () => mutate({ inPlace: true });
 
-  const queryStatusData = getQueryStatus(latest?.queries || [], latest?.error);
+  const queryStatusData = getSnapshotQueryStatus(latest);
   const { status } = queryStatusData;
 
   const queryStrings = latest?.queries?.map((q) => q.query) || [];
@@ -325,9 +328,16 @@ const Results: FC<{
         </Callout>
       ) : null}
 
+      {status === "queued" && hasMetrics && (
+        <Callout status="info" contentAlign="center" mx="3" my="3">
+          {SNAPSHOT_QUEUED_MESSAGE}
+        </Callout>
+      )}
+
       {(!hasData || !hasValidStatsEngine) &&
         status !== "failed" && // failed is handled above
         status !== "running" &&
+        status !== "queued" &&
         !snapshot?.unknownVariations?.length &&
         hasMetrics &&
         !dimensionNeedsOverallResultsFirst &&

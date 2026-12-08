@@ -30,8 +30,11 @@ import {
   markPendingQueriesAsFailed,
   setQueryExternalId,
 } from "back-end/src/models/QueryModel";
-import { createReport, getReportById } from "back-end/src/models/ReportModel";
-import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryRunner";
+import {
+  createReport,
+  dangerouslyGetReportByIdBypassPermission,
+} from "back-end/src/models/ReportModel";
+import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { BadRequestError } from "back-end/src/util/errors";
@@ -367,7 +370,10 @@ describe("cancelExperimentSnapshot", () => {
   }
 
   async function reportSnapshotId(reportId: string) {
-    const report = await getReportById(organization, reportId);
+    const report = await dangerouslyGetReportByIdBypassPermission(
+      organization,
+      reportId,
+    );
     return report?.type === "experiment-snapshot" ? report.snapshot : null;
   }
 

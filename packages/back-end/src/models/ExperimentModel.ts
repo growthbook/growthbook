@@ -6,6 +6,10 @@ import {
   changesetOwnerRef,
   includeExperimentInPayload,
   hasVisualChanges,
+  hasCustomJs,
+  isCrossOriginRedirect,
+  isQaTrackingKey,
+  QA_TRACKING_KEY_SUFFIX,
 } from "shared/util";
 import {
   generateTrackingKey,
@@ -50,8 +54,13 @@ import {
   toExperimentApiInterface,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
+import {
+  assertAutoExperimentFeatureEnabled,
+  orgHasAutoExperimentFeature,
+} from "back-end/src/services/autoExperiments";
 import { logger } from "back-end/src/util/logger";
 import { upgradeExperimentDoc } from "back-end/src/util/migrations";
+import { assertNoLegacyInjectedJs } from "back-end/src/util/visualChanges";
 import {
   experimentAllocatesTrafficInNamespace,
   NamespaceUsageExperiment,
@@ -64,7 +73,10 @@ import {
 } from "back-end/src/services/features";
 import { SDKPayloadKey } from "back-end/types/sdk-payload";
 import { getAffectedSDKPayloadKeys } from "back-end/src/util/features";
-import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
+import {
+  getContextForAgendaJobByOrgObject,
+  getEnvironmentIdsFromOrg,
+} from "back-end/src/services/organizations";
 import { ApiReqContext } from "back-end/types/api";
 import {
   getCollection,
@@ -91,12 +103,17 @@ import {
   notifyExperimentStatusTransition,
   notifyExperimentBanditWeightsTransition,
 } from "back-end/src/services/experimentNotifications";
+import {
+  getExperimentReach,
+  NO_REACH,
+} from "back-end/src/events/relatedEntities";
 import { CasConflictError } from "./BaseModel";
 import { IdeaDocument } from "./IdeasModel";
 import { addTags } from "./TagModel";
 import { createEvent } from "./EventModel";
 import {
   findVisualChangesets,
+  findVisualChangesetsByExperiment,
   VisualChangesetModel,
 } from "./VisualChangesetModel";
 import { getFeaturesByIds } from "./FeatureModel";
@@ -561,7 +578,8 @@ export async function getExperimentById(
 export async function getExperimentByUid(
   uid: string,
 ): Promise<ExperimentInterface | null> {
-  if (uid && typeof uid !== "string") return null;
+  // An empty uid must never match experiments that have none stored.
+  if (!uid || typeof uid !== "string") return null;
   const doc = await getCollection(COLLECTION).findOne({
     uid,
   });
@@ -956,6 +974,14 @@ export async function getSampleExperiment(
   return exp ? toInterface(exp) : null;
 }
 
+function assertNotQaTrackingKey(trackingKey: string) {
+  if (isQaTrackingKey(trackingKey)) {
+    throw new Error(
+      `Tracking key cannot end with "${QA_TRACKING_KEY_SUFFIX}" (reserved for QA overrides)`,
+    );
+  }
+}
+
 export async function createExperiment({
   data,
   context,
@@ -973,6 +999,7 @@ export async function createExperiment({
       async (key: string) => await getExperimentByTrackingKey(context, key),
     );
   }
+  assertNotQaTrackingKey(data.trackingKey);
 
   const nextUpdate = determineNextDate(
     context.org.settings?.updateSchedule || null,
@@ -982,12 +1009,13 @@ export async function createExperiment({
   assertValidExperimentPhases(data.phases ?? []);
   assertValidReleasedVariationId(data);
   assertValidBucketVersions(data);
+  assertNoLegacyInjectedJs(data.variations);
 
   const experimentToCreate = {
     id: uniqid("exp_"),
-    uid: uuidv4().replace(/-/g, ""),
     // If this is a sample experiment, we'll override the id with data.id
     ...data,
+    uid: uuidv4().replace(/-/g, ""),
     // A new experiment starts from the org's CUPED setting.
     regressionAdjustmentEnabled:
       data.regressionAdjustmentEnabled ??
@@ -1071,6 +1099,36 @@ export async function setExperimentNotificationState({
   );
 }
 
+// The payload would drop the experiment, so starting it would reach no one.
+export async function assertAutoExperimentsCanStart(
+  context: ReqContext | ApiReqContext,
+  experiment: ExperimentInterface,
+): Promise<void> {
+  if (experiment.hasVisualChangesets) {
+    assertAutoExperimentFeatureEnabled(context, "visualEditor");
+    if (!orgHasAutoExperimentFeature(context.org, "customJs")) {
+      const changesets = await findVisualChangesetsByExperiment(
+        experiment.id,
+        context.org.id,
+      );
+      if (changesets.some((c) => hasCustomJs(c.visualChanges))) {
+        assertAutoExperimentFeatureEnabled(context, "customJs");
+      }
+    }
+  }
+  if (experiment.hasURLRedirects) {
+    assertAutoExperimentFeatureEnabled(context, "urlRedirects");
+    if (!orgHasAutoExperimentFeature(context.org, "crossOriginRedirects")) {
+      const redirects = await context.models.urlRedirects.findByExperiment(
+        experiment.id,
+      );
+      if (redirects.some(isCrossOriginRedirect)) {
+        assertAutoExperimentFeatureEnabled(context, "crossOriginRedirects");
+      }
+    }
+  }
+}
+
 export async function updateExperiment({
   context,
   experiment,
@@ -1094,7 +1152,12 @@ export async function updateExperiment({
   }
 
   const allChanges = {
-    ...changes,
+    // The public share uid belongs to the server: a caller can never set it.
+    ...omit(changes, "uid"),
+    // Experiments from before uids existed get one the first time they go public.
+    ...(changes.shareLevel === "public" && !experiment.uid
+      ? { uid: uuidv4().replace(/-/g, "") }
+      : {}),
     // Staging a scheduled change, clearing one, or a status change made some
     // other way retires the last failure.
     ...(experiment.scheduledStatusUpdateFailure &&
@@ -1107,6 +1170,9 @@ export async function updateExperiment({
   };
   if (allChanges.name === "")
     throw new Error("Cannot set empty name for experiment!");
+  if (allChanges.trackingKey) {
+    assertNotQaTrackingKey(allChanges.trackingKey);
+  }
 
   validateMetricOverrides(allChanges.metricOverrides);
   const startsRunning =
@@ -1118,8 +1184,12 @@ export async function updateExperiment({
       startsRunning,
     );
   }
+  if (startsRunning) {
+    await assertAutoExperimentsCanStart(context, experiment);
+  }
   assertValidReleasedVariationId({ ...experiment, ...allChanges }, experiment);
   assertValidBucketVersions({ ...experiment, ...allChanges }, experiment);
+  assertNoLegacyInjectedJs(allChanges.variations, experiment.variations);
 
   const remindersToReset = getExperimentReminderResets(experiment, {
     ...experiment,
@@ -1719,13 +1789,26 @@ export const logExperimentUpdated = async ({
     toExperimentEventPayload(context, previous),
     toExperimentEventPayload(context, current),
   ]);
-  // If experiment is part of the SDK payload, it affects all environments
-  // Otherwise, it doesn't affect any
-  const hasPayloadChanges = hasChangesForSDKPayloadRefresh(previous, current);
-
-  const changedEnvs = hasPayloadChanges
-    ? getEnvironmentIdsFromOrg(context.org)
-    : [];
+  // Results refreshes change nothing SDKs serve, so they skip the lookup.
+  // Flags the actor can't read still count toward where it's served.
+  const reach = hasChangesForSDKPayloadRefresh(previous, current)
+    ? getExperimentReach(
+        current.id,
+        [previous, current].some(
+          (e) => e.hasVisualChangesets || e.hasURLRedirects,
+        ),
+        await getFeaturesByIds(getContextForAgendaJobByOrgObject(context.org), [
+          ...new Set([
+            ...(previous.linkedFeatures ?? []),
+            ...(current.linkedFeatures ?? []),
+          ]),
+        ]),
+        {
+          environments: getEnvironmentIdsFromOrg(context.org),
+          projectIds: await context.getAllProjectIds(),
+        },
+      )
+    : NO_REACH;
 
   let changes: DiffResult | undefined;
   try {
@@ -1773,7 +1856,8 @@ export const logExperimentUpdated = async ({
     tags: Array.from(
       new Set([...previousApiExperiment.tags, ...currentApiExperiment.tags]),
     ),
-    environments: changedEnvs,
+    environments: reach.environments,
+    relatedEntities: reach.relatedEntities,
     containsSecrets: false,
   });
 };

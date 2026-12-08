@@ -48,6 +48,13 @@ export const apiUpdateWebhookSecretBody = apiCreateWebhookSecretBody.partial();
 export type CreateWebhookSecretProps = CreateProps<WebhookSecretInterface>;
 export type UpdateWebhookSecretProps = UpdateProps<WebhookSecretInterface>;
 
+// A secret with allowed origins may only be sent to those.
+export const webhookSecretAllowsOrigin = (
+  secret: { allowedOrigins?: string[] },
+  origin: string,
+): boolean =>
+  !secret.allowedOrigins?.length || secret.allowedOrigins.includes(origin);
+
 // A secret reference in a webhook's endpoint or headers: `{{ KEY }}`, with
 // optional square brackets as in `{{[key with spaces]}}`. This is the whole
 // template language: plain substitution, nothing a URL's author can program.

@@ -6,13 +6,16 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
+import {
+  findQueuedSnapshotId,
+  getLatestSuccessfulSnapshot,
+} from "back-end/src/models/ExperimentSnapshotModel";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import {
-  createExperimentSnapshot,
-  createExperimentSnapshotFromPlan,
-  planExperimentSnapshot,
-  PlannedExperimentSnapshot,
+  startExperimentResultsUpdate,
+  startPlannedExperimentResultsUpdate,
+  planExperimentResultsUpdate,
+  PlannedResultsUpdate,
 } from "back-end/src/services/experiments";
 import { validateSnapshotDimension } from "back-end/src/services/snapshotDimension";
 import {
@@ -24,6 +27,7 @@ import {
   DimensionAlreadyUpToDateError,
   ExperimentIncrementalPipelineRequiresFullRefreshError,
   NotFoundError,
+  SnapshotInProgressError,
 } from "back-end/src/util/errors";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { logger } from "back-end/src/util/logger";
@@ -33,7 +37,7 @@ const REQUIRES_FULL_REFRESH_RESUBMIT_INSTRUCTIONS =
 const DIMENSION_ALREADY_UP_TO_DATE_RESUBMIT_INSTRUCTIONS =
   'Send "dimension": "" to update Overall Results, wait for that snapshot to finish, then resubmit this request.';
 
-type SnapshotResult = Awaited<ReturnType<typeof createExperimentSnapshot>>;
+type SnapshotResult = Awaited<ReturnType<typeof startExperimentResultsUpdate>>;
 
 export const postExperimentSnapshot = createApiRequestHandler(
   postExperimentSnapshotValidator,
@@ -91,7 +95,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }
@@ -116,7 +120,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
           });
         }
         try {
-          return await createExperimentSnapshot({
+          return await startExperimentResultsUpdate({
             context,
             experiment,
             datasource,
@@ -139,7 +143,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
             `Experiment ${experiment.id}: ${error.details.reason} Running a Full Refresh automatically.`,
           );
           useCache = false;
-          return createExperimentSnapshot({
+          return startExperimentResultsUpdate({
             context,
             experiment,
             datasource,
@@ -186,9 +190,18 @@ async function createDimensionSnapshot({
   phase: number;
   triggeredBy: "manual" | "schedule" | undefined;
 }): Promise<SnapshotResult> {
-  let plan: PlannedExperimentSnapshot;
+  // A queued breakdown runs by itself once the Overall Results update
+  // finishes, so the client is told to wait for it rather than to start one.
+  const queuedId = await findQueuedSnapshotId(context, {
+    experiment: experiment.id,
+    phase: phaseIndex,
+    dimension,
+  });
+  if (queuedId) throw new SnapshotInProgressError(queuedId);
+
+  let plan: PlannedResultsUpdate;
   try {
-    plan = await planExperimentSnapshot({
+    plan = await planExperimentResultsUpdate({
       context,
       experiment,
       datasource,
@@ -223,11 +236,11 @@ async function createDimensionSnapshot({
 
   if (
     latestDimensionSnapshot &&
-    plan.snapshot.sourceSnapshotId &&
-    plan.snapshot.sourceSnapshotDateCreated &&
-    plan.snapshot.sourceSnapshotId ===
+    plan.main.snapshot.sourceSnapshotId &&
+    plan.main.snapshot.sourceSnapshotDateCreated &&
+    plan.main.snapshot.sourceSnapshotId ===
       latestDimensionSnapshot.sourceSnapshotId &&
-    plan.snapshot.analyses.every(({ settings }) =>
+    plan.main.snapshot.analyses.every(({ settings }) =>
       latestDimensionSnapshot.analyses?.some(
         (analysis) =>
           analysis.status === "success" && isEqual(analysis.settings, settings),
@@ -235,14 +248,14 @@ async function createDimensionSnapshot({
     )
   ) {
     const overallResultsAsOf =
-      plan.snapshot.sourceSnapshotDateCreated.toISOString();
+      plan.main.snapshot.sourceSnapshotDateCreated.toISOString();
     throw new DimensionAlreadyUpToDateError(
       `These results were computed from Overall Results as of ${overallResultsAsOf}. ${DIMENSION_ALREADY_UP_TO_DATE_RESUBMIT_INSTRUCTIONS}`,
       overallResultsAsOf,
     );
   }
 
-  return createExperimentSnapshotFromPlan({
+  return startPlannedExperimentResultsUpdate({
     plan,
     context,
     experiment,

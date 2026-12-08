@@ -82,16 +82,13 @@ const planFullUpdate = (e: ExperimentInterface) => ({
   settings: getSnapshotSettings({
     experiment: e,
     phaseIndex: 0,
-    snapshotType: "standard",
     dimension: null,
     regressionAdjustmentEnabled: false,
     orgPriorSettings: undefined,
-    orgDisabledPrecomputedDimensions: true,
     settingsForSnapshotMetrics: [],
     metricMap: new Map(metrics.map((m) => [m.id, m])),
     factTableMap,
     metricGroups: [],
-    incrementalRefreshModel: null,
     datasource,
   }),
 });

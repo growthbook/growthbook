@@ -1,4 +1,5 @@
 import { Request, RequestHandler } from "express";
+import rateLimit, { MemoryStore } from "express-rate-limit";
 import { z, ZodType, ZodNever, output, core } from "zod";
 import {
   ApiPaginationFields,
@@ -41,6 +42,7 @@ import {
   MergeConflictError,
   SoftWarningError,
   UnscopedRuleError,
+  ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
 
@@ -59,15 +61,50 @@ export type ApiRequest<
     z.infer<QuerySchema>
   >;
 
-// Back-end-only extension of ApiEndpointSpec that adds express middleware.
-// The shared type is intentionally framework-agnostic.
+type RateLimitCaller = Pick<ApiRequestLocals, "apiKey" | "organization"> & {
+  ip?: string;
+};
+
+export type RouteRateLimit = {
+  middleware: RequestHandler;
+  /** Counts one call; returns the 429 body once the caller is over the cap. */
+  check: (req: RateLimitCaller) => Promise<{ message: string } | null>;
+};
+
+export function createRouteRateLimit(max: number): RouteRateLimit {
+  // One store behind both paths, so HTTP and in-process calls share a count.
+  const store = new MemoryStore();
+  const message = { message: `Too many requests, limit to ${max} per minute` };
+  const key = (req: RateLimitCaller) =>
+    req.apiKey || req.organization?.id || req.ip || "";
+  return {
+    middleware: rateLimit({
+      windowMs: 60 * 1000,
+      max,
+      store,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => key(req as Request & RateLimitCaller),
+      message,
+    }),
+    check: async (req) =>
+      (await store.increment(key(req))).totalHits > max ? message : null,
+  };
+}
+
+// Back-end-only extension of ApiEndpointSpec. Guards are declared here instead
+// of as Express middleware, so the HTTP router and the in-process dispatcher
+// apply the same ones. The shared type is intentionally framework-agnostic.
 export type BackEndApiEndpointSpec<
   ParamsSchema,
   BodySchema,
   QuerySchema,
   ResponseSchema,
 > = ApiEndpointSpec<ParamsSchema, BodySchema, QuerySchema, ResponseSchema> & {
-  middleware?: RequestHandler[];
+  /** `false` makes the route answer like an endpoint that doesn't exist. */
+  enabled?: boolean;
+  /** Per-caller cap for this route, on top of the router-wide one. */
+  rateLimitPerMinute?: number;
   exampleRequest?: ExampleRequest<
     z.infer<ParamsSchema>,
     z.infer<BodySchema>,
@@ -364,7 +401,8 @@ export type OpenApiRoute<
     QuerySchema,
     ResponseSchema
   >;
-  middleware?: RequestHandler[];
+  enabled?: boolean;
+  rateLimit?: RouteRateLimit;
   /** API version prefix for the OpenAPI spec path (default: "v1"). */
   version?: "v1" | "v2";
   deprecated?: boolean;
@@ -419,7 +457,8 @@ export function createApiRequestHandler<
     operationId,
     method,
     path,
-    middleware,
+    enabled,
+    rateLimitPerMinute,
     excludeFromSpec,
     version,
     deprecated,
@@ -447,16 +486,20 @@ export function createApiRequestHandler<
     if (method !== "get" && !confirmationInHandler) {
       const inner = handler;
       handler = async (req) => {
-        await holdAtRoute(
-          req.context,
-          actions,
-          tags,
-          method,
-          path,
-          req,
-          summary,
-          secretBodyFields,
-        );
+        // A super admin token acting on the whole instance has no org
+        // context, and no confirmation rules to hold on.
+        if (req.context) {
+          await holdAtRoute(
+            req.context,
+            actions,
+            tags,
+            method,
+            path,
+            req,
+            summary,
+            secretBodyFields,
+          );
+        }
         return inner(req);
       };
     }
@@ -477,8 +520,9 @@ export function createApiRequestHandler<
           },
           handler,
         );
-        if (refusal) {
-          const { context } = req as unknown as ApiRequestLocals;
+        const { context } = req as unknown as ApiRequestLocals;
+        // No context for a super admin token acting on the whole instance
+        if (refusal && context) {
           await recordRefusal(context, req, refusal).catch((e) =>
             logger.error(
               e,
@@ -508,7 +552,11 @@ export function createApiRequestHandler<
       description,
       tags,
       exampleRequest,
-      middleware,
+      enabled,
+      rateLimit:
+        rateLimitPerMinute !== undefined
+          ? createRouteRateLimit(rateLimitPerMinute)
+          : undefined,
       version,
       deprecated,
       deprecationDate,
@@ -535,6 +583,7 @@ export async function validateIsSuperUserRequest(
   req: {
     user?: UserInterface;
     organization: OrganizationInterface;
+    isSuperAdminToken?: boolean;
   },
   permission: SuperAdminPermission,
 ) {
@@ -549,14 +598,18 @@ export async function validateIsSuperUserRequest(
   }
 
   if (!req.user) {
-    throw new Error(
-      "This endpoint requires the use of a Personal Access Token rather than an API_KEY.",
-    );
+    throw new Error("This endpoint requires a super admin token.");
   }
 
-  if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
-    throw new Error(
-      `This endpoint requires the Personal Access Token of a super admin with the ${permission} permission.`,
+  // A signed-in super admin's permissions imply `view`, since each one needs
+  // the admin page. A token holds exactly what it was given.
+  const { superAdmin } = req.user;
+  const allowed = req.isSuperAdminToken
+    ? Array.isArray(superAdmin) && superAdmin.includes(permission)
+    : hasSuperAdminPermission(superAdmin, permission);
+  if (!allowed) {
+    throw new ForbiddenError(
+      `This endpoint requires a super admin token with the ${permission} permission.`,
     );
   }
 

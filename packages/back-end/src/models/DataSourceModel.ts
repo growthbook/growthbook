@@ -10,7 +10,6 @@ import {
   getExposureQueryProjectScopeViolations,
   isEventForwarderManaged,
   isManagedWarehouseAwaitingProvisioning,
-  isManagedWarehouseUnavailable,
   findNewDuplicateUserIdTypeName,
   getExposureQueryIdentifierTypes,
   findColumnsNeedingQuotes,
@@ -18,6 +17,10 @@ import {
   resolveAnalysisIdentifierType,
   parseOptionalInt,
 } from "shared/util";
+import {
+  applyDerivedExposureDimensionSettings,
+  omitUnconfirmedExposureDimensionSettings,
+} from "shared/experiments";
 import {
   DataSourceInterface,
   DataSourceParams,
@@ -31,6 +34,7 @@ import { GoogleAnalyticsParams } from "shared/types/integrations/googleanalytics
 import { ApiDataSource } from "shared/validators";
 import { getOauth2Client } from "back-end/src/integrations/GoogleAnalytics";
 import {
+  decryptDataSourceParams,
   encryptParams,
   getSourceIntegrationObject,
   testDataSourceConnection,
@@ -44,6 +48,7 @@ import {
 import { upgradeDatasourceObject } from "back-end/src/util/migrations";
 import { closeMssqlPool } from "back-end/src/util/mssqlPoolManager";
 import { queueCreateInformationSchema } from "back-end/src/jobs/createInformationSchema";
+import { getNextVerifyServerCert } from "back-end/src/services/postgres";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -102,17 +107,20 @@ const dataSourceSchema = new mongoose.Schema<DataSourceDocument>({
     index: true,
   },
   settings: {},
+  verifyServerCert: Boolean,
 });
 dataSourceSchema.index({ id: 1, organization: 1 }, { unique: true });
 // Managed Warehouse recreate state isn't part of the datasource and is written
 // outside this schema: `recreateRequest` by super admins, `recreateStatus` and
 // the lock's `lockOwner` by the license server. Only the admin endpoints read
-// them (services/managedWarehouseRecreate).
+// them (services/managedWarehouseRecreate). Likewise `migrationFailure`, which
+// the migration job writes (jobs/migrateManagedWarehouse).
 dataSourceSchema.set("toJSON", {
   transform: (doc, ret) => {
     delete ret.recreateRequest;
     delete ret.recreateStatus;
     delete ret.lockOwner;
+    delete ret.migrationFailure;
     return ret;
   },
 });
@@ -406,7 +414,7 @@ export async function deleteDatasource(
 
 /**
  * Deletes data sources where the provided project is the only project of that data source.
- * Runs event-forwarder teardown per datasource before removal so Confluent resources are not orphaned.
+ * Runs event-forwarder teardown per datasource before removal so license-server state is not orphaned.
  */
 export async function projectHasDataSources(
   organizationId: string,
@@ -583,6 +591,7 @@ export async function createDataSource(
     dateUpdated: new Date(),
     params: encryptParams(params),
     projects,
+    verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
   };
 
   const skipManagedWarehouseConnection =
@@ -615,7 +624,10 @@ export async function createDataSource(
 
   let model: DataSourceDocument;
   try {
-    model = (await DataSourceModel.create(datasource)) as DataSourceDocument;
+    model = (await DataSourceModel.create({
+      ...datasource,
+      settings: omitUnconfirmedExposureDimensionSettings(datasource.settings),
+    })) as DataSourceDocument;
   } catch (error) {
     // The fixed managed-warehouse id can lose to {id, organization} instead of
     // the partial index. Either duplicate key means the org already has one.
@@ -668,6 +680,11 @@ export async function validateExposureQueriesAndAddMissingIds(
         if (!exposure.id) {
           exposure.id = uniqid("exq_");
         }
+        if (exposure.postStratificationDimensions) {
+          exposure.postStratificationDimensions = [
+            ...new Set(exposure.postStratificationDimensions),
+          ];
+        }
         if (!exposure.userIdTypes?.length) {
           exposure.userIdTypes = [exposure.userIdType].filter(Boolean);
         }
@@ -698,7 +715,7 @@ export async function validateExposureQueriesAndAddMissingIds(
         // provisioned OR mid-migration (tables being recreated). Otherwise a
         // concurrent settings save would test-run against unavailable tables and
         // stamp a spurious error that self-heals only on the next validation.
-        if (isManagedWarehouseUnavailable(datasource)) {
+        if (isManagedWarehouseAwaitingProvisioning(datasource)) {
           exposure.error = undefined;
           return;
         }
@@ -745,7 +762,7 @@ export async function validateExposureQueriesAndAddMissingIds(
   if (updatesCopy.queries?.featureUsage) {
     await Promise.all(
       updatesCopy.queries.featureUsage.map(async (featureUsage) => {
-        if (isManagedWarehouseUnavailable(datasource)) {
+        if (isManagedWarehouseAwaitingProvisioning(datasource)) {
           featureUsage.error = undefined;
           return;
         }
@@ -861,10 +878,14 @@ export async function updateDataSource(
   }
 
   if (updates.settings) {
+    // The stored copy was read with its derived dimension settings, so a writer
+    // that rebuilds its queries without them would always look changed.
+    const settings = cloneDeep(updates.settings);
+    applyDerivedExposureDimensionSettings(settings);
     updates.settings = await validateExposureQueriesAndAddMissingIds(
       context,
       datasource,
-      updates.settings,
+      settings,
       skipExposureQueryValidation
         ? "skip"
         : forceCheckValidity
@@ -882,6 +903,31 @@ export async function updateDataSource(
     validatePipelineSettingsInvariants(updates.settings.pipelineSettings);
   }
 
+  if (updates.params !== undefined) {
+    let prevParams: object | null = null;
+    try {
+      prevParams = decryptDataSourceParams(datasource.params);
+    } catch {
+      // Encryption key rotation re-saves params this key can't read yet;
+      // nothing about the connection changed, so keep the existing choice.
+    }
+    const verifyServerCert = prevParams
+      ? getNextVerifyServerCert(
+          datasource.type,
+          prevParams,
+          decryptDataSourceParams(updates.params),
+          datasource.verifyServerCert,
+        )
+      : undefined;
+    if (
+      verifyServerCert !== undefined &&
+      verifyServerCert !== (datasource.verifyServerCert ?? null)
+    ) {
+      // On the caller's object, so responses built from it show what was saved
+      updates.verifyServerCert = verifyServerCert;
+    }
+  }
+
   if (!hasActualChanges(datasource, updates)) {
     return;
   }
@@ -897,7 +943,15 @@ export async function updateDataSource(
         organization: context.org.id,
       },
       {
-        $set: updates,
+        // Comparisons and the audit entry keep the derived values
+        $set: updates.settings
+          ? {
+              ...updates,
+              settings: omitUnconfirmedExposureDimensionSettings(
+                updates.settings,
+              ),
+            }
+          : updates,
       },
     );
   } catch (error) {
@@ -919,6 +973,30 @@ export async function updateDataSource(
       updates.projects ?? datasource.projects,
     ),
   );
+}
+
+// Records what a query found, unless a choice was saved or the params changed
+// since. Not a user edit, so no audit entry or dateUpdated bump.
+export async function recordServerCertVerification(
+  datasource: DataSourceInterface,
+  verified: boolean,
+) {
+  if (usingFileConfig() || !datasource.id) return;
+  const res = await DataSourceModel.updateOne(
+    {
+      id: datasource.id,
+      organization: datasource.organization,
+      params: datasource.params,
+      verifyServerCert: null,
+    },
+    { $set: { verifyServerCert: verified } },
+  );
+  if (res.modifiedCount) {
+    await touchDefinitionsVersion(
+      datasource.organization,
+      definitionsScope(datasource.projects),
+    );
+  }
 }
 
 // WARNING: This does not restrict by organization

@@ -44,8 +44,7 @@ type SinkConfig =
   | SnowflakeEventForwarderStoredConfig
   | DatabricksEventForwarderStoredConfig;
 
-// Sinks written by a GrowthBook-run consumer on one shared topic per sink,
-// instead of a per-datasource Confluent connector.
+// Sinks written by the GrowthBook-run consumer on one shared topic per sink.
 const IN_HOUSE_CONSUMER_SINKS: ReadonlySet<EventForwarderSinkType> = new Set([
   "databricks",
   "bigquery",
@@ -59,8 +58,8 @@ export function isInHouseConsumerSink(
 }
 
 // Whether an existing config is on the consumer: new configs get the shared
-// topic (or a per-org `__<orgId>` override); BigQuery configs created before
-// the consumer kept their per-datasource Confluent topic.
+// topic (or a per-org `__<orgId>` override); configs created before the
+// consumer still point at a per-datasource `gb-events-*` topic that nothing serves.
 // TODO: once every pre-consumer config is torn down, isInHouseConsumerSink suffices.
 export function isInHouseConsumerTopic(
   topic: string,
@@ -336,7 +335,7 @@ export async function assertNoEventForwarderEnvironmentOverlap(
   }
 }
 
-// GCP service account key JSON for Confluent BigQuery Storage Sink (not OAuth connector mode).
+// GCP service account key JSON for the BigQuery sink.
 function buildBigQueryServiceAccountKey(
   params: BigQueryConnectionParams,
 ): string | null {
@@ -519,7 +518,7 @@ function buildBigQueryStoredConfigFromDraft(
   };
 }
 
-// Confluent's `snowflake.private.key` expects a single base64 blob without
+// The Snowflake sink stores the private key as a single base64 blob without
 // PEM armor or whitespace. Strip both the unencrypted and encrypted PKCS#8
 // headers/footers and collapse all whitespace.
 export function normalizeSnowflakePrivateKeyForEventForwarder(
