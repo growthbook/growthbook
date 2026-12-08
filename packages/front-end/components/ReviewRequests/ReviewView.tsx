@@ -14,6 +14,7 @@ import { Box, Flex, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCards,
+  PiCheck,
   PiGitDiff,
   PiGitMergeBold,
 } from "react-icons/pi";
@@ -38,6 +39,7 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
+import SplitButton from "@/ui/SplitButton";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import Callout from "@/ui/Callout";
@@ -495,6 +497,32 @@ function ReviewContent({
     />
   );
 
+  // An approval with nothing to add is one click; the rest of the review form
+  // is a caret away.
+  const [approving, setApproving] = useState(false);
+  const approve = async () => {
+    setActionError(null);
+    setApproving(true);
+    try {
+      if (engine === "generic") {
+        await apiCall(`${endpoints.base}/review`, {
+          method: "POST",
+          body: JSON.stringify({ decision: "approve", comment: "" }),
+        });
+      } else if (endpoints.submitUrl) {
+        await apiCall(endpoints.submitUrl, {
+          method: "POST",
+          body: JSON.stringify({ comment: "", review: "Approved" }),
+        });
+      }
+      await refresh();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setApproving(false);
+    }
+  };
+
   // The next step for this viewer, one click from anywhere in the review: it
   // lands on the publish controls, the bypass already chosen when it's one.
   const publishable = active && view.permissions.canPublish;
@@ -575,7 +603,31 @@ function ReviewContent({
           ]}
         />
       </Box>
-      {canReview &&
+      {canReview && p.canApprove && !myVerdict ? (
+        <SplitButton
+          variant={reviewAskedOfMe ? "solid" : "outline"}
+          menu={reviewPopover(
+            <Button
+              variant={reviewAskedOfMe ? "solid" : "outline"}
+              color="green"
+              aria-label="Comment or request changes"
+            >
+              <PiCaretDown />
+            </Button>,
+          )}
+        >
+          <Button
+            variant={reviewAskedOfMe ? "solid" : "outline"}
+            color="green"
+            icon={<PiCheck />}
+            loading={approving}
+            onClick={approve}
+          >
+            Approve
+          </Button>
+        </SplitButton>
+      ) : (
+        canReview &&
         reviewPopover(
           <Button
             variant={reviewAskedOfMe ? "solid" : "outline"}
@@ -584,7 +636,8 @@ function ReviewContent({
           >
             Review
           </Button>,
-        )}
+        )
+      )}
       {quickAction(tools)}
       {hasMenu && (
         <DropdownMenu

@@ -546,25 +546,27 @@ function RailThread({
               own={own}
               reacting={reacting}
               aside={headless ? verdict : null}
+              after={
+                onNewThread && (
+                  <div className={styles.newThread}>
+                    <Link
+                      size="sm"
+                      weight="medium"
+                      onClick={(e) => {
+                        // Not a click on the card, which goes to its line.
+                        e.stopPropagation();
+                        onNewThread();
+                      }}
+                    >
+                      <Flex as="span" align="center" gap="1">
+                        <PiPlus />
+                        New comment
+                      </Flex>
+                    </Link>
+                  </div>
+                )
+              }
             />
-            {onNewThread && (
-              <div className={styles.newThread}>
-                <Link
-                  size="sm"
-                  weight="medium"
-                  onClick={(e) => {
-                    // Not a click on the card, which goes to its line.
-                    e.stopPropagation();
-                    onNewThread();
-                  }}
-                >
-                  <Flex as="span" align="center" gap="1">
-                    <PiPlus />
-                    New comment
-                  </Flex>
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -2407,6 +2409,7 @@ export default function ReviewScroll({
                       activeThread === id &&
                       isOpen(p) &&
                       !draft &&
+                      p.item.comment.decision !== "approve" &&
                       view.permissions.canComment
                         ? () => newThreadBeside(p)
                         : null

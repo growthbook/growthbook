@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { PiTrash } from "react-icons/pi";
+import { PiChatSlash, PiTrash } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
 import { formatShortAgo } from "shared/dates";
 import Markdown from "@/components/Markdown/Markdown";
@@ -241,6 +241,8 @@ function CommentEntry({
   reacting = null,
   aside = null,
   footer = null,
+  editing,
+  onEditing,
 }: {
   comment: ReviewComment;
   reply?: boolean;
@@ -252,8 +254,9 @@ function CommentEntry({
   aside?: ReactNode;
   // Shares the reactions' row, at its end.
   footer?: ReactNode;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const canEdit = own.canEdit(c);
   const canDelete = own.canDelete(c);
   // Something said, or a verdict, takes a reaction; a retraction doesn't.
@@ -299,7 +302,7 @@ function CommentEntry({
                   menuPlacement="end"
                 >
                   {canEdit && (
-                    <DropdownMenuItem onClick={() => setEditing(true)}>
+                    <DropdownMenuItem onClick={() => onEditing(true)}>
                       Edit
                     </DropdownMenuItem>
                   )}
@@ -329,20 +332,29 @@ function CommentEntry({
             compact
             cta="Save"
             initialValue={c.text}
-            onCancel={() => setEditing(false)}
+            onCancel={() => onEditing(false)}
             onSubmit={async (text) => {
               await own.onEdit(c.id, text);
-              setEditing(false);
+              onEditing(false);
             }}
           />
         </Box>
+      ) : c.text ? (
+        <Box data-comment-card="" mt="1">
+          <Text as="div" size="sm">
+            <Markdown>{c.text}</Markdown>
+          </Text>
+        </Box>
       ) : (
-        c.text && (
-          <Box data-comment-card="" mt="1">
-            <Text as="div" size="sm">
-              <Markdown>{c.text}</Markdown>
+        c.decision !== "comment" &&
+        !isVerdictLine(c) && (
+          <Flex align="center" gap="1" mt="1">
+            <PiChatSlash aria-hidden color="var(--color-text-low)" />
+            <Text size="sm" color="text-low" fontStyle="italic">
+              {c.decision === "approve" ? "Approved" : "Requested changes"} with
+              no comment
             </Text>
-          </Box>
+          </Flex>
         )
       )}
       {!editing && (
@@ -366,6 +378,7 @@ export function CommentThread({
   own,
   reacting = null,
   aside = null,
+  after = null,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
   canReply: boolean;
@@ -374,8 +387,16 @@ export function CommentThread({
   reacting?: Reacting | null;
   // At the end of its author's line.
   aside?: ReactNode;
+  // Below the thread, while nothing in it is being written.
+  after?: ReactNode;
 }) {
   const [replying, setReplying] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const composing = replying || editingId !== null;
+  const editingProps = (id: string) => ({
+    editing: editingId === id,
+    onEditing: (on: boolean) => setEditingId(on ? id : null),
+  });
   // Near the panel's bottom an opened reply box would hide its buttons.
   const replyBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -397,7 +418,7 @@ export function CommentThread({
   const last = item.replies.at(-1) ?? c;
   const replyBeside =
     replyable &&
-    !replying &&
+    !composing &&
     !last.deleted &&
     !!item.reactions[last.id]?.length;
   const footer = (id: string) =>
@@ -407,7 +428,7 @@ export function CommentThread({
   return (
     <Box
       id={commentDomId(c.id)}
-      className={replying ? styles.replying : undefined}
+      className={composing ? styles.replying : undefined}
       data-thread
     >
       <Flex
@@ -441,6 +462,7 @@ export function CommentThread({
               reacting={reacting}
               aside={aside}
               footer={footer(c.id)}
+              {...editingProps(c.id)}
             />
           )}
         </Box>
@@ -468,6 +490,7 @@ export function CommentThread({
                 reactions={item.reactions[r.id]}
                 reacting={reacting}
                 footer={footer(r.id)}
+                {...editingProps(r.id)}
               />
             </Box>
           </Flex>
@@ -490,7 +513,7 @@ export function CommentThread({
         </Box>
       )}
       {/* One reply for the whole thread, at its end. */}
-      {replyable && !replying && !replyBeside && (
+      {replyable && !composing && !replyBeside && (
         <Flex
           justify="end"
           align="center"
@@ -500,6 +523,7 @@ export function CommentThread({
           {replyLink}
         </Flex>
       )}
+      {!composing && after}
     </Box>
   );
 }

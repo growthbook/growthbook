@@ -35,7 +35,7 @@
   }
 }
 
-// While a reply is being written, its thread shows no other actions.
+// While a reply or edit is being written, its thread shows no other actions.
 .replying .actions {
   display: none;
 }
