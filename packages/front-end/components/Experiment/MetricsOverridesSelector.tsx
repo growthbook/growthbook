@@ -2,7 +2,12 @@ import React, { ReactNode, useMemo } from "react";
 import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
 import { PiInfo, PiXBold } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { FieldValues, useFieldArray, UseFormReturn } from "react-hook-form";
+import {
+  FieldValues,
+  RegisterOptions,
+  useFieldArray,
+  UseFormReturn,
+} from "react-hook-form";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_TARGET_MDE,
@@ -344,7 +349,10 @@ function OverrideCard({
       ...extra
     }: {
       unit?: string;
-      rules?: Parameters<typeof form.register>[1];
+      rules?: Omit<
+        RegisterOptions,
+        "pattern" | "valueAsNumber" | "valueAsDate"
+      >;
     } & Partial<TextFieldProps> = {},
   ) => (
     <Box minWidth="0">

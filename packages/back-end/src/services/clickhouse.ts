@@ -11,7 +11,10 @@ import {
   MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN,
   MANAGED_WAREHOUSE_RESERVED_COLUMN_NAMES,
 } from "shared/util";
-import { DataSourceInterface } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  GrowthbookClickhouseSettings,
+} from "shared/types/datasource";
 import { SDKAttributeSchema } from "shared/types/organization";
 import type {
   ExperimentEvalItem,
@@ -252,6 +255,9 @@ export async function syncManagedWarehouseIdentifiers(
   // re-selecting by org — callers that just mutated one datasource pass it so the
   // rebuild targets the same doc.
   providedDatasource: DataSourceInterface | null = null,
+  // Saved in the same write as the identifiers they produce, so a set the Data
+  // Source rejects leaves these unsaved too.
+  settingsChanges: Partial<GrowthbookClickhouseSettings> = {},
 ): Promise<void> {
   const datasource =
     providedDatasource ??
@@ -259,16 +265,17 @@ export async function syncManagedWarehouseIdentifiers(
   if (!datasource || datasource.type !== "growthbook_clickhouse") {
     return;
   }
+  const settings = { ...datasource.settings, ...settingsChanges };
 
   // Custom identifiers + dimensions preserved from a legacy migration. Threaded through
   // every builder so they survive attribute-schema regeneration: identifiers become
   // top-level join-key aliases, dimensions become top-level aliases under their legacy
   // names (so bare references keep resolving).
-  const extraIdentifiers = datasource.settings.migratedIdentifiers || [];
-  const migratedColumns = datasource.settings.migratedColumns || [];
+  const extraIdentifiers = settings.migratedIdentifiers || [];
+  const migratedColumns = settings.migratedColumns || [];
 
   const builtinIdentifiers = getManagedWarehouseBuiltinIdentifiers(
-    datasource.settings,
+    settings,
     attributeSchema,
   );
 
@@ -297,7 +304,7 @@ export async function syncManagedWarehouseIdentifiers(
     datasource,
     {
       settings: {
-        ...datasource.settings,
+        ...settings,
         userIdTypes: getManagedWarehouseUserIdTypeSettings(
           attributeSchema,
           extraIdentifiers,
@@ -305,7 +312,7 @@ export async function syncManagedWarehouseIdentifiers(
         ),
         typedAttributeColumns,
         queries: {
-          ...datasource.settings.queries,
+          ...settings.queries,
           exposure: buildManagedWarehouseExposureQueries(
             attributeSchema,
             extraIdentifiers,

@@ -580,6 +580,7 @@ export async function findOrganizationByInviteKey(key: string) {
   const doc = await OrganizationModel.findOne({
     "invites.key": key,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return doc ? toInterface(doc) : null;
 }
@@ -609,6 +610,7 @@ export async function findOrganizationsByDomain(domain: string) {
   const docs = await OrganizationModel.find({
     verifiedDomain: domain,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return docs.map(toInterface);
 }
