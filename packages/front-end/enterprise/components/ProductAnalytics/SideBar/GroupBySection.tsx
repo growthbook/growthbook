@@ -253,6 +253,8 @@ export default function GroupBySection() {
     }));
   };
 
+  const isSummaryChart = SUMMARY_CHART_TYPES.has(draftExploreState.chartType);
+
   return (
     <Flex
       direction="column"
@@ -267,11 +269,15 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={hasPopulation || commonColumns.length === 0}
+          enabled={
+            isSummaryChart || hasPopulation || commonColumns.length === 0
+          }
           content={
-            hasPopulation
-              ? "Charts with a Population can only be grouped by date."
-              : "No group by columns are available."
+            isSummaryChart
+              ? "KPI Tiles and Big Numbers can't be grouped."
+              : hasPopulation
+                ? "Charts with a Population can only be grouped by date."
+                : "No group by columns are available."
           }
         >
           <Button
@@ -282,7 +288,7 @@ export default function GroupBySection() {
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
-              SUMMARY_CHART_TYPES.has(draftExploreState.chartType)
+              isSummaryChart
             }
             onClick={handleAddDimension}
           >
