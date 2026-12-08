@@ -184,10 +184,7 @@ export class Permissions {
   public canViewSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "viewSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "viewSessionReplay");
   };
 
   public canViewSomeSessionReplays = (): boolean => {
@@ -197,10 +194,7 @@ export class Permissions {
   public canDeleteSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {
-    return this.checkProjectFilterPermission(
-      { projects: session?.projects },
-      "deleteSessionReplay",
-    );
+    return this.checkSessionReplayPermission(session, "deleteSessionReplay");
   };
 
   public canManageOrgSettings = (): boolean => {
@@ -2262,6 +2256,18 @@ export class Permissions {
       updatedObj.environment ? [updatedObj.environment] : [],
       permission,
     );
+  }
+
+  // An All Projects connection records traffic for every Project, so a
+  // Project role that withholds the permission must still refuse it.
+  private checkSessionReplayPermission(
+    session: { projects?: string[] } | null | undefined,
+    permission: "viewSessionReplay" | "deleteSessionReplay",
+  ): boolean {
+    const projects = session?.projects?.length
+      ? session.projects
+      : ["", ...Object.keys(this.userPermissions.projects)];
+    return projects.every((project) => this.hasPermission(permission, project));
   }
 
   // True if any Project grants the permission, in any environment.

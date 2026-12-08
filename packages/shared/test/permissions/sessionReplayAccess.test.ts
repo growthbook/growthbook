@@ -76,6 +76,18 @@ describe("authority scopes each SDK connection to its own projects", () => {
     );
   });
 
+  it("refuses an All Projects connection when a Project role withholds access", () => {
+    const engineerDeniedB = permissionsFor({
+      ...noaccess,
+      role: "engineer",
+      projectRoles: [rule("prj_b", "noaccess")],
+    });
+    expect(engineerDeniedB.canViewSessionReplay({ projects: ["prj_a"] })).toBe(
+      true,
+    );
+    expect(engineerDeniedB.canViewSessionReplay({ projects: [] })).toBe(false);
+  });
+
   it("gives a collaborator none of them", () => {
     expect(collaborator.canViewSessionReplay({ projects: ["prj_a"] })).toBe(
       false,
