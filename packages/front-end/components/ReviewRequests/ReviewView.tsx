@@ -268,12 +268,11 @@ function RevisionStateBadge({
       radius="full"
       color={color}
       variant={variant}
-      className={styles.stateBadge}
     />
   );
-  if (!actions.length) return <div>{badge}</div>;
+  if (!actions.length) return <div className={styles.stateRow}>{badge}</div>;
   return (
-    <div className={styles.stateSplit}>
+    <div className={clsx(styles.stateRow, styles.stateSplit)}>
       {badge}
       <DropdownMenu
         variant="soft"
