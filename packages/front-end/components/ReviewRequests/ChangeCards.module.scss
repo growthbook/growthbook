@@ -508,6 +508,61 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
+// Compared: a stretch of the stack as live has it, then as the draft will.
+.orderStack {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: 1px solid var(--gray-a4);
+}
+
+.orderStackLabel {
+  margin-bottom: var(--space-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gray-10);
+}
+
+.stackRule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+  font-size: var(--font-size-2);
+  color: var(--gray-11);
+
+  & + & {
+    margin-top: var(--space-1);
+  }
+}
+
+// The rules that moved, tinted alike in both stacks so each can be followed.
+.stackRuleMoved {
+  border-color: var(--amber-a6);
+  background: var(--amber-a2);
+}
+
+.stackBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stackDetail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  font-size: var(--font-size-1);
+}
+
+.stackKey {
+  color: var(--gray-10);
+}
+
 .bub {
   all: unset;
   box-sizing: border-box;

@@ -1654,11 +1654,13 @@ function OrderCard({
   order: NonNullable<ReturnType<typeof orderChange<FeatureRule>>>;
   ctx: RuleCtx;
 }) {
+  const [comparing, setComparing] = useState(false);
   const off = ctx.holdoutOffset;
-  const title = (row: RuleRow<FeatureRule>) => {
-    const r = row.after ?? row.before;
-    return r ? `${RULE_KIND[r.type]} · ${ruleName(r, ctx.experiments)}` : "";
-  };
+  const title = (rule: FeatureRule) =>
+    `${RULE_KIND[rule.type]} · ${ruleName(rule, ctx.experiments)}`;
+  const moved = new Set(
+    order.after.filter((a) => a.from !== null).map((a) => a.row.id),
+  );
   return (
     <Card
       head={
@@ -1668,9 +1670,16 @@ function OrderCard({
           <Tag>Moved</Tag>
         </>
       }
+      foot={
+        <Link size="sm" onClick={() => setComparing(!comparing)}>
+          {comparing ? "Hide before and after" : "Compare before and after"}
+        </Link>
+      }
     >
       {/* The new order, each move marked where it came from. */}
       {order.after.map((a) => {
+        const rule = a.row.after;
+        if (!rule) return null;
         const at = (a.row.afterNo ?? 0) + off;
         return (
           <div
@@ -1682,7 +1691,7 @@ function OrderCard({
           >
             <Num n={at} />
             <TruncatedText
-              text={title(a.row)}
+              text={title(rule)}
               weight={a.from === null ? "regular" : "semibold"}
               color={a.from === null ? undefined : "text-high"}
             />
@@ -1694,6 +1703,44 @@ function OrderCard({
           </div>
         );
       })}
+      {/* The same stretch of rules as live has it, then as the draft will,
+          with what each targets and serves. */}
+      {comparing &&
+        (["before", "after"] as const).map((side) => (
+          <div key={side} className={styles.orderStack}>
+            <div className={styles.orderStackLabel}>{ctx.versions[side]}</div>
+            {order[side].map(({ row }) => {
+              const rule = row[side];
+              if (!rule) return null;
+              const no = (side === "before" ? row.beforeNo : row.afterNo) ?? 0;
+              const isMoved = moved.has(row.id);
+              return (
+                <div
+                  key={row.id}
+                  className={clsx(
+                    styles.stackRule,
+                    isMoved && styles.stackRuleMoved,
+                  )}
+                >
+                  <Num n={no + off} />
+                  <div className={styles.stackBody}>
+                    <TruncatedText
+                      text={title(rule)}
+                      weight={isMoved ? "semibold" : "regular"}
+                      color="text-high"
+                    />
+                    <div className={styles.stackDetail}>
+                      <span className={styles.stackKey}>If</span>
+                      <Targeting rule={rule} />
+                      <span className={styles.stackKey}>Serves</span>
+                      <Serve rule={rule} experiments={ctx.experiments} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
     </Card>
   );
 }
