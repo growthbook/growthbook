@@ -230,8 +230,10 @@ export type OwnComments = {
   // Your own open change requests: marking one resolved.
   canResolve: (c: ReviewComment) => boolean;
   onResolve: (id: string) => Promise<void>;
-  // Your own verdict that still stands: taking it back.
-  canRetract: (c: ReviewComment) => boolean;
+  // Your own verdict that may still count, before its thread says otherwise.
+  stands: (c: ReviewComment) => boolean;
+  // Taking back a verdict that still stands.
+  canRetract: boolean;
   onRetract: () => Promise<void>;
 };
 
@@ -262,8 +264,16 @@ function CommentEntry({
   onEditing: (editing: boolean) => void;
 }) {
   const canEdit = own.canEdit(c);
-  const canDelete = own.canDelete(c);
-  const canRetract = own.canRetract(c) && !withdrawn && !superseded;
+  const standing = own.stands(c) && !withdrawn && !superseded;
+  const canRetract = standing && own.canRetract;
+  // A verdict that still counts is retracted before it's deleted.
+  const canDelete = own.canDelete(c) && (!standing || canRetract);
+  const noun =
+    c.decision === "approve"
+      ? "approval"
+      : c.decision === "request-changes"
+        ? "change request"
+        : "comment";
   // Something said, or a verdict, takes a reaction; a retraction doesn't.
   const canReact =
     !!reacting &&
@@ -326,9 +336,15 @@ function CommentEntry({
                     <DropdownMenuItem
                       color="red"
                       confirmation={{
-                        confirmationTitle: "Delete Comment",
+                        confirmationTitle: `Delete ${noun}`,
                         cta: "Delete",
-                        submit: () => own.onDelete(c.id),
+                        getConfirmationContent: standing
+                          ? async () => `This also retracts your ${noun}`
+                          : undefined,
+                        submit: async () => {
+                          if (standing) await own.onRetract();
+                          await own.onDelete(c.id);
+                        },
                       }}
                     >
                       Delete

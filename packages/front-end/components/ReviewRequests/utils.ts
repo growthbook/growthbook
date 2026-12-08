@@ -463,27 +463,43 @@ const VERDICT_DECISION: Record<string, ReviewComment["decision"]> = {
   "Requested Changes": "request-changes",
 };
 
-function logComment(value: string): string {
+function logPayload(value: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(value || "{}");
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "comment" in parsed &&
-      typeof parsed.comment === "string"
-    ) {
-      return parsed.comment;
+    if (parsed && typeof parsed === "object") {
+      return parsed as Record<string, unknown>;
     }
   } catch {
-    return "";
+    return {};
   }
-  return "";
+  return {};
+}
+
+function logComment(value: string): string {
+  const { comment } = logPayload(value);
+  return typeof comment === "string" ? comment : "";
+}
+
+// A deleted comment's card: no text, author or verdict.
+function placeholder(id: string, dateCreated: string): ReviewComment {
+  return {
+    id,
+    author: null,
+    text: "",
+    dateCreated,
+    anchor: null,
+    decision: "comment",
+    resolved: false,
+    anchorMissing: false,
+    deleted: true,
+  };
 }
 
 export type ReviewHistory = {
   events: ReviewEvent[];
   // Verdicts their reviewer withdrew. The generic engine drops them from the
-  // request's comments, so they come back from the log.
+  // request's comments, so they come back from the log. One whose card its
+  // reviewer deleted comes back as a placeholder, kept only for its replies.
   withdrawn: ReviewComment[];
 };
 
@@ -522,6 +538,9 @@ export function reviewHistory(
       if (eventUserIdentity(next.user ?? null) !== uid) continue;
       if (VERDICT_DECISION[next.action]) return [];
       if (next.action === "Undo Review") {
+        if (logPayload(l.value).commentDeleted === true) {
+          return [placeholder(l.id, String(l.timestamp))];
+        }
         return [
           {
             id: l.id,
@@ -600,7 +619,9 @@ function verdictLines(
         c.decision === decision &&
         Math.abs(time(c.dateCreated) - time(v.dateCreated)) < 60_000,
     );
-    if (said || !v.dateCreated) return [];
+    // A stale verdict no longer counts: it shows only where it was given,
+    // and not at all once its reviewer deleted that card.
+    if (said || !v.dateCreated || v.stale) return [];
     return [
       {
         id: `${VERDICT_LINE}${v.userId}:${v.dateCreated}`,
@@ -665,9 +686,12 @@ export function commentThreads({
     if (root.id === c.id) roots.push(c);
     else replies.set(root.id, [...(replies.get(root.id) ?? []), c]);
   });
+  // A deleted card stays only to hold its replies together.
+  const holds = (c: ReviewComment) =>
+    !c.deleted || (replies.get(c.id) ?? []).some((r) => !r.deleted);
   const items: ThreadItem[] = [
     ...roots
-      .filter((c) => !matches || matches(c))
+      .filter((c) => holds(c) && (!matches || matches(c)))
       .map((c) => ({
         kind: "comment" as const,
         date: c.dateCreated,
@@ -677,7 +701,7 @@ export function commentThreads({
         ),
         reactions,
         // Resolving your last change request withdraws it; it reads resolved.
-        withdrawn: withdrawn.has(c.id) && !c.resolved,
+        withdrawn: withdrawn.has(c.id) && !c.resolved && !c.deleted,
         superseded: superseded.has(c.id),
       })),
     ...(!matches

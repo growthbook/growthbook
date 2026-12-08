@@ -56,7 +56,7 @@ import { getAdapter } from "back-end/src/revisions/index";
 import { ConflictError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { revisionAuditDetails } from "back-end/src/models/AuditModel";
-import { planCommentRemoval } from "back-end/src/reviews/commentRemoval";
+import { deleteRevisionThreadEntry } from "back-end/src/reviews/commentRemoval";
 import {
   canCommentOnRevision,
   canTouchRevision,
@@ -1533,6 +1533,8 @@ export class RevisionModel extends BaseClass {
           userId,
           action: "review-retracted",
           description: JSON.stringify({
+            // The card's id, so its replies keep their thread.
+            reviewId: retractedVerdict.id,
             decision: retractedVerdict.decision,
             verdictDate: retractedVerdict.dateCreated.toISOString(),
             ...(retractedVerdict.comment
@@ -1661,7 +1663,9 @@ export class RevisionModel extends BaseClass {
         this.assertCanWriteCommentOn(existing);
         assertAnchorFor(anchor, existing.target.type);
         const idx = existing.reviews.findIndex((r) => r.id === reviewId);
-        if (idx < 0) throw new Error("Comment not found");
+        if (idx < 0 || existing.reviews[idx].deleted) {
+          throw new Error("Comment not found");
+        }
         const entry = existing.reviews[idx];
         // A reviewer may rewrite the text on their own verdict; the decision
         // itself stays immutable (only `comment` is reassigned below). Matches
@@ -1688,7 +1692,10 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  /** Delete a comment the calling user authored. Only "comment" reviews. */
+  /**
+   * Delete a comment the calling user authored, or the card of their verdict
+   * once it no longer counts (see `deleteRevisionThreadEntry`).
+   */
   async deleteComment(
     id: string,
     reviewId: string,
@@ -1697,34 +1704,20 @@ export class RevisionModel extends BaseClass {
   ) {
     const updated = await this.updateWithCas(
       id,
-      ["reviews", "status", "target"],
+      ["reviews", "status", "target", "activityLog"],
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        const entry = existing.reviews.find((r) => r.id === reviewId);
-        if (!entry) throw new Error("Comment not found");
-        if (entry.decision !== "comment") {
-          throw new Error("Only comments can be deleted");
-        }
-        if (entry.userId !== userId) {
-          throw new Error("You can only delete your own comment");
-        }
-        const plan = planCommentRemoval(existing.reviews, reviewId);
+        const { reviews, activityLog } = deleteRevisionThreadEntry(
+          existing,
+          reviewId,
+          userId,
+        );
         return {
-          reviews: existing.reviews
-            .filter((r) => !plan.remove.includes(r.id))
-            .map((r) =>
-              r.id === reviewId && plan.placeholder
-                ? {
-                    id: r.id,
-                    userId: "",
-                    decision: "comment",
-                    dateCreated: r.dateCreated,
-                    ...(r.anchor ? { anchor: r.anchor } : {}),
-                    deleted: true,
-                  }
-                : r,
-            ),
+          reviews,
+          ...(activityLog !== existing.activityLog
+            ? { activityLog: this.cleanActivityLog(activityLog) }
+            : {}),
         } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },

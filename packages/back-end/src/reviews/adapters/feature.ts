@@ -28,6 +28,7 @@ import {
   isResolvedChangeRequest,
   logPayload,
 } from "back-end/src/models/featureRevisionLogValue";
+import { isCommentDeletedLogEntry } from "back-end/src/reviews/commentRemoval";
 import {
   reviewSchedule,
   type EngineReview,
@@ -50,7 +51,9 @@ export function featureLogComment(entry: {
   anchor?: unknown;
   deleted?: boolean;
 }): RawComment | null {
-  if (entry.deleted) return deletedComment(entry);
+  if (entry.deleted || isCommentDeletedLogEntry(entry)) {
+    return deletedComment(entry);
+  }
   const decision = COMMENT_ACTIONS[entry.action];
   if (!decision) return null;
   const payload = logPayload(entry.value);

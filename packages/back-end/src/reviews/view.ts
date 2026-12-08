@@ -1,4 +1,5 @@
 import {
+  isReaction,
   liveReviewers,
   reviewerEntries,
   reviewerRef,
@@ -57,6 +58,22 @@ export function deletedComment(entry: {
     resolved: false,
     deleted: true,
   };
+}
+
+// A deleted comment stays only while a reply still hangs off it: a deleted
+// verdict is kept as history, and has no card once its replies are gone.
+export function withoutEmptyPlaceholders(comments: RawComment[]): RawComment[] {
+  const replies = new Map<string, RawComment[]>();
+  for (const c of comments) {
+    if (c.anchor?.type !== "comment" || isReaction(c.anchor)) continue;
+    replies.set(c.anchor.id, [...(replies.get(c.anchor.id) ?? []), c]);
+  }
+  const kept = (c: RawComment, seen: Set<string>): boolean =>
+    !c.deleted ||
+    (replies.get(c.id) ?? []).some(
+      (r) => !seen.has(r.id) && kept(r, new Set([...seen, c.id])),
+    );
+  return comments.filter((c) => kept(c, new Set()));
 }
 
 export type ReviewComment = Omit<RawComment, "authorId"> & {
@@ -209,11 +226,12 @@ export async function buildReviewView(
   engine: EngineReview,
 ): Promise<ReviewRequestView> {
   const live = liveReviewers(target.requestedReviewers);
+  const comments = withoutEmptyPlaceholders(engine.comments);
   const personIds = [
     ...(target.authorId ? [target.authorId] : []),
     ...engine.contributors,
     ...engine.verdicts.map((v) => v.userId),
-    ...engine.comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
+    ...comments.flatMap((c) => (c.authorId ? [c.authorId] : [])),
     ...(engine.liveNow.publishedById ? [engine.liveNow.publishedById] : []),
   ];
   const [hydrated, project] = await Promise.all([
@@ -234,7 +252,7 @@ export async function buildReviewView(
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
   const { canReview } = reviewerChecks(context, target.reviewerScope);
-  const placed = placeComments(engine.comments, engine.ruleIds);
+  const placed = placeComments(comments, engine.ruleIds);
   const closed = !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
     target.status,
   );
@@ -265,7 +283,7 @@ export async function buildReviewView(
       verdicts: engine.verdicts,
       membersOf,
       closed,
-      participants: [...engine.comments]
+      participants: [...comments]
         .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime())
         .flatMap((c) =>
           !c.deleted &&

@@ -28,6 +28,7 @@ import {
   threadHas,
   type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
+import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs";
 
 const reviewer = (
   over: Partial<
@@ -674,6 +675,31 @@ describe("reviewHistory", () => {
     ]);
   });
 
+  it("keeps a withdrawn verdict whose card was deleted only as a placeholder", () => {
+    const { withdrawn } = reviewHistory(
+      [
+        log(
+          "a1",
+          "Bob",
+          "Approved",
+          "2026-11-05T01:00:00Z",
+          JSON.stringify({ comment: "Ship it", commentDeleted: true }),
+        ),
+        log("u1", "Bob", "Undo Review", "2026-11-05T02:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(withdrawn).toEqual([
+      expect.objectContaining({
+        id: "a1",
+        author: null,
+        text: "",
+        decision: "comment",
+        deleted: true,
+      }),
+    ]);
+  });
+
   it("does not count an Undo Review after a new request", () => {
     const { withdrawn } = reviewHistory(
       [
@@ -769,5 +795,72 @@ describe("keyPath", () => {
   it("escapes the key as a JSON Pointer segment", () => {
     expect(keyPath("value", "timeout")).toBe("/value/timeout");
     expect(keyPath("value", "a/b~c")).toBe("/value/a~1b~0c");
+  });
+});
+
+describe("a retracted generic verdict's card", () => {
+  const retracted = (payload: Record<string, unknown>) =>
+    ({
+      reviews: [],
+      activityLog: [
+        {
+          id: "act_1",
+          userId: "u_Bob",
+          action: "review-retracted",
+          description: JSON.stringify({
+            decision: "approve",
+            verdictDate: "2026-11-05T01:00:00Z",
+            ...payload,
+          }),
+          dateCreated: new Date("2026-11-05T02:00:00Z"),
+        },
+      ],
+    }) as unknown as Parameters<typeof revisionTimelineLogs>[0];
+  const history = (payload: Record<string, unknown>) =>
+    reviewHistory(
+      revisionTimelineLogs(retracted(payload), () => ({ name: "Bob" })),
+      () => "Bob",
+    );
+  const reply = comment("r1", "Alice", "comment", "2026-11-05T03:00:00Z", {
+    anchor: { type: "comment", id: "v1" },
+  });
+  const threads = (payload: Record<string, unknown>, comments = [reply]) =>
+    commentThreads({
+      view: { comments, verdicts: [] },
+      history: history(payload),
+    }).flatMap((i) =>
+      i.kind === "comment" ? [[i.comment.id, i.comment.deleted]] : [],
+    );
+
+  it("goes by the verdict's id, so replies to it stay in its thread", () => {
+    expect(threads({ reviewId: "v1" })).toEqual([["v1", false]]);
+  });
+
+  it("is a placeholder once deleted, while it has replies", () => {
+    expect(threads({ reviewId: "v1", commentDeleted: true })).toEqual([
+      ["v1", true],
+    ]);
+  });
+
+  it("is gone once deleted, with nothing replying to it", () => {
+    expect(threads({ reviewId: "v1", commentDeleted: true }, [])).toEqual([]);
+  });
+
+  it("keeps the old id for retractions recorded without the verdict's", () => {
+    expect(threads({}, [])).toEqual([["act_1-verdict", false]]);
+  });
+});
+
+describe("verdict lines", () => {
+  it("draws none for a stale verdict", () => {
+    expect(
+      commentThreads({
+        view: {
+          comments: [],
+          verdicts: [verdict("Bob", "approved", "2026-11-05T01:00:00Z", true)],
+        },
+        history: NO_HISTORY,
+      }),
+    ).toEqual([]);
   });
 });

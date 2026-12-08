@@ -32,6 +32,7 @@ import {
   genericVerdictFacts,
   verdictRefusals,
 } from "back-end/src/reviews/rights";
+import { retractedVerdictEntry } from "back-end/src/reviews/commentRemoval";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -2008,7 +2009,21 @@ export const deleteComment = async (
       "assertCanWriteCommentOn re-checks the row inside the CAS",
   });
 
-  const deleted = existingRevision.reviews.find((r) => r.id === reviewId);
+  const retracted = retractedVerdictEntry(
+    existingRevision.activityLog,
+    reviewId,
+  );
+  const deleted =
+    existingRevision.reviews.find((r) => r.id === reviewId) ??
+    (retracted
+      ? {
+          comment:
+            typeof retracted.payload.comment === "string"
+              ? retracted.payload.comment
+              : "",
+          anchor: null,
+        }
+      : null);
   if (deleted) {
     await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
       context,

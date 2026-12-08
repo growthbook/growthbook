@@ -1416,7 +1416,7 @@ export default function ReviewScroll({
     c.author?.id === userId;
   const own: OwnComments = {
     canEdit: mine,
-    canDelete: (c) => mine(c) && c.decision === "comment",
+    canDelete: mine,
     onEdit: async (id, text) => {
       await apiCall(endpoints.ownCommentUrl(id), {
         method: "PUT",
@@ -1438,12 +1438,13 @@ export default function ReviewScroll({
       await apiCall(endpoints.resolveUrl(id), { method: "POST" });
       await refresh();
     },
-    canRetract: (c) =>
+    stands: (c) =>
       c.author?.id === userId &&
       c.decision !== "comment" &&
       !c.resolved &&
       !isVerdictLine(c) &&
-      RETRACTABLE.includes(view.status),
+      view.verdicts.some((v) => v.userId === userId && !v.stale),
+    canRetract: RETRACTABLE.includes(view.status),
     onRetract: () => retractVerdict(),
   };
   async function retractVerdict() {

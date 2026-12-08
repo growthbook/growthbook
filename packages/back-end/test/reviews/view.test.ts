@@ -6,7 +6,11 @@ import {
   patchChangeSet,
   withRuleCommentCounts,
 } from "back-end/src/reviews/changeSet";
-import { placeComments, RawComment } from "back-end/src/reviews/view";
+import {
+  placeComments,
+  RawComment,
+  withoutEmptyPlaceholders,
+} from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
 import {
   genericReviewChangeSet,
@@ -491,5 +495,45 @@ describe("deleted comment placeholders", () => {
         deleted: false,
       },
     ]);
+  });
+  it("reads a verdict whose card was deleted as a placeholder", () => {
+    expect(
+      featureLogComment({
+        id: "c1",
+        action: "Approved",
+        value: JSON.stringify({ comment: "Ship it", commentDeleted: true }),
+        user: { type: "dashboard", id: "u_guy", name: "Guy", email: "g@x" },
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+      }),
+    ).toEqual(scrubbed);
+  });
+
+  it("drops a placeholder once nothing replies to it", () => {
+    const at = new Date("2026-10-19T00:00:00Z");
+    const card = (id: string, over: Partial<RawComment> = {}): RawComment => ({
+      id,
+      authorId: "u_guy",
+      text: "Hi",
+      dateCreated: at,
+      anchor: null,
+      decision: "comment",
+      resolved: false,
+      deleted: false,
+      ...over,
+    });
+    const deleted = { authorId: null, text: "", deleted: true };
+    const kept = card("d1", deleted);
+    const reply = card("r1", { anchor: { type: "comment", id: "d1" } });
+    const empty = card("d2", deleted);
+    const chain = card("d3", deleted);
+    const deletedReply = card("d4", {
+      ...deleted,
+      anchor: { type: "comment", id: "d3" },
+    });
+    expect(
+      withoutEmptyPlaceholders([kept, reply, empty, chain, deletedReply]).map(
+        (c) => c.id,
+      ),
+    ).toEqual(["d1", "r1"]);
   });
 });

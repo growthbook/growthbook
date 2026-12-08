@@ -2019,9 +2019,8 @@ export async function putFeatureRevisionLogComment(
   res.status(200).json({ status: 200 });
 }
 
-// Delete an owned revision log entry. The model enforces that only the
-// author of a plain `Comment` entry can delete; verdicts and other
-// audit-trail entries are immutable.
+// Delete an owned revision log entry: a plain `Comment`, or the card of a
+// verdict that no longer counts (the model keeps the verdict entry itself).
 export async function deleteFeatureRevisionLogEntry(
   req: AuthRequest<
     Record<string, never>,
