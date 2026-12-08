@@ -13,6 +13,7 @@ import {
   getFilterProperties,
   getImportedIds,
   ImportSettings,
+  inProject,
   matchItems,
   OptimizelyCategory,
   OptimizelyData,
@@ -52,9 +53,6 @@ const HREFS: Partial<Record<OptimizelyCategory, (id: string) => string>> = {
 };
 
 const UNTOUCHED: OptimizelyCategory[] = ["environments"];
-
-const inProject = (project: string, projects?: string[] | null) =>
-  !project || !projects?.length || projects.includes(project);
 
 export default function ImportFromOptimizely() {
   const router = useRouter();
@@ -208,6 +206,7 @@ export default function ImportFromOptimizely() {
     };
   }, [project, datasource, factTableId, columnMapping]);
 
+  const isNewProject = !!newProjectName;
   const existing: ExistingIds = useMemo(() => {
     const ids = {
       // Archived objects still exist; only deleted ones should be re-created
@@ -229,7 +228,9 @@ export default function ImportFromOptimizely() {
       savedGroups: new Map(
         savedGroups
           .filter(
-            (sg) => sg.type === "condition" && inProject(project, sg.projects),
+            (sg) =>
+              sg.type === "condition" &&
+              inProject(project, sg.projects, isNewProject),
           )
           .map((sg) => [sg.groupName, sg.id]),
       ),
@@ -237,7 +238,8 @@ export default function ImportFromOptimizely() {
         factMetrics
           .filter(
             (m) =>
-              m.datasource === datasourceId && inProject(project, m.projects),
+              m.datasource === datasourceId &&
+              inProject(project, m.projects, isNewProject),
           )
           .map((m) => [m.name, m.id]),
       ),
@@ -252,6 +254,7 @@ export default function ImportFromOptimizely() {
     _factMetricsIncludingArchived,
     datasourceId,
     project,
+    isNewProject,
     runsData,
   ]);
 

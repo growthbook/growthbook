@@ -9,6 +9,7 @@ import {
   getImportedIds,
   getMetrics,
   getRuleTargeting,
+  inProject,
   matchItems,
   metricExternalId,
   metricKey,
@@ -250,6 +251,15 @@ describe("getRuleTargeting", () => {
     const everyone = { condition: "", savedGroups: [] };
     expect(getRuleTargeting(rule([]), mkCtx())).toEqual(everyone);
     expect(getRuleTargeting(rule("everyone"), mkCtx())).toEqual(everyone);
+  });
+
+  it("reads a JSON-encoded tree and rejects any other string", () => {
+    expect(
+      getRuleTargeting(rule('["or", {"audience_id": 1}]'), mkCtx()).savedGroups,
+    ).toEqual([{ match: "any", ids: ["grp_1"] }]);
+    expect(() => getRuleTargeting(rule("audience 1"), mkCtx())).toThrow(
+      "audience conditions the importer can't read",
+    );
   });
 
   it("uses Saved Groups for and and or of audiences", () => {
@@ -572,5 +582,14 @@ describe("buildImportData", () => {
     expect(metricKey(filtered).length).toBeGreaterThan(200);
     expect(`metrics:${metricExternalId(filtered)}`.length).toBeLessThan(200);
     expect(metricExternalId(filtered)).not.toBe(metricExternalId(PURCHASES));
+  });
+});
+
+describe("inProject", () => {
+  it("keeps another Project's items out of an import into a new Project", () => {
+    expect(inProject("", ["prj_other"], true)).toBe(false);
+    expect(inProject("", [], true)).toBe(true);
+    // All Projects, rather than a Project that doesn't exist yet
+    expect(inProject("", ["prj_other"], false)).toBe(true);
   });
 });

@@ -111,7 +111,7 @@ const ruleSchema = z.looseObject({
   status: z.string().nullish(),
   // Basis points (0-10000) of the audience
   percentage_included: z.number().nullish(),
-  // [] or "everyone", else ["or", { audience_id }, ...]
+  // [] or "everyone", else ["or", { audience_id }, ...], possibly JSON-encoded
   audience_conditions: z.union([z.array(z.unknown()), z.string()]).nullish(),
   variations: z
     .record(
@@ -541,12 +541,30 @@ export type TransformContext = {
 type Targeting = Omit<PhaseTargeting, "coverage">;
 type SavedGroupTargeting = Targeting["savedGroups"];
 
+// [] when the rule targets everyone. Any string other than "everyone" has to
+// parse to a tree, so an unreadable one can't pass for no targeting.
+function ruleAudienceTree(rule: OptimizelyRule): unknown[] {
+  const conditions = rule.audience_conditions ?? [];
+  if (Array.isArray(conditions)) return conditions;
+  if (conditions === "everyone") return [];
+  let tree: unknown = null;
+  try {
+    tree = JSON.parse(conditions);
+  } catch {
+    // Reported below
+  }
+  if (!Array.isArray(tree)) {
+    throw new Error(
+      `Rule "${rule.key}" has audience conditions the importer can't read`,
+    );
+  }
+  return tree;
+}
+
 function ruleAudienceIds(rule: OptimizelyRule): string[] {
-  const conditions = rule.audience_conditions;
-  if (!Array.isArray(conditions)) return [];
   try {
     return walkTree<string[]>(
-      conditions,
+      ruleAudienceTree(rule),
       (leaf) =>
         (leaf.audience_id ?? null) !== null ? [String(leaf.audience_id)] : [],
       (_, children) => children.flat(),
@@ -560,10 +578,8 @@ export function getRuleTargeting(
   rule: OptimizelyRule,
   ctx: TransformContext,
 ): Targeting {
-  const conditions = rule.audience_conditions;
-  if (!Array.isArray(conditions) || !conditions.length) {
-    return { condition: "", savedGroups: [] };
-  }
+  const conditions = ruleAudienceTree(rule);
+  if (!conditions.length) return { condition: "", savedGroups: [] };
 
   // Saved Group targeting is a list of all/any checks that all must pass,
   // which covers the trees Optimizely's UI builds
@@ -1152,6 +1168,16 @@ export type ExistingIds = {
   factMetrics: Map<string, string>;
   features: Set<string>;
 };
+
+// Whether an import into `project` ("" for All Projects) can use something
+// limited to `projects`. A Project the import will create has nothing in it yet.
+export const inProject = (
+  project: string,
+  projects: string[] | null | undefined,
+  isNewProject: boolean,
+) =>
+  !projects?.length ||
+  (!isNewProject && (!project || projects.includes(project)));
 
 export type Matches = Record<OptimizelyCategory, Map<string, ItemMatch>>;
 
