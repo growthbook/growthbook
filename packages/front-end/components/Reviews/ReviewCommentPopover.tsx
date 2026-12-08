@@ -388,6 +388,15 @@ export default function ReviewCommentPopover({
     setOpen(o);
   };
 
+  // Into the text, not a formatting button (whose tooltip would open). Once
+  // placed: focused where it's first drawn, it scrolls the page.
+  const focusEditor = (e: Event) => {
+    e.preventDefault();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => editorRef.current?.focus()),
+    );
+  };
+
   if (sheet) {
     return (
       <BottomSheet
@@ -395,9 +404,7 @@ export default function ReviewCommentPopover({
         onOpenChange={onOpenChange}
         title="Submit review"
         trigger={resolvedTrigger}
-        // Not into the text: the keyboard would cover half the sheet before
-        // anyone chose to write.
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={focusEditor}
       >
         {content}
       </BottomSheet>
@@ -413,14 +420,7 @@ export default function ReviewCommentPopover({
       side={side}
       align={align}
       showArrow={false}
-      // Into the text, not a formatting button (whose tooltip would open).
-      // Once placed: focused where it's first drawn, it scrolls the page.
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => editorRef.current?.focus()),
-        );
-      }}
+      onOpenAutoFocus={focusEditor}
       contentStyle={{ padding: 16, width: 560, maxWidth: "calc(100vw - 32px)" }}
     />
   );
