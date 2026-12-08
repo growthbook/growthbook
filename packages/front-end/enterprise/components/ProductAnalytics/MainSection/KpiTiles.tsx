@@ -38,10 +38,9 @@ function KpiDeltaLine({
         <Flex
           align="center"
           gap="1"
-          wrap="wrap"
           className={changed ? styles[delta.tone] : styles.flat}
         >
-          <Flex align="center" gap="1" aria-hidden>
+          <Flex align="center" gap="1" wrap="wrap" aria-hidden>
             {direction === "up" && <PiArrowUp />}
             {direction === "down" && <PiArrowDown />}
             <Text size="sm" weight="medium">
