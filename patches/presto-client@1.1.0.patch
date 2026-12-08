@@ -1,18 +1,19 @@
 diff --git a/lib/presto-client/index.js b/lib/presto-client/index.js
-index f84c6cfc92c5ad826b3f096d3505cff31e30017d..420e105a255ed7cd806671d0851d333640808d62 100644
+index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb251e633f2 100644
 --- a/lib/presto-client/index.js
 +++ b/lib/presto-client/index.js
-@@ -62,8 +62,23 @@ var Client = exports.Client = function(args){
+@@ -62,8 +62,24 @@ var Client = exports.Client = function(args){
          this.protocol = 'https:';
          this.ssl = args.ssl;
      }
 +
 +    this.origin = coordinatorOrigin(this.protocol, this.host, this.port);
 +
-+    // Routes every request through an egress proxy such as Smokescreen. The
-+    // proxy blocks internal addresses, which is what makes it safe to follow
-+    // nextUri to another host (see request()). Pass no other kind of agent.
-+    this.egressProxyAgent = args.egressProxyAgent;
++    // Agent for every request, such as an egress proxy's.
++    this.agent = args.agent;
++    // Follow nextUri to the host it names (see request()). Set it only when
++    // the agent's proxy blocks internal addresses, such as Smokescreen.
++    this.followNextUriHost = !!args.followNextUriHost;
  };
  
 +// URL normalizes case, IPv6 brackets and default ports; the trailing dot of a
@@ -26,18 +27,38 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..420e105a255ed7cd806671d0851d3336
  Client.prototype.request = function(opts, callback) {
      var client = this;
      var contentBody = null;
-@@ -80,13 +95,21 @@ Client.prototype.request = function(opts, callback) {
+@@ -79,14 +95,40 @@ Client.prototype.request = function(opts, callback) {
+     } else {
          try {
              // "opts" argument should be an URL, probably nextUri
-             var href = new URL(opts);
+-            var href = new URL(opts);
++            var url = opts;
++            var href = new URL(url);
 +            // The server picks nextUri/infoUri. Some managed services poll on another
-+            // host, so with client.egressProxyAgent, whose proxy blocks internal
-+            // addresses, that host is followed. Without it only the path is kept, since
-+            // the host could be an internal service, and proxies often return an
-+            // internal or http:// one. A change of protocol is not followed, so
++            // host, so with client.followNextUriHost, set behind a proxy that blocks
++            // internal addresses, that host is followed. Without it only the path is
++            // kept, since the host could be an internal service, and proxies often
++            // return an internal or http:// one. A change of protocol is not followed, so
 +            // credentials stay on TLS. The Authorization header goes to a followed host
 +            // too: the coordinator already received it, and the poll host needs it.
-+            var follow = client.egressProxyAgent && href.protocol === client.protocol;
++            var follow = client.followNextUriHost && !client.pinFollowUps
++                && href.protocol === client.protocol;
++            if (follow) {
++                // A coordinator behind a load balancer can name an internal host the
++                // proxy refuses. Retry on the configured coordinator, as without the
++                // proxy, and stay there for the rest of the query. If that fails too,
++                // report the followed host's error.
++                var done = callback;
++                callback = function(error, code, data) {
++                    if (!error) return done(error, code, data);
++                    client.pinFollowUps = true;
++                    client.request(url, function(pinnedError, pinnedCode, pinnedData) {
++                        if (!pinnedError) return done(pinnedError, pinnedCode, pinnedData);
++                        client.pinFollowUps = false;
++                        done(error, code, data);
++                    });
++                };
++            }
              opts = {
                  method: 'GET',
 -                host: href.hostname,
@@ -51,7 +72,7 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..420e105a255ed7cd806671d0851d3336
              };
          } catch (error) {
              return callback(error);
-@@ -102,20 +125,50 @@ Client.prototype.request = function(opts, callback) {
+@@ -102,20 +144,50 @@ Client.prototype.request = function(opts, callback) {
  
      opts.headers[client.headers.USER_AGENT] = this.userAgent;
  
@@ -94,9 +115,9 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..420e105a255ed7cd806671d0851d3336
 +    // `agents` is follow-redirects' per-protocol form of `agent`. beforeRedirect
 +    // below refuses any redirect off the configured coordinator, protocol changes
 +    // included, so a coordinator that forces https needs SSL on in the data source.
-+    if (client.egressProxyAgent) {
++    if (client.agent) {
 +        // The proxy agent holds no TLS settings; it hands the request's to tls.connect.
-+        opts.agents = { http: client.egressProxyAgent, https: client.egressProxyAgent };
++        opts.agents = { http: client.agent, https: client.agent };
 +        Object.assign(opts, client.ssl);
 +    } else {
 +        opts.agents = {

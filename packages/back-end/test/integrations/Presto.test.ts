@@ -45,14 +45,16 @@ describe("presto-client follow-ups", () => {
   });
   const origin = (server: http.Server) =>
     `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const run = (egressProxyAgent?: http.Agent) =>
+  // An agent stands for the egress proxy, so it also turns on following.
+  const run = (agent?: http.Agent) =>
     new Promise<string | null>((resolve) => {
       const client = new Client({
         host: "localhost",
         port: (coordinator.address() as AddressInfo).port,
         user: "u",
         checkInterval: 10,
-        egressProxyAgent,
+        agent,
+        followNextUriHost: !!agent,
       });
       client.execute({
         query: "SELECT 1",
@@ -108,10 +110,16 @@ describe("presto-client follow-ups", () => {
         JSON.stringify({ id: "q1", data: [[1]], stats: { state: "FINISHED" } }),
       );
     });
-    // Stands in for Smokescreen: forwards plain-HTTP proxy requests and logs them.
+    // Stands in for Smokescreen: forwards plain-HTTP proxy requests and logs
+    // them, and refuses the internal server.
     let proxied: string[] = [];
     const proxy = http.createServer((req, res) => {
       proxied.push(`${req.method} ${req.url}`);
+      if (req.url?.startsWith(origin(internal))) {
+        res.statusCode = 503;
+        res.end("denied by proxy");
+        return;
+      }
       const upstream = http.request(
         req.url ?? "",
         { method: req.method, headers: req.headers },
@@ -147,6 +155,14 @@ describe("presto-client follow-ups", () => {
         expect.stringMatching(/^POST http:\/\/localhost:\d+\/v1\/statement$/),
         `GET ${nextUri}`,
       ]);
+    });
+
+    it("falls back to the configured coordinator when the proxy refuses a nextUri host", async () => {
+      nextUri = `${origin(internal)}/v1/statement/q1/1`;
+      expect(await run(proxyAgent())).toBeNull();
+      expect(proxied).toContain(`GET ${nextUri}`);
+      expect(coordinatorPaths).toContain("GET /v1/statement/q1/1");
+      expect(internalHits).toEqual([]);
     });
 
     it("still pins a nextUri that changes protocol", async () => {
