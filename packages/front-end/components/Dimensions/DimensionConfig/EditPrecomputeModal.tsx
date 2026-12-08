@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   countPrecomputedSqlDimensions,
@@ -176,16 +176,6 @@ export default function EditPrecomputeModal({
       }}
     >
       <Flex direction="column" gap="4">
-        {partlyPrecomputed.length > 0 && (
-          <Callout status="warning">
-            {partlyPrecomputed.map((r) => r.name).join(", ")}{" "}
-            {partlyPrecomputed.length === 1 ? "is" : "are"} only pre-computed in
-            assignment queries with values, since {datasource.name} isn&apos;t
-            on incremental refresh. Turn on incremental refresh to pre-compute{" "}
-            {partlyPrecomputed.length === 1 ? "it" : "them"} in every assignment
-            query.
-          </Callout>
-        )}
         {postStratified.length > 0 && (
           <Frame px="3" py="3" mb="0">
             <Flex align="center" gap="2" wrap="wrap">
@@ -266,6 +256,21 @@ export default function EditPrecomputeModal({
             Every dimension on {datasource.name} is used for
             post-stratification.
           </Text>
+        )}
+        {partlyPrecomputed.length > 0 && (
+          <Callout status="warning">
+            {partlyPrecomputed.map((r, i) => (
+              <Fragment key={r.dimension}>
+                {i > 0 && (i === partlyPrecomputed.length - 1 ? " and " : ", ")}
+                <Text weight="semibold">{r.name}</Text>
+              </Fragment>
+            ))}{" "}
+            will only be pre-computed in assignment queries with values, since{" "}
+            {datasource.name} isn&apos;t on incremental refresh. Turn on
+            incremental refresh to pre-compute{" "}
+            {partlyPrecomputed.length === 1 ? "it" : "them"} in every assignment
+            query.
+          </Callout>
         )}
       </Flex>
     </ModalStandard>
