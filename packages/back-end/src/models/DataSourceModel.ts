@@ -49,7 +49,7 @@ import { upgradeDatasourceObject } from "back-end/src/util/migrations";
 import { closeMssqlPool } from "back-end/src/util/mssqlPoolManager";
 import { queueCreateInformationSchema } from "back-end/src/jobs/createInformationSchema";
 import { getNextVerifyServerCert } from "back-end/src/services/postgres";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { logger } from "back-end/src/util/logger";

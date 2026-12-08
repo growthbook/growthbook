@@ -9,7 +9,7 @@ import {
   eventUserLabel,
 } from "shared/validators";
 import { datadogServiceName } from "shared/util";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { webhookEventEnvironments } from "back-end/src/events/handlers/utils";
 import { isBookkeepingExperimentUpdate } from "back-end/src/events/experimentUpdateNoise";
 

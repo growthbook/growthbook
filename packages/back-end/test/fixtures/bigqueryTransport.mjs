@@ -99,7 +99,7 @@ async function main() {
     });
     const proxyPort = await listen(proxy);
 
-    // Deployment configuration, read by secrets.ts when the real factory loads it.
+    // Deployment configuration, read by env.ts when the real factory loads it.
     process.env.IS_CLOUD = "true";
     process.env.WEBHOOK_PROXY = `http://127.0.0.1:${proxyPort}`;
     const { createBigQueryClient } = fixtureRequire(

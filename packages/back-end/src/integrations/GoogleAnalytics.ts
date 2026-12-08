@@ -60,7 +60,7 @@ import {
   GOOGLE_OAUTH_CLIENT_ID,
   GOOGLE_OAUTH_CLIENT_SECRET,
   APP_ORIGIN,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { sumSquaresFromStats } from "back-end/src/util/stats";
 import { applyMetricOverrides } from "back-end/src/util/integration";
 

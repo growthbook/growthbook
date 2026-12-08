@@ -1,7 +1,7 @@
 import type { ReqContext } from "back-end/types/request";
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: true,
 }));
 jest.mock("back-end/src/services/growthbook", () => ({
@@ -42,7 +42,7 @@ const recorder = (ownKey: boolean) =>
 // The mock factory's object is what the service reads; its flag can be
 // flipped per test. (A namespace import is a read-only interop wrapper.)
 const setCloud = (isCloud: boolean) =>
-  Object.assign(jest.requireMock("back-end/src/util/secrets"), {
+  Object.assign(jest.requireMock("back-end/src/util/env"), {
     IS_CLOUD: isCloud,
   });
 

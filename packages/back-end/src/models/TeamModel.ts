@@ -4,7 +4,7 @@ import { UpdateProps } from "shared/types/base-model";
 import { areProjectRolesValid, isRoleValid } from "shared/permissions";
 import { stringToBoolean } from "shared/util";
 import escapeRegExp from "lodash/escapeRegExp";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import {
   getCollection,
   removeMongooseFields,

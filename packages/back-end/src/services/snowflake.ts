@@ -16,7 +16,7 @@ import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
 import { getErrorMessage } from "back-end/src/util/errors";

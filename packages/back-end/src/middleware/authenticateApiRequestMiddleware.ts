@@ -53,7 +53,7 @@ import {
 import {
   DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
   IS_CLOUD,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import {
   isCrossOrgRequest,
   isProxyLoadReport,

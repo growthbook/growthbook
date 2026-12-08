@@ -3,7 +3,7 @@ import { expressjwt } from "express-jwt";
 import jwt from "jsonwebtoken";
 import { UnauthenticatedResponse } from "shared/types/sso-connection";
 import { UserInterface } from "shared/types/user";
-import { JWT_SECRET } from "back-end/src/util/secrets";
+import { JWT_SECRET } from "back-end/src/util/env";
 import {
   AuthRefreshModel,
   createRefreshToken,

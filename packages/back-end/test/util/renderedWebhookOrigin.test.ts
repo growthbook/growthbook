@@ -1,7 +1,4 @@
-import {
-  renderedWebhookOrigin,
-  secretsReplacer,
-} from "back-end/src/util/secrets";
+import { renderedWebhookOrigin, secretsReplacer } from "back-end/src/util/env";
 
 describe("secretsReplacer", () => {
   const apply = secretsReplacer({

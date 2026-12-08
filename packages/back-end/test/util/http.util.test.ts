@@ -11,8 +11,8 @@ import {
 // proxy-agent is stubbed in jest.config.js, so assert on the agent's presence, not its class.
 jest.mock("node-fetch");
 let mockUseProxy = false;
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   WEBHOOK_PROXY: "http://smokescreen.test:4750",
   MAX_WEBHOOK_TIMEOUT_SECONDS: 120,
   get USE_PROXY() {

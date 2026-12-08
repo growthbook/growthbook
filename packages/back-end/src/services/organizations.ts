@@ -105,7 +105,7 @@ import {
   IS_MULTI_ORG,
   SECRET_API_KEY,
   SECRET_API_KEY_ROLE,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { loginMethodOwnsOrg } from "back-end/src/services/auth/authChecks";
 import {
   AIKeySource,

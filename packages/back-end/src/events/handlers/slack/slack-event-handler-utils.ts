@@ -32,7 +32,7 @@ import {
   FilterDataForNotificationEvent,
   getFilterDataForNotificationEvent,
 } from "back-end/src/events/handlers/utils";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { cancellableFetch } from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 import {

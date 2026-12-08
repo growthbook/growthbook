@@ -8,7 +8,7 @@ import express, {
 import { z } from "zod";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
-import { SLACK_SIGNING_SECRET } from "back-end/src/util/secrets";
+import { SLACK_SIGNING_SECRET } from "back-end/src/util/env";
 import { isSlackSignatureValid } from "back-end/src/services/slack/slackRequestSignature";
 import * as rawSlackActionsController from "./slack-actions.controller";
 

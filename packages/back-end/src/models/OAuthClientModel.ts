@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import { OAuthClientInterface } from "shared/validators";
-import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/secrets";
+import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/env";
 
 /**
  * Public OAuth clients registered via DCR (RFC 7591).

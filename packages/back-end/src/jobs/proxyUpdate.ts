@@ -3,7 +3,7 @@ import Agenda, { Job } from "agenda";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import {
   clearProxyError,
   findSDKConnectionById,

@@ -7,7 +7,7 @@ import {
   getWebhookTimeoutMs,
 } from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
-import { SecretsReplacer } from "back-end/src/util/secrets";
+import { SecretsReplacer } from "back-end/src/util/env";
 import {
   EventWebHookResult,
   getEventWebHookSignatureForPayload,

@@ -17,7 +17,7 @@ import {
 import { ApiOrganization } from "shared/validators";
 import { getStampedOrgLimits } from "back-end/src/services/plan-limits";
 import { upgradeOrganizationDoc } from "back-end/src/util/migrations";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { NotFoundError } from "back-end/src/util/errors";
 import {
   ToInterface,

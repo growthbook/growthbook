@@ -103,7 +103,7 @@ import {
   IS_CLOUD,
   IS_MULTI_ORG,
   PROHIBITED_ORGANIZATION_NAME_REGEX,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import {
   sendInviteEmail,
   sendNewMemberEmail,

@@ -5,7 +5,7 @@ import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WebhookInterface, WebhookPayloadFormat } from "shared/types/webhook";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
-import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/secrets";
+import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/env";
 import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
 import { logger } from "back-end/src/util/logger";
 import { filterRefreshableSDKConnections } from "back-end/src/util/features";

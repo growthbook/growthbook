@@ -13,7 +13,7 @@ import {
   getInstallation,
   getInstallationCached,
 } from "back-end/src/models/InstallationModel";
-import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/secrets";
+import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/env";
 import { getInstallationDatasources } from "back-end/src/models/DataSourceModel";
 import {
   getAllOrgMemberInfoInDb,

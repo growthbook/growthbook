@@ -4,7 +4,7 @@ import { initializeGrowthBookClient } from "back-end/src/services/growthbook";
 
 const mockEvalFeature = jest.fn();
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   IS_CLOUD: false,
 }));
 

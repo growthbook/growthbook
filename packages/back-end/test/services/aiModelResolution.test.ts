@@ -17,8 +17,8 @@ type AISettingsContext = Parameters<
 const loadModule = (isCloud: boolean, owned: AIProvider[]) => {
   let mod: OrganizationsModule | undefined;
   jest.isolateModules(() => {
-    jest.doMock("back-end/src/util/secrets", () => ({
-      ...jest.requireActual("back-end/src/util/secrets"),
+    jest.doMock("back-end/src/util/env", () => ({
+      ...jest.requireActual("back-end/src/util/env"),
       IS_CLOUD: isCloud,
     }));
     jest.doMock("back-end/src/services/aiCredentials", () => ({

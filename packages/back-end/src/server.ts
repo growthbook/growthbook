@@ -10,7 +10,7 @@ import {
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
-} from "./util/secrets";
+} from "./util/env";
 import {
   initializeGrowthBookClient,
   destroyGrowthBookClient,

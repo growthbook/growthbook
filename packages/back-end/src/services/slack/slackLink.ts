@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { signState, verifySignedState } from "back-end/src/util/signedState";
 
 const LINK_STATE_MAX_AGE_MS = 15 * 60 * 1000;

@@ -11,7 +11,7 @@ import {
   EMAIL_PORT,
   SITE_MANAGER_EMAIL,
   APP_ORIGIN,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { getEmailFromUserId } from "back-end/src/models/UserModel";
 import { NotFoundError } from "back-end/src/util/errors";
 import { getInviteUrl } from "./organizations";

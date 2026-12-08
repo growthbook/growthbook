@@ -1,13 +1,13 @@
 import { AICredentialInterface } from "shared/validators";
 import { AI_PROVIDER_META, AI_PROVIDERS, AIProvider } from "shared/ai";
 
-// Env vars are captured at module load in util/secrets, so they have to be set
+// Env vars are captured at module load in util/env, so they have to be set
 // before the module graph is required. Each test builds its own module instance
 // via jest.isolateModules to get a clean env AND a clean per-request cache.
 type AICredentialsModule = typeof import("back-end/src/services/aiCredentials");
 type AIKeyContext = Parameters<AICredentialsModule["getResolvedAIKeys"]>[0];
 
-// Everything util/secrets reads that can change what getResolvedAIKeys returns.
+// Everything util/env reads that can change what getResolvedAIKeys returns.
 // Cleared before each load so a test asserts exactly the environment it
 // declares — otherwise a provider key exported in the developer's own shell
 // leaks in as a deployment-level key and outranks the stored credential when

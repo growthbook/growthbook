@@ -4,7 +4,7 @@ import yaml from "js-yaml";
 import type { OrgSkillSummary, SkillSummary } from "shared/ai-chat";
 import type { OrganizationInterface } from "shared/types/organization";
 import { logger } from "back-end/src/util/logger";
-import { AGENT_SKILLS_DIR } from "back-end/src/util/secrets";
+import { AGENT_SKILLS_DIR } from "back-end/src/util/env";
 
 /**
  * Agent skills teach the generic agent how to use slices of the GrowthBook

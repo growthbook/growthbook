@@ -3,7 +3,7 @@ import {
   oauthGrantValidator,
   OAuthTokenPermissions,
 } from "shared/validators";
-import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/secrets";
+import { OAUTH_REFRESH_TOKEN_TTL_SECONDS } from "back-end/src/util/env";
 import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 

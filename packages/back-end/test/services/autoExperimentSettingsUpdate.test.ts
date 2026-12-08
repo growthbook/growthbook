@@ -4,7 +4,7 @@ import type { ReqContext } from "back-end/types/request";
 import { getAutoExperimentSettingsUpdate } from "back-end/src/services/autoExperiments";
 
 let mockMode: AutoExperimentsMode = "allowed";
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   get AUTO_EXPERIMENTS_MODE() {
     return mockMode;
   },

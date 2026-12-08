@@ -11,7 +11,7 @@ jest.mock("@google-cloud/bigquery", () => ({
     dataset: jest.fn(() => mockDataset),
   })),
 }));
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   __esModule: true,
   IS_CLOUD: true,
   WEBHOOK_PROXY: "http://egress-proxy.internal:4750",

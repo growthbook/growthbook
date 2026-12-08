@@ -11,7 +11,7 @@ import {
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
 import { logger } from "back-end/src/util/logger";
-import { ENVIRONMENT } from "back-end/src/util/secrets";
+import { ENVIRONMENT } from "back-end/src/util/env";
 
 type ConnectionOptions = Parameters<DBSQLClient["connect"]>[0];
 

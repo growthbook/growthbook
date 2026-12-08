@@ -229,7 +229,7 @@ import {
   APP_ORIGIN,
   DEFAULT_CONVERSION_WINDOW_HOURS,
   EXPERIMENT_REFRESH_FREQUENCY,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
 import {

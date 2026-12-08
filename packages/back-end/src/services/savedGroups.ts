@@ -32,7 +32,7 @@ import {
   BadRequestError,
   PlanDoesNotAllowError,
 } from "back-end/src/util/errors";
-import { IS_CLOUD, UPLOAD_METHOD } from "back-end/src/util/secrets";
+import { IS_CLOUD, UPLOAD_METHOD } from "back-end/src/util/env";
 import {
   getBackendFeatureValue,
   getTrustedOrgAttributes,

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { z } from "zod";
-import { JWT_SECRET } from "back-end/src/util/secrets";
+import { JWT_SECRET } from "back-end/src/util/env";
 
 const sign = (payload: string) =>
   createHmac("sha256", JWT_SECRET).update(payload).digest("base64url");

@@ -1,7 +1,7 @@
 import { logger } from "back-end/src/util/logger";
 import { ensureDefinitionsVersionIndex } from "back-end/src/models/DefinitionsVersionModel";
 import { backfillAutoExperimentSettings } from "back-end/src/services/autoExperimentsBackfill";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import mongoInit from "./mongo";
 import { queueInit } from "./queue";
 

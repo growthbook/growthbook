@@ -56,7 +56,7 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 
 // Max time to wait synchronously for an exploration's queries before

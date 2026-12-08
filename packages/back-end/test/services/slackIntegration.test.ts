@@ -6,14 +6,14 @@ import {
   getSlackOAuthAuthorizeUrl,
 } from "back-end/src/services/slackIntegration";
 import { cancellableFetch } from "back-end/src/util/http.util";
-import { JWT_SECRET } from "back-end/src/util/secrets";
+import { JWT_SECRET } from "back-end/src/util/env";
 
 jest.mock("back-end/src/util/http.util", () => ({
   cancellableFetch: jest.fn(),
 }));
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   APP_ORIGIN: "https://growthbook.example",
   JWT_SECRET: "test-jwt-secret",
   SLACK_CLIENT_ID: "slack-client-id",

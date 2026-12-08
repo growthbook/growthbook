@@ -11,7 +11,7 @@ import {
   recordEventForwarderCreateFailure,
 } from "back-end/src/services/eventForwarder/config";
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   ENCRYPTION_KEY: "test-encryption-key-for-event-forwarder!!",
 }));
 

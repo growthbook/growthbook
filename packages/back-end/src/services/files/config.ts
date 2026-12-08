@@ -9,7 +9,7 @@ import {
   VISUAL_EDITOR_ASSETS_S3_DOMAIN,
   VISUAL_EDITOR_ASSETS_GCS_BUCKET_NAME,
   VISUAL_EDITOR_ASSETS_GCS_DOMAIN,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 // "private" is the existing bucket served via signed URLs.
 // "visual-editor-assets" is the public, CDN-fronted bucket.

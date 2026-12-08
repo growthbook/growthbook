@@ -13,7 +13,7 @@ jest.mock("back-end/src/services/python", () => ({
   })),
 }));
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   CACHE_CONTROL_MAX_AGE: 30,
   CACHE_CONTROL_STALE_WHILE_REVALIDATE: 3600,
   CACHE_CONTROL_STALE_IF_ERROR: 36000,

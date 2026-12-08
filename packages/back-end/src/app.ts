@@ -30,7 +30,7 @@ import {
   IS_CLOUD,
   OAUTH_AS_ENABLED,
   SENTRY_DSN,
-} from "./util/secrets";
+} from "./util/env";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
 import { trackRequestCompletion } from "./services/growthbook";

@@ -55,7 +55,7 @@ import {
   healPriorSettings,
   healMetricOverrides,
 } from "back-end/src/util/priors";
-import { DEFAULT_CONVERSION_WINDOW_HOURS } from "./secrets";
+import { DEFAULT_CONVERSION_WINDOW_HOURS } from "./env";
 
 function roundVariationWeight(num: number): number {
   return Math.round(num * 1000) / 1000;

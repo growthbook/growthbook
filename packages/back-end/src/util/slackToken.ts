@@ -1,5 +1,5 @@
 import { AES, enc, format } from "crypto-js";
-import { ENCRYPTION_KEY } from "back-end/src/util/secrets";
+import { ENCRYPTION_KEY } from "back-end/src/util/env";
 
 const ENCRYPTED_SLACK_TOKEN_PREFIX = "encrypted:v1:";
 

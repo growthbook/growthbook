@@ -33,7 +33,7 @@ import {
   API_RATE_LIMIT_SEPARATE_WRITES,
   IS_CLOUD,
   SENTRY_DSN,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import {
   ApiRateLimitSettings,
   getApiRateLimitBucket,

@@ -1,7 +1,7 @@
 import { OrganizationInterface } from "shared/types/organization";
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: true,
 }));
 jest.mock("back-end/src/enterprise/licenseUtil", () => ({

@@ -10,7 +10,7 @@ import {
   findOrganizationById,
   hasOrganization,
 } from "back-end/src/models/OrganizationModel";
-import { IS_CLOUD, IS_LOCALHOST } from "back-end/src/util/secrets";
+import { IS_CLOUD, IS_LOCALHOST } from "back-end/src/util/env";
 import {
   deleteAuthCookies,
   getAuthConnection,

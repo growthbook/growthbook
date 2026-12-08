@@ -44,7 +44,7 @@ import {
   updateUser,
 } from "back-end/src/models/UserModel";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import {
   findAllOrganizations,
   findOrganizationsByMemberIds,

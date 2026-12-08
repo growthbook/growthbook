@@ -50,7 +50,7 @@ import {
   TerminalPublishError,
   getErrorMessage,
 } from "back-end/src/util/errors";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { buildArmAcknowledgments } from "back-end/src/services/armGuards";
 import {
   assertWebhookSecrets,

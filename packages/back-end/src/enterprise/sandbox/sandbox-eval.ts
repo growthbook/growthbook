@@ -33,7 +33,7 @@ import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { ConfigInterface } from "shared/types/config";
 import { ExperimentInterface } from "shared/types/experiment";
 import { CustomHookError, SoftWarningError } from "back-end/src/util/errors";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { Context } from "back-end/src/models/BaseModel";

@@ -13,8 +13,8 @@ import { getAgendaInstance } from "back-end/src/services/queueing";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { ReqContextClass } from "back-end/src/services/context";
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   CRON_ENABLED: 0,
 }));
 

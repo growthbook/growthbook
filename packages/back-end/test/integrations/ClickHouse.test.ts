@@ -22,8 +22,8 @@ jest.mock("fs/promises", () => {
   const actual = jest.requireActual("fs/promises");
   return { ...actual, readFile: jest.fn(actual.readFile) };
 });
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: false,
   IS_MULTI_ORG: false,
 }));
@@ -31,7 +31,7 @@ jest.mock("back-end/src/util/secrets", () => ({
 const mockSecrets = jest.requireMock<{
   IS_CLOUD: boolean;
   IS_MULTI_ORG: boolean;
-}>("back-end/src/util/secrets");
+}>("back-end/src/util/env");
 const mockReadFile = jest.mocked(readFile);
 const mockCreateClient = createClient as jest.MockedFunction<
   typeof createClient

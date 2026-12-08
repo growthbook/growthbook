@@ -59,7 +59,7 @@ type MyType = z.infer<typeof mySchema>;
 
 ### Environment Variables
 
-- Back-end: Define in `packages/back-end/src/util/secrets.ts`
+- Back-end: Define in `packages/back-end/src/util/env.ts`
 - Front-end: Define in `packages/front-end/pages/api/init.ts` and `packages/front-end/services/env.ts`
 - Use environment-specific `.env.local` files for local overrides
 - DO NOT reference `process.env` directly outside of the files above.

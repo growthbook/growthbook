@@ -55,7 +55,7 @@ jest.mock("back-end/src/services/organizations", () => ({
   getContextForUserIdInOrg: jest.fn(),
 }));
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   APP_ORIGIN: "http://localhost:3000",
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: 3600,
   OAUTH_REFRESH_TOKEN_TTL_SECONDS: 86400,

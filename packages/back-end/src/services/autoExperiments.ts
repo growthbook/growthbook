@@ -30,7 +30,7 @@ import type {
 } from "back-end/src/services/features";
 import type { ReqContext } from "back-end/types/request";
 import { BadRequestError } from "back-end/src/util/errors";
-import { AUTO_EXPERIMENTS_MODE } from "back-end/src/util/secrets";
+import { AUTO_EXPERIMENTS_MODE } from "back-end/src/util/env";
 
 type Context = ReqContext | ApiReqContext;
 

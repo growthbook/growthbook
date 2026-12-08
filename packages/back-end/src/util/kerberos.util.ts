@@ -5,7 +5,7 @@ import {
   GSS_MECH_OID_KRB5,
 } from "kerberos";
 import { logger } from "./logger";
-import { IS_CLOUD } from "./secrets";
+import { IS_CLOUD } from "./env";
 
 export async function getKerberosHeader(
   servicePrincipal: string,

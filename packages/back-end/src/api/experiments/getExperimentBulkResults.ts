@@ -15,7 +15,7 @@ import {
 import {
   EXPERIMENT_BULK_RESULTS_ENABLED,
   EXPERIMENT_BULK_RESULTS_RATE_LIMIT_MAX,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
 
 export const getExperimentBulkResults = createApiRequestHandler({

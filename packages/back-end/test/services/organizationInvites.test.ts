@@ -39,8 +39,8 @@ jest.mock("back-end/src/services/plan-limits", () => ({
   })),
 }));
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: true,
 }));
 

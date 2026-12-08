@@ -1,5 +1,5 @@
 import { getDocsPageValidator, searchDocsValidator } from "shared/validators";
-import { DOCS_LOOKUP_RATE_LIMIT_MAX } from "back-end/src/util/secrets";
+import { DOCS_LOOKUP_RATE_LIMIT_MAX } from "back-end/src/util/env";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { NotFoundError } from "back-end/src/util/errors";
 import { getDocsPage, searchDocs } from "back-end/src/services/docs/docs";

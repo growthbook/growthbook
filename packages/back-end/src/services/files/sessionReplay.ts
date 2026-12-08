@@ -4,7 +4,7 @@ import {
   S3_SESSION_REPLAY_BUCKET,
   S3_SESSION_REPLAY_BUCKET_EU,
   S3_SESSION_REPLAY_ASSUME_ROLE,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { buildS3Client, s3GetObjectBuffer, s3ListByPrefix } from "./s3";
 
 // --- Session-replay helpers ---

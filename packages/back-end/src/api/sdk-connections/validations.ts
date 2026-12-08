@@ -16,7 +16,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { getEnvironments } from "back-end/src/services/organizations";
 import { assertCanEnableTraces } from "back-end/src/models/SdkConnectionModel";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { BadRequestError } from "back-end/src/util/errors";
 
 const capabilityParams = [

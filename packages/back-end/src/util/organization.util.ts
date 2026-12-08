@@ -11,7 +11,7 @@ import {
   intersectUserPermissions,
 } from "shared/permissions";
 import { SuperAdmin } from "shared/validators";
-import { SUPERADMIN_DEFAULT_ROLE } from "./secrets";
+import { SUPERADMIN_DEFAULT_ROLE } from "./env";
 
 export function getEnvironmentIdsFromOrg(org: OrganizationInterface): string[] {
   return getEnvironments(org).map((e) => e.id);

@@ -2,7 +2,7 @@ import { ApiReport } from "shared/validators";
 import { ReportInterface } from "shared/types/report";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { toApiAssignmentQueryRef } from "shared/util";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";

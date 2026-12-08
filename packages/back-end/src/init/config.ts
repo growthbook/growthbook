@@ -21,7 +21,7 @@ import {
   EMAIL_HOST_PASSWORD,
   EMAIL_HOST_USER,
   EMAIL_PORT,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import {
   upgradeMetricDoc,

@@ -5,10 +5,7 @@ import {
   WebhookSecretInterface,
   webhookSecretSchema,
 } from "shared/validators";
-import {
-  renderedWebhookOrigin,
-  secretsReplacer,
-} from "back-end/src/util/secrets";
+import { renderedWebhookOrigin, secretsReplacer } from "back-end/src/util/env";
 import { webhookSecretApiSpec } from "back-end/src/api/specs/webhook-secret.spec";
 import { MakeModelClass } from "./BaseModel";
 

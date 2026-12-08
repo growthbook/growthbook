@@ -24,7 +24,7 @@ import {
   getIngestorHost,
   isGrowthBookTelemetryDebug,
   isGrowthBookTelemetryEnabled,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 // Set up Node.js polyfills for streaming support
 setPolyfills({ EventSource });

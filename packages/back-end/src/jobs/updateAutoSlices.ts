@@ -12,7 +12,7 @@ import {
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { logger } from "back-end/src/util/logger";
-import { AUTO_SLICE_UPDATE_FREQUENCY_HOURS } from "back-end/src/util/secrets";
+import { AUTO_SLICE_UPDATE_FREQUENCY_HOURS } from "back-end/src/util/env";
 import { type TopValuesUpdate } from "back-end/src/util/topValues";
 import {
   runColumnsTopValueCountsQuery,

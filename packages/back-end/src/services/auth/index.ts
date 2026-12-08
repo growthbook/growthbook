@@ -19,7 +19,7 @@ import {
   IS_CLOUD,
   IS_LOCALHOST,
   SUPER_ADMIN_AUTH_SUB_PREFIX,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   hasUser,

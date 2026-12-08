@@ -1,5 +1,5 @@
 import { ApiReqContext } from "back-end/types/api";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { BadRequestError } from "back-end/src/util/errors";
 
 // Hook execution is disabled on Cloud (the isolated-vm sandbox is self-hosted

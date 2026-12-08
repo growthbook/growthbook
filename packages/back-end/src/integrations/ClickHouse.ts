@@ -29,7 +29,7 @@ import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseC
 import { logger } from "back-end/src/util/logger";
 import { metrics } from "back-end/src/util/metrics";
 import { getErrorMessage } from "back-end/src/util/errors";
-import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/secrets";
+import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/env";
 import SqlIntegration from "./SqlIntegration";
 
 // Matches ClickHouse DateTime/DateTime64 column types with no explicit

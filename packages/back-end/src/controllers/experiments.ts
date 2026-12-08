@@ -156,7 +156,7 @@ import {
   cancelExperimentSnapshot,
   interruptIncrementalReaders,
 } from "back-end/src/services/snapshotCancellation";
-import { IMPORT_LIMIT_DAYS } from "back-end/src/util/secrets";
+import { IMPORT_LIMIT_DAYS } from "back-end/src/util/env";
 import {
   auditDetailsCreate,
   auditDetailsDelete,

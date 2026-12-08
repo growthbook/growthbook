@@ -23,7 +23,7 @@ import {
   createApiRequestHandler,
   validatePagination,
 } from "back-end/src/util/handler";
-import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/secrets";
+import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/env";
 import { findSDKConnectionByKeyForOrg } from "back-end/src/models/SdkConnectionModel";
 
 export const emptyListResponse = (limit: number, offset: number) => ({

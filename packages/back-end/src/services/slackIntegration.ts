@@ -16,7 +16,7 @@ import {
   APP_ORIGIN,
   SLACK_CLIENT_ID,
   SLACK_CLIENT_SECRET,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import {
   createEventWebHook,

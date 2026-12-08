@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { AITokenUsageInterface } from "shared/ai";
 import { OrganizationInterface } from "shared/types/organization";
 import { parseEnvInt } from "shared/util";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { getEffectiveAccountPlan } from "back-end/src/enterprise/licenseUtil";
 
 type AITokenUsageDocument = mongoose.Document & AITokenUsageInterface;

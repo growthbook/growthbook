@@ -3,8 +3,8 @@ import { ReqContext } from "back-end/types/request";
 import { fireGlobalSdkWebhooks } from "back-end/src/jobs/sdkWebhooks";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   // No global webhooks configured (the WEBHOOKS env var is unset)
   WEBHOOKS: [],
 }));

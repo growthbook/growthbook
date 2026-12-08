@@ -29,7 +29,7 @@ import {
   IS_CLOUD,
   USE_PROXY,
   WEBHOOK_PROXY,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { _dangerousGetSSOConnectionById } from "back-end/src/models/SSOConnectionModel";
 import {
   getUserLoginPropertiesFromRequest,

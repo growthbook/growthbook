@@ -35,7 +35,7 @@ import {
   RowFilter,
   StandardFactMetricInterface,
 } from "shared/types/fact-table";
-import { DEFAULT_CONVERSION_WINDOW_HOURS } from "back-end/src/util/secrets";
+import { DEFAULT_CONVERSION_WINDOW_HOURS } from "back-end/src/util/env";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import {

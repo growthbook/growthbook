@@ -13,7 +13,7 @@ import JSON5 from "json5";
 import { MultipleExperimentMetricAnalysis } from "shared/types/stats";
 import type { ExperimentDataForStatsEngine } from "shared/types/stats";
 import { logger } from "back-end/src/util/logger";
-import { ENVIRONMENT, IS_CLOUD } from "back-end/src/util/secrets";
+import { ENVIRONMENT, IS_CLOUD } from "back-end/src/util/env";
 import { metrics } from "back-end/src/util/metrics";
 
 type PythonServerResponse<T> = {

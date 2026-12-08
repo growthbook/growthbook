@@ -11,7 +11,7 @@ import {
   MISTRAL_API_KEY,
   OPENAI_API_KEY,
   XAI_API_KEY,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { fetch } from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 

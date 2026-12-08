@@ -14,7 +14,7 @@ import {
   createApiRequestHandler,
   validatePagination,
 } from "back-end/src/util/handler";
-import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/secrets";
+import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/env";
 import { toApiRevision } from "back-end/src/services/features";
 import { BadRequestError } from "back-end/src/util/errors";
 

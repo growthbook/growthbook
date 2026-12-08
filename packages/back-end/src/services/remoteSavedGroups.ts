@@ -52,7 +52,7 @@ import {
 import {
   IS_CLOUD,
   REMOTE_SAVED_GROUP_MAX_UPLOAD_MB,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 const MAX_UPLOAD_BYTES = REMOTE_SAVED_GROUP_MAX_UPLOAD_MB * 1024 * 1024;
 

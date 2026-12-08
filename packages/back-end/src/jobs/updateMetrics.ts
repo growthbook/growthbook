@@ -6,7 +6,7 @@ import {
   refreshMetric,
 } from "back-end/src/services/experiments";
 import { getMetricById } from "back-end/src/models/MetricModel";
-import { METRIC_REFRESH_FREQUENCY } from "back-end/src/util/secrets";
+import { METRIC_REFRESH_FREQUENCY } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import {

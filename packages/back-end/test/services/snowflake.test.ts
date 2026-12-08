@@ -18,8 +18,8 @@ const loadModule = (isCloud: boolean) => {
     | undefined;
   let createConnection: jest.Mock | undefined;
   jest.isolateModules(() => {
-    jest.doMock("back-end/src/util/secrets", () => ({
-      ...jest.requireActual("back-end/src/util/secrets"),
+    jest.doMock("back-end/src/util/env", () => ({
+      ...jest.requireActual("back-end/src/util/env"),
       IS_CLOUD: isCloud,
     }));
     ({ buildSnowflakeConnection } = jest.requireActual<SnowflakeModule>(

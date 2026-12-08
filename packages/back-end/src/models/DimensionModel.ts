@@ -5,7 +5,7 @@ import { getDimensionTiming } from "shared/experiments";
 import { getConfigDimensions, usingFileConfig } from "back-end/src/init/config";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
-import { ALLOW_CREATE_DIMENSIONS } from "back-end/src/util/secrets";
+import { ALLOW_CREATE_DIMENSIONS } from "back-end/src/util/env";
 import { touchDefinitionsVersion } from "back-end/src/models/DefinitionsVersionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 

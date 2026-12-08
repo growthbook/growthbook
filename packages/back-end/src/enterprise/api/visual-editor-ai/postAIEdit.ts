@@ -12,7 +12,7 @@ import {
 import { getAISettingsForOrg } from "back-end/src/services/organizations";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { logger } from "back-end/src/util/logger";
-import { IS_CLOUD, JWT_SECRET } from "back-end/src/util/secrets";
+import { IS_CLOUD, JWT_SECRET } from "back-end/src/util/env";
 import {
   answeredToolCalls,
   generatedImagesIn,

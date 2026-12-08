@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { getUploadsDir } from "back-end/src/services/files";
-import { UPLOAD_METHOD } from "back-end/src/util/secrets";
+import { UPLOAD_METHOD } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 
 // When using local file storage, verify the uploads directory is writable by the

@@ -5,7 +5,7 @@ import {
   validatePagination,
 } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/secrets";
+import { API_ALLOW_SKIP_PAGINATION } from "back-end/src/util/env";
 import {
   assertUserScopedKeyForMine,
   buildRevisionStatusFilter,

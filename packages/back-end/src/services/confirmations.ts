@@ -51,7 +51,7 @@ import {
   APP_ORIGIN,
   ENCRYPTION_KEY,
   IS_MULTI_ORG,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { PAYLOAD_AFFECTING_EXPERIMENT_FIELDS } from "back-end/src/services/experimentPayloadFields";
 
 const TTL_MS = 60 * 60 * 1000;

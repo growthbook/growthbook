@@ -7,7 +7,7 @@ import {
   MAX_WEBHOOK_TIMEOUT_SECONDS,
   USE_PROXY,
   WEBHOOK_PROXY,
-} from "./secrets";
+} from "./env";
 
 const DEFAULT_WEBHOOK_TIMEOUT_SECONDS = 30;
 

@@ -3,7 +3,7 @@ import { fetch } from "back-end/src/util/http.util";
 import {
   MINTLIFY_ASSISTANT_API_KEY,
   MINTLIFY_DOCS_DOMAIN,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 const BASE_URL = "https://api.mintlify.com/discovery/v1";
 const TIMEOUT_MS = 10000;

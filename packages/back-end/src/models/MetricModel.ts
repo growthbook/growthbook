@@ -12,7 +12,7 @@ import {
 import { getConfigMetrics, usingFileConfig } from "back-end/src/init/config";
 import { upgradeMetricDoc } from "back-end/src/util/migrations";
 import { validatePriorSettings } from "back-end/src/util/priors";
-import { ALLOW_CREATE_METRICS } from "back-end/src/util/secrets";
+import { ALLOW_CREATE_METRICS } from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import {

@@ -9,7 +9,7 @@ import {
   LICENSE_SERVER_URL,
 } from "back-end/src/enterprise/licenseUtil";
 import { getEffectiveAccountPlan } from "back-end/src/enterprise";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 
 const PLANS_WITH_UNLIMITED_USAGE: AccountPlan[] = [

@@ -122,7 +122,7 @@ import {
   updateDataSourceWithChecks,
   withDefaultEventSettings,
 } from "back-end/src/services/datasourceChanges";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { removeManagedWarehouseLegacyIdentifier } from "back-end/src/services/clickhouse";
 import { requestManagedWarehouseRecreates } from "back-end/src/services/managedWarehouseRecreate";
 import { queueManagedWarehouseRecreate } from "back-end/src/jobs/recreateManagedWarehouseTables";

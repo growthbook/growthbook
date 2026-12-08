@@ -34,7 +34,7 @@ import {
 import { fetchTableData } from "back-end/src/services/informationSchema";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 
 /**
  * Ensures all dataVizConfig items have IDs. Adds IDs to any items that don't have them.

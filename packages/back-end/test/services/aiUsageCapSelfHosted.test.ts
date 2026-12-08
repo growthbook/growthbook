@@ -1,7 +1,7 @@
 // Companion to aiUsageCap.test.ts. IS_CLOUD is mocked per file, so the
 // self-hosted half of the gate needs its own module instance.
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: false,
 }));
 jest.mock("back-end/src/services/organizations", () => ({

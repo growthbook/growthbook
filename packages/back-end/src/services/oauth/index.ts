@@ -11,7 +11,7 @@ import {
   OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   OAUTH_ISSUER,
   OAUTH_REFRESH_TOKEN_TTL_SECONDS,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import { OAuthAuthCodeModel } from "back-end/src/models/OAuthAuthCodeModel";
 import {

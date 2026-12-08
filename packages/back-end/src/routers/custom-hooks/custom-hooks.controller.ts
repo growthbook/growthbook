@@ -3,7 +3,7 @@ import { CreateProps, UpdateProps } from "shared/types/base-model";
 import { CustomHookEntityType, CustomHookInterface } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { runCustomHookTest } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { revertCustomHookToVersion } from "back-end/src/services/customHookHistory";

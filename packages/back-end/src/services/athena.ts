@@ -12,7 +12,7 @@ import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { getFactTableTypeFromTrinoType } from "back-end/src/util/warehouseColumnTypes";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 
 async function assumeRole(params: AthenaConnectionParams) {
   // build sts client

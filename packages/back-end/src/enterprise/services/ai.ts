@@ -64,7 +64,7 @@ import {
   estimateAICompletionUsd,
   estimateAIStepsUsd,
 } from "back-end/src/services/aiCost";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import { getAITelemetry } from "back-end/src/services/ingestorTraces";
 
 const usesOwnAIKey = (

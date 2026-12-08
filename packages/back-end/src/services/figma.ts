@@ -5,7 +5,7 @@ import {
   ENCRYPTION_KEY,
   FIGMA_OAUTH_CLIENT_ID,
   FIGMA_OAUTH_CLIENT_SECRET,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 import { fetch } from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 

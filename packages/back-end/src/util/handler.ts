@@ -44,7 +44,7 @@ import {
   UnscopedRuleError,
   ForbiddenError,
 } from "./errors";
-import { IS_MULTI_ORG } from "./secrets";
+import { IS_MULTI_ORG } from "./env";
 
 export type { ApiEndpointSpec, ExampleRequest, HttpVerb, RequestSchemas };
 

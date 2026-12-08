@@ -114,7 +114,7 @@ jest.mock("back-end/src/util/logger", () => ({
   },
 }));
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   IS_CLOUD: false,
 }));
 

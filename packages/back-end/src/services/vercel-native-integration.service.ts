@@ -5,7 +5,7 @@ import { FeatureInterface } from "shared/types/feature";
 import { ExperimentInterface } from "shared/types/experiment";
 import { VercelInstallationNotFound } from "back-end/src/util/errors";
 import { findVercelInstallationByOrganization } from "back-end/src/models/VercelNativeIntegrationModel";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
 import { ReqContextClass } from "back-end/src/services/context";

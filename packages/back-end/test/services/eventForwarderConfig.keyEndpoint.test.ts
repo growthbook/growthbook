@@ -5,7 +5,7 @@ import {
   assertEventForwarderKeyStaysWithDestination,
   getEventForwarderBigQueryConnectionParams,
 } from "back-end/src/services/eventForwarder/config";
-import { ENCRYPTION_KEY } from "back-end/src/util/secrets";
+import { ENCRYPTION_KEY } from "back-end/src/util/env";
 import { ReqContext } from "back-end/types/request";
 
 const key = JSON.stringify({

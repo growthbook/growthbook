@@ -6,7 +6,7 @@ import {
   AI_IMAGE_OPTIMIZATION_TIMEOUT_MS,
   KRAKEN_API_KEY,
   KRAKEN_API_SECRET,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 // AI-generated images are optimized via the Kraken.io API (resize + WebP),
 

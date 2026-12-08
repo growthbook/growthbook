@@ -8,7 +8,7 @@ import { TeamInterface } from "shared/types/team";
 import { FeatureInterface } from "shared/types/feature";
 import { MetricInterface } from "shared/types/metric";
 import { DataSourceInterface } from "shared/types/datasource";
-import { SUPERADMIN_DEFAULT_ROLE } from "back-end/src/util/secrets";
+import { SUPERADMIN_DEFAULT_ROLE } from "back-end/src/util/env";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 
 /**

@@ -10,7 +10,7 @@ import {
   _dangerousGetAllDatasources,
 } from "back-end/src/models/DataSourceModel";
 import { usingFileConfig } from "back-end/src/init/config";
-import { ENCRYPTION_KEY, IS_CLOUD } from "back-end/src/util/secrets";
+import { ENCRYPTION_KEY, IS_CLOUD } from "back-end/src/util/env";
 import { init } from "back-end/src/init";
 import { encryptParams } from "back-end/src/services/datasource";
 import {

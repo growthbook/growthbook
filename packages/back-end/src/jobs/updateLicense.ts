@@ -6,7 +6,7 @@
  */
 import Agenda from "agenda";
 import { getSelfHostedOrganization } from "back-end/src/models/OrganizationModel";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import {
   getLicenseMetaData,
   getUserCodesForOrg,

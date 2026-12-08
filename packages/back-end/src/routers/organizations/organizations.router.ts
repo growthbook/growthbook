@@ -1,7 +1,7 @@
 import express from "express";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 import {
   deleteApiKeyValidator,
   postApiKeyRevealValidator,

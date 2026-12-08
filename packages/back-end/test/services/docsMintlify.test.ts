@@ -1,5 +1,5 @@
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   MINTLIFY_ASSISTANT_API_KEY: "mint_dsc_test",
 }));
 jest.mock("back-end/src/util/http.util", () => ({

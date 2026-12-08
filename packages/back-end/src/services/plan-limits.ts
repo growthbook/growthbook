@@ -15,7 +15,7 @@ import {
   getTrustedOrgAttributes,
   initializeGrowthBookClient,
 } from "back-end/src/services/growthbook";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 
 // Always stamp: skipping a stamp permanently exempts the org from limits.
 export async function getStampedOrgLimits(): Promise<OrgLimits> {

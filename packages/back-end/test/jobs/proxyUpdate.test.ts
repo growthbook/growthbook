@@ -32,8 +32,8 @@ import {
 } from "back-end/test/test-helpers";
 
 // On Cloud each connection sets its own proxy host
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: true,
 }));
 jest.mock("back-end/src/controllers/features", () => ({

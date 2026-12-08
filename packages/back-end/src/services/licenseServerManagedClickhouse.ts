@@ -13,7 +13,7 @@ import type { RequestInit, Response } from "node-fetch";
 import { LICENSE_SERVER_URL } from "back-end/src/enterprise/licenseUtil";
 import { logger } from "back-end/src/util/logger";
 import { fetch } from "back-end/src/util/http.util";
-import { CLOUD_SECRET, IS_CLOUD } from "back-end/src/util/secrets";
+import { CLOUD_SECRET, IS_CLOUD } from "back-end/src/util/env";
 
 const MAX_SENTRY_RESPONSE_BODY_LENGTH = 16_000;
 /** Long cap so outbound requests cannot hang indefinitely (e.g. black-holed TCP). */

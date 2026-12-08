@@ -31,7 +31,7 @@ import {
 import { runAIEnabledGates } from "back-end/src/enterprise/services/ai-access";
 import { transcribeAudio } from "back-end/src/enterprise/services/stt";
 import { getTokensUsedByOrganization } from "back-end/src/models/AITokenUsageModel";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/env";
 
 type GetTokenUsageResponse = {
   status: 200;

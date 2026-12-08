@@ -10,7 +10,7 @@ import {
   LICENSE_SERVER_URL,
 } from "back-end/src/enterprise/licenseUtil";
 import { logger } from "back-end/src/util/logger";
-import { CLOUD_SECRET, IS_CLOUD } from "back-end/src/util/secrets";
+import { CLOUD_SECRET, IS_CLOUD } from "back-end/src/util/env";
 
 const COOKIE_NAME = "gb_attr";
 const COOKIE_MAX_AGE_DAYS = 30;

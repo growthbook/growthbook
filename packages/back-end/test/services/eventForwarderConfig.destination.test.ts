@@ -7,7 +7,7 @@ import {
 
 const ENCRYPTION_KEY = "test-encryption-key-for-event-forwarder!!";
 
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   ENCRYPTION_KEY: "test-encryption-key-for-event-forwarder!!",
 }));
 

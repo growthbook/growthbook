@@ -3,8 +3,8 @@ import { AIKeySource } from "back-end/src/services/aiCredentials";
 import { ReqContext } from "back-end/types/request";
 
 // The cap only exists on Cloud, so every case here is a Cloud case.
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: true,
 }));
 jest.mock("back-end/src/services/organizations", () => {

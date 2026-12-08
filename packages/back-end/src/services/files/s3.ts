@@ -11,11 +11,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { fromTemporaryCredentials } from "@aws-sdk/credential-providers";
-import {
-  S3_REGION,
-  S3_ENDPOINT,
-  AWS_ASSUME_ROLE,
-} from "back-end/src/util/secrets";
+import { S3_REGION, S3_ENDPOINT, AWS_ASSUME_ROLE } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { joinUrl } from "./config";
 import { FileStorage } from "./types";

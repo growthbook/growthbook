@@ -20,8 +20,8 @@ jest.mock("back-end/src/models/UserModel", () => ({
   ...jest.requireActual("back-end/src/models/UserModel"),
   getUserById: jest.fn(),
 }));
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   IS_CLOUD: false,
 }));
 jest.mock("back-end/src/services/context", () => ({

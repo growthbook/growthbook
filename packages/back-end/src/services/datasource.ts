@@ -41,7 +41,7 @@ import {
 } from "shared/util";
 import { columnNamesMatch, determineColumnTypes } from "back-end/src/util/sql";
 import { detectColumnsFromQueryResult } from "back-end/src/util/factTable";
-import { ENCRYPTION_KEY } from "back-end/src/util/secrets";
+import { ENCRYPTION_KEY } from "back-end/src/util/env";
 import GoogleAnalytics from "back-end/src/integrations/GoogleAnalytics";
 import Athena from "back-end/src/integrations/Athena";
 import Presto from "back-end/src/integrations/Presto";

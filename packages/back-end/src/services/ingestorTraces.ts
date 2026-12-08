@@ -28,7 +28,7 @@ import { getBuild } from "back-end/src/util/build";
 import {
   INGESTOR_TRACES_CLIENT_KEY,
   INGESTOR_TRACES_ENDPOINT,
-} from "back-end/src/util/secrets";
+} from "back-end/src/util/env";
 
 // Separate from the app's Datadog or OpenTelemetry tracing: never registered
 // globally, and only the AI SDK is handed its tracer.

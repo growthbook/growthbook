@@ -23,7 +23,7 @@ import { renderNotificationCard } from "back-end/src/services/notificationCards/
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
 import { cancellableFetch } from "back-end/src/util/http.util";
 import { getEventWebHookSignatureForPayload } from "back-end/src/events/handlers/webhooks/event-webhooks-utils";
-import { secretsReplacer } from "back-end/src/util/secrets";
+import { secretsReplacer } from "back-end/src/util/env";
 
 jest.mock("back-end/src/models/EventModel", () => ({
   getEvent: jest.fn(),

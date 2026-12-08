@@ -3,7 +3,7 @@ import { omit } from "lodash";
 import { QueryInterface, QueryStatistics, QueryType } from "shared/types/query";
 import { QueryLanguage } from "shared/types/datasource";
 import { ApiQuery, queryStatusValidator } from "shared/validators";
-import { QUERY_CACHE_TTL_MINS } from "back-end/src/util/secrets";
+import { QUERY_CACHE_TTL_MINS } from "back-end/src/util/env";
 import { generateId } from "back-end/src/util/uuid";
 import { logger } from "back-end/src/util/logger";
 import type { ReqContext } from "back-end/types/request";

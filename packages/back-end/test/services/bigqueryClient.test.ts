@@ -1,11 +1,11 @@
 import { BigQuery } from "@google-cloud/bigquery";
 import { createBigQueryClient } from "back-end/src/services/bigqueryClient";
-import * as secrets from "back-end/src/util/secrets";
+import * as secrets from "back-end/src/util/env";
 
 jest.mock("@google-cloud/bigquery", () => ({
   BigQuery: jest.fn(() => ({ interceptors: [] })),
 }));
-jest.mock("back-end/src/util/secrets", () => ({
+jest.mock("back-end/src/util/env", () => ({
   __esModule: true,
   IS_CLOUD: true,
   WEBHOOK_PROXY: "http://egress-proxy.internal:4750",

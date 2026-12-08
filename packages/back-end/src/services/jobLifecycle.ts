@@ -1,6 +1,6 @@
 import { Job, JobAttributesData } from "agenda";
 import { logger } from "back-end/src/util/logger";
-import { JOB_TIMEOUT_MS } from "back-end/src/util/secrets";
+import { JOB_TIMEOUT_MS } from "back-end/src/util/env";
 
 const TOUCH_INTERVAL_MS = 9 * 60 * 1000;
 

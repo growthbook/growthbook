@@ -10,7 +10,7 @@ import {
   slackConversationId,
 } from "back-end/src/services/slack/slackTaskSafety";
 import { THREAD_LEASE_RENEW_MS } from "back-end/src/models/SlackTaskClaimModel";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { runAgentTurnToCompletion } from "back-end/src/enterprise/services/agent-handler";
 import {

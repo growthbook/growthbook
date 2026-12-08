@@ -15,8 +15,8 @@ import {
 jest.mock("back-end/src/util/http.util", () => ({
   cancellableFetch: jest.fn(),
 }));
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   SLACK_CLIENT_ID: "client-id",
   SLACK_CLIENT_SECRET: "client-secret",
 }));

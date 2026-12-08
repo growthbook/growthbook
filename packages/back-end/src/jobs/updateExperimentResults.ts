@@ -25,7 +25,7 @@ import {
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { notifyAutoUpdate } from "back-end/src/services/experimentNotifications";
-import { EXPERIMENT_REFRESH_FREQUENCY } from "back-end/src/util/secrets";
+import { EXPERIMENT_REFRESH_FREQUENCY } from "back-end/src/util/env";
 import { logger } from "back-end/src/util/logger";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 

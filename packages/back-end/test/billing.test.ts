@@ -29,8 +29,8 @@ jest.mock("back-end/src/util/logger", () => ({
 
 let isCloud = false;
 
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
+jest.mock("back-end/src/util/env", () => ({
+  ...jest.requireActual("back-end/src/util/env"),
   get IS_CLOUD() {
     return isCloud; // Use a getter to dynamically return the value of isCloud
   },

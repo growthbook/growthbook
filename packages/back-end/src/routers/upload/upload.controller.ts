@@ -17,7 +17,7 @@ import {
   getContextFromReq,
   getOrganizationById,
 } from "back-end/src/services/organizations";
-import { UPLOAD_METHOD } from "back-end/src/util/secrets";
+import { UPLOAD_METHOD } from "back-end/src/util/env";
 import { getExperimentByUid } from "back-end/src/models/ExperimentModel";
 import {
   getPublicReportsByExperimentId,

@@ -1,5 +1,5 @@
 import fs from "fs";
-import { UPLOAD_METHOD } from "back-end/src/util/secrets";
+import { UPLOAD_METHOD } from "back-end/src/util/env";
 import { NotFoundError } from "back-end/src/util/errors";
 import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 import { getDestinationConfig, UploadDestination } from "./config";

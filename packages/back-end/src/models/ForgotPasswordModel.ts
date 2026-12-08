@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import { getUserByEmail } from "back-end/src/models/UserModel";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN } from "back-end/src/util/env";
 import {
   isEmailEnabled,
   sendResetPasswordEmail,

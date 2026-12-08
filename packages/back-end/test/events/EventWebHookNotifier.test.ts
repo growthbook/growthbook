@@ -1,7 +1,7 @@
 import { sendEventWebhook } from "back-end/src/events/handlers/webhooks/sendEventWebhook";
 import { getEventWebHookSignatureForPayload } from "back-end/src/events/handlers/webhooks/event-webhooks-utils";
 import { cancellableFetch } from "back-end/src/util/http.util";
-import { secretsReplacer } from "back-end/src/util/secrets";
+import { secretsReplacer } from "back-end/src/util/env";
 
 jest.mock("back-end/src/events/handlers/webhooks/event-webhooks-utils", () => ({
   getEventWebHookSignatureForPayload: jest.fn(),

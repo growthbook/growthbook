@@ -35,7 +35,7 @@ import {
 } from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { BadRequestError } from "back-end/src/util/errors";
-import { ENCRYPTION_KEY } from "back-end/src/util/secrets";
+import { ENCRYPTION_KEY } from "back-end/src/util/env";
 import { EVENT_FORWARDER_ENVIRONMENT_INDEX } from "back-end/src/models/EventForwarderConfigModel";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 

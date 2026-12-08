@@ -2,7 +2,7 @@ import { SegmentInterface } from "shared/types/segment";
 import { segmentValidator } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import { getConfigSegments, usingFileConfig } from "back-end/src/init/config";
-import { STORE_SEGMENTS_IN_MONGO } from "back-end/src/util/secrets";
+import { STORE_SEGMENTS_IN_MONGO } from "back-end/src/util/env";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
