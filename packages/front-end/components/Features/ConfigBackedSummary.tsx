@@ -41,6 +41,35 @@ function ServeConfigHeader({
   );
 }
 
+// Resolves values backed by the Config as the SDK payload will; `resolve` is
+// null until the Config's inputs load.
+export function useConfigResolver(
+  configKey: string,
+  project: string,
+  environment?: string,
+) {
+  const { data } = useApi<{
+    constants: ResolvableInput[];
+    effectiveSchema?: SchemaField[];
+    extensible?: boolean;
+  }>(`/configs/${configKey}/resolved`);
+  const resolve = useMemo(
+    () =>
+      data?.constants
+        ? (value: string) =>
+            resolveConfigBackedValue({
+              inputs: data.constants,
+              configKey,
+              value,
+              project,
+              environment,
+            })
+        : null,
+    [data, configKey, project, environment],
+  );
+  return { data, resolve };
+}
+
 // A config-backed value renders as "SERVE <icon> ConfigName" plus its resolved
 // payload, never leaking the internal `@config:` directive.
 //
@@ -84,23 +113,14 @@ export default function ConfigBackedSummary({
   const hasJsonValidator = hasCommercialFeature("json-validation");
   const config = configs.find((c) => c.key === configKey);
 
-  const { data } = useApi<{
-    constants: ResolvableInput[];
-    effectiveSchema?: SchemaField[];
-    extensible?: boolean;
-  }>(`/configs/${configKey}/resolved`);
+  const { data, resolve } = useConfigResolver(
+    configKey,
+    feature.project || "",
+    environment,
+  );
 
   const resolved = useMemo(() => {
-    if (!data?.constants) return null;
-    const project = feature.project || "";
-    const resolve = (v: string) =>
-      resolveConfigBackedValue({
-        inputs: data.constants,
-        configKey,
-        value: v,
-        project,
-        environment,
-      });
+    if (!resolve) return null;
     const merged = resolve(value);
     // The fields this value sets on top of the config — its own patch, NOT
     // whatever happens to differ from the feature default. `$` keys like
@@ -118,7 +138,12 @@ export default function ConfigBackedSummary({
     }
 
     if (!sparse) {
-      return { merged, diffKeys: null as Set<string> | null, overrideFields };
+      return {
+        merged,
+        defaultObj: null as Record<string, unknown> | null,
+        diffKeys: null as Set<string> | null,
+        overrideFields,
+      };
     }
 
     // Diff against the resolved feature default so a rule shows only what it
@@ -131,16 +156,8 @@ export default function ConfigBackedSummary({
     const diffKeys = new Set(
       Object.keys(merged).filter((k) => !isEqual(merged[k], defaultObj[k])),
     );
-    return { merged, diffKeys, overrideFields };
-  }, [
-    data,
-    value,
-    configKey,
-    feature.project,
-    feature.defaultValue,
-    sparse,
-    environment,
-  ]);
+    return { merged, defaultObj, diffKeys, overrideFields };
+  }, [resolve, value, feature.defaultValue, sparse]);
 
   // Validate the resolved (base + patch) value against the config's own schema.
   // The flag's `jsonSchema` is disabled for config-backed values, so this is the
@@ -209,7 +226,7 @@ export default function ConfigBackedSummary({
               )}
               type="json"
               sparse
-              defaultValue={JSON.stringify(resolved.merged)}
+              defaultValue={JSON.stringify(resolved.defaultObj)}
               showFullscreenButton={!bare}
               showCopyButton={!bare}
               fullStyle={fullStyle}

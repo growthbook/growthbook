@@ -40,6 +40,7 @@ import { useEnvironments } from "@/services/features";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import ForceSummary from "@/components/Features/ForceSummary";
+import { useConfigResolver } from "@/components/Features/ConfigBackedSummary";
 import ValueDisplay, {
   LISTED_VALUE_STYLE,
 } from "@/components/Features/ValueDisplay";
@@ -1370,6 +1371,40 @@ const KEYS_SHOWN = 8;
 
 // A value served: its row, then a row for each setting it sets, each shown as
 // on the rule card. Its whole value, config and all, opens up for context.
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+// One field a value sets on its Config, marked where it differs from the
+// Config's own value.
+function ConfigFieldValue({
+  configKey,
+  feature,
+  field,
+  value,
+}: {
+  configKey: string;
+  feature: FeatureInterface;
+  field: string;
+  value: unknown;
+}) {
+  const { resolve } = useConfigResolver(configKey, feature.project || "");
+  const base = useMemo(
+    () => resolve?.(feature.defaultValue)[field],
+    [resolve, feature.defaultValue, field],
+  );
+  const onBase = isPlainObject(base) && isPlainObject(value);
+  return (
+    <ValueDisplay
+      value={JSON.stringify(value, null, 2)}
+      type="json"
+      sparse={onBase}
+      defaultValue={onBase ? JSON.stringify(base) : undefined}
+      fullStyle={{ ...LISTED_VALUE_STYLE, width: "100%" }}
+      showCopyButton={false}
+    />
+  );
+}
+
 function ServeItemRows({
   item,
   label,
@@ -1511,7 +1546,16 @@ function ServeItemRows({
                 />
               ) : (
                 <div className={clsx(k.status === "removed" && styles.struck)}>
-                  {json(k.status === "removed" ? k.before : k.after)}
+                  {k.status !== "removed" && configKey ? (
+                    <ConfigFieldValue
+                      configKey={configKey}
+                      feature={feature}
+                      field={k.label}
+                      value={k.after}
+                    />
+                  ) : (
+                    json(k.status === "removed" ? k.before : k.after)
+                  )}
                 </div>
               )}
             </div>
