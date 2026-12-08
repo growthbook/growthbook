@@ -19,15 +19,21 @@ export type DOMMutationLoopGuardOptions = {
 const DEFAULT_MAX_CHANGES = 25;
 const DEFAULT_WINDOW_MS = 1000;
 
+type ElementChurn = {
+  changes: number;
+  windowStart: number;
+};
+
 type Guard = {
   mutation: DOMMutation;
   observerInit: MutationObserverInit;
   observer: MutationObserver;
   elements: Set<Element>;
+  // Tracked per element, so a selector that matches many elements does not share
+  // one counter and trip the threshold during a single normal render.
+  churn: Map<Element, ElementChurn>;
   maxChanges: number;
   windowMs: number;
-  changes: number;
-  windowStart: number;
   stopped: boolean;
   onLoopDetected?: (info: DOMMutationLoopInfo) => void;
   revert: () => void;
@@ -60,11 +66,35 @@ function getMatchingElements(selector: string): Element[] {
   }
 }
 
+function isValidSelector(selector: string): boolean {
+  try {
+    document.querySelectorAll(selector);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Mutation records for a `subtree: true` mutation can point at a descendant text
+// node or child element, so walk up to the nearest observed element.
+function findGuardedElement(guard: Guard, node: Node): Element | null {
+  let current: Node | null = node;
+  while (current) {
+    if (current.nodeType === 1 && guard.elements.has(current as Element)) {
+      return current as Element;
+    }
+    current = current.parentNode;
+  }
+  return null;
+}
+
 // dom-mutator keeps mutating elements that are added to the DOM later, so the
 // guard has to watch those too. A single shared observer keeps that cheap.
 function syncElements(guard: Guard) {
   guard.elements.forEach((el) => {
-    if (!el.isConnected) guard.elements.delete(el);
+    if (el.isConnected) return;
+    guard.elements.delete(el);
+    guard.churn.delete(el);
   });
   getMatchingElements(guard.mutation.selector).forEach((el) => {
     if (guard.elements.has(el)) return;
@@ -103,8 +133,8 @@ function stopWatchingNewElementsIfUnused() {
  * dom-mutator re-applies a mutation whenever the observed value diverges from
  * the desired one. That is how changes survive occasional re-renders, but when
  * the framework reverts on every render the two fight and saturate the main
- * thread. This guard counts those changes per mutation and reverts the mutation
- * once it crosses the threshold.
+ * thread. This guard counts those changes per element and reverts the mutation
+ * once a single element crosses the threshold.
  *
  * Returns a cleanup function that stops watching the elements.
  */
@@ -126,17 +156,16 @@ export function guardDOMMutationLoop(
   const observerInit = getObserverInit(mutation);
   if (!observerInit) return noop;
 
-  const elements = getMatchingElements(mutation.selector);
-  if (!elements.length) return noop;
+  // Nothing to guard and nothing that can be watched later
+  if (!isValidSelector(mutation.selector)) return noop;
 
   const guard: Guard = {
     mutation,
     observerInit,
-    elements: new Set(elements),
+    elements: new Set(getMatchingElements(mutation.selector)),
+    churn: new Map(),
     maxChanges: options.maxChanges ?? DEFAULT_MAX_CHANGES,
     windowMs: options.windowMs ?? DEFAULT_WINDOW_MS,
-    changes: 0,
-    windowStart: Date.now(),
     stopped: false,
     onLoopDetected: options.onLoopDetected,
     revert,
@@ -144,19 +173,32 @@ export function guardDOMMutationLoop(
       if (guard.stopped) return;
 
       const now = Date.now();
-      if (now - guard.windowStart > guard.windowMs) {
-        guard.changes = 0;
-        guard.windowStart = now;
+      let trippedChanges = 0;
+
+      for (const record of records) {
+        const element = findGuardedElement(guard, record.target);
+        if (!element) continue;
+
+        let churn = guard.churn.get(element);
+        if (!churn || now - churn.windowStart > guard.windowMs) {
+          churn = { changes: 0, windowStart: now };
+          guard.churn.set(element, churn);
+        }
+        churn.changes += 1;
+
+        if (!trippedChanges && churn.changes > guard.maxChanges) {
+          trippedChanges = churn.changes;
+        }
       }
-      guard.changes += records.length;
-      if (guard.changes <= guard.maxChanges) return;
+
+      if (!trippedChanges) return;
 
       stopGuard(guard);
       try {
         guard.onLoopDetected?.({
           selector: mutation.selector,
           attribute: mutation.attribute,
-          changes: guard.changes,
+          changes: trippedChanges,
           windowMs: guard.windowMs,
         });
       } catch {
@@ -168,6 +210,8 @@ export function guardDOMMutationLoop(
 
   guard.elements.forEach((el) => guard.observer.observe(el, observerInit));
 
+  // The guard is registered even with no matches yet, because dom-mutator also
+  // mutates elements that mount later (client-side routing, lazy rendering).
   guards.add(guard);
   watchNewElements();
 
@@ -179,6 +223,7 @@ function stopGuard(guard: Guard) {
   guard.stopped = true;
   guard.observer.disconnect();
   guard.elements.clear();
+  guard.churn.clear();
   guards.delete(guard);
   stopWatchingNewElementsIfUnused();
 }

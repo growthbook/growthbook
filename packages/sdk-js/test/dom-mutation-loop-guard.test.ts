@@ -122,7 +122,60 @@ describe("guardDOMMutationLoop", () => {
     expect(reverts).toBe(0);
   });
 
-  it("does nothing when the selector does not match anything", async () => {
+  it("protects elements that mount after the guard is created", async () => {
+    document.body.innerHTML = "";
+
+    let reverts = 0;
+    const stop = guardDOMMutationLoop(htmlMutation, () => reverts++, {
+      maxChanges: 5,
+    });
+
+    // The target is rendered later, e.g. by a client-side router
+    document.body.innerHTML = '<div id="target">original</div>';
+    await sleep(40);
+
+    churn(10);
+    await sleep();
+
+    expect(reverts).toBe(1);
+    stop();
+  });
+
+  it("attributes descendant mutations to the matched element", async () => {
+    document.body.innerHTML = '<div id="target"><span>original</span></div>';
+
+    let reverts = 0;
+    const stop = guardDOMMutationLoop(htmlMutation, () => reverts++, {
+      maxChanges: 5,
+    });
+
+    // characterData records point at the text node, not at the matched element
+    const text = document.querySelector("#target span")!.firstChild as Text;
+    for (let i = 0; i < 10; i++) {
+      text.data = i % 2 ? "original" : "changed";
+    }
+    await sleep();
+
+    expect(reverts).toBe(1);
+    stop();
+  });
+
+  it("does nothing for an invalid selector", async () => {
+    let reverts = 0;
+    const stop = guardDOMMutationLoop(
+      { ...htmlMutation, selector: "#target[" },
+      () => reverts++,
+      { maxChanges: 5 },
+    );
+
+    churn(10);
+    await sleep();
+
+    expect(reverts).toBe(0);
+    stop();
+  });
+
+  it("does nothing when the selector never matches anything", async () => {
     let reverts = 0;
     const stop = guardDOMMutationLoop(
       { ...htmlMutation, selector: "#missing" },
@@ -134,6 +187,65 @@ describe("guardDOMMutationLoop", () => {
     await sleep();
 
     expect(reverts).toBe(0);
+    stop();
+  });
+
+  it("does not revert a normal render across many matched elements", async () => {
+    document.body.innerHTML = Array.from(
+      { length: 30 },
+      (_, i) => `<button class="item" data-state="off">${i}</button>`,
+    ).join("");
+
+    const items = Array.from(
+      document.querySelectorAll(".item"),
+    ) as HTMLElement[];
+    let reverts = 0;
+    const stop = guardDOMMutationLoop(
+      {
+        selector: ".item",
+        action: "set",
+        attribute: "data-state",
+        value: "on",
+      },
+      () => reverts++,
+      { maxChanges: 5 },
+    );
+
+    // One ordinary render that updates every matched element once
+    items.forEach((item) => (item.dataset.state = "on"));
+    await sleep();
+
+    expect(reverts).toBe(0);
+    stop();
+  });
+
+  it("reverts a single element that keeps churning among many matches", async () => {
+    document.body.innerHTML = Array.from(
+      { length: 30 },
+      (_, i) => `<button class="item" data-state="off">${i}</button>`,
+    ).join("");
+
+    const items = Array.from(
+      document.querySelectorAll(".item"),
+    ) as HTMLElement[];
+    let reverts = 0;
+    const stop = guardDOMMutationLoop(
+      {
+        selector: ".item",
+        action: "set",
+        attribute: "data-state",
+        value: "on",
+      },
+      () => reverts++,
+      { maxChanges: 5 },
+    );
+
+    for (let i = 0; i < 10; i++) {
+      items[7].dataset.state = i % 2 ? "off" : "on";
+    }
+    await sleep();
+
+    expect(reverts).toBe(1);
     stop();
   });
 });
