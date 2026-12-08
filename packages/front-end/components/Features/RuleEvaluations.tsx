@@ -74,7 +74,9 @@ export default function RuleEvaluations({
       onOpenChange={setOpen}
       side="bottom"
       align="end"
-      contentStyle={{ width: 300, padding: "12px 14px" }}
+      // The chart's hover tooltip matches this padding and row layout
+      contentStyle={{ minWidth: 220, maxWidth: 320, padding: "12px 14px" }}
+      showArrow={false}
       trigger={
         <button
           type="button"
@@ -114,13 +116,21 @@ export default function RuleEvaluations({
                   />
                   <TruncatedText
                     text={s.label}
-                    maxWidth={160}
+                    maxWidth={200}
+                    size="sm"
                     focusable={false}
                   />
                 </Flex>
-                <Text size="sm" weight="medium">
-                  {s.total.toLocaleString()} ({percent(s.total, total)})
-                </Text>
+                <Flex gap="2" flexShrink="0">
+                  <Text size="sm" weight="semibold">
+                    {s.total.toLocaleString()}
+                  </Text>
+                  <Box width="36px">
+                    <Text size="sm" color="text-mid" align="right" as="div">
+                      {percent(s.total, total)}
+                    </Text>
+                  </Box>
+                </Flex>
               </Flex>
             ))
           )}

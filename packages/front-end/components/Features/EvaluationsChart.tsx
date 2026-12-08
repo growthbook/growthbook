@@ -1,10 +1,7 @@
 import EChartsReact from "echarts-for-react";
 import escape from "lodash/escape";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import {
-  cssColorToHex,
-  getChartThemeColors,
-} from "@/components/DataViz/chart-theme";
+import { cssColorToHex } from "@/components/DataViz/chart-theme";
 import { formatDateByGranularity } from "@/enterprise/components/ProductAnalytics/util";
 import { ChartType, FeatureUsageResponse } from "./FeatureUsageGraphContext";
 import {
@@ -14,6 +11,17 @@ import {
   percent,
   Series,
 } from "./featureUsageGraphUtil";
+
+// A theme variable's value, read from the Radix root, for the tooltip, which
+// ECharts adds to <body> outside it
+function themeVar(name: string) {
+  if (typeof document === "undefined") return "";
+  return getComputedStyle(
+    document.querySelector(".radix-themes") ?? document.documentElement,
+  )
+    .getPropertyValue(name)
+    .trim();
+}
 
 /** Rounds up to 1, 2, 2.5 or 5 times a power of 10, for the y-axis top. */
 function niceCeil(n: number): number {
@@ -38,7 +46,6 @@ export default function EvaluationsChart({
   mini?: boolean;
 }) {
   const { theme } = useAppearanceUITheme();
-  const { textColor, tooltipBackgroundColor } = getChartThemeColors(theme);
   const axisLabelColor = cssColorToHex("var(--gray-11)");
   const buckets = getBuckets(result);
   const keys = buckets.map((b) => bucketKey(b, result.bucket));
@@ -74,19 +81,28 @@ export default function EvaluationsChart({
       (sum, s) => sum + (s.counts.get(key) ?? 0),
       0,
     );
+    const muted = themeVar("--gray-11");
+    // Laid out like RuleEvaluations' popover
     const rows = [...series]
       .reverse()
       .map((s) => {
         const n = s.counts.get(key) ?? 0;
-        return `<div style="display:flex;align-items:center;gap:8px">
-          <span style="width:10px;height:10px;border-radius:2px;background:${s.color}"></span>
-          <span style="flex:1;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escape(s.label)}</span>
-          <strong style="margin-left:12px">${compactNumber.format(n)}</strong>
-          <span style="width:36px;text-align:right;opacity:0.7">${percent(n, bucketTotal)}</span>
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span style="display:flex;align-items:center;gap:8px;min-width:0">
+            <span style="flex-shrink:0;width:10px;height:10px;border-radius:2px;background:${s.color}"></span>
+            <span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escape(s.label)}</span>
+          </span>
+          <span style="display:flex;gap:8px;white-space:nowrap">
+            <span style="font-weight:600">${n.toLocaleString()}</span>
+            <span style="width:36px;text-align:right;color:${muted}">${percent(n, bucketTotal)}</span>
+          </span>
         </div>`;
       })
       .join("");
-    return `<div style="margin-bottom:6px">${escape(formatBucket(buckets[index], false))} (UTC)</div>${rows}`;
+    return `<div style="display:flex;flex-direction:column;gap:8px">
+      <div style="color:${muted}">${escape(formatBucket(buckets[index], false))} (UTC)</div>
+      ${rows}
+    </div>`;
   };
 
   return (
@@ -102,8 +118,15 @@ export default function EvaluationsChart({
         tooltip: {
           appendTo: "body",
           trigger: "axis",
-          backgroundColor: tooltipBackgroundColor,
-          textStyle: { color: textColor },
+          // Styled like the design system's Popover
+          backgroundColor: themeVar("--color-panel-solid"),
+          borderWidth: 0,
+          padding: [12, 14],
+          textStyle: {
+            color: themeVar("--gray-12"),
+            fontSize: parseInt(themeVar("--font-size-1"), 10) || 12,
+          },
+          extraCssText: `border-radius: ${themeVar("--radius-3")}; box-shadow: ${themeVar("--shadow-5")}; min-width: 220px;`,
           formatter: formatTooltip,
           axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
         },
