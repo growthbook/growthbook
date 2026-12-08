@@ -16,6 +16,8 @@ import startCase from "lodash/startCase";
 import {
   PiArrowRight,
   PiArrowsDownUp,
+  PiCaretDown,
+  PiCaretRight,
   PiChatCircle,
   PiChatCircleFill,
 } from "react-icons/pi";
@@ -80,7 +82,7 @@ import {
   wordDiff,
   type RulePlanItem,
 } from "./changePlan";
-import { envToggleField, keyPath, splitFeatureRef } from "./utils";
+import { envToggleField, joinNames, keyPath, splitFeatureRef } from "./utils";
 import { keyChanges, valueKeys, type KeyChange } from "./valueKeys";
 import styles from "./ChangeCards.module.scss";
 
@@ -496,11 +498,30 @@ function Num({ n, tone }: { n: number | null; tone?: "new" | "removed" }) {
   );
 }
 
+// A served value, cut short when long, with a way to read it whole.
 function Val({ v }: { v: string }) {
-  const short = v.length > 48 ? `${v.slice(0, 46)}…` : v;
+  const [open, setOpen] = useState(false);
+  if (v.length <= 48) {
+    return <span className={styles.val}>{v === "" ? "(empty)" : v}</span>;
+  }
+  if (open) {
+    return (
+      <span className={styles.valOpen}>
+        <pre className={styles.pre}>
+          {/^\s*[[{]/.test(v) ? prettyJson(v) : v}
+        </pre>
+        <Link size="sm" onClick={() => setOpen(false)}>
+          Show less
+        </Link>
+      </span>
+    );
+  }
   return (
-    <span className={styles.val} title={v}>
-      {short === "" ? "(empty)" : short}
+    <span className={styles.inline}>
+      <span className={styles.val}>{v.slice(0, 46)}…</span>
+      <Link size="sm" onClick={() => setOpen(true)}>
+        Show all
+      </Link>
     </span>
   );
 }
@@ -645,14 +666,42 @@ function experimentOf(
 
 // What a reviewer calls the rule: what it links to, its description, or
 // what it does, when that fits in a title.
-function ruleName(rule: FeatureRule, experiments: Experiments): string {
+function ruleName(rule: FeatureRule, experiments: Experiments): string | null {
   const exp = experimentOf(rule, experiments);
   if (exp) return exp.name;
   if (rule.description.trim()) return rule.description.trim();
   if (rule.type === "rollout") return `${pct(rule.coverage)} of users`;
   const value = rule.type === "force" ? shortValue(rule.value) : null;
   if (value) return `Serve ${value}`;
-  return "Untitled";
+  return null;
+}
+
+// A rule's kind and name, or for one with no name, what kind of rule it is.
+function ruleTitle(rule: FeatureRule, experiments: Experiments): string {
+  const name = ruleName(rule, experiments);
+  if (name) return `${RULE_KIND[rule.type]} · ${name}`;
+  return `${RULE_KIND[rule.type]} rule ${hasTargeting(rule) ? "with targeting" : "for everyone"}`;
+}
+
+// A change's title for a rule with no name: what happened to what kind of rule.
+function untitledChange(row: RuleRow<FeatureRule>): string {
+  const rule = row.after ?? row.before;
+  if (!rule) return "";
+  const kind = RULE_KIND[rule.type];
+  if (row.status === "new") return `New ${kind.toLowerCase()} rule`;
+  if (row.status === "removed") return `Removed ${kind.toLowerCase()} rule`;
+  const { before, after } = row;
+  if (!before || !after) return `${kind} rule`;
+  const keys = changedKeys(before, after);
+  const changed = [
+    ...(sameScope(before, after) ? [] : ["environments"]),
+    ...RULE_FIELDS.filter((f) => f.keys.some((k) => keys.includes(k))).map(
+      (f) => (f.label === "Serve" ? "value" : f.label.toLowerCase()),
+    ),
+  ];
+  return changed.length
+    ? `${kind} rule, ${joinNames(changed)} changed`
+    : `${kind} rule`;
 }
 
 function hasTargeting(rule: FeatureRule): boolean {
@@ -1019,7 +1068,7 @@ function RuleCard({ row, ctx }: { row: RuleRow<FeatureRule>; ctx: RuleCtx }) {
         tone={tone}
       />
       <b className={clsx(tone === "removed" && styles.struck)}>
-        {RULE_KIND[rule.type]} · {ruleName(rule, ctx.experiments)}
+        {ruleTitle(rule, ctx.experiments)}
       </b>
       {rule.enabled === false && tone !== "removed" && <Tag>Off</Tag>}
       {tone === "new" ? (
@@ -1516,6 +1565,28 @@ function ServeItemRows({
   );
 }
 
+// Who a rule targets and what it serves, for a rule shown only for context.
+function RuleSummary({
+  rule,
+  experiments,
+}: {
+  rule: FeatureRule;
+  experiments: Experiments;
+}) {
+  return (
+    <div className={styles.stackDetail}>
+      <span className={styles.stackKey}>If</span>
+      {hasTargeting(rule) ? (
+        <Targeting rule={rule} />
+      ) : (
+        <span className={styles.stackKey}>Everyone</span>
+      )}
+      <span className={styles.stackKey}>Serves</span>
+      <Serve rule={rule} experiments={experiments} />
+    </div>
+  );
+}
+
 function UnchangedRule({
   row,
   ctx,
@@ -1523,25 +1594,37 @@ function UnchangedRule({
   row: RuleRow<FeatureRule>;
   ctx: RuleCtx;
 }) {
+  const [open, setOpen] = useState(false);
   const rule = row.after ?? row.before;
   if (!rule) return null;
+  const Caret = open ? PiCaretDown : PiCaretRight;
   return (
     <Card
       tone="unchanged"
       head={
-        <>
+        <button
+          type="button"
+          className={styles.unchangedToggle}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           <Num
             n={row.afterNo === null ? null : row.afterNo + ctx.holdoutOffset}
           />
-          <span>
-            {RULE_KIND[rule.type]} · {ruleName(rule, ctx.experiments)}
-          </span>
+          <span>{ruleTitle(rule, ctx.experiments)}</span>
           <span className={styles.headAside}>
             {row.status === "moved" ? "Moved" : "Unchanged"}
+            <Caret aria-hidden />
           </span>
-        </>
+        </button>
       }
-    />
+    >
+      {open && (
+        <div className={styles.unchangedBody}>
+          <RuleSummary rule={rule} experiments={ctx.experiments} />
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -1625,6 +1708,7 @@ function Gap({
       shown={shown}
       where={where}
       onShow={setShown}
+      onHide={shown ? () => setShown(0) : undefined}
     />
   );
   const cards = visible.map((r) => (
@@ -1751,8 +1835,7 @@ function OrderCard({
         }
       : undefined;
   const off = ctx.holdoutOffset;
-  const title = (rule: FeatureRule) =>
-    `${RULE_KIND[rule.type]} · ${ruleName(rule, ctx.experiments)}`;
+  const title = (rule: FeatureRule) => ruleTitle(rule, ctx.experiments);
   const moved = new Set(
     order.after.filter((a) => a.from !== null).map((a) => a.row.id),
   );
@@ -1873,12 +1956,7 @@ function OrderCard({
                         weight={isMoved ? "semibold" : "regular"}
                         color="text-high"
                       />
-                      <div className={styles.stackDetail}>
-                        <span className={styles.stackKey}>If</span>
-                        <Targeting rule={rule} />
-                        <span className={styles.stackKey}>Serves</span>
-                        <Serve rule={rule} experiments={ctx.experiments} />
-                      </div>
+                      <RuleSummary rule={rule} experiments={ctx.experiments} />
                     </div>
                   </div>
                 );
@@ -2509,7 +2587,7 @@ export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
       <ChangeSection
         key={`rule:${rule.id}`}
         id={`rule:${rule.id}`}
-        label={`Rule ${n} · ${ruleName(rule, experiments)}`}
+        label={`Rule ${n} · ${ruleName(rule, experiments) ?? untitledChange(item.row)}`}
         anchor={ruleAnchor(rule, envIds)}
       >
         <Gap
