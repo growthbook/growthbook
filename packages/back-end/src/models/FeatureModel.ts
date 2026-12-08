@@ -2539,7 +2539,7 @@ export async function applyRevisionChanges(
 
 // Refuse to remove/change a feature's holdout while an experiment in the current
 // draft rules for this feature is linked to the holdout.
-export async function assertNoLinkedHoldoutExperiments(
+async function assertNoLinkedHoldoutExperiments(
   context: ReqContext | ApiReqContext,
   holdoutId: string,
   // The feature's post-publish rules (revision's merged rules)

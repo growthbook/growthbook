@@ -15,6 +15,7 @@ import {
   EventUserLoggedIn,
 } from "shared/types/events/event-types";
 import { logger } from "back-end/src/util/logger";
+import { suspendedMessage } from "back-end/src/util/errors";
 import {
   IS_CLOUD,
   IS_LOCALHOST,
@@ -188,6 +189,15 @@ export async function processJWT(
   const user = await getUserFromJWT(parsedJWT);
 
   if (user) {
+    if (user.suspended) {
+      res.status(403).json({
+        status: 403,
+        message: suspendedMessage("Your account"),
+        code: "user_suspended",
+      });
+      return;
+    }
+
     const superAdminAllowed = canUseSuperAdmin({
       orgScopedLogin: isOrgScopedLogin(req),
       requireVerified: IS_CLOUD && !IS_LOCALHOST,

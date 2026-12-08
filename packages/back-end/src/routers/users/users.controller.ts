@@ -43,6 +43,8 @@ import { NotFoundError } from "back-end/src/util/errors";
 import { isEmailVerificationRequired } from "back-end/src/middleware/requireVerifiedEmail";
 import { isTokenOlderThan } from "back-end/src/services/auth/authChecks";
 import { resendVerificationEmail } from "back-end/src/services/auth/auth0Management";
+import { recordUserLogin } from "back-end/src/models/UserLoginModel";
+import { getUserLoginPropertiesFromRequest } from "back-end/src/services/users";
 
 function isValidWatchEntityType(type: string): boolean {
   if (type === "experiment" || type === "feature") {
@@ -87,6 +89,8 @@ export async function getUser(req: AuthRequest, res: Response) {
     });
     req.userId = user.id;
     req.currentUser = user;
+    // The login callback ran before this user existed, so it recorded nothing
+    await recordUserLogin(user.id, getUserLoginPropertiesFromRequest(req));
   }
 
   if (!req.userId) {

@@ -73,6 +73,7 @@ export const userInterface = z
     authSubject: z.string().optional(),
     passwordHash: z.string().optional(),
     superAdmin: superAdminValidator,
+    suspended: z.boolean().optional(),
     minTokenDate: z.date().optional(),
     agreedToTerms: z.boolean().optional(),
     npsSurveyStatus: npsSurveyStatusValidator.optional(),

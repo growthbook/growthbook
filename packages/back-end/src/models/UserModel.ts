@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema({
   superAdmin: mongoose.Schema.Types.Mixed,
   verified: Boolean,
   verifyEmailRecheckAt: Date,
+  suspended: Boolean,
   authSubject: String,
   agreedToTerms: Boolean,
   npsSurveyStatus: String,
