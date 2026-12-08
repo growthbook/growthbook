@@ -46,6 +46,10 @@ import {
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import { CreateURLRedirectProps } from "shared/types/url-redirect";
 import {
+  toPublicExperiment,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
+import {
   ContextualBanditChangesetOwner,
   ExperimentChangesetOwner,
   contextualBanditVisualChangesBlocked,
@@ -74,7 +78,7 @@ import {
   getLinkedFeatureInfo,
   resetExperimentBanditSettings,
   SnapshotAnalysisParams,
-  createExperimentSnapshot,
+  startExperimentResultsUpdate,
   updateExperimentBanditSettings,
   validateVariationIds,
   validateExperimentData,
@@ -179,7 +183,10 @@ import {
 } from "back-end/src/util/errors";
 import { legacyDocDescribesPhase } from "back-end/src/enterprise/services/data-pipeline";
 import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
-import { generateExperimentReportSSRData } from "back-end/src/services/reports";
+import {
+  canReadSnapshot,
+  generateExperimentReportSSRData,
+} from "back-end/src/services/reports";
 import {
   cosineSimilarity,
   generateEmbeddings,
@@ -834,6 +841,8 @@ export async function getExperiment(
         organization: experiment.organization,
         id: experiment.ideaSource,
       })) || undefined;
+    if (idea && !context.permissions.canReadSingleProjectResource(idea.project))
+      idea = undefined;
   }
 
   const visualChangesets = await findVisualChangesetsByExperiment(
@@ -991,13 +1000,18 @@ export async function getExperimentPublic(
     organization: experiment.organization,
     project: experiment.project,
     snapshot,
+    listedMetricIds: [
+      ...experiment.goalMetrics,
+      ...experiment.secondaryMetrics,
+      ...experiment.guardrailMetrics,
+    ],
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.
   res.status(200).json({
     status: 200,
-    experiment,
-    snapshot,
+    experiment: toPublicExperiment(experiment),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     linkedFeatureCount: linkedFeatures.length,
     visualChangesetCount: visualChangesets.length,
     urlRedirectCount: urlRedirects.length,
@@ -1033,13 +1047,17 @@ async function _getSuccessfulSnapshot({
     phase = String(experimentObj.phases.length - 1);
   }
 
-  return await getLatestSuccessfulSnapshot({
+  const snapshot = await getLatestSuccessfulSnapshot({
     context,
     experiment: experimentObj.id,
     phase: parseInt(phase),
     dimension,
     type,
   });
+  // The experiment is readable, so only a report snapshot needs checking.
+  return snapshot?.report && !(await canReadSnapshot(context, snapshot))
+    ? null
+    : snapshot;
 }
 
 export async function getSnapshotWithDimension(
@@ -1152,7 +1170,7 @@ export async function getSnapshotById(
   const { id } = req.params;
 
   const snapshot = await findSnapshotById(context, id);
-  if (!snapshot) {
+  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
     return res.status(400).json({
       status: 400,
       message: "No snapshot found with that id",
@@ -1295,6 +1313,18 @@ export async function postExperiments(
     );
   }
 
+  if (data.ideaSource) {
+    const idea = await IdeaModel.findOne({
+      organization: org.id,
+      id: data.ideaSource,
+    });
+    if (
+      !idea ||
+      !context.permissions.canReadSingleProjectResource(idea.project)
+    )
+      throw new NotFoundError("Idea not found");
+  }
+
   const experimentType = data.type ?? "standard";
   const holdoutId = data.holdoutId;
 
@@ -1422,6 +1452,14 @@ export async function postExperiments(
     });
   }
 
+  // Copies only from a source the caller can read; the lookups below aren't read-checked
+  const original = req.query.originalId
+    ? await getExperimentById(context, req.query.originalId)
+    : null;
+  if (req.query.originalId && !original) {
+    throw new NotFoundError("Experiment not found");
+  }
+
   try {
     validateVariationIds(obj.variations);
 
@@ -1527,11 +1565,11 @@ export async function postExperiments(
       phasePrerequisites(obj.phases),
     );
 
-    const originalVisualChangesets = req.query.originalId
-      ? await findVisualChangesetsByExperiment(req.query.originalId, org.id)
+    const originalVisualChangesets = original
+      ? await findVisualChangesetsByExperiment(original.id, org.id)
       : [];
-    const originalUrlRedirects = req.query.originalId
-      ? await context.models.urlRedirects.findByExperiment(req.query.originalId)
+    const originalUrlRedirects = original
+      ? await context.models.urlRedirects.findByExperiment(original.id)
       : [];
     // Copied redirects and changesets serve everywhere; checked before any write.
     if (originalVisualChangesets.length || originalUrlRedirects.length) {
@@ -1592,7 +1630,7 @@ export async function postExperiments(
 
     if (datasource && req.query.autoRefreshResults && metricIds.length > 0) {
       try {
-        await createExperimentSnapshot({
+        await startExperimentResultsUpdate({
           context,
           experiment,
           datasource,
@@ -2464,6 +2502,9 @@ export async function getWatchingUsers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getExperimentById(context, id))) {
+    throw new NotFoundError("Experiment not found");
+  }
   const watchers = await context.models.watch.getExperimentWatchers(id);
   res.status(200).json({
     status: 200,
@@ -2603,7 +2644,7 @@ export async function postSnapshot(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }
@@ -2650,7 +2691,7 @@ export async function postSnapshot(
     datasource,
     phase: phaseIndex,
     updateAllMetrics: () =>
-      createExperimentSnapshot({
+      startExperimentResultsUpdate({
         context,
         experiment,
         datasource,
@@ -2810,7 +2851,7 @@ export async function postBanditSnapshot(
   let snapshot: ExperimentSnapshotInterface | undefined = undefined;
 
   try {
-    const { queryRunner } = await createExperimentSnapshot({
+    const { queryRunner } = await startExperimentResultsUpdate({
       context,
       experiment,
       datasource,

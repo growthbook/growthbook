@@ -85,6 +85,8 @@ export type AppFeatures = {
   "metric-dimensions": boolean;
   "metric-slices": boolean;
   "my-feature": boolean;
+  "new-app-shell": boolean;
+  "new-dashboard-builder": boolean;
   "new-exec-reports": boolean;
   "new-experiment": boolean;
   "new-experiment-modal": boolean;
@@ -111,7 +113,6 @@ export type AppFeatures = {
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;
   "quantile-metrics": boolean;
-  "query-runner-fast-refresh": boolean;
   "remote-evaluation": boolean;
   "remote-saved-groups": boolean;
   "safe-rollout": boolean;
@@ -199,7 +200,6 @@ export type AppAttributes = {
   request_path?: string | null;
   role?: string | null;
   session_id?: string | null;
-  snapshot_id?: string | null;
   superAdmin?: boolean | null;
   ua?: string | null;
   url?: string | null;

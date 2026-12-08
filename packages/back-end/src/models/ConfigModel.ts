@@ -458,6 +458,19 @@ export class ConfigModel extends BaseClass {
     return this._findOne({ key });
   }
 
+  // Each config's project by key, ignoring read permissions.
+  public async getProjectsByKeys(
+    keys: string[],
+  ): Promise<Map<string, string | undefined>> {
+    const docs = await this._dangerousGetCollection()
+      .find(
+        { organization: this.context.org.id, key: { $in: keys } },
+        { projection: { key: 1, project: 1, _id: 0 } },
+      )
+      .toArray();
+    return new Map(docs.map((c) => [c.key, c.project || undefined]));
+  }
+
   // Every config in the org, ignoring per-config read permissions. Used by the
   // schema-reconciliation pass, which must see the whole lineage (ancestors and
   // descendants may live in projects the acting user can't read) to enforce

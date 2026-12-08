@@ -16,7 +16,7 @@ export default function LabelWithHelp({
   adornment,
 }: {
   label: ReactNode;
-  help?: string;
+  help?: ReactNode;
   adornment?: ReactNode;
 }) {
   if (!help && !adornment) return <>{label}</>;

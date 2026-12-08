@@ -1,7 +1,9 @@
 import {
+  formatAdjustmentQualifiers,
   AdjustmentImpactArgs,
   DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
   ExperimentMetricInterface,
+  getAdjustmentImpactsByVariation,
   getAdjustmentImpactSummaries,
   getVariationForSupplementalResult,
   MetricResults,
@@ -601,5 +603,67 @@ describe("getAdjustmentImpactSummaries", () => {
         ["cupedUnadjusted", "moderate"],
       ],
     ]);
+  });
+});
+
+describe("getAdjustmentImpactsByVariation", () => {
+  const primary: Result = {
+    lift: 0.05,
+    standardError: 0.018,
+    pValue: SIGNIFICANT,
+  };
+  // Without the adjustment: a large move, a small one, and a sign flip.
+  const largeMove = { lift: 0.12, standardError: 0.02, pValue: SIGNIFICANT };
+  const smallMove = { lift: 0.051, standardError: 0.02, pValue: SIGNIFICANT };
+  const signFlip = { lift: -0.04, standardError: 0.02, pValue: SIGNIFICANT };
+
+  it("gives every variation's impact, not only the most affected", () => {
+    const [impacts] = getAdjustmentImpactsByVariation({
+      ...commonArgs,
+      metrics: [
+        makeMetricResults([
+          makeVariation(primary, { uncapped: largeMove }),
+          makeVariation(primary, { uncapped: signFlip }),
+          makeVariation(primary, { uncapped: smallMove }),
+        ]),
+      ],
+    });
+    expect(
+      impacts.map(({ metric, variationIndex, impact }) => [
+        metric.id,
+        variationIndex,
+        impact.field,
+        impact.effectSize,
+      ]),
+    ).toEqual([
+      ["m", 1, "uncapped", "large"],
+      ["m", 2, "uncapped", "large"],
+      ["m", 3, "uncapped", "small"],
+    ]);
+  });
+});
+
+describe("formatAdjustmentQualifiers", () => {
+  const both = { signFlipped: true, significanceChanged: true };
+
+  it("joins the qualifiers with the badge separator by default", () => {
+    expect(formatAdjustmentQualifiers(both)).toBe(
+      "sign flip · significance change",
+    );
+  });
+
+  it("joins them with the given separator for prose", () => {
+    expect(formatAdjustmentQualifiers(both, " and ")).toBe(
+      "sign flip and significance change",
+    );
+  });
+
+  it("is empty when neither applies", () => {
+    expect(
+      formatAdjustmentQualifiers({
+        signFlipped: false,
+        significanceChanged: false,
+      }),
+    ).toBe("");
   });
 });

@@ -1,5 +1,5 @@
 import { MidExperimentPowerCalculationResult } from "shared/enterprise";
-import { BanditResult } from "shared/validators";
+import { BanditResult, ExposureDimensionsForSnapshot } from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
   AnalysisKeyType,
@@ -50,6 +50,14 @@ export interface SnapshotMetric {
     dist: string;
     mean?: number;
     stddev?: number;
+  };
+  /**
+   * Sampling moments of the effect, on the analysis's difference type, before
+   * any Bayesian prior or sequential adjustment.
+   */
+  effectMoments?: {
+    pointEstimate: number;
+    standardError: number;
   };
   buckets?: {
     x: number;
@@ -159,7 +167,8 @@ export type SnapshotTriggeredBy =
   | "schedule"
   | "manual"
   | "manual-dashboard"
-  | "update-dashboards";
+  | "update-dashboards"
+  | "dag";
 
 export interface ExperimentSnapshotAnalysis {
   // Stable per snapshot-analysis key used to identify the chunked row data
@@ -195,9 +204,23 @@ export interface SnapshotBanditSettings {
 }
 
 export interface ExperimentSnapshotSettings {
+  // Contains the dimensions to compute results for. For an "overall result"
+  // this should just contain the post-stratification dimensions from the
+  // exposure query; for exploratory snapshots, it will contain the desired
+  // dimension.
   dimensions: DimensionForSnapshot[];
-  /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
+
+  // Only used for ephemeral pipeline mode where we inline do additional
+  // queries for "unit" aka "standalone" dimensions and each of these
+  // gets their own query
   precomputedUnitDimensionIds?: string[];
+
+  // The assignment-query dimensions this snapshot's queries read, decided
+  // when the update is planned. A snapshot without the field (a report, a
+  // queued breakdown, or one stored before the field existed) reads none
+  // and runs no health query.
+  exposureDimensions?: ExposureDimensionsForSnapshot;
+
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];
   secondaryMetrics: string[];
@@ -290,7 +313,8 @@ export interface ExperimentSnapshotInterface {
   // Where the source's incremental metric scan stopped
   sourceSnapshotEndDate?: Date;
   runStarted: Date | null;
-  status: "running" | "success" | "error";
+  // "queued": fully planned, waiting for the DAG job to start it
+  status: "queued" | "running" | "success" | "error";
   settings: ExperimentSnapshotSettings;
   type?: SnapshotType;
   triggeredBy?: SnapshotTriggeredBy;

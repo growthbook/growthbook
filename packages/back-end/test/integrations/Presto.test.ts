@@ -1,4 +1,98 @@
+import http from "http";
+import { AddressInfo } from "net";
+import { Client } from "presto-client";
 import { prestoStateToStatus } from "back-end/src/integrations/Presto";
+
+// These run the real presto-client with patches/presto-client@1.1.0.patch applied.
+// If the patch is regenerated or ported to a new version without the coordinator
+// pinning, they fail.
+describe("presto-client follow-ups stay on the configured coordinator", () => {
+  let internalHits: string[] = [];
+  let coordinatorPaths: string[] = [];
+  let nextUri = "";
+  const internal = http.createServer((req, res) => {
+    internalHits.push(req.url ?? "");
+    res.statusCode = 403;
+    res.end("internal-only");
+  });
+  const coordinator = http.createServer((req, res) => {
+    coordinatorPaths.push(`${req.method} ${req.url}`);
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/v1/statement") {
+      res.end(
+        JSON.stringify({
+          id: "q1",
+          infoUri: nextUri,
+          nextUri,
+          stats: { state: "QUEUED" },
+        }),
+      );
+    } else if (req.url === "/redirect-away") {
+      res.writeHead(302, { location: `${origin(internal)}/redirected` });
+      res.end();
+    } else {
+      res.end(
+        JSON.stringify({
+          id: "q1",
+          columns: [{ name: "a", type: "integer" }],
+          data: [[1]],
+          stats: { state: "FINISHED" },
+        }),
+      );
+    }
+  });
+  const origin = (server: http.Server) =>
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const run = () =>
+    new Promise<string | null>((resolve) => {
+      const client = new Client({
+        host: "localhost",
+        port: (coordinator.address() as AddressInfo).port,
+        user: "u",
+        checkInterval: 10,
+      });
+      client.execute({
+        query: "SELECT 1",
+        success: () => resolve(null),
+        error: (error) => resolve(String(error.message)),
+      });
+    });
+
+  beforeAll(async () => {
+    await new Promise<void>((r) => internal.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => coordinator.listen(0, "127.0.0.1", r));
+  });
+  afterAll(() => {
+    internal.close();
+    coordinator.close();
+  });
+  beforeEach(() => {
+    internalHits = [];
+    coordinatorPaths = [];
+  });
+
+  it("sends a nextUri naming another host to the configured coordinator", async () => {
+    nextUri = `${origin(internal)}/v1/statement/q1/1`;
+    expect(await run()).toBeNull();
+    expect(coordinatorPaths).toContain("GET /v1/statement/q1/1");
+    expect(internalHits).toEqual([]);
+  });
+
+  it("refuses a redirect away from the coordinator", async () => {
+    nextUri = `${origin(coordinator)}/redirect-away`;
+    expect(await run()).toMatch(/refusing to follow redirect/);
+    expect(internalHits).toEqual([]);
+  });
+
+  it("treats case, a trailing dot, IPv6 brackets and default ports as the same coordinator", () => {
+    const originOf = (options: ConstructorParameters<typeof Client>[0]) =>
+      (new Client(options) as unknown as { origin: string }).origin;
+    expect(originOf({ host: "Trino.Example.com.", port: 443, ssl: {} })).toBe(
+      "https://trino.example.com",
+    );
+    expect(originOf({ host: "::1", port: 8080 })).toBe("http://[::1]:8080");
+  });
+});
 
 describe("prestoStateToStatus (status-only mapping)", () => {
   it("maps FINISHED to succeeded", () => {

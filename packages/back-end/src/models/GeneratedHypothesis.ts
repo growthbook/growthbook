@@ -74,6 +74,24 @@ export const findOrCreateGeneratedHypothesis = async (
     sdk_payload,
   } = rows[0];
 
+  const payload = sdk_payload?.experiments?.[0];
+  const isVisualChange = !!(
+    payload?.urlPatterns &&
+    payload?.targetUrl &&
+    payload?.variations?.[0]?.domMutations
+  );
+
+  const { permissions } = context;
+  if (
+    !permissions.canCreateExperiment({}) ||
+    !(isVisualChange
+      ? permissions.canCreateVisualChange({})
+      : permissions.canCreateFeature({}, ["production"]) &&
+        permissions.canPublishFeature({}, ["production"]))
+  ) {
+    permissions.throwPermissionError();
+  }
+
   const experimentToCreate: Pick<
     ExperimentInterface,
     | "name"
@@ -130,12 +148,6 @@ export const findOrCreateGeneratedHypothesis = async (
     };
   })();
 
-  const payload = sdk_payload?.experiments?.[0];
-  const isVisualChange = !!(
-    payload?.urlPatterns &&
-    payload?.targetUrl &&
-    payload?.variations?.[0]?.domMutations
-  );
   // Also checked when the changeset is written; here so a refusal doesn't
   // leave an experiment behind.
   if (isVisualChange) {

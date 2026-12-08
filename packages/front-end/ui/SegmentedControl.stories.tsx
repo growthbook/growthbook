@@ -39,6 +39,17 @@ export default function SegmentedControlStories() {
         </Flex>
       </Flex>
       <Flex direction="column" gap="2" align="start">
+        &rarr; Borderless: no track or border, for inside a frame
+        <SegmentedControl
+          borderless
+          size="sm"
+          aria-label="View (borderless)"
+          value={view}
+          setValue={setView}
+          options={viewOptions}
+        />
+      </Flex>
+      <Flex direction="column" gap="2" align="start">
         &rarr; Icons
         <SegmentedControl
           aria-label="Chart type"

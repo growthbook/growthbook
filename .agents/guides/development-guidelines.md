@@ -2,7 +2,7 @@
 
 ## General Rules
 
-- DO NOT write tests for front-end components or back-end routers/controllers/models. DO write tests for critical utility/helper functions
+- Follow the Testing section of the root `AGENTS.md` when deciding whether and how to test a change
 - Follow existing patterns in the codebase
 - When in doubt, search for similar existing code and follow that pattern
 - Use existing ESLint rules - they're comprehensive and enforced in CI
