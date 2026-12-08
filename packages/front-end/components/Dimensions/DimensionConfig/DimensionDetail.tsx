@@ -190,7 +190,6 @@ function DimensionDetailContent({
               const entry = values?.dimensions.find(
                 (d) => d.dimension === dimension,
               );
-              const refreshing = values?.latestRun?.status === "running";
               const editReason = !hasColumn
                 ? `${q.name} has no ${column} column.`
                 : hasFileConfig()
@@ -224,9 +223,7 @@ function DimensionDetailContent({
                     )}
                   </TableCell>
                   <TableCell>
-                    {refreshing ? (
-                      <Text color="text-low">Refreshing…</Text>
-                    ) : values?.lastUpdated && hasColumn ? (
+                    {values?.lastUpdated && hasColumn ? (
                       <Tooltip content={datetime(values.lastUpdated)}>
                         <Flex display="inline-flex" tabIndex={0}>
                           <Text color="text-low">
