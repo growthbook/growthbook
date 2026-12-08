@@ -90,7 +90,7 @@ patchedDependencies:
     hash: 043b22bcd76baf271350e363692bb4b5c7422fd6943c70c61c23c1ed7cbc71d8
     path: patches/agenda@5.0.0.patch
   presto-client@1.1.0:
-    hash: 55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7
+    hash: 9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb
     path: patches/presto-client@1.1.0.patch
   snowflake-sdk@3.4.1:
     hash: 3f0df3f98e89e50ba3562910a829dc13e557f2fb60190da17220aebcb4057906
@@ -441,7 +441,7 @@ importers:
         version: 10.5.0
       presto-client:
         specifier: ^1.1.0
-        version: 1.1.0(patch_hash=55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7)
+        version: 1.1.0(patch_hash=9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb)
       proxy-agent:
         specifier: ^6.5.0
         version: 6.5.0
@@ -27454,7 +27454,7 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  presto-client@1.1.0(patch_hash=55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7):
+  presto-client@1.1.0(patch_hash=9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb):
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3)
     transitivePeerDependencies:

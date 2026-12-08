@@ -26,6 +26,7 @@ const STUBBED_DRIVERS = [
   "@aws-sdk/s3-presigned-post",
   "@databricks/sql",
   "@clickhouse/client",
+  "presto-client",
   "mysql2",
   "mysql2/promise",
   "mssql",
