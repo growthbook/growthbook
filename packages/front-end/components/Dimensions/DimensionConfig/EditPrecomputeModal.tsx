@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Flex, VisuallyHidden } from "@radix-ui/themes";
-import { countPrecomputedSqlDimensions } from "shared/experiments";
+import {
+  countPrecomputedSqlDimensions,
+  getColumnsWithValues,
+} from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -69,15 +72,20 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
+      if (!canEditColumns) {
+        return "You don't have permission to edit this Data Source's settings.";
+      }
+      // The queries whose post-stratification the save would change
       const queries = (datasource.settings.queries?.exposure ?? []).filter(
-        (q) => row.exposureQueryIds.includes(q.id),
+        (q) =>
+          getColumnsWithValues(q).has(row.name) ||
+          q.postStratificationDimensions?.includes(row.dimension),
       );
-      return canEditColumns &&
-        queries.every((q) =>
-          permissionsUtil.canUpdateExposureQuery(q, datasource),
-        )
+      return queries.every((q) =>
+        permissionsUtil.canUpdateExposureQuery(q, datasource),
+      )
         ? null
-        : "You don't have permission to edit this Data Source's settings.";
+        : "You don't have permission to edit every assignment query that uses this dimension.";
     }
     const dimension = row.sqlDimension;
     if (!dimension) return null;
