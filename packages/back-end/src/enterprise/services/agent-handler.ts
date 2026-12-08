@@ -4,10 +4,7 @@ import type { ModelMessage, ToolSet, TextStreamPart } from "ai";
 import type { AIModel, AIPromptType } from "shared/ai";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText, stringifyToolResultForStorage } from "shared/ai-chat";
-import type {
-  AIAgentPendingAction,
-  AIConversationCompaction,
-} from "shared/validators";
+import type { AIAgentPendingAction } from "shared/validators";
 import { offScreenDashboardWriteRejection } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -33,7 +30,7 @@ import {
 import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
 import {
   SUMMARY_INSTRUCTIONS,
-  loadedSkills,
+  nextCompaction,
   planCompaction,
   summaryMessage,
   summaryPrompt,
@@ -539,8 +536,7 @@ async function executeAgentTurn<TParams>({
     const messagesForLLM = await compactedModelMessages(
       context,
       config,
-      conversationId,
-      buffer.getMessages(),
+      buffer,
       overrideModel,
       abortController.signal,
     );
@@ -974,20 +970,12 @@ async function resolvePendingAction(
 async function compactedModelMessages<TParams>(
   context: ReqContext,
   config: AgentConfig<TParams>,
-  conversationId: string,
-  messages: AIChatMessage[],
+  buffer: ConversationBuffer,
   overrideModel: AIModel | undefined,
   abortSignal: AbortSignal,
 ): Promise<ModelMessage[]> {
-  let compaction: AIConversationCompaction | undefined;
-  try {
-    compaction = (await context.models.aiConversations.getById(conversationId))
-      ?.compaction;
-  } catch (err) {
-    logger.warn(err, "Could not read the conversation's summary");
-    return toModelMessages(messages);
-  }
-  const { summary, skills, recent, old } = planCompaction(messages, compaction);
+  const plan = planCompaction(buffer.getMessages(), buffer.getCompaction());
+  const { summary, skills, recent, old } = plan;
   const withSummary = (
     text: string | undefined,
     loaded: string[],
@@ -1006,18 +994,16 @@ async function compactedModelMessages<TParams>(
       isDefaultPrompt: true,
       overrideModel,
       lowEffort: true,
+      maxOutputTokens: 4_000,
       abortSignal,
     });
     if (!written.trim()) throw new Error("Empty summary");
-    const next = {
-      summary: written.trim(),
-      throughMessageId: old[old.length - 1].id,
-      skills: Array.from(new Set([...skills, ...loadedSkills(old)])),
-    };
-    await context.models.aiConversations.updateById(conversationId, {
+    const next = nextCompaction(plan, written.trim());
+    await context.models.aiConversations.updateById(buffer.conversationId, {
       compaction: next,
     });
-    return withSummary(next.summary, next.skills, recent);
+    buffer.setCompaction(next);
+    return withSummary(next.summary, next.skills ?? [], recent);
   } catch (err) {
     logger.warn(err, "Conversation compaction failed; sending it uncompacted");
     return withSummary(summary, skills, [...old, ...recent]);

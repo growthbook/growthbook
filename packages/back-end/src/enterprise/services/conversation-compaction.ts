@@ -7,6 +7,8 @@ import { buildContextPrefix } from "back-end/src/enterprise/services/ai-chat-to-
 export const COMPACT_AT_CHARS = 100_000;
 // The latest turns stay word for word, tool results and all.
 export const KEEP_TURNS = 2;
+// Fold only when it saves this much, so big kept turns don't cost a summary call every turn.
+export const MIN_FOLD_CHARS = COMPACT_AT_CHARS / 2;
 // A tool call's input and outcome are each cut to this; the replies carry what mattered.
 const TOOL_CHARS = 200;
 const clip = (text: string) =>
@@ -48,11 +50,20 @@ export function planCompaction(
     return { summary, skills, recent, old: [] };
   }
   const cut = userTurns[userTurns.length - KEEP_TURNS];
+  const old = recent.slice(0, cut);
+  if (size(old) < MIN_FOLD_CHARS) return { summary, skills, recent, old: [] };
+  return { summary, skills, recent: recent.slice(cut), old };
+}
+
+// The record to store once the summarizer has folded `old` into `written`.
+export function nextCompaction(
+  { skills, old }: { skills: string[]; old: AIChatMessage[] },
+  written: string,
+): AIConversationCompaction {
   return {
-    summary,
-    skills,
-    recent: recent.slice(cut),
-    old: recent.slice(0, cut),
+    summary: written,
+    throughMessageId: old[old.length - 1].id,
+    skills: Array.from(new Set([...skills, ...loadedSkills(old)])),
   };
 }
 

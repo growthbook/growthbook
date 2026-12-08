@@ -4,6 +4,7 @@ import {
   COMPACT_AT_CHARS,
   KEEP_TURNS,
   loadedSkills,
+  nextCompaction,
   planCompaction,
   summaryMessage,
   summaryPrompt,
@@ -283,6 +284,29 @@ describe("planCompaction", () => {
     expect(plan.summary).toBe("earlier");
     expect(plan.skills).toEqual(["skill-1"]);
     expect(plan.recent[0].id).toBe("u3");
+  });
+
+  it("keeps skills from an earlier compaction when folding again", () => {
+    const first = nextCompaction(planCompaction(chat, undefined), "one");
+    expect(first).toEqual({
+      summary: "one",
+      throughMessageId: "r2",
+      skills: ["skill-1", "skill-2"],
+    });
+    const later = [...chat, ...[5, 6].flatMap((n) => turn(n, big))];
+    const plan = planCompaction(later, first);
+    expect(plan.old[0].id).toBe("u3");
+    expect(nextCompaction(plan, "two").skills).toEqual([
+      "skill-1",
+      "skill-2",
+      "skill-3",
+      "skill-4",
+    ]);
+  });
+
+  it("skips a fold that would save little", () => {
+    const bigTail = [turn(1, 10), turn(2, big + 1), turn(3, big + 1)].flat();
+    expect(planCompaction(bigTail, undefined).old).toEqual([]);
   });
 
   it("gives the summarizer the request's mentions and fences tool output", () => {

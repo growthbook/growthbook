@@ -2,6 +2,7 @@ import type { AIChatMessage, AIChatToolResultPart } from "shared/ai-chat";
 import type {
   AIChatFeedbackEntry,
   AIAgentPendingAction,
+  AIConversationCompaction,
 } from "shared/validators";
 import { logger } from "back-end/src/util/logger";
 import type { AIConversationModel } from "back-end/src/models/AIConversationModel";
@@ -42,6 +43,7 @@ export interface ConversationBuffer {
   getModel(): string | undefined;
 
   getPendingAction(): AIAgentPendingAction | undefined;
+  getCompaction(): AIConversationCompaction | undefined;
 
   // Mutate (sync — safe to call from the streaming loop)
   appendMessages(messages: AIChatMessage[]): void;
@@ -50,6 +52,8 @@ export interface ConversationBuffer {
   updateTitle(title: string): void;
   setModel(model: string | undefined): void;
   setPendingAction(action: AIAgentPendingAction | undefined): void;
+  /** In memory only: the caller writes the record itself. */
+  setCompaction(compaction: AIConversationCompaction): void;
 
   /** Point-in-time snapshot of buffer state for persistence. */
   snapshot(): ConversationBufferSnapshot;
@@ -68,6 +72,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
   private modelValue: string | undefined;
   private readonly agentTypeValue: string;
   private pendingActionValue: AIAgentPendingAction | null;
+  private compactionValue: AIConversationCompaction | null;
 
   constructor(
     public readonly conversationId: string,
@@ -79,6 +84,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
       agentType: string;
       model?: string;
       pendingAction?: AIAgentPendingAction | null;
+      compaction?: AIConversationCompaction | null;
     },
   ) {
     this.messages = init.messages;
@@ -89,6 +95,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
     this.agentTypeValue = init.agentType;
     this.modelValue = init.model;
     this.pendingActionValue = init.pendingAction ?? null;
+    this.compactionValue = init.compaction ?? null;
   }
 
   getMessages(): AIChatMessage[] {
@@ -145,6 +152,14 @@ export class LocalConversationBuffer implements ConversationBuffer {
 
   setPendingAction(action: AIAgentPendingAction | undefined): void {
     this.pendingActionValue = action ?? null;
+  }
+
+  getCompaction(): AIConversationCompaction | undefined {
+    return this.compactionValue ?? undefined;
+  }
+
+  setCompaction(compaction: AIConversationCompaction): void {
+    this.compactionValue = compaction;
   }
 
   snapshot(): ConversationBufferSnapshot {
@@ -211,6 +226,7 @@ export async function loadOrInitConversation(
       agentType: existing.agentType,
       model: existing.model,
       pendingAction: existing.pendingAction ?? null,
+      compaction: existing.compaction ?? null,
     });
   }
 
