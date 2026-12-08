@@ -60,7 +60,8 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   align-items: flex-start;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
-  padding-bottom: var(--space-4);
+  // Its last row as far from the box's bottom rule as from the line above.
+  padding-bottom: calc(var(--space-3) + 1px);
 
   &::before {
     content: "";

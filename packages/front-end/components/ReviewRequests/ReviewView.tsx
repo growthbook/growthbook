@@ -223,7 +223,7 @@ function RevisionDescription({
   }
   return (
     <>
-      <Separator size="4" my="4" />
+      <Separator size="4" mt="4" mb="3" />
       {view.description ? (
         <ClampedDescription
           markdown={view.description}
