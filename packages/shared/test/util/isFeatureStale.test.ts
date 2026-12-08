@@ -1395,6 +1395,33 @@ describe("isFeatureStale", () => {
         ).toMatchObject({ stale: false, reason: "has-dependents" });
       });
     });
+
+    describe("and a stale dependent is reached by two paths", () => {
+      it("is stale", () => {
+        const dependsOn = (
+          id: string,
+          prereqs: string[],
+        ): FeatureInterface => ({
+          ...cloneDeep(feature),
+          id,
+          prerequisites: prereqs.map((p) => ({ id: p, condition: "{}" })),
+        });
+        const graph = [
+          feature,
+          dependsOn("b", ["feature-123"]),
+          dependsOn("c", ["feature-123"]),
+          dependsOn("d", ["b", "c"]),
+        ];
+        graph.forEach((f) => {
+          f.dateUpdated = subWeeks(new Date(), 3);
+          f.environmentSettings = { production: { enabled: true, rules: [] } };
+        });
+        expect(testStale({ feature, features: graph })).toMatchObject({
+          stale: true,
+          reason: "no-rules",
+        });
+      });
+    });
   });
 
   describe("envResults per-environment staleness", () => {

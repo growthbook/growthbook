@@ -1000,7 +1000,7 @@ interface IsFeatureStaleInterface {
   reverseDependencyIndex?: ReverseDependencyIndex;
   experimentDependencyIndex?: ExperimentDependencyIndex;
   mostRecentDraftDate?: Date | null;
-  // Most recent active draft per dependent flag the walk visits
+  // Most recent active draft per flag, for the dependents the walk visits
   draftDates?: Map<string, Date>;
 }
 
@@ -1066,7 +1066,7 @@ function buildEnvResults(
       (r) => r.enabled !== false,
     );
 
-    const hasDependentsInEnv =
+    const hasDependentsInEnv = () =>
       hasActiveDependentExperiment ||
       dependentFeatureIds.some((id) => {
         const f = dependentFeatures.get(id);
@@ -1089,7 +1089,7 @@ function buildEnvResults(
       });
 
     if (rules.length === 0) {
-      envResults[envId] = hasDependentsInEnv
+      envResults[envId] = hasDependentsInEnv()
         ? {
             stale: false,
             reason: "has-dependents",
@@ -1181,7 +1181,7 @@ function buildEnvResults(
     if (oneSided) {
       const evaluatesTo = oneSidedValue();
       envResults[envId] = withTempRollout(
-        hasDependentsInEnv
+        hasDependentsInEnv()
           ? { stale: false, reason: "has-dependents", evaluatesTo }
           : {
               stale: true,
@@ -1199,6 +1199,31 @@ function buildEnvResults(
   }
 
   return envResults;
+}
+
+// Overall verdict from the per-env results. A disabled env doesn't keep a
+// flag fresh or make it stale; a flag disabled everywhere serves nothing.
+function getOverallVerdict(
+  envResults: Record<string, EnvStaleResult>,
+  hasAbandonedDraft: boolean,
+): { stale: boolean; reason?: StaleFeatureReason } {
+  const envValues = Object.values(envResults);
+  const activeEnvValues = envValues.filter((e) => e.reason !== "toggled-off");
+  if (envValues.length && !activeEnvValues.length) {
+    return {
+      stale: true,
+      reason: hasAbandonedDraft ? "abandoned-draft" : "toggled-off",
+    };
+  }
+  const stale =
+    activeEnvValues.length > 0 && activeEnvValues.every((e) => e.stale);
+  if (!stale) return { stale };
+  return {
+    stale,
+    reason: hasAbandonedDraft
+      ? "abandoned-draft"
+      : pickOverallReason(activeEnvValues.map((e) => e.reason)),
+  };
 }
 
 export function isFeatureStale({
@@ -1222,119 +1247,109 @@ export function isFeatureStale({
     new Map<string, ExperimentInterfaceStringDates>(
       experiments.map((e) => [e.id, e]),
     );
+  const twoWeeksAgo = subWeeks(new Date(), 2);
+  const oneMonthAgo = subMonths(new Date(), 1);
 
-  const visitedFeatures = new Set<string>();
-  const rootId = feature.id;
+  const getDependents = (f: FeatureInterface) =>
+    features.length > 1
+      ? getDependentFeatures(
+          f,
+          features,
+          environments,
+          reverseDependencyIndex,
+          featuresMap,
+        )
+      : [];
+  const hasLiveExperiment = (exps: ExperimentInterfaceStringDates[]) =>
+    exps.some((e) => includeExperimentInPayload(e));
+  // Reasons a flag is not stale, whatever its environments serve. Abandoned
+  // drafts (>1 month) don't block stale; they only become its reason.
+  const getExemption = (
+    f: FeatureInterface,
+    draftDate: Date | null | undefined,
+  ): StaleFeatureReason | null => {
+    if (f.neverStale) return "never-stale";
+    if (getValidDate(f.dateUpdated) >= twoWeeksAgo) return "recently-updated";
+    if (draftDate && draftDate >= oneMonthAgo) return "active-draft";
+    return null;
+  };
 
-  const visit = (feature: FeatureInterface): IsFeatureStaleResult => {
-    if (visitedFeatures.has(feature.id)) {
-      return { stale: false, envResults: {} };
-    }
-    visitedFeatures.add(feature.id);
-
+  // Each dependent is walked once, however many paths reach it. `null` marks
+  // one still being walked, so a cycle reads as not stale.
+  const dependentVerdicts = new Map<string, boolean | null>([
+    [feature.id, null],
+  ]);
+  // A dependent needs only its verdict, so it stops at the first check that
+  // settles one.
+  const isDependentStale = (f: FeatureInterface): boolean => {
+    if (getExemption(f, draftDates?.get(f.id))) return false;
+    const exps = getDependentExperiments(
+      f,
+      experiments,
+      experimentDependencyIndex,
+    );
+    if (hasLiveExperiment(exps)) return false;
+    if (getDependents(f).some(isNonStaleDependent)) return false;
+    const envResults = buildEnvResults(
+      f,
+      environments,
+      experimentMap,
+      [],
+      featuresMap,
+      [],
+    );
+    return getOverallVerdict(envResults, false).stale;
+  };
+  function isNonStaleDependent(id: string): boolean {
+    const f = featuresMap.get(id);
+    if (!f) return true;
+    const known = dependentVerdicts.get(id);
+    if (known !== undefined) return !known;
+    dependentVerdicts.set(id, null);
+    let stale = false;
     try {
-      // Compute dependents before buildEnvResults so per-env results can use them.
-      const dependentFeatureIds =
-        features && features.length > 1
-          ? getDependentFeatures(
-              feature,
-              features,
-              environments,
-              reverseDependencyIndex,
-              featuresMap,
-            )
-          : [];
-      // Only non-stale dependents protect an env from being marked stale.
-      const nonStaleDependentFeatureIds = dependentFeatureIds.filter((id) => {
-        const f = featuresMap.get(id);
-        return !f || !visit(f).stale;
-      });
-      // The caller's dependents and draft date describe the requested
-      // feature only; every dependent the walk visits is looked up on its own.
-      const isRoot = feature.id === rootId;
-      const featureDependentExperiments =
-        (isRoot ? dependentExperiments : undefined) ??
-        getDependentExperiments(
-          feature,
-          experiments,
-          experimentDependencyIndex,
-        );
-      const draftDate = isRoot
-        ? mostRecentDraftDate
-        : (draftDates?.get(feature.id) ?? null);
-
-      const envResults = buildEnvResults(
-        feature,
-        environments,
-        experimentMap,
-        nonStaleDependentFeatureIds,
-        featuresMap,
-        featureDependentExperiments,
-      );
-
-      if (feature.neverStale)
-        return { stale: false, reason: "never-stale", envResults };
-
-      const twoWeeksAgo = subWeeks(new Date(), 2);
-      const dateUpdated = getValidDate(feature.dateUpdated);
-      const oldEnough = dateUpdated < twoWeeksAgo;
-
-      if (!oldEnough)
-        return { stale: false, reason: "recently-updated", envResults };
-
-      // Active drafts block stale. Abandoned drafts (>1 month) don't force
-      // stale on their own — they surface as the reason only if envs are also stale.
-      let hasAbandonedDraft = false;
-      if (draftDate !== undefined && draftDate !== null) {
-        if (draftDate >= subMonths(new Date(), 1)) {
-          return { stale: false, reason: "active-draft", envResults };
-        }
-        hasAbandonedDraft = true;
-      }
-
-      if (nonStaleDependentFeatureIds.length) {
-        return { stale: false, reason: "has-dependents", envResults };
-      }
-      const hasNonStaleDependentExperiments = featureDependentExperiments.some(
-        (e) => includeExperimentInPayload(e),
-      );
-      if (
-        featureDependentExperiments.length &&
-        hasNonStaleDependentExperiments
-      ) {
-        return { stale: false, reason: "has-dependents", envResults };
-      }
-
-      const envValues = Object.values(envResults);
-      // A disabled env doesn't keep a flag fresh or make it stale; only
-      // enabled envs count. A flag disabled everywhere serves nothing.
-      const activeEnvValues = envValues.filter(
-        (e) => e.reason !== "toggled-off",
-      );
-      if (envValues.length && !activeEnvValues.length) {
-        return {
-          stale: true,
-          reason: hasAbandonedDraft ? "abandoned-draft" : "toggled-off",
-          envResults,
-        };
-      }
-      const stale =
-        activeEnvValues.length > 0 && activeEnvValues.every((e) => e.stale);
-      const reason = stale
-        ? hasAbandonedDraft
-          ? "abandoned-draft"
-          : pickOverallReason(activeEnvValues.map((e) => e.reason))
-        : undefined;
-
-      return { stale, reason, envResults };
+      stale = isDependentStale(f);
     } catch (e) {
       // eslint-disable-next-line no-console
       console.error("Error calculating stale feature", e);
-      return { stale: false, envResults: {} };
     }
-  };
+    dependentVerdicts.set(id, stale);
+    return !stale;
+  }
 
-  return visit(feature);
+  try {
+    // Every dependent is walked: the per-env results name the envs it protects.
+    const nonStaleDependentIds =
+      getDependents(feature).filter(isNonStaleDependent);
+    const rootDependentExperiments =
+      dependentExperiments ??
+      getDependentExperiments(feature, experiments, experimentDependencyIndex);
+    const envResults = buildEnvResults(
+      feature,
+      environments,
+      experimentMap,
+      nonStaleDependentIds,
+      featuresMap,
+      rootDependentExperiments,
+    );
+
+    const exemption = getExemption(feature, mostRecentDraftDate);
+    if (exemption) return { stale: false, reason: exemption, envResults };
+    if (
+      nonStaleDependentIds.length ||
+      hasLiveExperiment(rootDependentExperiments)
+    ) {
+      return { stale: false, reason: "has-dependents", envResults };
+    }
+    return {
+      ...getOverallVerdict(envResults, (mostRecentDraftDate ?? null) !== null),
+      envResults,
+    };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error("Error calculating stale feature", e);
+    return { stale: false, envResults: {} };
+  }
 }
 
 export interface MergeConflict {

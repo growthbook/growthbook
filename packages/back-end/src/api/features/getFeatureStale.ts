@@ -1,8 +1,4 @@
-import {
-  getFeatureStaleValidator,
-  ACTIVE_DRAFT_STATUSES,
-  FeatureStaleEntry,
-} from "shared/validators";
+import { getFeatureStaleValidator, FeatureStaleEntry } from "shared/validators";
 import {
   getApplicableEnvIds,
   isFeatureStale,
@@ -10,16 +6,11 @@ import {
 } from "shared/util";
 import type { ApiReqContext } from "back-end/types/api";
 import { getAllFeaturesWithoutEditorFields } from "back-end/src/models/FeatureModel";
-import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
 import { getEnvironments } from "back-end/src/services/organizations";
 import { buildFeatureLookups } from "back-end/src/util/features";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { yieldEventLoop } from "back-end/src/util/yield";
-import { ReqContext } from "back-end/types/request";
-import {
-  getDraftDates,
-  loadStaleGraph,
-} from "back-end/src/services/featureStaleGraph";
+import { loadStaleGraph } from "back-end/src/services/featureStaleGraph";
 
 export async function computeFeatureStale(
   context: ApiReqContext,
@@ -35,29 +26,18 @@ export async function computeFeatureStale(
   }
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
   ] = await Promise.all([
     // The verdict reports the values the requested features evaluate to,
     // so those load in full.
     loadStaleGraph(context, ids),
     getAllFeaturesWithoutEditorFields(context, { ids, includeArchived: true }),
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds: ids,
-    }),
   ]);
 
   const features = requestedFeatures.filter((f) => !f.archived);
 
   const lookups = buildFeatureLookups(allFeatures, allExperiments);
-  const draftDates = await getDraftDates(
-    context,
-    allFeatures.map((f) => f.id),
-    draftRevisions,
-    ids,
-  );
 
   const result: Record<string, FeatureStaleEntry> = {};
   const orgEnvs = getEnvironments(context.org);

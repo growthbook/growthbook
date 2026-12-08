@@ -232,6 +232,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -354,10 +355,7 @@ import {
   getSavedGroupIdsForFeatureDefinitions,
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
-import {
-  getDraftDates,
-  loadStaleGraph,
-} from "back-end/src/services/featureStaleGraph";
+import { loadStaleGraph } from "back-end/src/services/featureStaleGraph";
 
 function normalizeRampStepAction(a: {
   targetType?: string;
@@ -7388,9 +7386,8 @@ export async function getFeaturesHealth(
   const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7402,17 +7399,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7431,13 +7429,6 @@ export async function getFeaturesHealth(
   const healthSettings = getHealthSettings(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
-  );
-
-  const draftDates = await getDraftDates(
-    context,
-    allFeatures.map((f) => f.id),
-    draftRevisions,
-    featureIds ?? null,
   );
 
   const targetFeatures = requestedFeatures ?? allFeatures;

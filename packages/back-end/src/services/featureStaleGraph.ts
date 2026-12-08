@@ -1,19 +1,18 @@
 import type { FeatureInterface } from "shared/types/feature";
-import type { FeatureRevisionInterface } from "shared/types/feature-revision";
-import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
 import type { ExperimentInterface } from "shared/types/experiment";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 import { getFeaturesWithPrerequisitesOn } from "back-end/src/models/FeatureModel";
 import { getAllExperimentsForStaleGraph } from "back-end/src/models/ExperimentModel";
-import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
+import { getActiveDraftDates } from "back-end/src/models/FeatureRevisionModel";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
 
 /**
  * The part of the feature graph a stale verdict for `featureIds` reads: those
  * features, every feature that depends on them (transitively), the
  * experiments their experiment-ref rules point at, and the experiments that
- * depend on any of them, one query per dependency level.
+ * depend on any of them, one query per dependency level, plus each feature's
+ * most recent active draft date.
  *
  * Loaded with full read access: whether a flag still has live dependents does
  * not depend on who is asking.
@@ -24,6 +23,7 @@ export async function loadStaleGraph(
 ): Promise<{
   features: FeatureInterface[];
   experiments: ExperimentInterface[];
+  draftDates: Map<string, Date>;
 }> {
   const scan = getContextForAgendaJobByOrgObject(context.org);
   const features = new Map<string, FeatureInterface>();
@@ -54,47 +54,20 @@ export async function loadStaleGraph(
       ),
     ),
   ];
-  const [dependentExperiments, referencedExperiments] = await Promise.all([
-    getAllExperimentsForStaleGraph(scan, { prerequisiteIds: graphIds }),
-    getAllExperimentsForStaleGraph(scan, { ids: referencedExperimentIds }),
-  ]);
+  const [dependentExperiments, referencedExperiments, draftDates] =
+    await Promise.all([
+      getAllExperimentsForStaleGraph(scan, { prerequisiteIds: graphIds }),
+      getAllExperimentsForStaleGraph(scan, { ids: referencedExperimentIds }),
+      getActiveDraftDates(context.org.id, [
+        ...new Set([...featureIds, ...graphIds]),
+      ]),
+    ]);
   const experiments = new Map(
     [...dependentExperiments, ...referencedExperiments].map((e) => [e.id, e]),
   );
   return {
     features: [...features.values()],
     experiments: [...experiments.values()],
+    draftDates,
   };
-}
-
-/**
- * Each flag's most recent active draft date, for every flag in `featureIds`.
- * `drafts` holds the drafts already loaded for `loadedIds` (null: every flag);
- * drafts for the rest load here.
- */
-export async function getDraftDates(
-  context: ReqContext | ApiReqContext,
-  featureIds: string[],
-  drafts: Pick<FeatureRevisionInterface, "featureId" | "dateUpdated">[],
-  loadedIds: string[] | null,
-): Promise<Map<string, Date>> {
-  const loaded = new Set(loadedIds ?? []);
-  const missing = loadedIds ? featureIds.filter((id) => !loaded.has(id)) : [];
-  const all = missing.length
-    ? [
-        ...drafts,
-        ...(await getRevisionsByStatus(
-          context as ReqContext,
-          [...ACTIVE_DRAFT_STATUSES],
-          { sparse: true, featureIds: missing },
-        )),
-      ]
-    : drafts;
-  const dates = new Map<string, Date>();
-  for (const draft of all) {
-    const date = new Date(draft.dateUpdated ?? 0);
-    const existing = dates.get(draft.featureId);
-    if (!existing || date > existing) dates.set(draft.featureId, date);
-  }
-  return dates;
 }
