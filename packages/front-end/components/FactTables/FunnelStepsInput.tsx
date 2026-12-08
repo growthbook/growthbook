@@ -575,7 +575,7 @@ export default function FunnelStepsInput({
     value.steps.some((step) => step.optional || !!step.conversionWindow),
   );
   const { factTables, getFactTableById, getDatasourceById } = useDefinitions();
-  // Steps explicitly given their own table, or put back on the previous one.
+  // Steps the user gave their own table; withTableOverrides adds any on another.
   const [overriddenTables, setOverriddenTables] = useState<ReadonlySet<number>>(
     new Set(),
   );

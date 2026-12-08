@@ -612,9 +612,8 @@ tr.gb-diff-ref-flash > td,
   animation: gb-log-entry-flash 1.8s ease-out;
 }
 
-// Outlines a field a rail pencil jumped to (goToField adds/removes the class).
-// In the keyframes, which outrank a field's own `outline: none`. An outline
-// keeps the field's border and focus shadow.
+// Outlines a field goToField jumped to. An outline keeps the field's border and
+// focus shadow; it's in the keyframes to outrank the field's `outline: none`.
 @keyframes gb-field-flash {
   0%,
   55% {

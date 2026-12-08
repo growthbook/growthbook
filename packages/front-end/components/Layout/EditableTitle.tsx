@@ -24,10 +24,8 @@ export const titleInline: CSSProperties = {
   lineHeight: 0,
 };
 
-// A page's title, renamed in place from its hover pencil. Enter saves; Escape
-// puts it back. The hint beside it names those keys, and each can be clicked.
-// Clicking away closes it while the name is unchanged. While the page is being
-// edited it's a plain field instead, saved with the rest.
+// A page's title, renamed in place from its hover pencil: Enter saves, Escape
+// puts it back, and clicking away closes it unchanged.
 export default function EditableTitle({
   title,
   name,

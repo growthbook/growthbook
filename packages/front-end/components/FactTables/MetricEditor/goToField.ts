@@ -8,6 +8,7 @@ export function goToField(id: string, frames = 30): void {
   }
   field.scrollIntoView({ block: "center", behavior: "smooth" });
   field.focus({ preventScroll: true });
+  // Restarts a flash already running.
   field.classList.remove("gb-field-flash");
   void field.offsetWidth;
   field.classList.add("gb-field-flash");

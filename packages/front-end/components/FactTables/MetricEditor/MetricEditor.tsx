@@ -217,10 +217,8 @@ export default function MetricEditor({
   const metricType = form.watch("metricType");
   const numerator = form.watch("numerator");
   const denominator = form.watch("denominator");
-  const denominatorTableOverridden = useRef(
-    !!denominator?.factTableId &&
-      denominator.factTableId !== numerator.factTableId,
-  );
+  // The denominator's table, explicitly chosen.
+  const denominatorTableOverridden = useRef(false);
   // Each type's definition as the user left it, with the Auto Slices for its
   // table, so switching back restores it.
   // Only for this edit, and only on this data source.
@@ -408,9 +406,7 @@ export default function MetricEditor({
       metricAutoSlices: form.getValues("metricAutoSlices"),
     };
     const left = leftDefinitions.current[newFormType];
-    denominatorTableOverridden.current =
-      !!left?.denominator?.factTableId &&
-      left.denominator.factTableId !== left.numerator.factTableId;
+    denominatorTableOverridden.current = false;
     const result = applyFormType(
       {
         metricType,
