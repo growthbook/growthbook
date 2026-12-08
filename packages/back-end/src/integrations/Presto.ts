@@ -16,7 +16,7 @@ import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getHttpOptions } from "back-end/src/util/http.util";
 import { getKerberosHeader } from "back-end/src/util/kerberos.util";
-import { WEBHOOK_PROXY } from "back-end/src/util/secrets";
+import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
 import {
   getQueryTagString,
   toOptionalNumber,
@@ -81,9 +81,10 @@ export default class Presto extends SqlIntegration {
       ),
       checkInterval: 500,
     };
-    // Smokescreen refuses internal addresses, so behind it the client may follow
-    // a nextUri on another host (Starburst Galaxy). A plain HTTPS_PROXY does not.
-    if (WEBHOOK_PROXY) {
+    // On Cloud, Smokescreen refuses internal addresses, so behind it the client
+    // may follow a nextUri on another host (Starburst Galaxy). Self-hosted
+    // coordinators are often internal, so they keep connecting directly.
+    if (IS_CLOUD && WEBHOOK_PROXY) {
       configOptions.agent = getHttpOptions().agent;
     }
     if (this.params.engine === "trino") {
