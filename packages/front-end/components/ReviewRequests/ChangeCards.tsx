@@ -1553,6 +1553,7 @@ function GapLine({
   where,
   noun = "unchanged rule",
   step = SHOW_STEP,
+  plain = false,
   onShow,
   onHide,
 }: {
@@ -1561,6 +1562,8 @@ function GapLine({
   where: "above" | "below" | "between";
   noun?: string;
   step?: number;
+  // A line of text, not a divider, where rules already sit in rows.
+  plain?: boolean;
   onShow: (shown: number) => void;
   // Folds them all back up, when some are showing.
   onHide?: () => void;
@@ -1568,7 +1571,7 @@ function GapLine({
   const left = total - shown;
   if (left <= 0 && !onHide) return null;
   return (
-    <div className={styles.gap}>
+    <div className={clsx(styles.gap, plain && styles.gapPlain)}>
       <span>
         {shown && left > 0
           ? `${left} more`
@@ -1825,6 +1828,7 @@ function OrderCard({
                 where="above"
                 noun="rule"
                 step={2}
+                plain
                 onShow={setAbove}
                 onHide={hide}
               />
@@ -1888,6 +1892,7 @@ function OrderCard({
                 where="below"
                 noun="rule"
                 step={2}
+                plain
                 onShow={setBelow}
                 onHide={hide}
               />
