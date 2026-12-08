@@ -29,7 +29,6 @@ import { DetectedColumn } from "shared/types/fact-table";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
 import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
-import Switch from "@/ui/Switch";
 import ColumnMappingRow, {
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
@@ -98,6 +97,7 @@ const FEATURE_KEY_NAMES = [
 const OPTIONAL_ROLES = [
   {
     key: "environment",
+    kind: "environment",
     label: "Environment",
     names: ["environment", "env"],
     tooltip: "In which environment the flag was evaluated.",
@@ -105,6 +105,7 @@ const OPTIONAL_ROLES = [
   },
   {
     key: "value",
+    kind: "value",
     label: "Value",
     names: ["value", "feature_value", "served_value", "val", "feature_val"],
     tooltip: "The value that was served for the feature flag.",
@@ -112,6 +113,7 @@ const OPTIONAL_ROLES = [
   },
   {
     key: "attributes",
+    kind: "attributes",
     label: "Attributes",
     names: [
       "attributes",
@@ -126,6 +128,7 @@ const OPTIONAL_ROLES = [
   },
   {
     key: "rule_id",
+    kind: "rule",
     label: "Rule ID",
     names: ["rule_id", "rule"],
     tooltip:
@@ -134,6 +137,7 @@ const OPTIONAL_ROLES = [
   },
   {
     key: "variation_id",
+    kind: "variation",
     label: "Variation ID",
     names: ["variation_id", "variation", "var_id"],
     tooltip: "The experiment variation ID that provided the value.",
@@ -141,6 +145,7 @@ const OPTIONAL_ROLES = [
   },
   {
     key: "source",
+    kind: "source",
     label: "Value source",
     names: ["source"],
     tooltip:
@@ -295,9 +300,6 @@ export const FeatureEvaluationQueryModal = ({
 
   const [timestampColumn, setTimestampColumn] = useState(
     savedRoleColumns.timestamp ?? "",
-  );
-  const [liveRefresh, setLiveRefresh] = useState(
-    !!featureUsageQuery?.liveRefresh,
   );
   const [featureKeyColumn, setFeatureKeyColumn] = useState(
     savedRoleColumns.feature_key ?? "",
@@ -475,15 +477,15 @@ export const FeatureEvaluationQueryModal = ({
     (t) => isValidIdentifier(userIdColumns[t] || "") && !identifierErrors[t],
   );
 
-  // The link closes the modal, so it's only offered on the first step, before
-  // there is a mapping to lose
-  const getIdentifierTypesCallout = (withLink: boolean) =>
+  // On the first step the link closes the modal and scrolls to the section.
+  // Later steps open the page in a new tab, so the mapping isn't lost.
+  const getIdentifierTypesCallout = (closeToLink: boolean) =>
     identifierTypes.length ? null : (
       <Callout
         status="warning"
         size="sm"
         action={
-          withLink ? (
+          closeToLink ? (
             <Link
               href={`#${IDENTIFIER_TYPES_ANCHOR_ID}`}
               onClick={(e) => {
@@ -498,7 +500,14 @@ export const FeatureEvaluationQueryModal = ({
             >
               Add identifier types
             </Link>
-          ) : undefined
+          ) : (
+            <Link
+              href={`/datasources/${dataSource.id}#${IDENTIFIER_TYPES_ANCHOR_ID}`}
+              external
+            >
+              Add identifier types
+            </Link>
+          )
         }
       >
         This Data Source has no identifier types yet, so user IDs won&apos;t be
@@ -641,7 +650,7 @@ export const FeatureEvaluationQueryModal = ({
 
     const saved: FeatureUsageQuery = {
       // Keep fields this modal doesn't edit, but not a stale mapping.
-      ...omit(featureUsageQuery ?? {}, ["columnMapping", "liveRefresh"]),
+      ...omit(featureUsageQuery ?? {}, ["columnMapping"]),
       id: featureUsageQuery?.id ?? uniqId("fuq_"),
       query: querySql,
       userIdTypes: mappedUserIdTypes,
@@ -654,7 +663,6 @@ export const FeatureEvaluationQueryModal = ({
           }
         : {}),
       ...(Object.keys(columnMapping).length ? { columnMapping } : {}),
-      ...(liveRefresh ? { liveRefresh } : {}),
     };
 
     await onSave(saved);
@@ -772,20 +780,28 @@ export const FeatureEvaluationQueryModal = ({
                 options={featureKeyOptions}
                 setValue={setFeatureKeyColumn}
               />
-              {OPTIONAL_ROLES.slice(0, 3).map(({ key, label, tooltip }) => (
-                <ColumnMappingRow
-                  key={key}
-                  label={label}
-                  kind="detail"
-                  tooltip={tooltip}
-                  value={optionalColumns[key] || ""}
-                  options={getRoleOptions(key, columns, savedRoleColumns[key])}
-                  setValue={(v) =>
-                    setOptionalColumns((prev) => ({ ...prev, [key]: v }))
-                  }
-                  onRemove={() => setOptionalColumns((prev) => omit(prev, key))}
-                />
-              ))}
+              {OPTIONAL_ROLES.slice(0, 3).map(
+                ({ key, kind, label, tooltip }) => (
+                  <ColumnMappingRow
+                    key={key}
+                    label={label}
+                    kind={kind}
+                    tooltip={tooltip}
+                    value={optionalColumns[key] || ""}
+                    options={getRoleOptions(
+                      key,
+                      columns,
+                      savedRoleColumns[key],
+                    )}
+                    setValue={(v) =>
+                      setOptionalColumns((prev) => ({ ...prev, [key]: v }))
+                    }
+                    onRemove={() =>
+                      setOptionalColumns((prev) => omit(prev, key))
+                    }
+                  />
+                ),
+              )}
               {identifierTypes.map((idType) => (
                 <ColumnMappingRow
                   key={idType}
@@ -813,11 +829,11 @@ export const FeatureEvaluationQueryModal = ({
                   }
                 />
               ))}
-              {OPTIONAL_ROLES.slice(3).map(({ key, label, tooltip }) => (
+              {OPTIONAL_ROLES.slice(3).map(({ key, kind, label, tooltip }) => (
                 <ColumnMappingRow
                   key={key}
                   label={label}
-                  kind="detail"
+                  kind={kind}
                   tooltip={tooltip}
                   value={optionalColumns[key] || ""}
                   options={getRoleOptions(key, columns, savedRoleColumns[key])}
@@ -840,13 +856,6 @@ export const FeatureEvaluationQueryModal = ({
                 SQL, for example with COALESCE.
               </Text>
             ) : null}
-            <Switch
-              mt="2"
-              value={liveRefresh}
-              onChange={setLiveRefresh}
-              label="Live refresh"
-              description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
-            />
           </Flex>
         </Box>
       </Page>

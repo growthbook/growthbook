@@ -1,15 +1,19 @@
 import { ReactNode, useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
+  PiArrowBendDownRightBold,
   PiArrowsSplitBold,
+  PiBracketsCurlyBold,
   PiCalendarBold,
   PiClockBold,
   PiColumnsBold,
+  PiEqualsBold,
   PiFlagBold,
   PiFlaskBold,
   PiFunnelBold,
+  PiGlobeBold,
+  PiListNumbersBold,
   PiPlus,
-  PiTagBold,
   PiUserBold,
   PiX,
 } from "react-icons/pi";
@@ -65,25 +69,53 @@ const KIND_ICONS = {
     tooltip: "The Feature Flag's key",
     icon: <PiFlagBold />,
   },
-  detail: {
-    tooltip: "Extra detail about each evaluation",
-    icon: <PiTagBold />,
+  environment: {
+    tooltip: "The environment",
+    icon: <PiGlobeBold />,
+  },
+  value: {
+    tooltip: "The value that was served",
+    icon: <PiEqualsBold />,
+  },
+  attributes: {
+    tooltip: "The user's attributes",
+    icon: <PiBracketsCurlyBold />,
+  },
+  rule: {
+    tooltip: "The rule that served the value",
+    icon: <PiListNumbersBold />,
+  },
+  source: {
+    tooltip: "Where the value came from",
+    icon: <PiArrowBendDownRightBold />,
   },
 };
 
 export function ColumnKindIcon({
   kind,
   tooltip,
+  label,
 }: {
   kind: keyof typeof KIND_ICONS;
   tooltip?: string;
+  /** Shown after the icon; hovering either one shows the tooltip. */
+  label?: ReactNode;
 }) {
   const content = tooltip ?? KIND_ICONS[kind].tooltip;
   return (
     <Tooltip content={content} side="left">
-      {/* Focusable, so keyboard users can read the tooltip */}
-      <Flex as="span" flexShrink="0" tabIndex={0} aria-label={content}>
+      {/* Focusable, so keyboard users can read the tooltip. A visible label
+          names it already, so the tooltip only names a bare icon. */}
+      <Flex
+        as="span"
+        align="center"
+        gap="2"
+        flexShrink="0"
+        tabIndex={0}
+        aria-label={label ? undefined : content}
+      >
         {KIND_ICONS[kind].icon}
+        {label}
       </Flex>
     </Tooltip>
   );
@@ -143,19 +175,25 @@ export default function ColumnMappingRow({
   return (
     <TableRow align="center">
       <TableCell style={{ width: "40%" }}>
-        <Flex align="center" gap="2">
-          <ColumnKindIcon kind={kind} tooltip={tooltip} />
-          <Text size="sm" weight="medium">
-            {label}
-            {markRequired ? (
-              <span
-                style={{ color: "var(--red-11)", marginLeft: "var(--space-1)" }}
-              >
-                *
-              </span>
-            ) : null}
-          </Text>
-        </Flex>
+        <ColumnKindIcon
+          kind={kind}
+          tooltip={tooltip}
+          label={
+            <Text size="sm" weight="medium">
+              {label}
+              {markRequired ? (
+                <span
+                  style={{
+                    color: "var(--red-11)",
+                    marginLeft: "var(--space-1)",
+                  }}
+                >
+                  *
+                </span>
+              ) : null}
+            </Text>
+          }
+        />
       </TableCell>
       {selected || custom || adding || !onRemove || error ? (
         <>

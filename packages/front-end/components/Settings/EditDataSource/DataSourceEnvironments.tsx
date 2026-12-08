@@ -170,12 +170,22 @@ export function DataSourceEnvironmentsLine({
   const fromForwarder = dataSourceEnvironmentsFromForwarder(datasource);
 
   return (
-    <Flex align="center" gap="2">
+    <Flex align="center" gap="1" wrap="wrap">
       <Text size="sm" color="text-mid">
-        Environments:{" "}
-        {environments.length ? environments.join(", ") : "All Environments"}
-        {fromForwarder ? " (set in the Event Forwarder)" : ""}
+        Environments:
       </Text>
+      {environments.length ? (
+        environments.map((e) => (
+          <Badge key={e} label={e} color="gray" variant="soft" />
+        ))
+      ) : (
+        <Badge label="All Environments" color="gray" variant="soft" />
+      )}
+      {fromForwarder ? (
+        <Text size="sm" color="text-mid">
+          (set in the Event Forwarder)
+        </Text>
+      ) : null}
       {canEdit && !fromForwarder && (
         <Popover
           open={open}

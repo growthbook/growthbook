@@ -4,6 +4,7 @@ import {
   FeatureUsageQuery,
 } from "shared/types/datasource";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import { PiDotsThreeVertical, PiPlus } from "react-icons/pi";
 import {
   getActiveFeatureUsageQuery,
@@ -19,6 +20,8 @@ import Code from "@/components/SyntaxHighlighting/Code";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
+import Switch from "@/ui/Switch";
+import AdvancedSection from "@/components/AdvancedSection";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { FeatureEvaluationQueryModal } from "./FeatureEvaluationQueryModal";
@@ -36,6 +39,7 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
 }) => {
   const [uiMode, setUiMode] = useState<UIMode>("view");
   const [validatingQuery, setValidatingQuery] = useState(false);
+  const [savingLiveRefresh, setSavingLiveRefresh] = useState(false);
 
   const permissionsUtil = usePermissionsUtil();
   canEdit = canEdit && permissionsUtil.canUpdateDataSourceSettings(dataSource);
@@ -84,6 +88,11 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
       await onSave(copy);
     },
     [dataSource, onSave],
+  );
+
+  // Opens on its own when Live refresh is on, so that's visible at a glance
+  const [advancedOpen, setAdvancedOpen] = useState(
+    !!featureUsageQuery?.liveRefresh,
   );
 
   const handleValidate = useCallback(
@@ -214,6 +223,28 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
             containerClassName="mb-0"
             expandable
           />
+          <Box mt="3">
+            <AdvancedSection open={advancedOpen} setOpen={setAdvancedOpen}>
+              <Switch
+                value={!!featureUsageQuery.liveRefresh}
+                disabled={!canEdit || isManaged || savingLiveRefresh}
+                onChange={async (liveRefresh) => {
+                  setSavingLiveRefresh(true);
+                  try {
+                    await handleSave()(
+                      liveRefresh
+                        ? { ...featureUsageQuery, liveRefresh }
+                        : omit(featureUsageQuery, "liveRefresh"),
+                    );
+                  } finally {
+                    setSavingLiveRefresh(false);
+                  }
+                }}
+                label="Live refresh"
+                description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
+              />
+            </AdvancedSection>
+          </Box>
         </Box>
       )}
 
