@@ -712,15 +712,41 @@ class TestSwitchbackOverallGuard(TestCase):
             variation.expected, reference.point_estimate, places=DECIMALS
         )
 
-    def test_cluster_switchback_overall_rejects_dim_unit(self):
+    def test_cluster_switchback_overall_combines_dim_unit(self):
+        # A cluster switchback is supported: unlike a non-switchback cluster
+        # overall (which rejects dimension-bearing rows), the switchback combine
+        # path folds the per-period strata via the summable statistic's __add__.
+        # Cluster experiments always run with post-stratification off, so the
+        # overall matches the directly-combined block, not a post-stratified one.
         results = process_single_metric(
             rows=_mean_rows("dim_unit_region"),  # type: ignore
             metric=_switchback_mean_metric(),
-            analyses=[_switchback_analysis(is_cluster_experiment=True)],
+            analyses=[
+                _switchback_analysis(
+                    is_cluster_experiment=True,
+                    post_stratification_enabled=False,
+                )
+            ],
         )
         analysis_result = results.analyses[0]
-        self.assertIsNotNone(analysis_result.error)
-        self.assertEqual(analysis_result.dimensions, [])
+        self.assertIsNone(analysis_result.error)
+        self.assertEqual(len(analysis_result.dimensions), 1)
+        dim = analysis_result.dimensions[0]
+        self.assertEqual(dim.dimension, "")
+        variation = dim.variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertFalse(variation.realizedSettings.postStratificationApplied)
+
+        combined = reduce(
+            operator.add,
+            [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
+        )
+        reference = switchback_moments_result(
+            [combined], relative=True, post_stratify=False
+        )
+        self.assertAlmostEqual(
+            variation.expected, reference.point_estimate, places=DECIMALS
+        )
 
 
 def _switchback_goal_mean_metric():

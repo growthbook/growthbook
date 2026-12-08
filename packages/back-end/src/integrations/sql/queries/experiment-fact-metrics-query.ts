@@ -156,7 +156,7 @@ export function getExperimentFactMetricsQuery(
   const useBanditPeriods = !!banditDates?.length || cbPeriodWeighting;
 
   const switchbackSettings = settings.switchbackSettings;
-  const useSwitchbackPeriods = !!switchbackSettings && !isClusterLevelQuery;
+  const useSwitchbackPeriods = !!switchbackSettings;
   const switchbackPeriodMs = (switchbackSettings?.periodHours ?? 0) * 3600000;
   const switchbackBurnInMs = (switchbackSettings?.burnInHours ?? 0) * 3600000;
   const switchbackBurnOutMs = (switchbackSettings?.burnOutHours ?? 0) * 3600000;
@@ -206,7 +206,7 @@ export function getExperimentFactMetricsQuery(
     ),
   );
 
-  const useClusterRollup = clusterIdColumn !== null;
+  const useClusterRollup = clusterIdColumn !== null && !useSwitchbackPeriods;
 
   // TODO(sql): Separate metric start by fact table
   const raMetricSettings = metricData
@@ -365,11 +365,14 @@ export function getExperimentFactMetricsQuery(
       getConsistentClusterCondition({
         sourceTable: factMetricsUnitsSource,
         clusterIdColumn: clusterConsistencyKey,
+        tableAlias: "u",
+        partitionColumns: useSwitchbackPeriods ? ["period_index"] : [],
       }),
     );
     distinctUsersWhere.push(
       getSingleClusterPerUnitCondition({
         clusterIdColumn: clusterConsistencyKey,
+        tableAlias: "u",
       }),
     );
   }
@@ -687,7 +690,7 @@ export function getExperimentFactMetricsQuery(
         params.unitsSource === "exposureTable"
           ? `${params.unitsTableFullName}`
           : "__experimentUnits"
-      }
+      }${clusterConsistencyKey ? " u" : ""}
       ${
         distinctUsersWhere.length
           ? `WHERE ${distinctUsersWhere.join(" AND ")}`
@@ -1174,9 +1177,7 @@ export function getExperimentFactMetricsQuery(
         : ""
     }
     ${
-      // Cluster experiment: roll the per-sub-unit aggregate up to one row per
-      // cluster, applying per-sub-unit capping and summing to the cluster.
-      clusterIdColumn
+      clusterIdColumn && !useSwitchbackPeriods
         ? `, ${clusterRollupTable} AS (
           ${getClusterRollupCTE({
             dimensionCols,
@@ -1201,6 +1202,7 @@ export function getExperimentFactMetricsQuery(
             percentileTableIndices,
             controlVariationId: settings.variations[0]?.id ?? "0",
             treatmentVariationId: settings.variations[1]?.id ?? "1",
+            scoreClusterColumn: clusterIdColumn,
           })
         : useBanditPeriods
           ? getBanditStatisticsFactMetricCTE(dialect, {

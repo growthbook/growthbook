@@ -50,6 +50,56 @@ export function getExperimentClusterHealthQuery(
 
   const unusedSummaryColumn = "''";
 
+  const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
+
+  const switchbackAssignmentCte = useSwitchbackPeriods
+    ? `,
+      __clusterPeriodAssignment AS (
+        -- Per (cluster, period): is the cluster internally consistent in that
+        -- period? (sub-units should all share one real variation.)
+        SELECT
+          ${clusterIdColumn} AS cluster_id
+          , CASE
+              WHEN MIN(variation) <> MAX(variation)
+                OR MAX(variation) = '${MULTIPLE_VARIATION_SENTINEL}'
+              THEN 1 ELSE 0
+            END AS mixed_in_period
+        FROM ${unitsSourceName}
+        WHERE ${clusterIdColumn} <> '${MULTIPLE_CLUSTER_SENTINEL}'
+        GROUP BY
+          ${clusterIdColumn}
+          , period_index
+      ),
+      __clusterAssignment AS (
+        -- Roll up to one row per cluster: mixed if any period was mixed.
+        SELECT
+          cluster_id
+          , MAX(mixed_in_period) AS is_mixed
+        FROM __clusterPeriodAssignment
+        GROUP BY
+          cluster_id
+      )`
+    : "";
+
+  const assignmentSelect = useSwitchbackPeriods
+    ? `SELECT
+      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
+      , ${unusedSummaryColumn} AS cluster_id
+      , ${unusedSummaryColumn} AS variation
+      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
+      , ${dialect.castToFloat("SUM(is_mixed)")} AS metric_b
+    FROM __clusterAssignment`
+    : `SELECT
+      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
+      , ${unusedSummaryColumn} AS cluster_id
+      , ${unusedSummaryColumn} AS variation
+      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
+      , ${dialect.castToFloat(
+        `SUM(CASE WHEN min_variation <> max_variation OR max_variation = '${MULTIPLE_VARIATION_SENTINEL}' THEN 1 ELSE 0 END)`,
+      )} AS metric_b
+    FROM __clusterAgg
+    WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'`;
+
   return format(
     `-- Cluster Health Query for Health Tab
     WITH
@@ -95,7 +145,7 @@ export function getExperimentClusterHealthQuery(
           MAX_ROWS_CLUSTER_UNITS_QUERY,
           "ORDER BY units DESC",
         )}
-      )
+      )${switchbackAssignmentCte}
     SELECT
       '${CLUSTER_HEALTH_KIND_RELIABILITY}' AS kind
       , cluster_id
@@ -104,16 +154,7 @@ export function getExperimentClusterHealthQuery(
       , ${dialect.castToFloat("pct")} AS metric_b
     FROM __topClusters
     UNION ALL
-    SELECT
-      '${CLUSTER_HEALTH_KIND_ASSIGNMENT}' AS kind
-      , ${unusedSummaryColumn} AS cluster_id
-      , ${unusedSummaryColumn} AS variation
-      , ${dialect.castToFloat("COUNT(*)")} AS metric_a
-      , ${dialect.castToFloat(
-        `SUM(CASE WHEN min_variation <> max_variation OR max_variation = '${MULTIPLE_VARIATION_SENTINEL}' THEN 1 ELSE 0 END)`,
-      )} AS metric_b
-    FROM __clusterAgg
-    WHERE cluster_id <> '${MULTIPLE_CLUSTER_SENTINEL}'
+    ${assignmentSelect}
     UNION ALL
     SELECT
       '${CLUSTER_HEALTH_KIND_MAPPING}' AS kind

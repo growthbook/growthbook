@@ -2949,6 +2949,277 @@ describe("switchback experiment ratio analysis - bigquery", () => {
   });
 });
 
+// Cluster switchback: the cluster (region_id) is the randomization unit AND
+// flips arms per period, so the Liang-Zeger sandwich must cluster on region_id
+// for both metric grains. Sub-unit metrics roll up to (region_id, period_index)
+// first; cluster-level metrics already carry region_id as baseIdType.
+describe("cluster switchback experiment - bigquery", () => {
+  const clusterExposureQuery: ExposureQuery = {
+    id: "cluster_exposure",
+    name: "Cluster Exposure",
+    description: "Cluster Exposure",
+    query: "*",
+    userIdType: "region_id",
+    userIdTypes: ["region_id", "user_id"],
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+    userIdTypes: ["user_id", "region_id"],
+  });
+  const regionSpendFactTable = factTableFactory.build({
+    id: "region_spend",
+    name: "Region Spend Fact Table",
+    sql: "*",
+    userIdTypes: ["region_id"],
+  });
+  const factTableMap = new Map([
+    [ordersFactTable.id, ordersFactTable],
+    [regionSpendFactTable.id, regionSpendFactTable],
+  ]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [clusterExposureQuery] } },
+  });
+
+  const baseSettings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "exp_cluster_sb",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "cluster_exposure",
+    exposureQueryIdentifierType: "region_id",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    isClusterExperiment: true,
+    clusterSubUnitIdentifier: "user_id",
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "cluster" as const,
+    },
+  };
+
+  const buildClusterSwitchbackSql = (
+    metric: FactMetricInterface,
+    settings: typeof baseSettings & {
+      clusterLevelMetricIds?: string[];
+    } = baseSettings,
+  ): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+          query: clusterExposureQuery.query,
+          identifierType: "region_id",
+        }),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("models sub-unit mean metrics at the user grain and clusters the sandwich on the region", () => {
+    const metric = factMetricFactory.build({
+      id: "fact_cluster_sb_mean",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+
+    const normalized = buildClusterSwitchbackSql(metric)
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Switchback periods are enabled for the sub-unit grain.
+    expect(normalized).toContain("AS period_index");
+    // Section 7.3 models at the sub-unit (user) grain, so there is NO rollup to
+    // cluster sums — the switchback estimator reads the per-unit aggregate.
+    expect(normalized).not.toContain("__clusterRollup");
+
+    // Cells stay at the sub-unit (user) grain, read from __userMetricAgg, but
+    // the clustering key carried into the score step is the region, not the
+    // sub-unit.
+    const sbCellSection = normalized.substring(
+      normalized.indexOf("__sbCell AS"),
+      normalized.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("FROM __userMetricAgg m");
+    expect(sbCellSection).toContain("m.region_id AS region_id");
+    // Per-cluster scores aggregate user residuals within the region: the
+    // Liang-Zeger meat clusters on region_id, NOT the sub-unit (user_id).
+    const sbScoreSection = normalized.substring(
+      normalized.indexOf("__sbUnitScore AS"),
+      normalized.indexOf("__sbCov AS"),
+    );
+    expect(sbScoreSection).toContain("GROUP BY c.region_id");
+    expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
+
+    // A sub-unit cluster mean is a plain user-level mean (Section 7.3), so the
+    // estimator emits mean outputs, not ratio-of-sums outputs.
+    expect(normalized).toContain("AS m0_control_mean");
+    expect(normalized).toContain("AS m0_effect");
+    expect(normalized).toContain("AS m0_n_clusters");
+    expect(normalized).not.toContain("AS m0_numerator_control_mean");
+    expect(normalized).not.toContain("AS m0_denominator_control_mean");
+  });
+
+  it("runs cluster-level metrics directly on the cluster id with no rollup", () => {
+    const metric = factMetricFactory.build({
+      id: "fact_region_sb_spend",
+      metricType: "mean",
+      numerator: {
+        factTableId: "region_spend",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+
+    const normalized = buildClusterSwitchbackSql(metric, {
+      ...baseSettings,
+      clusterLevelMetricIds: ["fact_region_sb_spend"],
+    })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Cluster-level metrics analyze the cluster as a standard unit: no rollup.
+    expect(normalized).not.toContain("__clusterRollup");
+    // Switchback periods are still enabled for cluster-level metrics.
+    expect(normalized).toContain("AS period_index");
+
+    // The switchback estimator reads the per-unit aggregate and the unit IS the
+    // cluster id (region_id).
+    const sbCellSection = normalized.substring(
+      normalized.indexOf("__sbCell AS"),
+      normalized.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("FROM __userMetricAgg m");
+    expect(sbCellSection).toContain("m.region_id AS region_id");
+    const sbScoreSection = normalized.substring(
+      normalized.indexOf("__sbUnitScore AS"),
+      normalized.indexOf("__sbCov AS"),
+    );
+    expect(sbScoreSection).toContain("GROUP BY c.region_id");
+
+    expect(normalized).toContain("AS m0_control_mean");
+    expect(normalized).toContain("AS m0_effect");
+  });
+
+  const buildSwitchbackTrafficSql = (): string =>
+    datasourceIntegration.getExperimentAggregateUnitsQuery({
+      settings: baseSettings,
+      unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+        query: clusterExposureQuery.query,
+        identifierType: "region_id",
+      }),
+      activationMetric: null,
+      dimensions: [],
+      segment: null,
+      factTableMap,
+      useUnitsTable: true,
+      unitsTableFullName: "proj.ds.units",
+      clusterGrain: true,
+    });
+
+  const buildSwitchbackHealthSql = (): string =>
+    datasourceIntegration.getExperimentClusterHealthQuery({
+      settings: baseSettings,
+      unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+        query: clusterExposureQuery.query,
+        identifierType: "region_id",
+      }),
+      activationMetric: null,
+      dimensions: [],
+      segment: null,
+      factTableMap,
+      useUnitsTable: true,
+      unitsTableFullName: "proj.ds.units",
+    });
+
+  it("collapses balance traffic per (cluster, period) so a switching cluster is not washed out", () => {
+    const normalized = buildSwitchbackTrafficSql().replace(/\s+/g, " ").trim();
+
+    // A switchback cluster flips arm every period. Collapsing to one row per
+    // cluster would make COUNT(DISTINCT variation) > 1 for every cluster and
+    // bucket it to '__multiple__'; grouping by period keeps one real variation
+    // per (cluster, period) cell (the randomization unit) instead.
+    expect(normalized).toContain("__clusterCollapsedUnits");
+    expect(normalized).toMatch(
+      /__clusterCollapsedUnits AS \([\s\S]*GROUP BY region_id\s*,\s*period_index/,
+    );
+  });
+
+  it("evaluates cluster-assignment consistency per (cluster, period) for the assignment check", () => {
+    const normalized = buildSwitchbackHealthSql().replace(/\s+/g, " ").trim();
+
+    // Consistency is judged within each period, then rolled up to the cluster,
+    // so a cluster that merely switches arm across periods is NOT flagged mixed.
+    expect(normalized).toContain("__clusterPeriodAssignment");
+    expect(normalized).toMatch(
+      /__clusterPeriodAssignment AS \([\s\S]*MIN\(variation\) <> MAX\(variation\)[\s\S]*GROUP BY region_id\s*,\s*period_index/,
+    );
+    // Roll up to one row per cluster: mixed if ANY period was internally mixed.
+    expect(normalized).toMatch(
+      /__clusterAssignment AS \([\s\S]*MAX\(mixed_in_period\) AS is_mixed[\s\S]*GROUP BY cluster_id/,
+    );
+    // The assignment summary reads the per-cluster rollup, not the cross-period
+    // __clusterAgg min/max (which would flag every switching cluster).
+    expect(normalized).toMatch(
+      /'assignment' AS kind[\s\S]*SUM\(is_mixed\)[\s\S]*FROM __clusterAssignment/,
+    );
+    expect(normalized).not.toMatch(
+      /'assignment' AS kind[\s\S]*min_variation <> max_variation[\s\S]*FROM __clusterAgg/,
+    );
+  });
+
+  it("leaves the mapping and exposures checks at the per-cluster grain", () => {
+    const normalized = buildSwitchbackHealthSql().replace(/\s+/g, " ").trim();
+
+    // Sub-unit→cluster mapping and within-period multi-exposure are already
+    // correct per cluster, so they keep reading the shared per-cluster aggregate
+    // (their counts stay in units of sub-units, not sub-unit-periods).
+    expect(normalized).toMatch(/'mapping' AS kind[\s\S]*FROM __clusterAgg/);
+    expect(normalized).toMatch(/'exposures' AS kind[\s\S]*FROM __clusterAgg/);
+  });
+});
+
 // Cluster experiment: randomize on the cluster (region_id) but run the
 // metric pipeline at the nested sub-unit grain (user_id) so GrowthBook's per-unit
 // percentile capping is applied per sub-unit, then roll up to one row per

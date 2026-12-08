@@ -41,6 +41,11 @@ export function getExperimentAggregateUnitsQuery(
   const isClusterExperiment = !!unitsSettings.isClusterExperiment;
   const clusterGrain = !!params.clusterGrain && isClusterExperiment;
 
+  const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
+  const clusterConsistencyPartitionColumns = useSwitchbackPeriods
+    ? ["period_index"]
+    : [];
+
   const banditDates = getBanditDates(settings.banditSettings);
   const variationPeriodWeights = getBanditVariationPeriodWeights(
     settings.banditSettings,
@@ -78,10 +83,15 @@ export function getExperimentAggregateUnitsQuery(
 
   const clusterConsistencyWhere = isClusterExperiment
     ? `WHERE ${[
-        getSingleClusterPerUnitCondition({ clusterIdColumn: baseIdType }),
+        getSingleClusterPerUnitCondition({
+          clusterIdColumn: baseIdType,
+          tableAlias: "u",
+        }),
         getConsistentClusterCondition({
           sourceTable: unitsSourceName,
           clusterIdColumn: baseIdType,
+          tableAlias: "u",
+          partitionColumns: clusterConsistencyPartitionColumns,
         }),
       ].join(" AND ")}`
     : "";
@@ -117,9 +127,9 @@ export function getExperimentAggregateUnitsQuery(
               ? `, MIN(first_activation_timestamp) AS first_activation_timestamp`
               : ""
           }
-        FROM ${unitsSourceName}
+        FROM ${unitsSourceName} u
         ${clusterConsistencyWhere}
-        GROUP BY ${baseIdType}
+        GROUP BY ${baseIdType}${useSwitchbackPeriods ? ", period_index" : ""}
       ),`
           : ""
       }
@@ -150,7 +160,13 @@ export function getExperimentAggregateUnitsQuery(
                 )} AS dim_activated`
               : ""
           }
-        FROM ${clusterGrain ? "__clusterCollapsedUnits" : unitsSourceName}
+        FROM ${
+          clusterGrain
+            ? "__clusterCollapsedUnits"
+            : isClusterExperiment
+              ? `${unitsSourceName} u`
+              : unitsSourceName
+        }
         ${clusterGrain ? "" : clusterConsistencyWhere}
       )
       , __unitsByDimension AS (

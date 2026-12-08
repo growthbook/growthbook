@@ -1255,6 +1255,7 @@ def process_single_metric(
                 a.is_cluster_experiment
                 and a.dimension == ""
                 and (has_dim_exp or has_dim_unit)
+                and not a.is_switchback
             ):
                 raise ValueError(
                     "Cluster-experiment overall analysis received dimension-bearing "

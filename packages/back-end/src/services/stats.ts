@@ -326,6 +326,7 @@ export function getMetricSettingsForStatsEngine(
 
   const createRatioStatistic =
     isClusterMetric || isRatioMetric(metric, denominator);
+  const isGenuineRatio = isRatioMetric(metric, denominator);
   const quantileMetric = quantileMetricType(metric);
   const regressionAdjusted =
     !isSwitchback &&
@@ -344,9 +345,10 @@ export function getMetricSettingsForStatsEngine(
   } else {
     mainMetricType = "count";
   }
-  // Fact ratio metrics (and every cluster metric) carry the denominator on the
-  // metric row itself.
-  if (isClusterMetric || (isFactMetric(metric) && createRatioStatistic)) {
+  const carriesDenominatorRow = isSwitchback
+    ? isFactMetric(metric) && isGenuineRatio
+    : isClusterMetric || (isFactMetric(metric) && createRatioStatistic);
+  if (carriesDenominatorRow) {
     denominator = metric;
   }
 
@@ -370,7 +372,7 @@ export function getMetricSettingsForStatsEngine(
         : quantileMetric === "event"
           ? "quantile_event"
           : isSwitchback
-            ? createRatioStatistic
+            ? isGenuineRatio
               ? "switchback_ratio"
               : "switchback_mean"
             : createRatioStatistic && regressionAdjusted

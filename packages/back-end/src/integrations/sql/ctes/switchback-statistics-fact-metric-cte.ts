@@ -15,6 +15,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
     percentileTableIndices,
     controlVariationId,
     treatmentVariationId,
+    scoreClusterColumn = null,
   }: {
     baseIdType: string;
     metricData: FactMetricData[];
@@ -23,6 +24,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
     percentileTableIndices: Set<number>;
     controlVariationId: string;
     treatmentVariationId: string;
+    scoreClusterColumn?: string | null;
   },
 ): string {
   const meanMetrics = metricData.filter(
@@ -31,6 +33,8 @@ export function getSwitchbackStatisticsFactMetricCTE(
   const ratioMetrics = metricData.filter(
     (d) => d.ratioMetric && !d.quantileMetric && !d.funnelMetric,
   );
+
+  const scoreKey = scoreClusterColumn ?? baseIdType;
 
   // Variation ids are user-controlled strings compared against the `variation`
   // column; escape them per-dialect.
@@ -93,9 +97,11 @@ export function getSwitchbackStatisticsFactMetricCTE(
 
   return `
     -- Switchback estimator: per-period arm means averaged across the periods
-    -- where both arms are present, with a Liang-Zeger (user-clustered) sandwich
-    -- covariance. One (unit, period) cell = one observation; the cluster is the
-    -- unit. Mean metrics emit (control_mean, treatment_mean, effect) + 3x3;
+    -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
+    -- covariance. One (unit, period) cell = one observation; the sandwich
+    -- clusters on scoreKey (the sub-unit/user for a user switchback, or the
+    -- region for a sub-unit cluster switchback). Mean
+    -- metrics emit (control_mean, treatment_mean, effect) + 3x3;
     -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
     -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
     -- Output column names mirror the StrataResult{Count,Ratio} fields they feed.
@@ -103,7 +109,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
       SELECT
         m.variation AS variation
         , m.period_index AS period_index
-        , m.${baseIdType} AS ${baseIdType}
+        , m.${scoreKey} AS ${scoreKey}
         ${dimSelect("m")}
         ${meanMetrics
           .map((d) => `, ${d.capCoalesceMetric} AS ${d.alias}_v`)
@@ -217,7 +223,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
       -- the (co)variances below). Mean: a_c (control), d_c (treatment), b_c
       -- (effect; = d_c - a_c today). Ratio: four arm-mean scores.
       SELECT
-        c.${baseIdType} AS ${baseIdType}
+        c.${scoreKey} AS ${scoreKey}
         ${dimSelect("c")}
         ${meanMetrics
           .map((d) => {
@@ -264,7 +270,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
         "p",
       )})
       GROUP BY
-        c.${baseIdType}
+        c.${scoreKey}
         ${dimBareGroup()}
     )
     , __sbCov AS (
