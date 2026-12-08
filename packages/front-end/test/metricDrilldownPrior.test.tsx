@@ -1,12 +1,15 @@
 import React from "react";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { MetricDrilldownPrior } from "@/components/MetricDrilldown/MetricDrilldownPrior";
 
-vi.mock("@/components/Layout/pageTopOffset", () => ({
-  usePageTopOffset: () => 0,
-}));
+beforeAll(() => {
+  vi.stubGlobal("matchMedia", (media: string) =>
+    Object.assign(new EventTarget(), { media, matches: false }),
+  );
+});
+afterAll(() => vi.unstubAllGlobals());
 
 it.each(["relative", "absolute"] as const)(
   "attributes %s lift in its displayed units to the correct variations",
@@ -14,6 +17,11 @@ it.each(["relative", "absolute"] as const)(
     render(
       <MetricDrilldownPrior
         differenceType={differenceType}
+        priorSettings={{
+          properPrior: true,
+          properPriorMean: 0.02,
+          properPriorStdDev: 0.17,
+        }}
         variations={[
           { name: "Green", index: 2 },
           { name: "Control", index: 0 },
@@ -39,6 +47,7 @@ it.each(["relative", "absolute"] as const)(
               postStratificationApplied: false,
               customPriorSkipped: "maxStandardError",
             },
+            uplift: { dist: "normal" },
           },
         ]}
       />,
@@ -68,6 +77,49 @@ it.each(["relative", "absolute"] as const)(
     expect(
       green.getByText("The relative standard error exceeds the fitted limit"),
     ).toBeVisible();
+    const gaussian =
+      "Used a Gaussian prior on relative lift (mean 0.02, standard deviation 0.17)";
+    expect(green.getByText(gaussian)).toBeVisible();
+    expect(blue.queryByText(gaussian)).not.toBeInTheDocument();
     expect(screen.queryByText("Control")).not.toBeInTheDocument();
   },
 );
+
+it("shows the flat prior only for variations with a fallback estimate", () => {
+  const skipped = {
+    users: 100,
+    cr: 1,
+    value: 100,
+    uplift: { dist: "normal" },
+    realizedSettings: {
+      postStratificationApplied: false,
+      customPriorSkipped: "zeroControlMean",
+    },
+  };
+  render(
+    <MetricDrilldownPrior
+      differenceType="absolute"
+      priorSettings={{
+        properPrior: false,
+        properPriorMean: 0,
+        properPriorStdDev: 0.3,
+      }}
+      variations={[
+        { index: 1, name: "Blue" },
+        { index: 2, name: "Green" },
+      ]}
+      results={[
+        { users: 100, cr: 0, value: 0 },
+        skipped,
+        { ...skipped, errorMessage: "No data" },
+      ]}
+    />,
+    { wrapper: TooltipProvider },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fitted prior details" }));
+  const blue = within(screen.getByRole("group", { name: "Blue" }));
+  const green = within(screen.getByRole("group", { name: "Green" }));
+  expect(blue.getByText("Used a flat prior")).toBeVisible();
+  expect(green.getByText("The control mean is zero")).toBeVisible();
+  expect(green.queryByText("Used a flat prior")).not.toBeInTheDocument();
+});

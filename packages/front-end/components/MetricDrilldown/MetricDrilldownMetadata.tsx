@@ -192,6 +192,7 @@ export function MetricDrilldownMetadata({
             }) ? (
               <MetricDrilldownPrior
                 differenceType={differenceType}
+                priorSettings={metricSnapshotSettings}
                 variations={variations}
                 results={row.variations}
               />

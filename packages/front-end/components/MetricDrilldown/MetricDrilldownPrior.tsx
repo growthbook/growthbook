@@ -1,8 +1,12 @@
 import React, { useState } from "react";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
 import type { DifferenceType } from "shared/types/stats";
-import type { ExperimentReportVariation } from "shared/types/report";
+import type {
+  ExperimentReportVariation,
+  MetricSnapshotSettings,
+} from "shared/types/report";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Text from "@/ui/Text";
 import Table, {
   TableBody,
   TableCell,
@@ -27,12 +31,35 @@ const skipped: Record<string, string> = {
   experimentOverride: "The experiment specifies its own prior",
 };
 
+type PriorSettings = Pick<
+  MetricSnapshotSettings,
+  "properPrior" | "properPriorMean" | "properPriorStdDev"
+>;
+
+function fallbackPriorLabel(result: SnapshotMetric, settings?: PriorSettings) {
+  const reason = result.realizedSettings?.customPriorSkipped;
+  if (
+    !reason ||
+    result.uplift?.dist !== "normal" ||
+    result.errorMessage ||
+    result.computeFailed
+  )
+    return;
+  if (reason === "covariateAsResponse") return "Used a flat prior";
+  if (!settings) return;
+  return settings.properPrior
+    ? `Used a Gaussian prior on relative lift (mean ${settings.properPriorMean}, standard deviation ${settings.properPriorStdDev})`
+    : "Used a flat prior";
+}
+
 export function MetricDrilldownPrior({
   differenceType,
+  priorSettings,
   variations,
   results,
 }: {
   differenceType: DifferenceType;
+  priorSettings?: PriorSettings;
   variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
 }) {
@@ -48,12 +75,18 @@ export function MetricDrilldownPrior({
           const { customPriorVersion, customPriorSkipped } =
             result?.realizedSettings ?? {};
           if (!customPriorVersion && !customPriorSkipped) return null;
+          const fallbackPrior = fallbackPriorLabel(result, priorSettings);
           return (
             <div key={index} role="group" aria-label={name}>
               <VariationLabel number={index} name={name} />
               {customPriorSkipped
                 ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
                 : `Applied version ${customPriorVersion}`}
+              {fallbackPrior && (
+                <Text as="div" size="sm">
+                  {fallbackPrior}
+                </Text>
+              )}
               {!!result.posteriorComponents?.length && (
                 <Table size="sm" variant="ghost">
                   <caption>Posterior components, {differenceType} lift</caption>
