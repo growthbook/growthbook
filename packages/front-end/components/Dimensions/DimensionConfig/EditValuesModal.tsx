@@ -328,16 +328,21 @@ export default function EditValuesModal({
                         {mode === "custom" && (
                           <TableCell>
                             {added.includes(value) && (
-                              <IconButton
-                                variant="ghost"
-                                color="gray"
-                                size="1"
-                                aria-label={`Remove ${value}`}
-                                disabled={refreshing}
-                                onClick={() => removeValue(value)}
-                              >
-                                <PiX />
-                              </IconButton>
+                              <Flex align="center" justify="center">
+                                <IconButton
+                                  variant="ghost"
+                                  color="gray"
+                                  size="1"
+                                  // Ghost buttons pull in their padding, which
+                                  // throws off the row's centering
+                                  style={{ margin: 0 }}
+                                  aria-label={`Remove ${value}`}
+                                  disabled={refreshing}
+                                  onClick={() => removeValue(value)}
+                                >
+                                  <PiX />
+                                </IconButton>
+                              </Flex>
                             )}
                           </TableCell>
                         )}
