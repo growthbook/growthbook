@@ -48,7 +48,14 @@ export class SavedQueryDataModel extends BaseClass {
     if (!existing?.resultsExpiredAt || !("results" in updates)) return;
     await getCollection(COLLECTION_NAME).updateOne(
       { organization: this.context.org.id, id: existing.id },
-      { $set: { "results.results": [] } },
+      // Keep the marker migrate set in memory, or the emptied rows read as a
+      // run with no results. An update's own resultsExpiredAt still wins.
+      {
+        $set: {
+          "results.results": [],
+          resultsExpiredAt: existing.resultsExpiredAt,
+        },
+      },
     );
   }
 

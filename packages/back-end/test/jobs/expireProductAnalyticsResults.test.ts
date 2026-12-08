@@ -337,6 +337,24 @@ describe("expireProductAnalyticsResults", () => {
     expect(read?.results.results).toEqual([]);
   });
 
+  it("keeps the expired marker when an expired saved query is edited without a run", async () => {
+    const savedQuery = await seedSavedQuery(OLD());
+
+    // What the modal sends on a plain save: the masked rows, the old date
+    await context.models.savedQueries.updateById(savedQuery.id, {
+      name: "Renamed",
+      results: { results: [], sql: "SELECT email FROM users" },
+    });
+
+    const stored = await collection("savedqueries").findOne({
+      id: savedQuery.id,
+    });
+    expect(stored?.results.results).toEqual([]);
+    expect(stored?.resultsExpiredAt).toBeInstanceOf(Date);
+    const read = await context.models.savedQueries.getById(savedQuery.id);
+    expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
+  });
+
   it("sweeps stored audit entries once, keeping its place between runs", async () => {
     await collection("audits").insertOne({
       id: "aud_legacy_once",
