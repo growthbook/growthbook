@@ -873,7 +873,7 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
         form.setValue("phases.0.condition", value),
       conditionKey,
       namespaceFormPrefix: "phases.0.",
-      coverage: form.watch("phases.0.coverage"),
+      coverage: form.watch("phases.0.coverage") ?? 1,
       setCoverage: (coverage: number) =>
         form.setValue("phases.0.coverage", coverage),
       setWeight: setVariationWeight,
