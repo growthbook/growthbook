@@ -1512,33 +1512,47 @@ function GapLine({
   shown,
   where,
   noun = "unchanged rule",
+  step = SHOW_STEP,
   onShow,
+  onHide,
 }: {
   total: number;
   shown: number;
   where: "above" | "below" | "between";
   noun?: string;
+  step?: number;
   onShow: (shown: number) => void;
+  // Folds them all back up, when some are showing.
+  onHide?: () => void;
 }) {
   const left = total - shown;
-  if (left <= 0) return null;
+  if (left <= 0 && !onHide) return null;
   return (
     <div className={styles.gap}>
       <span>
-        {shown ? `${left} more` : `${total} ${noun}${total === 1 ? "" : "s"}`}
+        {shown && left > 0
+          ? `${left} more`
+          : `${total} ${noun}${total === 1 ? "" : "s"}`}
         {where === "between" ? "" : ` ${where}`}
       </span>
-      <Link
-        size="sm"
-        onClick={() => onShow(Math.min(total, shown + SHOW_STEP))}
-      >
-        {left > SHOW_STEP ? `Show ${SHOW_STEP}` : "Show"}
-      </Link>
-      {left > SHOW_STEP && (
+      {left > 0 && (
+        <Link size="sm" onClick={() => onShow(Math.min(total, shown + step))}>
+          {left > step ? `Show ${step}` : "Show"}
+        </Link>
+      )}
+      {left > step && (
         <>
           <span>·</span>
           <Link size="sm" onClick={() => onShow(total)}>
             Show all
+          </Link>
+        </>
+      )}
+      {onHide && (
+        <>
+          {left > 0 && <span>·</span>}
+          <Link size="sm" onClick={onHide}>
+            Hide
           </Link>
         </>
       )}
@@ -1685,6 +1699,13 @@ function OrderCard({
   // Rules around the move, the same number on each side.
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(0);
+  const hide =
+    above || below
+      ? () => {
+          setAbove(0);
+          setBelow(0);
+        }
+      : undefined;
   const off = ctx.holdoutOffset;
   const title = (rule: FeatureRule) =>
     `${RULE_KIND[rule.type]} · ${ruleName(rule, ctx.experiments)}`;
@@ -1756,14 +1777,16 @@ function OrderCard({
           with what each targets and serves. */}
       {comparing && (
         <>
-          {aboveTotal > above && (
+          {aboveTotal > 0 && (
             <div className={styles.orderStack}>
               <GapLine
                 total={aboveTotal}
                 shown={above}
                 where="above"
                 noun="rule"
+                step={2}
                 onShow={setAbove}
+                onHide={hide}
               />
             </div>
           )}
@@ -1817,14 +1840,16 @@ function OrderCard({
               })}
             </div>
           ))}
-          {belowTotal > below && (
+          {belowTotal > 0 && (
             <div className={styles.orderStack}>
               <GapLine
                 total={belowTotal}
                 shown={below}
                 where="below"
                 noun="rule"
+                step={2}
                 onShow={setBelow}
+                onHide={hide}
               />
             </div>
           )}
