@@ -40,8 +40,20 @@
   border-bottom: 1px solid var(--slate-a4);
 }
 
+// No rule above the input; messages fade out as they scroll under it.
 .railFooter {
-  border-top: 1px solid var(--slate-a4);
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: var(--space-6);
+    background: linear-gradient(transparent, var(--color-panel-solid));
+    pointer-events: none;
+  }
 }
 
 .messages {
