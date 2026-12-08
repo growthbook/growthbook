@@ -45,6 +45,15 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color: var(--red-11);
 }
 
+// At the header's end, after the stamp when there is one.
+.changeOf {
+  margin-left: auto;
+
+  .stamp + & {
+    margin-left: 0;
+  }
+}
+
 .sectionBody {
   display: flex;
   flex-direction: column;

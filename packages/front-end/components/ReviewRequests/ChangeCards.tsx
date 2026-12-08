@@ -337,15 +337,17 @@ export function SectionMeta({ id }: { id: string }) {
   const i = s.index(id);
   return (
     <>
-      {i >= 0 && (
-        <Text size="sm" color="text-low">
-          Change {i + 1} of {s.total}
-        </Text>
-      )}
       {s.flagged(id) && (
         <span className={clsx(styles.stamp, styles.stampChanges)}>
           {revisionStatusIcon("changes-requested")}
           Changes requested
+        </span>
+      )}
+      {i >= 0 && (
+        <span className={styles.changeOf}>
+          <Text size="md" color="text-low">
+            Change {i + 1} of {s.total}
+          </Text>
         </span>
       )}
     </>
