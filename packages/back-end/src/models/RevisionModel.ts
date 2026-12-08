@@ -1433,7 +1433,7 @@ export class RevisionModel extends BaseClass {
         }
         return {
           status: "draft",
-          reviews: [],
+          reviews: this.staleVerdicts(existing.reviews),
           reviewCycle: this.nextReviewCycle(existing),
           reviewRequestedAt: null,
           lastActivityAt: new Date(),

@@ -570,8 +570,11 @@ export type ThreadItem =
       // Each comment's reactions, by its id, oldest first.
       reactions: Record<string, ReviewComment[]>;
       withdrawn: boolean;
-      // A later verdict of its reviewer's took its place.
+      // No longer counts: a later verdict of its reviewer's took its place,
+      // or it went stale.
       superseded: boolean;
+      // Given on an earlier version, or before the draft went back for review.
+      stale: boolean;
     }
   | { kind: "event"; date: string; event: ReviewEvent };
 
@@ -666,6 +669,20 @@ export function commentThreads({
       (reactions[c.anchor.id] ??= []).push(c);
     });
   const superseded = supersededVerdicts(all);
+  const counts = (c: ReviewComment) =>
+    view.verdicts.some(
+      (v) =>
+        !v.stale &&
+        v.userId === c.author?.id &&
+        v.decision ===
+          (c.decision === "approve" ? "approved" : "changes-requested"),
+    );
+  const stale = (c: ReviewComment) =>
+    c.decision !== "comment" &&
+    !c.resolved &&
+    !withdrawn.has(c.id) &&
+    !superseded.has(c.id) &&
+    !counts(c);
   const byId = new Map(all.map((c) => [c.id, c]));
   // Replies to replies thread under the first comment.
   const rootOf = (c: ReviewComment): ReviewComment => {
@@ -702,7 +719,8 @@ export function commentThreads({
         reactions,
         // Resolving your last change request withdraws it; it reads resolved.
         withdrawn: withdrawn.has(c.id) && !c.resolved && !c.deleted,
-        superseded: superseded.has(c.id),
+        superseded: superseded.has(c.id) || stale(c),
+        stale: stale(c),
       })),
     ...(!matches
       ? history.events.map((e) => ({

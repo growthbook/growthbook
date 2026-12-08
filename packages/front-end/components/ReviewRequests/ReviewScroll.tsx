@@ -399,11 +399,13 @@ function VerdictState({
   comment: c,
   withdrawn,
   superseded,
+  stale,
   onResolve = null,
 }: {
   comment: ReviewComment;
   withdrawn: boolean;
   superseded: boolean;
+  stale: boolean;
   // Its author can mark the change request addressed from its icon.
   onResolve?: (() => void) | null;
 }) {
@@ -413,11 +415,15 @@ function VerdictState({
     ? "Retracted"
     : c.resolved
       ? "Change request resolved"
-      : superseded
-        ? "Superseded by a later review"
-        : approved
-          ? "Approved"
-          : "Changes requested";
+      : stale
+        ? approved
+          ? "Approved an earlier version"
+          : "Requested changes on an earlier version"
+        : superseded
+          ? "Superseded by a later review"
+          : approved
+            ? "Approved"
+            : "Changes requested";
   const icon = (
     <span className={styles.verdictIcon}>
       {revisionStatusIcon(approved ? "approved" : "changes-requested")}
@@ -496,6 +502,7 @@ function RailThread({
         comment={c}
         withdrawn={item.withdrawn}
         superseded={item.superseded}
+        stale={item.stale}
         onResolve={
           own.canResolve(c) && !item.withdrawn && !item.superseded
             ? () => own.onResolve(c.id)

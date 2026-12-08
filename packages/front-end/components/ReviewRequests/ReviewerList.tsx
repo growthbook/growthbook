@@ -16,6 +16,7 @@ import {
   reviewerRef,
   type PreviousVerdict,
   type ReviewersPatch,
+  isInReviewCycle,
 } from "shared/enterprise";
 import type { ReviewerRef } from "shared/validators";
 import { useUser } from "@/services/UserContext";
@@ -543,6 +544,8 @@ export default function ReviewerList({
   };
 
   const status = (r: ReviewViewReviewer) => {
+    // Nobody is waited on until the draft goes for review.
+    if (r.state === "awaiting" && !isInReviewCycle(view.status)) return null;
     if (compact) return <ReviewerGlyph r={r} />;
     const state = REVIEWER_STATE[r.state];
     const badge = <Badge label={state.label} color={state.color} size="xs" />;

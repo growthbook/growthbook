@@ -1630,15 +1630,7 @@ export function computeRevisionUpdate(
   const clearReviews =
     status === "pending-review" && revision.status !== "pending-review";
   const staleReviews = clearReviews
-    ? (revision.reviews ?? []).map((r) => ({
-        ...r,
-        status:
-          r.status === "approved"
-            ? ("approved-stale" as const)
-            : r.status === "changes-requested"
-              ? ("changes-requested-stale" as const)
-              : r.status,
-      }))
+    ? staleVerdicts(revision.reviews)
     : undefined;
 
   return {
@@ -2284,8 +2276,9 @@ export async function markRevisionAsReviewRequested(
             : {}),
           ...(enabledBy !== null ? { autoPublishEnabledBy: enabledBy } : {}),
           // Requesting review starts a new review cycle — prior verdicts no
-          // longer stand (mirrors the revision-log replay semantics).
-          reviews: [],
+          // longer stand (mirrors the revision-log replay semantics). Nothing
+          // can add one while the row is a draft, so the copy read is current.
+          reviews: staleVerdicts(revision.reviews),
         },
         // Starts a new review cycle. `status` cannot identify one (recall then
         // resubmit returns the row to `pending-review`), so a verdict in flight
@@ -2945,6 +2938,22 @@ export async function casUpdate(
 
 // This engine stores a verdict's STATUS directly, and carries stale ones alongside
 // active ones; the shared precedence rule takes only what still stands.
+// Verdicts given before a new review cycle or a content edit: kept, so they
+// stay attributable, but no longer counted.
+function staleVerdicts(
+  reviews: FeatureRevisionInterface["reviews"],
+): NonNullable<FeatureRevisionInterface["reviews"]> {
+  return (reviews ?? []).map((r) => ({
+    ...r,
+    status:
+      r.status === "approved"
+        ? ("approved-stale" as const)
+        : r.status === "changes-requested"
+          ? ("changes-requested-stale" as const)
+          : r.status,
+  }));
+}
+
 function standingVerdicts(
   reviews: readonly { status?: string }[],
 ): ("approved" | "changes-requested")[] {
@@ -3188,14 +3197,15 @@ export async function recallReview(
       status: { $in: [...allowed] },
     },
     {
-      // Recalling restarts the review lifecycle: clear verdicts and disarm any
-      // auto/deferred publish (re-specified on the next Request Review).
+      // Recalling restarts the review lifecycle: verdicts go stale and any
+      // auto/deferred publish is disarmed (re-specified on the next Request
+      // Review).
       $set: {
         status: "draft",
         dateUpdated: new Date(),
         lastActivityAt: new Date(),
         reviewRequestedAt: null,
-        reviews: [],
+        reviews: staleVerdicts(revision.reviews),
         autoPublishOnApproval: false,
       },
       // Atomic increment — see markRevisionAsReviewRequested.
@@ -3383,14 +3393,19 @@ export async function undoReview(
         current.reviews ?? (await getActiveReviewsFromLog(context, revision));
       // Only a reviewer with an active verdict can undo one — otherwise we'd
       // write a phantom "Undo Review" entry and bump dateUpdated for nothing.
-      if (!activeReviews.some((r) => r.userId === retractingKey)) {
+      const mine = activeReviews.find(
+        (r) =>
+          r.userId === retractingKey &&
+          (r.status === "approved" || r.status === "changes-requested"),
+      );
+      if (!mine) {
         throw new Error("You have no active review verdict to undo");
       }
-      const remaining = activeReviews.filter((r) => r.userId !== retractingKey);
-      const mine = activeReviews.find((r) => r.userId === retractingKey);
-      withdrawn.verdict = mine
-        ? { status: mine.status, timestamp: new Date(mine.timestamp) }
-        : null;
+      const remaining = activeReviews.filter((r) => r !== mine);
+      withdrawn.verdict = {
+        status: mine.status,
+        timestamp: new Date(mine.timestamp),
+      };
       resolved = statusFromStandingVerdicts(
         standingVerdicts(remaining),
         "pending-review",
@@ -3464,13 +3479,13 @@ export async function reopenRevision(
       status: "discarded",
     },
     {
-      // Reopening starts the review lifecycle over — clear baked verdicts,
-      // the recorded approval point, and the auto-publish opt-in so a stale
-      // approval can't carry over (mirrors recallReview).
+      // Reopening starts the review lifecycle over — verdicts go stale, and
+      // the recorded approval point and auto-publish opt-in are cleared so a
+      // stale approval can't carry over (mirrors recallReview).
       $set: {
         status: "draft",
         dateUpdated: new Date(),
-        reviews: [],
+        reviews: staleVerdicts(revision.reviews),
         autoPublishOnApproval: false,
       },
       // Atomic increment — see markRevisionAsReviewRequested.

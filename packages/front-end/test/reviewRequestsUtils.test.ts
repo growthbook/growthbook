@@ -409,6 +409,24 @@ describe("commentThreads", () => {
     ]);
   });
 
+  it("marks a verdict stale once it no longer counts", () => {
+    const earlier = comment("v0", "Bob", "approve", "2026-11-04T09:00:00Z");
+    const stale = (verdicts: typeof view.verdicts) =>
+      commentThreads({
+        view: { comments: [earlier], verdicts },
+        history: NO_HISTORY,
+      }).flatMap((i) =>
+        i.kind === "comment" ? [[i.stale, i.superseded]] : [],
+      );
+    expect(stale([verdict("Bob", "approved", "2026-11-04T09:00:00Z")])).toEqual(
+      [[false, false]],
+    );
+    expect(
+      stale([verdict("Bob", "approved", "2026-11-04T09:00:00Z", true)]),
+    ).toEqual([[true, true]]);
+    expect(stale([])).toEqual([[true, true]]);
+  });
+
   it("finds the thread that shows a reply", () => {
     const [first] = commentThreads({ view, history: NO_HISTORY });
     expect(threadHas(first, "r2")).toBe(true);
