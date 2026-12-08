@@ -1275,14 +1275,16 @@ button.decisionBox {
   pointer-events: none;
 }
 
+// Each verdict as wide as its words, sharing any room left; out of room,
+// they stack.
 .decisions {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
-  align-items: center;
 
-  > :not(button) {
-    justify-self: center;
+  > * {
+    flex: 1 0 auto;
+    white-space: nowrap;
   }
 }
