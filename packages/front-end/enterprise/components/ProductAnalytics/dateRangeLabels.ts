@@ -1,3 +1,4 @@
+import { calculateProductAnalyticsDateRange } from "shared/enterprise";
 import { dateRangePredefined, lookbackUnit } from "shared/validators";
 import type { ComparisonMode, ExplorationDateRange } from "shared/validators";
 
@@ -83,4 +84,83 @@ export function formatExplorationDateRange(
       return exhaustiveCheck;
     }
   }
+}
+
+const KPI_WINDOW_UNIT_ABBREVIATIONS: Record<
+  (typeof lookbackUnit)[number],
+  string
+> = { hour: "h", day: "d", week: "wk", month: "mo" };
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+// The current window's length, or null when it has no fixed length that the
+// previous period repeats (a calendar year, an incomplete custom range).
+function getKpiWindowLength(
+  dateRange: ExplorationDateRange,
+): { value: number; unit: (typeof lookbackUnit)[number] } | null {
+  switch (dateRange.predefined) {
+    case "today":
+    case "yesterday":
+      return { value: 1, unit: "day" };
+    case "last7Days":
+      return { value: 7, unit: "day" };
+    case "last30Days":
+      return { value: 30, unit: "day" };
+    case "last90Days":
+      return { value: 90, unit: "day" };
+    case "last12Months":
+      return { value: 12, unit: "month" };
+    case "lastCalendarYear":
+      return null;
+    case "customLookback": {
+      const value = dateRange.lookbackValue ?? 0;
+      // Matches calculateProductAnalyticsDateRange's 30-day fallback.
+      if (!(value > 0) || !dateRange.lookbackUnit) {
+        return { value: 30, unit: "day" };
+      }
+      return { value, unit: dateRange.lookbackUnit };
+    }
+    case "customDateRange": {
+      if (!dateRange.startDate || !dateRange.endDate) return null;
+      const { startDate, endDate } =
+        calculateProductAnalyticsDateRange(dateRange);
+      // The range runs from the start of its first day to the end of its last.
+      const days = Math.round(
+        (endDate.getTime() - startDate.getTime()) / MS_PER_DAY,
+      );
+      if (!(days > 0)) return null;
+      return days >= 14 && days % 7 === 0
+        ? { value: days / 7, unit: "week" }
+        : { value: days, unit: "day" };
+    }
+    default: {
+      const exhaustiveCheck: never = dateRange.predefined;
+      return exhaustiveCheck;
+    }
+  }
+}
+
+/**
+ * What a KPI tile's change is measured against, e.g. "vs prior 8 wk", with
+ * the units written out in `long` for screen readers.
+ */
+export function getKpiComparisonText(
+  dateRange: ExplorationDateRange,
+  mode: ComparisonMode,
+): { short: string; long: string } {
+  if (mode === "previousYear" || mode === "previousYearMatchDayOfWeek") {
+    return { short: "vs previous year", long: "vs previous year" };
+  }
+  if (mode === "custom") {
+    return { short: "vs custom range", long: "vs custom range" };
+  }
+  const length = getKpiWindowLength(dateRange);
+  if (!length) {
+    return { short: "vs previous period", long: "vs previous period" };
+  }
+  const { value, unit } = length;
+  return {
+    short: `vs prior ${value} ${KPI_WINDOW_UNIT_ABBREVIATIONS[unit]}`,
+    long: `vs prior ${value} ${formatLookbackUnit(unit, value)}`,
+  };
 }
