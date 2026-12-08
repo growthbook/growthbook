@@ -1,6 +1,7 @@
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useState } from "react";
 import { isFactFunnelMetric } from "shared/experiments";
+import { isExternallyManaged } from "shared/validators";
 import { ExperimentWithSnapshot } from "shared/types/experiment-snapshot";
 
 import { Box, Flex } from "@radix-ui/themes";
@@ -131,9 +132,7 @@ export default function FactMetricPage() {
       .length ?? 0;
 
   const factMetric = getFactMetricById(fmid as string);
-  const externallyManaged = ["api", "dbt", "config"].includes(
-    factMetric?.managedBy || "",
-  );
+  const externallyManaged = isExternallyManaged(factMetric?.managedBy);
   const canEdit =
     !!factMetric &&
     !externallyManaged &&

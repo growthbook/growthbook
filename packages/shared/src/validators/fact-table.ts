@@ -187,11 +187,17 @@ export const aggregatedFactTableSettingsValidator = z
   })
   .strict();
 
-// "dbt" is locked like "api"; it marks what the dbt sync owns so --prune leaves other API resources alone.
-export const factManagedByValidator = z.enum(["", "api", "admin", "dbt"]);
+// "dbt" and "terraform" are locked like "api"; they mark what each tool owns, e.g. so the dbt sync's --prune leaves other API resources alone.
+export const factManagedByValidator = z.enum([
+  "",
+  "api",
+  "admin",
+  "dbt",
+  "terraform",
+]);
 
 export const isExternallyManaged = (managedBy?: string | null): boolean =>
-  managedBy === "api" || managedBy === "dbt";
+  managedBy === "api" || managedBy === "dbt" || managedBy === "terraform";
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
@@ -200,7 +206,9 @@ export const externallyManagedError = (
 ): string =>
   managedBy === "dbt"
     ? `Cannot ${action} ${resource} managed by dbt. Change it in your dbt project and sync again.`
-    : `Cannot ${action} ${resource} managed by API if the request isn't from the API.`;
+    : managedBy === "terraform"
+      ? `Cannot ${action} ${resource} managed by Terraform. Change it in your Terraform configuration and apply again.`
+      : `Cannot ${action} ${resource} managed by API if the request isn't from the API.`;
 
 export const createFactTablePropsValidator = z
   .object({
@@ -1011,7 +1019,7 @@ export const createFactFilterPropsValidator = z
     name: z.string(),
     description: z.string().max(MAX_DESCRIPTION_LENGTH),
     value: z.string(),
-    managedBy: z.enum(["", "api"]).optional(),
+    managedBy: z.enum(["", "api", "terraform"]).optional(),
   })
   .strict();
 
@@ -1020,7 +1028,7 @@ export const updateFactFilterPropsValidator = z
     name: z.string().optional(),
     description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
     value: z.string().optional(),
-    managedBy: z.enum(["", "api"]).optional(),
+    managedBy: z.enum(["", "api", "terraform"]).optional(),
   })
   .strict();
 
@@ -1265,7 +1273,7 @@ export const apiFactTableFilterValidator = namedSchema(
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
       value: z.string(),
       managedBy: z
-        .enum(["", "api"])
+        .enum(["", "api", "terraform"])
         .describe(
           "Where this fact table filter must be managed from. If not set (empty string), it can be managed from anywhere.",
         ),
@@ -1380,7 +1388,7 @@ export const postFactTableBody = z
       .optional(),
     managedBy: factManagedByValidator
       .describe(
-        'Set this to "api" (or "dbt" for resources synced from dbt) to disable editing in the GrowthBook UI',
+        'Set this to "api" (or "dbt" or "terraform" for resources those tools manage) to disable editing in the GrowthBook UI',
       )
       .optional(),
   })
@@ -1427,7 +1435,7 @@ const updateFactTableBody = z
       .optional(),
     managedBy: factManagedByValidator
       .describe(
-        'Set this to "api" (or "dbt" for resources synced from dbt) to disable editing in the GrowthBook UI',
+        'Set this to "api" (or "dbt" or "terraform" for resources those tools manage) to disable editing in the GrowthBook UI',
       )
       .optional(),
     archived: z.boolean().optional(),
@@ -1447,9 +1455,9 @@ export const postFactTableFilterBodyFields = z.object({
     .describe("The SQL expression for this filter.")
     .meta({ example: "country = 'US'" }),
   managedBy: z
-    .enum(["", "api"])
+    .enum(["", "api", "terraform"])
     .describe(
-      'Set this to "api" to disable editing in the GrowthBook UI. Before you do this, the Fact Table itself must also be marked as "api"',
+      'Set this to "api" (or "terraform" for filters Terraform manages) to disable editing in the GrowthBook UI. Before you do this, the Fact Table itself must also be externally managed',
     )
     .optional(),
 });
