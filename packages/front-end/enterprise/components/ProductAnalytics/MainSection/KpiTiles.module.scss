@@ -3,7 +3,6 @@
 // Tiles are at least 12rem wide, so a narrow block fits fewer per row. The
 // 1px off the minimum keeps rounding from dropping a column.
 .grid {
-  display: grid;
   grid-template-columns: repeat(
     auto-fill,
     minmax(max(12rem, calc(100% / var(--kpi-cols) - 1px)), 1fr)

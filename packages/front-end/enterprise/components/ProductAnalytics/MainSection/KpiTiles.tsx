@@ -1,4 +1,4 @@
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex, Grid, VisuallyHidden } from "@radix-ui/themes";
 import type { CSSProperties } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import Text from "@/ui/Text";
@@ -68,7 +68,7 @@ export default function KpiTiles({
   comparisonText: { short: string; long: string };
 }) {
   return (
-    <Box
+    <Grid
       className={styles.grid}
       style={
         {
@@ -89,6 +89,6 @@ export default function KpiTiles({
           <KpiDeltaLine delta={tile.delta} comparisonText={comparisonText} />
         </Flex>
       ))}
-    </Box>
+    </Grid>
   );
 }
