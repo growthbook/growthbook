@@ -162,7 +162,9 @@ export default function ManagedWarehouseMigrations({
         <Flex direction="column" gap="2" mb="4">
           <Text color="text-mid">
             Failed migrations are retried automatically, less often after each
-            failure. Setting the version again retries them right away.
+            failure.
+            {canRequest &&
+              " Setting the version again retries them right away."}
           </Text>
           <Table variant="list" stickyHeader scrollX maxHeight="400px">
             <TableHeader>
@@ -183,7 +185,7 @@ export default function ManagedWarehouseMigrations({
                   </TableCell>
                   <TableCell>{failure.attempts}</TableCell>
                   <TableCell>{datetime(failure.retryAt)}</TableCell>
-                  <TableCell style={{ maxWidth: 400 }}>
+                  <TableCell maxWidth="400px">
                     <HelperText status="error" size="sm">
                       {failure.error}
                     </HelperText>
