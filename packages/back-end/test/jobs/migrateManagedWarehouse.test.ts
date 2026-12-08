@@ -1,4 +1,5 @@
 import type Agenda from "agenda";
+import mongoose from "mongoose";
 import { SDKAttributeSchema } from "shared/types/organization";
 import { GrowthbookClickhouseSettings } from "shared/types/datasource";
 import {
@@ -17,17 +18,6 @@ import {
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
-
-jest.mock("back-end/src/services/organizations", () => {
-  const actual = jest.requireActual("back-end/src/services/organizations");
-  return {
-    ...actual,
-    getContextForAgendaJobByOrgId: jest.fn(
-      actual.getContextForAgendaJobByOrgId,
-    ),
-  };
-});
-const getContext = jest.mocked(getContextForAgendaJobByOrgId);
 
 const ORG = "org_1";
 const hash = (property: string) => ({
@@ -112,6 +102,9 @@ beforeEach(async () => {
   await getCollection("organizations").deleteMany({});
   await getCollection("datasources").deleteMany({});
 });
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 describe("migrateManagedWarehouse v1", () => {
   it("derives identifiers from the schema and keeps unmapped built-ins", async () => {
@@ -149,7 +142,9 @@ describe("migrateManagedWarehouse v1", () => {
     expect(await getSettings()).toEqual(before);
     // Attribute changes still sync
     await setAttributeSchema([hash("id"), hash("ID"), hash("company")]);
-    await syncManagedWarehouseIdentifiers(await getContext(ORG));
+    await syncManagedWarehouseIdentifiers(
+      await getContextForAgendaJobByOrgId(ORG),
+    );
     expect(await identifiers()).toEqual([
       "user_id",
       "device_id",
@@ -188,16 +183,16 @@ describe("migrateManagedWarehouse v1", () => {
 
   it("keeps a built-in whose hash attribute is archived mid-migration", async () => {
     await addLegacyWarehouse([hash("id"), hash("user_id")]);
-    getContext.mockImplementationOnce(async (orgId) => {
-      const context = await jest
-        .requireActual("back-end/src/services/organizations")
-        .getContextForAgendaJobByOrgId(orgId);
-      await setAttributeSchema([
-        hash("id"),
-        { ...hash("user_id"), archived: true },
-      ]);
-      return context;
-    });
+    // The job has read the org by the time it reads the warehouse
+    const DataSource = mongoose.model("DataSource");
+    const findOne = DataSource.findOne.bind(DataSource);
+    jest
+      .spyOn(DataSource, "findOne")
+      .mockImplementationOnce(((...args: Parameters<typeof findOne>) =>
+        setAttributeSchema([
+          hash("id"),
+          { ...hash("user_id"), archived: true },
+        ]).then(() => findOne(...args))) as unknown as typeof findOne);
 
     await migrateManagedWarehouse(ORG);
     // The sweep's retry
