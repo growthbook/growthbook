@@ -44433,17 +44433,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -47930,17 +47934,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -51622,17 +51630,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -55316,17 +55328,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -61483,17 +61499,21 @@ paths:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -62014,17 +62034,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -87815,14 +87839,18 @@ components:
                                   description: >-
                                     How a metric renders: `total` sums the
                                     numerator, `per_unit` divides it by the unit
-                                    count (mean metrics only),
-                                    `percent_of_population` divides it by the
-                                    population's member count as a percentage
-                                    (proportion metrics with a population only),
-                                    and `per_population_member` divides it by
-                                    the population's member count (mean metrics
-                                    with a population only). Ignored for other
-                                    metric types. Omit to use the default
+                                    count (mean metrics without a population
+                                    only), `percent_of_population` divides it by
+                                    the population's member count as a
+                                    percentage (proportion metrics with a
+                                    population only), and
+                                    `per_population_member` divides it by the
+                                    population's member count (mean metrics with
+                                    a population only). On a mean metric,
+                                    `per_unit` and `per_population_member` are
+                                    read as each other when a population is or
+                                    isn't set. Ignored for other metric types.
+                                    Omit to use the default
                                     (`percent_of_population` for proportion
                                     metrics and `per_population_member` for mean
                                     metrics with a population, otherwise
@@ -91681,17 +91709,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total

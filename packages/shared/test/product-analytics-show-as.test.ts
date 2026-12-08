@@ -1035,14 +1035,14 @@ describe("means with a population", () => {
       config.dataset.population = population;
     return config;
   }
-  const options = ["total", "per_unit", "per_population_member"];
+  const options = ["total", "per_population_member"];
 
-  it("offers per Population member only with a population", () => {
+  it("offers per Population member in place of per unit with a population", () => {
     expect(getShowAsOptions("mean", true)).toEqual(options);
     expect(getShowAsOptions("mean", false)).toEqual(MEAN_OPTIONS);
   });
 
-  it("defaults every aggregation to per Population member, keeping an explicit choice", () => {
+  it("defaults every aggregation to per Population member, and reads per unit as it", () => {
     for (const metricId of ["revenue", "maxOrder"]) {
       expect(
         getShowAsChoice(
@@ -1060,7 +1060,23 @@ describe("means with a population", () => {
         getFactMetricById,
         true,
       ),
-    ).toEqual({ options, showAs: "per_unit" });
+    ).toEqual({ options, showAs: "per_population_member" });
+    expect(
+      getShowAsChoice(
+        metricValue("revenue", "total"),
+        undefined,
+        getFactMetricById,
+        true,
+      ),
+    ).toEqual({ options, showAs: "total" });
+    expect(
+      getShowAsChoice(
+        metricValue("revenue", "per_population_member"),
+        undefined,
+        getFactMetricById,
+        false,
+      ),
+    ).toEqual({ options: MEAN_OPTIONS, showAs: "per_unit" });
   });
 
   it("divides by every member, counting members without events as 0", () => {
@@ -1092,13 +1108,34 @@ describe("means with a population", () => {
     }
   });
 
-  it("strips per Population member once the population is removed", () => {
+  it("swaps the average when the population is added or removed", () => {
     const withoutPopulation = metricConfig([
       metricValue("revenue", "per_population_member"),
     ]);
     expect(
       normalizeShowAs(withoutPopulation, getFactMetricById).dataset,
-    ).toEqual({ type: "metric", values: [metricValue("revenue")] });
+    ).toEqual({
+      type: "metric",
+      values: [metricValue("revenue", "per_unit")],
+    });
+
+    const withPopulation = populationConfig([
+      metricValue("revenue", "per_unit"),
+      metricValue("revenue", "total"),
+    ]);
+    expect(normalizeShowAs(withPopulation, getFactMetricById).dataset).toEqual({
+      type: "metric",
+      population,
+      values: [
+        metricValue("revenue", "per_population_member"),
+        metricValue("revenue", "total"),
+      ],
+    });
+
+    const kept = populationConfig([
+      metricValue("revenue", "per_population_member"),
+    ]);
+    expect(normalizeShowAs(kept, getFactMetricById)).toBe(kept);
   });
 
   it("names the axis, and shares it with other modes except % of Population", () => {
@@ -1115,7 +1152,7 @@ describe("means with a population", () => {
     const mixed = getExplorationRenderOpts(
       populationConfig([
         metricValue("revenue"),
-        metricValue("revenue", "per_unit"),
+        metricValue("revenue", "total"),
         metricValue("converted"),
       ]),
       getFactMetricById,
