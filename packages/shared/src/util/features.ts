@@ -1301,15 +1301,20 @@ export function isFeatureStale({
       }
 
       const envValues = Object.values(envResults);
-      // Exclude toggled-off environments from the stale determination — a
-      // disabled env isn't "stale", it's just off. Only enabled envs count.
+      // A disabled env doesn't keep a flag fresh or make it stale; only
+      // enabled envs count. A flag disabled everywhere serves nothing.
       const activeEnvValues = envValues.filter(
         (e) => e.reason !== "toggled-off",
       );
+      if (envValues.length && !activeEnvValues.length) {
+        return {
+          stale: true,
+          reason: hasAbandonedDraft ? "abandoned-draft" : "toggled-off",
+          envResults,
+        };
+      }
       const stale =
-        activeEnvValues.length === 0
-          ? false
-          : activeEnvValues.every((e) => e.stale);
+        activeEnvValues.length > 0 && activeEnvValues.every((e) => e.stale);
       const reason = stale
         ? hasAbandonedDraft
           ? "abandoned-draft"

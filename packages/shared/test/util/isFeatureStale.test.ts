@@ -1,4 +1,4 @@
-import { subWeeks } from "date-fns";
+import { subMonths, subWeeks } from "date-fns";
 import cloneDeep from "lodash/cloneDeep";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -156,10 +156,11 @@ describe("isFeatureStale", () => {
       });
     });
     describe("and has not been updated within past two weeks", () => {
-      it("is not stale (no active environments to evaluate)", () => {
+      it("is stale", () => {
         feature.dateUpdated = subWeeks(new Date(), 3);
         expect(testStale({ feature })).toMatchObject({
-          stale: false,
+          stale: true,
+          reason: "toggled-off",
         });
       });
     });
@@ -1397,6 +1398,35 @@ describe("isFeatureStale", () => {
       expect(result.envResults).toMatchObject({
         staging: { stale: true, reason: "toggled-off" },
       });
+    });
+
+    it("reports an abandoned draft on a flag disabled everywhere", () => {
+      feature.environmentSettings = {
+        prod: { enabled: false, rules: [] },
+      };
+      expect(
+        testStale({ feature, mostRecentDraftDate: subMonths(new Date(), 2) }),
+      ).toMatchObject({ stale: true, reason: "abandoned-draft" });
+    });
+
+    it("ignores disabled environments when another is not stale", () => {
+      feature.environmentSettings = {
+        dev: { enabled: false, rules: [] },
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              id: "fr_targeted",
+              type: "force",
+              condition: '{"id": "123"}',
+              value: "true",
+              enabled: true,
+              description: "",
+            },
+          ],
+        },
+      };
+      expect(testStale({ feature })).toMatchObject({ stale: false });
     });
 
     it("sets evaluatesTo to defaultValue for no-rules envs", () => {

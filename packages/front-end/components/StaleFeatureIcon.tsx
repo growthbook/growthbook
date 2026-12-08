@@ -272,7 +272,9 @@ export default function StaleFeatureIcon({
               Reason
             </Text>
             <Text size="md" as="div">
-              {staleReasonToMessageMap[staleReason]}
+              {staleReason === "toggled-off"
+                ? "Disabled in every environment."
+                : staleReasonToMessageMap[staleReason]}
             </Text>
           </Box>
         )}
