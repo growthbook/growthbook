@@ -56,6 +56,7 @@ import {
   toFetchKey,
   normalizeExplorerDraft,
   withDefaultSqlRawTable,
+  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useFullFactTables from "@/hooks/useFullFactTables";
@@ -1104,9 +1105,11 @@ export function ExplorerProvider({
           };
         }
 
-        // Big Number: no dimensions; keep full dataset values unchanged
-        if (chartType === "bigNumber") {
+        // Summary charts have no dimensions; Big Numbers also keeps one value
+        if (SUMMARY_CHART_TYPES.has(chartType)) {
           dimensions = [];
+        }
+        if (chartType === "bigNumber") {
           // Funnels don't carry `values` and the bigNumber chart doesn't
           // apply to them anyway; the FunnelGraphTypeSelector doesn't
           // expose bigNumber, but guard defensively in case it slips in.

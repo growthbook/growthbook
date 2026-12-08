@@ -376,6 +376,7 @@ export const chartTypes = [
   "horizontalBar",
   "stackedHorizontalBar",
   "bigNumber",
+  "kpiTiles",
   "rawTable",
 ] as const;
 

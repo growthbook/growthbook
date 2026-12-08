@@ -40,6 +40,7 @@ import {
   formatDateByGranularity,
   type ResolvedGranularity,
   type RenderOpts,
+  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
@@ -267,7 +268,7 @@ function ExplorerChartPanel({
   const bigNumberCards = useMemo(() => {
     if (
       !exploration?.result?.rows?.length ||
-      submittedExploreState.chartType !== "bigNumber"
+      !SUMMARY_CHART_TYPES.has(submittedExploreState.chartType)
     ) {
       return null;
     }
@@ -301,9 +302,8 @@ function ExplorerChartPanel({
     if (
       !exploration?.result?.rows?.length ||
       !submittedExploreState ||
-      ["table", "timeseries-table", "bigNumber"].includes(
-        submittedExploreState.chartType,
-      ) ||
+      ["table", "timeseries-table"].includes(submittedExploreState.chartType) ||
+      SUMMARY_CHART_TYPES.has(submittedExploreState.chartType) ||
       // Funnels render through FunnelChart (early-returned below); this
       // ECharts config builder doesn't know how to read `row.steps`.
       submittedExploreState.dataset?.type === "funnel" ||

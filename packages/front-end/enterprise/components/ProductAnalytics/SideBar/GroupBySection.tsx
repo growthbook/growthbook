@@ -12,6 +12,7 @@ import Button from "@/ui/Button";
 import {
   getMaxDimensions,
   getColumnTopValues,
+  SUMMARY_CHART_TYPES,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -281,7 +282,7 @@ export default function GroupBySection() {
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
-              draftExploreState.chartType === "bigNumber"
+              SUMMARY_CHART_TYPES.has(draftExploreState.chartType)
             }
             onClick={handleAddDimension}
           >

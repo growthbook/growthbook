@@ -991,7 +991,14 @@ const CUMULATIVE_CHART_TYPES: Set<string> = new Set([
   "stackedHorizontalBar",
   "horizontalBar",
   "bigNumber",
+  "kpiTiles",
   "table",
+]);
+
+// Chart types that show one aggregate value per metric, with no dimensions.
+export const SUMMARY_CHART_TYPES: Set<string> = new Set([
+  "bigNumber",
+  "kpiTiles",
 ]);
 
 export function isTimeSeriesChart(
