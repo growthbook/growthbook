@@ -53,6 +53,11 @@ function KpiDeltaLine({
           <VisuallyHidden>
             {direction === "up" ? "Up " : direction === "down" ? "Down " : ""}
             {delta.text} {comparisonText.long}
+            {changed
+              ? delta.tone === "good"
+                ? ", favorable"
+                : ", unfavorable"
+              : ""}
           </VisuallyHidden>
         </Flex>
       );
