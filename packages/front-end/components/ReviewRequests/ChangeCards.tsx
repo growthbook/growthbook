@@ -644,13 +644,14 @@ function experimentOf(
 }
 
 // What a reviewer calls the rule: what it links to, its description, or
-// what it does.
+// what it does, when that fits in a title.
 function ruleName(rule: FeatureRule, experiments: Experiments): string {
   const exp = experimentOf(rule, experiments);
   if (exp) return exp.name;
   if (rule.description.trim()) return rule.description.trim();
   if (rule.type === "rollout") return `${pct(rule.coverage)} of users`;
-  if (rule.type === "force") return `Serve ${rule.value}`;
+  const value = rule.type === "force" ? shortValue(rule.value) : null;
+  if (value) return `Serve ${value}`;
   return "Untitled";
 }
 
