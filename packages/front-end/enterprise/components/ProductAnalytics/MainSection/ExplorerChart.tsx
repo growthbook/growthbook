@@ -27,6 +27,7 @@ import {
   getComparisonAlignmentStrategy,
   getDateGranularity,
   getSecondaryValueAxisName,
+  getValueName,
 } from "shared/enterprise";
 import {
   getSeparateChartTitle,
@@ -306,7 +307,8 @@ function ExplorerChartPanel({
           ? (getFactMetricById(value.metricId)?.inverse ?? false)
           : false;
       return {
-        label: card.label,
+        // The bare name: a tile has no legend to tell modes apart.
+        label: value ? getValueName(value, metricIndex) : card.label,
         value:
           card.value === null
             ? "—"
@@ -1153,6 +1155,9 @@ function ExplorerChartPanel({
     );
   }
 
+  // KPI tiles draw their own rounded border, so they skip this frame.
+  const showsKpiTiles = !error && !hasEmptyData && !!kpiTiles?.length;
+
   return (
     <Flex
       direction="column"
@@ -1160,8 +1165,12 @@ function ExplorerChartPanel({
       // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
       // otherwise.
       style={{
-        border: "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
-        background: "var(--ai-artifact-inner-bg, transparent)",
+        border: showsKpiTiles
+          ? "none"
+          : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
+        background: showsKpiTiles
+          ? "transparent"
+          : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
         flex: 1,
         minHeight: 0,
@@ -1200,15 +1209,13 @@ function ExplorerChartPanel({
           </Text>
         </Flex>
       ) : kpiTiles && kpiTiles.length > 0 ? (
-        <Box p="4">
-          <KpiTiles
-            tiles={kpiTiles}
-            comparisonText={getKpiComparisonText(
-              submittedExploreState.dateRange,
-              submittedComparisonMode ?? "previousPeriod",
-            )}
-          />
-        </Box>
+        <KpiTiles
+          tiles={kpiTiles}
+          comparisonText={getKpiComparisonText(
+            submittedExploreState.dateRange,
+            submittedComparisonMode ?? "previousPeriod",
+          )}
+        />
       ) : bigNumberCards && bigNumberCards.length > 0 ? (
         <Flex
           direction="column"
