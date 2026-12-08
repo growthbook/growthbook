@@ -204,7 +204,11 @@ export function MetricWindowRow({
             </Muted>
           </Text>
         ) : (
-          <Muted>None · all data after first exposure</Muted>
+          <Muted>
+            {windowSettings.delayValue
+              ? "None · all data after exposure + metric delay"
+              : "None · all data after first exposure"}
+          </Muted>
         )}
       </ValueRow>
     );

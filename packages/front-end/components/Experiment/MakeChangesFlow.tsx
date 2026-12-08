@@ -149,7 +149,9 @@ export default function MakeChangesFlow({
         {
           id: "type",
           label: "Type of Changes",
-          blocked: !changeType ? "Select a change type" : !canSubmit,
+          // Not held by a targeting blocker, so the changes page that fixes it
+          // stays reachable.
+          blocked: !changeType ? "Select a change type" : false,
           content: (
             <Box py="2">
               <ChangeTypeSelector

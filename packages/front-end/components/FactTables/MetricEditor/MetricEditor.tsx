@@ -217,7 +217,7 @@ export default function MetricEditor({
   const metricType = form.watch("metricType");
   const numerator = form.watch("numerator");
   const denominator = form.watch("denominator");
-  // The denominator's table, explicitly chosen.
+  // The denominator is on its own table, not following the numerator's.
   const denominatorTableOverridden = useRef(false);
   // Each type's definition as the user left it, with the Auto Slices for its
   // table, so switching back restores it.
@@ -241,6 +241,7 @@ export default function MetricEditor({
   >({});
   useEffect(() => {
     leftDefinitions.current = {};
+    denominatorTableOverridden.current = false;
   }, [canEdit]);
   // Tables that already got their inline-filter prompts:
   // - existing metric: its saved tables, so editing adds no empty prompts
@@ -465,12 +466,12 @@ export default function MetricEditor({
         hasCountDistinctHLL: () => hasCountDistinctHLL,
       }),
     );
-    // Its own table if chosen, or if it's on another one (a reset or draft).
-    const denominatorOwnTable =
-      denominatorTableOverridden.current ||
-      (!!denominator?.factTableId &&
-        denominator.factTableId !== numerator.factTableId);
-    if (metricType === "ratio" && !denominatorOwnTable) {
+    // Its own table if chosen, or if it's on another one (a reset or draft),
+    // kept so a numerator passing through its table doesn't take it along.
+    denominatorTableOverridden.current ||=
+      !!denominator?.factTableId &&
+      denominator.factTableId !== numerator.factTableId;
+    if (metricType === "ratio" && !denominatorTableOverridden.current) {
       form.setValue(
         "denominator",
         onFactTableChange(

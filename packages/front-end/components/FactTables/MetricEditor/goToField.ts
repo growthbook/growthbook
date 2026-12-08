@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from "@/components/Layout/dom";
+
 // Scrolls to a field, focuses it and flashes it, waiting up to `frames` for it
 // to render (a pencil may have only just opened editing).
 export function goToField(id: string, frames = 30): void {
@@ -6,7 +8,10 @@ export function goToField(id: string, frames = 30): void {
     if (frames) requestAnimationFrame(() => goToField(id, frames - 1));
     return;
   }
-  field.scrollIntoView({ block: "center", behavior: "smooth" });
+  field.scrollIntoView({
+    block: "center",
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
   field.focus({ preventScroll: true });
   // Restarts a flash already running.
   field.classList.remove("gb-field-flash");

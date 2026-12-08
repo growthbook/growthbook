@@ -85,7 +85,7 @@ export default function MetricSlices({
           </Text>
         </SetupFieldRow>
       ) : sliceColumns.length ? (
-        <Muted>No auto slices</Muted>
+        <Muted>No Auto Slices</Muted>
       ) : (
         noColumns
       )}

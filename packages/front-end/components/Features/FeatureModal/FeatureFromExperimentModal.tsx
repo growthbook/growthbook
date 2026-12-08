@@ -396,18 +396,18 @@ export default function FeatureFromExperimentModal({
     environments: ruleSelectedEnvironments,
   });
 
+  // From the latest scope, so two changes in one event both land.
+  const changeRuleScope = (change: Partial<typeof ruleScope>) =>
+    setScopeOverride((prev) => ({
+      ...(prev?.key === destinationKey
+        ? prev
+        : { key: destinationKey, ...ruleScope }),
+      ...change,
+    }));
   const setRuleAllEnvironments = (allEnvironments: boolean) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments,
-      selectedEnvironments: ruleSelectedEnvironments,
-    });
+    changeRuleScope({ allEnvironments });
   const setRuleSelectedEnvironments = (selectedEnvironments: string[]) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments: ruleAllEnvironments,
-      selectedEnvironments,
-    });
+    changeRuleScope({ selectedEnvironments });
 
   // Rule-footprint environments not yet enabled on the destination. Publishing
   // this rule flips them on for the feature (the back end enables any footprint
