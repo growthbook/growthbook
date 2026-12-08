@@ -13,7 +13,7 @@ import {
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
+import SectionFrame from "@/components/SectionFrame";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
@@ -199,29 +199,27 @@ export default function EvaluationsGraph() {
   );
 
   return (
-    <Frame>
-      <Flex justify="between" align="center" gap="3" wrap="wrap" mb="2">
-        <Flex align="baseline" gap="4">
-          <Heading as="h2" size="md" mb="0">
-            Evaluations
-          </Heading>
-          <Tooltip
-            content={
-              result?.ranAt
-                ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
-                : datasource.name
-            }
+    <SectionFrame
+      title="Evaluations"
+      titleAddon={
+        <Tooltip
+          content={
+            result?.ranAt
+              ? `${datasource.name} · Updated ${ago(result.ranAt)} (${datetime(result.ranAt)})`
+              : datasource.name
+          }
+        >
+          <span
+            tabIndex={0}
+            aria-label={`${headline}, from ${datasource.name}`}
           >
-            <span
-              tabIndex={0}
-              aria-label={`${headline}, from ${datasource.name}`}
-            >
-              <Text size="sm" color="text-mid">
-                {headline}
-              </Text>
-            </span>
-          </Tooltip>
-        </Flex>
+            <Text size="sm" color="text-mid">
+              {headline}
+            </Text>
+          </span>
+        </Tooltip>
+      }
+      actions={
         <Flex align="center" gap="4" wrap="wrap">
           {/* Top of the stack first, as the bars read */}
           {[...series].reverse().map((s) => {
@@ -257,8 +255,9 @@ export default function EvaluationsGraph() {
             );
           })}
           <DropdownMenu
-            trigger={<MoreMenuTrigger size="sm" label="Chart options" />}
+            trigger={<MoreMenuTrigger label="Chart options" />}
             menuPlacement="end"
+            variant="soft"
             menuWidth={240}
           >
             <DropdownMenuLabel>Time range</DropdownMenuLabel>
@@ -324,8 +323,8 @@ export default function EvaluationsGraph() {
             )}
           </DropdownMenu>
         </Flex>
-      </Flex>
-
+      }
+    >
       {unavailable ? (
         <ManagedWarehouseNoEventsCallout />
       ) : error && !data ? (
@@ -374,6 +373,6 @@ export default function EvaluationsGraph() {
           ) : null}
         </>
       )}
-    </Frame>
+    </SectionFrame>
   );
 }
