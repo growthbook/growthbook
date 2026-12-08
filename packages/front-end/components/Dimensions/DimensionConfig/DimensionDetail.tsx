@@ -217,7 +217,10 @@ function DimensionDetailContent({
                     ) : !data ? null : entry?.values.length ? (
                       <ValueBadges values={entry.values} />
                     ) : (
-                      <Text color="text-low">No values yet</Text>
+                      <Text color="text-low">
+                        No values yet. Add values to use it for
+                        post-stratification.
+                      </Text>
                     )}
                   </TableCell>
                   <TableCell>
