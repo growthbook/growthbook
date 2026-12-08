@@ -1,5 +1,11 @@
 import type { AIChatMessage } from "shared/ai-chat";
 import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
+import {
+  COMPACT_AT_CHARS,
+  KEEP_TURNS,
+  loadedSkills,
+  planCompaction,
+} from "back-end/src/enterprise/services/conversation-compaction";
 
 function userMessage(overrides: Partial<AIChatMessage> = {}): AIChatMessage {
   return {
@@ -201,5 +207,77 @@ describe("toModelMessages Product Analytics context", () => {
     expect(toolValues[0]).not.toContain("[Result compacted");
     expect(toolValues[1]).toContain('"numerator":2');
     expect(toolValues[1]).not.toContain("[Result compacted");
+  });
+});
+
+describe("planCompaction", () => {
+  // One turn: a question, a tool call with a big result, and a reply.
+  const turn = (n: number, resultChars: number): AIChatMessage[] => [
+    { role: "user", id: `u${n}`, ts: 0, content: `question ${n}` },
+    {
+      role: "assistant",
+      id: `a${n}`,
+      ts: 0,
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: `c${n}`,
+          toolName: "loadSkill",
+          args: { name: `skill-${n}` },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      id: `t${n}`,
+      ts: 0,
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: `c${n}`,
+          toolName: "loadSkill",
+          result: "x".repeat(resultChars),
+        },
+      ],
+    },
+    { role: "assistant", id: `r${n}`, ts: 0, content: `answer ${n}` },
+  ];
+  const big = COMPACT_AT_CHARS / 2;
+  const chat = [1, 2, 3, 4].flatMap((n) => turn(n, big));
+
+  it("leaves a chat under the limit alone", () => {
+    const short = [1, 2, 3].flatMap((n) => turn(n, 10));
+    expect(planCompaction(short, undefined)).toEqual({
+      summary: undefined,
+      recent: short,
+      old: [],
+    });
+  });
+
+  it("folds all but the latest turns, cutting only before a user message", () => {
+    const { recent, old } = planCompaction(chat, undefined);
+    expect(recent[0].id).toBe(`u${5 - KEEP_TURNS}`);
+    expect(recent).toHaveLength(KEEP_TURNS * 4);
+    expect([...old, ...recent]).toEqual(chat);
+    expect(loadedSkills(old)).toEqual(["skill-1", "skill-2"]);
+  });
+
+  it("sends only what came after the stored summary", () => {
+    const plan = planCompaction(chat, {
+      summary: "earlier",
+      throughMessageId: "r2",
+    });
+    expect(plan.summary).toBe("earlier");
+    expect(plan.old).toEqual([]);
+    expect(plan.recent[0].id).toBe("u3");
+  });
+
+  it("drops a summary whose last message is gone", () => {
+    const plan = planCompaction(
+      [1, 2].flatMap((n) => turn(n, 10)),
+      { summary: "stale", throughMessageId: "missing" },
+    );
+    expect(plan.summary).toBeUndefined();
+    expect(plan.recent).toHaveLength(8);
   });
 });

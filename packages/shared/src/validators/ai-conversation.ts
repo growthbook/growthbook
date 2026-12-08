@@ -190,6 +190,19 @@ export type AIChatFeedbackEntry = z.infer<typeof aiChatFeedbackEntryValidator>;
 // Conversation document validator
 // ---------------------------------------------------------------------------
 
+// Older turns folded into a summary, which the model is sent in their place.
+export const aiConversationCompactionValidator = z
+  .object({
+    summary: z.string(),
+    /** The last message the summary covers. */
+    throughMessageId: z.string(),
+  })
+  .strict();
+
+export type AIConversationCompaction = z.infer<
+  typeof aiConversationCompactionValidator
+>;
+
 export const aiConversationValidator = z
   .object({
     id: z.string(),
@@ -216,6 +229,7 @@ export const aiConversationValidator = z
      * confirm; `null`/absent means there is no pending action.
      */
     pendingAction: aiAgentPendingActionValidator.nullable().optional(),
+    compaction: aiConversationCompactionValidator.optional(),
   })
   .strict();
 

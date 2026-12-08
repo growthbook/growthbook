@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import type { Response } from "express";
-import type { ToolSet, TextStreamPart } from "ai";
+import type { ModelMessage, ToolSet, TextStreamPart } from "ai";
 import type { AIModel, AIPromptType } from "shared/ai";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText, stringifyToolResultForStorage } from "shared/ai-chat";
@@ -28,6 +28,13 @@ import {
   persistConversation,
 } from "back-end/src/enterprise/services/conversation-buffer";
 import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
+import {
+  SUMMARY_INSTRUCTIONS,
+  loadedSkills,
+  planCompaction,
+  summaryMessage,
+  summaryPrompt,
+} from "back-end/src/enterprise/services/conversation-compaction";
 import { logger } from "back-end/src/util/logger";
 import {
   runAIEnabledGates,
@@ -489,7 +496,13 @@ async function executeAgentTurn<TParams>({
     logger.error(err, "Failed to persist user message");
   });
 
-  const messagesForLLM = toModelMessages(buffer.getMessages());
+  const messagesForLLM = await compactedModelMessages(
+    context,
+    config,
+    conversationId,
+    buffer.getMessages(),
+    overrideModel,
+  );
 
   const titlePromise: Promise<void> = isFirstMessage
     ? generateTitle(context, config, message, overrideModel, buffer, emit)
@@ -948,6 +961,48 @@ async function resolvePendingAction(
       ],
     },
   ]);
+}
+
+// Long chats: older turns go to the model as a summary; the stored chat keeps them all.
+async function compactedModelMessages<TParams>(
+  context: ReqContext,
+  config: AgentConfig<TParams>,
+  conversationId: string,
+  messages: AIChatMessage[],
+  overrideModel: AIModel | undefined,
+): Promise<ModelMessage[]> {
+  const doc = await context.models.aiConversations.getById(conversationId);
+  const { summary, recent, old } = planCompaction(messages, doc?.compaction);
+  const withSummary = (text: string | undefined, rest: AIChatMessage[]) => [
+    ...(text ? [summaryMessage(text)] : []),
+    ...toModelMessages(rest),
+  ];
+  if (!old.length) return withSummary(summary, recent);
+  try {
+    const written = await simpleCompletion({
+      context,
+      instructions: SUMMARY_INSTRUCTIONS,
+      prompt: summaryPrompt(summary, old),
+      type: config.promptType,
+      isDefaultPrompt: true,
+      overrideModel,
+      lowEffort: true,
+    });
+    if (!written.trim()) throw new Error("Empty summary");
+    const skills = loadedSkills(old);
+    const next =
+      written.trim() +
+      (skills.length
+        ? `\n\nSkills loaded in those turns, whose docs were dropped with them: ${skills.join(", ")}. Load them again with loadSkill before using their endpoints.`
+        : "");
+    await context.models.aiConversations.updateById(conversationId, {
+      compaction: { summary: next, throughMessageId: old[old.length - 1].id },
+    });
+    return withSummary(next, recent);
+  } catch (err) {
+    logger.warn(err, "Conversation compaction failed; sending it uncompacted");
+    return withSummary(summary, [...old, ...recent]);
+  }
 }
 
 async function generateTitle<TParams>(
