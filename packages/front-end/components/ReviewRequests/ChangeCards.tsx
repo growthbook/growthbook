@@ -4,6 +4,7 @@ import {
   forwardRef,
   ReactNode,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -371,8 +372,39 @@ export function ChangeSection({
   titled?: boolean;
   children: ReactNode;
 }) {
+  // Whatever was opened inside a page folds back up once it's out of view.
+  // Only a page that was clicked in starts over, so a long review stays cheap.
+  const ref = useRef<HTMLElement>(null);
+  const touched = useRef(false);
+  const [round, setRound] = useState(0);
+  // Where its bottom was, when it left above the viewport.
+  const leftAbove = useRef<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting || !touched.current) return;
+      touched.current = false;
+      const bottom = el.getBoundingClientRect().bottom;
+      leftAbove.current = bottom <= 0 ? bottom : null;
+      setRound((n) => n + 1);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  // Folding up above the viewport would pull what's being read upward:
+  // scroll back by what it gave up, unless the browser already has.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const was = leftAbove.current;
+    if (!el || was === null) return;
+    leftAbove.current = null;
+    const shift = el.getBoundingClientRect().bottom - was;
+    if (shift) window.scrollBy(0, shift);
+  }, [round]);
   return (
     <section
+      ref={ref}
       className={styles.section}
       data-review-section={id}
       data-review-label={label}
@@ -386,7 +418,15 @@ export function ChangeSection({
           <SectionMeta id={id} />
         </div>
       )}
-      <div className={styles.sectionBody}>{children}</div>
+      <div
+        key={round}
+        className={styles.sectionBody}
+        onClickCapture={() => {
+          touched.current = true;
+        }}
+      >
+        {children}
+      </div>
       <DockSlot />
     </section>
   );
