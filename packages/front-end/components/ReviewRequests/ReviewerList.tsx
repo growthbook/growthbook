@@ -552,6 +552,19 @@ export default function ReviewerList({
       el
     );
 
+  // Asking someone again doesn't take back what they said: until they answer,
+  // their verdict still counts and the row still shows it.
+  const standing = (r: ReviewViewReviewer): "approved" | "changes" | null => {
+    if (r.kind !== "ask" || r.type !== "user") return null;
+    const v = view.verdicts.find((v) => v.userId === r.userId && !v.stale);
+    if (!v) return null;
+    return v.decision === "approved" ? "approved" : "changes";
+  };
+  const shown = (r: ReviewViewReviewer): ReviewViewReviewer => {
+    const state = standing(r);
+    return state ? { ...r, state } : r;
+  };
+
   const status = (r: ReviewViewReviewer) => {
     if (compact) return retractable(r, <ReviewerGlyph r={r} />);
     const state = REVIEWER_STATE[r.state];
@@ -648,13 +661,15 @@ export default function ReviewerList({
                     expanded={expanded}
                     onToggle={teamId ? () => toggleTeam(teamId) : undefined}
                     hint={
-                      compact
-                        ? r.requiredByPolicy
-                          ? "Required"
-                          : undefined
-                        : r.previousState
-                          ? PREVIOUSLY[r.previousState]
-                          : undefined
+                      compact && r.requiredByPolicy
+                        ? "Required"
+                        : standing(r)
+                          ? "Asked again"
+                          : you && r.state === "awaiting"
+                            ? "Awaiting you"
+                            : !compact && r.previousState
+                              ? PREVIOUSLY[r.previousState]
+                              : undefined
                     }
                     className={clsx(
                       styles.row,
@@ -663,7 +678,7 @@ export default function ReviewerList({
                     )}
                   >
                     {compact && actions}
-                    {status(r)}
+                    {status(shown(r))}
                     {!compact && actions}
                   </ReviewerRow>
                   {expanded && (
