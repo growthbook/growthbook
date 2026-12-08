@@ -1,0 +1,9 @@
+.queryPanel {
+  border: 1px solid var(--gray-a3);
+  border-radius: var(--radius-4);
+  background-color: var(--color-panel-translucent);
+}
+
+:global(.light-theme) .queryPanel {
+  --code-editor-background: var(--color-panel-solid);
+}

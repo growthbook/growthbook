@@ -3917,12 +3917,6 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
-.ace_editor {
-  background-color: var(--color-background) !important;
-}
-.ace_editor .ace_gutter {
-  background: var(--color-panel-solid) !important;
-}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;
