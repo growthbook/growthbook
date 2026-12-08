@@ -2105,7 +2105,8 @@ export default function ReviewScroll({
               </Heading>
             </div>
             <Flex direction="column" gap="4">
-              {canReview && (
+              {/* On a phone the bar carries the verdicts. */}
+              {canReview && !(inline && active) && (
                 <div className={styles.card}>
                   <Heading as="h4" size="sm" mb="1">
                     Your review
