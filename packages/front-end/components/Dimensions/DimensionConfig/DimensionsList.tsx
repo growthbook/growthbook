@@ -216,12 +216,6 @@ export default function DimensionsList() {
               ))),
       ).length;
 
-  const postStratificationCount = rows.filter(
-    (r) => r.postStratificationExposureQueryIds.length,
-  ).length;
-  const precomputeCount = precomputeOffForOrg
-    ? 0
-    : rows.filter((r) => r.precompute).length;
   const queryList = (ids: string[]) =>
     ids
       .map((id) => exposureQueries.find((q) => q.id === id)?.name ?? id)
@@ -396,10 +390,10 @@ export default function DimensionsList() {
                   </SortableTableColumnHeader>
                   <TableColumnHeader>Identifier types</TableColumnHeader>
                   <TableColumnHeader justify="center">
-                    Post-stratification ({postStratificationCount})
+                    Post-stratification
                   </TableColumnHeader>
                   <TableColumnHeader justify="center">
-                    Pre-compute ({precomputeCount})
+                    Pre-compute
                   </TableColumnHeader>
                   <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
                 </TableRow>
