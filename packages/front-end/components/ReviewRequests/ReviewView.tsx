@@ -546,7 +546,9 @@ function ReviewContent({
     />
   );
 
+  // Marking it ready offers review only once the reviewer picker closes.
   const canReview =
+    !inviting &&
     IN_REVIEW.includes(view.status) &&
     view.author?.id !== userId &&
     (p.canRequestChanges || p.canComment);
