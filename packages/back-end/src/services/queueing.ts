@@ -61,11 +61,7 @@ export const getAgendaInstance = (): Agenda => {
 };
 
 /**
- * Builds a plain index on the agendaJobs collection in the background. Call it
- * from the module whose query needs the index, so the two are removed together.
- *
- * Takes keys only. GrowthBook Cloud already has some of these with default
- * names and no options, and createIndex conflicts if either differs.
+ * Builds a index on the agendaJobs collection in the background.
  */
 export function ensureAgendaIndex(agenda: Agenda, keys: IndexSpecification) {
   agenda._collection.createIndex(keys).catch((err) => {
