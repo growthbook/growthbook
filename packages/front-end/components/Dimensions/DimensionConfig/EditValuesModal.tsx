@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Flex, VisuallyHidden } from "@radix-ui/themes";
-import { PiArrowClockwise } from "react-icons/pi";
+import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
+import { PiArrowClockwise, PiX } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import {
   DimensionValuesEntry,
@@ -106,6 +106,11 @@ export default function EditValuesModal({
     setAdded((current) => [...current, trimmed]);
     setSelected([...selected, trimmed]);
     setNewValue("");
+  };
+
+  const removeValue = (value: string) => {
+    setAdded((current) => current.filter((v) => v !== value));
+    setSelected(selected.filter((v) => v !== value));
   };
 
   const startRefresh = async () => {
@@ -269,6 +274,11 @@ export default function EditValuesModal({
                   <TableColumnHeader justify="end">
                     Share of traffic
                   </TableColumnHeader>
+                  {mode === "custom" && (
+                    <TableColumnHeader style={{ width: 44 }}>
+                      <VisuallyHidden>Remove</VisuallyHidden>
+                    </TableColumnHeader>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -315,6 +325,22 @@ export default function EditValuesModal({
                             formatShare(share)
                           )}
                         </TableCell>
+                        {mode === "custom" && (
+                          <TableCell>
+                            {added.includes(value) && (
+                              <IconButton
+                                variant="ghost"
+                                color="gray"
+                                size="1"
+                                aria-label={`Remove ${value}`}
+                                disabled={refreshing}
+                                onClick={() => removeValue(value)}
+                              >
+                                <PiX />
+                              </IconButton>
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
                     );
                   },
@@ -330,36 +356,50 @@ export default function EditValuesModal({
                         {formatShare(entry.otherShare)}
                       </Text>
                     </TableCell>
+                    {mode === "custom" && <TableCell />}
+                  </TableRow>
+                )}
+                {mode === "custom" && (
+                  <TableRow>
+                    <TableCell />
+                    <TableCell colSpan={2}>
+                      <Flex gap="2" align="start">
+                        <Box flexGrow="1">
+                          <TextField
+                            size="sm"
+                            aria-label="Add a value"
+                            placeholder="Add a value"
+                            value={newValue}
+                            disabled={refreshing || atCap}
+                            onChange={(e) => setNewValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              // Enter adds the value rather than submitting the modal
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              addValue();
+                            }}
+                            helpText={
+                              atCap
+                                ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
+                                : undefined
+                            }
+                          />
+                        </Box>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!canAdd}
+                          onClick={addValue}
+                        >
+                          Add
+                        </Button>
+                      </Flex>
+                    </TableCell>
+                    <TableCell />
                   </TableRow>
                 )}
               </TableBody>
             </Table>
-          )}
-
-          {mode === "custom" && (
-            <Flex gap="2" align="start">
-              <TextField
-                aria-label="Add a value"
-                placeholder="Add a value"
-                value={newValue}
-                disabled={refreshing || atCap}
-                onChange={(e) => setNewValue(e.target.value)}
-                onKeyDown={(e) => {
-                  // Enter adds the value rather than submitting the modal
-                  if (e.key !== "Enter") return;
-                  e.preventDefault();
-                  addValue();
-                }}
-                helpText={
-                  atCap
-                    ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
-                    : undefined
-                }
-              />
-              <Button variant="outline" disabled={!canAdd} onClick={addValue}>
-                Add
-              </Button>
-            </Flex>
           )}
         </Flex>
       </Flex>
