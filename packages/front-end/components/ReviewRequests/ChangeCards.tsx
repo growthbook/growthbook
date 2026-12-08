@@ -1708,7 +1708,7 @@ function OrderCard({
       {comparing &&
         (["before", "after"] as const).map((side) => (
           <div key={side} className={styles.orderStack}>
-            <div className={styles.orderStackLabel}>{ctx.versions[side]}</div>
+            <div className="sr-only">{ctx.versions[side]}</div>
             {order[side].map(({ row }) => {
               const rule = row[side];
               if (!rule) return null;
@@ -1719,7 +1719,10 @@ function OrderCard({
                   key={row.id}
                   className={clsx(
                     styles.stackRule,
-                    isMoved && styles.stackRuleMoved,
+                    isMoved &&
+                      (side === "before"
+                        ? styles.stackBefore
+                        : styles.stackAfter),
                   )}
                 >
                   <Num n={no + off} />

@@ -514,15 +514,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   border-top: 1px solid var(--gray-a4);
 }
 
-.orderStackLabel {
-  margin-bottom: var(--space-2);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--gray-10);
-}
-
 .stackRule {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -538,10 +529,15 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 }
 
-// The rules that moved, tinted alike in both stacks so each can be followed.
-.stackRuleMoved {
-  border-color: var(--amber-a6);
-  background: var(--amber-a2);
+// The rules that moved, in the diff's colors: as live has them, as the draft will.
+.stackBefore {
+  border-color: var(--red-a5);
+  background: var(--red-a2);
+}
+
+.stackAfter {
+  border-color: var(--green-a6);
+  background: var(--green-a2);
 }
 
 .stackBody {
