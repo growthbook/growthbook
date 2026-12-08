@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema({
   // `true` or an array of SuperAdminPermission
   superAdmin: mongoose.Schema.Types.Mixed,
   verified: Boolean,
+  suspended: Boolean,
   authSubject: String,
   agreedToTerms: Boolean,
   npsSurveyStatus: String,

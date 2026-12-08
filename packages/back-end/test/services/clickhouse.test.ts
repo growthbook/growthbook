@@ -267,6 +267,27 @@ describe("syncManagedWarehouseIdentifiers", () => {
     );
   });
 
+  it("saves pending settings in the same write as the identifiers they produce", async () => {
+    mockGetFactTableById.mockResolvedValue(null);
+
+    await syncManagedWarehouseIdentifiers(
+      context,
+      [{ property: "id", datatype: "string", hashAttribute: true }],
+      datasource,
+      { identifiersFromAttributes: true, migratedIdentifiers: ["device_id"] },
+    );
+
+    expect(mockUpdateDataSource).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDataSource.mock.calls[0][2].settings).toMatchObject({
+      identifiersFromAttributes: true,
+      migratedIdentifiers: ["device_id"],
+      userIdTypes: [
+        { userIdType: "id", description: "" },
+        { userIdType: "device_id", description: "" },
+      ],
+    });
+  });
+
   it("does not write the fact table when nothing changed", async () => {
     const schema: SDKAttributeSchema = [
       { property: "plan", datatype: "string" },
