@@ -1000,6 +1000,8 @@ interface IsFeatureStaleInterface {
   reverseDependencyIndex?: ReverseDependencyIndex;
   experimentDependencyIndex?: ExperimentDependencyIndex;
   mostRecentDraftDate?: Date | null;
+  // Most recent active draft per dependent flag the walk visits
+  draftDates?: Map<string, Date>;
 }
 
 // Priority order for picking an overall reason when envs disagree.
@@ -1210,6 +1212,7 @@ export function isFeatureStale({
   reverseDependencyIndex,
   experimentDependencyIndex,
   mostRecentDraftDate,
+  draftDates,
 }: IsFeatureStaleInterface): IsFeatureStaleResult {
   const featuresMap =
     prebuiltFeaturesMap ??
@@ -1256,7 +1259,9 @@ export function isFeatureStale({
           experiments,
           experimentDependencyIndex,
         );
-      const draftDate = isRoot ? mostRecentDraftDate : undefined;
+      const draftDate = isRoot
+        ? mostRecentDraftDate
+        : (draftDates?.get(feature.id) ?? null);
 
       const envResults = buildEnvResults(
         feature,

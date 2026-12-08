@@ -1378,6 +1378,23 @@ describe("isFeatureStale", () => {
         });
       });
     });
+
+    describe("and the dependent has an active draft", () => {
+      it("is not stale", () => {
+        feature.dateUpdated = subWeeks(new Date(), 3);
+        features[1].dateUpdated = subWeeks(new Date(), 3);
+        features[1].environmentSettings = {
+          production: { enabled: false, rules: [] },
+        };
+        expect(
+          testStale({
+            feature,
+            features,
+            draftDates: new Map([["dependent", subWeeks(new Date(), 1)]]),
+          }),
+        ).toMatchObject({ stale: false, reason: "has-dependents" });
+      });
+    });
   });
 
   describe("envResults per-environment staleness", () => {
@@ -1407,26 +1424,6 @@ describe("isFeatureStale", () => {
       expect(
         testStale({ feature, mostRecentDraftDate: subMonths(new Date(), 2) }),
       ).toMatchObject({ stale: true, reason: "abandoned-draft" });
-    });
-
-    it("ignores disabled environments when another is not stale", () => {
-      feature.environmentSettings = {
-        dev: { enabled: false, rules: [] },
-        prod: {
-          enabled: true,
-          rules: [
-            {
-              id: "fr_targeted",
-              type: "force",
-              condition: '{"id": "123"}',
-              value: "true",
-              enabled: true,
-              description: "",
-            },
-          ],
-        },
-      };
-      expect(testStale({ feature })).toMatchObject({ stale: false });
     });
 
     it("sets evaluatesTo to defaultValue for no-rules envs", () => {

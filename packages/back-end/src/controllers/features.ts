@@ -354,7 +354,10 @@ import {
   getSavedGroupIdsForFeatureDefinitions,
   loadSavedGroupsWithNested,
 } from "back-end/src/util/featureDefinitionReferences.util";
-import { loadStaleGraph } from "back-end/src/services/featureStaleGraph";
+import {
+  getDraftDates,
+  loadStaleGraph,
+} from "back-end/src/services/featureStaleGraph";
 
 function normalizeRampStepAction(a: {
   targetType?: string;
@@ -7430,14 +7433,12 @@ export async function getFeaturesHealth(
     context.hasPremiumFeature("decision-framework"),
   );
 
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
+  const draftDates = await getDraftDates(
+    context,
+    allFeatures.map((f) => f.id),
+    draftRevisions,
+    featureIds ?? null,
+  );
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7491,8 +7492,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {

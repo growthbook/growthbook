@@ -1,9 +1,12 @@
 import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
+import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
 import type { ExperimentInterface } from "shared/types/experiment";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 import { getFeaturesWithPrerequisitesOn } from "back-end/src/models/FeatureModel";
 import { getAllExperimentsForStaleGraph } from "back-end/src/models/ExperimentModel";
+import { getRevisionsByStatus } from "back-end/src/models/FeatureRevisionModel";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
 
 /**
@@ -62,4 +65,36 @@ export async function loadStaleGraph(
     features: [...features.values()],
     experiments: [...experiments.values()],
   };
+}
+
+/**
+ * Each flag's most recent active draft date, for every flag in `featureIds`.
+ * `drafts` holds the drafts already loaded for `loadedIds` (null: every flag);
+ * drafts for the rest load here.
+ */
+export async function getDraftDates(
+  context: ReqContext | ApiReqContext,
+  featureIds: string[],
+  drafts: Pick<FeatureRevisionInterface, "featureId" | "dateUpdated">[],
+  loadedIds: string[] | null,
+): Promise<Map<string, Date>> {
+  const loaded = new Set(loadedIds ?? []);
+  const missing = loadedIds ? featureIds.filter((id) => !loaded.has(id)) : [];
+  const all = missing.length
+    ? [
+        ...drafts,
+        ...(await getRevisionsByStatus(
+          context as ReqContext,
+          [...ACTIVE_DRAFT_STATUSES],
+          { sparse: true, featureIds: missing },
+        )),
+      ]
+    : drafts;
+  const dates = new Map<string, Date>();
+  for (const draft of all) {
+    const date = new Date(draft.dateUpdated ?? 0);
+    const existing = dates.get(draft.featureId);
+    if (!existing || date > existing) dates.set(draft.featureId, date);
+  }
+  return dates;
 }
