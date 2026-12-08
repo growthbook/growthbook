@@ -418,9 +418,15 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   overflow-wrap: anywhere;
 }
 
+// A comparison reads as a diff: what goes in red, what comes in green.
+.boxBefore {
+  border-color: var(--red-a5);
+  background: var(--red-a2);
+}
+
 .boxAfter {
-  border-color: var(--violet-a6);
-  background: var(--violet-a2);
+  border-color: var(--green-a6);
+  background: var(--green-a2);
 }
 
 .boxQuiet {

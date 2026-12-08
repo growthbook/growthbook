@@ -532,7 +532,7 @@ export function BeforeAfter({
       <div className={styles.ba}>
         <div>
           <div className={styles.side}>{versions.before}</div>
-          <div className={styles.box}>{before}</div>
+          <div className={clsx(styles.box, styles.boxBefore)}>{before}</div>
         </div>
         <div>
           <div className={clsx(styles.side, styles.sideAfter)}>
