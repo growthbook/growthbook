@@ -8,6 +8,7 @@ import {
   useDifferenceTypeChange,
 } from "@/components/Experiment/DifferenceTypeChooserChangeColumnLabel";
 import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
+import track from "@/services/track";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import { Select, SelectItem } from "@/ui/Select";
@@ -58,7 +59,12 @@ export default function ResultsViewOptions({
             label="Show value"
             description="Adds each variation's value, the baseline's included."
             value={showValue}
-            onChange={setShowValue}
+            onChange={(show) => {
+              track("Experiment Results: toggle show values", {
+                showValue: show,
+              });
+              setShowValue(show);
+            }}
           />
         </Box>
       ) : null}

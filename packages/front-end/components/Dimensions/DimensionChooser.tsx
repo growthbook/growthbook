@@ -30,7 +30,8 @@ import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { analysisUpdate } from "@/services/snapshots";
 import { useAuth } from "@/services/auth";
-import track from "@/services/track";
+import track, { parseSnapshotDimension } from "@/services/track";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { getHonoredPrecomputedUnitDimensionIds } from "@/services/experiments";
 import { useUser } from "@/services/UserContext";
@@ -489,9 +490,16 @@ export default function DimensionChooser({
   const displayName = (dimValue: string): string =>
     getDimensionDisplayName(dimValue, resolveDimensionName);
 
+  const redesign = useResultsRedesign();
   const handleDimensionChange = useCallback(
     async (v: string) => {
       if (v === value) return;
+      track("Experiment Analysis: select dimension", {
+        dimensionType: precomputedAnalysisDimensions.has(v)
+          ? "precomputed"
+          : parseSnapshotDimension(v).type,
+        redesign,
+      });
       setPostLoading(true);
       try {
         setValue?.(v);
@@ -557,6 +565,7 @@ export default function DimensionChooser({
     },
     [
       value,
+      redesign,
       setValue,
       precomputedAnalysisDimensions,
       standardSnapshot,

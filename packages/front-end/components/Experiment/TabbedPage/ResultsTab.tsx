@@ -7,7 +7,7 @@ import {
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
 } from "shared/experiments";
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   ExperimentSnapshotReportArgs,
   ReportInterface,
@@ -80,6 +80,42 @@ export interface Props {
   setShowValue: (show: boolean) => void;
 }
 
+const MAX_TRACKED_ERRORS = 5;
+
+// Counts the errors thrown while the results are on screen, in the redesign
+// and out of it, so the two can be compared.
+function useTrackFrontEndErrors(active: boolean, redesign: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let tracked = 0;
+    const report = (
+      errorType: "error" | "unhandledrejection",
+      error: unknown,
+    ) => {
+      if (tracked >= MAX_TRACKED_ERRORS) return;
+      tracked++;
+      track("Experiment Results: front-end error", {
+        errorType,
+        errorName: error instanceof Error ? error.name : "",
+        redesign,
+      });
+    };
+    const onError = (e: ErrorEvent) => {
+      // The browser's notice that a resize observer deferred work; not a fault.
+      if (e.message.startsWith("ResizeObserver loop")) return;
+      report("error", e.error);
+    };
+    const onRejection = (e: PromiseRejectionEvent) =>
+      report("unhandledrejection", e.reason);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, [active, redesign]);
+}
+
 export default function ResultsTab({
   experiment,
   envs,
@@ -134,6 +170,7 @@ export default function ResultsTab({
 
   const router = useRouter();
   const resultsRedesign = useResultsRedesign();
+  useTrackFrontEndErrors(isTabActive, resultsRedesign);
 
   const {
     snapshot,

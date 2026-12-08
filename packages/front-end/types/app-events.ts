@@ -363,6 +363,10 @@ export type AppEvents = {
     language: string[];
     eventTracker: string;
   };
+  "Experiment Analysis: select dimension": {
+    dimensionType: string;
+    redesign: boolean;
+  };
   "Experiment Analysis: switch baseline": {
     baseline: number;
   };
@@ -392,6 +396,14 @@ export type AppEvents = {
   "Experiment Report: Set Share Level": {
     type: string;
     source: string;
+  };
+  "Experiment Results: front-end error": {
+    errorType: "error" | "unhandledrejection";
+    errorName: string;
+    redesign: boolean;
+  };
+  "Experiment Results: toggle show values": {
+    showValue: boolean;
   };
   "Experiment Viewed": {
     leaf_id?: number;
