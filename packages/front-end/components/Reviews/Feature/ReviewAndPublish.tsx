@@ -3189,6 +3189,18 @@ export default function ReviewAndPublish({
                             timeZone="local"
                             disableBefore={new Date().toISOString()}
                           />
+                          {revision?.scheduledPublishAt &&
+                            scheduledPending &&
+                            scheduleDate ===
+                              new Date(
+                                revision.scheduledPublishAt,
+                              ).toISOString() && (
+                              <HelperText status="success" size="sm" mt="2">
+                                {isScheduledPublishLockActive(revision)
+                                  ? "Scheduled to publish at this time"
+                                  : "Scheduled to publish at this time once approved"}
+                              </HelperText>
+                            )}
                           <Flex align="center" gap="1" mt="2">
                             <Checkbox
                               label="Lock edits to"
@@ -3460,6 +3472,11 @@ export default function ReviewAndPublish({
                         }
                         disabled={!primaryFooterEnabled}
                         icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+                        variant={
+                          scheduledPending && !continueToPublish
+                            ? "outline"
+                            : undefined
+                        }
                         style={{ width: "100%" }}
                       >
                         {primaryFooterLabel}
@@ -3471,6 +3488,13 @@ export default function ReviewAndPublish({
                     messages. Stacked in priority order: ramps, errors, and
                     finally the "no approval necessary" note. */}
                       <Flex direction="column" gap="2" mt="3">
+                        {scheduledPending &&
+                          publishEnabled &&
+                          !continueToPublish && (
+                            <Text size="sm" color="text-mid">
+                              Publishes immediately and cancels the schedule
+                            </Text>
+                          )}
                         {/* First in the stack: a disabled CTA with no reason
                           reads as a bug. */}
                         {!hasPublishPermission && (

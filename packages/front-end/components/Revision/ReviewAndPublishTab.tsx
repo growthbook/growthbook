@@ -1799,17 +1799,28 @@ function ReviewAndPublishRevision<T>({
                         !canPublishOrEdit
                       }
                       icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+                      variant={scheduledPending ? "outline" : undefined}
                       style={{ width: "100%" }}
                     >
                       {/* Until the bypass is checked this is the publish to
                         come, not a second Request Review. */}
-                      {state.submitAction === "publish"
-                        ? state.ctaLabel
-                        : "Publish"}
+                      {scheduledPending
+                        ? "Publish now"
+                        : state.submitAction === "publish"
+                          ? state.ctaLabel
+                          : "Publish"}
                     </Button>
                   )}
 
                 <Flex direction="column" gap="2" mt="3">
+                  {scheduledPending &&
+                    state.submitAction === "publish" &&
+                    state.ctaEnabled &&
+                    canPublishOrEdit && (
+                      <Text size="sm" color="text-mid">
+                        Publishes immediately and cancels the schedule
+                      </Text>
+                    )}
                   {/* First in the stack: a disabled CTA with no reason reads as
                   a bug. */}
                   {!canPublishOrEdit && (

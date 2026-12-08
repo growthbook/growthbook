@@ -602,6 +602,13 @@ export default function ScheduledPublishControl({
                 timeZone="local"
                 disableBefore={new Date().toISOString()}
               />
+              {isScheduled && date === scheduledAtIso && (
+                <HelperText status="success" size="sm" mt="2">
+                  {lockActive
+                    ? "Scheduled to publish at this time"
+                    : "Scheduled to publish at this time once approved"}
+                </HelperText>
+              )}
               <Flex align="center" gap="1" mt="2">
                 <Checkbox
                   label="Lock edits to"
