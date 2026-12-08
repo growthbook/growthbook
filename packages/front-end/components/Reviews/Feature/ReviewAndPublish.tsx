@@ -2904,12 +2904,20 @@ export default function ReviewAndPublish({
             a reviewer" next to a working Publish button reads as a
             contradiction. */}
         {showApprovedTodo && (
-          <ApprovalStatusBand phase="approved" unmet={[]} todo={reviewTodo} />
+          <ApprovalStatusBand
+            phase="approved"
+            unmet={[]}
+            todo={reviewTodo}
+            teamRules={requiredTeams.rules}
+            projectRules={requiredProjects.all}
+          />
         )}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
               todo={reviewTodo}
+              teamRules={requiredTeams.rules}
+              projectRules={requiredProjects.all}
               phase={
                 revision.status === "approved"
                   ? "gated"
@@ -3366,6 +3374,8 @@ export default function ReviewAndPublish({
                         <Box mb={reviewTodo ? "0" : "4"}>
                           <ApprovalStatusBand
                             todo={reviewTodo}
+                            teamRules={requiredTeams.rules}
+                            projectRules={requiredProjects.all}
                             phase="gated"
                             footprint={reviewFootprint}
                             unmet={

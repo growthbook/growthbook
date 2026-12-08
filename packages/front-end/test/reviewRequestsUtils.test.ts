@@ -188,21 +188,33 @@ describe("joinNames", () => {
     expect(joinNames(["Bob"])).toBe("Bob");
     expect(joinNames(["Bob", "Carol"])).toBe("Bob and Carol");
     expect(joinNames(["Bob", "Carol", "Dave"])).toBe("Bob, Carol and Dave");
+    expect(joinNames(["Bob", "Carol"], "or")).toBe("Bob or Carol");
   });
 });
 
 describe("reviewTodoSummary", () => {
-  it("says who a pending review waits on and how many approved", () => {
+  it("asks for one approval from any reviewer still waited on", () => {
     expect(
       reviewTodoSummary({
         status: "pending-review",
         reviewers: [
-          asked("Carol", "u_carol", "approved"),
           asked("Bob", "u_bob", "awaiting"),
+          asked("Carol", "u_carol", "awaiting"),
+          asked("Dave", "u_dave", "awaiting"),
         ],
         verdicts: [],
       }),
-    ).toEqual({ tone: "waiting", detail: "Waiting on Bob · 1 of 2 approved" });
+    ).toEqual({
+      tone: "waiting",
+      detail: "One approval needed from Bob, Carol or Dave",
+    });
+    expect(
+      reviewTodoSummary({
+        status: "pending-review",
+        reviewers: [asked("Bob", "u_bob", "awaiting")],
+        verdicts: [],
+      }).detail,
+    ).toBe("Approval needed from Bob");
   });
 
   it("names who requested changes, leaving out stale verdicts", () => {

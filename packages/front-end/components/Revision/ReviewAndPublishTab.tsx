@@ -1495,12 +1495,18 @@ function ReviewAndPublishRevision<T>({
             when the publish section renders below — "waiting for a reviewer"
             next to a working Publish button reads as a contradiction. */}
         {showApprovedTodo && (
-          <ApprovalStatusBand phase="approved" unmet={[]} todo={reviewTodo} />
+          <ApprovalStatusBand
+            phase="approved"
+            unmet={[]}
+            todo={reviewTodo}
+            teamRules={requiredTeams.rules}
+          />
         )}
         {showApprovalBand && (
           <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
               todo={reviewTodo}
+              teamRules={requiredTeams.rules}
               phase={
                 revision.status === "approved"
                   ? "gated"
@@ -1648,6 +1654,7 @@ function ReviewAndPublishRevision<T>({
                   <Box mb={reviewTodo ? "0" : "4"}>
                     <ApprovalStatusBand
                       todo={reviewTodo}
+                      teamRules={requiredTeams.rules}
                       phase="gated"
                       footprint={reviewFootprint}
                       unmet={requiredTeams.satisfied ? [] : requiredTeams.unmet}

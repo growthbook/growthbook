@@ -395,6 +395,18 @@ button.decisionBox {
   padding: var(--space-4);
 }
 
+// Spans the card's padding, ruled off like a change card's header. It
+// overlaps the first row by its border so that row's own rule is covered.
+.cardHead {
+  position: relative;
+  z-index: 1;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) -1px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-panel-solid);
+  border-bottom: 1px solid var(--gray-a4);
+  border-radius: var(--radius-4) var(--radius-4) 0 0;
+}
+
 // The phone's bar, pinned across the window's foot while the changes
 // scroll, its comment sheet opening above it.
 .dockWrap {

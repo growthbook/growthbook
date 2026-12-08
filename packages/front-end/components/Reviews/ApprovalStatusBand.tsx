@@ -6,6 +6,7 @@ import {
   PiExclamationMarkBold,
   PiSpinnerGap,
   PiUserCheckBold,
+  PiUsersThreeBold,
   PiWarningBold,
 } from "react-icons/pi";
 import Link from "@/ui/Link";
@@ -18,6 +19,9 @@ type UnmetTeams = ApproverTeam[][];
 // `name` is null when the viewer cannot read the project.
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
+// Every required sign-off, met or not, for to-do rows.
+type TeamRule = { teams: ApproverTeam[]; met: boolean };
+type ProjectRule = { id: string; name: string | null; met: boolean };
 
 export type ReviewTodoSummary = {
   tone: "draft" | "waiting" | "changes" | "approved";
@@ -123,6 +127,8 @@ export default function ApprovalStatusBand({
   onRecallReview,
   coverageMessage,
   todo = null,
+  teamRules = [],
+  projectRules = [],
 }: {
   // draft: review will be required; waiting: review requested, viewer can't
   // review; gated: approved but a publish gate (teams/coverage) is unmet;
@@ -141,6 +147,9 @@ export default function ApprovalStatusBand({
   coverageMessage?: string | null;
   // Draws the band as a row of a to-do list, worded from this summary.
   todo?: ReviewTodoSummary | null;
+  // With todo: each required team rule and targeting project as its own row.
+  teamRules?: TeamRule[];
+  projectRules?: ProjectRule[];
 }) {
   const [recalling, setRecalling] = useState(false);
 
@@ -152,36 +161,57 @@ export default function ApprovalStatusBand({
   const coverageNote = coverageMessage && <div>{coverageMessage}</div>;
 
   if (todo) {
-    const gated = phase === "gated";
-    const { icon, color } = gated
+    // Required teams and projects get rows of their own, so only a coverage
+    // shortfall still blocks from the review row.
+    const blocked = phase === "gated" && !!coverageMessage;
+    const { icon, color } = blocked
       ? { icon: <PiWarningBold />, color: "amber" }
       : TODO_ICON[todo.tone];
+    const owedColor = todo.tone === "approved" ? "amber" : "gray";
     return (
-      <NoticeBanner
-        todo
-        icon={icon}
-        iconColor={color}
-        title={
-          gated
-            ? "Publishing is blocked"
-            : todo.tone === "approved"
-              ? "Approved"
-              : "Review required to publish"
-        }
-        body={
-          <>
-            {!gated && todo.detail && <div>{todo.detail}</div>}
-            <RequirementLine
-              footprint={footprint}
-              unmet={unmet}
-              unmetProjects={unmetProjects}
-              teamsOnly
-            />
-            {coverageNote}
-            {selfApprovalNote}
-          </>
-        }
-      />
+      <>
+        <NoticeBanner
+          todo
+          icon={icon}
+          iconColor={color}
+          title={
+            blocked
+              ? "Publishing is blocked"
+              : todo.tone === "approved"
+                ? "Approved"
+                : "Review required to publish"
+          }
+          body={
+            <>
+              {!blocked && todo.detail && <div>{todo.detail}</div>}
+              {coverageNote}
+              {selfApprovalNote}
+            </>
+          }
+        />
+        {teamRules.map((rule) => (
+          <NoticeBanner
+            key={rule.teams.map((t) => t.id).join(",")}
+            todo
+            icon={rule.met ? <PiCheckBold /> : <PiUsersThreeBold />}
+            iconColor={rule.met ? "green" : owedColor}
+            title={`Approval from ${describeApproverTeams(rule.teams)}`}
+          />
+        ))}
+        {projectRules.map((project) => (
+          <NoticeBanner
+            key={project.id}
+            todo
+            icon={project.met ? <PiCheckBold /> : <PiUsersThreeBold />}
+            iconColor={project.met ? "green" : owedColor}
+            title={
+              project.name
+                ? `Approval from a ${project.name} Project reviewer`
+                : "Approval from a reviewer in a Project you don't have access to"
+            }
+          />
+        ))}
+      </>
     );
   }
 

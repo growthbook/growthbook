@@ -373,9 +373,9 @@ export function compactAge(
   return `${Math.floor(ms / (365 * DAY))}y`;
 }
 
-export function joinNames(list: string[]): string {
+export function joinNames(list: string[], conjunction = "and"): string {
   if (list.length <= 1) return list[0] ?? "";
-  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return `${list.slice(0, -1).join(", ")} ${conjunction} ${list[list.length - 1]}`;
 }
 
 export function reviewTodoSummary(
@@ -410,26 +410,18 @@ export function reviewTodoSummary(
         : null,
     };
   }
+  // Any one approval clears the review; required teams are listed apart.
   if (view.status === "pending-review") {
-    const asked = view.reviewers.filter(
-      (r) =>
-        r.state === "awaiting" ||
-        r.state === "approved" ||
-        r.state === "changes",
-    );
-    const waiting = asked
+    const waiting = view.reviewers
       .filter((r) => r.state === "awaiting")
       .map((r) => r.name);
-    const approved = asked.filter((r) => r.state === "approved").length;
-    const count = asked.length
-      ? `${approved} of ${asked.length} approved`
-      : null;
     return {
       tone: "waiting",
-      detail:
-        [waiting.length ? `Waiting on ${joinNames(waiting)}` : null, count]
-          .filter(Boolean)
-          .join(" · ") || null,
+      detail: !waiting.length
+        ? null
+        : waiting.length === 1
+          ? `Approval needed from ${waiting[0]}`
+          : `One approval needed from ${joinNames(waiting, "or")}`,
     };
   }
   return { tone: "draft", detail: null };
