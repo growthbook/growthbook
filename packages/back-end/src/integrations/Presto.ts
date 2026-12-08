@@ -86,7 +86,7 @@ export default class Presto extends SqlIntegration {
     // managed services need. Self-hosted coordinators are often internal, so they
     // keep connecting directly.
     if (IS_CLOUD && WEBHOOK_PROXY) {
-      configOptions.agent = getHttpOptions().agent;
+      configOptions.egressProxyAgent = getHttpOptions().agent;
     }
     if (this.params.engine === "trino") {
       if (this.params.trinoUser) {

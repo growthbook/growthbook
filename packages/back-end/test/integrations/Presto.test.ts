@@ -45,14 +45,14 @@ describe("presto-client follow-ups", () => {
   });
   const origin = (server: http.Server) =>
     `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const run = (agent?: http.Agent) =>
+  const run = (egressProxyAgent?: http.Agent) =>
     new Promise<string | null>((resolve) => {
       const client = new Client({
         host: "localhost",
         port: (coordinator.address() as AddressInfo).port,
         user: "u",
         checkInterval: 10,
-        agent,
+        egressProxyAgent,
       });
       client.execute({
         query: "SELECT 1",
@@ -74,7 +74,16 @@ describe("presto-client follow-ups", () => {
     coordinatorPaths = [];
   });
 
-  describe("without an agent, stay on the configured coordinator", () => {
+  it("treats case, a trailing dot, IPv6 brackets and default ports as the same coordinator", () => {
+    const originOf = (options: ConstructorParameters<typeof Client>[0]) =>
+      (new Client(options) as unknown as { origin: string }).origin;
+    expect(originOf({ host: "Trino.Example.com.", port: 443, ssl: {} })).toBe(
+      "https://trino.example.com",
+    );
+    expect(originOf({ host: "::1", port: 8080 })).toBe("http://[::1]:8080");
+  });
+
+  describe("without an egress proxy, stay on the configured coordinator", () => {
     it("sends a nextUri naming another host to the configured coordinator", async () => {
       nextUri = `${origin(internal)}/v1/statement/q1/1`;
       expect(await run()).toBeNull();
@@ -86,15 +95,6 @@ describe("presto-client follow-ups", () => {
       nextUri = `${origin(coordinator)}/redirect-away`;
       expect(await run()).toMatch(/refusing to follow redirect/);
       expect(internalHits).toEqual([]);
-    });
-
-    it("treats case, a trailing dot, IPv6 brackets and default ports as the same coordinator", () => {
-      const originOf = (options: ConstructorParameters<typeof Client>[0]) =>
-        (new Client(options) as unknown as { origin: string }).origin;
-      expect(originOf({ host: "Trino.Example.com.", port: 443, ssl: {} })).toBe(
-        "https://trino.example.com",
-      );
-      expect(originOf({ host: "::1", port: 8080 })).toBe("http://[::1]:8080");
     });
   });
 

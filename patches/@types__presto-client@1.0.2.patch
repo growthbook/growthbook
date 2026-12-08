@@ -1,8 +1,8 @@
 diff --git a/index.d.ts b/index.d.ts
-index b0f2f87f9edaddbaa1db3d29734c67452f22cb60..b72855af493cb47aab0df96abd2b315d0a7ef37a 100644
+index b0f2f87f9edaddbaa1db3d29734c67452f22cb60..9771d08c7c74f7152c5e1863f78055db1a064beb 100644
 --- a/index.d.ts
 +++ b/index.d.ts
-@@ -78,7 +78,12 @@ export interface ClientOptions {
+@@ -78,7 +78,13 @@ export interface ClientOptions {
      /**
       * Sets HTTP `Authorization` header with the provided string.
       */
@@ -10,9 +10,10 @@ index b0f2f87f9edaddbaa1db3d29734c67452f22cb60..b72855af493cb47aab0df96abd2b315d
 +    custom_auth?: string | (() => Promise<string> | string);
 +    /**
 +     * Agent for an egress proxy that blocks internal addresses. Every request goes
-+     * through it, which lets the client follow nextUri to another host.
++     * through it, which lets the client follow nextUri to another host. Pass no
++     * other kind of agent.
 +     */
-+    agent?: import("http").Agent;
++    egressProxyAgent?: import("http").Agent;
      /**
       * Default catalog name
       */
