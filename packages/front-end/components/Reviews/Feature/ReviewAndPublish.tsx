@@ -3265,27 +3265,41 @@ export default function ReviewAndPublish({
               ) : launchesExperiments &&
                 holdsSchedulePublish &&
                 !experimentsStep ? (
-                <HelperText status="info" size="sm" mb="5">
-                  <span>
-                    {startsThisDraft.length > 0 && (
+                // Publishing later is the experiment's start to schedule, so
+                // the option shows, off, with where to schedule it instead.
+                <Box mb="5">
+                  <Checkbox
+                    label="Automatically publish on a specific date"
+                    weight="regular"
+                    disabled
+                    value={false}
+                    setValue={() => {}}
+                    descriptionSize="sm"
+                    description={
                       <>
-                        To publish this draft later, schedule the start of{" "}
-                        {experimentLinks(startsThisDraft)}. Starting{" "}
-                        {startsThisDraft.length === 1 ? "it" : "any of them"}{" "}
-                        publishes this draft.
+                        {startsThisDraft.length > 0 && (
+                          <>
+                            This draft publishes when{" "}
+                            {startsThisDraft.length > 1 && "any of "}
+                            {experimentLinks(startsThisDraft)} starts. To
+                            publish it later, schedule{" "}
+                            {startsThisDraft.length === 1 ? "its" : "a"} start
+                            instead.
+                          </>
+                        )}
+                        {startsThisDraft.length > 0 &&
+                          startsOtherDraft.length > 0 &&
+                          " "}
+                        {startsOtherDraft.length > 0 && (
+                          <>
+                            Starting {experimentLinks(startsOtherDraft)}{" "}
+                            won&apos;t publish this draft.
+                          </>
+                        )}
                       </>
-                    )}
-                    {startsThisDraft.length > 0 &&
-                      startsOtherDraft.length > 0 &&
-                      " "}
-                    {startsOtherDraft.length > 0 && (
-                      <>
-                        Starting {experimentLinks(startsOtherDraft)} won&apos;t
-                        publish this draft.
-                      </>
-                    )}
-                  </span>
-                </HelperText>
+                    }
+                  />
+                </Box>
               ) : null;
 
               return (
