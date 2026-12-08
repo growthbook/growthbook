@@ -1,13 +1,21 @@
-import { Fragment, ReactNode, useEffect, useState } from "react";
+import {
+  CSSProperties,
+  Fragment,
+  ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import clsx from "clsx";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCards,
   PiGitDiff,
   PiGitMergeBold,
-  PiPencilSimple,
-  PiUserPlus,
 } from "react-icons/pi";
 import { date, formatShortAgo } from "shared/dates";
 import { parseAnchor } from "shared/enterprise";
@@ -15,10 +23,9 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import CommentComposer from "@/components/Comments/CommentComposer";
-import {
-  MarkdownValue,
-  PanelEditButton,
-} from "@/components/DetailsPanelFields";
+import { PanelEditButton } from "@/components/DetailsPanelFields";
+import Markdown from "@/components/Markdown/Markdown";
+import { useClampHeight } from "@/components/ExpandableText";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
@@ -30,12 +37,14 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
-import ExpandableBlock from "@/ui/ExpandableBlock";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import Callout from "@/ui/Callout";
 import { TextField } from "@/ui/TextField";
+import QuickEditButton, {
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -46,13 +55,13 @@ import ReviewChanges, {
   CodeChangeSections,
   ReviewChangesCopyAs,
 } from "./ReviewChanges";
-import { RevisionAbout, RevisionDetails } from "./ReviewRail";
+import {
+  RevisionAbout,
+  RevisionCoAuthors,
+  RevisionDetails,
+} from "./ReviewRail";
 import { FeatureChangeSections } from "./ChangeCards";
-import ReviewerList, {
-  AskReviewers,
-  PersonAvatar,
-  canAskReviewers,
-} from "./ReviewerList";
+import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
   type ReviewPopover,
@@ -61,6 +70,8 @@ import ReviewScroll, {
 import { useReviewHistory } from "./useReviewActivity";
 import { reviewEndpoints, type ReviewEndpoints } from "./useReviewTarget";
 import { entityNoun, reviewApiPath, reviewVersions } from "./utils";
+import changeStyles from "./ChangeCards.module.scss";
+import styles from "./ReviewView.module.scss";
 
 // The host page's details column pads its right side by this much; the rail
 // runs through it to the window's edge, as the page's own panel does.
@@ -83,6 +94,68 @@ function DiffFormatLabel({ icon, text }: { icon: ReactNode; text: string }) {
   );
 }
 
+const DESCRIPTION_LINES = 8;
+
+// Clamped after its first lines, so a long one doesn't push the changes away,
+// with the way to the rest just under them. Its pencil shows while it's
+// pointed at.
+function ClampedDescription({
+  markdown,
+  comment,
+  edit,
+}: {
+  markdown: string;
+  comment: ReactNode;
+  edit: ReactNode;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  const clampHeight = useClampHeight(body, DESCRIPTION_LINES);
+  const [expanded, setExpanded] = useState(false);
+  const clamped = clampHeight !== null && !expanded;
+  return (
+    <>
+      <Flex align="start" gap="2" className={revealsQuickEdit}>
+        <Box
+          id={bodyId}
+          flexGrow="1"
+          minWidth="0"
+          className={clamped ? "fade-mask-bottom-1rem" : undefined}
+          style={{
+            maxHeight: clamped ? clampHeight : undefined,
+            overflow: "hidden",
+          }}
+        >
+          <Text as="div" size="sm" color="text-mid">
+            <div ref={body} className={styles.prose}>
+              <Markdown>{markdown}</Markdown>
+            </div>
+          </Text>
+        </Box>
+        {edit}
+      </Flex>
+      {clampHeight !== null && (
+        <div className={clsx(changeStyles.gap, styles.more)}>
+          <span>Full description</span>
+          <Link
+            size="sm"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Hide" : "Show"}
+          </Link>
+        </div>
+      )}
+      {comment && (
+        <Flex justify="end" mt="3">
+          {comment}
+        </Flex>
+      )}
+    </>
+  );
+}
+
 // The revision's description, edited in place, under its title. The way to
 // comment on the revision follows it, or shares the row that adds one.
 function RevisionDescription({
@@ -100,12 +173,13 @@ function RevisionDescription({
   const [editing, setEditing] = useState(false);
   const canEdit =
     view.permissions.canEditDescription && ACTIVE.includes(view.status);
-  const commentRow = comment ? (
-    <Flex justify="end" mt="3">
-      {comment}
-    </Flex>
-  ) : null;
-  if (!view.description && !canEdit) return commentRow;
+  if (!view.description && !canEdit) {
+    return comment ? (
+      <Flex justify="end" mt="3">
+        {comment}
+      </Flex>
+    ) : null;
+  }
   // Open only while it can still save: a draft published meanwhile closes it.
   if (editing && canEdit) {
     return (
@@ -136,27 +210,24 @@ function RevisionDescription({
     <>
       <Separator size="4" my="4" />
       {view.description ? (
-        <Flex align="start" gap="2">
-          <Box flexGrow="1" minWidth="0">
-            {/* Clamped, so a long one doesn't push the changes away. */}
-            <ExpandableBlock>
-              <MarkdownValue markdown={view.description} />
-            </ExpandableBlock>
-          </Box>
-          {canEdit && (
-            <PanelEditButton
-              label="Edit description"
-              onClick={() => setEditing(true)}
-            />
-          )}
-        </Flex>
+        <ClampedDescription
+          markdown={view.description}
+          comment={comment}
+          edit={
+            canEdit && (
+              <PanelEditButton
+                label="Edit description"
+                onClick={() => setEditing(true)}
+              />
+            )
+          }
+        />
       ) : (
         <Flex align="center" justify="between" gap="3">
           <Link onClick={() => setEditing(true)}>Add description</Link>
           {comment}
         </Flex>
       )}
-      {view.description && commentRow}
     </>
   );
 }
@@ -239,6 +310,7 @@ function ReviewContent({
   const history = useReviewHistory(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const anchorParam =
     typeof router.query.anchor === "string" ? router.query.anchor : null;
@@ -299,7 +371,7 @@ function ReviewContent({
     .at(0);
   const changesLine =
     (view.versions.base ?? 0) > 0 && view.versions.draft !== null
-      ? `Changes ${changesFrom.before} → ${changesFrom.after}`
+      ? `${changesFrom.before} → ${changesFrom.after}`
       : null;
   // When the review opened, and last moved if it has since, beside its author.
   const dates = [
@@ -344,52 +416,42 @@ function ReviewContent({
   const hasMenu =
     canRecall || myVerdict || canDiscard || canReopen || menuActions.length > 0;
 
-  const titleBlock =
-    editingTitle !== null ? (
-      <Box style={{ maxWidth: 480 }}>
-        <TextField
-          autoFocus
-          size="lg"
+  const titleBlock = (
+    <div className={clsx(styles.title, revealsQuickEdit)}>
+      {editingTitle !== null ? (
+        <TitleField
           value={editingTitle}
-          onChange={(e) => setEditingTitle(e.target.value)}
-          onBlur={saveTitle}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") saveTitle();
-            if (e.key === "Escape") setEditingTitle(null);
-          }}
+          onChange={setEditingTitle}
+          onSave={saveTitle}
+          onCancel={() => setEditingTitle(null)}
         />
-      </Box>
-    ) : (
-      <Heading
-        as="h2"
-        size="xl"
-        narrowSize="lg"
-        weight="medium"
-        color="text-high"
-        overflowWrap="anywhere"
-      >
-        {title}
-        {p.canEditTitle && active && (
-          <>
-            {/* Keeps the pencil on the title's last line. */}
-            {"⁠"}
-            <Flex as="span" className="details-title-pencil">
-              <IconButton
-                variant="ghost"
-                color="violet"
-                radius="full"
-                size="1"
-                ml="2"
-                aria-label="Edit title"
-                onClick={() => setEditingTitle(title)}
-              >
-                <PiPencilSimple size={16} />
-              </IconButton>
-            </Flex>
-          </>
-        )}
-      </Heading>
-    );
+      ) : (
+        <Heading
+          as="h2"
+          size="xl"
+          narrowSize="lg"
+          weight="medium"
+          color="text-high"
+          overflowWrap="anywhere"
+          mb="0"
+        >
+          {title}
+          {p.canEditTitle && active && (
+            <>
+              {/* Keeps the pencil on the title's last line. */}
+              {"\u2060"}
+              <span className={styles.pencil}>
+                <QuickEditButton
+                  label="Edit title"
+                  onClick={() => setEditingTitle(title)}
+                />
+              </span>
+            </>
+          )}
+        </Heading>
+      )}
+    </div>
+  );
 
   const canReview =
     IN_REVIEW.includes(view.status) &&
@@ -430,23 +492,41 @@ function ReviewContent({
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
   const [diffFormat, setDiffFormat] = useDiffFormat();
   const quickAction = ({ startPublish, publishPopover }: RibbonTools) => {
+    // Requests review at once, then asks people while the picker is open;
+    // it stays put as the status changes under it.
+    const requestNow = post(
+      endpoints.requestReview.url,
+      endpoints.requestReview.body(view.description),
+    );
+    if (canRequestReviewNow(view) && !view.permissions.canManageAsks)
+      return <Button onClick={requestNow}>Request review</Button>;
+    if (inviting || canRequestReviewNow(view))
+      return (
+        <AskReviewers
+          view={view}
+          mutate={refresh}
+          onOpenChange={(open) => {
+            setInviting(open);
+            if (open && canRequestReviewNow(view)) requestNow();
+          }}
+          trigger={
+            // Requested the moment it's clicked, while you pick who to ask.
+            inviting ? (
+              <Button variant="outline" disabled>
+                Review requested
+              </Button>
+            ) : (
+              <Button>Request review</Button>
+            )
+          }
+        />
+      );
     if (publishable && reviewMet)
       return publishPopover(
         <Button icon={<PiCaretDown />} iconPosition="right">
           Publish
         </Button>,
         false,
-      );
-    if (canRequestReviewNow(view))
-      return (
-        <Button
-          onClick={post(
-            endpoints.requestReview.url,
-            endpoints.requestReview.body(view.description),
-          )}
-        >
-          Request review
-        </Button>
       );
     if (view.status === "draft" && view.permissions.canRequestReview)
       return (
@@ -484,17 +564,6 @@ function ReviewContent({
           ]}
         />
       </Box>
-      {canAskReviewers(view) && (
-        <AskReviewers
-          view={view}
-          mutate={refresh}
-          trigger={
-            <Button variant="ghost" icon={<PiUserPlus />}>
-              Ask for review
-            </Button>
-          }
-        />
-      )}
       {canReview &&
         reviewPopover(
           <Button
@@ -591,7 +660,9 @@ function ReviewContent({
                 {view.author && (
                   <>
                     <PersonAvatar name={view.author.name} />
-                    <Text weight="medium">{view.author.name}</Text>
+                    <Text size="sm" weight="medium" color="text-high">
+                      {view.author.name}
+                    </Text>
                   </>
                 )}
                 <Text size="sm" color="text-low">
@@ -609,17 +680,14 @@ function ReviewContent({
               </Flex>
             )}
             {titleBlock}
-            {changesLine && (
-              <Text as="div" size="sm" color="text-low" mt="2">
-                {changesLine}
-              </Text>
-            )}
-            <RevisionDetails view={view} people={people} />
-            {/* Without the outline, who reviews it is here, as it lists them. */}
+            <RevisionDetails view={view} changes={changesLine} />
+            {/* Without the outline, who wrote and reviews it is here, as it
+                lists them. */}
             {people && (
-              <Box mt="3">
+              <Flex direction="column" gap="3" mt="3">
+                <RevisionCoAuthors view={view} />
                 <ReviewerList view={view} mutate={refresh} compact />
-              </Box>
+              </Flex>
             )}
             <RevisionDescription
               view={view}
@@ -674,5 +742,64 @@ function ReviewContent({
         }
       />
     </Box>
+  );
+}
+
+// The title renamed in place, in its own type: Enter or clicking away saves,
+// Escape puts it back.
+function TitleField({
+  value,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const sizer = useRef<HTMLSpanElement>(null);
+  const [textWidth, setTextWidth] = useState(0);
+  // Closing removes the field, which can blur it: that isn't a second close.
+  const closed = useRef(false);
+  const close = (save: boolean) => {
+    if (closed.current) return;
+    closed.current = true;
+    if (save) onSave();
+    else onCancel();
+  };
+  useLayoutEffect(() => {
+    if (sizer.current) setTextWidth(sizer.current.offsetWidth);
+  }, [value]);
+  return (
+    <div
+      className={styles.titleField}
+      style={{ "--title-text-width": `${textWidth}px` } as CSSProperties}
+    >
+      <span ref={sizer} className={styles.sizer} aria-hidden>
+        {value}
+      </span>
+      <TextField
+        multiline
+        autoFocus
+        aria-label="Title"
+        className={styles.field}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={() => close(true)}
+        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => {
+          // An IME's Enter picks a candidate; 229 is Safari's, after compositionend.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            close(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            close(false);
+          }
+        }}
+      />
+    </div>
   );
 }

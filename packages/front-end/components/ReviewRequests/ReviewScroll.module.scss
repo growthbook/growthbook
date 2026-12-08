@@ -184,17 +184,33 @@ button.decisionBox {
   position: sticky;
   top: var(--review-pin-top);
   transition: top 0.25s $ease;
+  // Its height once pinned, from CSS alone so scrolling doesn't relayout it.
+  // Until it pins, its foot sits below the window's.
   height: calc(100vh - var(--review-pin-top));
-  display: flex;
-  flex-direction: column;
+  // The revision's people and the changes each take what they need. When
+  // both need more than there is, neither takes over half; the room one
+  // doesn't need goes to the other.
+  display: grid;
+  grid-template-rows: minmax(0, auto) auto minmax(0, auto);
+  align-content: start;
   border-right: 1px solid var(--gray-a5);
   // Its items' boxes start where the bar's controls do.
   padding: var(--space-4) var(--space-5) 0 0;
 }
 
 .outlineScroll {
-  flex: 1;
   min-height: 0;
+}
+
+// Their scrollbars run down the column's edge, against its border.
+.outlineScroll,
+.about {
+  width: auto;
+  margin-right: calc(-1 * var(--space-5));
+}
+
+.outlineList {
+  padding-right: var(--space-5);
 }
 
 .outlineList {
@@ -279,18 +295,27 @@ button.decisionBox {
 
 // As tall as its content, up to its share of the column, then it scrolls.
 .about {
-  flex: none;
+  min-height: 0;
   height: auto;
-  max-height: 45%;
-  border-bottom: 1px solid var(--gray-a5);
   margin-bottom: var(--space-3);
+
+  // Its divider stops where the column's content does, short of the
+  // scrollbar's edge.
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: var(--space-5);
+    bottom: 0;
+    border-bottom: 1px solid var(--gray-a5);
+  }
 }
 
 .aboutBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: 0 var(--space-2) var(--space-3);
+  padding: 0 calc(var(--space-2) + var(--space-5)) var(--space-3) var(--space-2);
 }
 
 .main {
@@ -329,6 +354,14 @@ button.decisionBox {
 .pageActions:focus-within {
   opacity: 1;
   transform: none;
+}
+
+// Touch screens have no hover: the current page's actions just show.
+@media (hover: none) {
+  .pageActions {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -474,12 +507,6 @@ button.decisionBox {
   bottom: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-1);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--gray-11);
 }
 
 .ribbonCommentsInline {
@@ -845,6 +872,13 @@ button.decisionBox {
 
 .threadHeadless .threadBody {
   padding-top: var(--space-2);
+}
+
+// Another thread on the same line, set off from this one's replies.
+.newThread {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--gray-a4);
 }
 
 .draft {

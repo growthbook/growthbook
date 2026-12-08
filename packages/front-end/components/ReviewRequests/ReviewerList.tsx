@@ -1,9 +1,10 @@
-import { Fragment, ReactNode, useState } from "react";
+import { Fragment, ReactNode, useRef, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiArrowClockwise,
   PiCaretDown,
+  PiCaretRight,
   PiChatCircle,
   PiMagnifyingGlassBold,
   PiPlus,
@@ -96,29 +97,49 @@ export function ReviewerRow({
   name,
   team,
   hint,
+  expanded,
+  onToggle,
   className,
   children,
 }: {
   name: string;
   team?: boolean;
   hint?: string;
+  // A team's members, listed below it.
+  expanded?: boolean;
+  onToggle?: () => void;
   className?: string;
   children?: ReactNode;
 }) {
+  const label = (
+    <Text as="div" size="sm" color="text-high" truncate>
+      {name || "Unknown"}
+    </Text>
+  );
   return (
     <Flex
       align="center"
       gap="2"
-      className={className}
+      className={clsx(className, onToggle && styles.teamRow)}
       style={{ minHeight: 28 }}
     >
       <PersonAvatar name={name} team={team} />
       <Box flexGrow="1" minWidth="0">
-        <Text as="div" size="sm" truncate>
-          {name || "Unknown"}
-        </Text>
+        {onToggle ? (
+          <button
+            type="button"
+            className={styles.teamToggle}
+            aria-expanded={!!expanded}
+            onClick={onToggle}
+          >
+            {label}
+            {expanded ? <PiCaretDown /> : <PiCaretRight />}
+          </button>
+        ) : (
+          label
+        )}
         {hint && (
-          <Text as="div" size="sm" color="text-low">
+          <Text as="div" size="sm" color="text-low" truncate>
             {hint}
           </Text>
         )}
@@ -185,17 +206,21 @@ export function canAskReviewers(view: ReviewRequestView): boolean {
 }
 
 // Picks a person or team to ask for a review of this revision.
+// Stays open for more picks; each is asked as it's picked.
 export function AskReviewers({
   view,
   mutate,
   trigger,
+  onOpenChange,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
   trigger: ReactNode;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { apiCall } = useAuth();
   const { users, teams } = useUser();
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
@@ -289,9 +314,9 @@ export function AskReviewers({
       return;
     }
     setNonApprover(null);
-    setOpen(false);
     setQuery("");
     await mutate();
+    search.current?.focus();
   };
 
   return (
@@ -299,6 +324,7 @@ export function AskReviewers({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        onOpenChange?.(next);
         if (!next) {
           setNonApprover(null);
           setAllTeams(false);
@@ -335,6 +361,7 @@ export function AskReviewers({
           <Box>
             <Box p="2">
               <TextField
+                ref={search}
                 autoFocus
                 placeholder="Request a person or team…"
                 prepend={<PiMagnifyingGlassBold size={14} />}
@@ -448,6 +475,13 @@ export default function ReviewerList({
   const [error, setError] = useState<string | null>(null);
   const base = reviewApiPath(view.engine, view.ref);
   const editable = canAskReviewers(view);
+  const [openTeams, setOpenTeams] = useState<Set<string>>(new Set());
+  const toggleTeam = (id: string) =>
+    setOpenTeams((open) => {
+      const next = new Set(open);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   // A draft has no review round to ask again for.
   const canReRequest = editable && view.status !== "draft";
 
@@ -467,21 +501,18 @@ export default function ReviewerList({
     }
   };
 
+  // A row like a reviewer's, last in the list.
   const add = editable ? (
     <AskReviewers
       view={view}
       mutate={mutate}
       trigger={
-        <IconButton
-          variant="ghost"
-          color="violet"
-          size="1"
-          radius="full"
-          aria-label="Ask for a review"
-          style={{ margin: 0 }}
-        >
-          <PiPlus />
-        </IconButton>
+        <button type="button" className={clsx(styles.row, styles.inviteRow)}>
+          <span className={styles.inviteIcon}>
+            <PiPlus />
+          </span>
+          <Text size="sm">Invite reviewer</Text>
+        </button>
       }
     />
   ) : null;
@@ -504,8 +535,28 @@ export default function ReviewerList({
     </Button>
   ) : null;
 
+  const status = (r: ReviewViewReviewer) => {
+    if (compact) return <ReviewerGlyph r={r} />;
+    const state = REVIEWER_STATE[r.state];
+    const badge = <Badge label={state.label} color={state.color} size="xs" />;
+    return (
+      <Flex align="center" gap="1">
+        {r.requiredByPolicy && (
+          <Badge label="Required" color="gray" size="xs" />
+        )}
+        {state.hint ? (
+          <Tooltip content={state.hint}>
+            <span>{badge}</span>
+          </Tooltip>
+        ) : (
+          badge
+        )}
+      </Flex>
+    );
+  };
+
   return (
-    <PanelSection title="Reviewers" action={add} dense={compact}>
+    <PanelSection title="Reviewers" dense={compact}>
       <Flex direction="column" gap={compact ? "2" : "3"}>
         {view.reviewers.length === 0 ? (
           <Text size="sm" color="text-low">
@@ -513,17 +564,12 @@ export default function ReviewerList({
           </Text>
         ) : (
           view.reviewers.map((r) => {
-            const state = REVIEWER_STATE[r.state];
-            const again = canReRequest ? reRequestRef(r) : null;
+            const you = r.type === "user" && r.userId === userId;
+            const again = canReRequest && !you ? reRequestRef(r) : null;
             const removable =
               editable && r.kind === "ask" && !r.requiredByPolicy;
-            const you = r.type === "user" && r.userId === userId;
             const actions = (again || removable) && (
-              <Flex
-                align="center"
-                gap="1"
-                className={compact ? styles.hoverActions : undefined}
-              >
+              <Flex align="center" gap="1">
                 {again && (
                   <Tooltip content="Re-request review">
                     <IconButton
@@ -565,60 +611,70 @@ export default function ReviewerList({
                 )}
               </Flex>
             );
+            const teamId = r.type === "team" ? r.teamId : null;
+            const expanded = !!teamId && openTeams.has(teamId);
+            const members = teamId
+              ? (teams?.find((t) => t.id === teamId)?.members ?? [])
+              : [];
             return (
-              <ReviewerRow
-                key={`${r.kind}:${reviewerKey(r)}`}
-                name={r.name}
-                team={r.type === "team"}
-                hint={
-                  compact
-                    ? r.requiredByPolicy
-                      ? "Required"
-                      : r.kind === "ask"
-                        ? "Invited"
+              <Fragment key={`${r.kind}:${reviewerKey(r)}`}>
+                <ReviewerRow
+                  name={r.name}
+                  team={r.type === "team"}
+                  expanded={expanded}
+                  onToggle={teamId ? () => toggleTeam(teamId) : undefined}
+                  hint={
+                    compact
+                      ? r.requiredByPolicy
+                        ? "Required"
                         : undefined
-                    : r.previousState
-                      ? PREVIOUSLY[r.previousState]
-                      : undefined
-                }
-                className={clsx(
-                  styles.row,
-                  compact && styles.compact,
-                  you && r.state === "awaiting" && styles.mine,
-                )}
-              >
-                {compact && actions}
-                {compact ? (
-                  <ReviewerGlyph r={r} />
-                ) : (
-                  <Flex align="center" gap="1">
-                    {r.requiredByPolicy && (
-                      <Badge label="Required" color="gray" size="xs" />
-                    )}
-                    {state.hint ? (
-                      <Tooltip content={state.hint}>
-                        <span>
-                          <Badge
-                            label={state.label}
-                            color={state.color}
-                            size="xs"
-                          />
-                        </span>
-                      </Tooltip>
+                      : r.previousState
+                        ? PREVIOUSLY[r.previousState]
+                        : undefined
+                  }
+                  className={clsx(
+                    styles.row,
+                    compact && styles.compact,
+                    you && r.state === "awaiting" && styles.mine,
+                  )}
+                >
+                  {compact && actions}
+                  {status(r)}
+                  {!compact && actions}
+                </ReviewerRow>
+                {expanded && (
+                  <Flex direction="column" gap="2" pl="6">
+                    {members.length === 0 ? (
+                      <Text size="sm" color="text-low">
+                        No members
+                      </Text>
                     ) : (
-                      <Badge
-                        label={state.label}
-                        color={state.color}
-                        size="xs"
-                      />
+                      members.map((m) => {
+                        // As they stand in this review, if they're in it.
+                        const own = view.reviewers.find(
+                          (x) => x.type === "user" && x.userId === m.id,
+                        );
+                        return (
+                          <ReviewerRow
+                            key={m.id}
+                            name={m.name || m.email}
+                            className={clsx(
+                              styles.row,
+                              compact && styles.compact,
+                            )}
+                          >
+                            {own && status(own)}
+                          </ReviewerRow>
+                        );
+                      })
                     )}
                   </Flex>
                 )}
-                {!compact && actions}
-              </ReviewerRow>
+              </Fragment>
             );
           })
         )}
+        {add}
         {requestReview}
         {error && <HelperText status="error">{error}</HelperText>}
       </Flex>

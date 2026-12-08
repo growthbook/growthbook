@@ -107,3 +107,10 @@
   gap: var(--space-1);
   padding-bottom: var(--space-1);
 }
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .row .viewSingleWrapper {
+    opacity: 1;
+  }
+}

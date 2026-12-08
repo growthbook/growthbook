@@ -309,19 +309,24 @@ export function envToggleField(env: string): string {
   return `${ENV_TOGGLE}${env}`;
 }
 
+// Metadata is the General card's, as the changes title it.
+export function fieldName(field: string): string {
+  return field === "metadata" ? "General" : humanizeField(field);
+}
+
 export function anchorFieldLabel(
   anchor: { type: "field"; field: string } | { type: "path"; path: string },
 ): string {
   if (anchor.type === "field") {
     return anchor.field.startsWith(ENV_TOGGLE)
       ? `${anchor.field.slice(ENV_TOGGLE.length)} environment`
-      : humanizeField(anchor.field);
+      : fieldName(anchor.field);
   }
   // Its last key, past any list positions.
   const last = pathSegments(anchor.path)
     .filter((k) => k && !/^\d+$/.test(k))
     .pop();
-  return last ? humanizeField(last) : "Changes";
+  return last ? fieldName(last) : "Changes";
 }
 
 // A verdict given under a team ask asks the team again; one on an earlier

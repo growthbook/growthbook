@@ -69,6 +69,7 @@ import {
 } from "./RuleCards";
 import {
   envToggleField,
+  fieldName,
   humanizeField as humanize,
   keyedDiff,
   reviewVersions,
@@ -144,7 +145,7 @@ export function changeSetDiffs(
 ): (DiffItem & { scope: DiffSectionScope })[] {
   return [
     ...changes.fields.map((f) => ({
-      label: humanize(f.field),
+      label: fieldName(f.field),
       a: json(f.before),
       b: json(f.after),
       scope: { kind: "path", field: f.field } as const,

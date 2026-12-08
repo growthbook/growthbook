@@ -4,7 +4,9 @@ import {
   forwardRef,
   ReactNode,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import clsx from "clsx";
@@ -91,18 +93,28 @@ export type SectionState = {
   pending: ReviewAnchor | null;
   // What the thread being worked in is about.
   active: ReviewAnchor | null;
+  // The line a thread sits beside, by its comment's id: its count and its
+  // highlight show on that line's icon alone, not on every one around it.
+  home: ((commentId: string) => Element | null) | null;
+  activeId: string | null;
 };
+
+// What a comment icon's line is: its row, else its rule's card.
+const ICON_LINE = "[data-review-target], [data-review-rule]";
 export const ReviewSectionState = createContext<SectionState>({
   index: () => -1,
   total: 0,
   flagged: () => false,
   pending: null,
   active: null,
+  home: null,
+  activeId: null,
 });
 
 export type CardContext = {
   view: ReviewRequestView;
-  onComment?: (anchor: ReviewAnchor) => void;
+  // With the threads its icon shows, if any: those it opens.
+  onComment?: (anchor: ReviewAnchor, threads?: string[]) => void;
 };
 
 export function sameSpot(a: ReviewAnchor, b: ReviewAnchor): boolean {
@@ -116,6 +128,22 @@ export function sameSpot(a: ReviewAnchor, b: ReviewAnchor): boolean {
   if (b.type === "field") return a.type === "field" && a.field === b.field;
   if (b.type === "path") return a.type === "path" && a.path === b.path;
   return false;
+}
+
+// How many comments these threads hold, replies too, but not reactions.
+function saidIn(
+  all: ReviewRequestView["comments"],
+  threads: ReviewRequestView["comments"],
+): number {
+  const ids = new Set(threads.map((c) => c.id));
+  return all.filter(
+    (c) =>
+      !c.deleted &&
+      (ids.has(c.id) ||
+        (c.anchor?.type === "comment" &&
+          !c.anchor.reaction &&
+          ids.has(c.anchor.id))),
+  ).length;
 }
 
 // A change's comments: their count once there are any, otherwise a way to
@@ -132,32 +160,56 @@ export function Bubble({
   // Comments it shows besides its own: ones on what has no button of its own.
   also?: (anchor: ReviewAnchor) => boolean;
 }) {
+  const { pending, active, home, activeId } = useContext(ReviewSectionState);
+  const icon = useRef<HTMLButtonElement>(null);
+  const [line, setLine] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setLine(icon.current?.closest(ICON_LINE) ?? null);
+  }, []);
   const covers = (a: ReviewAnchor) => anchorCovers(anchor, a) || !!also?.(a);
+  // One with no line of its own sits beside one around this, its card say.
+  const here = (id: string, a: ReviewAnchor) => {
+    if (!home) return true;
+    const at = home(id);
+    return (
+      at === line ||
+      (!!line &&
+        !!at?.contains(line) &&
+        !anchorCovers(anchor, a) &&
+        !!also?.(a))
+    );
+  };
   // A deleted comment with replies still holds its thread here.
   const comments = ctx.view.comments.filter(
-    (c) => !!c.anchor && covers(c.anchor),
+    (c) => !!c.anchor && covers(c.anchor) && here(c.id, c.anchor),
   );
-  const count = comments.filter((c) => !c.deleted).length;
+  const count = saidIn(ctx.view.comments, comments);
   const threaded = comments.length > 0;
-  const { pending, active } = useContext(ReviewSectionState);
   const writing = !!pending && isEqual(pending, anchor);
   if (!ctx.onComment && !threaded) return null;
   // Filled while its thread is the one being worked in.
   return (
     <CommentBubble
+      ref={icon}
       count={count}
       shown={threaded}
-      filled={writing || (!!active && covers(active))}
+      filled={
+        writing ||
+        (!!active && covers(active) && (!activeId || here(activeId, active)))
+      }
       aria-label={
         count
           ? `${count} ${count === 1 ? "comment" : "comments"} on ${on}`
           : `Comment on ${on}`
       }
       data-comment-on={JSON.stringify(anchor)}
-      data-comment-ids={
-        also ? comments.map((c) => c.id).join(" ") || undefined : undefined
+      data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
+      onClick={() =>
+        ctx.onComment?.(
+          anchor,
+          comments.map((c) => c.id),
+        )
       }
-      onClick={() => ctx.onComment?.(anchor)}
     />
   );
 }
@@ -202,7 +254,7 @@ export function DiffLineSpot({
   const shows = (at: ReviewAnchor | null | undefined) =>
     !!spot && !!at && homeSpot(spots, at) === spot;
   const comments = ctx.view.comments.filter((c) => shows(c.anchor));
-  const count = comments.filter((c) => !c.deleted).length;
+  const count = saidIn(ctx.view.comments, comments);
   const tag = spot?.target ?? undefined;
   // Lit where the comment shows, not on every line that shares its anchor.
   const isOn = shows(pending) || shows(active);
@@ -225,7 +277,12 @@ export function DiffLineSpot({
         data-comment-on={spot ? JSON.stringify(spot.anchor) : undefined}
         data-comment-ids={comments.map((c) => c.id).join(" ") || undefined}
         data-line-comment={isOn ? "on" : ""}
-        onClick={() => ctx.onComment?.(anchor)}
+        onClick={() =>
+          ctx.onComment?.(
+            anchor,
+            comments.map((c) => c.id),
+          )
+        }
       />
     </span>
   );

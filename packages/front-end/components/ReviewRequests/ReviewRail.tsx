@@ -40,8 +40,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     <Metadata
       size="sm"
       noWrapLabel
-      // As tall as a row with an avatar, so they all space alike.
-      style={{ minHeight: 28 }}
       label={label}
       value={
         <Text as="div" size="sm" color="text-high">
@@ -84,31 +82,33 @@ export function RevisionAbout({
   );
 }
 
-// Who else wrote it shows here only when the outline, which lists them, is
-// hidden.
+// Who else wrote it, besides its author, as main's revision facts name them.
+export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
+  if (!view.contributors.length) return null;
+  return (
+    <PanelSection
+      title={view.contributors.length > 1 ? "Co-authors" : "Co-author"}
+      dense
+    >
+      {view.contributors.map((c) => (
+        <ReviewerRow key={c.id} name={c.name} />
+      ))}
+    </PanelSection>
+  );
+}
+
+// Which versions it compares, when it isn't the first, then where it lands.
 export function RevisionDetails({
   view,
-  people,
+  changes = null,
 }: {
   view: ReviewRequestView;
-  people: boolean;
+  changes?: string | null;
 }) {
-  if (
-    !(people && view.contributors.length) &&
-    !view.project &&
-    !view.environments.length
-  ) {
-    return null;
-  }
+  if (!changes && !view.project && !view.environments.length) return null;
   return (
-    <Flex direction="column" gap="1" mt="3">
-      {people && view.contributors.length > 0 && (
-        <Field label="Contributors">
-          {view.contributors.map((c) => (
-            <ReviewerRow key={c.id} name={c.name} />
-          ))}
-        </Field>
-      )}
+    <Flex direction="column" gap="2" mt="2">
+      {changes && <Field label="Changes">{changes}</Field>}
       {view.project && <Field label="Project">{view.project.name}</Field>}
       {view.environments.length > 0 && (
         <Field label="Environments">
@@ -191,7 +191,7 @@ function CommentHeader({
   return (
     <Flex align="center" gap="2" style={{ minHeight: 28 }}>
       <Flex align="center" gap="2" flexGrow="1" minWidth="0">
-        <Text size="sm" weight="semibold" truncate>
+        <Text size="sm" weight="semibold" color="text-high" truncate>
           {c.author?.name || "Unknown"}
         </Text>
         {state && (
@@ -503,14 +503,16 @@ export function CommentThread({
         className={styles.comment}
         style={{ gap: AVATAR_GAP }}
       >
-        {threaded && !beside && <TrunkLine top={28} />}
-        {c.deleted ? (
-          <Avatar size="sm" variant="soft" color="gray">
-            <PiTrash />
-          </Avatar>
-        ) : (
-          <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
-        )}
+        {threaded && !beside && <TrunkLine top={AVATAR_TOP + 24 + 4} />}
+        <AvatarSlot>
+          {c.deleted ? (
+            <Avatar size="sm" variant="soft" color="gray">
+              <PiTrash />
+            </Avatar>
+          ) : (
+            <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
+          )}
+        </AvatarSlot>
         <Box flexGrow="1" minWidth="0">
           {c.deleted ? (
             <Flex align="center" style={{ minHeight: 28 }}>
@@ -546,7 +548,7 @@ export function CommentThread({
         <ReplyRow
           key={r.id}
           flat={beside}
-          elbow={i === 0 ? 12 : null}
+          elbow={i === 0 ? LINE_H / 2 : null}
           chained={replying || i < item.replies.length - 1}
         >
           <Flex
@@ -555,7 +557,13 @@ export function CommentThread({
             className={styles.comment}
             style={{ gap: AVATAR_GAP }}
           >
-            <UserAvatar name={r.author?.name ?? ""} size="sm" variant="soft" />
+            <AvatarSlot>
+              <UserAvatar
+                name={r.author?.name ?? ""}
+                size="sm"
+                variant="soft"
+              />
+            </AvatarSlot>
             <Box flexGrow="1" minWidth="0">
               <CommentEntry
                 comment={r}
@@ -611,6 +619,17 @@ export function CommentThread({
 const THREAD_LINE_X = 11;
 const THREAD_LINE_COLOR = "var(--gray-6)";
 const AVATAR_GAP = 6;
+// A comment's header line is 28px; its 24px avatar centres on it.
+const LINE_H = 28;
+const AVATAR_TOP = (LINE_H - 24) / 2;
+
+function AvatarSlot({ children }: { children: ReactNode }) {
+  return (
+    <Box flexShrink="0" style={{ marginTop: AVATAR_TOP, lineHeight: 0 }}>
+      {children}
+    </Box>
+  );
+}
 // A reply's avatar sits under its parent's text.
 const REPLY_INDENT = 24 + AVATAR_GAP;
 
@@ -670,8 +689,8 @@ function ReplyRow({
           style={{
             left: REPLY_INDENT + THREAD_LINE_X,
             width: 1,
-            top: "calc(var(--space-2) + 28px)",
-            bottom: "calc(4px - var(--space-2))",
+            top: `calc(var(--space-2) + ${AVATAR_TOP + 24 + 4}px)`,
+            bottom: `calc(${4 - AVATAR_TOP}px - var(--space-2))`,
             background: THREAD_LINE_COLOR,
           }}
         />

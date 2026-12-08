@@ -194,3 +194,10 @@
     background-color: var(--violet-a4);
   }
 }
+
+// Touch screens have no hover, so it would never show.
+@media (hover: none) {
+  .row .previewButtonWrapper {
+    opacity: 1;
+  }
+}

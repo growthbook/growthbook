@@ -629,6 +629,13 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   opacity: 1;
 }
 
+// Touch screens have no hover, so they would never show.
+@media (hover: none) {
+  .bub {
+    opacity: 1;
+  }
+}
+
 // Narrow: labels sit above their values, and the two sides stack.
 // Narrow: the two sides stack; labels keep their column.
 @container review (max-width: 560px) {

@@ -11,6 +11,14 @@
     opacity: 1;
     pointer-events: auto;
   }
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
+    .copyButton {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
 }
 
 // Fields table: room left of each key for its row's status icons.

@@ -441,6 +441,15 @@ describe("anchor labels", () => {
     );
   });
 
+  it("names the metadata field after the General card", () => {
+    expect(anchorFieldLabel({ type: "field", field: "metadata" })).toBe(
+      "General",
+    );
+    expect(anchorFieldLabel({ type: "path", path: "/metadata" })).toBe(
+      "General",
+    );
+  });
+
   it("names an environment switched on or off", () => {
     expect(envToggleField("production")).toBe("environmentsEnabled.production");
     expect(
