@@ -1272,6 +1272,27 @@ export function computeBigNumberComparisonTrendForMetricIndex(
     : null;
 }
 
+/**
+ * A value's aggregate (first-row) value in the comparison period, or null when
+ * it has none. Unlike the Big Numbers trend, a previous value of 0 comes
+ * through, since a change in percentage points is defined from 0.
+ */
+export function getComparisonPeriodValue(
+  comparisonExploration: ProductAnalyticsExploration | null,
+  renderOpts: RenderOpts,
+  metricIndex: number,
+): number | null {
+  const row = comparisonExploration?.result?.rows?.[0];
+  const cell = row?.values?.[metricIndex];
+  return cell
+    ? getEffectiveMetricValue(
+        cell,
+        renderOpts.values[metricIndex],
+        row.populationCount,
+      )
+    : null;
+}
+
 /** One entry per `dataset.values` index (aligned with explorer metric slots). */
 export function computeBigNumberComparisonTrends(
   exploration: ProductAnalyticsExploration | null,

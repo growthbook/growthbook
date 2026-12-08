@@ -76,6 +76,7 @@ import {
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
+  getComparisonPeriodValue,
   getKpiDelta,
   getKpiValueKind,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
@@ -324,8 +325,11 @@ function ExplorerChartPanel({
         delta: getKpiDelta({
           compareEnabled,
           current: card.value,
-          previous:
-            bigNumberComparisonTrends?.[metricIndex]?.previousValue ?? null,
+          previous: getComparisonPeriodValue(
+            comparisonExploration,
+            renderOpts,
+            metricIndex,
+          ),
           kind,
           inverse,
         }),
@@ -333,7 +337,7 @@ function ExplorerChartPanel({
     });
   }, [
     bigNumberCards,
-    bigNumberComparisonTrends,
+    comparisonExploration,
     compareEnabled,
     displayCurrency,
     getFactMetricById,

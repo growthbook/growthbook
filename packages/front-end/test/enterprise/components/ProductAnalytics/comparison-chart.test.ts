@@ -25,9 +25,11 @@ import {
   sortProductAnalyticsTooltipAxisItems,
   getProductAnalyticsTooltipRowOrder,
   getSeriesValueAxes,
+  getComparisonPeriodValue,
   getKpiDelta,
   getKpiValueKind,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import { getExplorationRenderOpts } from "@/enterprise/components/ProductAnalytics/util";
 
 describe("buildCompareChartLegendModel", () => {
   const labels = { currentLabel: "C", previousLabel: "P" };
@@ -812,6 +814,26 @@ describe("computeBigNumberComparisonTrendForMetricIndex", () => {
   });
 });
 
+describe("getComparisonPeriodValue", () => {
+  const renderOpts = getExplorationRenderOpts(
+    submittedExploreStateFixture,
+    getFactMetricById,
+  );
+
+  it("reads a value's aggregate in the comparison period, including 0", () => {
+    const previous = explorationFromValues([cell(0), cell(40)]);
+    expect(getComparisonPeriodValue(previous, renderOpts, 0)).toBe(0);
+    expect(getComparisonPeriodValue(previous, renderOpts, 1)).toBe(40);
+  });
+
+  it("is null when the comparison period has no value", () => {
+    expect(getComparisonPeriodValue(null, renderOpts, 0)).toBeNull();
+    expect(
+      getComparisonPeriodValue(explorationFromValues([]), renderOpts, 0),
+    ).toBeNull();
+  });
+});
+
 describe("computeBigNumberComparisonTrends", () => {
   it("returns one trend entry per dataset value", () => {
     const current = explorationFromValues([cell(100), cell(50)]);
@@ -1416,6 +1438,22 @@ describe("getKpiDelta", () => {
       direction: "up",
       tone: "good",
       text: "1.2 pts",
+    });
+  });
+
+  it("shows percentage points from a previous value of 0", () => {
+    expect(
+      getKpiDelta({
+        ...base,
+        kind: "population-percent",
+        current: 5,
+        previous: 0,
+      }),
+    ).toEqual({
+      state: "changed",
+      direction: "up",
+      tone: "good",
+      text: "5.0 pts",
     });
   });
 
