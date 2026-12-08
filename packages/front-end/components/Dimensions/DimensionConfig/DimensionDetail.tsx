@@ -319,6 +319,13 @@ function PrecomputeSetting({
 
   const queryName = (id: string) =>
     datasource.settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
+  const hasPipeline = datasourceHasWritablePipeline(
+    datasource,
+    hasCommercialFeature("pipeline-mode"),
+  );
+  // Without it, only the assignment queries with values pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
   // Post-stratified without the flag, so pre-computed regardless
   const locked =
     row.postStratificationExposureQueryIds.length > 0 && !row.precompute;
@@ -330,10 +337,7 @@ function PrecomputeSetting({
         datasource,
         canEditExposureDimensions,
         canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
-        hasPipeline: datasourceHasWritablePipeline(
-          datasource,
-          hasCommercialFeature("pipeline-mode"),
-        ),
+        hasPipeline,
         hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
       });
 
@@ -403,7 +407,11 @@ function PrecomputeSetting({
             void save(on);
           }}
           label="Pre-compute on every experiment update"
-          description="Applies to experiments analyzed by the identifier types below."
+          description={
+            hasIncrementalRefresh
+              ? "Applies to experiments analyzed by the identifier types below."
+              : "Applies to experiments analyzed by the identifier types below that have values."
+          }
         />
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
