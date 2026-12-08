@@ -377,7 +377,7 @@ button.decisionBox {
 
 .main {
   --review-rail-w: 320px;
-  --review-main-top: var(--space-5);
+  --review-main-top: var(--space-4);
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--review-rail-w);
   column-gap: var(--space-5);
@@ -1053,7 +1053,6 @@ button.decisionBox {
   // Edge to edge, as the ribbon is, so the content sits centred with the
   // same margin either side (the layout already bleeds into the right one).
   .main {
-    --review-main-top: var(--space-4);
     margin-left: calc(-1 * var(--page-padding));
     padding: var(--review-main-top) var(--review-phone-x) 0;
   }
