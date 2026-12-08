@@ -3,6 +3,7 @@ import { PiGitMergeBold, PiWarningOctagonBold } from "react-icons/pi";
 import type { PublishGovernanceResult } from "shared/util";
 import Button from "@/ui/Button";
 import NoticeBanner from "@/components/Reviews/NoticeBanner";
+import { useOfferRebase } from "@/components/Reviews/rebaseAction";
 
 export interface DivergenceNoticeProps {
   governance: PublishGovernanceResult;
@@ -48,6 +49,13 @@ export default function DivergenceNotice({
   todo = false,
 }: DivergenceNoticeProps) {
   const { divergence, staleApproval, rebaseRequired } = governance;
+  const conflict = divergence === "conflict";
+  const fix = conflict ? onResolveConflicts : onUpdateFromLive;
+  useOfferRebase(
+    canRebase && divergence !== "current" && fix
+      ? { conflict, loading: updating, run: () => void fix() }
+      : null,
+  );
 
   // Up-to-date drafts with no stale approval have nothing to surface.
   if (divergence === "current" && !staleApproval) return null;

@@ -42,6 +42,10 @@ import SegmentedControl from "@/ui/SegmentedControl";
 import { useDiffFormat } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import {
+  RebaseActionSlot,
+  useRebaseActionHost,
+} from "@/components/Reviews/rebaseAction";
 import { TextField } from "@/ui/TextField";
 import QuickEditButton, {
   revealsQuickEdit,
@@ -315,6 +319,8 @@ function ReviewContent({
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // The Summary's rebase, offered again beside the out-of-date notice.
+  const [rebase, offerRebase] = useRebaseActionHost();
   const anchorParam =
     typeof router.query.anchor === "string" ? router.query.anchor : null;
   const anchor = parseAnchor(anchorParam);
@@ -632,118 +638,139 @@ function ReviewContent({
   );
 
   return (
-    <Box
-      style={{
-        marginRight: `calc(-1 * ${COLUMN_END})`,
-        width: `calc(100% + ${COLUMN_END})`,
-      }}
-      data-review-view={`${engine}:${refKey}`}
-    >
-      <ReviewScroll
-        view={view}
-        endpoints={endpoints}
-        refresh={refresh}
-        history={history}
-        stickyTop={stickyTop}
-        copyAs={
-          <ReviewChangesCopyAs
-            view={view}
-            entityName={view.parent?.name || view.name}
-            entityNoun={noun}
-            size="md"
-            variant="ghost"
-          />
-        }
-        ribbonActions={ribbonActions}
-        reviewPopover={reviewPopover}
-        canReview={canReview}
-        publishBlockedReason={publishBlockedReason}
-        linkedComment={linkedComment}
-        about={<RevisionAbout view={view} title={title} />}
-        heading={(people, comment) => (
-          <Box>
-            {(view.author || dates.length > 0) && (
-              <Flex align="center" gap="2" wrap="wrap" mb="3">
-                {view.author && (
-                  <>
-                    <PersonAvatar name={view.author.name} />
-                    <Text size="sm" weight="medium" color="text-high">
-                      {view.author.name}
-                    </Text>
-                  </>
-                )}
-                <Text size="sm" color="text-low">
-                  {dates.map((d, i) => (
-                    <Fragment key={d.label}>
-                      {i > 0 ? " · " : view.author ? "· " : null}
-                      <Tooltip content={date(d.at)}>
-                        <span>
-                          {d.label} {formatShortAgo(new Date(d.at))}
-                        </span>
-                      </Tooltip>
-                    </Fragment>
-                  ))}
-                </Text>
-              </Flex>
-            )}
-            {titleBlock}
-            <RevisionDetails view={view} changes={changesLine} />
-            {/* Without the outline, who wrote and reviews it is here, as it
-                lists them. */}
-            {people && (
-              <Flex direction="column" gap="3" mt="5">
-                <RevisionCoAuthors view={view} />
-                <ReviewerList view={view} mutate={refresh} compact />
-              </Flex>
-            )}
-            <RevisionDescription
-              view={view}
-              endpoints={endpoints}
-              refresh={refresh}
-              comment={comment}
-            />
-          </Box>
-        )}
-        notices={
-          <>
-            {actionError && (
-              <Callout status="error" size="sm" mb="3">
-                {actionError}
-              </Callout>
-            )}
-            {view.divergence && (
-              <HelperText status="warning" mt="3" icon={<PiGitMergeBold />}>
-                The live revision has changed since this draft was created.
-                Rebase from the Summary section below to bring those changes in.
-              </HelperText>
-            )}
-          </>
-        }
-        changes={(onComment) =>
-          diffFormat !== "formatted" ? (
-            <CodeChangeSections
-              view={view}
-              onComment={view.permissions.canComment ? onComment : undefined}
-            />
-          ) : view.engine === "feature" ? (
-            <FeatureChangeSections
-              ctx={{
-                view,
-                onComment: view.permissions.canComment ? onComment : undefined,
-              }}
-            />
-          ) : (
-            <ReviewChanges
+    <RebaseActionSlot.Provider value={offerRebase}>
+      <Box
+        style={{
+          marginRight: `calc(-1 * ${COLUMN_END})`,
+          width: `calc(100% + ${COLUMN_END})`,
+        }}
+        data-review-view={`${engine}:${refKey}`}
+      >
+        <ReviewScroll
+          view={view}
+          endpoints={endpoints}
+          refresh={refresh}
+          history={history}
+          stickyTop={stickyTop}
+          copyAs={
+            <ReviewChangesCopyAs
               view={view}
               entityName={view.parent?.name || view.name}
               entityNoun={noun}
-              anchor={anchor}
-              onComment={onComment}
+              size="md"
+              variant="ghost"
             />
-          )
-        }
-      />
-    </Box>
+          }
+          ribbonActions={ribbonActions}
+          reviewPopover={reviewPopover}
+          canReview={canReview}
+          publishBlockedReason={publishBlockedReason}
+          linkedComment={linkedComment}
+          about={<RevisionAbout view={view} title={title} />}
+          heading={(people, comment) => (
+            <Box>
+              {(view.author || dates.length > 0) && (
+                <Flex align="center" gap="2" wrap="wrap" mb="3">
+                  {view.author && (
+                    <>
+                      <PersonAvatar name={view.author.name} />
+                      <Text size="sm" weight="medium" color="text-high">
+                        {view.author.name}
+                      </Text>
+                    </>
+                  )}
+                  <Text size="sm" color="text-low">
+                    {dates.map((d, i) => (
+                      <Fragment key={d.label}>
+                        {i > 0 ? " · " : view.author ? "· " : null}
+                        <Tooltip content={date(d.at)}>
+                          <span>
+                            {d.label} {formatShortAgo(new Date(d.at))}
+                          </span>
+                        </Tooltip>
+                      </Fragment>
+                    ))}
+                  </Text>
+                </Flex>
+              )}
+              {titleBlock}
+              <RevisionDetails view={view} changes={changesLine} />
+              {/* Without the outline, who wrote and reviews it is here, as it
+                lists them. */}
+              {people && (
+                <Flex direction="column" gap="3" mt="5">
+                  <RevisionCoAuthors view={view} />
+                  <ReviewerList view={view} mutate={refresh} compact />
+                </Flex>
+              )}
+              <RevisionDescription
+                view={view}
+                endpoints={endpoints}
+                refresh={refresh}
+                comment={comment}
+              />
+            </Box>
+          )}
+          notices={
+            <>
+              {actionError && (
+                <Callout status="error" size="sm" mb="3">
+                  {actionError}
+                </Callout>
+              )}
+              {(view.divergence || rebase) && (
+                <Flex align="center" justify="between" gap="3" mt="3">
+                  <HelperText
+                    status={rebase?.conflict ? "error" : "warning"}
+                    icon={<PiGitMergeBold />}
+                  >
+                    {rebase?.conflict
+                      ? "The live revision has changed since this draft was created, and some of its changes conflict with this draft"
+                      : "The live revision has changed since this draft was created"}
+                  </HelperText>
+                  {rebase && (
+                    <Button
+                      variant="outline"
+                      color={rebase.conflict ? "red" : "violet"}
+                      size="sm"
+                      loading={rebase.loading}
+                      onClick={rebase.run}
+                    >
+                      {rebase.conflict ? "Fix conflicts" : "Rebase with live"}
+                    </Button>
+                  )}
+                </Flex>
+              )}
+            </>
+          }
+          changes={(onComment) =>
+            diffFormat !== "formatted" ? (
+              <CodeChangeSections
+                view={view}
+                onComment={view.permissions.canComment ? onComment : undefined}
+              />
+            ) : view.engine === "feature" ? (
+              <FeatureChangeSections
+                ctx={{
+                  view,
+                  onComment: view.permissions.canComment
+                    ? onComment
+                    : undefined,
+                }}
+              />
+            ) : (
+              <ReviewChanges
+                view={view}
+                entityName={view.parent?.name || view.name}
+                entityNoun={noun}
+                anchor={anchor}
+                onComment={onComment}
+              />
+            )
+          }
+        />
+      </Box>
+    </RebaseActionSlot.Provider>
   );
 }
 
