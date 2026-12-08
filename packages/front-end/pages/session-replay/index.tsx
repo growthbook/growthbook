@@ -537,8 +537,20 @@ export default function SessionReplayPage() {
     if (sessionId) void navigator.clipboard.writeText(sessionId);
   };
 
-  if (!sessionReplayEnabled || !permissionsUtil.canViewSomeSessionReplays()) {
+  // Two different states: the feature genuinely isn't here, versus it is and
+  // you can't see it. A 404 for the second hides that access is the problem.
+  if (!sessionReplayEnabled) {
     return <Custom404 />;
+  }
+  if (!permissionsUtil.canViewSomeSessionReplays()) {
+    return (
+      <Box p="5">
+        <Callout status="error">
+          You do not have access to view Session Replay. Ask an admin to grant
+          your role access.
+        </Callout>
+      </Box>
+    );
   }
 
   return (
