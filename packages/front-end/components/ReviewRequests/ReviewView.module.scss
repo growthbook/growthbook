@@ -10,9 +10,11 @@
   }
 }
 
-// Centred on the title's first line.
+// Centred on the title's first line; the pill's rounded end reads as inset,
+// so it sits a touch past the edge to line up.
 .titleBadge {
   flex-shrink: 0;
+  margin-right: -3px;
   display: flex;
   align-items: center;
   height: var(--heading-line-height-6);
