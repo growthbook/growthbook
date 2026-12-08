@@ -1,3 +1,4 @@
+import type Agenda from "agenda";
 import { SDKAttributeSchema } from "shared/types/organization";
 import { GrowthbookClickhouseSettings } from "shared/types/datasource";
 import {
@@ -7,7 +8,11 @@ import {
 import { getCollection } from "back-end/src/util/mongo.util";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { syncManagedWarehouseIdentifiers } from "back-end/src/services/clickhouse";
-import { migrateManagedWarehouse } from "back-end/src/jobs/migrateManagedWarehouse";
+import addMigrateManagedWarehouseJob, {
+  getManagedWarehouseMigrationSummary,
+  migrateManagedWarehouse,
+  setManagedWarehouseDesiredMigrationVersion,
+} from "back-end/src/jobs/migrateManagedWarehouse";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -77,6 +82,30 @@ async function getSettings(): Promise<GrowthbookClickhouseSettings> {
 const identifiers = async () =>
   (await getSettings()).userIdTypes?.map((u) => u.userIdType);
 
+// Runs the registered sweep and returns the organizations it queued
+async function sweep(): Promise<string[]> {
+  const handlers: Record<string, () => Promise<void>> = {};
+  const queued: string[] = [];
+  await addMigrateManagedWarehouseJob({
+    define: (name: string, ...rest: unknown[]) => {
+      handlers[name] = rest[rest.length - 1] as () => Promise<void>;
+    },
+    create: (name: string, data: { organization?: string }) => {
+      if (name === "migrateManagedWarehouse" && data.organization) {
+        queued.push(data.organization);
+      }
+      return {
+        unique: () => undefined,
+        schedule: () => undefined,
+        repeatEvery: () => undefined,
+        save: async () => undefined,
+      };
+    },
+  } as unknown as Agenda);
+  await handlers.sweepManagedWarehouseMigrations();
+  return queued;
+}
+
 beforeAll(connectTestMongo);
 afterAll(disconnectTestMongo);
 beforeEach(async () => {
@@ -129,6 +158,34 @@ describe("migrateManagedWarehouse v1", () => {
     ]);
   });
 
+  it("backs off a failing migration until it's requested again", async () => {
+    await addLegacyWarehouse([hash("id"), hash("ID")]);
+    expect(await sweep()).toEqual([ORG]);
+
+    await migrateManagedWarehouse(ORG);
+    await migrateManagedWarehouse(ORG);
+
+    expect(await sweep()).toEqual([]);
+    const summary = await getManagedWarehouseMigrationSummary();
+    expect(summary).toMatchObject({ pending: 1, failing: 1 });
+    expect(summary.failures).toEqual([
+      {
+        organization: ORG,
+        attempts: 2,
+        error: expect.stringContaining("already exists"),
+        retryAt: expect.any(Date),
+      },
+    ]);
+    // The second failure waits two minutes
+    expect(summary.failures[0].retryAt.getTime()).toBeGreaterThan(
+      Date.now() + 60 * 1000,
+    );
+
+    await setManagedWarehouseDesiredMigrationVersion([ORG], 1);
+    expect(await sweep()).toEqual([ORG]);
+    expect((await getManagedWarehouseMigrationSummary()).failing).toBe(0);
+  });
+
   it("keeps a built-in whose hash attribute is archived mid-migration", async () => {
     await addLegacyWarehouse([hash("id"), hash("user_id")]);
     getContext.mockImplementationOnce(async (orgId) => {
@@ -148,5 +205,6 @@ describe("migrateManagedWarehouse v1", () => {
 
     expect((await getSettings()).appliedMigrationVersion).toBe(1);
     expect(await identifiers()).toEqual(["id", "user_id", "device_id"]);
+    expect((await getManagedWarehouseMigrationSummary()).failing).toBe(0);
   });
 });

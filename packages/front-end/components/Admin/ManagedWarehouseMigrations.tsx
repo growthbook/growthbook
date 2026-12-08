@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { datetime } from "shared/dates";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import Button from "@/ui/Button";
@@ -7,7 +8,16 @@ import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
+import Link from "@/ui/Link";
 import { Select, SelectItem } from "@/ui/Select";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import {
@@ -23,6 +33,13 @@ type MigrationsResponse = {
   latestVersion: number;
   applied: { version: number; count: number }[];
   pending: number;
+  failing: number;
+  failures: {
+    organization: string;
+    attempts: number;
+    error: string;
+    retryAt: string;
+  }[];
 };
 
 export function MigrationVersionSelect({
@@ -62,8 +79,9 @@ export default function ManagedWarehouseMigrations({
   const { data, error, mutate } = useApi<MigrationsResponse>(
     "/admin/managed-warehouse/migrations",
     {
+      // Failing ones back off for up to a day, so they aren't worth polling for
       refreshInterval: (latest) =>
-        latest && latest.pending > 0 ? POLL_INTERVAL_MS : 0,
+        latest && latest.pending > latest.failing ? POLL_INTERVAL_MS : 0,
     },
   );
 
@@ -137,6 +155,49 @@ export default function ManagedWarehouseMigrations({
             </Text>
           ))}
           <Text>Pending: {data.pending}</Text>
+          {data.failing > 0 && <Text>Failing: {data.failing}</Text>}
+        </Flex>
+      )}
+      {data && data.failures.length > 0 && (
+        <Flex direction="column" gap="2" mb="4">
+          <Text color="text-mid">
+            Failed migrations are retried automatically, less often after each
+            failure. Setting the version again retries them right away.
+          </Text>
+          <Table variant="list" stickyHeader scrollX maxHeight="400px">
+            <TableHeader>
+              <TableRow>
+                <TableColumnHeader>Organization</TableColumnHeader>
+                <TableColumnHeader>Attempts</TableColumnHeader>
+                <TableColumnHeader>Next attempt</TableColumnHeader>
+                <TableColumnHeader>Error</TableColumnHeader>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.failures.map((failure) => (
+                <TableRow key={failure.organization}>
+                  <TableCell>
+                    <Link href={`/admin/org/${failure.organization}`}>
+                      <Text mono>{failure.organization}</Text>
+                    </Link>
+                  </TableCell>
+                  <TableCell>{failure.attempts}</TableCell>
+                  <TableCell>{datetime(failure.retryAt)}</TableCell>
+                  <TableCell style={{ maxWidth: 400 }}>
+                    <HelperText status="error" size="sm">
+                      {failure.error}
+                    </HelperText>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {data.failing > data.failures.length && (
+            <Text size="sm" color="text-mid">
+              Showing {data.failures.length} of {data.failing} failing
+              migrations.
+            </Text>
+          )}
         </Flex>
       )}
       {canRequest && data && (

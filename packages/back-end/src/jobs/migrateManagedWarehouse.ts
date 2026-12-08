@@ -13,17 +13,30 @@ import { logger } from "back-end/src/util/logger";
 // org or in bulk. A migration can therefore ship dark, be tried on a few orgs,
 // then rolled out to the rest. Lowering the desired version stops further
 // migrations but does not undo applied ones. New warehouses start on the latest.
+// A failed attempt is retried after a growing delay and listed for super admins.
 
 const MIGRATE_JOB = "migrateManagedWarehouse";
 const SWEEP_JOB = "sweepManagedWarehouseMigrations";
 const SWEEP_INTERVAL = "1 minute";
 const BATCH_SIZE = 20;
 const MIGRATE_CONCURRENCY = 2;
+// A failed attempt waits twice as long as the one before it, up to a day
+const RETRY_BASE_MS = 60 * 1000;
+const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
+const MAX_FAILURES_LISTED = 50;
 
 type MigrateJob = Job<{ organization: string }>;
 type JobContext = Awaited<ReturnType<typeof getContextForAgendaJobByOrgId>>;
 
-// Returns false to leave the version unchanged so the next sweep pass retries.
+// The last failed attempt, kept beside `settings` like the recreate state so
+// a settings write can't change it. Cleared on success and on a new request.
+type MigrationFailure = { attempts: number; error: string; retryAt: Date };
+const failures = () =>
+  getCollection<{ organization: string; migrationFailure?: MigrationFailure }>(
+    "datasources",
+  );
+
+// Returns false to leave the version unchanged so a later sweep pass retries.
 // On success, returns the settings the migration wrote: the version is only
 // recorded while they still hold, because a concurrent full-settings write (an
 // attribute sync working from an older snapshot) can revert them.
@@ -138,15 +151,20 @@ export async function setManagedWarehouseDesiredMigrationVersion(
         ? {}
         : { organization: { $in: organizations } }),
     },
-    { $set: { "settings.desiredMigrationVersion": version } },
+    {
+      $set: { "settings.desiredMigrationVersion": version },
+      $unset: { migrationFailure: "" },
+    },
   );
   return res.matchedCount;
 }
 
-// Warehouse counts by applied version, plus how many are waiting to migrate.
+// Warehouse counts by applied version, how many are waiting to migrate, and
+// which of those failed their last attempt.
 export async function getManagedWarehouseMigrationSummary() {
   const datasources = getCollection("datasources");
-  const [applied, pending] = await Promise.all([
+  const failed = { ...PENDING_FILTER, migrationFailure: { $exists: true } };
+  const [applied, pending, failing, failedDocs] = await Promise.all([
     datasources
       .aggregate<{ _id: number; count: number }>([
         { $match: JSON_WAREHOUSES },
@@ -160,12 +178,42 @@ export async function getManagedWarehouseMigrationSummary() {
       ])
       .toArray(),
     datasources.countDocuments(PENDING_FILTER),
+    datasources.countDocuments(failed),
+    failures()
+      .find(failed, { projection: { organization: 1, migrationFailure: 1 } })
+      .sort({ "migrationFailure.retryAt": 1 })
+      .limit(MAX_FAILURES_LISTED)
+      .toArray(),
   ]);
   return {
     latestVersion: MANAGED_WAREHOUSE_MIGRATION_VERSION,
     applied: applied.map((a) => ({ version: a._id, count: a.count })),
     pending,
+    failing,
+    failures: failedDocs.flatMap(({ organization, migrationFailure }) =>
+      migrationFailure ? [{ organization, ...migrationFailure }] : [],
+    ),
   };
+}
+
+async function recordFailure(organization: string, error: string) {
+  const filter = { ...JSON_WAREHOUSES, organization };
+  const doc = await failures().findOne(filter, {
+    projection: { migrationFailure: 1 },
+  });
+  const attempts = (doc?.migrationFailure?.attempts ?? 0) + 1;
+  await failures().updateOne(filter, {
+    $set: {
+      migrationFailure: {
+        attempts,
+        error,
+        retryAt: new Date(
+          Date.now() +
+            Math.min(RETRY_BASE_MS * 2 ** (attempts - 1), RETRY_MAX_MS),
+        ),
+      },
+    },
+  });
 }
 
 let agenda: Agenda;
@@ -187,13 +235,17 @@ export async function migrateManagedWarehouse(orgId: string) {
         (
           await getCollection("datasources").updateOne(
             { organization: orgId, id: datasource.id, ...result },
-            { $set: { "settings.appliedMigrationVersion": version + 1 } },
+            {
+              $set: { "settings.appliedMigrationVersion": version + 1 },
+              $unset: { migrationFailure: "" },
+            },
           )
         ).matchedCount > 0;
       if (!recorded) {
         logger.warn(
           `Managed warehouse migration v${version + 1} did not complete for org ${orgId}; the sweep will retry`,
         );
+        await recordFailure(orgId, "Interrupted by a concurrent change");
         return;
       }
       logger.info(
@@ -201,8 +253,9 @@ export async function migrateManagedWarehouse(orgId: string) {
       );
     }
   } catch (e) {
-    // Version stays behind, so the next sweep pass retries this org.
+    // Version stays behind, so a later sweep pass retries this org.
     logger.error(e, `Failed to migrate managed warehouse for org ${orgId}`);
+    await recordFailure(orgId, e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -210,7 +263,12 @@ const sweepManagedWarehouseMigrations = async () => {
   // Random batch, so a warehouse that keeps failing can't starve the rest
   const due = await getCollection("datasources")
     .aggregate<{ organization: string }>([
-      { $match: PENDING_FILTER },
+      {
+        $match: {
+          ...PENDING_FILTER,
+          "migrationFailure.retryAt": { $not: { $gt: new Date() } },
+        },
+      },
       { $sample: { size: BATCH_SIZE } },
       { $project: { organization: 1 } },
     ])
