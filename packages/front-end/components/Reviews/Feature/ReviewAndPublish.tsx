@@ -3267,7 +3267,7 @@ export default function ReviewAndPublish({
                 !experimentsStep ? (
                 // Publishing later is the experiment's start to schedule, so
                 // the option shows, off, with where to schedule it instead.
-                <Box mb="5">
+                <Box mt="5" mb="3">
                   <Checkbox
                     label="Automatically publish on a specific date"
                     weight="regular"
