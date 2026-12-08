@@ -694,7 +694,11 @@ export default function SessionReplayPage() {
             )}
             {sessionsData && sessions.length === 0 && (
               <Text color="text-mid">
-                No matching sessions for the current filters.
+                {activeFilters.length > 0
+                  ? "No matching sessions for the current filters."
+                  : permissionsUtil.canViewSessionReplay()
+                    ? "No sessions recorded yet."
+                    : "No sessions you can view. Sessions from SDK Connections that include Projects outside your access are hidden."}
               </Text>
             )}
             {sessionsData &&

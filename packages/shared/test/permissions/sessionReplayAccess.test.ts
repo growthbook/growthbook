@@ -157,7 +157,7 @@ describe("default roles hold the view policy", () => {
     ["experimenter", true],
     ["engineer", true],
     ["gbDefault_projectAdmin", true],
-    ["analyst", false],
+    ["analyst", true],
     ["collaborator", false],
     ["readonly", false],
     ["visualEditor", false],
