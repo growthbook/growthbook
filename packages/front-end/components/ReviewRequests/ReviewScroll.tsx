@@ -71,6 +71,7 @@ import {
   type SectionState,
 } from "./ChangeCards";
 import styles from "./ReviewScroll.module.scss";
+import RetractVerdictMenu from "./RetractVerdictMenu";
 
 const SUMMARY = "summary";
 // On a phone, the revision's heading is a page of its own, before the changes.
@@ -79,6 +80,8 @@ const INTERACTIVE =
   'a, button, input, textarea, select, label, [role="button"], [role="menuitem"], [contenteditable="true"]';
 
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
+// Where a verdict can be taken back: once it has moved the draft's status.
+const RETRACTABLE = ["approved", "changes-requested"];
 
 type Section = {
   key: string;
@@ -411,7 +414,7 @@ function VerdictState({
         : approved
           ? "Approved"
           : "Changes requested";
-  const icon = withdrawn ? null : (
+  const icon = (
     <span className={styles.verdictIcon}>
       {revisionStatusIcon(approved ? "approved" : "changes-requested")}
     </span>
@@ -424,7 +427,7 @@ function VerdictState({
         ? styles.verdictApproved
         : styles.verdictChanges,
   );
-  if (icon && onResolve) {
+  if (onResolve && !done) {
     return (
       <button
         type="button"
@@ -440,16 +443,13 @@ function VerdictState({
     );
   }
   // Just the icon, its wording on hover, so a long label keeps the line.
-  if (icon) {
-    return (
-      <Tooltip content={label}>
-        <span className={className} aria-label={label}>
-          {icon}
-        </span>
-      </Tooltip>
-    );
-  }
-  return <span className={className}>{label}</span>;
+  return (
+    <Tooltip content={label}>
+      <span className={className} aria-label={label}>
+        {icon}
+      </span>
+    </Tooltip>
+  );
 }
 
 // One comment thread beside the line it's about: one line until it's opened
@@ -1434,11 +1434,18 @@ export default function ReviewScroll({
       await apiCall(endpoints.resolveUrl(id), { method: "POST" });
       await refresh();
     },
+    canRetract: (c) =>
+      c.author?.id === userId &&
+      c.decision !== "comment" &&
+      !c.resolved &&
+      !isVerdictLine(c) &&
+      RETRACTABLE.includes(view.status),
+    onRetract: () => retractVerdict(),
   };
-  const retractVerdict = async () => {
+  async function retractVerdict() {
     await apiCall(`${endpoints.base}/undo-review`, { method: "POST" });
     await refresh();
-  };
+  }
   const reply = (parentId: string, text: string) =>
     post(text, { type: "comment", id: parentId });
   const reacting: Reacting | null = view.permissions.canComment
@@ -2038,13 +2045,15 @@ export default function ReviewScroll({
             <Flex direction="column" gap="2" className={styles.general}>
               {decisions.map(({ verdict: v, thread }) => {
                 const changes = v.decision === "changes-requested";
-                const row = (
-                  <Flex align="center" gap="2">
-                    <ReviewerVerdictIcon
-                      status={v.decision}
-                      name={v.name}
-                      timestamp={v.dateCreated ?? undefined}
-                    />
+                const icon = (
+                  <ReviewerVerdictIcon
+                    status={v.decision}
+                    name={v.name}
+                    timestamp={v.dateCreated ?? undefined}
+                  />
+                );
+                const text = (
+                  <>
                     {/* One line of text, so it all sits on one baseline;
                             what they said follows, cut short. */}
                     <span className={styles.decisionLine}>
@@ -2078,6 +2087,37 @@ export default function ReviewScroll({
                     {thread && (
                       <PiCaretRightBold className={styles.decisionCaret} />
                     )}
+                  </>
+                );
+                if (v.userId === userId && RETRACTABLE.includes(view.status)) {
+                  return (
+                    <div key={v.userId} className={styles.decisionBox}>
+                      <Flex align="center" gap="2">
+                        <RetractVerdictMenu
+                          approved={!changes}
+                          onRetract={retractVerdict}
+                        >
+                          {icon}
+                        </RetractVerdictMenu>
+                        {thread ? (
+                          <button
+                            type="button"
+                            className={styles.decisionJump}
+                            onClick={() => jumpToThread(thread)}
+                          >
+                            {text}
+                          </button>
+                        ) : (
+                          text
+                        )}
+                      </Flex>
+                    </div>
+                  );
+                }
+                const row = (
+                  <Flex align="center" gap="2">
+                    {icon}
+                    {text}
                   </Flex>
                 );
                 return thread ? (

@@ -26,6 +26,7 @@ import { RULE_TYPE_LABEL } from "./RuleCards";
 import { ruleFieldLabel } from "./ChangeCards";
 import { commentDomId } from "./highlight";
 import styles from "./ReviewRail.module.scss";
+import { retractLabel } from "./RetractVerdictMenu";
 import { anchorFieldLabel, isVerdictLine, type ThreadItem } from "./utils";
 import { ReactionPicker, ReactionRow, type Reacting } from "./Reactions";
 
@@ -229,6 +230,9 @@ export type OwnComments = {
   // Your own open change requests: marking one resolved.
   canResolve: (c: ReviewComment) => boolean;
   onResolve: (id: string) => Promise<void>;
+  // Your own verdict that still stands: taking it back.
+  canRetract: (c: ReviewComment) => boolean;
+  onRetract: () => Promise<void>;
 };
 
 function CommentEntry({
@@ -259,6 +263,7 @@ function CommentEntry({
 }) {
   const canEdit = own.canEdit(c);
   const canDelete = own.canDelete(c);
+  const canRetract = own.canRetract(c) && !withdrawn && !superseded;
   // Something said, or a verdict, takes a reaction; a retraction doesn't.
   const canReact =
     !!reacting &&
@@ -283,13 +288,16 @@ function CommentEntry({
         aside={aside}
         actions={
           !editing &&
-          ((canReact && !reactions.length) || canEdit || canDelete) ? (
+          ((canReact && !reactions.length) ||
+            canEdit ||
+            canDelete ||
+            canRetract) ? (
             <Flex align="center" gap="1">
               {/* Once it has reactions, adding one is at their end. */}
               {canReact && !reactions.length && (
                 <ReactionPicker onPick={react} />
               )}
-              {(canEdit || canDelete) && (
+              {(canEdit || canDelete || canRetract) && (
                 <DropdownMenu
                   trigger={
                     <MoreMenuTrigger
@@ -304,6 +312,14 @@ function CommentEntry({
                   {canEdit && (
                     <DropdownMenuItem onClick={() => onEditing(true)}>
                       Edit
+                    </DropdownMenuItem>
+                  )}
+                  {canRetract && (
+                    <DropdownMenuItem
+                      keepOpenWhileLoading
+                      onClick={own.onRetract}
+                    >
+                      {retractLabel(c.decision === "approve")}
                     </DropdownMenuItem>
                   )}
                   {canDelete && (

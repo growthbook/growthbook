@@ -138,9 +138,31 @@ button.decisionBox {
   color: var(--gray-8);
   transition: color 0.15s ease;
 
-  button.decisionBox:is(:hover, :focus-visible) & {
+  button.decisionBox:is(:hover, :focus-visible) &,
+  .decisionJump:is(:hover, :focus-visible) & {
     color: var(--gray-11);
   }
+}
+
+// Your own verdict: its icon opens the retract menu, the rest of the line
+// goes to its thread.
+.decisionJump {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
+
+.decisionBox:has(.decisionJump:hover) {
+  border-color: var(--violet-7);
 }
 
 // A group's name over its line.

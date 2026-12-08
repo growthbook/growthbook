@@ -43,6 +43,7 @@ import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
 import { canSendOptionalReview, nonApproverIds } from "./reviewerAsks";
 import { reviewEndpoints } from "./useReviewTarget";
 import styles from "./ReviewerList.module.scss";
+import RetractVerdictMenu from "./RetractVerdictMenu";
 
 type Candidate = {
   type: "user" | "team";
@@ -529,10 +530,35 @@ export default function ReviewerList({
     </Button>
   ) : null;
 
+  const retract = async () => {
+    await apiCall(
+      `${reviewEndpoints(view.engine, view.ref).base}/undo-review`,
+      {
+        method: "POST",
+      },
+    );
+    await mutate();
+  };
+  // Your own standing verdict opens a menu to take it back.
+  const retractable = (r: ReviewViewReviewer, el: ReactNode) =>
+    r.type === "user" &&
+    r.userId === userId &&
+    (r.state === "approved" || r.state === "changes") &&
+    (view.status === "approved" || view.status === "changes-requested") ? (
+      <RetractVerdictMenu approved={r.state === "approved"} onRetract={retract}>
+        {el}
+      </RetractVerdictMenu>
+    ) : (
+      el
+    );
+
   const status = (r: ReviewViewReviewer) => {
-    if (compact) return <ReviewerGlyph r={r} />;
+    if (compact) return retractable(r, <ReviewerGlyph r={r} />);
     const state = REVIEWER_STATE[r.state];
-    const badge = <Badge label={state.label} color={state.color} size="xs" />;
+    const badge = retractable(
+      r,
+      <Badge label={state.label} color={state.color} size="xs" />,
+    );
     return (
       <Flex align="center" gap="1">
         {r.requiredByPolicy && (

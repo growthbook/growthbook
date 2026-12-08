@@ -182,3 +182,16 @@
   font-size: var(--font-size-1);
   color: var(--gray-10);
 }
+
+// Your own verdict's icon, which opens a menu to retract it.
+.verdictTrigger {
+  all: unset;
+  display: inline-flex;
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
