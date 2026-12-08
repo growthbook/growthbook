@@ -2257,7 +2257,12 @@ export default function ReviewScroll({
                     </Button>
                   </div>
                 ) : (
-                  <div className={styles.dock}>
+                  <div
+                    className={clsx(
+                      styles.dock,
+                      shown === SUMMARY && canReview && styles.dockCrowded,
+                    )}
+                  >
                     <Button
                       variant="outline"
                       size="md"
@@ -2323,9 +2328,11 @@ export default function ReviewScroll({
                         size="md"
                         variant="outline"
                         icon={<CommentCount count={here.length} />}
+                        aria-label="Comment"
+                        className={styles.dockComment}
                         onClick={toggleComments}
                       >
-                        Comment
+                        <span className={styles.dockCommentLabel}>Comment</span>
                       </Button>
                     )}
                     {shown !== SUMMARY ? (
