@@ -553,6 +553,7 @@ export default function AnalysisPlanAdvanced({
               <SetupFieldRow
                 label="Unit dimensions"
                 tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
+                content="text"
               >
                 <PrecomputedUnitDimensionsField
                   override={overridesPrecomputedUnitDimensions(experiment)}

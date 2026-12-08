@@ -33,6 +33,7 @@ export default function PrecomputedUnitDimensionsField({
     <Flex direction="column" gap="2">
       <Checkbox
         label="Override Data Source dimensions"
+        weight="regular"
         value={override}
         disabled={disabled}
         setValue={(value) =>
@@ -52,6 +53,7 @@ export default function PrecomputedUnitDimensionsField({
       <Flex direction="column" pl="5">
         {override ? (
           <MultiSelectField
+            aria-label="Unit dimensions"
             value={dimensionIds}
             options={options.map((option) => ({
               ...option,
