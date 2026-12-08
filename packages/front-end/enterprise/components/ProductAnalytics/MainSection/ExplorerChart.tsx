@@ -302,8 +302,9 @@ function ExplorerChartPanel({
     const bareNames = values.map((value, i) => getValueName(value, i));
     return bigNumberCards.map((card, metricIndex) => {
       const bareName = bareNames[metricIndex];
+      const format = valueFormats[metricIndex]?.value ?? "";
       const kind = getKpiValueKind(
-        valueFormats[metricIndex]?.value ?? "",
+        format,
         renderOpts.values[metricIndex]?.showAs ?? null,
       );
       const value = values[metricIndex];
@@ -320,15 +321,11 @@ function ExplorerChartPanel({
         value:
           card.value === null
             ? "—"
-            : formatExplorerValue(
-                card.value,
-                valueFormats[metricIndex]?.value ?? "",
-                {
-                  currency: displayCurrency,
-                  compact: true,
-                  formatPlain: formatNumber,
-                },
-              ) + (kind === "population-percent" ? "%" : ""),
+            : formatExplorerValue(card.value, format, {
+                currency: displayCurrency,
+                compact: true,
+                formatPlain: formatNumber,
+              }) + (kind === "population-percent" ? "%" : ""),
         delta: getKpiDelta({
           compareEnabled,
           current: card.value,
