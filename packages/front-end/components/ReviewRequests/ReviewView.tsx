@@ -464,6 +464,49 @@ function ReviewContent({
     </div>
   );
 
+  const actionsMenu = hasMenu && (
+    <DropdownMenu
+      menuPlacement="end"
+      trigger={<MoreMenuTrigger label="Review actions" />}
+    >
+      {menuActions.filter((a) => a.color !== "red").map(menuItem)}
+      {canRecall && (
+        <DropdownMenuItem onClick={post(`${endpoints.base}/recall-review`)}>
+          Return to draft state
+        </DropdownMenuItem>
+      )}
+      {myVerdict && (
+        <DropdownMenuItem onClick={post(`${endpoints.base}/undo-review`)}>
+          Retract review
+        </DropdownMenuItem>
+      )}
+      {canReopen && (
+        <DropdownMenuItem onClick={post(`${endpoints.base}/reopen`)}>
+          Reopen as draft
+        </DropdownMenuItem>
+      )}
+      {menuActions.filter((a) => a.color === "red").map(menuItem)}
+      {canDiscard && (
+        <DropdownMenuItem
+          color="red"
+          confirmation={{
+            confirmationTitle: "Discard Draft?",
+            getConfirmationContent: async () =>
+              "This closes the request without publishing it. You can reopen it as a draft later.",
+            cta: "Discard",
+            ctaColor: "red",
+            submit: post(
+              endpoints.discard,
+              engine === "generic" ? "{}" : undefined,
+            ),
+          }}
+        >
+          Discard draft
+        </DropdownMenuItem>
+      )}
+    </DropdownMenu>
+  );
+
   const canReview =
     IN_REVIEW.includes(view.status) &&
     view.author?.id !== userId &&
@@ -615,52 +658,6 @@ function ReviewContent({
               { onPublish: () => tools.startPublish(false) },
             ))}
       {quickAction(tools)}
-      {hasMenu && (
-        <DropdownMenu
-          menuPlacement="end"
-          trigger={
-            // The bar's full gap from the button before it, not the ghost
-            // button's pull into it.
-            <MoreMenuTrigger label="Review actions" style={{ marginLeft: 0 }} />
-          }
-        >
-          {menuActions.filter((a) => a.color !== "red").map(menuItem)}
-          {canRecall && (
-            <DropdownMenuItem onClick={post(`${endpoints.base}/recall-review`)}>
-              Return to draft state
-            </DropdownMenuItem>
-          )}
-          {myVerdict && (
-            <DropdownMenuItem onClick={post(`${endpoints.base}/undo-review`)}>
-              Retract review
-            </DropdownMenuItem>
-          )}
-          {canReopen && (
-            <DropdownMenuItem onClick={post(`${endpoints.base}/reopen`)}>
-              Reopen as draft
-            </DropdownMenuItem>
-          )}
-          {menuActions.filter((a) => a.color === "red").map(menuItem)}
-          {canDiscard && (
-            <DropdownMenuItem
-              color="red"
-              confirmation={{
-                confirmationTitle: "Discard Draft?",
-                getConfirmationContent: async () =>
-                  "This closes the request without publishing it. You can reopen it as a draft later.",
-                cta: "Discard",
-                ctaColor: "red",
-                submit: post(
-                  endpoints.discard,
-                  engine === "generic" ? "{}" : undefined,
-                ),
-              }}
-            >
-              Discard draft
-            </DropdownMenuItem>
-          )}
-        </DropdownMenu>
-      )}
     </>
   );
 
@@ -696,7 +693,7 @@ function ReviewContent({
           about={<RevisionAbout view={view} title={title} />}
           heading={(people, comment) => (
             <Box>
-              {(view.author || dates.length > 0) && (
+              {(view.author || dates.length > 0 || actionsMenu) && (
                 <Flex align="center" gap="2" wrap="wrap" mb="3">
                   {view.author && (
                     <>
@@ -718,6 +715,7 @@ function ReviewContent({
                       </Fragment>
                     ))}
                   </Text>
+                  {actionsMenu && <Box ml="auto">{actionsMenu}</Box>}
                 </Flex>
               )}
               {titleBlock}
