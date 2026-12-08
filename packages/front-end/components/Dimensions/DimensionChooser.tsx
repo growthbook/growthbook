@@ -68,7 +68,6 @@ export interface Props {
   labelClassName?: string;
   showHelp?: boolean;
   newUi?: boolean;
-  // A bordered button, for a toolbar, instead of a labelled link.
   buttonTrigger?: boolean;
   resetAnalysisBarSettings?: () => void;
   analysis?: ExperimentSnapshotAnalysis;

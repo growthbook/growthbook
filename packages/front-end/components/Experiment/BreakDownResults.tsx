@@ -44,7 +44,6 @@ import ResultsTable, {
   REDESIGN_SLICE_INDENT,
 } from "@/components/Experiment/ResultsTable";
 import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
-import Text from "@/ui/Text";
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import { getRenderLabelColumn } from "@/components/Experiment/CompactResults";
 import FunnelStepLabel from "@/components/Experiment/FunnelStepLabel";
@@ -83,7 +82,7 @@ export const includeVariation = (
   );
 };
 
-export const RESULT_GROUP_LABELS = {
+const RESULT_GROUP_LABELS = {
   goal: "Goal Metrics",
   secondary: "Secondary Metrics",
   guardrail: "Guardrail Metrics",
@@ -113,6 +112,7 @@ const BreakDownResults: FC<{
   idPrefix?: string;
   dimensionId: string;
   dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
   isLatestPhase: boolean;
   phase: number;
   startDate: string;
@@ -158,6 +158,7 @@ const BreakDownResults: FC<{
   significanceThresholds,
   dimensionId,
   dimensionValuesFilter,
+  setDimensionValuesFilter,
   results,
   queryStatusData,
   variations,
@@ -254,6 +255,8 @@ const BreakDownResults: FC<{
         undefined,
     ) || "Dimension";
 
+  const dimensionValues = useMemo(() => results.map((r) => r.name), [results]);
+
   const { tables } = useExperimentDimensionRows({
     results,
     goalMetrics,
@@ -287,9 +290,6 @@ const BreakDownResults: FC<{
         row: ExperimentTableRow,
         options?: Omit<DrilldownOptions, "dimensionInfo">,
       ) => {
-        // A label-only row names a metric or reveals held-back values; it has
-        // no dimension value to drill into.
-        if (row.labelOnly) return;
         const rawValue = getRowDimensionValue(row);
         const value = formatDimensionValueForDisplay(rawValue);
         drilldownContext.openDrilldown(row, {
@@ -303,15 +303,24 @@ const BreakDownResults: FC<{
   // label row for its name, and holds back all but the first few dimension
   // values behind "Show all values".
   const displayTables = redesign
-    ? (["goal", "secondary", "guardrail"] as const)
-        .map((resultGroup) => {
-          const sectionTables = tables.filter(
-            (t) => t.rows[0]?.resultGroup === resultGroup,
-          );
-          return {
+    ? (["goal", "secondary", "guardrail"] as const).flatMap((resultGroup) => {
+        const sectionTables = tables.filter(
+          (t) => t.rows[0]?.resultGroup === resultGroup,
+        );
+        if (!sectionTables.length) return [];
+        return [
+          {
             resultGroup,
-            metric: sectionTables[0]?.metric,
-            rows: sectionTables.flatMap<ExperimentTableRow>((t) => {
+            metric: sectionTables[0].metric,
+            rows: sectionTables.flatMap((t) => {
+              const labelRow: ExperimentTableRow = {
+                label: t.metric.name,
+                metric: t.metric,
+                metricOverrideFields: [],
+                variations: [],
+                resultGroup,
+                labelOnly: true,
+              };
               const { rows: valueRows, hiddenCount } = showAllValues[
                 t.metric.id
               ]
@@ -322,33 +331,18 @@ const BreakDownResults: FC<{
                   );
               return [
                 {
-                  label: t.metric.name,
-                  metric: t.metric,
-                  metricOverrideFields: [],
-                  variations: [],
-                  resultGroup,
-                  labelOnly: true,
+                  ...labelRow,
                   replacedByMetricName: t.rows[0]?.replacedByMetricName,
                 },
                 ...valueRows,
                 ...(hiddenCount
-                  ? [
-                      {
-                        label: "",
-                        metric: t.metric,
-                        metricOverrideFields: [],
-                        variations: [],
-                        resultGroup,
-                        labelOnly: true,
-                        showAllValues: hiddenCount,
-                      } as ExperimentTableRow,
-                    ]
+                  ? [{ ...labelRow, label: "", showAllValues: hiddenCount }]
                   : []),
               ];
             }),
-          };
-        })
-        .flatMap((t) => (t.metric ? [{ ...t, metric: t.metric }] : []))
+          },
+        ];
+      })
     : tables.map((t) => ({ ...t, resultGroup: t.rows[0]?.resultGroup }));
 
   // Built from every row, not the displayed ones: the cut held back by
@@ -370,9 +364,9 @@ const BreakDownResults: FC<{
 
   return (
     <div className="mb-3">
-      <div className="mb-4">
+      <div className={redesign ? undefined : "mb-4"}>
         {dimensionId === "pre:activation" && activationMetricObj && (
-          <Callout status="info" mt="1" mx="3">
+          <Callout status="info" mt="1" mx="3" mb={redesign ? "3" : undefined}>
             Your experiment has an Activation Metric (
             <strong>{activationMetricObj?.name}</strong>
             ). This report lets you compare activated users with those who
@@ -442,6 +436,9 @@ const BreakDownResults: FC<{
               variations={variations}
               variationFilter={variationFilter}
               setVariationFilter={setVariationFilter}
+              dimensionValues={dimensionValues}
+              dimensionValuesFilter={dimensionValuesFilter}
+              setDimensionValuesFilter={setDimensionValuesFilter}
               baselineRow={baselineRow}
               columnsFilter={columnsFilter}
               rows={visibleRows}
@@ -475,7 +472,7 @@ const BreakDownResults: FC<{
               pValueCorrection={pValueCorrection}
               differenceType={differenceType}
               setDifferenceType={setDifferenceType}
-              renderLabelColumn={({ label, row }) => {
+              renderLabelColumn={({ label, row, maxRows }) => {
                 if (row?.showAllValues) {
                   return (
                     <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
@@ -535,6 +532,7 @@ const BreakDownResults: FC<{
                         label,
                         metric: row.metric,
                         row,
+                        maxRows: redesign ? maxRows : undefined,
                       })}
                     </div>
                   );
@@ -555,21 +553,6 @@ const BreakDownResults: FC<{
                   typeof label === "string" && label
                     ? formatDimensionValueForDisplay(label)
                     : "unknown";
-                const value = label ? (
-                  label === NULL_DIMENSION_VALUE ? (
-                    <em>{formatDimensionValueForDisplay(label)}</em>
-                  ) : typeof label === "string" ? (
-                    <TruncatedText
-                      text={label}
-                      weight="semibold"
-                      color={redesign ? "text-high" : undefined}
-                    />
-                  ) : (
-                    label
-                  )
-                ) : (
-                  <em>unknown</em>
-                );
                 return (
                   <Flex
                     align="center"
@@ -578,7 +561,6 @@ const BreakDownResults: FC<{
                     className={redesign ? undefined : "pl-3 font-weight-bold"}
                     style={{
                       color: redesign ? undefined : "var(--color-text-mid)",
-                      // Under its metric's name.
                       paddingLeft: redesign
                         ? REDESIGN_DIMENSION_VALUE_INDENT
                         : undefined,
@@ -615,6 +597,9 @@ const BreakDownResults: FC<{
                                 : `Expand ${childLabel} for ${rowName}`
                             }
                             onClick={() => toggleExpandedRow(parentRowId)}
+                            style={
+                              redesign ? { padding: 4, margin: -4 } : undefined
+                            }
                           >
                             <ResultsRowCaret
                               open={isExpanded}
@@ -628,19 +613,20 @@ const BreakDownResults: FC<{
                       className={hasSteps && !redesign ? "ml-2" : undefined}
                       style={{ minWidth: 0 }}
                     >
-                      {redesign ? (
-                        <Flex align="center" style={{ minWidth: 0 }}>
-                          <Text
-                            weight="regular"
-                            color="text-mid"
-                            whiteSpace="nowrap"
-                          >
-                            {dimension}:&nbsp;
-                          </Text>
-                          {value}
-                        </Flex>
+                      {label ? (
+                        label === NULL_DIMENSION_VALUE ? (
+                          <em>{formatDimensionValueForDisplay(label)}</em>
+                        ) : typeof label === "string" ? (
+                          <TruncatedText
+                            text={label}
+                            weight="semibold"
+                            color={redesign ? "text-high" : undefined}
+                          />
+                        ) : (
+                          label
+                        )
                       ) : (
-                        value
+                        <em>unknown</em>
                       )}
                     </span>
                     {row && statsAdjustmentImpacts.length ? (

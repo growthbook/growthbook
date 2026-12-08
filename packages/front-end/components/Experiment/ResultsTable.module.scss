@@ -20,65 +20,152 @@
   border-radius: var(--table-card-radius);
   overflow: clip;
   margin-bottom: var(--space-4);
-}
 
-// The redesign's dimension breakdown: values shade under their metric's
-// unshaded name, and what expands under a value shades further.
-.dimensionBreakdown {
-  :global(tbody.results-group-row):not(.labelGroup) {
-    background-color: var(--slate-a2);
+  // The graph fills its row from outside the row's layout: in flow, a graph
+  // drawn at one height would hold its row to that height from then on.
+  :global(td.graph-cell) {
+    position: relative;
+
+    > * {
+      position: absolute;
+      inset: 0;
+    }
+
+    :global(.aligned-graph) {
+      height: 100%;
+    }
   }
 
-  :global(tbody.results-group-row.child-row) {
-    background-color: var(--slate-a3);
+  // The selectors below have to outweigh the cell rules in global.scss.
+  :global(table.experiment-results) tbody tr {
+    td.nameCell,
+    td.variationCell:not(.singleRow) {
+      vertical-align: top;
+      background-color: var(--color-panel-solid);
+      box-shadow: var(--slate-a4) -1px 0 inset;
+    }
+
+    // The bottom padding is where a pinned name comes to rest: as far above
+    // the last row's edge as it sits in a row of its own.
+    td.nameCell {
+      padding: 16px 12px 16px 0;
+      line-height: 1.3;
+    }
+
+    // The expand button is placed from this box's edge, so the cell's left
+    // padding sits inside it.
+    td.nameCell > .stickyName {
+      padding-left: var(--space-1);
+    }
+
+    // A name beside a single row has only that row's height to wrap in.
+    td.nameCell.singleRow {
+      vertical-align: middle;
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+
+    td.variationCell {
+      padding: 14px 8px 18px 12px;
+    }
+
+    // A variation with one row is a cell of that row, not a column beside it.
+    td.variationCell.singleRow {
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+
+    td.dimensionCell {
+      padding-left: 8px;
+    }
+
+    &.dimensionRow {
+      background-color: var(--slate-a2);
+    }
+
+    &.childRow {
+      background-color: var(--slate-a3);
+    }
   }
 
-  tbody.labelGroup {
+  // The shade of a slice or funnel step's row shows through its name.
+  :global(table.experiment-results) :global(tbody.child-row) tr td.nameCell {
     background-color: transparent;
   }
-}
 
-.dimensionBreakdown,
-.metricSlices {
-  :global(tr.results-label-row) > td:first-of-type {
-    padding-left: 10px;
+  // The card's border closes the table; a metric's closing rule above it
+  // would thicken the line.
+  :global(table.experiment-results) tbody:last-of-type tr:last-of-type {
+    box-shadow: none;
+  }
+
+  tr.clickableCells {
+    cursor: pointer;
+
+    // Not the cells coloured for significance: the hover would replace that.
+    &:hover
+      > td:not([rowspan]):not(
+        :global(.won.results-pval),
+        :global(.lost.results-pval),
+        :global(.won.results-ctw),
+        :global(.lost.results-ctw)
+      ) {
+      background-color: var(--slate-a2);
+    }
   }
 }
 
-.sectionCard {
-  :global(td.graph-cell) > *,
-  :global(td.graph-cell) :global(.aligned-graph) {
-    height: 100%;
+// A row paints its own line across any name that spans it, so where names
+// span rows each cell draws the line above itself instead.
+.sectionCard.spanningNames :global(table.experiment-results) {
+  tbody:global(.results-group-row) {
+    tr {
+      box-shadow: none;
+    }
+
+    tr > td {
+      border-top: 1px solid rgba(102, 102, 102, 0.05);
+    }
+
+    tr:first-child > td {
+      border-top: 2px solid rgba(102, 102, 102, 0.1);
+    }
+
+    tr.variationStart > td {
+      border-top-color: var(--slate-a4);
+    }
+  }
+
+  tbody:first-of-type tr:first-child > td {
+    border-top: none;
+  }
+
+  // A metric's first slice or funnel step follows it as its next row would.
+  tbody:not(:global(.child-row))
+    + tbody:global(.child-row)
+    tr:first-child
+    > td {
+    border-top: 1px solid rgba(102, 102, 102, 0.05);
   }
 }
 
-.dimensionBreakdown,
-.metricSlices {
-  :global(tbody.results-group-row)
-    tr:last-of-type:not(:global(.slice-collapsed)):not(
-      :global(.slice-expanded)
-    ) {
-    box-shadow: var(--gray-a4) 0 -1px inset;
+.stickyName {
+  position: sticky;
+  // Below the sticky column header (36px), with the name cell's top padding.
+  top: calc(var(--tabs-bottom, 0px) + 52px);
+
+  // As for the column header: a scrolling wrapper would pin it to the
+  // wrapper, not the page. Still positioned: the expand button is placed
+  // from this box.
+  :global(.overflowing) & {
+    position: relative;
+    top: auto;
   }
-}
 
-.dimensionBreakdown
-  tbody.labelGroup:not(:first-of-type)
-  tr:last-of-type:not(:global(.slice-collapsed)):not(:global(.slice-expanded)) {
-  box-shadow:
-    var(--slate-a5) 0 1px inset,
-    var(--gray-a3) 0 -1px inset;
-}
-
-// A metric's first row, where its slices are the rows beneath it.
-.metricSlices
-  :global(tbody.results-group-row):not(:global(.child-row)):not(:first-of-type)
-  tr:first-of-type:not(:global(.slice-collapsed)):not(
-    :global(.slice-expanded)
-  ) {
-  box-shadow:
-    var(--slate-a5) 0 1px inset,
-    var(--gray-a3) 0 -1px inset;
+  @media (max-width: 900px) {
+    position: relative;
+    top: auto;
+  }
 }
 
 .timeSeriesCell {

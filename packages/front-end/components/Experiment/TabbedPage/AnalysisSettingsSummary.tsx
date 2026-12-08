@@ -88,7 +88,6 @@ import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
-import { useBaselineChange } from "@/components/Experiment/BaselineChooserColumnLabel";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
@@ -129,7 +128,10 @@ export interface Props {
   showValue?: boolean;
   setShowValue?: (show: boolean) => void;
   setBaselineRow?: (baselineRow: number) => void;
+  setDifferenceType?: (differenceType: DifferenceType) => void;
   setVariationFilter?: (variationFilter: number[]) => void;
+  dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
 }
 
 const numberFormatter = Intl.NumberFormat();
@@ -173,7 +175,10 @@ export default function AnalysisSettingsSummary({
   showValue = true,
   setShowValue,
   setBaselineRow,
+  setDifferenceType,
   setVariationFilter,
+  dimensionValuesFilter,
+  setDimensionValuesFilter,
 }: Props) {
   const resultsRedesign = useResultsRedesign();
   const {
@@ -227,15 +232,6 @@ export default function AnalysisSettingsSummary({
     setDimension: setSnapshotDimension,
     phase,
   } = useSnapshot();
-
-  const { handleBaselineChange } = useBaselineChange({
-    baselineRow: baselineRow ?? 0,
-    setBaselineRow,
-    snapshot,
-    analysis,
-    setAnalysisSettings,
-    mutate: () => mutate({ inPlace: true }),
-  });
 
   // Track previous latest status to detect transition from "running" to "success"
   const previousLatestStatusRef = useRef<string | undefined>(latest?.status);
@@ -786,11 +782,7 @@ export default function AnalysisSettingsSummary({
   // Render if filters are active OR at least one filter type is available
   const shouldRenderMetricFilter = hasActiveFilters || hasAnyAvailableFilter;
 
-  // Hidden variations and a baseline other than the default count as changes,
-  // like filters do.
-  const otherViewChanges =
-    (variationFilter?.length ?? 0) + (baselineRow ? 1 : 0);
-  // Units per dimension value, where the results break down by one.
+  const isDateCohort = snapshot?.dimension?.startsWith("pre:date") ?? false;
   const breakdownDimensionId =
     analysis?.settings?.dimensions?.[0] ?? snapshot?.dimension ?? "";
   const showDimensionBreakdown =
@@ -1069,12 +1061,17 @@ export default function AnalysisSettingsSummary({
                   dimension={dimension}
                   {...(resultsRedesign
                     ? {
-                        title: "View Options",
-                        extraChangeCount: otherViewChanges,
-                        onClearExtras: () => {
-                          if (baselineRow) handleBaselineChange(0);
-                          setVariationFilter?.([]);
-                        },
+                        variations,
+                        baselineRow: baselineRow ?? 0,
+                        variationFilter,
+                        setVariationFilter: isDateCohort
+                          ? undefined
+                          : setVariationFilter,
+                        dimensionValues: breakdownDimensionId
+                          ? (analysis?.results ?? []).map((r) => r.name)
+                          : [],
+                        dimensionValuesFilter,
+                        setDimensionValuesFilter,
                         trigger: (activeFilterCount: number) => (
                           <Button
                             variant="outline"
@@ -1085,27 +1082,25 @@ export default function AnalysisSettingsSummary({
                           >
                             <Flex align="center" gap="1">
                               <PiSlidersHorizontal size={16} />
-                              {activeFilterCount + otherViewChanges > 0 ? (
+                              {activeFilterCount > 0 ? (
                                 <Badge
                                   color="indigo"
                                   variant="solid"
                                   radius="full"
-                                  label={String(
-                                    activeFilterCount + otherViewChanges,
-                                  )}
+                                  label={String(activeFilterCount)}
                                   style={{ minWidth: 18, height: 18 }}
                                 />
                               ) : null}
                             </Flex>
                           </Button>
                         ),
-                        children: (
+                        viewOptions: (
                           <ResultsViewOptions
                             variations={variations}
                             baselineRow={baselineRow ?? 0}
                             setBaselineRow={setBaselineRow}
-                            variationFilter={variationFilter ?? []}
-                            setVariationFilter={setVariationFilter}
+                            differenceType={differenceType ?? "relative"}
+                            setDifferenceType={setDifferenceType}
                             showValue={showValue}
                             setShowValue={setShowValue}
                           />

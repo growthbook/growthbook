@@ -666,25 +666,10 @@ export function limitDimensionValueRows(
   rows: ExperimentTableRow[],
   limit: number,
 ): { rows: ExperimentTableRow[]; hiddenCount: number } {
-  const kept: ExperimentTableRow[] = [];
   let valuesSeen = 0;
-  let hiddenCount = 0;
-  let droppingChildren = false;
-
-  rows.forEach((row) => {
-    if (row.isChildRow) {
-      if (!droppingChildren) kept.push(row);
-      return;
-    }
-    valuesSeen++;
-    if (valuesSeen > limit) {
-      hiddenCount++;
-      droppingChildren = true;
-      return;
-    }
-    droppingChildren = false;
-    kept.push(row);
+  const kept = rows.filter((row) => {
+    if (!row.isChildRow) valuesSeen++;
+    return valuesSeen <= limit;
   });
-
-  return { rows: kept, hiddenCount };
+  return { rows: kept, hiddenCount: Math.max(valuesSeen - limit, 0) };
 }

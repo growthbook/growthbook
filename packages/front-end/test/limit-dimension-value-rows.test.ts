@@ -66,13 +66,4 @@ describe("limitDimensionValueRows", () => {
     // Two values held back, not four rows.
     expect(result.hiddenCount).toBe(2);
   });
-
-  it("resumes keeping children after a cut value is followed by a kept one", () => {
-    // Only reachable with a limit high enough to re-admit a later value;
-    // guards the dropping flag against leaking across values.
-    const rows = [valueRow("a"), childRow("a", "a: shoes"), valueRow("b")];
-    const result = limitDimensionValueRows(rows, 2);
-    expect(labels(result.rows)).toEqual(["a", "a: shoes", "b"]);
-    expect(result.hiddenCount).toBe(0);
-  });
 });

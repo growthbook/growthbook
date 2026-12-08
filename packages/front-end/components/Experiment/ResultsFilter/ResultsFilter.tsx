@@ -3,6 +3,7 @@ import { Flex, Box, Heading } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import { FactTableColumnType } from "shared/types/fact-table";
 import {
+  formatDimensionValueForDisplay,
   parseSliceQueryString,
   isMetricGroupId,
   ExperimentMetricDefinition,
@@ -10,6 +11,7 @@ import {
   generateSelectAllSliceString,
 } from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
+import { ExperimentReportVariation } from "shared/types/report";
 import clsx from "clsx";
 import { FormatOptionLabelMeta } from "react-select";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -20,6 +22,7 @@ import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import HelperText from "@/ui/HelperText";
+import VariationLabel from "@/ui/VariationLabel";
 import { useUser } from "@/services/UserContext";
 import MetricName from "@/components/Metrics/MetricName";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -316,6 +319,23 @@ export function getMetricOptions({
   return { groups, metrics };
 }
 
+function FilterRow({
+  label,
+  children,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Flex gap="2" p="3" mb="2" align="center" className="bg-highlight rounded">
+      <Heading size="2" weight="medium" mb="0" style={{ width: 80 }}>
+        {label}
+      </Heading>
+      {children}
+    </Flex>
+  );
+}
+
 export default function ResultsFilter({
   availableMetricTags = [],
   metricTagFilter = [],
@@ -330,10 +350,14 @@ export default function ResultsFilter({
   setShowMetricFilter,
   dimension,
   trigger,
-  title = "Filters",
-  children,
-  onClearExtras,
-  extraChangeCount = 0,
+  viewOptions,
+  variations = [],
+  baselineRow = 0,
+  variationFilter = [],
+  setVariationFilter,
+  dimensionValues = [],
+  dimensionValuesFilter = [],
+  setDimensionValuesFilter,
 }: {
   availableMetricTags?: string[];
   metricTagFilter?: string[];
@@ -356,11 +380,16 @@ export default function ResultsFilter({
   dimension?: string;
   // Replaces the "Filters" button; it then stands alone, without "Clear".
   trigger?: (activeFilterCount: number) => ReactNode;
-  title?: string;
-  // More sections, under the filters.
-  children?: ReactNode;
-  onClearExtras?: () => void;
-  extraChangeCount?: number;
+  viewOptions?: ReactNode;
+  variations?: ExperimentReportVariation[];
+  baselineRow?: number;
+  // The indexes of the variations hidden from the comparison.
+  variationFilter?: number[];
+  setVariationFilter?: (variationFilter: number[]) => void;
+  dimensionValues?: string[];
+  // The dimension values shown; none means all of them.
+  dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
 }) {
   const { hasCommercialFeature } = useUser();
   const hasMetricSlicesFeature = hasCommercialFeature("metric-slices");
@@ -368,15 +397,27 @@ export default function ResultsFilter({
   const { getExperimentMetricById, getMetricGroupById, getTagById } =
     useDefinitions();
 
+  const comparedVariations = variations
+    .map((variation, index) => ({ ...variation, index }))
+    .filter((v) => v.index !== baselineRow);
+  const hiddenVariationCount = setVariationFilter ? variationFilter.length : 0;
+  const shownDimensionValueCount = setDimensionValuesFilter
+    ? dimensionValuesFilter.length
+    : 0;
+
   const filteringApplied =
     metricTagFilter?.length > 0 ||
     metricsFilter?.length > 0 ||
-    sliceTagsFilter?.length > 0;
+    sliceTagsFilter?.length > 0 ||
+    hiddenVariationCount > 0 ||
+    shownDimensionValueCount > 0;
 
   const activeFilterCount =
     (metricTagFilter?.length || 0) +
     (metricsFilter?.length || 0) +
-    (sliceTagsFilter?.length || 0);
+    (sliceTagsFilter?.length || 0) +
+    hiddenVariationCount +
+    shownDimensionValueCount;
 
   const sliceOptions = useMemo(
     () =>
@@ -451,22 +492,23 @@ export default function ResultsFilter({
       content={
         <Flex direction="column" justify="between" style={{ width: 550 }}>
           <Box>
+            {viewOptions}
             <Flex align="center" justify="between" mb="2">
-              <Heading size="2" weight="medium">
+              <Heading size="2" weight={viewOptions ? "bold" : "medium"}>
                 <Flex align="center" gap="1">
-                  {title}
-                  {activeFilterCount + extraChangeCount > 0 && (
+                  Filters
+                  {activeFilterCount > 0 && (
                     <Badge
                       color="indigo"
                       variant="solid"
                       radius="full"
-                      label={String(activeFilterCount + extraChangeCount)}
+                      label={String(activeFilterCount)}
                       style={{ minWidth: 18, height: 18 }}
                     />
                   )}
                 </Flex>
               </Heading>
-              {filteringApplied || extraChangeCount > 0 ? (
+              {filteringApplied ? (
                 <Link
                   color="red"
                   className="font-weight-bold position-relative"
@@ -475,69 +517,22 @@ export default function ResultsFilter({
                     setMetricTagFilter?.([]);
                     setMetricsFilter?.([]);
                     setSliceTagsFilter?.([]);
-                    onClearExtras?.();
+                    setVariationFilter?.([]);
+                    setDimensionValuesFilter?.([]);
                   }}
                 >
                   Clear all
                 </Link>
               ) : null}
             </Flex>
-            {sliceOptions.length > 0 && hasMetricSlicesFeature && (
-              <Flex
-                gap="2"
-                p="3"
-                mb="2"
-                align="center"
-                className="bg-highlight rounded"
-              >
-                <Box style={{ width: 80 }}>
-                  <Heading size="2" weight="medium" mb="0">
-                    {dimension && (sliceTagsFilter?.length || 0) > 0 ? (
-                      <Tooltip body="Slice filters are ignored when a unit dimension is set">
-                        <HelperText status="warning">Slices</HelperText>
-                      </Tooltip>
-                    ) : (
-                      "Slices"
-                    )}
-                  </Heading>
-                </Box>
-                <MultiSelectField
-                  legacyHeight
-                  customClassName="multiselect-unfixed"
-                  containerClassName="w-100"
-                  placeholder="Type to search..."
-                  value={sliceTagsFilter || []}
-                  options={sliceOptions.map(({ value, isOrphaned }) => ({
-                    label: value,
-                    value,
-                    isOrphaned,
-                  }))}
-                  formatOptionLabel={formatSliceOptionLabelCallback}
-                  onChange={(v) => {
-                    setSliceTagsFilter?.(v);
-                    return;
-                  }}
-                  sort={false}
-                />
-              </Flex>
-            )}
             {(metricOptions.groups.length > 0 ||
               metricOptions.metrics.length > 0) && (
-              <Flex
-                gap="2"
-                p="3"
-                mb="2"
-                align="center"
-                className="bg-highlight rounded"
-              >
-                <Heading size="2" weight="medium" mb="0" style={{ width: 80 }}>
-                  Metrics
-                </Heading>
+              <FilterRow label="Metrics">
                 <MultiSelectField
                   legacyHeight
                   customClassName="multiselect-unfixed"
                   containerClassName="w-100"
-                  placeholder="Type to search..."
+                  placeholder="All"
                   value={metricsFilter || []}
                   options={[
                     ...(hasMetricGroupsFeature &&
@@ -587,26 +582,104 @@ export default function ResultsFilter({
                   }}
                   sort={false}
                 />
-              </Flex>
+              </FilterRow>
+            )}
+            {setVariationFilter && comparedVariations.length > 1 && (
+              <FilterRow label="Variations">
+                <MultiSelectField
+                  legacyHeight
+                  customClassName="multiselect-unfixed"
+                  containerClassName="w-100"
+                  placeholder="All"
+                  value={
+                    variationFilter.length > 0
+                      ? comparedVariations
+                          .filter((v) => !variationFilter.includes(v.index))
+                          .map((v) => String(v.index))
+                      : []
+                  }
+                  options={comparedVariations.map((v) => ({
+                    label: v.name,
+                    value: String(v.index),
+                  }))}
+                  formatOptionLabel={(option: SingleValue) => (
+                    <VariationLabel
+                      number={Number(option.value)}
+                      name={option.label}
+                    />
+                  )}
+                  onChange={(shown) => {
+                    // None picked compares them all, as with every filter here.
+                    setVariationFilter(
+                      shown.length === 0
+                        ? []
+                        : comparedVariations
+                            .filter((v) => !shown.includes(String(v.index)))
+                            .map((v) => v.index),
+                    );
+                  }}
+                  sort={false}
+                />
+              </FilterRow>
+            )}
+            {setDimensionValuesFilter && dimensionValues.length > 1 && (
+              <FilterRow label="Dimension">
+                <MultiSelectField
+                  legacyHeight
+                  customClassName="multiselect-unfixed"
+                  containerClassName="w-100"
+                  placeholder="All"
+                  value={dimensionValuesFilter}
+                  options={dimensionValues.map((value) => ({
+                    label: formatDimensionValueForDisplay(value),
+                    value,
+                  }))}
+                  onChange={setDimensionValuesFilter}
+                  sort={false}
+                />
+              </FilterRow>
+            )}
+            {sliceOptions.length > 0 && hasMetricSlicesFeature && (
+              <FilterRow
+                label={
+                  dimension && (sliceTagsFilter?.length || 0) > 0 ? (
+                    <Tooltip body="Slice filters are ignored when a unit dimension is set">
+                      <HelperText status="warning">Slices</HelperText>
+                    </Tooltip>
+                  ) : (
+                    "Slices"
+                  )
+                }
+              >
+                <MultiSelectField
+                  legacyHeight
+                  customClassName="multiselect-unfixed"
+                  containerClassName="w-100"
+                  placeholder="All"
+                  value={sliceTagsFilter || []}
+                  options={sliceOptions.map(({ value, isOrphaned }) => ({
+                    label: value,
+                    value,
+                    isOrphaned,
+                  }))}
+                  formatOptionLabel={formatSliceOptionLabelCallback}
+                  onChange={(v) => {
+                    setSliceTagsFilter?.(v);
+                    return;
+                  }}
+                  sort={false}
+                />
+              </FilterRow>
             )}
             {metricTagOptions.length > 0 && (
-              <Flex
-                gap="2"
-                p="3"
-                mb="2"
-                align="center"
-                className="bg-highlight rounded"
-              >
-                <Heading size="2" weight="medium" mb="0" style={{ width: 80 }}>
-                  Tags
-                </Heading>
+              <FilterRow label="Tags">
                 <Box className="w-100">
                   <TagsInput
                     value={metricTagFilter || []}
                     onChange={(v) => {
                       setMetricTagFilter?.(v);
                     }}
-                    prompt="Type to search..."
+                    prompt="All"
                     closeMenuOnSelect={false}
                     autoFocus={false}
                     creatable={false}
@@ -618,9 +691,8 @@ export default function ResultsFilter({
                     }))}
                   />
                 </Box>
-              </Flex>
+              </FilterRow>
             )}
-            {children}
           </Box>
         </Flex>
       }

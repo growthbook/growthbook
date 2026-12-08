@@ -7,7 +7,7 @@ import {
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
 } from "shared/experiments";
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   ExperimentSnapshotReportArgs,
   ReportInterface,
@@ -120,6 +120,14 @@ export default function ResultsTab({
 
   const [analysisSettingsOpen, setAnalysisSettingsOpen] = useState(false);
 
+  const [dimensionValuesFilter, setDimensionValuesFilter] = useState<string[]>(
+    [],
+  );
+  // Another dimension has other values.
+  useEffect(() => {
+    setDimensionValuesFilter([]);
+  }, [analysisBarSettings.dimension]);
+
   const router = useRouter();
   const resultsRedesign = useResultsRedesign();
 
@@ -230,6 +238,7 @@ export default function ResultsTab({
   const onSnapshotSuccessfulUpdate = useCallback(() => {
     // Reset analysis settings to default
     setAnalysisSettings(null);
+    setDimensionValuesFilter([]);
     setAnalysisBarSettings((prev) => ({
       ...prev,
       dimension: isDimensionPrecomputed(
@@ -305,9 +314,14 @@ export default function ResultsTab({
       setBaselineRow={(baselineRow) =>
         setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
       }
+      setDifferenceType={(differenceType) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, differenceType }))
+      }
       setVariationFilter={(variationFilter) =>
         setAnalysisBarSettings((prev) => ({ ...prev, variationFilter }))
       }
+      dimensionValuesFilter={dimensionValuesFilter}
+      setDimensionValuesFilter={setDimensionValuesFilter}
     />
   );
 
@@ -552,6 +566,8 @@ export default function ResultsTab({
                   metricTagFilter={metricTagFilter}
                   metricsFilter={metricsFilter}
                   sliceTagsFilter={sliceTagsFilter}
+                  dimensionValuesFilter={dimensionValuesFilter}
+                  setDimensionValuesFilter={setDimensionValuesFilter}
                   setTab={setTab}
                   sortBy={sortBy}
                   setSortBy={setSortBy}

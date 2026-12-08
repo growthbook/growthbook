@@ -76,6 +76,8 @@ const Results: FC<{
   metricTagFilter?: string[];
   metricsFilter?: string[];
   sliceTagsFilter?: string[];
+  dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
   isTabActive?: boolean;
   setTab?: (tab: ExperimentTab) => void;
   sortBy?: "significance" | "change" | null;
@@ -94,6 +96,8 @@ const Results: FC<{
   metricTagFilter,
   metricsFilter,
   sliceTagsFilter,
+  dimensionValuesFilter,
+  setDimensionValuesFilter,
   isTabActive = true,
   setTab,
   sortBy,
@@ -462,6 +466,8 @@ const Results: FC<{
               dimensionId={
                 analysis?.settings?.dimensions?.[0] ?? snapshot.dimension ?? ""
               }
+              dimensionValuesFilter={dimensionValuesFilter}
+              setDimensionValuesFilter={setDimensionValuesFilter}
               showErrorsOnQuantileMetrics={showErrorsOnQuantileMetrics}
               isLatestPhase={phase === experiment.phases.length - 1}
               phase={phase}

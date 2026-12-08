@@ -1,44 +1,69 @@
 import { useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { ExperimentReportVariation } from "shared/types/report";
+import { DifferenceType } from "shared/types/stats";
 import BaselineChooserColumnLabel from "@/components/Experiment/BaselineChooserColumnLabel";
+import {
+  differenceTypeMap,
+  useDifferenceTypeChange,
+} from "@/components/Experiment/DifferenceTypeChooserChangeColumnLabel";
 import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
-import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
-import VariationLabel from "@/ui/VariationLabel";
+import { Select, SelectItem } from "@/ui/Select";
+import Switch from "@/ui/Switch";
 
-// What View Options holds beyond the filters: the baseline, which variations
-// are compared to it, and which columns show.
 export default function ResultsViewOptions({
   variations,
   baselineRow,
   setBaselineRow,
-  variationFilter,
-  setVariationFilter,
+  differenceType,
+  setDifferenceType,
   showValue,
   setShowValue,
 }: {
   variations: ExperimentReportVariation[];
   baselineRow: number;
   setBaselineRow?: (baselineRow: number) => void;
-  variationFilter: number[];
-  setVariationFilter?: (variationFilter: number[]) => void;
+  differenceType: DifferenceType;
+  setDifferenceType?: (differenceType: DifferenceType) => void;
   showValue: boolean;
   setShowValue?: (show: boolean) => void;
 }) {
-  const { snapshot, analysis, setAnalysisSettings, mutate } = useSnapshot();
-  const [baselineEl, setBaselineEl] = useState<HTMLDivElement | null>(null);
+  const { snapshot, analysis, setAnalysisSettings, mutate, phase } =
+    useSnapshot();
+  // The selects need the popover's element, or picking an option dismisses it.
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const isDateCohort = snapshot?.dimension?.startsWith("pre:date") ?? false;
-  const compared = variations
-    .map((variation, index) => ({ ...variation, index }))
-    .filter((v) => v.index !== baselineRow);
-  const shown = compared.filter((v) => !variationFilter.includes(v.index));
+  const { handleChangeDifferenceType, postLoading, desiredDifferenceType } =
+    useDifferenceTypeChange({
+      differenceType,
+      setDifferenceType,
+      snapshot,
+      phase,
+      analysis,
+      setAnalysisSettings,
+      mutate: () => mutate({ inPlace: true }),
+    });
 
   return (
-    <>
+    // Stacked above the filters, which the open selects drop down over.
+    <Box ref={setContainer} mb="4" position="relative" style={{ zIndex: 1 }}>
+      {setShowValue && !isDateCohort ? (
+        <Box mb="4">
+          <Heading as="h4" size="xs" mb="2">
+            Display
+          </Heading>
+          <Switch
+            label="Show value"
+            description="Adds each variation's value, the baseline's included."
+            value={showValue}
+            onChange={setShowValue}
+          />
+        </Box>
+      ) : null}
       {setBaselineRow ? (
-        <Box mt="4" ref={setBaselineEl}>
+        <Box mb="4">
           <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
               label="Baseline"
@@ -55,62 +80,33 @@ export default function ResultsViewOptions({
             mutate={() => mutate({ inPlace: true })}
             dropdownEnabled={snapshot?.dimension !== "pre:date"}
             asSelect
-            selectContainer={baselineEl}
+            selectContainer={container}
           />
         </Box>
       ) : null}
-      {setVariationFilter && compared.length > 1 && !isDateCohort ? (
-        <Box mt="4">
+      {setDifferenceType ? (
+        <Box>
           <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
-              label="Variations"
-              help="Which variations are compared against the baseline."
+              label="Difference type"
+              help="How each variation's change from the baseline is measured."
             />
           </Heading>
-          <Flex direction="column" gap="2">
-            {compared.map((v) => {
-              const isShown = !variationFilter.includes(v.index);
-              return (
-                <Checkbox
-                  key={v.index}
-                  label={<VariationLabel number={v.index} name={v.name} />}
-                  value={isShown}
-                  // The last one shown stays: a table needs a comparison.
-                  disabled={isShown && shown.length === 1}
-                  disabledMessage={
-                    isShown && shown.length === 1
-                      ? "At least one variation must stay visible."
-                      : undefined
-                  }
-                  setValue={(show) =>
-                    setVariationFilter(
-                      show
-                        ? variationFilter.filter((i) => i !== v.index)
-                        : [...variationFilter, v.index].sort((a, b) => a - b),
-                    )
-                  }
-                />
-              );
-            })}
-          </Flex>
+          <Select
+            aria-label="Difference type"
+            value={desiredDifferenceType}
+            setValue={(v) => handleChangeDifferenceType(v as DifferenceType)}
+            disabled={postLoading}
+            container={container}
+          >
+            {[...differenceTypeMap.entries()].map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {value === "relative" ? `${label} (Default)` : label}
+              </SelectItem>
+            ))}
+          </Select>
         </Box>
       ) : null}
-      {setShowValue && !isDateCohort ? (
-        <Box mt="4">
-          <Heading as="h4" size="xs" mb="2">
-            <LabelWithHelp
-              label="Columns"
-              help="Which columns the results table shows."
-            />
-          </Heading>
-          <Checkbox
-            label="Show value"
-            description="Adds each variation's value, the baseline's included."
-            value={showValue}
-            setValue={setShowValue}
-          />
-        </Box>
-      ) : null}
-    </>
+    </Box>
   );
 }

@@ -24,6 +24,9 @@ interface Props
   domain: [number, number];
   graphWidth?: number;
   height?: number;
+  // Stretch to a row taller than `height`. The row must give the graph's cell
+  // a definite height, or the measured height can only grow.
+  fillRowHeight?: boolean;
   inverse?: boolean;
   expected?: number;
   significant: boolean;
@@ -73,6 +76,7 @@ const AlignedGraph: FC<Props> = ({
   metricForFormatting,
   graphWidth = 500,
   height = 30,
+  fillRowHeight = false,
   inverse = false,
   className,
   rowStatus,
@@ -223,11 +227,14 @@ const AlignedGraph: FC<Props> = ({
     >
       <ParentSize className="graph-container" debounceTime={1000}>
         {({ height: visHeight }) => {
-          const graphHeight = Math.max(height, visHeight);
+          const graphHeight = fillRowHeight
+            ? Math.max(height, visHeight)
+            : height;
+          const gridHeight = fillRowHeight ? graphHeight : visHeight;
           const barHeight = Math.floor(graphHeight / 2) - barThickness / 2;
           const yScale = scaleLinear({
             domain: [0, 100],
-            range: [0, graphHeight],
+            range: [0, gridHeight],
           });
           const xScale = scaleLinear({
             domain: domain,
@@ -315,7 +322,7 @@ const AlignedGraph: FC<Props> = ({
                   <GridColumns
                     scale={xScale}
                     width={graphWidth}
-                    height={graphHeight}
+                    height={gridHeight}
                     stroke={gridColor}
                     numTicks={numTicks}
                   />
@@ -336,7 +343,7 @@ const AlignedGraph: FC<Props> = ({
                 <Axis
                   key={`test`}
                   orientation={Orientation.top}
-                  top={graphHeight}
+                  top={gridHeight}
                   scale={xScale}
                   tickLength={5}
                   tickFormat={tickFormat}

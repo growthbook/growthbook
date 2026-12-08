@@ -49,7 +49,6 @@ import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import ResultsTable, {
-  REDESIGN_EXPAND_CLEARANCE,
   REDESIGN_SLICE_INDENT,
 } from "@/components/Experiment/ResultsTable";
 import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
@@ -654,7 +653,6 @@ export function getRenderLabelColumn({
   getChildRowCounts?: (metricId: string) => number;
   sliceTagsFilter?: string[];
   customMetricSlices?: CustomMetricSlice[];
-  // The results redesign names each slice on one line, as "column: value".
   redesign?: boolean;
   getStatsAdjustmentImpacts?: (row: ExperimentTableRow) => AdjustmentImpact[];
   onStatsAdjustmentClick?: (row: ExperimentTableRow) => void;
@@ -682,14 +680,12 @@ export function getRenderLabelColumn({
     row,
     maxRows,
     location,
-    ownRow,
   }: {
     label: string | ReactElement;
     metric: ExperimentMetricDefinition;
     row?: ExperimentTableRow;
     maxRows?: number;
     location?: "goal" | "secondary" | "guardrail";
-    ownRow?: boolean;
   }) {
     const expandedKey = `${metric.id}:${location}`;
     const isExpanded = !!expandedMetrics?.[expandedKey];
@@ -713,27 +709,32 @@ export function getRenderLabelColumn({
     }
 
     if (isSliceRow && redesign) {
+      // Two lines at most: one column's value drops under its name when both
+      // don't fit, and several columns take a line each.
+      const wrapValue = row?.sliceLevels?.length === 1;
       return (
         <Flex
           align="baseline"
-          gap="1"
+          wrap="wrap"
+          gapX="1"
           style={{
             position: "relative",
             paddingLeft: REDESIGN_SLICE_INDENT,
             minWidth: 0,
+            maxHeight: 40,
+            overflow: "hidden",
           }}
         >
           {row?.sliceLevels
             ? row.sliceLevels.map((dl, index) => (
                 <Flex
                   align="baseline"
-                  gap="1"
+                  wrap={wrapValue ? "wrap" : undefined}
+                  gapX="1"
                   key={`${dl.column}-${index}`}
                   style={{ minWidth: 0 }}
                 >
-                  <UIText weight="regular" color="text-mid" whiteSpace="nowrap">
-                    {dl.column}:
-                  </UIText>
+                  <TruncatedText text={`${dl.column}:`} color="text-mid" />
                   {dl.levels.length ? (
                     <TruncatedText
                       text={dl.levels[0]}
@@ -763,6 +764,7 @@ export function getRenderLabelColumn({
       );
     }
 
+    // Slice row
     if (isSliceRow) {
       return (
         <div className="pl-4" style={{ position: "relative" }}>
@@ -876,24 +878,19 @@ export function getRenderLabelColumn({
     // Render non-slice metric
     return (
       <>
-        {/* On a row of its own the name sits at the section header's gutter;
-            sharing a row, it keeps the indent that clears the chevron. */}
-        <div className={redesign && ownRow ? undefined : "pl-3"}>
+        <div className="pl-3">
           <span
-            className={redesign && ownRow ? undefined : "ml-2"}
-            style={{
-              ...(maxRows
+            className="ml-2"
+            style={
+              maxRows
                 ? {
                     display: "-webkit-box",
                     WebkitLineClamp: maxRows,
                     WebkitBoxOrient: "vertical",
                     overflow: "hidden",
                   }
-                : {}),
-              ...(redesign && ownRow && shouldShowExpandButton
-                ? { paddingLeft: REDESIGN_EXPAND_CLEARANCE }
-                : {}),
-            }}
+                : undefined
+            }
           >
             {shouldShowExpandButton ? (
               <div
@@ -940,6 +937,8 @@ export function getRenderLabelColumn({
                     disabled={
                       row?.labelOnly || sliceTagsFilter?.includes("overall")
                     }
+                    // At full size the hover circle runs into the name.
+                    style={redesign ? { padding: 4, margin: -4 } : undefined}
                   >
                     <ResultsRowCaret open={isExpanded} redesign={redesign} />
                   </IconButton>

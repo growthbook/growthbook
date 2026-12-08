@@ -37,31 +37,37 @@ export interface BaselineChooserColumnLabelProps {
   dropdownEnabled?: boolean;
   isHoldout?: boolean;
   labelMaxWidth?: number;
-  // A full-width select instead of a column label. Inside a popover it needs
-  // that popover's element, or picking an option dismisses the popover.
   asSelect?: boolean;
   selectContainer?: HTMLElement | null;
 }
 
-export function useBaselineChange({
+export default function BaselineChooserColumnLabel({
+  variations,
   baselineRow,
   setBaselineRow,
   snapshot,
   analysis,
   setAnalysisSettings,
   mutate,
-}: Pick<
-  BaselineChooserColumnLabelProps,
-  | "baselineRow"
-  | "setBaselineRow"
-  | "snapshot"
-  | "analysis"
-  | "setAnalysisSettings"
-  | "mutate"
->) {
+  dropdownEnabled,
+  isHoldout = false,
+  labelMaxWidth = 75,
+  asSelect = false,
+  selectContainer,
+}: BaselineChooserColumnLabelProps) {
   const { apiCall } = useAuth();
+
   const [postLoading, setPostLoading] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [desiredBaselineRow, setDesiredBaselineRow] = useState(baselineRow);
+
+  const indexedVariations = variations.map<VariationWithIndex>((v, i) => ({
+    ...v,
+    index: i,
+  }));
+  const baselineVariation =
+    indexedVariations.find((v) => v.index === desiredBaselineRow) ??
+    indexedVariations[0];
 
   const triggerAnalysisUpdate = useCallback(analysisUpdate, [
     analysis,
@@ -125,42 +131,6 @@ export function useBaselineChange({
       baselineRow,
     ],
   );
-
-  return { handleBaselineChange, postLoading, desiredBaselineRow };
-}
-
-export default function BaselineChooserColumnLabel({
-  variations,
-  baselineRow,
-  setBaselineRow,
-  snapshot,
-  analysis,
-  setAnalysisSettings,
-  mutate,
-  dropdownEnabled,
-  isHoldout = false,
-  labelMaxWidth = 75,
-  asSelect = false,
-  selectContainer,
-}: BaselineChooserColumnLabelProps) {
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const { handleBaselineChange, postLoading, desiredBaselineRow } =
-    useBaselineChange({
-      baselineRow,
-      setBaselineRow,
-      snapshot,
-      analysis,
-      setAnalysisSettings,
-      mutate,
-    });
-
-  const indexedVariations = variations.map<VariationWithIndex>((v, i) => ({
-    ...v,
-    index: i,
-  }));
-  const baselineVariation =
-    indexedVariations.find((v) => v.index === desiredBaselineRow) ??
-    indexedVariations[0];
 
   if (asSelect) {
     return (
