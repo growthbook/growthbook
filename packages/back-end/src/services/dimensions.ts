@@ -1,7 +1,6 @@
 import { isEqual } from "lodash";
 import {
   Dimension,
-  ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
 import { resolveAnalysisIdentifierType } from "shared/util";
@@ -13,6 +12,7 @@ import {
 import {
   DEFAULT_DIMENSION_TIMING,
   getDimensionsWithSpecifiedSlices,
+  getExperimentDimensionKey,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
   parseDimensionId,
@@ -24,7 +24,11 @@ import {
   PRECOMPUTED_DIMENSION_PREFIX,
 } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  DataSourceSettings,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DimensionForSnapshot,
@@ -512,6 +516,84 @@ async function getQueuedUnitDimensionIds({
   return requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id));
 }
 
+// The Overall Results query can only expand as many post-stratification
+// dimensions as fit its cell limit. Every other pre-computed dimension runs as
+// its own breakdown.
+export function splitPrecomputedDimensions({
+  precomputedDimensions,
+  postStratificationDimensions,
+  nVariations,
+}: {
+  precomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  nVariations: number;
+}): {
+  expanded: ExperimentDimensionWithSpecifiedSlices[];
+  queued: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  const expanded = trimPrecomputedDimensionsToMaxCells(
+    postStratificationDimensions,
+    nVariations,
+  );
+  const queued = precomputedDimensions.filter(
+    (d) => !expanded.some((e) => e.id === d.id),
+  );
+  return { expanded, queued };
+}
+
+// Until a Data Source's dimension settings are confirmed, every column with
+// values is post-stratified and none is pre-computed only, as before the
+// settings existed. The derived settings are budgeted for 2 variations, so
+// following them would queue a breakdown for every column trimmed at more.
+export function planExposureDimensionSettings({
+  settings,
+  exposureQuery,
+  dimensionsWithSlices,
+  nVariations,
+}: {
+  settings: Pick<
+    DataSourceSettings,
+    "exposureDimensionSettings" | "exposureDimensionSettingsConfirmed"
+  >;
+  exposureQuery: ExposureQuery | undefined;
+  // The columns with values that this run can read
+  dimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
+  nVariations: number;
+}): {
+  postStratification: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnly: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  if (!settings.exposureDimensionSettingsConfirmed) {
+    return {
+      postStratification: trimPrecomputedDimensionsToMaxCells(
+        dimensionsWithSlices,
+        nVariations,
+      ),
+      precomputedOnly: [],
+    };
+  }
+  const byKey = new Map(
+    dimensionsWithSlices.map((d) => [getExperimentDimensionKey(d.id), d]),
+  );
+  const pick = (keys: string[]) =>
+    [...new Set(keys)].flatMap((key) => {
+      const dimension = byKey.get(key);
+      return dimension ? [dimension] : [];
+    });
+  const { expanded, queued } = splitPrecomputedDimensions({
+    precomputedDimensions: pick(
+      (settings.exposureDimensionSettings ?? [])
+        .filter((s) => s.precompute)
+        .map((s) => s.dimension),
+    ),
+    postStratificationDimensions: pick(
+      exposureQuery?.postStratificationDimensions ?? [],
+    ),
+    nVariations,
+  });
+  return { postStratification: expanded, precomputedOnly: queued };
+}
+
 // An Overall Results update on the Incremental Pipeline: the run that builds
 // the tables its breakdowns read.
 export function isIncrementalOverallUpdate(
@@ -576,11 +658,15 @@ export async function planSnapshotDimensions({
   const isClusterExperiment =
     !!experiment.isClusterExperiment && !!experiment.clusterSubUnitIdentifier;
 
-  // TODO(dimensions): replace with the explicitly post-stratified dimensions.
-  const trimmedExposureDimensions = trimPrecomputedDimensionsToMaxCells(
-    availableExposureDimensionsWithSlices,
-    getLatestPhaseVariations(experiment).length,
-  );
+  const {
+    postStratification: trimmedExposureDimensions,
+    precomputedOnly: precomputedOnlyDimensions,
+  } = planExposureDimensionSettings({
+    settings: datasource.settings,
+    exposureQuery,
+    dimensionsWithSlices: availableExposureDimensionsWithSlices,
+    nVariations: getLatestPhaseVariations(experiment).length,
+  });
 
   let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
   if (precomputesExposureBreakdowns) {
@@ -659,19 +745,17 @@ export async function planSnapshotDimensions({
       })
     : [];
 
-  // TODO(dimensions): not implemented yet. At some point we will need to accept
-  // desiredPrecomputedDimensions and make sure to remove any dimensions not in
-  // availableExposureDimensions AND not already covered in postStratification
-  const precomputedOnlyDimensions: ExperimentDimension[] = [];
-
   const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
 
   let queuedExposureDimensions: string[] = [];
   let queuedStandaloneDimensions: string[] = [];
   if (queuesBreakdowns) {
-    queuedExposureDimensions = precomputedOnlyDimensions.map(
-      (d) => "exp:" + d.id,
-    );
+    // A cluster experiment runs its breakdowns inside its own snapshot
+    if (precomputesExposureBreakdowns && !isClusterExperiment) {
+      queuedExposureDimensions = precomputedOnlyDimensions.map((d) =>
+        getExperimentDimensionKey(d.id),
+      );
+    }
     // A failed lookup queues nothing rather than failing the update
     queuedStandaloneDimensions = await getQueuedUnitDimensionIds({
       context,

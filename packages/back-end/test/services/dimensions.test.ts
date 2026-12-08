@@ -9,6 +9,7 @@ import { ReqContext } from "back-end/types/request";
 import {
   assertResultsRunnerPostStratification,
   planSnapshotDimensions,
+  splitPrecomputedDimensions,
 } from "back-end/src/services/dimensions";
 
 describe("assertResultsRunnerPostStratification", () => {
@@ -289,4 +290,217 @@ describe("planSnapshotDimensions", () => {
       });
     },
   );
+});
+
+describe("splitPrecomputedDimensions", () => {
+  const dimension = (id: string): ExperimentDimensionWithSpecifiedSlices => ({
+    type: "experiment",
+    id,
+    specifiedSlices: ["a", "b", "c"],
+  });
+  const [dim1, dim2, dim3] = ["dim1", "dim2", "dim3"].map(dimension);
+
+  it("queues nothing when one list fits the cell limit", () => {
+    // 2 * 4 * 4 * 4 = 128 cells
+    expect(
+      splitPrecomputedDimensions({
+        precomputedDimensions: [dim1, dim2, dim3],
+        postStratificationDimensions: [dim1, dim2, dim3],
+        nVariations: 2,
+      }),
+    ).toEqual({ expanded: [dim1, dim2, dim3], queued: [] });
+  });
+
+  it("queues the dimensions of one list that do not fit the cell limit", () => {
+    // 20 * 4 * 4 * 4 = 1280 cells, 20 * 4 * 4 = 320 cells
+    expect(
+      splitPrecomputedDimensions({
+        precomputedDimensions: [dim1, dim2, dim3],
+        postStratificationDimensions: [dim1, dim2, dim3],
+        nVariations: 20,
+      }),
+    ).toEqual({ expanded: [dim1, dim2], queued: [dim3] });
+  });
+
+  it("queues pre-computed dimensions that are not post-stratification dimensions", () => {
+    expect(
+      splitPrecomputedDimensions({
+        precomputedDimensions: [dim1, dim2, dim3],
+        postStratificationDimensions: [dim2],
+        nVariations: 2,
+      }),
+    ).toEqual({ expanded: [dim2], queued: [dim1, dim3] });
+  });
+
+  it("drops a post-stratification dimension that does not fit unless it is pre-computed", () => {
+    // 100 * 4 * 4 = 1600 cells, so only the first is expanded
+    expect(
+      splitPrecomputedDimensions({
+        precomputedDimensions: [dim2],
+        postStratificationDimensions: [dim1, dim2],
+        nVariations: 100,
+      }),
+    ).toEqual({ expanded: [dim1], queued: [dim2] });
+    expect(
+      splitPrecomputedDimensions({
+        precomputedDimensions: [],
+        postStratificationDimensions: [dim1, dim2],
+        nVariations: 100,
+      }),
+    ).toEqual({ expanded: [dim1], queued: [] });
+  });
+});
+
+describe("planSnapshotDimensions with saved dimension settings", () => {
+  const datasourceWith = (
+    settings: Partial<DataSourceInterface["settings"]>,
+    postStratificationDimensions?: string[],
+  ) =>
+    ({
+      id: "ds_1",
+      settings: {
+        queries: {
+          exposure: [
+            {
+              id: "eq_1",
+              name: "Exposure",
+              userIdType: "user_id",
+              query: "SELECT 1",
+              dimensions: ["country", "browser", "device", "os", "plan"],
+              dimensionMetadata: [
+                { dimension: "country", specifiedSlices: ["US"] },
+                { dimension: "browser", specifiedSlices: ["chrome"] },
+                { dimension: "device", specifiedSlices: ["phone"] },
+                { dimension: "os", specifiedSlices: ["ios"] },
+              ],
+              postStratificationDimensions,
+            },
+          ],
+        },
+        ...settings,
+      },
+    }) as unknown as DataSourceInterface;
+
+  // Plan has no values, so it can be neither post-stratified nor queued
+  const confirmed = datasourceWith(
+    {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:os", precompute: true },
+        { dimension: "exp:browser", precompute: true },
+        { dimension: "exp:device", precompute: false },
+        { dimension: "exp:plan", precompute: true },
+      ],
+    },
+    ["exp:os", "exp:country", "exp:plan"],
+  );
+
+  const plan = ({
+    datasource = confirmed,
+    runnerKind = "incremental-full",
+    snapshotType = "standard",
+    disabledByOrg = false,
+    nVariations = 2,
+    experiment,
+    unitsTableDimensions = null,
+  }: {
+    datasource?: DataSourceInterface;
+    runnerKind?: SnapshotQueryRunnerKind;
+    snapshotType?: SnapshotType;
+    disabledByOrg?: boolean;
+    nVariations?: number;
+    experiment?: Partial<ExperimentInterface>;
+    unitsTableDimensions?: string[] | null;
+  }) =>
+    planSnapshotDimensions({
+      context: {
+        org: {
+          id: "org_1",
+          settings: { disablePrecomputedDimensions: disabledByOrg },
+        },
+      } as unknown as ReqContext,
+      experiment: {
+        id: "exp_1",
+        type: "standard",
+        exposureQueryId: "eq_1",
+        variations: Array.from({ length: nVariations }, (_, i) => ({
+          name: `v${i}`,
+        })),
+        phases: [{}],
+        ...experiment,
+      } as unknown as ExperimentInterface,
+      datasource,
+      runnerKind,
+      snapshotType,
+      dimension: null,
+      unitsTableDimensions,
+    });
+
+  const os = { id: "os", slices: ["ios"] };
+  const country = { id: "country", slices: ["US"] };
+
+  it("post-stratifies the saved list and queues the other pre-computed columns", async () => {
+    const planned = await plan({});
+    expect(planned.exposureDimensions.postStratification).toEqual([
+      os,
+      country,
+    ]);
+    expect(planned.dimensions).toEqual([
+      { id: "precomputed:os", slices: ["ios"] },
+      { id: "precomputed:country", slices: ["US"] },
+    ]);
+    expect(planned.queuedExposureDimensions).toEqual(["exp:browser"]);
+  });
+
+  it("queues a saved post-stratification column that does not fit the cell limit", async () => {
+    // 300 * 2 * 2 = 1200 cells, so only os is expanded
+    const planned = await plan({ nVariations: 300 });
+    expect(planned.exposureDimensions.postStratification).toEqual([os]);
+    expect(planned.queuedExposureDimensions).toEqual([
+      "exp:country",
+      "exp:browser",
+    ]);
+  });
+
+  it("queues only the columns an update's units table holds", async () => {
+    const planned = await plan({
+      runnerKind: "incremental-update",
+      unitsTableDimensions: ["country", "os"],
+    });
+    expect(planned.exposureDimensions.postStratification).toEqual([
+      os,
+      country,
+    ]);
+    expect(planned.queuedExposureDimensions).toEqual([]);
+  });
+
+  it.each<Parameters<typeof plan>[0]>([
+    { runnerKind: "results" },
+    { snapshotType: "exploratory" },
+    { experiment: { type: "multi-armed-bandit" } },
+    {
+      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
+    },
+    { disabledByOrg: true },
+  ])("queues nothing for %o", async (args) => {
+    expect((await plan(args)).queuedExposureDimensions).toEqual([]);
+  });
+
+  it("plans an unconfirmed Data Source as before the settings existed", async () => {
+    // What reading the Data Source derives: every column with values fits the
+    // budget at 2 variations
+    const unconfirmed = datasourceWith(
+      {
+        exposureDimensionSettings: ["country", "browser", "device", "os"]
+          .map((c) => ({ dimension: `exp:${c}`, precompute: true }))
+          .concat({ dimension: "exp:plan", precompute: false }),
+      },
+      ["exp:country", "exp:browser", "exp:device", "exp:os"],
+    );
+    // 300 * 2 * 2 = 1200 cells, so only the first column with values fits
+    const planned = await plan({ datasource: unconfirmed, nVariations: 300 });
+    expect(planned.exposureDimensions.postStratification).toEqual([country]);
+    expect(planned.queuedExposureDimensions).toEqual([]);
+  });
 });

@@ -120,23 +120,6 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
 }));
 
-// No dimension is pre-computed only yet, so a test stands some in here
-let mockQueuedExposureDimensions: string[] | null = null;
-jest.mock("back-end/src/services/dimensions", () => {
-  const actual = jest.requireActual("back-end/src/services/dimensions");
-  return {
-    ...actual,
-    planSnapshotDimensions: async (args: unknown) => {
-      const planned = await actual.planSnapshotDimensions(args);
-      return {
-        ...planned,
-        queuedExposureDimensions:
-          mockQueuedExposureDimensions ?? planned.queuedExposureDimensions,
-      };
-    },
-  };
-});
-
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionsByIds: jest.fn(),
 }));
@@ -1639,9 +1622,21 @@ describe("snapshot planning", () => {
                     ),
                   },
                 ],
+                // Device is over the cell limit, so it is pre-computed only
+                postStratificationDimensions: [
+                  "exp:country",
+                  "exp:browser",
+                  "exp:device",
+                ],
               },
             ],
           },
+          exposureDimensionSettings: [
+            { dimension: "exp:country", precompute: true },
+            { dimension: "exp:browser", precompute: true },
+            { dimension: "exp:device", precompute: true },
+          ],
+          exposureDimensionSettingsConfirmed: true,
           pipelineSettings: {
             allowWriting: true,
             mode: "incremental",
@@ -1722,20 +1717,21 @@ describe("snapshot planning", () => {
       health: ["country", "device"],
       postStratification: [country],
       dimensions: [precomputed(country)],
-      queued: ["dim_a"],
+      queued: ["exp:device", "dim_a"],
     };
     expect(await planWith("db.schema.units_exp_123")).toEqual(update);
-    // A failed lookup queues nothing and the update is still planned
+    // A failed lookup queues no SQL dimension and the update is still planned
     jest.mocked(findDimensionsByIds).mockRejectedValueOnce(new Error("down"));
     expect(await planWith("db.schema.units_exp_123")).toEqual({
       ...update,
-      queued: [],
+      queued: ["exp:device"],
     });
     // A dashboard update's dimensions are not expanded but it still
     // post-stratifies
     expect(await planWith("db.schema.units_exp_123", "exploratory")).toEqual({
       ...update,
       dimensions: [],
+      queued: ["dim_a"],
     });
 
     const unlimited = {
@@ -1744,16 +1740,12 @@ describe("snapshot planning", () => {
       postStratification: [country, browser],
       dimensions: [precomputed(country), precomputed(browser)],
     };
-    // No dimension is pre-computed only yet, so one is stood in to check that
-    // the plan queues them ahead of the standalone dimensions
-    mockQueuedExposureDimensions = ["exp:device"];
     const cutoff = new Date("2025-02-03T00:00:00.000Z");
     expect(await planWith(null, "standard", cutoff)).toEqual({
       ...unlimited,
       runnerKind: "incremental-full",
       queued: ["exp:device", "dim_a"],
     });
-    mockQueuedExposureDimensions = null;
     // Each analyzes what the update does, as of its cutoff, by one dimension
     expect(queuedSnapshots.map((s) => s.settings)).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
