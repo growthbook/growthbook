@@ -941,10 +941,14 @@ function ReviewDecisions({
           size="md"
           variant="soft-outline"
           color={color}
-          icon={<PiCaretDown />}
-          iconPosition="right"
+          icon={revisionStatusIcon(
+            color === "green" ? "approved" : "changes-requested",
+          )}
         >
-          {label}
+          <Flex as="span" align="center" gap="2">
+            {label}
+            <PiCaretDown aria-hidden />
+          </Flex>
         </Button>
       }
     >
