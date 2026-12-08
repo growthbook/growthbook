@@ -896,6 +896,22 @@ function PublishChecklist({ children }: { children: ReactNode }) {
 
 // Request changes and Approve. The one you chose stays, pressed, and opens a
 // menu to take it back.
+// Opens the review form with Approve chosen, wherever it's offered.
+export function approveButton() {
+  return (
+    <Button
+      color="green"
+      icon={revisionStatusIcon("approved")}
+      className={styles.approveButton}
+    >
+      <Flex as="span" align="center" gap="2">
+        Approve
+        <PiCaretDown aria-hidden />
+      </Flex>
+    </Button>
+  );
+}
+
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
@@ -955,16 +971,7 @@ function ReviewDecisions({
           )}
       {myVerdict === "approved"
         ? chosen("green", "Approved", "Retract approval")
-        : reviewPopover(
-            <Button
-              size="md"
-              color="green"
-              icon={revisionStatusIcon("approved")}
-            >
-              Approve
-            </Button>,
-            { decisionOnOpen: "approve", side },
-          )}
+        : reviewPopover(approveButton(), { decisionOnOpen: "approve", side })}
     </>
   );
 }

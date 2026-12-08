@@ -71,6 +71,7 @@ import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
+  approveButton,
   PHONE_QUERY,
   type ReviewPopover,
   type RibbonTools,
@@ -599,20 +600,10 @@ function ReviewContent({
       </Box>
       {canReview &&
         (p.canApprove && !myVerdict
-          ? reviewPopover(
-              <Button
-                variant={reviewAskedOfMe ? "solid" : "outline"}
-                color="green"
-                icon={<PiCaretDown />}
-                iconPosition="right"
-              >
-                Approve
-              </Button>,
-              {
-                decisionOnOpen: "approve",
-                onPublish: () => tools.startPublish(false),
-              },
-            )
+          ? reviewPopover(approveButton(), {
+              decisionOnOpen: "approve",
+              onPublish: () => tools.startPublish(false),
+            })
           : reviewPopover(
               <Button
                 variant={reviewAskedOfMe ? "solid" : "outline"}

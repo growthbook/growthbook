@@ -1173,6 +1173,10 @@ button.decisionBox {
 }
 
 // The two verdicts as wide as each other; one already given keeps its own size.
+.approveButton {
+  min-width: 140px;
+}
+
 .decisions {
   display: inline-grid;
   grid-auto-flow: column;
