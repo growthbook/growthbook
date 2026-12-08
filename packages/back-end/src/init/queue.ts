@@ -1,3 +1,4 @@
+import type { IndexSpecification } from "mongodb";
 import addExperimentLifecycleRemindersJob from "back-end/src/jobs/experimentLifecycleReminders";
 import addExperimentResultsJob from "back-end/src/jobs/updateExperimentResults";
 import addContextualBanditResultsJob from "back-end/src/jobs/updateContextualBanditResults";
@@ -74,12 +75,25 @@ export async function queueInit() {
   await addMigrateManagedWarehouseJob(agenda);
   await addRecreateManagedWarehouseTablesJob(agenda);
   initRampScheduleHooks();
-  // Make sure we have index needed to delete efficiently
-  agenda._collection
-    .createIndex({ lastFinishedAt: 1, nextRunAt: 1 })
-    .catch((e) => {
-      logger.error("Error creating index needed for deleteOldAgendaJobs: " + e);
+  // GrowthBook Cloud already has these with their default names. Keep the keys
+  // exact and pass no name or options, or createIndex conflicts there.
+  const indexes: { keys: IndexSpecification; purpose: string }[] = [
+    {
+      keys: { lastFinishedAt: 1, nextRunAt: 1 },
+      purpose: "deleteOldAgendaJobs",
+    },
+    { keys: { lockedAt: 1, nextRunAt: 1 }, purpose: "job locking" },
+    { keys: { "data.eventId": 1, name: 1 }, purpose: "unique event jobs" },
+    {
+      keys: { experimentId: 1, name: 1, organization: 1 },
+      purpose: "unique experiment update jobs",
+    },
+  ];
+  indexes.forEach(({ keys, purpose }) => {
+    agenda._collection.createIndex(keys).catch((e) => {
+      logger.error(`Error creating index needed for ${purpose}: ` + e);
     });
+  });
   deleteOldAgendaJobs(agenda);
 
   // Agenda only runs jobs this process has defined. Define the event

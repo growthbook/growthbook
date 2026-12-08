@@ -270,6 +270,11 @@ const featureSchema = new mongoose.Schema({
 featureSchema.index({ id: 1, organization: 1 }, { unique: true });
 featureSchema.index({ organization: 1, project: 1 });
 featureSchema.index({ organization: 1, targetingProjects: 1 });
+// Every arm of the project-scope $or needs its own index, or the planner
+// cannot union them and scans the whole organization.
+featureSchema.index({ organization: 1, targetingAllProjects: 1 });
+// The scheduled-features poller runs across organizations.
+featureSchema.index({ nextScheduledUpdate: 1 });
 
 type FeatureDocument = mongoose.Document & LegacyFeatureInterface;
 

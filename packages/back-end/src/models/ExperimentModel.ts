@@ -496,6 +496,14 @@ experimentSchema.index(
 );
 // The lifecycle reminders scan runs across organizations by status.
 experimentSchema.index({ status: 1 });
+experimentSchema.index({ organization: 1, id: 1 });
+// The auto-update poller runs across organizations.
+experimentSchema.index({
+  status: 1,
+  autoSnapshots: 1,
+  nextSnapshotAttempt: 1,
+  id: 1,
+});
 
 type ExperimentDocument = mongoose.Document & ExperimentInterface;
 
