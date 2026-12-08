@@ -713,8 +713,8 @@ function ReviewContent({
             )}
             {view.divergence && (
               <HelperText status="warning" mt="3" icon={<PiGitMergeBold />}>
-                Live changed after this draft was created. The summary shows how
-                to bring it up to date.
+                The live revision has changed since this draft was created.
+                Rebase from the Summary section below to bring those changes in.
               </HelperText>
             )}
           </>
