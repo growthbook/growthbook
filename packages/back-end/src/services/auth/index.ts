@@ -189,9 +189,11 @@ export async function processJWT(
 
   if (user) {
     if (user.suspended) {
-      res
-        .status(403)
-        .json({ status: 403, message: suspendedMessage("Your account") });
+      res.status(403).json({
+        status: 403,
+        message: suspendedMessage("Your account"),
+        code: "user_suspended",
+      });
       return;
     }
 
