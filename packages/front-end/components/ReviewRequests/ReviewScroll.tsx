@@ -913,6 +913,9 @@ function ReviewDecisions({
   // On a phone, the review form opens as a bottom sheet.
   sheet?: boolean;
 }) {
+  // In the phone's bar, two short lines rather than one long one, the pair
+  // the same height.
+  const stack = short ? { wrap: true, className: styles.stackedDecision } : {};
   const chosen = (
     color: "red" | "green",
     label: string,
@@ -928,6 +931,7 @@ function ReviewDecisions({
           color={color}
           icon={<PiCaretDown />}
           iconPosition="right"
+          {...stack}
         >
           {label}
         </Button>
@@ -938,22 +942,19 @@ function ReviewDecisions({
       </DropdownMenuItem>
     </DropdownMenu>
   );
-  return (
+  const buttons = (
     <>
       {myVerdict === "changes-requested"
-        ? chosen(
-            "red",
-            short ? "Requested" : "Changes requested",
-            "Retract change request",
-          )
+        ? chosen("red", "Changes requested", "Retract change request")
         : reviewPopover(
             <Button
               size="md"
-              variant="outline"
+              variant={short ? "solid" : "outline"}
               color="red"
               icon={revisionStatusIcon("changes-requested")}
+              {...stack}
             >
-              {short ? "Request" : "Request changes"}
+              Request changes
             </Button>,
             { decisionOnOpen: "request-changes", side, sheet },
           )}
@@ -964,12 +965,20 @@ function ReviewDecisions({
               size="md"
               color="green"
               icon={revisionStatusIcon("approved")}
+              {...stack}
             >
               Approve
             </Button>,
             { decisionOnOpen: "approve", side, sheet },
           )}
     </>
+  );
+  return short ? (
+    <Flex gap="2" align="stretch">
+      {buttons}
+    </Flex>
+  ) : (
+    buttons
   );
 }
 
