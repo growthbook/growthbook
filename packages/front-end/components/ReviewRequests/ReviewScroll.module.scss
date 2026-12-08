@@ -1253,7 +1253,26 @@ button.decisionBox {
 
 // The caret is its own breathing room.
 .chosenVerdict {
+  position: relative;
   padding-right: var(--space-2);
+}
+
+// Marks the verdict you gave, on the button that gives it.
+.chosenMark {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent-9);
+  color: var(--accent-contrast);
+  box-shadow: 0 0 0 2px var(--color-panel-solid);
+  font-size: 10px;
+  pointer-events: none;
 }
 
 .decisions {

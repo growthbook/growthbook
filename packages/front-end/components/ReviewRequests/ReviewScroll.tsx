@@ -939,7 +939,7 @@ function ReviewDecisions({
       trigger={
         <Button
           size="md"
-          variant="solid"
+          variant={color === "green" ? "solid" : "outline"}
           color={color}
           className={styles.chosenVerdict}
           icon={revisionStatusIcon(
@@ -950,6 +950,9 @@ function ReviewDecisions({
             {label}
             <PiCaretDown aria-hidden />
           </Flex>
+          <span className={styles.chosenMark} aria-hidden>
+            <PiCheckBold />
+          </span>
         </Button>
       }
     >
