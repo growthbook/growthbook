@@ -2295,7 +2295,11 @@ export default function ReviewScroll({
                           go(order[Math.min(order.length - 1, index + 1)])
                         }
                       >
-                        Next
+                        {order[index + 1] !== SUMMARY
+                          ? "Next"
+                          : canReview
+                            ? "Finish review"
+                            : "Summary"}
                       </Button>
                     ) : canReview ? (
                       <ReviewDecisions
