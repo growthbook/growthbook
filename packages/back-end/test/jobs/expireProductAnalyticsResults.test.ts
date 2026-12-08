@@ -355,6 +355,53 @@ describe("expireProductAnalyticsResults", () => {
     expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
   });
 
+  it("leaves stored rows alone when a save over expired rows is rejected", async () => {
+    const savedQuery = await seedSavedQuery(OLD());
+    const readonlyContext = new ReqContextClass({
+      org,
+      auditUser: { type: "api_key", apiKey: "key_readonly" },
+      role: "readonly",
+    });
+    readonlyContext.foreignRefs.datasource.set("ds_1", {
+      id: "ds_1",
+      projects: [],
+    } as unknown as DataSourceInterface);
+
+    await expect(
+      readonlyContext.models.savedQueries.updateById(savedQuery.id, {
+        results: { results: [], sql: "SELECT email FROM users" },
+      }),
+    ).rejects.toThrow();
+
+    const stored = await collection("savedqueries").findOne({
+      id: savedQuery.id,
+    });
+    expect(stored?.results.results).toHaveLength(1);
+  });
+
+  it("does not overwrite a newer run with a save based on the expired read", async () => {
+    const savedQuery = await seedSavedQuery(OLD());
+    const staleRead = await context.models.savedQueries.getById(savedQuery.id);
+    const freshRows = { results: [{ n: 1 }], sql: "SELECT 1 AS n" };
+    await collection("savedqueries").updateOne(
+      { id: savedQuery.id },
+      { $set: { results: freshRows, dateLastRan: new Date() } },
+    );
+
+    await expect(
+      context.models.savedQueries.update(staleRead!, {
+        name: "Renamed",
+        results: staleRead!.results,
+      }),
+    ).rejects.toThrow();
+
+    const stored = await collection("savedqueries").findOne({
+      id: savedQuery.id,
+    });
+    expect(stored?.results).toEqual(freshRows);
+    expect(stored?.resultsExpiredAt).toBeUndefined();
+  });
+
   it("sweeps stored audit entries once, keeping its place between runs", async () => {
     await collection("audits").insertOne({
       id: "aud_legacy_once",

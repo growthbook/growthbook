@@ -33,9 +33,9 @@ The first time you point an explorer at a data source, GrowthBook builds an _inf
 
 ## Result Retention
 
-Query results can contain personal data, so GrowthBook removes them 30 days after they are produced. This covers Explorer results, the results stored for dashboard blocks, and the result rows of Custom SQL Reports. This includes the Explorer results behind queries the AI chat or an AI agent runs for you. Your queries, charts, and dashboard settings are kept. A chat keeps its own copy of the results it showed, so its charts stay visible. Opening one in the Explorer after 30 days runs the query again.
+Query results can contain personal data, so GrowthBook removes them 30 days after they are produced. This covers Explorer results, the results stored for dashboard blocks, and the result rows of Custom SQL Reports. This includes the Explorer results behind queries the AI chat or an AI agent runs for you. Your queries, charts, and dashboard settings are kept. A chat keeps its own copy of the results it showed, so its charts stay visible. If you open one of those results in the Explorer after 30 days, you may need to run the query again.
 
-After results are removed, the next request runs the query against your warehouse again. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
+After results are removed, run the query again to get fresh results. Some Explorer views run it again when you open them, while others wait for you to run it. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
 
 Results are cleared by a daily background job. On self-hosted installs, the job runs only on servers that don't set `CRON_DISABLED`. Expired results are never shown, even before the job has cleared them.
 

@@ -1,3 +1,4 @@
+import { omit } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import { SavedQuery, savedQueryValidator } from "shared/validators";
 import { chartTypeSupportsAnchorYAxisToZero } from "shared/enterprise";
@@ -31,53 +32,38 @@ const BaseClass = MakeModelClass({
   ],
 });
 
-type BaseUpdateArgs = Parameters<InstanceType<typeof BaseClass>["update"]>;
-type BaseUpdateByIdArgs = Parameters<
-  InstanceType<typeof BaseClass>["updateById"]
->;
+type UpdateOneArgs = Parameters<InstanceType<typeof BaseClass>["_updateOne"]>;
+
+type UpdateOneOptions = Omit<NonNullable<UpdateOneArgs[2]>, "writeOptions"> & {
+  writeOptions?: undefined;
+};
 
 export class SavedQueryDataModel extends BaseClass {
   // Reads mask expired rows (see migrate), so an update diffs against that
-  // masked view: new results equal to it would be skipped as unchanged and the
-  // stored rows kept, then shown again once dateLastRan is fresh. Clearing the
-  // stored rows first keeps the store in line with what was compared.
-  private async clearMaskedRows(
-    existing: SavedQuery | null,
-    updates: BaseUpdateArgs[1],
+  // masked view: results equal to it would be skipped as unchanged, leaving the
+  // old rows stored under a fresh dateLastRan. So a save over a masked doc
+  // always writes its results, keeps the expired marker unless the update sets
+  // its own, and only lands if no run has replaced the results since the read.
+  protected async _updateOne(
+    doc: UpdateOneArgs[0],
+    updates: UpdateOneArgs[1],
+    options?: UpdateOneOptions,
   ) {
-    if (!existing?.resultsExpiredAt || !("results" in updates)) return;
-    await getCollection(COLLECTION_NAME).updateOne(
-      { organization: this.context.org.id, id: existing.id },
-      // Keep the marker migrate set in memory, or the emptied rows read as a
-      // run with no results. An update's own resultsExpiredAt still wins.
+    if (!doc.resultsExpiredAt || !("results" in updates)) {
+      return super._updateOne(doc, updates, options);
+    }
+    return super._updateOne(
+      // Diffed without these, so the update always writes both
+      omit(doc, ["results", "resultsExpiredAt"]) as SavedQuery,
       {
-        $set: {
-          "results.results": [],
-          resultsExpiredAt: existing.resultsExpiredAt,
-        },
+        resultsExpiredAt: doc.resultsExpiredAt,
+        ...updates,
+      },
+      {
+        ...options,
+        guard: { ...options?.guard, dateLastRan: doc.dateLastRan },
       },
     );
-  }
-
-  public async update(
-    existing: SavedQuery,
-    updates: BaseUpdateArgs[1],
-    writeOptions?: undefined,
-    options?: BaseUpdateArgs[3],
-  ) {
-    await this.clearMaskedRows(existing, updates);
-    return super.update(existing, updates, writeOptions, options);
-  }
-
-  public async updateById(
-    id: string,
-    updates: BaseUpdateByIdArgs[1],
-    writeOptions?: undefined,
-  ) {
-    if ("results" in updates) {
-      await this.clearMaskedRows(await this.getById(id), updates);
-    }
-    return super.updateById(id, updates, writeOptions);
   }
 
   public static async dangerousCountExpiredResultsFromAllOrgs(
