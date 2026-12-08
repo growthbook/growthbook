@@ -868,7 +868,7 @@ export default function RuleModal({
         : null;
 
   // Compute header text and tracking event type - must be before conditional returns
-  const headerText = useMemo(() => {
+  const ruleTitle = useMemo(() => {
     let text =
       mode === "duplicate"
         ? rampToNewValue
@@ -897,6 +897,11 @@ export default function RuleModal({
               : ruleType === "safe-rollout"
                 ? "Safe Rollout Rule"
                 : "Rule";
+    return text;
+  }, [ruleType, experimentType, mode, rampToNewValue]);
+
+  const headerText = useMemo(() => {
+    let text = ruleTitle;
     if (ruleType === "safe-rollout") {
       if (environment) text += ` in ${environment}`;
     } else if (scopeAllEnvs) {
@@ -911,19 +916,12 @@ export default function RuleModal({
       }`;
     }
     return text;
-  }, [
-    ruleType,
-    experimentType,
-    mode,
-    rampToNewValue,
-    environment,
-    scopeAllEnvs,
-    selectedEnvironments,
-  ]);
+  }, [ruleTitle, ruleType, environment, scopeAllEnvs, selectedEnvironments]);
 
+  // Without the environments, so changing them doesn't track a new modal.
   const trackingEventModalType = useMemo(
-    () => kebabCase(headerText),
-    [headerText],
+    () => kebabCase(ruleTitle),
+    [ruleTitle],
   );
 
   const availableTemplates = currentProject

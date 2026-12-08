@@ -232,6 +232,10 @@ function MetricPageContent() {
     !!baseline &&
     paths.some((path) => !isEqual(get(values, path), get(baseline, path)));
   const changes = LEGACY_METRIC_CHANGES.filter((c) => changed(...c.paths));
+  // The preview runs the saved metric, so these leave it out of date.
+  const previewStale = changes.some((c) =>
+    ["Type", "Query", "Identifier types"].includes(c.label),
+  );
   const stopEditing = () =>
     withViewTransition(() => {
       setEditMode(null);
@@ -607,6 +611,7 @@ function MetricPageContent() {
       mutate={mutate}
       model={metric}
       cancelEndpoint={`/metric/${metric.id}/analysis/cancel`}
+      disabled={previewStale}
       onSubmit={async () => {
         try {
           await apiCall(`/metric/${metric.id}/analysis`, {
@@ -654,6 +659,11 @@ function MetricPageContent() {
         <Callout status="info" size="sm">
           Your analysis is running.{" "}
           {analysis && "The data below is from the previous run."}
+        </Callout>
+      )}
+      {previewStale && (
+        <Callout status="info" size="sm">
+          The preview runs the saved metric. Save your changes to preview them.
         </Callout>
       )}
       {analysis &&
