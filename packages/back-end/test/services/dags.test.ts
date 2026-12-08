@@ -39,6 +39,12 @@ describe("getDagActions", () => {
     ]);
   });
 
+  it("neither starts nor closes over a retry that is not due yet", () => {
+    expect(
+      actions({ main: success, a: { status: "waiting" }, b: success }),
+    ).toEqual([]);
+  });
+
   it("waits for every dependency, not just one", () => {
     const nodes = [
       node("main"),

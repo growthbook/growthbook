@@ -31,6 +31,7 @@ import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunne
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { resolvePrecomputedUnitDimensions } from "back-end/src/services/dimensions";
+import { queueDagTickAfter } from "back-end/src/services/dagTicks";
 import {
   QueuedSnapshotSupersededError,
   SnapshotInProgressError,
@@ -78,6 +79,10 @@ jest.mock("back-end/src/services/snapshotCancellation", () => ({
   interruptIncrementalReaders: jest.fn(),
 }));
 
+jest.mock("back-end/src/services/dagTicks", () => ({
+  queueDagTickAfter: jest.fn(),
+}));
+
 jest.mock("back-end/src/queryRunners/ExperimentResultsQueryRunner", () => ({
   ExperimentResultsQueryRunner: jest
     .fn()
@@ -96,6 +101,7 @@ jest.mock(
       .mockImplementation((ctx, snapshot) => ({
         model: snapshot,
         startAnalysis: jest.fn(),
+        waitForResults: jest.fn().mockResolvedValue(undefined),
         setExperimentUpdateExecutionLogger: jest.fn(),
       })),
   }),
@@ -179,7 +185,7 @@ function makeContext(): ApiReqContext {
         getLegacyByExperimentIdWithoutPhase: jest.fn().mockResolvedValue(null),
       },
       dags: {
-        create: jest.fn().mockResolvedValue(undefined),
+        create: jest.fn().mockResolvedValue({ id: "dag_1" }),
       },
     },
   } as unknown as ApiReqContext;
@@ -707,6 +713,12 @@ describe("snapshot lifecycle", () => {
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
         expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
+        // The DAG is woken when that run ends, to start the breakdowns
+        expect(queueDagTickAfter).toHaveBeenCalledWith(
+          context.org.id,
+          "dag_1",
+          expect.any(Promise),
+        );
       });
 
       it("does not queue a dimension that was deleted or no longer fits", async () => {
@@ -750,6 +762,7 @@ describe("snapshot lifecycle", () => {
           ),
         ).toEqual(["running"]);
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        expect(queueDagTickAfter).not.toHaveBeenCalled();
       });
 
       it("stores the DAG before the snapshots it starts, and runs the update if storing one fails", async () => {

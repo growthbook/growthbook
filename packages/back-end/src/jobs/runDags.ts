@@ -21,8 +21,12 @@ import {
   getDagActions,
 } from "back-end/src/services/dags";
 import { startQueuedBreakdown } from "back-end/src/services/experiments";
+import {
+  queueDagTick,
+  queueDagTickAfter,
+  RUN_DAG_TICK,
+} from "back-end/src/services/dagTicks";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
-import { getAgendaInstance } from "back-end/src/services/queueing";
 import {
   SNAPSHOT_CANCELLED_ERROR,
   SNAPSHOT_INTERRUPTED_ERROR,
@@ -33,9 +37,9 @@ import {
   QueuedSnapshotSupersededError,
 } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
-const RUN_DAG_TICK = "runDagTick";
 
 type RunDagTickJob = Job<{ organization: string; dagId: string }>;
 
@@ -77,7 +81,11 @@ async function getStatesByTargetId(
         case "experiment-snapshot":
           return [
             node.targetId,
-            getExperimentSnapshotNodeState(snapshots.get(node.targetId), now),
+            getExperimentSnapshotNodeState(
+              snapshots.get(node.targetId),
+              now,
+              node.previousTargetIds.length > 0,
+            ),
           ];
         default:
           node.type satisfies never;
@@ -104,7 +112,7 @@ export function getActions(
     // Nothing would ever start a node left queued by a DAG that is done
     return [
       ...dag.nodes
-        .filter((node) => stateOf(node).status === "queued")
+        .filter((node) => ["queued", "waiting"].includes(stateOf(node).status))
         .map((node) => ({ type: "drop" as const, nodeId: node.id })),
       { type: "done" },
     ];
@@ -112,7 +120,16 @@ export function getActions(
 
   return getDagActions(
     dag,
-    new Map(dag.nodes.map((node) => [node.id, stateOf(node)])),
+    new Map(
+      dag.nodes.map((node) => {
+        const state = stateOf(node);
+        // A tick reserved this retry and may have stopped before storing it
+        if (state.status === "missing" && node.retryPending) {
+          return [node.id, { status: "pending" }];
+        }
+        return [node.id, state];
+      }),
+    ),
   );
 }
 
@@ -137,13 +154,7 @@ export async function sweepDags() {
       continue;
     }
     if (!getActions(dag, states, now).length) continue;
-    const job = getAgendaInstance().create(RUN_DAG_TICK, {
-      organization: dag.organization,
-      dagId: dag.id,
-    });
-    job.unique({ organization: dag.organization, dagId: dag.id });
-    job.schedule(new Date());
-    await job.save();
+    await queueDagTick(dag.organization, dag.id, { coalesce: true });
   }
 }
 
@@ -176,7 +187,7 @@ export async function runDagTick(job: RunDagTickJob) {
     try {
       if (action.type === "done") {
         // Left active after a failure so the next sweep tries again
-        if (!failed) await context.models.dags.markDone(dag.id);
+        if (!failed) await context.models.dags.markDone(dag);
         continue;
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);
@@ -214,6 +225,9 @@ const NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS = [
   QUERY_CANCELLED_BY_USER_ERROR,
 ];
 
+// A retry that started at once would spend every attempt on one short outage.
+const RETRY_START_DELAY_MS = 40 * 1000;
+
 // How long a snapshot may stay running without saving any queries before the
 // DAG marks it as failed.
 const UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS = INCREMENTAL_LOCK_STALE_MS;
@@ -221,11 +235,20 @@ const UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS = INCREMENTAL_LOCK_STALE_MS;
 export function getExperimentSnapshotNodeState(
   snapshot: SnapshotRunStatus | undefined,
   now: Date,
+  isRetry = false,
 ): DagNodeState {
   // Cancelling a running snapshot deletes it
   if (!snapshot) return { status: "missing" };
   switch (snapshot.status) {
     case "queued":
+      return {
+        status:
+          isRetry &&
+          !!snapshot.dateCreated &&
+          now.getTime() - snapshot.dateCreated.getTime() < RETRY_START_DELAY_MS
+            ? "waiting"
+            : "queued",
+      };
     case "success":
       return { status: snapshot.status };
     case "running":
@@ -258,7 +281,7 @@ async function applyExperimentSnapshotNodeAction(
 ): Promise<void> {
   switch (action) {
     case "start":
-      return startQueuedExperimentSnapshotNode(context, node.targetId);
+      return startQueuedExperimentSnapshotNode(context, dag, node);
     case "retry":
       return retryExperimentSnapshotNode(context, dag, node);
     case "drop":
@@ -280,10 +303,25 @@ async function applyExperimentSnapshotNodeAction(
 
 async function startQueuedExperimentSnapshotNode(
   context: AgendaJobContext,
-  snapshotId: string,
+  dag: DagInterface,
+  node: DagNode,
 ): Promise<void> {
+  const snapshotId = node.targetId;
   const [snapshot] = await findSnapshotsByIds(context, [snapshotId]);
   if (!snapshot || snapshot.status !== "queued") return;
+
+  // The retry is stored, so its reservation is over. Left in place, a run
+  // that is later cancelled (and so deleted) would be stored again.
+  if (
+    node.retryPending &&
+    !(await context.models.dags.endRetryReservation(
+      dag.id,
+      node.id,
+      snapshotId,
+    ))
+  ) {
+    return;
+  }
 
   const { runnerKind } = snapshot;
   const experiment = await getExperimentById(context, snapshot.experiment);
@@ -293,11 +331,12 @@ async function startQueuedExperimentSnapshotNode(
   }
 
   try {
-    await startQueuedBreakdown({
+    const queryRunner = await startQueuedBreakdown({
       queued: { ...snapshot, runnerKind },
       context,
       experiment,
     });
+    queueDagTickAfter(dag.organization, dag.id, queryRunner.waitForResults());
   } catch (e) {
     // The lock was refused: it stays queued for the next sweep, at no cost
     if (e instanceof SnapshotInProgressError) return;
@@ -320,15 +359,52 @@ async function retryExperimentSnapshotNode(
   dag: DagInterface,
   node: DagNode,
 ): Promise<void> {
-  const [failed] = await findSnapshotsByIds(context, [node.targetId]);
-  if (!failed) return;
+  // A reserved retry is one that a tick may not have finished storing. It is
+  // stored again from the attempt that failed, under the ID that was reserved.
+  const failedId = node.retryPending
+    ? node.previousTargetIds[node.previousTargetIds.length - 1]
+    : node.targetId;
+  const [failed] = failedId
+    ? await findSnapshotsByIds(context, [failedId])
+    : [];
+  if (!failed) {
+    // Nothing to retry from. Without its reservation the node is finished.
+    if (
+      node.retryPending &&
+      (await context.models.dags.endRetryReservation(
+        dag.id,
+        node.id,
+        node.targetId,
+      ))
+    ) {
+      await queueDagTick(dag.organization, dag.id);
+    }
+    return;
+  }
 
-  const retry = cloneSnapshotAsQueued(failed);
-  // The node points at the new attempt before it is stored, so a failure
-  // between the two never leaves a queued snapshot that no DAG will start.
-  if (!(await context.models.dags.replaceNodeTarget(dag.id, node, retry.id))) {
+  const clone = cloneSnapshotAsQueued(failed);
+  const retry = node.retryPending ? { ...clone, id: node.targetId } : clone;
+  if (
+    !node.retryPending &&
+    !(await context.models.dags.reserveRetry(dag.id, node, retry.id))
+  ) {
     // Another tick already retried this attempt
     return;
   }
-  await createExperimentSnapshotModel({ context, data: retry });
+  try {
+    await createExperimentSnapshotModel({ context, data: retry });
+  } catch (e) {
+    // Another tick stored this same retry first
+    if (!isDuplicateKeyError(e)) throw e;
+  }
+  if (
+    !(await context.models.dags.endRetryReservation(dag.id, node.id, retry.id))
+  ) {
+    await deleteQueuedSnapshots(context, { ids: [retry.id] });
+    return;
+  }
+  // This tick's actions were decided before the retry existed
+  await queueDagTick(dag.organization, dag.id, {
+    delayMs: RETRY_START_DELAY_MS,
+  });
 }

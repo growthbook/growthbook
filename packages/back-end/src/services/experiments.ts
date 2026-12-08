@@ -278,6 +278,7 @@ import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { queueDagTickAfter } from "back-end/src/services/dagTicks";
 import {
   getEligiblePrecomputedUnitDimensionIds,
   getExposureQueryEligibleDimensions,
@@ -2529,7 +2530,8 @@ async function cleanUpFailedSnapshotStart({
 }
 
 // Plans and creates, as queued, the breakdowns that run once this Overall
-// Results update succeeds, plus the DAG that starts them.
+// Results update succeeds, plus the DAG that starts them. Returns that DAG's
+// ID, or null when there is nothing to break down.
 async function createQueuedBreakdowns({
   plan,
   context,
@@ -2544,13 +2546,13 @@ async function createQueuedBreakdowns({
   datasource: DataSourceInterface;
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-}): Promise<void> {
+}): Promise<string | null> {
   const { phase } = plan.snapshot;
   // Whatever is still queued belongs to the cycle this update supersedes
   await deleteQueuedSnapshots(context, { experiment: experiment.id, phase });
 
   const mainAnalysisSettings = plan.snapshot.analyses[0]?.settings;
-  if (!mainAnalysisSettings) return;
+  if (!mainAnalysisSettings) return null;
 
   // A dimension that was deleted, or no longer fits the experiment's data
   // source or identifier type, would run as an unsplit copy of the results.
@@ -2574,7 +2576,7 @@ async function createQueuedBreakdowns({
   const dimensionIds = requestedDimensionIds.filter((id) =>
     eligibleDimensionIds.has(id),
   );
-  if (!dimensionIds.length) return;
+  if (!dimensionIds.length) return null;
 
   const nodes: DagNode[] = [
     {
@@ -2624,13 +2626,14 @@ async function createQueuedBreakdowns({
   }
 
   // Create the DAG before any snapshots that it contains start
-  await context.models.dags.create({ status: "active", nodes });
+  const dag = await context.models.dags.create({ status: "active", nodes });
   for (const snapshot of breakdowns) {
     await createExperimentSnapshotModel({
       context,
       data: { ...snapshot, status: "queued", runStarted: null },
     });
   }
+  return dag.id;
 }
 
 export async function createSnapshotFromPlan({
@@ -2731,8 +2734,9 @@ export async function createSnapshotFromPlan({
     });
     isRunning = true;
 
+    let breakdownsDagId: string | null = null;
     if (isIncrementalOverallUpdate(plan.snapshot.runnerKind)) {
-      await createQueuedBreakdowns({
+      breakdownsDagId = await createQueuedBreakdowns({
         plan,
         context,
         experiment,
@@ -2744,6 +2748,7 @@ export async function createSnapshotFromPlan({
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
           "Failed to queue the breakdowns of an Overall Results update",
         );
+        return null;
       });
     }
 
@@ -2769,6 +2774,13 @@ export async function createSnapshotFromPlan({
       metricMap,
       factTableMap,
     });
+    if (breakdownsDagId) {
+      queueDagTickAfter(
+        context.org.id,
+        breakdownsDagId,
+        queryRunner.waitForResults(),
+      );
+    }
 
     const runningSnapshot = queryRunner.model;
     // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background

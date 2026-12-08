@@ -9,6 +9,9 @@ export const dagNodeValidator = z
     type: z.enum(["experiment-snapshot"]),
     // The current attempt
     targetId: z.string(),
+    // Set while targetId is a retry that was reserved but may not be stored
+    // yet, absent otherwise
+    retryPending: z.literal(true).optional(),
     // Earlier failed attempts
     previousTargetIds: z.array(z.string()),
     maxAttempts: z.number().int().min(1),

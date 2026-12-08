@@ -1342,6 +1342,7 @@ export type SnapshotRunStatus = {
   id: string;
   status: ExperimentSnapshotInterface["status"];
   error: string | null;
+  dateCreated: Date | null;
   runStarted: Date | null;
   queryCount: number;
 };
@@ -1353,7 +1354,14 @@ export async function dangerousFindSnapshotStatusesByIds(
   if (!ids.length) return [];
   const docs = await ExperimentSnapshotModel.find(
     { id: { $in: ids } },
-    { id: 1, status: 1, error: 1, runStarted: 1, "queries.name": 1 },
+    {
+      id: 1,
+      status: 1,
+      error: 1,
+      dateCreated: 1,
+      runStarted: 1,
+      "queries.name": 1,
+    },
   )
     .lean<Partial<ExperimentSnapshotInterface>[]>()
     .exec();
@@ -1361,6 +1369,7 @@ export async function dangerousFindSnapshotStatusesByIds(
     id: doc.id ?? "",
     status: doc.status ?? "running",
     error: doc.error || null,
+    dateCreated: doc.dateCreated ?? null,
     runStarted: doc.runStarted ?? null,
     queryCount: doc.queries?.length ?? 0,
   }));
