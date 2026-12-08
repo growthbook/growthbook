@@ -93,20 +93,11 @@ export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
 
 // Which versions it compares, when it isn't the first, then where it lands.
 export function RevisionDetails({ view }: { view: ReviewRequestView }) {
-  if (!view.project && !view.environments.length) return null;
+  if (!view.project) return null;
   return (
-    <Flex direction="column" gap="2" mt="2">
-      {view.project && <Field label="Project">{view.project.name}</Field>}
-      {view.environments.length > 0 && (
-        <Field label="Environments">
-          <Flex gap="1" wrap="wrap">
-            {view.environments.map((env) => (
-              <Badge key={env} label={env} color="gray" size="xs" />
-            ))}
-          </Flex>
-        </Field>
-      )}
-    </Flex>
+    <Box mt="2">
+      <Field label="Project">{view.project.name}</Field>
+    </Box>
   );
 }
 
