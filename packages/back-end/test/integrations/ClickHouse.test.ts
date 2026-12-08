@@ -394,9 +394,9 @@ describe("ClickHouse streamQuery", () => {
     caCert: CA,
   };
 
-  function integration() {
+  function integration(context: unknown = "") {
     // @ts-expect-error -- only the datasource type is needed here
-    const clickhouse = new ClickHouse("", { type: "clickhouse" });
+    const clickhouse = new ClickHouse(context, { type: "clickhouse" });
     clickhouse.params = params;
     return clickhouse;
   }
@@ -451,6 +451,33 @@ describe("ClickHouse streamQuery", () => {
       expect.objectContaining({ format: "JSONEachRowWithProgress" }),
     );
     expect(close).toHaveBeenCalled();
+  });
+
+  it("logs a query the caller stopped reading as failed", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [{ json: () => ({ row: { unit_id: "a" } }) }];
+            yield [{ json: () => ({ row: { unit_id: "b" } }) }];
+          })(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    const create = jest.fn().mockResolvedValue(undefined);
+
+    const iter = integration({
+      models: { queryLogs: { create } },
+    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" });
+    await iter.next();
+    await iter.return(undefined);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error: "The query was stopped before it finished.",
+      }),
+    );
   });
 
   it("returns the last progress totals as the query's statistics", async () => {

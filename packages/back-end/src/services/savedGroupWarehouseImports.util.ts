@@ -24,35 +24,10 @@ export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
 // Running or queued imports, so one organization can't fill the job queue.
 export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
 
-// Every line is quoted, so commas in an id or the attribute name stay one field.
+// Every line is quoted, so commas in an id or the attribute name stay one
+// field. The first line is the attribute name, which the parser reads as a
+// header, so an id equal to it isn't dropped.
 const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;
-
-/**
- * A remote Saved Group CSV of the given ids. The first line is the attribute
- * name, which the parser reads as a header, so an id equal to it isn't
- * dropped.
- */
-export function toMembersCsv(ids: unknown[], attributeKey: string): string {
-  return [attributeKey, ...ids].map(csvLine).join("");
-}
-
-export function tooManyMembersError(max: number): Error {
-  return new Error(
-    `This Population has more than ${max.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
-  );
-}
-
-export const NO_MEMBERS_MESSAGE =
-  "This Population has no members in the selected date range.";
-
-/** Checked before ids go into the CSV, which unbounded ids could make huge. */
-export function assertMemberIdsFit(ids: unknown[]): void {
-  if (ids.some((id) => String(id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH)) {
-    throw new Error(
-      `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
-    );
-  }
-}
 
 /**
  * The CSV of streamed rows, chunk by chunk, counting into `written` as it goes.
@@ -79,17 +54,28 @@ export async function* streamMembersCsv(
   for await (const rows of rowChunks) {
     written.members += rows.length;
     if (written.members > maxMembers) {
-      throw tooManyMembersError(maxMembers);
+      throw new Error(
+        `This Population has more than ${maxMembers.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
+      );
     }
     const ids = rows.map((row) => row.unit_id);
     // A row without the column would otherwise become the member "undefined".
     if (ids.includes(undefined)) {
       throw new Error("The member query returned a row with no unit_id.");
     }
-    assertMemberIdsFit(ids);
+    // Checked before the ids go into the CSV, which unbounded ids could make huge.
+    if (ids.some((id) => String(id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH)) {
+      throw new Error(
+        `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
+      );
+    }
     yield write(ids.map(csvLine).join(""));
   }
-  if (!written.members) throw new Error(NO_MEMBERS_MESSAGE);
+  if (!written.members) {
+    throw new Error(
+      "This Population has no members in the selected date range.",
+    );
+  }
 }
 
 /** An import as clients see it: its staging path and queries stay internal. */

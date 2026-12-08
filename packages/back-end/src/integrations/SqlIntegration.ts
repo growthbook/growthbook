@@ -363,6 +363,11 @@ function parseFloatField(
     : {};
 }
 
+type QueryLogOutcome =
+  | { response: QueryResponse }
+  | { error: string; errorCode?: string }
+  | { streamed: true; statistics?: QueryStatistics };
+
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
 {
@@ -469,27 +474,22 @@ export default abstract class SqlIntegration
   ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
     const stamped = this.gateQuery(sql, metadata);
     const startedAt = new Date();
-    let failure: unknown;
-    let statistics: QueryStatistics | undefined;
+    // Stays as is when the caller stops reading early, which ends the query.
+    let outcome: QueryLogOutcome = {
+      error: "The query was stopped before it finished.",
+    };
     try {
-      statistics = yield* original.call(this, sql, stamped);
+      const statistics = yield* original.call(this, sql, stamped);
+      outcome = { streamed: true, statistics };
       return statistics;
     } catch (e) {
-      failure = e;
+      outcome = {
+        error: getErrorMessage(e),
+        errorCode: getWarehouseErrorCode(e),
+      };
       throw e;
     } finally {
-      // Stopping early still records the query: the warehouse call ran.
-      if (failure) {
-        void this.recordQueryLog(stamped, startedAt, undefined, {
-          error: getErrorMessage(failure),
-          errorCode: getWarehouseErrorCode(failure),
-        });
-      } else {
-        void this.recordQueryLog(stamped, startedAt, undefined, {
-          streamed: true,
-          statistics,
-        });
-      }
+      void this.recordQueryLog(stamped, startedAt, undefined, outcome);
     }
   }
 
@@ -498,10 +498,7 @@ export default abstract class SqlIntegration
     metadata: RunQueryMetadata,
     startedAt: Date,
     externalId: string | undefined,
-    outcome:
-      | { response: QueryResponse }
-      | { error: string; errorCode?: string }
-      | { streamed: true; statistics?: QueryStatistics },
+    outcome: QueryLogOutcome,
   ) {
     const response = "response" in outcome ? outcome.response : undefined;
     const statistics =

@@ -2,7 +2,6 @@ import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser"
 import {
   importStatusForQuery,
   streamMembersCsv,
-  toMembersCsv,
   toSavedGroupWarehouseImportResponse,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
@@ -16,37 +15,6 @@ async function parseIds(csv: string, attributeKey: string, numeric = false) {
   return { result, ids };
 }
 
-describe("toMembersCsv", () => {
-  it("writes a quoted header line, then one quoted id per line", () => {
-    expect(toMembersCsv(["a", "b"], "user_id")).toBe('"user_id"\n"a"\n"b"\n');
-  });
-
-  it("round-trips an attribute name containing a comma through the upload parser", async () => {
-    const { result, ids } = await parseIds(toMembersCsv(["x"], "a,b"), "a,b");
-    expect(result).toEqual({ type: "valid", idCount: 1 });
-    expect(ids).toEqual(["x"]);
-  });
-
-  it("round-trips ids with commas, quotes and the attribute's own name through the upload parser", async () => {
-    const memberIds = ["plain", "with,comma", 'with "quotes"', "user_id"];
-    const { result, ids } = await parseIds(
-      toMembersCsv(memberIds, "user_id"),
-      "user_id",
-    );
-    expect(result).toEqual({ type: "valid", idCount: 4 });
-    expect(ids).toEqual(memberIds);
-  });
-
-  it("writes numeric ids that a number attribute accepts", async () => {
-    const { result } = await parseIds(
-      toMembersCsv([1, 22, 333], "id"),
-      "id",
-      true,
-    );
-    expect(result).toEqual({ type: "valid", idCount: 3 });
-  });
-});
-
 async function* chunks(...rowChunks: Record<string, unknown>[][]) {
   yield* rowChunks;
 }
@@ -57,8 +25,56 @@ async function readCsv(source: AsyncIterable<Uint8Array>) {
   return Buffer.concat(parts).toString();
 }
 
+// The CSV an import writes for these ids, in one chunk.
+function membersCsv(ids: unknown[], attributeKey: string) {
+  return readCsv(
+    streamMembersCsv(
+      chunks(ids.map((unit_id) => ({ unit_id }))),
+      attributeKey,
+      { members: 0, bytes: 0 },
+      ids.length,
+    ),
+  );
+}
+
+describe("the members CSV", () => {
+  it("writes a quoted header line, then one quoted id per line", async () => {
+    expect(await membersCsv(["a", "b"], "user_id")).toBe(
+      '"user_id"\n"a"\n"b"\n',
+    );
+  });
+
+  it("round-trips an attribute name containing a comma through the upload parser", async () => {
+    const { result, ids } = await parseIds(
+      await membersCsv(["x"], "a,b"),
+      "a,b",
+    );
+    expect(result).toEqual({ type: "valid", idCount: 1 });
+    expect(ids).toEqual(["x"]);
+  });
+
+  it("round-trips ids with commas, quotes and the attribute's own name through the upload parser", async () => {
+    const memberIds = ["plain", "with,comma", 'with "quotes"', "user_id"];
+    const { result, ids } = await parseIds(
+      await membersCsv(memberIds, "user_id"),
+      "user_id",
+    );
+    expect(result).toEqual({ type: "valid", idCount: 4 });
+    expect(ids).toEqual(memberIds);
+  });
+
+  it("writes numeric ids that a number attribute accepts", async () => {
+    const { result } = await parseIds(
+      await membersCsv([1, 22, 333], "id"),
+      "id",
+      true,
+    );
+    expect(result).toEqual({ type: "valid", idCount: 3 });
+  });
+});
+
 describe("streamMembersCsv", () => {
-  it("writes the same CSV as toMembersCsv across chunks, and counts what it wrote", async () => {
+  it("writes one line per id across chunks, and counts what it wrote", async () => {
     const written = { members: 0, bytes: 0 };
     const csv = await readCsv(
       streamMembersCsv(
@@ -72,7 +88,7 @@ describe("streamMembersCsv", () => {
         10,
       ),
     );
-    expect(csv).toBe(toMembersCsv(["a", "with,comma", 3], "user_id"));
+    expect(csv).toBe('"user_id"\n"a"\n"with,comma"\n"3"\n');
     expect(written).toEqual({ members: 3, bytes: Buffer.byteLength(csv) });
     const { result } = await parseIds(csv, "user_id");
     expect(result).toEqual({ type: "valid", idCount: 3 });
