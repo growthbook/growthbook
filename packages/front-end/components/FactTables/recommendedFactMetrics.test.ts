@@ -104,3 +104,54 @@ it("hides only suggestions that exactly match an existing Fact Metric", () => {
   expect(result).toContain("US - Count per User");
   expect(result).toContain("Proportion of Users");
 });
+
+it("suggests a Sum per User for numeric columns, currency columns first", () => {
+  const result = getRecommendedFactMetrics(
+    table([
+      column("quantity", "number", { name: "Quantity" }),
+      column("revenue", "number", {
+        name: "Revenue",
+        numberFormat: "currency",
+      }),
+    ]),
+    [],
+  );
+  const revenue = result.findIndex((m) => m.name === "Revenue per User");
+  const quantity = result.findIndex((m) => m.name === "Quantity per User");
+  expect(revenue).toBeGreaterThan(-1);
+  expect(quantity).toBeGreaterThan(revenue);
+  expect(result[revenue]).toMatchObject({
+    metricType: "mean",
+    numerator: { column: "revenue" },
+    reason: { kind: "currency" },
+  });
+  expect(result[quantity].reason.kind).toBe("numeric");
+});
+
+it("skips id-like, identifier and deleted numeric columns", () => {
+  const result = getRecommendedFactMetrics(
+    table(
+      [
+        column("amount", "number"),
+        column("user_id", "number"),
+        column("order_id", "number"),
+        column("visitor", "number"),
+        column("price", "number", { deleted: true }),
+      ],
+      { userIdTypes: ["anonymous"], userIdColumns: { anonymous: "visitor" } },
+    ),
+    [],
+  );
+  expect(
+    result.filter((m) => m.reason.kind === "numeric").map((m) => m.name),
+  ).toEqual(["amount per User"]);
+});
+
+it("skips a numeric column that already has a Sum per User", () => {
+  const result = names(
+    table([column("revenue", "number"), column("price", "number")]),
+    [metric("ft_target", "mean", { column: "revenue" })],
+  );
+  expect(result).toContain("price per User");
+  expect(result).not.toContain("revenue per User");
+});

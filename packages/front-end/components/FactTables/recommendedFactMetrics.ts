@@ -4,7 +4,10 @@ import {
   FactTableInterface,
   RowFilter,
 } from "shared/types/fact-table";
-import { canInlineFilterColumn } from "shared/experiments";
+import {
+  canInlineFilterColumn,
+  getFactTableIdColumn,
+} from "shared/experiments";
 import type { CreateStandardFactMetricProps } from "@/services/metrics";
 
 export const MAX_SUGGESTIONS = 20;
@@ -95,11 +98,20 @@ export function getRecommendedFactMetrics(
   function add(
     metricType: "proportion" | "mean",
     reason: SuggestionReason,
-    filter?: { column: ColumnInterface; value: string },
+    {
+      column,
+      filter,
+    }: {
+      column?: ColumnInterface;
+      filter?: { column: ColumnInterface; value: string };
+    } = {},
   ) {
     const numerator = {
       factTableId: factTable.id,
-      column: metricType === "proportion" ? "$$distinctUsers" : "$$count",
+      column:
+        metricType === "proportion"
+          ? "$$distinctUsers"
+          : (column?.column ?? "$$count"),
       rowFilters: filter
         ? [
             {
@@ -124,19 +136,43 @@ export function getRecommendedFactMetrics(
         numerator,
         reason,
         name:
-          metricType === "proportion"
-            ? `${prefix}Proportion of Users`
-            : `${prefix}Count per User`,
+          prefix +
+          (metricType === "proportion"
+            ? "Proportion of Users"
+            : column
+              ? `${columnLabel(column)} per User`
+              : "Count per User"),
         description:
           (metricType === "proportion"
             ? "Proportion of experiment users with at least one row in this table"
-            : "Average number of rows per experiment user") + match,
+            : column
+              ? `Average total ${columnLabel(column)} per experiment user`
+              : "Average number of rows per experiment user") + match,
       },
     });
   }
 
   add("proportion", { kind: "base" });
   add("mean", { kind: "base" });
+
+  const idColumns = factTable.userIdTypes.map((t) =>
+    getFactTableIdColumn(factTable, t),
+  );
+  factTable.columns
+    .filter(
+      (c) =>
+        c.datatype === "number" &&
+        !c.deleted &&
+        !/id$/i.test(c.column) &&
+        !idColumns.includes(c.column),
+    )
+    .forEach((column) => {
+      add(
+        "mean",
+        { kind: column.numberFormat === "currency" ? "currency" : "numeric" },
+        { column },
+      );
+    });
 
   factTable.columns
     .filter(
@@ -153,8 +189,8 @@ export function getRecommendedFactMetrics(
             kind: "topValue" as const,
             column: columnLabel(column),
           };
-          add("proportion", reason, { column, value });
-          add("mean", reason, { column, value });
+          add("proportion", reason, { filter: { column, value } });
+          add("mean", reason, { filter: { column, value } });
         });
     });
 
