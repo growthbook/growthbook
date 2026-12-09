@@ -87,7 +87,7 @@ describe("BigQuery reservation job config", () => {
 describe("BigQuery streamQuery", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it("yields each result page and returns the job's statistics", async () => {
+  it("registers the job, yields each result page and returns the job's statistics", async () => {
     // @ts-expect-error -- context/datasource not needed for this unit test
     const integration = new BigQuery("", { type: "bigquery" });
     integration.params = {};
@@ -108,6 +108,7 @@ describe("BigQuery streamQuery", () => {
         createQueryJob: jest.fn().mockResolvedValue([
           {
             id: "job_123",
+            location: "EU",
             getQueryResults,
             getMetadata: jest
               .fn()
@@ -118,9 +119,12 @@ describe("BigQuery streamQuery", () => {
         ]),
       });
 
-    const iter = integration.streamQuery!("SELECT unit_id", {
-      queryType: "connectionTest",
-    });
+    const setExternalId = jest.fn();
+    const iter = integration.streamQuery!(
+      "SELECT unit_id",
+      { queryType: "connectionTest" },
+      setExternalId,
+    );
     const pages: Record<string, unknown>[][] = [];
     let result = await iter.next();
     while (!result.done) {
@@ -135,6 +139,8 @@ describe("BigQuery streamQuery", () => {
     expect(result.value).toEqual(
       expect.objectContaining({ bytesProcessed: 90 }),
     );
+    // Registered so cancelling the import cancels the BigQuery job.
+    expect(setExternalId).toHaveBeenCalledWith("job_123", { location: "EU" });
     expect(getQueryResults).toHaveBeenNthCalledWith(1, { autoPaginate: false });
     expect(getQueryResults).toHaveBeenNthCalledWith(3, {
       autoPaginate: false,

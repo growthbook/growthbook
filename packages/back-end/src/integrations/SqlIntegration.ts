@@ -385,12 +385,14 @@ export default abstract class SqlIntegration
   ): Promise<QueryResponse>;
   // Chunks of rows as they arrive, then returns the query's statistics if the
   // warehouse reports them. The caller stopping this iterator ends the query.
-  // No external id is registered, so another request cannot cancel it.
+  // Warehouses whose queries outlive the request (such as BigQuery jobs)
+  // register an external id through setExternalId so a cancel can stop them.
   // Rows are raw: unlike runQuery, nothing normalizes their values (such as
   // Managed Warehouse datetimes).
   streamQuery?(
     sql: string,
     metadata: RunQueryMetadata,
+    setExternalId?: ExternalIdCallback,
   ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
@@ -465,14 +467,15 @@ export default abstract class SqlIntegration
   private wrapStreamQuery() {
     const original = this.streamQuery;
     if (!original) return;
-    this.streamQuery = (sql, metadata) =>
-      this.streamRows(original, sql, metadata);
+    this.streamQuery = (sql, metadata, setExternalId) =>
+      this.streamRows(original, sql, metadata, setExternalId);
   }
 
   private async *streamRows(
     original: NonNullable<SqlIntegration["streamQuery"]>,
     sql: string,
     metadata: RunQueryMetadata,
+    setExternalId: ExternalIdCallback | undefined,
   ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
     const stamped = this.gateQuery(sql, metadata);
     const startedAt = new Date();
@@ -480,7 +483,11 @@ export default abstract class SqlIntegration
     let outcome: QueryLogOutcome = {
       error: "The query was stopped before it finished.",
     };
-    const rows = original.call(this, sql, stamped);
+    let externalId: string | undefined;
+    const rows = original.call(this, sql, stamped, async (id, idMetadata) => {
+      externalId = id;
+      await setExternalId?.(id, idMetadata);
+    });
     let rowsReturned = 0;
     try {
       // Counted as they pass, so the log has the same fields as runQuery's.
@@ -503,7 +510,7 @@ export default abstract class SqlIntegration
       // Ends the warehouse query when the caller stopped reading early; does
       // nothing once it finished or failed.
       await rows.return(undefined);
-      void this.recordQueryLog(stamped, startedAt, undefined, outcome);
+      void this.recordQueryLog(stamped, startedAt, externalId, outcome);
     }
   }
 

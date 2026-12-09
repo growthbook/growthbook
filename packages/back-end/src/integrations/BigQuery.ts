@@ -168,20 +168,26 @@ export default class BigQuery extends SqlIntegration {
     };
   }
 
+  // Persists the location too, so cancelQuery can target the right region.
+  private async registerJob(
+    job: Job,
+    setExternalId: ExternalIdCallback | undefined,
+  ) {
+    if (setExternalId && job.id) {
+      await setExternalId(
+        job.id,
+        job.location ? { location: job.location } : undefined,
+      );
+    }
+  }
+
   async runQuery(
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
     const job = await this.createQueryJob(sql, queryMetadata);
-
-    if (setExternalId && job.id) {
-      // Persist location so cancelQuery can target the right region.
-      await setExternalId(
-        job.id,
-        job.location ? { location: job.location } : undefined,
-      );
-    }
+    await this.registerJob(job, setExternalId);
 
     const [rows, _, queryResultsResponse] = await job.getQueryResults();
     const statistics = await this.getJobStatistics(job);
@@ -215,8 +221,11 @@ export default class BigQuery extends SqlIntegration {
   async *streamQuery(
     sql: string,
     queryMetadata: RunQueryMetadata,
+    setExternalId?: ExternalIdCallback,
   ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
     const job = await this.createQueryJob(sql, queryMetadata);
+    // Registered so a cancel can stop the job while it runs.
+    await this.registerJob(job, setExternalId);
     // One page of the job's stored result per request. The first request
     // waits for the job to finish, so a caller stopping early only stops
     // paging; the job itself has already completed.
