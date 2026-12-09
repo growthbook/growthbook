@@ -67,10 +67,25 @@
   }
 }
 
-// Short of room, the status, message and actions each take a line, the
-// actions last.
+// Short of room, the message takes a line of its own under the status and
+// any link to switch revisions.
 @container (max-width: 760px) {
   .row:not(.bareIcon) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "status actions"
+      "message message";
+
+    &.withError {
+      grid-template-areas:
+        "status actions"
+        "message message"
+        "error error";
+    }
+  }
+
+  // Buttons don't fit beside the status, so they take the last line.
+  .row:not(.bareIcon):has(.actions :global(.rt-BaseButton)) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "status"
@@ -105,7 +120,7 @@
   }
 
   // On their own line, the actions span it.
-  .row:not(.bareIcon) .actions {
+  .row:not(.bareIcon):has(.actions :global(.rt-BaseButton)) .actions {
     justify-self: stretch;
   }
 }
