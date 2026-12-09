@@ -396,18 +396,18 @@ export default function FeatureFromExperimentModal({
     environments: ruleSelectedEnvironments,
   });
 
+  // From the latest scope, so two changes in one event both land.
+  const changeRuleScope = (change: Partial<typeof ruleScope>) =>
+    setScopeOverride((prev) => ({
+      ...(prev?.key === destinationKey
+        ? prev
+        : { key: destinationKey, ...ruleScope }),
+      ...change,
+    }));
   const setRuleAllEnvironments = (allEnvironments: boolean) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments,
-      selectedEnvironments: ruleSelectedEnvironments,
-    });
+    changeRuleScope({ allEnvironments });
   const setRuleSelectedEnvironments = (selectedEnvironments: string[]) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments: ruleAllEnvironments,
-      selectedEnvironments,
-    });
+    changeRuleScope({ selectedEnvironments });
 
   // Rule-footprint environments not yet enabled on the destination. Publishing
   // this rule flips them on for the feature (the back end enables any footprint
@@ -858,7 +858,6 @@ export default function FeatureFromExperimentModal({
               selectedEnvironments={ruleSelectedEnvironments}
               setSelectedEnvironments={setRuleSelectedEnvironments}
               label="Environments"
-              collapsible
               my="5"
             />
 
@@ -896,6 +895,16 @@ export default function FeatureFromExperimentModal({
                 setAllEnvironments={setRuleAllEnvironments}
                 selectedEnvironments={ruleSelectedEnvironments}
                 setSelectedEnvironments={setRuleSelectedEnvironments}
+                disabledEnvironmentIds={
+                  enabledEnvsForDestination
+                    ? environments
+                        .filter(
+                          (e) => !enabledEnvsForDestination.includes(e.id),
+                        )
+                        .map((e) => e.id)
+                    : undefined
+                }
+                warnDisabled={false}
                 label="Environments"
               />
 

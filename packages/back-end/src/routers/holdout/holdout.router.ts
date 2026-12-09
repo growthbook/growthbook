@@ -18,10 +18,6 @@ router.post(
 router.post("/:id/edit-status", holdoutController.editStatus);
 router.delete("/:id", holdoutController.deleteHoldout);
 router.delete(
-  "/:id/feature/:featureId",
-  holdoutController.deleteHoldoutFeature,
-);
-router.delete(
   "/:id/missing/:kind/:itemId",
   holdoutController.deleteHoldoutMissingLink,
 );

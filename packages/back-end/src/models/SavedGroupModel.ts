@@ -171,6 +171,10 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
       throw new BadRequestError(
         "Only remote Saved Groups can have a currentUploadVersion",
       );
+    } else if (Object.keys(doc.environmentOverrides ?? {}).length) {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have environmentOverrides",
+      );
     }
     if (writeOptions?.skipAttributeValidation) return;
     if (doc.type === "condition" && doc.condition) {
@@ -402,6 +406,9 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
       archived: !!savedGroup.archived,
       useEmptyListGroup: savedGroup.useEmptyListGroup,
       currentUploadVersion: savedGroup.currentUploadVersion,
+      ...(savedGroup.type === "remote" && {
+        environmentOverrides: savedGroup.environmentOverrides ?? {},
+      }),
     };
   }
   /**

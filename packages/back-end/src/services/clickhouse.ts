@@ -11,7 +11,10 @@ import {
   MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN,
   MANAGED_WAREHOUSE_RESERVED_COLUMN_NAMES,
 } from "shared/util";
-import { DataSourceInterface } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  GrowthbookClickhouseSettings,
+} from "shared/types/datasource";
 import { SDKAttributeSchema } from "shared/types/organization";
 import type {
   ExperimentEvalItem,
@@ -108,56 +111,66 @@ export async function listSessionReplays(
     context,
     datasource,
   ) as SqlIntegration;
+  // Filters run on the raw chunks. Per-chunk columns match if any chunk does
+  // (the view's any() is not deterministic); totals use the view's aggregates.
   const conditions: string[] = [];
 
   if (options?.userId) {
-    conditions.push(`user_id = '${escapeClickhouseString(options.userId)}'`);
+    conditions.push(
+      `countIf(user_id = '${escapeClickhouseString(options.userId)}') > 0`,
+    );
   }
   if (options?.clientKeys?.length) {
     const escaped = options.clientKeys
       .map((k) => `'${escapeClickhouseString(k)}'`)
       .join(", ");
-    conditions.push(`client_key IN (${escaped})`);
+    // Permission scoping: every chunk must be in scope, so whichever chunk the
+    // view's any(client_key) shows is one the user can read.
+    conditions.push(`countIf(client_key NOT IN (${escaped})) = 0`);
   }
   if (options?.clientKey) {
     conditions.push(
-      `client_key = '${escapeClickhouseString(options.clientKey)}'`,
+      `countIf(client_key = '${escapeClickhouseString(options.clientKey)}') > 0`,
     );
   }
   if (options?.url) {
     conditions.push(
-      `positionCaseInsensitive(url_first, ${toClickhouseStringLiteral(options.url)}) > 0`,
+      `countIf(positionCaseInsensitive(url_first, ${toClickhouseStringLiteral(options.url)}) > 0) > 0`,
     );
   }
   if (options?.country) {
-    conditions.push(`country = '${escapeClickhouseString(options.country)}'`);
+    conditions.push(
+      `countIf(country = '${escapeClickhouseString(options.country)}') > 0`,
+    );
   }
   if (options?.device) {
-    conditions.push(`device = '${escapeClickhouseString(options.device)}'`);
+    conditions.push(
+      `countIf(device = '${escapeClickhouseString(options.device)}') > 0`,
+    );
   }
   if (options?.minDurationSecs !== undefined) {
     conditions.push(
-      `duration_ms >= ${Math.round(options.minDurationSecs * 1000)}`,
+      `max(duration_ms) >= ${Math.round(options.minDurationSecs * 1000)}`,
     );
   }
   if (options?.maxDurationSecs !== undefined) {
     conditions.push(
-      `duration_ms <= ${Math.round(options.maxDurationSecs * 1000)}`,
+      `max(duration_ms) <= ${Math.round(options.maxDurationSecs * 1000)}`,
     );
   }
   if (options?.minEventCount !== undefined) {
-    conditions.push(`event_count >= ${Math.round(options.minEventCount)}`);
+    conditions.push(`sum(event_count) >= ${Math.round(options.minEventCount)}`);
   }
   if (options?.maxEventCount !== undefined) {
-    conditions.push(`event_count <= ${Math.round(options.maxEventCount)}`);
+    conditions.push(`sum(event_count) <= ${Math.round(options.maxEventCount)}`);
   }
   if (options?.featureKey) {
     const escaped = escapeClickhouseString(options.featureKey);
-    conditions.push(`has(feature_keys, '${escaped}')`);
+    conditions.push(`countIf(has(feature_keys, '${escaped}')) > 0`);
   }
   if (options?.experimentKey) {
     const escaped = escapeClickhouseString(options.experimentKey);
-    conditions.push(`has(experiment_keys, '${escaped}')`);
+    conditions.push(`countIf(has(experiment_keys, '${escaped}')) > 0`);
   }
 
   const limit = Math.max(1, Math.min(100, Math.floor(options?.limit ?? 100)));
@@ -166,17 +179,27 @@ export async function listSessionReplays(
   // them must use a future bulk-list-by-id endpoint that doesn't go through
   // this function. Add this BEFORE the user-supplied conditions so it can't
   // be overridden by an empty filter.
-  const allConditions = ["deleted_at IS NULL", ...conditions];
-  const where = `WHERE ${allConditions.join(" AND ")}`;
+  const allConditions = ["max(deleted_at) IS NULL", ...conditions];
 
+  // Pick the page's session ids from cheap aggregates first: selecting from
+  // the view directly builds every session (arrays, JSON) before the LIMIT,
+  // which exceeds the memory limit for orgs with long replay histories.
+  // started_at is second-granularity, so ties need session_replay_id to make
+  // the sort total — otherwise OFFSET paging can repeat or skip sessions.
   const { rows } = await integration.runQuery(
     `
     SELECT *, ingested_at AS created_at
     FROM session_replay_sessions
-    ${where}
-    ORDER BY started_at DESC
-    LIMIT ${limit}
-    OFFSET ${offset}
+    WHERE session_replay_id IN (
+      SELECT session_replay_id
+      FROM session_replay_metadata
+      GROUP BY session_replay_id
+      HAVING ${allConditions.join(" AND ")}
+      ORDER BY min(started_at) DESC, session_replay_id DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    )
+    ORDER BY started_at DESC, session_replay_id DESC
   `,
     undefined,
     { queryType: "sessionReplayList" },
@@ -232,6 +255,9 @@ export async function syncManagedWarehouseIdentifiers(
   // re-selecting by org — callers that just mutated one datasource pass it so the
   // rebuild targets the same doc.
   providedDatasource: DataSourceInterface | null = null,
+  // Saved in the same write as the identifiers they produce, so a set the Data
+  // Source rejects leaves these unsaved too.
+  settingsChanges: Partial<GrowthbookClickhouseSettings> = {},
 ): Promise<void> {
   const datasource =
     providedDatasource ??
@@ -239,16 +265,17 @@ export async function syncManagedWarehouseIdentifiers(
   if (!datasource || datasource.type !== "growthbook_clickhouse") {
     return;
   }
+  const settings = { ...datasource.settings, ...settingsChanges };
 
   // Custom identifiers + dimensions preserved from a legacy migration. Threaded through
   // every builder so they survive attribute-schema regeneration: identifiers become
   // top-level join-key aliases, dimensions become top-level aliases under their legacy
   // names (so bare references keep resolving).
-  const extraIdentifiers = datasource.settings.migratedIdentifiers || [];
-  const migratedColumns = datasource.settings.migratedColumns || [];
+  const extraIdentifiers = settings.migratedIdentifiers || [];
+  const migratedColumns = settings.migratedColumns || [];
 
   const builtinIdentifiers = getManagedWarehouseBuiltinIdentifiers(
-    datasource.settings,
+    settings,
     attributeSchema,
   );
 
@@ -277,7 +304,7 @@ export async function syncManagedWarehouseIdentifiers(
     datasource,
     {
       settings: {
-        ...datasource.settings,
+        ...settings,
         userIdTypes: getManagedWarehouseUserIdTypeSettings(
           attributeSchema,
           extraIdentifiers,
@@ -285,7 +312,7 @@ export async function syncManagedWarehouseIdentifiers(
         ),
         typedAttributeColumns,
         queries: {
-          ...datasource.settings.queries,
+          ...settings.queries,
           exposure: buildManagedWarehouseExposureQueries(
             attributeSchema,
             extraIdentifiers,
