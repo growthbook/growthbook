@@ -169,9 +169,7 @@ export const ExperimentAssignmentQueries: FC<
         {dimensionsPage && experimentExposureQueries.length > 0 && (
           <>
             {" "}
-            Queries can also return dimension columns, which can be pre-computed
-            and used for post-stratification. To pre-compute them and set their
-            values, go to the{" "}
+            Pre-compute dimension columns and set their values on the{" "}
             <Link
               href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
             >
