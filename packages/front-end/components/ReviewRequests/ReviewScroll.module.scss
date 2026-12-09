@@ -1282,6 +1282,8 @@ button.decisionBox {
 .chosenVerdict {
   position: relative;
   padding-right: var(--space-2);
+  // Room for the badge it wears past its corner.
+  margin-right: 6px;
 }
 
 // Marks the verdict you gave, on the button that gives it.
