@@ -11,6 +11,7 @@ import {
 import type { CreateStandardFactMetricProps } from "@/services/metrics";
 
 export const MAX_SUGGESTIONS = 20;
+export const ORG_PATTERN_THRESHOLD = 2;
 export const MAX_TOP_VALUES_PER_COLUMN = 5;
 
 export type SuggestionKind =
@@ -34,6 +35,88 @@ export type RecommendedMetric = Pick<
   name: string;
   reason: SuggestionReason;
 };
+
+export type OrgDefinitions = {
+  factTables: Pick<FactTableInterface, "id" | "columns">[];
+  factMetrics: FactMetricInterface[];
+};
+
+type PatternColumn = { name: string; datatype: string };
+
+type OrgPattern = {
+  count: number;
+  metricType: "proportion" | "mean";
+  numerator: PatternColumn | null;
+  filter: (PatternColumn & { value: string }) | null;
+};
+
+// Counts same-datasource metrics on other Fact Tables by the shape they share:
+// type, numerator column and at most one `column = value` filter.
+function getOrgPatterns(
+  factTable: FactTableInterface,
+  org: OrgDefinitions,
+): OrgPattern[] {
+  const patterns = new Map<string, OrgPattern>();
+  for (const m of org.factMetrics) {
+    const numerator = m.numerator;
+    if (
+      m.archived ||
+      (m.metricType !== "proportion" && m.metricType !== "mean") ||
+      !numerator ||
+      m.denominator ||
+      (numerator.aggregation ?? "sum") !== "sum" ||
+      m.datasource !== factTable.datasource ||
+      numerator.factTableId === factTable.id
+    ) {
+      continue;
+    }
+    const source = org.factTables.find((t) => t.id === numerator.factTableId);
+    if (!source) continue;
+    const sourceColumn = (name?: string) => {
+      const c = source.columns.find((c) => c.column === name && !c.deleted);
+      return c ? { name: c.column, datatype: c.datatype } : null;
+    };
+
+    let patternNumerator: PatternColumn | null = null;
+    if (m.metricType === "mean" && numerator.column !== "$$count") {
+      patternNumerator = sourceColumn(numerator.column);
+      if (!patternNumerator) continue;
+    }
+
+    const rowFilters = numerator.rowFilters ?? [];
+    let filter: OrgPattern["filter"] = null;
+    if (rowFilters.length > 1) continue;
+    if (rowFilters.length === 1) {
+      const f = rowFilters[0];
+      const filterColumn = sourceColumn(f.column);
+      if (f.operator !== "=" || f.values?.length !== 1 || !filterColumn) {
+        continue;
+      }
+      filter = { ...filterColumn, value: f.values[0] };
+    }
+
+    const key = JSON.stringify([
+      m.metricType,
+      patternNumerator?.name.toLowerCase(),
+      patternNumerator?.datatype,
+      filter?.name.toLowerCase(),
+      filter?.datatype,
+      filter?.value,
+    ]);
+    const pattern = patterns.get(key);
+    if (pattern) {
+      pattern.count++;
+    } else {
+      patterns.set(key, {
+        count: 1,
+        metricType: m.metricType,
+        numerator: patternNumerator,
+        filter,
+      });
+    }
+  }
+  return [...patterns.values()].filter((p) => p.count >= ORG_PATTERN_THRESHOLD);
+}
 
 const TIERS: Record<SuggestionKind, number> = {
   base: 0,
@@ -84,6 +167,7 @@ function equivalenceKey(
 export function getRecommendedFactMetrics(
   factTable: FactTableInterface,
   existingMetrics: FactMetricInterface[],
+  org: OrgDefinitions,
 ): RecommendedMetric[] {
   const existing = new Set(
     existingMetrics.flatMap((m) =>
@@ -123,7 +207,15 @@ export function getRecommendedFactMetrics(
         : [],
     };
     const key = equivalenceKey(metricType, numerator);
-    if (existing.has(key) || candidates.has(key)) return;
+    if (existing.has(key)) return;
+    const duplicate = candidates.get(key);
+    if (duplicate) {
+      if (reason.kind === "orgPattern") {
+        duplicate.metric.reason = reason;
+        duplicate.tier = Math.min(duplicate.tier, TIERS.orgPattern);
+      }
+      return;
+    }
 
     const prefix = filter ? `${filter.value.trim()} - ` : "";
     const match = filter
@@ -194,8 +286,37 @@ export function getRecommendedFactMetrics(
         });
     });
 
+  const targetColumn = (pattern: PatternColumn) =>
+    factTable.columns.find(
+      (c) =>
+        !c.deleted &&
+        c.column.toLowerCase() === pattern.name.toLowerCase() &&
+        c.datatype === pattern.datatype,
+    );
+  getOrgPatterns(factTable, org).forEach((pattern) => {
+    const column = pattern.numerator ? targetColumn(pattern.numerator) : null;
+    const filterColumn = pattern.filter ? targetColumn(pattern.filter) : null;
+    if ((pattern.numerator && !column) || (pattern.filter && !filterColumn)) {
+      return;
+    }
+    add(
+      pattern.metricType,
+      { kind: "orgPattern", count: pattern.count },
+      {
+        column: column ?? undefined,
+        filter:
+          pattern.filter && filterColumn
+            ? { column: filterColumn, value: pattern.filter.value }
+            : undefined,
+      },
+    );
+  });
+
+  // Org Patterns rank by usage. A merged base row stays in the base tier.
+  const usage = (c: { metric: RecommendedMetric; tier: number }) =>
+    c.tier === TIERS.orgPattern ? (c.metric.reason.count ?? 0) : 0;
   return [...candidates.values()]
-    .sort((a, b) => a.tier - b.tier)
+    .sort((a, b) => a.tier - b.tier || usage(b) - usage(a))
     .slice(0, MAX_SUGGESTIONS)
     .map((c) => c.metric);
 }
