@@ -170,7 +170,7 @@ export default function ResultsTab({
 
   const [analysisSettingsOpen, setAnalysisSettingsOpen] = useState(false);
 
-  const [dimensionValuesFilter, setDimensionValuesFilter] = useState<string[]>(
+  const [dimensionValuesChoice, setDimensionValuesFilter] = useState<string[]>(
     [],
   );
   // Another dimension has other values.
@@ -195,6 +195,13 @@ export default function ResultsTab({
     setSnapshotType,
     setAnalysisSettings,
   } = useSnapshot();
+
+  // Another phase, or results updated elsewhere, can lack a value picked
+  // here; filtering to it alone would leave nothing to show.
+  const dimensionValuesFilter = useMemo(() => {
+    const values = new Set(analysis?.results?.map((r) => r.name));
+    return dimensionValuesChoice.filter((v) => values.has(v));
+  }, [dimensionValuesChoice, analysis?.results]);
 
   const permissionsUtil = usePermissionsUtil();
   const { organization, hasCommercialFeature } = useUser();

@@ -662,7 +662,7 @@ const BreakDownResults: FC<{
               mutate={mutate}
             />
             {/* The redesign's section card carries its own bottom margin. */}
-            {redesign ? null : <Box mb="5" />}
+            {redesign ? null : <div className="mb-5" />}
           </Fragment>
         );
       })}
