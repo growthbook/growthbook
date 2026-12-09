@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiPlus } from "react-icons/pi";
+import { PiPlus, PiX } from "react-icons/pi";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
 import type { ExperimentExposurePopulationSource } from "shared/validators";
@@ -216,37 +216,54 @@ export default function ExperimentPopulationFields({
         </Box>
       )}
       {selected && showVariationFilter && (
-        <MultiSelectField
-          label="Variations"
-          labelWeight="medium"
-          autoFocus={addingVariationFilter && !variationIds.length}
-          value={variationIds}
-          placeholder="All variations"
-          sort={false}
-          showCopyButton={false}
-          options={selected.variations.map((variation) => ({
-            label: variation.name,
-            value: variation.id,
-          }))}
-          formatOptionLabel={({ value, label }) => (
-            <VariationLabel
-              number={selected.variations.findIndex((v) => v.id === value)}
-              name={label}
-              disableTooltip
-            />
-          )}
-          onChange={(ids) => {
-            const rest = omit(source, "variationIds");
-            // Kept in the experiment's order, whatever order they were picked.
-            const ordered = selected.variations
-              .map((variation) => variation.id)
-              .filter((id) => ids.includes(id));
-            // No variations chosen means no filter, so every variation counts.
-            onChange(
-              ordered.length ? { ...rest, variationIds: ordered } : rest,
-            );
-          }}
-        />
+        <Flex direction="column">
+          <Flex align="center" justify="between">
+            <Text weight="medium">Variations</Text>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Remove variation filter"
+              onClick={() => {
+                setAddingVariationFilter(false);
+                if (variationIds.length) {
+                  onChange(omit(source, "variationIds"));
+                }
+              }}
+            >
+              <PiX size={14} />
+            </Button>
+          </Flex>
+          <MultiSelectField
+            aria-label="Variations"
+            autoFocus={addingVariationFilter && !variationIds.length}
+            value={variationIds}
+            placeholder="All variations"
+            sort={false}
+            showCopyButton={false}
+            options={selected.variations.map((variation) => ({
+              label: variation.name,
+              value: variation.id,
+            }))}
+            formatOptionLabel={({ value, label }) => (
+              <VariationLabel
+                number={selected.variations.findIndex((v) => v.id === value)}
+                name={label}
+                disableTooltip
+              />
+            )}
+            onChange={(ids) => {
+              const rest = omit(source, "variationIds");
+              // Kept in the experiment's order, whatever order they were picked.
+              const ordered = selected.variations
+                .map((variation) => variation.id)
+                .filter((id) => ids.includes(id));
+              // No variations chosen means no filter, so every variation counts.
+              onChange(
+                ordered.length ? { ...rest, variationIds: ordered } : rest,
+              );
+            }}
+          />
+        </Flex>
       )}
     </Flex>
   );
