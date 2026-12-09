@@ -1,5 +1,4 @@
 import {
-  dashboardDetail,
   filterDashboards,
   moveActive,
   resolveHomeDashboard,
@@ -127,14 +126,14 @@ describe("filterDashboards", () => {
       ...overrides,
     });
     return {
-      defaults: defaults.map((o) => [o.dashboard.id, o.projectName]),
-      all: all.map((d) => d.id),
+      defaults: defaults.map((r) => [r.dashboard.id, r.defaultFor]),
+      all: all.map((r) => r.dashboard.id),
     };
   };
 
   it("lists only the Project's default under Defaults, and the rest A-Z", () => {
     expect(groups()).toEqual({
-      defaults: [["dash_kpis", "Growth"]],
+      defaults: [["dash_kpis", ["Growth"]]],
       all: ["dash_activation", "dash_funnel"],
     });
   });
@@ -148,7 +147,7 @@ describe("filterDashboards", () => {
 
   it("keeps a selected Project default in Defaults only", () => {
     expect(groups({ selectedId: "dash_kpis" })).toEqual({
-      defaults: [["dash_kpis", "Growth"]],
+      defaults: [["dash_kpis", ["Growth"]]],
       all: ["dash_activation", "dash_funnel"],
     });
   });
@@ -156,11 +155,26 @@ describe("filterDashboards", () => {
   it("lists each Project's default by name for All Projects", () => {
     expect(groups({ project: null, selectedId: "dash_activation" })).toEqual({
       defaults: [
-        ["dash_kpis", "Growth"],
-        ["dash_funnel", "Billing"],
+        ["dash_kpis", ["Growth"]],
+        ["dash_funnel", ["Billing"]],
       ],
       all: ["dash_activation"],
     });
+  });
+
+  it("names every Project that shares a default, for All Projects", () => {
+    expect(
+      groups({
+        project: null,
+        projects: [
+          ...projects,
+          { id: "prj_c", name: "Search", defaultDashboardId: "dash_kpis" },
+        ],
+      }).defaults,
+    ).toEqual([
+      ["dash_kpis", ["Growth", "Search"]],
+      ["dash_funnel", ["Billing"]],
+    ]);
   });
 
   it("filters both groups by title or owner", () => {
@@ -169,23 +183,9 @@ describe("filterDashboards", () => {
       all: ["dash_funnel"],
     });
     expect(groups({ project: null, query: "ana" })).toEqual({
-      defaults: [["dash_kpis", "Growth"]],
+      defaults: [["dash_kpis", ["Growth"]]],
       all: ["dash_activation"],
     });
-  });
-});
-
-describe("dashboardDetail", () => {
-  it("says who sees a Project default", () => {
-    expect(dashboardDetail({ owner: "Ana Lima", defaultFor: "Growth" })).toBe(
-      "Everyone in Growth",
-    );
-  });
-
-  it("names only the owner for other dashboards", () => {
-    expect(dashboardDetail({ owner: "Ana Lima", defaultFor: null })).toBe(
-      "Ana Lima",
-    );
   });
 });
 
