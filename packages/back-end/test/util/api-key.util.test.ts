@@ -207,7 +207,7 @@ describe("api key utils", () => {
 });
 
 const org = {
-  members: [{ id: "u_alice" }, { id: "u_bob" }],
+  members: [{ id: "u_alice" }, { id: "u_bob" }, { id: "u_carol" }],
 } as unknown as OrganizationInterface;
 
 describe("resolveRequestedBy", () => {
@@ -215,6 +215,12 @@ describe("resolveRequestedBy", () => {
     { id: "u_alice", name: "Alice", email: "alice@example.com" },
     { id: "u_bob", name: "", email: "bob@example.com" },
     { id: "u_outsider", name: "Out", email: "out@example.com" },
+    {
+      id: "u_carol",
+      name: "Carol",
+      email: "carol@example.com",
+      suspended: true,
+    },
   ];
   const lookup = {
     byId: async (id: string) => users.find((u) => u.id === id) ?? null,
@@ -244,6 +250,14 @@ describe("resolveRequestedBy", () => {
     await expect(
       resolveRequestedBy("out@example.com", org, lookup),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("refuses a suspended member by id or email with a 400", async () => {
+    for (const named of ["u_carol", "carol@example.com"]) {
+      await expect(
+        resolveRequestedBy(named, org, lookup),
+      ).rejects.toMatchObject({ status: 400, message: /suspended/ });
+    }
   });
 
   it("lets a token through without the header", async () => {
