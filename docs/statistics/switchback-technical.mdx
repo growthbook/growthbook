@@ -71,7 +71,7 @@ $$
 
 ## Estimators
 
-We estimate the treatment effect by allowing a separate effect at each of the $T$ periods, fully interacting treatment with time. Throughout we assume panel data. If a user enters the experiment mid-experiment, we impute 0 for their preceding metric outcomes. We begin with user-level regression estimators for a revenue metric and for a ratio metric. We then turn to the cluster case, where the entire cluster shares a variation at each period.
+We estimate the treatment effect by allowing a separate effect at each of the $T$ periods, fully interacting treatment with time. A unit contributes a $(unit, period)$ observation wherever it has an exposure in that period. In the balanced case—every unit observed at all $T$ periods—this is the panel model used below. We begin with user-level regression estimators for a revenue metric and for a ratio metric. We then turn to the cluster case, where the entire cluster shares a variation at each period.
 
 ### User-level case
 
