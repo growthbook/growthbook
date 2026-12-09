@@ -506,12 +506,23 @@
   padding-inline: var(--space-2);
 }
 
-// Clicked anywhere, it moves to the next option.
+// Clicked anywhere, it moves to the next option, so it hovers as one.
 .rt-SegmentedControlRoot.gb-segmented-control--cycle {
   cursor: pointer;
 
   .rt-SegmentedControlItem {
     cursor: inherit;
+  }
+
+  .rt-SegmentedControlItem[data-state="off"]:hover
+    .rt-SegmentedControlItemLabel {
+    background-color: transparent;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      --gb-segmented-control-track: var(--gray-a3);
+    }
   }
 }
 
