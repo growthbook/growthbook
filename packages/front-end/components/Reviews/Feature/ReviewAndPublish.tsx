@@ -3114,13 +3114,12 @@ export default function ReviewAndPublish({
                 ? continueEnabled
                 : publishEnabled;
 
+              // A chosen date saves on its own, so this always publishes now.
               const primaryFooterLabel = continueToPublish
                 ? continueLabel
-                : scheduledPending
-                  ? "Publish now"
-                  : onlyScheduledSelected
-                    ? scheduleToStartLabel(scheduledStartDay)
-                    : "Publish";
+                : onlyScheduledSelected && !scheduledPending
+                  ? scheduleToStartLabel(scheduledStartDay)
+                  : "Publish now";
 
               {
                 /* Unified auto-publish arming: one checkbox + a mode selector
