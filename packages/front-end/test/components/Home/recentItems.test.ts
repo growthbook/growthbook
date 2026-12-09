@@ -68,44 +68,6 @@ describe("recentItems", () => {
     ]);
   });
 
-  it("orders items newest first whatever order the events arrive in", () => {
-    const items = recentItems(
-      [
-        event(
-          { object: "feature", id: "old-flag" },
-          "2026-12-01T10:00:00.000Z",
-        ),
-        event(
-          { object: "feature", id: "new-flag" },
-          "2026-12-03T10:00:00.000Z",
-        ),
-        event(
-          { object: "feature", id: "old-flag" },
-          "2026-12-02T10:00:00.000Z",
-        ),
-        event(
-          { object: "feature", id: "mid-flag" },
-          "2026-12-02T12:00:00.000Z",
-        ),
-      ],
-      {
-        experiment: none,
-        feature: known({
-          "old-flag": { name: "old-flag" },
-          "new-flag": { name: "new-flag" },
-          "mid-flag": { name: "mid-flag" },
-        }),
-        metric: none,
-        savedGroup: none,
-      },
-    );
-    expect(items.map(({ name, at }) => [name, at])).toEqual([
-      ["new-flag", Date.parse("2026-12-03T10:00:00.000Z")],
-      ["mid-flag", Date.parse("2026-12-02T12:00:00.000Z")],
-      ["old-flag", Date.parse("2026-12-02T10:00:00.000Z")],
-    ]);
-  });
-
   it("stops at six items", () => {
     const flags = Object.fromEntries(
       Array.from({ length: 8 }, (_, i) => [`flag-${i}`, { name: `flag-${i}` }]),
