@@ -756,15 +756,18 @@ export default function AnalysisSettingsSummary({
         pr="1"
         wrap="wrap-reverse"
       >
+        {/* Each side wraps its own items once it has a line of its own and
+            still doesn't fit. */}
         <Box
           style={{
-            flex: "1 0 auto",
+            flex: "1 1 auto",
+            minWidth: 0,
             display: "flex",
             justifyContent: "flex-end",
             whiteSpace: "nowrap",
           }}
         >
-          <Flex align="center" gap="4">
+          <Flex align="center" justify="end" wrap="wrap" gapX="4" gapY="2">
             {snapshot && clusterSubUnitIdentifier ? (
               <>
                 {overallClusterUnits !== null && (
@@ -954,8 +957,15 @@ export default function AnalysisSettingsSummary({
           </Flex>
         </Box>
 
-        <Box style={{ flex: "1 0 auto", order: -1, whiteSpace: "nowrap" }}>
-          <Flex align="center">
+        <Box
+          style={{
+            flex: "1 1 auto",
+            minWidth: 0,
+            order: -1,
+            whiteSpace: "nowrap",
+          }}
+        >
+          <Flex align="center" wrap="wrap" gapY="2">
             {setDimension && (
               <DimensionChooser
                 value={dimension ?? ""}
