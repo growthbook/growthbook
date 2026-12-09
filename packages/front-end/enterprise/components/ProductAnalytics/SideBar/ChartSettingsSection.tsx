@@ -107,6 +107,8 @@ export default function ChartSettingsSection() {
         <Flex direction="column" gap="2" mt="2">
           {canSeparateValueCharts(draftExploreState) && (
             <Switch
+              // Keeps the help icon's label out of the switch's name
+              ariaLabel={`Separate chart per ${valueNoun}`}
               label={
                 <LabelWithHelp
                   label={`Separate chart per ${valueNoun}`}
