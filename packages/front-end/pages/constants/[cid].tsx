@@ -588,7 +588,7 @@ export default function ConstantDetailPage(): React.ReactElement {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabDot statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot status={selectedRevision?.status ?? null} />
             </TabsTrigger>
           </>
         }

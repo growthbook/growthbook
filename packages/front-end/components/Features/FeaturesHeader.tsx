@@ -423,7 +423,13 @@ export default function FeaturesHeader({
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabDot statuses={revisions.map((r) => r.status)} />
+              <ReviewTabDot
+                status={
+                  revisions.find(
+                    (r) => r.version === (version ?? feature.version),
+                  )?.status ?? null
+                }
+              />
             </TabsTrigger>
             <TabsTrigger value="test">Simulate</TabsTrigger>
             <TabsTrigger value="stats">Code Refs</TabsTrigger>

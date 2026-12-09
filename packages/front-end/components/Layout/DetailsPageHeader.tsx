@@ -199,19 +199,18 @@ export function TabCount({ count }: { count: number }) {
   );
 }
 
-// A dot on the Review tab's name while revisions wait on reviewers or
-// publishers; drafts still being edited don't need their attention.
-export function ReviewTabDot({ statuses }: { statuses: string[] }) {
-  const counts: Partial<Record<string, number>> = {};
-  statuses.forEach((status) => {
-    if ((REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)) {
-      counts[status] = (counts[status] ?? 0) + 1;
-    }
-  });
-  if (!Object.keys(counts).length) return null;
+// A dot on the Review tab's name while the selected revision waits on
+// reviewers or publishers; a draft still being edited doesn't need them.
+export function ReviewTabDot({ status }: { status: string | null }) {
+  if (
+    status === null ||
+    !(REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)
+  ) {
+    return null;
+  }
   return (
     <span className={styles.dotAnchor}>
-      <Tooltip content={draftStatusTooltip(counts)}>
+      <Tooltip content={draftStatusTooltip({ [status]: 1 })}>
         <span
           className={styles.reviewDot}
           role="img"
