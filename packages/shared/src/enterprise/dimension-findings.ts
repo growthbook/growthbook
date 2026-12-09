@@ -14,6 +14,50 @@ export const DEFAULT_DIMENSION_FINDINGS_SETTINGS: DimensionFindingsSettings = {
   fdrSome: 0.05,
 };
 
+export const MAX_DIMENSION_FINDING_ROWS = 10;
+
+export type DimensionFindingMetricRoles = {
+  goalMetrics: string[];
+  guardrailMetrics: string[];
+};
+
+// Goal metrics come before guardrails, and guardrails before everything else.
+function getMetricRoleRank(
+  metricId: string,
+  roles: DimensionFindingMetricRoles | undefined,
+): number {
+  if (!roles) return 0;
+  if (roles.goalMetrics.includes(metricId)) return 0;
+  if (roles.guardrailMetrics.includes(metricId)) return 1;
+  return 2;
+}
+
+export function compareDimensionFindingRows(
+  roles?: DimensionFindingMetricRoles,
+): (a: DimensionFindingComputedRow, b: DimensionFindingComputedRow) => number {
+  const tierRank = (tier: DimensionFindingTier | null) =>
+    tier === "high" ? 0 : tier === "some" ? 1 : 2;
+  return (a, b) =>
+    getMetricRoleRank(a.metricId, roles) -
+      getMetricRoleRank(b.metricId, roles) ||
+    tierRank(a.tier) - tierRank(b.tier) ||
+    (a.pValueAdjusted ?? Infinity) - (b.pValueAdjusted ?? Infinity) ||
+    b.gap - a.gap ||
+    b.unitShare - a.unitShare;
+}
+
+// Orders rows most important first, and keeps at most `limit` of them.
+export function rankDimensionFindingRows(
+  rows: DimensionFindingComputedRow[],
+  {
+    metricRoles,
+    limit,
+  }: { metricRoles?: DimensionFindingMetricRoles; limit?: number } = {},
+): DimensionFindingComputedRow[] {
+  const ranked = [...rows].sort(compareDimensionFindingRows(metricRoles));
+  return limit === undefined ? ranked : ranked.slice(0, limit);
+}
+
 type Bounds = [number | null, number | null];
 
 // A null or infinite bound is an open side.

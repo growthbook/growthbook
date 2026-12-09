@@ -248,6 +248,23 @@ describe("createDimensionFindingsForUpdate", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("creates nothing when the main analysis is not relative", async () => {
+    const { context, create } = makeContext();
+
+    await createDimensionFindingsForUpdate({
+      context,
+      ...args,
+      snapshot: {
+        ...args.snapshot,
+        analyses: [
+          { settings: { differenceType: "absolute" } },
+        ] as unknown as ExperimentSnapshotInterface["analyses"],
+      },
+    });
+
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("leaves out dimension ids that cannot be a document key", async () => {
     const { context, create } = makeContext();
 
@@ -473,6 +490,28 @@ describe("writeDimensionFindingsForBreakdown", () => {
     await write(ctx, makeBreakdown());
 
     expect(ctx.markDimensionFindingsFailed).toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
+  });
+
+  it("marks the entry failed when computing the rows throws", async () => {
+    const ctx = makeContext();
+    ctx.getBySnapshotId.mockResolvedValue(findingsDoc());
+    mockFindSnapshotById.mockResolvedValue(makeMainSnapshot());
+    mockGetDimensionSignalRows.mockImplementationOnce(() => {
+      throw new Error("bad rows");
+    });
+
+    await write(ctx, makeBreakdown());
+
+    expect(logger.error).toHaveBeenCalled();
+    expect(ctx.markDimensionFindingsFailed).toHaveBeenCalledWith(
+      "snp_main",
+      "dim_a",
+      {
+        breakdownSnapshotId: "snp_breakdown",
+        error: "The dimension findings could not be computed",
+      },
+    );
     expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 

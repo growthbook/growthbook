@@ -261,7 +261,7 @@ function toDimensionFindingAdvisory(
   return {
     type: "dimension-finding",
     kind: "insight",
-    message: `${strength} that "${metric.name}" differs for "${variation.name}" where ${where}: ${effect} across ${share} of units, against the rest of them (adjusted p-value ${Number(pValueAdjusted.toPrecision(2))}).`,
+    message: `${strength} that "${metric.name}" for "${variation.name}" differs between units where ${where} and the rest (adjusted p-value ${Number(pValueAdjusted.toPrecision(2))}): ${effect} within that slice, which is ${share} of units.`,
     subject: {
       metricId: row.metricId,
       variationId: variation.id,
@@ -272,9 +272,9 @@ function toDimensionFindingAdvisory(
     evidence: {
       tier,
       ...finiteOnly({
-        percentChange: row.lift,
-        ciLow: row.ciLower,
-        ciHigh: row.ciUpper,
+        percentChangeInSlice: row.lift,
+        ciLowInSlice: row.ciLower,
+        ciHighInSlice: row.ciUpper,
         pValueAdjusted,
         unitShare: row.unitShare,
       }),
@@ -385,41 +385,49 @@ export async function getSnapshotAdvisories({
     });
     if (!adjustments) return undefined;
 
-    const findings = snapshot.dimension
-      ? null
-      : await getDimensionFindingsForSnapshot({
-          context,
-          snapshotId: snapshot.id,
-        });
-    if (!findings) return { advisories: adjustments };
+    // Caught on its own so a findings failure still returns the adjustments.
+    try {
+      const findings = snapshot.dimension
+        ? null
+        : await getDimensionFindingsForSnapshot({
+            context,
+            snapshotId: snapshot.id,
+          });
+      if (!findings) return { advisories: adjustments };
 
-    if (findings.status === "analyzing") {
-      return { advisories: adjustments, advisoriesStatus: "analyzing" };
-    }
+      if (findings.status === "analyzing") {
+        return { advisories: adjustments, advisoriesStatus: "analyzing" };
+      }
 
-    const variationsByKey = new Map(
-      snapshot.settings.variations.flatMap(({ id }, i) => {
-        const variation = variations[i];
-        return variation
-          ? [[id, { id: variation.id, name: variation.name }] as const]
-          : [];
-      }),
-    );
-
-    return {
-      advisories: mergeAdvisories(
-        adjustments,
-        toDimensionFindingAdvisories({
-          rows: findings.rows,
-          metricMap,
-          variationsByKey,
-          metricRoles: snapshot.settings,
-          differenceType: resultSettings.differenceType,
-          limit: MAX_API_ADVISORIES,
+      const variationsByKey = new Map(
+        snapshot.settings.variations.flatMap(({ id }, i) => {
+          const variation = variations[i];
+          return variation
+            ? [[id, { id: variation.id, name: variation.name }] as const]
+            : [];
         }),
-      ),
-      advisoriesStatus: findings.status,
-    };
+      );
+
+      return {
+        advisories: mergeAdvisories(
+          adjustments,
+          toDimensionFindingAdvisories({
+            rows: findings.rows,
+            metricMap,
+            variationsByKey,
+            metricRoles: snapshot.settings,
+            differenceType: resultSettings.differenceType,
+            limit: MAX_API_ADVISORIES,
+          }),
+        ),
+        advisoriesStatus: findings.status,
+      };
+    } catch (e) {
+      logger.warn(e, "Failed to add dimension finding advisories");
+      // No advisoriesStatus, which a caller reads as nothing further to wait
+      // for: a failing read is more likely permanent than worth polling.
+      return { advisories: adjustments };
+    }
   } catch (e) {
     logger.warn(e, "Failed to compute result advisories");
     return undefined;

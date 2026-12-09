@@ -91,7 +91,9 @@ export class DimensionFindingsModel extends BaseClass {
       {
         organization: this.context.org.id,
         snapshotId,
+        completedAt: null,
         [`dimensions.${dimensionId}`]: { $exists: true },
+        [`dimensions.${dimensionId}.status`]: { $ne: "succeeded" },
       },
       {
         $set: {
@@ -129,37 +131,10 @@ export class DimensionFindingsModel extends BaseClass {
   }
 
   /**
-   * Replaces one dimension's entry, only where that dimension was planned.
-   * Several breakdowns can finish at once, so this never reads the document
-   * first and never rewrites the whole `dimensions` record.
-   */
-  public async setDimensionFindingsEntry(
-    snapshotId: string,
-    dimensionId: string,
-    entry: DimensionFindingsEntry,
-  ): Promise<boolean> {
-    assertSafeDimensionKey(dimensionId);
-    const parsed = parseDimensionFindingsEntry(entry);
-
-    const result = await this._dangerousGetCollection().updateOne(
-      {
-        organization: this.context.org.id,
-        snapshotId,
-        [`dimensions.${dimensionId}`]: { $exists: true },
-      },
-      {
-        $set: {
-          [`dimensions.${dimensionId}`]: parsed,
-          dateUpdated: new Date(),
-        },
-      },
-    );
-    return result.matchedCount > 0;
-  }
-
-  /**
-   * Marks one dimension failed unless it already succeeded, so a late failure
-   * from an earlier attempt cannot undo a retry that succeeded.
+   * Marks one dimension failed. Never touches a succeeded entry, or rows that
+   * another attempt prepared: only that attempt's own failure may discard them.
+   * Another attempt's failure can be replaced, so a retry that also fails
+   * leaves its own snapshot id and error.
    */
   public async markDimensionFindingsFailed(
     snapshotId: string,
@@ -186,6 +161,18 @@ export class DimensionFindingsModel extends BaseClass {
         snapshotId,
         [`dimensions.${dimensionId}`]: { $exists: true },
         [`dimensions.${dimensionId}.status`]: { $ne: "succeeded" },
+        $or: [
+          // Null matches a missing key, so an entry no attempt owns stays
+          // writable.
+          {
+            [`dimensions.${dimensionId}.snapshotId`]: {
+              $in: breakdownSnapshotId ? [null, breakdownSnapshotId] : [null],
+            },
+          },
+          // An earlier attempt's failure holds no rows to protect, and the
+          // latest attempt's error is the one worth keeping.
+          { [`dimensions.${dimensionId}.status`]: "failed" },
+        ],
       },
       {
         $set: {
@@ -213,9 +200,12 @@ export class DimensionFindingsModel extends BaseClass {
     );
   }
 
-  public static async dangerousMarkComplete(snapshotId: string): Promise<void> {
+  public static async dangerousMarkComplete(
+    organization: string,
+    snapshotId: string,
+  ): Promise<void> {
     await getCollection(COLLECTION_NAME).updateOne(
-      { snapshotId, completedAt: null },
+      { organization, snapshotId, completedAt: null },
       { $set: { completedAt: new Date(), dateUpdated: new Date() } },
     );
   }

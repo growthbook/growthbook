@@ -8,7 +8,6 @@ import {
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
-import { getMetricResultStatusSettings } from "back-end/src/services/organizations";
 import { getDimensionFindingsForSnapshot } from "back-end/src/enterprise/services/dimensionFindingsRead";
 import {
   computeSnapshotAdvisories,
@@ -18,16 +17,10 @@ import {
   toDimensionFindingAdvisories,
 } from "back-end/src/api/experiments/snapshotAdvisories";
 
-jest.mock("back-end/src/services/organizations", () => ({
-  getMetricResultStatusSettings: jest.fn(),
-}));
 jest.mock("back-end/src/enterprise/services/dimensionFindingsRead", () => ({
   getDimensionFindingsForSnapshot: jest.fn(),
 }));
 
-const mockResultSettings = getMetricResultStatusSettings as jest.MockedFunction<
-  typeof getMetricResultStatusSettings
->;
 const mockGetFindings = getDimensionFindingsForSnapshot as jest.MockedFunction<
   typeof getDimensionFindingsForSnapshot
 >;
@@ -615,16 +608,17 @@ describe("toDimensionFindingAdvisories", () => {
     });
     expect(advisory.evidence).toEqual({
       tier: "high",
-      percentChange: 0.12,
-      ciLow: 0.05,
-      ciHigh: 0.2,
+      percentChangeInSlice: 0.12,
+      ciLowInSlice: 0.05,
+      ciHighInSlice: 0.2,
       pValueAdjusted: 0.004,
       unitShare: 0.25,
     });
-    expect(advisory.message).toContain('"Revenue"');
-    expect(advisory.message).toContain('"Treatment"');
-    expect(advisory.message).toContain('country is "US"');
-    expect(advisory.message.startsWith("Strong evidence")).toBe(true);
+    // The p-value is the slice against the rest; the effect is within the
+    // slice, and the message must not read as one against the rest.
+    expect(advisory.message).toBe(
+      'Strong evidence that "Revenue" for "Treatment" differs between units where country is "US" and the rest (adjusted p-value 0.004): +12.0% within that slice, which is 25.0% of units.',
+    );
   });
 
   it("words a some-tier row less strongly", () => {
@@ -667,9 +661,9 @@ describe("toDimensionFindingAdvisories", () => {
       rows: [computedRow({ ciLower: null, lift: null })],
     });
 
-    expect(advisory.evidence).not.toHaveProperty("ciLow");
-    expect(advisory.evidence).not.toHaveProperty("percentChange");
-    expect(advisory.evidence).toHaveProperty("ciHigh");
+    expect(advisory.evidence).not.toHaveProperty("ciLowInSlice");
+    expect(advisory.evidence).not.toHaveProperty("percentChangeInSlice");
+    expect(advisory.evidence).toHaveProperty("ciHighInSlice");
   });
 
   it("never emits internal fields", () => {
@@ -762,18 +756,15 @@ describe("getSnapshotAdvisories with dimension findings", () => {
     ],
   } as unknown as ExperimentSnapshotInterface;
 
-  const context = { org: { id: "org_1" } } as unknown as ReqContext;
+  // The real significance settings resolve from these, so only the findings
+  // read is stubbed.
+  const context = {
+    org: { id: "org_1", settings: {} },
+    getProjects: async () => [],
+  } as unknown as ReqContext;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockResultSettings.mockResolvedValue({
-      statsEngine: "frequentist",
-      differenceType: "relative",
-      pValueThreshold: 0.05,
-      ciUpper: 0.975,
-      ciLower: 0.025,
-      metricDefaults: {} as MetricDefaults,
-    });
   });
 
   function findings(overrides = {}) {
@@ -842,6 +833,19 @@ describe("getSnapshotAdvisories with dimension findings", () => {
     expect(
       result?.advisories.filter((a) => a.type === "dimension-finding"),
     ).toEqual([]);
+  });
+
+  it("keeps the adjustment advisories when the findings read fails", async () => {
+    mockGetFindings.mockRejectedValue(new Error("findings unavailable"));
+
+    const result = await getSnapshotAdvisories({
+      context,
+      experiment,
+      snapshot,
+      metricMap: findingMetrics,
+    });
+
+    expect(result).toEqual({ advisories: [] });
   });
 
   it("reads no findings for a dimension breakdown", async () => {

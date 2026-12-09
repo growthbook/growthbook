@@ -683,15 +683,6 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       );
     }
 
-    if (updates.status === "success") {
-      await promoteDimensionFindingsForBreakdown({
-        context: this.context,
-        snapshot: updated,
-      }).catch((e) =>
-        this.context.logger.warn(e, "Failed to publish dimension findings"),
-      );
-    }
-
     const args = {
       context: this.context,
       id: this.model.id,
@@ -713,6 +704,15 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         "Breakdown was concluded elsewhere; leaving its stored status alone",
       );
       return updated;
+    }
+
+    if (updates.status === "success") {
+      await promoteDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to publish dimension findings"),
+      );
     }
 
     if (

@@ -128,11 +128,16 @@ export async function createDimensionFindingsForUpdate({
 }: {
   context: Context;
   experimentId: string;
-  snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase">;
+  snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase"> &
+    Partial<Pick<ExperimentSnapshotInterface, "analyses">>;
   dimensionIds: string[];
 }): Promise<void> {
   // Checked first: create() throws synchronously without the feature.
   if (!context.hasPremiumFeature("dimension-findings")) return;
+
+  const differenceType =
+    snapshot.analyses?.[0]?.settings.differenceType ?? "relative";
+  if (differenceType !== "relative") return;
 
   const safeDimensionIds = dimensionIds.filter((id) =>
     isSafeDimensionFindingsKey(id),
@@ -188,80 +193,103 @@ export async function writeDimensionFindingsForBreakdown({
   // Cheaper than loading the main snapshot, so it gates that load.
   const doc =
     await context.models.dimensionFindings.getBySnapshotId(sourceSnapshotId);
-  if (!doc) return;
+  if (!doc) {
+    // Normal when the update planned no document; worth a trace because an
+    // unreadable document looks the same from here.
+    logger.debug(
+      { snapshotId: snapshot.id, sourceSnapshotId, dimensionId },
+      "No dimension findings document for a planned breakdown",
+    );
+    return;
+  }
   if (!Object.prototype.hasOwnProperty.call(doc.dimensions, dimensionId)) {
     return;
   }
 
-  const analysis = getSnapshotAnalysis(snapshot);
-  const results = analysis?.results ?? null;
-  const mainSnapshot = await findSnapshotById(context, sourceSnapshotId);
-  const overall = mainSnapshot
-    ? (getSnapshotAnalysis(mainSnapshot)?.results[0] ?? null)
-    : null;
+  try {
+    const analysis = getSnapshotAnalysis(snapshot);
+    const results = analysis?.results ?? null;
+    const mainSnapshot = await findSnapshotById(context, sourceSnapshotId);
+    const overall = mainSnapshot
+      ? (getSnapshotAnalysis(mainSnapshot)?.results[0] ?? null)
+      : null;
 
-  if (!results || !overall) {
+    if (!results || !overall) {
+      await context.models.dimensionFindings.markDimensionFindingsFailed(
+        sourceSnapshotId,
+        dimensionId,
+        {
+          breakdownSnapshotId: snapshot.id,
+          error: results
+            ? "The Overall Results of this update could not be read"
+            : "The results of this breakdown could not be read",
+        },
+      );
+      return;
+    }
+
+    // getDimensionFindingRows only combines relative lifts. Fail the dimension
+    // rather than let it throw out of the worker.
+    const differenceType = analysis?.settings.differenceType ?? "relative";
+    if (differenceType !== "relative") {
+      await context.models.dimensionFindings.markDimensionFindingsFailed(
+        sourceSnapshotId,
+        dimensionId,
+        {
+          breakdownSnapshotId: snapshot.id,
+          error: `Dimension findings need a relative analysis, not ${differenceType}`,
+        },
+      );
+      return;
+    }
+
+    const { testsRun, testsByMetric, findings } = getDimensionFindingRows(
+      getDimensionFindingRowsArgs({
+        differenceType,
+        results,
+        overall,
+        settings: snapshot.settings,
+        metricMap,
+        metricDefaults: getMetricDefaultsForOrg(context),
+        srmThreshold: getHealthSettings(context.org.settings).srmThreshold,
+        // The stored setting, not the constant: a reader corrects the p-values
+        // of every dimension with the document's own fdrSome.
+        fdrSome: doc.settings.fdrSome,
+      }),
+    );
+
+    if (findings.length > FINDINGS_ROW_WARN_THRESHOLD) {
+      logger.warn(
+        { snapshotId: snapshot.id, dimensionId, rows: findings.length },
+        "A dimension stored an unusually large number of findings rows",
+      );
+    }
+
+    await context.models.dimensionFindings.prepareDimensionFindingsEntry(
+      sourceSnapshotId,
+      dimensionId,
+      {
+        // The breakdown's own snapshot, which is a new one on a retry.
+        snapshotId: snapshot.id,
+        testsRun,
+        testsByMetric,
+        findings,
+      },
+    );
+  } catch (e) {
+    logger.error(
+      { err: e, snapshotId: snapshot.id, dimensionId },
+      "Failed to compute dimension findings",
+    );
     await context.models.dimensionFindings.markDimensionFindingsFailed(
       sourceSnapshotId,
       dimensionId,
       {
         breakdownSnapshotId: snapshot.id,
-        error: results
-          ? "The Overall Results of this update could not be read"
-          : "The results of this breakdown could not be read",
+        error: "The dimension findings could not be computed",
       },
     );
-    return;
   }
-
-  // getDimensionFindingRows only combines relative lifts. Fail the dimension
-  // rather than let it throw out of the worker.
-  const differenceType = analysis?.settings.differenceType ?? "relative";
-  if (differenceType !== "relative") {
-    await context.models.dimensionFindings.markDimensionFindingsFailed(
-      sourceSnapshotId,
-      dimensionId,
-      {
-        breakdownSnapshotId: snapshot.id,
-        error: `Dimension findings need a relative analysis, not ${differenceType}`,
-      },
-    );
-    return;
-  }
-
-  const { testsRun, testsByMetric, findings } = getDimensionFindingRows(
-    getDimensionFindingRowsArgs({
-      differenceType,
-      results,
-      overall,
-      settings: snapshot.settings,
-      metricMap,
-      metricDefaults: getMetricDefaultsForOrg(context),
-      srmThreshold: getHealthSettings(context.org.settings).srmThreshold,
-      // The stored setting, not the constant: a reader corrects the p-values
-      // of every dimension with the document's own fdrSome.
-      fdrSome: doc.settings.fdrSome,
-    }),
-  );
-
-  if (findings.length > FINDINGS_ROW_WARN_THRESHOLD) {
-    logger.warn(
-      { snapshotId: snapshot.id, dimensionId, rows: findings.length },
-      "A dimension stored an unusually large number of findings rows",
-    );
-  }
-
-  await context.models.dimensionFindings.prepareDimensionFindingsEntry(
-    sourceSnapshotId,
-    dimensionId,
-    {
-      // The breakdown's own snapshot, which is a new one on a retry.
-      snapshotId: snapshot.id,
-      testsRun,
-      testsByMetric,
-      findings,
-    },
-  );
 }
 
 export async function promoteDimensionFindingsForBreakdown({

@@ -1,8 +1,10 @@
 import {
   DimensionFindingsInterface,
   DimensionFindingComputedRow,
+  DimensionFindingMetricRoles,
   DimensionFindingsEntry,
   combineDimensionFindings,
+  rankDimensionFindingRows,
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -36,6 +38,10 @@ export type DimensionFindingsStatus = {
 
 export function resolveDimensionFindings(
   doc: DimensionFindingsInterface,
+  {
+    metricRoles,
+    limit,
+  }: { metricRoles?: DimensionFindingMetricRoles; limit?: number } = {},
 ): ResolvedDimensionFindings {
   const coming = doc.completedAt === null;
   const dimensions: ResolvedDimensionFindings["dimensions"] = {};
@@ -72,22 +78,26 @@ export function resolveDimensionFindings(
     dimensions,
     familySize,
     testsByMetric,
-    rows,
+    rows: rankDimensionFindingRows(rows, { metricRoles, limit }),
   };
 }
 
 export async function getDimensionFindingsForSnapshot({
   context,
   snapshotId,
+  metricRoles,
+  limit,
 }: {
   context: Context;
   snapshotId: string;
+  metricRoles?: DimensionFindingMetricRoles;
+  limit?: number;
 }): Promise<ResolvedDimensionFindings | null> {
   if (!context.hasPremiumFeature("dimension-findings")) return null;
   const doc =
     await context.models.dimensionFindings.getBySnapshotId(snapshotId);
   if (!doc) return null;
-  return resolveDimensionFindings(doc);
+  return resolveDimensionFindings(doc, { metricRoles, limit });
 }
 
 export async function getDimensionFindingsForSnapshots({
@@ -129,6 +139,8 @@ export async function getLatestDimensionFindingsStatus({
   if (resolved && doc.snapshotId === resolved.snapshotId) {
     return { snapshotId: resolved.snapshotId, status: resolved.status };
   }
-  const latest = resolveDimensionFindings(doc);
-  return { snapshotId: latest.snapshotId, status: latest.status };
+  return {
+    snapshotId: doc.snapshotId,
+    status: doc.completedAt === null ? "analyzing" : "done",
+  };
 }

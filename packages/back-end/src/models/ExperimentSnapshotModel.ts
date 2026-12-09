@@ -627,7 +627,23 @@ async function writeSnapshot({
         $set: updatesForDb,
       },
     );
-    if (requireRunning && applied.matchedCount === 0) return false;
+    if (requireRunning && applied.matchedCount === 0) {
+      if (chunkResult) {
+        const current = await ExperimentSnapshotModel.findOne(
+          { organization, id },
+          { hasChunkedAnalyses: 1 },
+        ).lean<Pick<
+          ExperimentSnapshotInterface,
+          "hasChunkedAnalyses"
+        > | null>();
+        if (!current?.hasChunkedAnalyses) {
+          await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(
+            id,
+          );
+        }
+      }
+      return false;
+    }
 
     if (deleteExistingChunksAfterUpdate) {
       await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(
@@ -1026,6 +1042,7 @@ export async function updateSnapshotAnalysis({
 
 export async function deleteSnapshotById(context: Context, id: string) {
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
+  await context.models.dimensionFindings.deleteBySnapshotIds([id]);
   await ExperimentSnapshotModel.deleteOne({
     organization: context.org.id,
     id,
@@ -1044,6 +1061,7 @@ export async function deleteSnapshotIfRunning(
   });
   if (!deleted) return false;
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
+  await context.models.dimensionFindings.deleteBySnapshotIds([id]);
   logExperimentUpdated(context, {
     snapshot: toInterface(deleted),
     snapshotStatus: "deleted",
@@ -1065,6 +1083,9 @@ export async function deleteAllSnapshotsForExperiment(
     await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotIds(
       snapshots.map((s) => s.id),
     );
+    await context.models.dimensionFindings.deleteBySnapshotIds(
+      snapshots.map((s) => s.id),
+    );
   }
   await ExperimentSnapshotModel.deleteMany({
     organization: context.org.id,
@@ -1082,6 +1103,19 @@ export async function getSnapshotStatusById(
     { status: 1 },
   ).lean<Pick<ExperimentSnapshotInterface, "status"> | null>();
   return doc?.status ?? null;
+}
+
+// The two fields that place a snapshot, without hydrating its analyses.
+export async function getSnapshotExperimentAndPhaseById(
+  context: Context,
+  id: string,
+): Promise<Pick<ExperimentSnapshotInterface, "experiment" | "phase"> | null> {
+  if (id && typeof id !== "string") return null;
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    { experiment: 1, phase: 1 },
+  ).lean<Pick<ExperimentSnapshotInterface, "experiment" | "phase"> | null>();
+  return doc ? { experiment: doc.experiment, phase: doc.phase } : null;
 }
 
 export async function findSnapshotById(

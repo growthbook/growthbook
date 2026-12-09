@@ -138,7 +138,10 @@ export async function sweepDags() {
       // runs once it reads done, so the findings are completed here too.
       const main = dag.nodes.find((node) => node.id === "main");
       if (main) {
-        await DimensionFindingsModel.dangerousMarkComplete(main.targetId);
+        await DimensionFindingsModel.dangerousMarkComplete(
+          dag.organization,
+          main.targetId,
+        );
       }
       await DagModel.dangerousMarkDone(dag.id);
       continue;

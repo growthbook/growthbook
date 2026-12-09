@@ -179,6 +179,7 @@ function makeContext(): ApiReqContext {
       },
       dimensionFindings: {
         create: jest.fn().mockResolvedValue(undefined),
+        deleteBySnapshotIds: jest.fn().mockResolvedValue(undefined),
       },
     },
   } as unknown as ApiReqContext;
