@@ -2096,8 +2096,6 @@ export default function ReviewAndPublish({
     }
   };
 
-  // Persist the schedule. Called on every date/lock change (no separate save
-  // step), so the full armed state is always saved and visible to reviewers.
   const persistSchedule = async (
     date: string,
     lockEdits: boolean,
@@ -2130,10 +2128,8 @@ export default function ReviewAndPublish({
     }
   };
 
-  // A review-required draft stages the schedule locally and arms it on "Request
-  // Review". Otherwise (review pending/later, or no-approval changes) it persists
-  // immediately. An admin engaging the bypass override also persists immediately
-  // — they're dangerously arming a schedule rather than entering the review flow.
+  // A review-required draft arms its schedule on "Request review". Otherwise
+  // (or with the admin bypass) the Schedule button saves it.
   const schedulePersistsImmediately =
     revision?.status !== "draft" || !requireReviews || scheduleBypassApproval;
 
@@ -2142,59 +2138,20 @@ export default function ReviewAndPublish({
   const canBypassScheduleApproval =
     canAdminPublish && requireReviews && revision?.status !== "approved";
 
-  // Single source of truth for persisting the current schedule config.
-  const persistCurrentSchedule = (
-    lockEdits: boolean,
-    lockOthers: boolean,
-    bypassApproval: boolean,
-    persists = schedulePersistsImmediately,
-  ) => {
-    if (autoPublishArmed && scheduleDate && (persists || scheduledPending)) {
-      persistSchedule(scheduleDate, lockEdits, lockOthers, bypassApproval);
-    }
-  };
-
-  const onScheduleDateChange = (date: string) => {
-    setScheduleDate(date);
-    if (autoPublishArmed && date && schedulePersistsImmediately) {
-      persistSchedule(
-        date,
-        scheduleLockEdits,
-        scheduleLockOthers,
-        scheduleBypassApproval,
-      );
-    }
-  };
-
-  const onScheduleLockToggle = (value: boolean) => {
-    setScheduleLockEnabled(value);
-    persistCurrentSchedule(
-      value,
-      value && scheduleLockScope === "feature",
-      scheduleBypassApproval,
-    );
-  };
-
-  const onScheduleLockScopeChange = (scope: "draft" | "feature") => {
-    setScheduleLockScope(scope);
-    // Mirror the publish-mode selector: changing scope while the lock is off
-    // only records the preference; it doesn't enable the lock.
-    if (scheduleLockEnabled) {
-      persistCurrentSchedule(true, scope === "feature", scheduleBypassApproval);
-    }
-  };
-
-  const onScheduleBypassChange = (value: boolean) => {
-    setScheduleBypassApproval(value);
-    // Enabling bypass also flips schedulePersistsImmediately true for a
-    // review-required draft, so recompute persistence with the new value.
-    const persists = revision?.status !== "draft" || !requireReviews || value;
-    persistCurrentSchedule(
+  // The date, locks and bypass are only the form's until this saves them.
+  const scheduling =
+    autoPublishArmed &&
+    effectivePublishMode === "date" &&
+    schedulePersistsImmediately &&
+    showAutoPublishEditable;
+  const doSchedule = async () => {
+    const ok = await persistSchedule(
+      scheduleDate,
       scheduleLockEdits,
       scheduleLockOthers,
-      value,
-      persists,
+      scheduleBypassApproval,
     );
+    if (ok) setEditingSchedule(false);
   };
 
   const doClearSchedule = async () => {
@@ -2238,20 +2195,6 @@ export default function ReviewAndPublish({
     } else {
       setPublishMode("date");
       setAutoPublishArmed(true);
-      // Revert the optimistic check if the immediate save fails, so the box
-      // doesn't read as armed when nothing was persisted.
-      if (scheduleDate && schedulePersistsImmediately) {
-        const ok = await persistSchedule(
-          scheduleDate,
-          scheduleLockEdits,
-          scheduleLockOthers,
-          scheduleBypassApproval,
-        );
-        if (!ok) {
-          setAutoPublishArmed(false);
-          setEditingSchedule(false);
-        }
-      }
     }
   };
 
@@ -2263,13 +2206,6 @@ export default function ReviewAndPublish({
     if (mode === "approve") {
       if (scheduledPending) await doClearSchedule();
       await doToggleAutoPublish(true);
-    } else if (scheduleDate && schedulePersistsImmediately) {
-      await persistSchedule(
-        scheduleDate,
-        scheduleLockEdits,
-        scheduleLockOthers,
-        scheduleBypassApproval,
-      );
     }
   };
 
@@ -3182,7 +3118,7 @@ export default function ReviewAndPublish({
                           <DatePicker
                             date={scheduleDate || undefined}
                             setDate={(d) =>
-                              onScheduleDateChange(d ? d.toISOString() : "")
+                              setScheduleDate(d ? d.toISOString() : "")
                             }
                             precision="datetime"
                             timeZone="local"
@@ -3205,7 +3141,7 @@ export default function ReviewAndPublish({
                               label="Lock edits to"
                               weight="regular"
                               value={scheduleLockEnabled}
-                              setValue={(v) => onScheduleLockToggle(!!v)}
+                              setValue={(v) => setScheduleLockEnabled(!!v)}
                             />
                             <SelectField
                               containerClassName="select-dropdown-underline mb-0"
@@ -3222,9 +3158,7 @@ export default function ReviewAndPublish({
                                 { label: "this draft", value: "draft" },
                               ]}
                               onChange={(v) =>
-                                onScheduleLockScopeChange(
-                                  v as "draft" | "feature",
-                                )
+                                setScheduleLockScope(v as "draft" | "feature")
                               }
                             />
                           </Flex>
@@ -3239,7 +3173,7 @@ export default function ReviewAndPublish({
                                 }
                                 weight="regular"
                                 value={scheduleBypassApproval}
-                                setValue={(v) => onScheduleBypassChange(!!v)}
+                                setValue={(v) => setScheduleBypassApproval(!!v)}
                               />
                             </Box>
                           )}
@@ -3425,6 +3359,7 @@ export default function ReviewAndPublish({
                       {/* Merge conflicts are never admin-overridable — hide the
                     bypass checkbox entirely while one exists. */}
                       {canAdminPublish &&
+                        !scheduling &&
                         mergeResult.success &&
                         (blockInfo?.overridable || adminPublish) && (
                           <Box mb="3">
@@ -3462,24 +3397,37 @@ export default function ReviewAndPublish({
                         </Box>
                       )}
 
-                      <Button
-                        onClick={primaryFooterEnabled ? doSubmit : undefined}
-                        loading={
-                          submitting &&
-                          (state.submitAction === "publish" ||
-                            continueToPublish)
-                        }
-                        disabled={!primaryFooterEnabled}
-                        icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-                        variant={
-                          scheduledPending && !continueToPublish
-                            ? "outline"
-                            : undefined
-                        }
-                        style={{ width: "100%" }}
-                      >
-                        {primaryFooterLabel}
-                      </Button>
+                      {scheduling ? (
+                        <Button
+                          onClick={doSchedule}
+                          loading={savingSchedule}
+                          disabled={!scheduleDate}
+                          style={{ width: "100%" }}
+                        >
+                          {scheduledPending
+                            ? "Update schedule"
+                            : "Schedule publish"}
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={primaryFooterEnabled ? doSubmit : undefined}
+                          loading={
+                            submitting &&
+                            (state.submitAction === "publish" ||
+                              continueToPublish)
+                          }
+                          disabled={!primaryFooterEnabled}
+                          icon={state.ctaLocked ? <PiLockSimple /> : undefined}
+                          variant={
+                            scheduledPending && !continueToPublish
+                              ? "outline"
+                              : undefined
+                          }
+                          style={{ width: "100%" }}
+                        >
+                          {primaryFooterLabel}
+                        </Button>
+                      )}
 
                       {/* ── Uniform status displays for the publish state ──
                     All callouts use the same size, spacing, and chrome so
@@ -3489,6 +3437,7 @@ export default function ReviewAndPublish({
                       <Flex direction="column" gap="2" mt="3">
                         {scheduledPending &&
                           publishEnabled &&
+                          !scheduling &&
                           !continueToPublish && (
                             <Text size="sm" color="text-mid">
                               Publishes immediately and cancels the schedule
