@@ -105,28 +105,6 @@ export default function ChartSettingsSection() {
         overflowWhenOpen="visible"
       >
         <Flex direction="column" gap="2" mt="2">
-          {canSeparateValueCharts(draftExploreState) && (
-            <Switch
-              // Keeps the help icon's label out of the switch's name
-              ariaLabel={`Separate chart per ${valueNoun}`}
-              label={
-                <LabelWithHelp
-                  label={`Separate chart per ${valueNoun}`}
-                  help={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
-                />
-              }
-              value={separateCharts}
-              onChange={(separateValueCharts) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    separateValueCharts,
-                  },
-                }))
-              }
-            />
-          )}
           {/* Each separate chart labels its own value axis */}
           {!(separateCharts && xAxisKey === "valueAxisLabel") && (
             <TextField
@@ -150,8 +128,13 @@ export default function ChartSettingsSection() {
           )}
           {isLineChart && (
             <Switch
-              label="Anchor y-axis to zero"
-              description="Turn off to fit the axis to the data range."
+              ariaLabel="Anchor y-axis to zero"
+              label={
+                <LabelWithHelp
+                  label="Anchor y-axis to zero"
+                  help="Turn off to fit the axis to the data range."
+                />
+              }
               value={labels?.anchorYAxisToZero ?? true}
               onChange={(anchorYAxisToZero) =>
                 setDraftExploreState((prev) => ({
@@ -159,6 +142,28 @@ export default function ChartSettingsSection() {
                   chartSettings: {
                     ...prev.chartSettings,
                     anchorYAxisToZero,
+                  },
+                }))
+              }
+            />
+          )}
+          {canSeparateValueCharts(draftExploreState) && (
+            <Switch
+              // Keeps the help icon's label out of the switch's name
+              ariaLabel={`Separate chart per ${valueNoun}`}
+              label={
+                <LabelWithHelp
+                  label={`Separate chart per ${valueNoun}`}
+                  help={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
+                />
+              }
+              value={separateCharts}
+              onChange={(separateValueCharts) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    separateValueCharts,
                   },
                 }))
               }
