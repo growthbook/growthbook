@@ -24,7 +24,7 @@ export default function ItemSummary({
   descriptionId: string;
   children: ReactNode;
 }): ReactElement {
-  const { label, Icon, mono } = ITEM_TYPES[type];
+  const { Icon, mono } = ITEM_TYPES[type];
   // The specific reason when there is one, otherwise the badge's general one.
   const status = summary || badge?.description;
   const description = [status, meta].filter(Boolean).join(" ");
@@ -77,9 +77,11 @@ export default function ItemSummary({
                 {status}
               </Text>
             ) : null}
-            <Text size="sm" color="text-low">
-              {[label, meta].filter(Boolean).join(" · ")}
-            </Text>
+            {meta ? (
+              <Text size="sm" color="text-low">
+                {meta}
+              </Text>
+            ) : null}
           </Flex>
         </Box>
       }
