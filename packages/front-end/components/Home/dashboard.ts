@@ -42,8 +42,6 @@ export function compareDashboardTitles(
 
 export type DefaultOption<D> = {
   dashboard: D;
-  // "Project default", or "<Project> default" when no Project is selected.
-  label: string;
   projectName: string;
 };
 
@@ -76,7 +74,6 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
     if (d && !defaults.some((o) => o.dashboard.id === d.id)) {
       defaults.push({
         dashboard: d,
-        label: project ? "Project default" : `${p.name} default`,
         projectName: p.name,
       });
     }
