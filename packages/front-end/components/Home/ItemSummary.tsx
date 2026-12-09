@@ -25,10 +25,9 @@ export default function ItemSummary({
   children: ReactNode;
 }): ReactElement {
   const { label, Icon, mono } = ITEM_TYPES[type];
-  const showSummary = summary && summary !== badge?.description;
-  const description = [badge?.description, showSummary && summary, meta]
-    .filter(Boolean)
-    .join(" ");
+  // The specific reason when there is one, otherwise the badge's general one.
+  const status = summary || badge?.description;
+  const description = [status, meta].filter(Boolean).join(" ");
 
   return (
     <Popover
@@ -49,40 +48,38 @@ export default function ItemSummary({
       }
       side="bottom"
       align="start"
+      sideOffset={4}
       showArrow={false}
       flush
       width={320}
       content={
         <Box p="3">
           <Flex direction="column" gap="2">
-            <Flex align="center" gap="2">
-              <Icon aria-hidden className={styles.typeIcon} />
-              <Text size="sm" color="text-mid">
-                {label}
-              </Text>
+            <Flex align="start" justify="between" gap="3">
+              <Flex align="center" gap="2" minWidth="0">
+                <Icon aria-hidden className={styles.typeIcon} />
+                <Text
+                  size="md"
+                  weight="semibold"
+                  color="text-high"
+                  mono={mono}
+                  overflowWrap="anywhere"
+                >
+                  {name}
+                </Text>
+              </Flex>
               {badge ? (
                 <Badge label={badge.label} color={badge.color} variant="soft" />
               ) : null}
             </Flex>
-            {badge ? (
-              <Text size="sm" color="text-mid">
-                {badge.description}
+            {status ? (
+              <Text size="md" weight="medium" color="text-high">
+                {status}
               </Text>
             ) : null}
-            <Text
-              weight="semibold"
-              color="text-high"
-              mono={mono}
-              overflowWrap="anywhere"
-            >
-              {name}
+            <Text size="sm" color="text-low">
+              {[label, meta].filter(Boolean).join(" · ")}
             </Text>
-            {showSummary ? <Text color="text-high">{summary}</Text> : null}
-            {meta ? (
-              <Text size="sm" color="text-mid">
-                {meta}
-              </Text>
-            ) : null}
           </Flex>
         </Box>
       }
