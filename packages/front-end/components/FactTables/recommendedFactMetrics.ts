@@ -1,8 +1,8 @@
 import {
   ColumnInterface,
+  ColumnRef,
   FactMetricInterface,
   FactTableInterface,
-  RowFilter,
 } from "shared/types/fact-table";
 import {
   canInlineFilterColumn,
@@ -150,9 +150,10 @@ function columnLabel(column: ColumnInterface) {
 }
 
 // Proportions count users whatever the numerator column, so all compare equal.
+// Aggregation only changes a mean over a real column.
 function equivalenceKey(
   metricType: string,
-  numerator: { column: string; rowFilters?: RowFilter[] },
+  numerator: Omit<ColumnRef, "factTableId">,
 ) {
   const filters = (numerator.rowFilters ?? [])
     .map((f) =>
@@ -165,7 +166,22 @@ function equivalenceKey(
     .sort();
   const column =
     metricType === "proportion" ? "$$distinctUsers" : numerator.column;
-  return JSON.stringify([metricType, column, filters]);
+  const aggregation =
+    metricType === "mean" && !column.startsWith("$$")
+      ? (numerator.aggregation ?? "sum")
+      : "sum";
+  const aggregateFilterColumn = numerator.aggregateFilterColumn ?? "";
+  const aggregateFilter = aggregateFilterColumn
+    ? (numerator.aggregateFilter ?? "")
+    : "";
+  return JSON.stringify([
+    metricType,
+    column,
+    aggregation,
+    aggregateFilterColumn,
+    aggregateFilter,
+    filters,
+  ]);
 }
 
 export function getRecommendedFactMetrics(

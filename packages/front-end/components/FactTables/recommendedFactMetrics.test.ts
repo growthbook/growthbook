@@ -156,6 +156,19 @@ it("skips id-like, identifier and deleted numeric columns", () => {
   ).toEqual(["amount per User"]);
 });
 
+it("keeps a suggestion when the existing Fact Metric aggregates differently", () => {
+  const result = names(table([column("revenue", "number")]), [
+    metric("ft_target", "mean", { column: "revenue", aggregation: "max" }),
+    metric("ft_target", "proportion", {
+      column: "$$distinctUsers",
+      aggregateFilterColumn: "$$count",
+      aggregateFilter: ">= 2",
+    }),
+  ]);
+  expect(result).toContain("revenue per User");
+  expect(result).toContain("Proportion of Users");
+});
+
 it("skips a numeric column that already has a Sum per User", () => {
   const result = names(
     table([column("revenue", "number"), column("price", "number")]),
