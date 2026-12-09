@@ -25,6 +25,8 @@ export const PANEL_WIDTH_PX = 360;
 // How far the details toggle reaches past its row's end, as the page menu does.
 export const DETAILS_TOGGLE_OVERHANG_PX = 16;
 const MIN_PANEL_WIDTH_PX = 280;
+// Over the top nav and the page's footer.
+const SHEET_Z_INDEX = 1050;
 const MAX_PANEL_SHARE = 2 / 3;
 // The narrowest the content takes beside a docked panel without overlapping or
 // cutting off (the experiment page's linked changes and Hypothesis), unless a
@@ -175,8 +177,11 @@ export default function CollapsiblePanelLayout({
   useLayoutEffect(() => {
     if (measured) onFloatChange?.(overlay);
   }, [measured, overlay, onFloatChange]);
+  // On a narrow window, a sheet the full height of the screen over the dimmed
+  // page; tapping the page closes it.
+  const sheet = narrowWindow;
   // Floating, the panel ends where the footer starts, so the footer stays whole.
-  const footerClearance = overlay ? footerHeight : 0;
+  const footerClearance = overlay && !sheet ? footerHeight : 0;
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -296,30 +301,54 @@ export default function CollapsiblePanelLayout({
   const currentWidth = shown ? panelWidth : 0;
   const docked = shown && !overlay;
 
+  const sheetOpen = sheet && showPanel;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    // Unless a popover inside the sheet took the key to close itself.
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCollapse();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      root.style.overflow = overflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sheetOpen, onCollapse]);
+
   // Overlaid, the panel gives back its space and floats over the content.
-  const overlaid = overlay
+  const overlaid = sheet
     ? {
-        // Tracks the animated width so the outer edge stays put mid-slide.
-        ...(left
-          ? { marginRight: -currentWidth }
-          : { marginLeft: -currentWidth }),
-        // Keeps the content column reaching the bottom of the screen, where
-        // the footer sits under the shortened panel.
-        marginBottom: footerClearance,
-        zIndex: 1002,
-        // The pinned header's shadow, facing the content. The negative spread
-        // keeps it from bleeding above the panel.
-        boxShadow: left
-          ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
-          : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
+        top: 0,
+        bottom: 0,
+        [side]: 0,
+        zIndex: SHEET_Z_INDEX,
       }
-    : {};
+    : overlay
+      ? {
+          // Tracks the animated width so the outer edge stays put mid-slide.
+          ...(left
+            ? { marginRight: -currentWidth }
+            : { marginLeft: -currentWidth }),
+          // Keeps the content column reaching the bottom of the screen, where
+          // the footer sits under the shortened panel.
+          marginBottom: footerClearance,
+          zIndex: 1002,
+          // The pinned header's shadow, facing the content. The negative spread
+          // keeps it from bleeding above the panel.
+          boxShadow: left
+            ? "1px 0 2px -1px var(--lift-shadow-near), 4px 0 4px -2px var(--lift-shadow-far)"
+            : "-1px 0 2px -1px var(--lift-shadow-near), -4px 0 4px -2px var(--lift-shadow-far)",
+        }
+      : {};
   // Matches the tab row's underline.
   const edge = shown ? "1px solid var(--gray-a5)" : "none";
 
   const panelBox = mounted ? (
     <Box
-      position="sticky"
+      position={sheet ? "fixed" : "sticky"}
       flexShrink="0"
       width={`${currentWidth}px`}
       style={{
@@ -329,7 +358,9 @@ export default function CollapsiblePanelLayout({
         // the page scroll. Its own contents don't size it.
         alignSelf: "stretch",
         contain: "size",
-        maxHeight: `calc(100vh - ${top} - ${footerClearance}px)`,
+        maxHeight: sheet
+          ? undefined
+          : `calc(100vh - ${top} - ${footerClearance}px)`,
         background: "var(--color-panel-solid)",
         ...(left ? { borderRight: edge } : { borderLeft: edge }),
         transition:
@@ -412,6 +443,15 @@ export default function CollapsiblePanelLayout({
         </div>
       </Flex>
       {left ? null : panelBox}
+      {mounted && sheet ? (
+        <div
+          aria-hidden
+          className={styles.backdrop}
+          data-shown={shown ? "" : undefined}
+          style={reducedMotion ? { transition: "none" } : undefined}
+          onClick={onCollapse}
+        />
+      ) : null}
     </Flex>
   );
 }
