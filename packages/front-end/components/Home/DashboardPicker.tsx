@@ -20,12 +20,14 @@ import TruncatedText from "@/ui/TruncatedText";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
+  DashboardRow,
   NamedProject,
-  dashboardDetail,
   filterDashboards,
   moveActive,
 } from "./dashboard";
 import styles from "./Home.module.scss";
+
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 export default function DashboardPicker({
   dashboards,
@@ -70,7 +72,7 @@ export default function DashboardPicker({
     [dashboards, project, projects, selected?.id, query, getOwnerDisplay],
   );
   // Keyboard movement runs across both groups as one list.
-  const options = [...defaults.map((o) => o.dashboard), ...all];
+  const options = [...defaults, ...all].map((r) => r.dashboard);
   const optionId = (i: number) => `${id}-option-${i}`;
 
   const setOpenAndReset = (next: boolean) => {
@@ -102,17 +104,16 @@ export default function DashboardPicker({
   };
 
   const renderOption = (
-    d: HomeDashboardItem,
+    { dashboard: d, defaultFor }: DashboardRow<HomeDashboardItem>,
     index: number,
-    defaultOption: (typeof defaults)[number] | null,
   ) => {
     const isSelected = d.id === selected?.id;
-    const detail = dashboardDetail({
-      owner: getOwnerDisplay(d.userId) || "",
-      defaultFor: defaultOption?.projectName ?? null,
-    });
+    const isDefault = defaultFor.length > 0;
+    const detail = isDefault
+      ? `Everyone in ${listFormat.format(defaultFor)}`
+      : getOwnerDisplay(d.userId) || "";
     const canSetAsDefault =
-      !defaultOption &&
+      !isDefault &&
       index === active &&
       !!onSetAsDefault &&
       !!project &&
@@ -149,7 +150,7 @@ export default function DashboardPicker({
             />
           ) : null}
         </Flex>
-        {defaultOption ? (
+        {isDefault ? (
           <Badge label="Default" color="violet" variant="soft" />
         ) : null}
         {canSetAsDefault ? (
@@ -176,10 +177,10 @@ export default function DashboardPicker({
   const renderGroup = (
     slug: string,
     label: string,
-    items: [HomeDashboardItem, (typeof defaults)[number] | null][],
+    rows: DashboardRow<HomeDashboardItem>[],
     offset: number,
   ) =>
-    items.length ? (
+    rows.length ? (
       <Box role="group" aria-labelledby={`${id}-group-${slug}`}>
         <Box id={`${id}-group-${slug}`} className={styles.pickerGroupLabel}>
           <Text
@@ -191,9 +192,7 @@ export default function DashboardPicker({
             {label}
           </Text>
         </Box>
-        {items.map(([d, defaultOption], i) =>
-          renderOption(d, offset + i, defaultOption),
-        )}
+        {rows.map((r, i) => renderOption(r, offset + i))}
       </Box>
     ) : null;
 
@@ -258,18 +257,8 @@ export default function DashboardPicker({
                 aria-label="Dashboards"
                 className={styles.pickerList}
               >
-                {renderGroup(
-                  "defaults",
-                  "Defaults",
-                  defaults.map((o) => [o.dashboard, o]),
-                  0,
-                )}
-                {renderGroup(
-                  "all",
-                  "All dashboards",
-                  all.map((d) => [d, null]),
-                  defaults.length,
-                )}
+                {renderGroup("defaults", "Defaults", defaults, 0)}
+                {renderGroup("all", "All dashboards", all, defaults.length)}
               </Box>
             ) : (
               <Box px="3" py="4" role="status">

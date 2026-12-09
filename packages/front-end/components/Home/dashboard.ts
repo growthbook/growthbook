@@ -40,9 +40,10 @@ export function compareDashboardTitles(
   return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
 }
 
-export type DefaultOption<D> = {
+// A picker row. `defaultFor` names each Project whose default it is.
+export type DashboardRow<D> = {
   dashboard: D;
-  projectName: string;
+  defaultFor: string[];
 };
 
 export type NamedProject = HomeProject & { name: string };
@@ -59,7 +60,7 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
   selectedId: string | null;
   query: string;
   ownerName: (userId: string) => string;
-}): { defaults: DefaultOption<D>[]; all: D[] } {
+}): { defaults: DashboardRow<D>[]; all: DashboardRow<D>[] } {
   const { dashboards, project, projects, selectedId, ownerName } = input;
   const q = input.query.trim().toLowerCase();
   const matches = dashboards.filter(
@@ -68,30 +69,21 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
       ownerName(d.userId).toLowerCase().includes(q),
   );
 
-  const defaults: DefaultOption<D>[] = [];
+  const defaults: DashboardRow<D>[] = [];
   for (const p of project ? [project] : projects) {
     const d = findProjectDefaultDashboard(p, matches);
-    if (d && !defaults.some((o) => o.dashboard.id === d.id)) {
-      defaults.push({
-        dashboard: d,
-        projectName: p.name,
-      });
-    }
+    if (!d) continue;
+    const row = defaults.find((r) => r.dashboard.id === d.id);
+    if (row) row.defaultFor.push(p.name);
+    else defaults.push({ dashboard: d, defaultFor: [p.name] });
   }
 
   const rank = (d: D) => (d.id === selectedId ? 0 : 1);
   const all = matches
-    .filter((d) => !defaults.some((o) => o.dashboard.id === d.id))
-    .sort((a, b) => rank(a) - rank(b) || compareDashboardTitles(a, b));
+    .filter((d) => !defaults.some((r) => r.dashboard.id === d.id))
+    .sort((a, b) => rank(a) - rank(b) || compareDashboardTitles(a, b))
+    .map((d) => ({ dashboard: d, defaultFor: [] }));
   return { defaults, all };
-}
-
-// A picker row's sub-line. `defaultFor` names the Project of a Defaults row.
-export function dashboardDetail(input: {
-  owner: string;
-  defaultFor: string | null;
-}): string {
-  return input.defaultFor ? `Everyone in ${input.defaultFor}` : input.owner;
 }
 
 export function moveActive(index: number, count: number, dir: 1 | -1): number {
