@@ -184,91 +184,107 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
 
           {rule.conditions.map((condition, conditionIndex) => (
             <Flex key={condition.key} direction="column">
-              <Flex align="center" gap="4" width="100%">
-                <Box width={LABEL_WIDTH} flexShrink="0">
+              {/* The label and delete button keep to the first line of the
+                  selects. */}
+              <Flex align="start" gap="4" width="100%">
+                <Flex
+                  width={LABEL_WIDTH}
+                  height="var(--space-6)"
+                  align="center"
+                  flexShrink="0"
+                >
                   <Text size="2" color={"gray"}>
                     {conditionIndex === 0 ? "If" : "and"}
                   </Text>
-                </Box>
+                </Flex>
 
-                <Box style={{ flex: 1 }}>
-                  <Select
-                    size={"md"}
-                    value={condition.match}
-                    setValue={(value) =>
-                      updateCondition(rule.key, condition.key, "match", value)
-                    }
-                    disabled={!editable}
-                  >
-                    {MATCH_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Box>
+                {/* Side by side while they fit, then wrapping. */}
+                <Flex flexGrow="1" minWidth="0" wrap="wrap" gapX="4" gapY="2">
+                  <Box style={{ flex: 1 }}>
+                    <Select
+                      size={"md"}
+                      value={condition.match}
+                      setValue={(value) =>
+                        updateCondition(rule.key, condition.key, "match", value)
+                      }
+                      disabled={!editable}
+                    >
+                      {MATCH_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  </Box>
 
-                <Box style={{ flex: 1 }}>
-                  <Select
-                    size={"md"}
-                    value={condition.metrics}
-                    setValue={(value) => {
-                      if (value === "guardrails") {
+                  <Box style={{ flex: 1 }}>
+                    <Select
+                      size={"md"}
+                      value={condition.metrics}
+                      setValue={(value) => {
+                        if (value === "guardrails") {
+                          updateCondition(
+                            rule.key,
+                            condition.key,
+                            "direction",
+                            "statsigLoser",
+                          );
+                        }
+                        updateCondition(
+                          rule.key,
+                          condition.key,
+                          "metrics",
+                          value,
+                        );
+                      }}
+                      disabled={!editable}
+                    >
+                      {METRICS_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  </Box>
+
+                  <Box style={{ flex: 1 }}>
+                    <Select
+                      size={"md"}
+                      value={condition.direction}
+                      setValue={(value) =>
                         updateCondition(
                           rule.key,
                           condition.key,
                           "direction",
-                          "statsigLoser",
-                        );
+                          value,
+                        )
                       }
-                      updateCondition(
-                        rule.key,
-                        condition.key,
-                        "metrics",
-                        value,
-                      );
-                    }}
-                    disabled={!editable}
-                  >
-                    {METRICS_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Box>
+                      disabled={!editable || condition.metrics === "guardrails"}
+                    >
+                      {(condition.metrics === "goals"
+                        ? GOAL_DIRECTION_OPTIONS
+                        : GUARDRAIL_DIRECTION_OPTIONS
+                      ).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          <Flex align="center" gap="1">
+                            {option.icon}
+                            <Text key={option.value} color={option.color}>
+                              {option.label}
+                            </Text>
+                          </Flex>
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  </Box>
+                </Flex>
 
-                <Box style={{ flex: 1 }}>
-                  <Select
-                    size={"md"}
-                    value={condition.direction}
-                    setValue={(value) =>
-                      updateCondition(
-                        rule.key,
-                        condition.key,
-                        "direction",
-                        value,
-                      )
-                    }
-                    disabled={!editable || condition.metrics === "guardrails"}
-                  >
-                    {(condition.metrics === "goals"
-                      ? GOAL_DIRECTION_OPTIONS
-                      : GUARDRAIL_DIRECTION_OPTIONS
-                    ).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        <Flex align="center" gap="1">
-                          {option.icon}
-                          <Text key={option.value} color={option.color}>
-                            {option.label}
-                          </Text>
-                        </Flex>
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Box>
-
-                <Box width="40px" style={{ textAlign: "right" }}>
+                <Flex
+                  width="40px"
+                  height="var(--space-6)"
+                  align="center"
+                  justify="end"
+                  flexShrink="0"
+                >
                   {conditionIndex > 0 && editable && (
                     <IconButton
                       variant="ghost"
@@ -279,7 +295,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                       <PiTrash />
                     </IconButton>
                   )}
-                </Box>
+                </Flex>
               </Flex>
 
               {conditionIndex < rule.conditions.length - 1 && (
