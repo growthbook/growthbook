@@ -6882,7 +6882,7 @@ WITH
   -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
   -- covariance. One (unit, period) cell = one observation; the sandwich
   -- clusters on scoreKey (the sub-unit/user for a user switchback, or the
-  -- region for a sub-unit cluster switchback per Section 7.3/7.5). Mean
+  -- region for a sub-unit cluster switchback). Mean
   -- metrics emit (control_mean, treatment_mean, effect) + 3x3;
   -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
   -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
@@ -7243,7 +7243,7 @@ WITH
   -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
   -- covariance. One (unit, period) cell = one observation; the sandwich
   -- clusters on scoreKey (the sub-unit/user for a user switchback, or the
-  -- region for a sub-unit cluster switchback per Section 7.3/7.5). Mean
+  -- region for a sub-unit cluster switchback). Mean
   -- metrics emit (control_mean, treatment_mean, effect) + 3x3;
   -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
   -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).

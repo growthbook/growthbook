@@ -26,6 +26,7 @@ import {
   getConsistentClusterCondition,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
+import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
 import { resolveClusterMetricGrain } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
@@ -157,22 +158,15 @@ export function getExperimentFactMetricsQuery(
 
   const switchbackSettings = settings.switchbackSettings;
   const useSwitchbackPeriods = !!switchbackSettings;
-  const switchbackPeriodMs = (switchbackSettings?.periodHours ?? 0) * 3600000;
-  const switchbackBurnInMs = (switchbackSettings?.burnInHours ?? 0) * 3600000;
-  const switchbackBurnOutMs = (switchbackSettings?.burnOutHours ?? 0) * 3600000;
-  const switchbackDiffMsExpr = (tsCol: string) =>
-    dialect.castToFloat(
-      dialect.dateDiffMs(dialect.toTimestamp(settings.startDate), tsCol),
-    );
-  const switchbackPeriodIndexExpr = (tsCol: string) =>
-    `FLOOR(${switchbackDiffMsExpr(tsCol)} / ${switchbackPeriodMs})`;
-  // Position (ms) of an event within its own period: diff - floor(diff/P)*P.
-  const switchbackOffsetMsExpr = (tsCol: string) =>
-    `(${switchbackDiffMsExpr(tsCol)} - ${switchbackPeriodIndexExpr(tsCol)} * ${switchbackPeriodMs})`;
-  const switchbackActiveWindowClause = (tsCol: string) =>
-    `${switchbackOffsetMsExpr(tsCol)} >= ${switchbackBurnInMs} AND ${switchbackOffsetMsExpr(
-      tsCol,
-    )} < ${switchbackPeriodMs - switchbackBurnOutMs}`;
+  const {
+    periodIndexExpr: switchbackPeriodIndexExpr,
+    activeWindowClause: switchbackActiveWindowClause,
+  } = getSwitchbackPeriodClauses(dialect, {
+    startDate: settings.startDate,
+    periodHours: switchbackSettings?.periodHours ?? 0,
+    burnInHours: switchbackSettings?.burnInHours ?? 0,
+    burnOutHours: switchbackSettings?.burnOutHours ?? 0,
+  });
 
   const hasFunnelMetrics = metricsWithIndices.some((m) =>
     isFactFunnelMetric(m.metric),

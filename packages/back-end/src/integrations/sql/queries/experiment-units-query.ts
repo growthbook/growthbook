@@ -17,6 +17,7 @@ import type { SqlDialect } from "shared/types/sql";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 
 import { MULTIPLE_CLUSTER_SENTINEL } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
+import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
 import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses/conversion-window-clause";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
@@ -128,14 +129,14 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "experimentDuration" ||
     unitsSettings.attributionModel === "lookbackOverride";
 
-  // Switchback keeps one row per (unit, period) instead of collapsing to a
-  // single first-exposure row: period_index is 0-based from
-  // the active phase start (startDate) and bucketed by the fixed period length.
   const switchbackSettings = unitsSettings.switchbackSettings;
   const switchbackPeriodIndexExpr = switchbackSettings
-    ? `FLOOR(${dialect.castToFloat(
-        dialect.dateDiffMs(dialect.toTimestamp(startDate), timestampColumn),
-      )} / ${switchbackSettings.periodHours * 60 * 60 * 1000})`
+    ? getSwitchbackPeriodClauses(dialect, {
+        startDate,
+        periodHours: switchbackSettings.periodHours,
+        burnInHours: switchbackSettings.burnInHours,
+        burnOutHours: switchbackSettings.burnOutHours,
+      }).periodIndexExpr(timestampColumn)
     : null;
 
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
