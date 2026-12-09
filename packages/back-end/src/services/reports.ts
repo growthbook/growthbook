@@ -158,6 +158,13 @@ export function getSnapshotSettingsFromReportArgs(
     });
   }
 
+  if (experiment?.isSwitchback) {
+    throw new Error(
+      "Switchback experiments aren't supported in legacy reports. " +
+        "Create a new report to analyze a switchback experiment.",
+    );
+  }
+
   const snapshotSettings: ExperimentSnapshotSettings = {
     metricSettings: getAllExpandedMetricIdsFromExperiment({
       exp: expandedArgs,
@@ -198,13 +205,6 @@ export function getSnapshotSettingsFromReportArgs(
       weight: v.weight,
     })),
     coverage: args.coverage,
-    // Legacy report args don't carry cluster config, so a switchback here is
-    // always user-randomized.
-    switchbackSettings: getReportSwitchbackSettings({
-      experiment,
-      clusterSubUnitIdentifier: undefined,
-      dimensions: args.dimension ? [args.dimension] : [],
-    }),
   };
   const analysisSettings = getAnalysisSettingsFromReportArgs(expandedArgs);
 
@@ -814,6 +814,12 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
+  const switchbackSettings = getReportSwitchbackSettings({
+    experiment,
+    clusterSubUnitIdentifier,
+    dimensions: analysisSettings.dimensions,
+  });
+
   const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
@@ -839,7 +845,9 @@ export function getReportSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled: !!analysisSettings.regressionAdjusted,
+    regressionAdjustmentEnabled: switchbackSettings
+      ? false
+      : !!analysisSettings.regressionAdjusted,
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: report.experimentAnalysisSettings.exposureQueryId,
     exposureQueryIdentifierType,
@@ -852,11 +860,7 @@ export function getReportSnapshotSettings({
       weight: phase?.variationWeights?.[i] || 0,
     })),
     coverage: phase?.coverage ?? 1,
-    switchbackSettings: getReportSwitchbackSettings({
-      experiment,
-      clusterSubUnitIdentifier,
-      dimensions: analysisSettings.dimensions,
-    }),
+    switchbackSettings,
   };
 }
 

@@ -1077,6 +1077,41 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.clusterLevelMetricIds).toBeUndefined();
   });
 
+  it("forces regression adjustment off for a switchback experiment snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      // CUPED requested at the org/experiment level, but a switchback never
+      // uses it, so the snapshot must not enable it for the SQL/cache plan.
+      regressionAdjustmentEnabled: true,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.switchbackSettings).toBeDefined();
+    expect(snapshotSettings.regressionAdjustmentEnabled).toBe(false);
+  });
+
   describe("switchback report settings", () => {
     const switchbackScheduleOverrides = {
       isSwitchback: true,
@@ -1180,6 +1215,41 @@ describe("snapshot planning", () => {
         burnOutHours: 1,
         randomizationUnit: "user",
       });
+    });
+
+    it("forces regression adjustment off for a switchback report", () => {
+      const {
+        datasource,
+        factTableMap,
+        metricMap,
+        settingsForSnapshotMetrics,
+      } = makeUserSwitchbackFixture();
+      const snapshotSettings = getReportSnapshotSettings({
+        report: {
+          experimentAnalysisSettings: {
+            exposureQueryId: "exposure_user",
+            goalMetrics: ["m_goal"],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [{ key: "0" }, { key: "1" }],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        // CUPED requested, but a switchback never uses it.
+        analysisSettings: makeAnalysisSettings({ regressionAdjusted: true }),
+        phaseIndex: 0,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+        experiment: makeExperiment(switchbackScheduleOverrides),
+      });
+      expect(snapshotSettings.regressionAdjustmentEnabled).toBe(false);
     });
 
     it("leaves switchbackSettings off for a non-switchback experiment", () => {
@@ -1348,7 +1418,39 @@ describe("snapshot planning", () => {
       ).toThrow(/don't support dimension breakdowns yet/);
     });
 
-    it("carries user-level switchback settings for legacy report args", () => {
+    it("refuses to build legacy report settings for a switchback experiment", () => {
+      // Legacy ("experiment"-type) reports are deprecated and can't carry the
+      // cluster config a switchback needs, so they refuse rather than guessing.
+      const metric = factMetricFactory.build({ id: "m_goal" });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const args: LegacyExperimentReportArgs = {
+        trackingKey: "experiment",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        startDate: new Date(),
+        variations: [
+          { id: "0", index: 0, name: "Control", weight: 0.5 },
+          { id: "1", index: 1, name: "Treatment", weight: 0.5 },
+        ],
+        goalMetrics: ["m_goal"],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        decisionFrameworkSettings: {},
+      };
+
+      expect(() =>
+        getSnapshotSettingsFromReportArgs(
+          args,
+          metricMap,
+          undefined,
+          makeExperiment(switchbackScheduleOverrides),
+        ),
+      ).toThrow(/aren't supported in legacy reports/);
+    });
+
+    it("still builds legacy report settings for a non-switchback experiment", () => {
       const metric = factMetricFactory.build({ id: "m_goal" });
       const metricMap = new Map<string, ExperimentMetricInterface>([
         [metric.id, metric],
@@ -1372,15 +1474,10 @@ describe("snapshot planning", () => {
         args,
         metricMap,
         undefined,
-        makeExperiment(switchbackScheduleOverrides),
+        makeExperiment(),
       );
 
-      expect(snapshotSettings.switchbackSettings).toEqual({
-        periodHours: 24,
-        burnInHours: 1,
-        burnOutHours: 1,
-        randomizationUnit: "user",
-      });
+      expect(snapshotSettings.switchbackSettings).toBeUndefined();
     });
   });
 

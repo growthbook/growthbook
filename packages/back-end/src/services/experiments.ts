@@ -1033,7 +1033,9 @@ export function getSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled,
+    regressionAdjustmentEnabled: switchbackSettings
+      ? false
+      : regressionAdjustmentEnabled,
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType,
