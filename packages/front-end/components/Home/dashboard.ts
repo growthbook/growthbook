@@ -1,6 +1,6 @@
 import {
   DashboardInterface,
-  isProjectDefaultDashboard,
+  findProjectDefaultDashboard,
 } from "shared/enterprise";
 import type { ProjectInterface } from "shared/types/project";
 
@@ -26,7 +26,7 @@ export function resolveHomeDashboard<D extends HomeDashboardItem>(input: {
   const pick = pickId ? dashboards.find((d) => d.id === pickId) : undefined;
   if (pick) return pick;
   if (!project) return null;
-  return dashboards.find((d) => isProjectDefaultDashboard(project, d)) ?? null;
+  return findProjectDefaultDashboard(project, dashboards);
 }
 
 export function dashboardPickKey(orgId: string, project: string): string {
@@ -53,10 +53,11 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
       d.title.toLowerCase().includes(q) ||
       ownerName(d.userId).toLowerCase().includes(q),
   );
+  const projectDefault = project
+    ? findProjectDefaultDashboard(project, matches)
+    : null;
   return {
-    defaults: project
-      ? matches.filter((d) => isProjectDefaultDashboard(project, d))
-      : [],
+    defaults: projectDefault ? [projectDefault] : [],
     all: [...matches].sort(compareDashboardTitles),
   };
 }

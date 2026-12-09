@@ -1,8 +1,8 @@
 import { ReactElement, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import {
+  findProjectDefaultDashboard,
   isDashboardEligibleAsProjectDefault,
-  isProjectDefaultDashboard,
 } from "shared/enterprise";
 import Checkbox from "@/ui/Checkbox";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -32,9 +32,7 @@ export default function SetProjectDefaultModal({
 
   const currentDefaultId = (projectId: string) => {
     const p = editable.find((e) => e.id === projectId);
-    return (
-      (p && dashboards.find((d) => isProjectDefaultDashboard(p, d))?.id) ?? ""
-    );
+    return (p && findProjectDefaultDashboard(p, dashboards)?.id) ?? "";
   };
   const [projectId, setProjectId] = useState(() =>
     editable.some((p) => p.id === initialProjectId)

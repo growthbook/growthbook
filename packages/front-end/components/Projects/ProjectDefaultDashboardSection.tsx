@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
+  findProjectDefaultDashboard,
   isDashboardEligibleAsProjectDefault,
-  isProjectDefaultDashboard,
 } from "shared/enterprise";
 import { Box, Flex } from "@radix-ui/themes";
 import Frame from "@/ui/Frame";
@@ -43,9 +43,8 @@ export default function ProjectDefaultDashboardSection({
   // A stored default that was deleted, made private, or moved out of this
   // Project no longer counts; flag it here, don't clear it.
   const savedDefaultDashboardId =
-    dashboards.find((d) =>
-      isProjectDefaultDashboard({ id: pid, defaultDashboardId }, d),
-    )?.id ?? "";
+    findProjectDefaultDashboard({ id: pid, defaultDashboardId }, dashboards)
+      ?.id ?? "";
   const defaultDashboardUnavailable =
     dashboardsLoaded && !!defaultDashboardId && !savedDefaultDashboardId;
 
