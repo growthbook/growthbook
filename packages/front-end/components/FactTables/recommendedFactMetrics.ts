@@ -184,6 +184,12 @@ function equivalenceKey(
   ]);
 }
 
+// "id" as its own word or an `Id` suffix, so `user_id` and `orderId` match
+// but `amount_paid` and `valid` don't.
+function isIdLike(column: string) {
+  return /(^|[_\-\s.])id$/i.test(column) || /[a-z]I[dD]$/.test(column);
+}
+
 export function getRecommendedFactMetrics(
   factTable: FactTableInterface,
   existingMetrics: FactMetricInterface[],
@@ -274,7 +280,7 @@ export function getRecommendedFactMetrics(
   const isSummable = (c: ColumnInterface) =>
     c.datatype === "number" &&
     !c.deleted &&
-    !/id$/i.test(c.column) &&
+    !isIdLike(c.column) &&
     !idColumns.includes(c.column);
   factTable.columns.filter(isSummable).forEach((column) => {
     add(
