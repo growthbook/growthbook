@@ -94,8 +94,12 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
 
     // Group by experiment and exposureQuery
     const dimValueMap = new Map<string, { name: string; percent: number }[]>();
+    const totalValues = new Map<string, number>();
     dimensionSlices.forEach((d) => {
       const dimName = d.dimension_name.replace(/^dim_exp_/g, "");
+      if (d.total_values !== undefined) {
+        totalValues.set(dimName, d.total_values);
+      }
       const dimArray = dimValueMap.get(dimName);
       if (dimArray) {
         dimArray.push({
@@ -117,6 +121,9 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
       results.push({
         dimension: dimName,
         dimensionSlices: dimValues,
+        ...(totalValues.has(dimName)
+          ? { totalValues: totalValues.get(dimName) }
+          : {}),
       });
     });
     return results;

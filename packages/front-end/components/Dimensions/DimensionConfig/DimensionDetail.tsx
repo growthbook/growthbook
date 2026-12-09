@@ -1,0 +1,480 @@
+import { Fragment, useMemo, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
+import { ago, datetime } from "shared/dates";
+import {
+  getColumnsWithValues,
+  getExperimentDimensionKey,
+  parseDimensionId,
+} from "shared/experiments";
+import {
+  getExposureQueryIdentifierTypes,
+  isEventForwarderManaged,
+} from "shared/util";
+import { GetDimensionValuesResponse } from "shared/validators";
+import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import useApi from "@/hooks/useApi";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { useAuth } from "@/services/auth";
+import { useDefinitions } from "@/services/DefinitionsContext";
+import { hasFileConfig } from "@/services/env";
+import { useUser } from "@/services/UserContext";
+import { datasourceHasWritablePipeline } from "@/services/experiments";
+import PageHead from "@/components/Layout/PageHead";
+import { EVENT_FORWARDER_MANAGED_TOOLTIP } from "@/components/Settings/EditDataSource/EventForwarderManaged";
+import LoadingOverlay from "@/components/LoadingOverlay";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
+import ConfirmDialog from "@/ui/ConfirmDialog";
+import Frame from "@/ui/Frame";
+import Switch from "@/ui/Switch";
+import Heading from "@/ui/Heading";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import Link from "@/ui/Link";
+import PremiumCallout from "@/ui/PremiumCallout";
+import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import { getDimensionConfigRows } from "./dimensionConfigRows";
+import { getExposureDimensionPrecomputeDisabledReason } from "./EditPrecomputeModal";
+import { usePrecomputeAccess } from "./DimensionsList";
+import EditValuesModal from "./EditValuesModal";
+import IdentifierTypeBadges from "./IdentifierTypeBadges";
+
+// Values shown per row before the rest collapse into "+N"
+const VISIBLE_VALUES = 7;
+
+export default function DimensionDetail({
+  datasourceId,
+  dimension,
+}: {
+  datasourceId: string;
+  dimension: string;
+}) {
+  const { getDatasourceById, datasources, ready, error } = useDefinitions();
+  const datasource = getDatasourceById(datasourceId);
+  const parsed = parseDimensionId(dimension);
+  const column =
+    parsed.kind === "experiment" && !parsed.precomputed ? parsed.column : null;
+  const exposureQueries = datasource?.settings.queries?.exposure ?? [];
+  const found =
+    column !== null &&
+    exposureQueries.some((q) => (q.dimensions ?? []).includes(column));
+
+  const breadcrumb = [
+    {
+      display: "Dimensions",
+      href: `/dimensions?datasource=${encodeURIComponent(datasourceId)}`,
+    },
+    { display: column ?? dimension },
+  ];
+
+  if (!ready && !error) return <LoadingOverlay />;
+  if (error || !datasource || !found || column === null) {
+    return (
+      <Box className="container-fluid pagecontents" p="3">
+        <PageHead breadcrumb={breadcrumb} />
+        <Callout status={error ? "error" : "warning"}>
+          {error
+            ? "There was an error loading this dimension."
+            : "This dimension doesn't exist on this Data Source."}{" "}
+          <Link href="/dimensions">Back to Dimensions</Link>
+        </Callout>
+      </Box>
+    );
+  }
+
+  return (
+    <Box className="container-fluid pagecontents" p="3">
+      <PageHead breadcrumb={breadcrumb} />
+      <DimensionDetailContent
+        datasource={datasource}
+        dimension={dimension}
+        column={column}
+        showDatasource={
+          datasources.filter((d) => d.properties?.dimensions).length > 1
+        }
+      />
+    </Box>
+  );
+}
+
+function DimensionDetailContent({
+  datasource,
+  dimension,
+  column,
+  showDatasource,
+}: {
+  datasource: DataSourceInterfaceWithParams;
+  dimension: string;
+  column: string;
+  showDatasource: boolean;
+}) {
+  const permissionsUtil = usePermissionsUtil();
+  const { data, error, mutate } = useApi<GetDimensionValuesResponse>(
+    `/datasource/${datasource.id}/dimension-values?dimension=${encodeURIComponent(dimension)}`,
+    {
+      // Keeps "Refreshing…" current while a values run is going
+      refreshInterval: (latest) =>
+        latest?.queries.some((q) => q.latestRun?.status === "running")
+          ? 3000
+          : 0,
+    },
+  );
+  const [editingQueryId, setEditingQueryId] = useState<string | null>(null);
+
+  const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  const queriesWithColumn = exposureQueries.filter((q) =>
+    (q.dimensions ?? []).includes(column),
+  );
+  const queriesWithoutColumn = exposureQueries.filter(
+    (q) => !(q.dimensions ?? []).includes(column),
+  );
+  const editing = data?.queries.find((q) => q.source.id === editingQueryId);
+  const editingEntry = editing?.dimensions.find(
+    (d) => d.dimension === dimension,
+  );
+  // Saving a refresh fills every Top Values column it covers, so a column with
+  // no setting can be turned on even when another column is edited
+  const editingQuery = exposureQueries.find((q) => q.id === editingQueryId);
+  const runTurnsOnPrecompute =
+    !!editingQuery &&
+    !!datasource.settings.exposureDimensionSettingsConfirmed &&
+    (editingQuery.dimensions ?? []).some(
+      (c) =>
+        editing?.latestRun?.changedDimensions.includes(
+          getExperimentDimensionKey(c),
+        ) &&
+        !getColumnsWithValues(editingQuery).has(c) &&
+        !datasource.settings.exposureDimensionSettings?.some(
+          (s) => s.dimension === getExperimentDimensionKey(c),
+        ),
+    );
+
+  return (
+    <Flex direction="column" gap="4">
+      {editing && editingEntry && (
+        <EditValuesModal
+          datasourceId={datasource.id}
+          query={editing}
+          entry={editingEntry}
+          canSaveRun={
+            !runTurnsOnPrecompute ||
+            permissionsUtil.canUpdateDataSourceSettings(datasource)
+          }
+          canRefresh={permissionsUtil.canRunHealthQueries(datasource)}
+          mutate={mutate}
+          close={() => setEditingQueryId(null)}
+        />
+      )}
+
+      <Flex direction="column" gap="1">
+        <Heading as="h1" size="xl">
+          {column}
+        </Heading>
+        {showDatasource && <Text color="text-low">{datasource.name}</Text>}
+      </Flex>
+
+      <PrecomputeSetting
+        datasource={datasource}
+        dimension={dimension}
+        column={column}
+      />
+
+      <Flex direction="column" gap="2">
+        <Heading as="h2" size="md" mb="0">
+          Identifier Types
+        </Heading>
+        <Text color="text-low">Values are stored per assignment query.</Text>
+      </Flex>
+
+      {error ? (
+        <Callout status="error">
+          There was an error loading this dimension&apos;s values.
+        </Callout>
+      ) : (
+        <Table variant="list" stickyHeader={false} roundedCorners>
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>Identifier types</TableColumnHeader>
+              <TableColumnHeader>Assignment query</TableColumnHeader>
+              <TableColumnHeader>
+                <LabelWithHelp
+                  label="Values"
+                  help="Top values from the assignment query's recent traffic, or a custom list."
+                />
+              </TableColumnHeader>
+              <TableColumnHeader>Last updated</TableColumnHeader>
+              <TableColumnHeader />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {queriesWithColumn.map((q) => {
+              // First values turn pre-compute on for a column with no setting
+              // yet, which changes the Data Source's settings
+              const turnsOnPrecompute = (query: typeof q) =>
+                !!datasource.settings.exposureDimensionSettingsConfirmed &&
+                !getColumnsWithValues(query).has(column) &&
+                !datasource.settings.exposureDimensionSettings?.some(
+                  (s) => s.dimension === dimension,
+                );
+              const values = data?.queries.find((v) => v.source.id === q.id);
+              const entry = values?.dimensions.find(
+                (d) => d.dimension === dimension,
+              );
+              const editReason = hasFileConfig()
+                ? "Data Sources are managed by config.yml."
+                : isEventForwarderManaged(q)
+                  ? EVENT_FORWARDER_MANAGED_TOOLTIP
+                  : !permissionsUtil.canUpdateExposureQuery(q, datasource)
+                    ? "You don't have permission to edit this assignment query."
+                    : turnsOnPrecompute(q) &&
+                        !permissionsUtil.canUpdateDataSourceSettings(datasource)
+                      ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
+                      : null;
+              return (
+                <TableRow key={q.id}>
+                  <TableCell>
+                    <IdentifierTypeBadges
+                      types={getExposureQueryIdentifierTypes(q)}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <TruncatedText text={q.name} maxWidth={280} />
+                  </TableCell>
+                  <TableCell>
+                    {!data ? (
+                      <LoadingSpinner />
+                    ) : entry?.values.length ? (
+                      <ValueBadges values={entry.values} />
+                    ) : (
+                      <Text color="text-low">No values yet</Text>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {values?.lastUpdated ? (
+                      <Tooltip content={datetime(values.lastUpdated)}>
+                        <Flex display="inline-flex" tabIndex={0}>
+                          <Text color="text-low">
+                            {ago(values.lastUpdated)}
+                          </Text>
+                        </Flex>
+                      </Tooltip>
+                    ) : data ? (
+                      <Text color="text-low">—</Text>
+                    ) : null}
+                  </TableCell>
+                  <TableCell justify="end">
+                    <Tooltip content={editReason} enabled={!!editReason}>
+                      <Flex
+                        display="inline-flex"
+                        tabIndex={editReason ? 0 : undefined}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={!!editReason || !entry}
+                          onClick={() => setEditingQueryId(q.id)}
+                          aria-label={`Edit values for ${q.name}`}
+                        >
+                          Edit
+                        </Button>
+                      </Flex>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+      {queriesWithoutColumn.length > 0 && (
+        <Text color="text-low">
+          Not available in{" "}
+          {queriesWithoutColumn.map((q, i) => (
+            <Fragment key={q.id}>
+              {i === 0
+                ? ""
+                : i === queriesWithoutColumn.length - 1
+                  ? queriesWithoutColumn.length > 2
+                    ? ", and "
+                    : " and "
+                  : ", "}
+              <Text weight="semibold" color="text-high">
+                {q.name}
+              </Text>{" "}
+              ({getExposureQueryIdentifierTypes(q).join(", ")})
+            </Fragment>
+          ))}{" "}
+          because {queriesWithoutColumn.length === 1 ? "it has" : "they have"}{" "}
+          no {column} column.
+        </Text>
+      )}
+    </Flex>
+  );
+}
+
+function ValueBadges({ values }: { values: string[] }) {
+  const hidden = values.slice(VISIBLE_VALUES);
+  return (
+    <Flex gap="1" wrap="wrap">
+      {values.slice(0, VISIBLE_VALUES).map((v) => (
+        <Badge key={v} label={v} color="gray" variant="soft" radius="small" />
+      ))}
+      {hidden.length > 0 && (
+        <Tooltip content={hidden.join(", ")}>
+          <Badge
+            label={`+${hidden.length}`}
+            color="gray"
+            variant="outline"
+            radius="small"
+            tabIndex={0}
+          />
+        </Tooltip>
+      )}
+    </Flex>
+  );
+}
+
+function PrecomputeSetting({
+  datasource,
+  dimension,
+  column,
+}: {
+  datasource: DataSourceInterfaceWithParams;
+  dimension: string;
+  column: string;
+}) {
+  const { apiCall } = useAuth();
+  const { dimensions, mutateDefinitions } = useDefinitions();
+  const permissionsUtil = usePermissionsUtil();
+  const { hasCommercialFeature } = useUser();
+  const {
+    hasPrecomputeFeature,
+    precomputeOffForOrg,
+    canEditExposureDimensions,
+  } = usePrecomputeAccess(datasource);
+  const [confirmingOff, setConfirmingOff] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const row = useMemo(
+    () =>
+      getDimensionConfigRows({
+        settings: datasource.settings,
+        dimensions: dimensions.filter((d) => d.datasource === datasource.id),
+      }).find((r) => r.dimension === dimension),
+    [datasource.settings, datasource.id, dimensions, dimension],
+  );
+  if (!row) return null;
+
+  const hasPipeline = datasourceHasWritablePipeline(
+    datasource,
+    hasCommercialFeature("pipeline-mode"),
+  );
+  // Without it, only the assignment queries with values pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  // Post-stratified without the flag, so pre-computed regardless
+  const locked =
+    row.postStratificationExposureQueryIds.length > 0 && !row.precompute;
+  const disabledReason = locked
+    ? "Used for post-stratification, which pre-computes it."
+    : getExposureDimensionPrecomputeDisabledReason({
+        row,
+        checked: row.precompute,
+        datasource,
+        canEditExposureDimensions,
+        canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
+        hasPipeline,
+        hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
+      });
+
+  const save = async (precompute: boolean) => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await apiCall(`/datasource/${datasource.id}/dimension-config`, {
+        method: "PUT",
+        body: JSON.stringify({
+          dimensionSettings: [{ dimension, precompute }],
+        }),
+      });
+      await mutateDefinitions();
+    } catch (e) {
+      setSaveError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!hasPrecomputeFeature) {
+    return (
+      <PremiumCallout
+        commercialFeature="precomputed-dimensions"
+        id="dimension-detail-precompute"
+        docSection="dimensions"
+      >
+        Pre-compute dimensions so their results are ready on every experiment
+        update.
+      </PremiumCallout>
+    );
+  }
+  if (precomputeOffForOrg) {
+    return (
+      <Callout status="info">
+        Pre-computed dimensions are turned off for your organization.{" "}
+        <Link href="/settings">Change it in General Settings</Link>
+      </Callout>
+    );
+  }
+
+  return (
+    <Frame px="5" py="4" mb="0">
+      {confirmingOff && (
+        <ConfirmDialog
+          title={`Stop pre-computing ${column}?`}
+          content={`Experiment updates will no longer pre-compute ${column}, and it won't be used for post-stratification.`}
+          yesText="Stop pre-computing"
+          onConfirm={async () => {
+            setConfirmingOff(false);
+            await save(false);
+          }}
+          onCancel={() => setConfirmingOff(false)}
+        />
+      )}
+      <Flex direction="column" gap="2">
+        <Tooltip content={disabledReason} enabled={!!disabledReason}>
+          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
+            <Switch
+              value={locked || row.precompute}
+              disabled={!!disabledReason || saving}
+              onChange={(on) => {
+                if (!on) {
+                  setConfirmingOff(true);
+                  return;
+                }
+                void save(on);
+              }}
+              label="Pre-compute on every experiment update"
+              description={
+                hasIncrementalRefresh
+                  ? "Applies to experiments analyzed by the identifier types below."
+                  : "Applies to experiments analyzed by the identifier types below that have values."
+              }
+            />
+          </Flex>
+        </Tooltip>
+        {saveError && <Callout status="error">{saveError}</Callout>}
+      </Flex>
+    </Frame>
+  );
+}

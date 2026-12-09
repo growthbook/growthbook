@@ -6,7 +6,10 @@ import {
 } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
-import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import {
+  DataSourceInterfaceWithParams,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -33,6 +36,75 @@ export type PrecomputeRow = DimensionConfigRow & {
   sourceLabel: string;
   sqlDimension: DimensionInterface | null;
 };
+
+export function getExposureDimensionPrecomputeDisabledReason({
+  row,
+  checked,
+  datasource,
+  canEditExposureDimensions,
+  canUpdateExposureQuery,
+  hasPipeline,
+  hasPipelineFeature,
+}: {
+  row: Pick<
+    DimensionConfigRow,
+    "name" | "dimension" | "exposureQueryIds" | "precompute"
+  >;
+  // Whether it's pre-computed in the draft
+  checked: boolean;
+  datasource: DataSourceInterfaceWithParams;
+  canEditExposureDimensions: boolean;
+  canUpdateExposureQuery: (
+    query: ExposureQuery,
+    datasource: DataSourceInterfaceWithParams,
+  ) => boolean;
+  hasPipeline: boolean;
+  hasPipelineFeature: boolean;
+}): string | null {
+  if (!canEditExposureDimensions) {
+    return "You don't have permission to edit this Data Source's settings.";
+  }
+  const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  // The queries whose post-stratification the save would change
+  const queries = exposureQueries.filter(
+    (q) =>
+      getColumnsWithValues(q).has(row.name) ||
+      q.postStratificationDimensions?.includes(row.dimension),
+  );
+  if (!queries.every((q) => canUpdateExposureQuery(q, datasource))) {
+    return "You don't have permission to edit every assignment query that uses this dimension.";
+  }
+  // Without incremental refresh, only the assignment queries with values
+  // pre-compute a column
+  const hasIncrementalRefresh =
+    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
+  if (
+    checked ||
+    row.precompute ||
+    hasIncrementalRefresh ||
+    getQueriesWithValues(row, datasource).length
+  ) {
+    return null;
+  }
+  if (!datasource.properties?.supportsWritingTables) {
+    return `${datasource.name} doesn't support incremental refresh, so dimensions without values can't be pre-computed.`;
+  }
+  if (!hasPipelineFeature) {
+    return "Pre-computing dimensions without values needs incremental refresh, which your plan doesn't include.";
+  }
+  return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
+}
+
+function getQueriesWithValues(
+  row: Pick<DimensionConfigRow, "name" | "exposureQueryIds">,
+  datasource: DataSourceInterfaceWithParams,
+): ExposureQuery[] {
+  return (datasource.settings.queries?.exposure ?? []).filter(
+    (q) =>
+      row.exposureQueryIds.includes(q.id) &&
+      getColumnsWithValues(q).has(row.name),
+  );
+}
 
 export default function EditPrecomputeModal({
   datasource,
@@ -65,13 +137,6 @@ export default function EditPrecomputeModal({
   const editable = rows.filter((r) => !isLocked(r));
   const checked = (row: PrecomputeRow) =>
     draft[row.dimension] ?? row.precompute;
-  const exposureQueries = datasource.settings.queries?.exposure ?? [];
-  const queriesWithValues = (row: PrecomputeRow) =>
-    exposureQueries.filter(
-      (q) =>
-        row.exposureQueryIds.includes(q.id) &&
-        getColumnsWithValues(q).has(row.name),
-    );
   const sqlCounts = countPrecomputedSqlDimensions(
     rows.flatMap((r) =>
       r.sqlDimension
@@ -82,37 +147,15 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
-      if (!canEditExposureDimensions) {
-        return "You don't have permission to edit this Data Source's settings.";
-      }
-      // The queries whose post-stratification the save would change
-      const queries = exposureQueries.filter(
-        (q) =>
-          getColumnsWithValues(q).has(row.name) ||
-          q.postStratificationDimensions?.includes(row.dimension),
-      );
-      if (
-        !queries.every((q) =>
-          permissionsUtil.canUpdateExposureQuery(q, datasource),
-        )
-      ) {
-        return "You don't have permission to edit every assignment query that uses this dimension.";
-      }
-      if (
-        checked(row) ||
-        row.precompute ||
-        hasIncrementalRefresh ||
-        queriesWithValues(row).length
-      ) {
-        return null;
-      }
-      if (!datasource.properties?.supportsWritingTables) {
-        return `${datasource.name} doesn't support incremental refresh, so dimensions without values can't be pre-computed.`;
-      }
-      if (!hasCommercialFeature("pipeline-mode")) {
-        return "Pre-computing dimensions without values needs incremental refresh, which your plan doesn't include.";
-      }
-      return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
+      return getExposureDimensionPrecomputeDisabledReason({
+        row,
+        checked: checked(row),
+        datasource,
+        canEditExposureDimensions,
+        canUpdateExposureQuery: permissionsUtil.canUpdateExposureQuery,
+        hasPipeline,
+        hasPipelineFeature: hasCommercialFeature("pipeline-mode"),
+      });
     }
     const dimension = row.sqlDimension;
     if (!dimension) return null;
@@ -160,7 +203,8 @@ export default function EditPrecomputeModal({
         (r) =>
           r.source === "exposureQuery" &&
           draft[r.dimension] &&
-          queriesWithValues(r).length < r.exposureQueryIds.length,
+          getQueriesWithValues(r, datasource).length <
+            r.exposureQueryIds.length,
       );
 
   return (

@@ -26,6 +26,8 @@ export interface DimensionInterface {
 export interface DimensionSlicesResult {
   dimension: string;
   dimensionSlices: { name: string; percent: number }[];
+  // How many values the dimension has, missing on older runs
+  totalValues?: number;
 }
 
 export interface DimensionSlicesInterface {
@@ -35,6 +37,8 @@ export interface DimensionSlicesInterface {
   runStarted: Date;
   queries: Queries;
   error?: string;
+  // Set by a cancel; the runner never writes it, so starting can't clear it
+  cancelledAt?: Date;
 
   datasource: string;
   exposureQueryId: string;

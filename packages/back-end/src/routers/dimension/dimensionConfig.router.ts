@@ -1,6 +1,11 @@
 import express from "express";
 import { z } from "zod";
-import { putDimensionConfigBodyValidator } from "shared/validators";
+import {
+  getDimensionValuesQueryValidator,
+  postDimensionValuesRefreshBodyValidator,
+  putDimensionConfigBodyValidator,
+  putDimensionValuesBodyValidator,
+} from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawDimensionConfigController from "./dimensionConfig.controller";
@@ -9,13 +14,51 @@ const router = express.Router();
 
 const dimensionConfigController = wrapController(rawDimensionConfigController);
 
+const params = z.object({ id: z.string() }).strict();
+
 router.put(
   "/datasource/:id/dimension-config",
   validateRequestMiddleware({
-    params: z.object({ id: z.string() }).strict(),
+    params,
     body: putDimensionConfigBodyValidator,
   }),
   dimensionConfigController.putDimensionConfig,
+);
+
+router.get(
+  "/datasource/:id/dimension-values",
+  validateRequestMiddleware({
+    params,
+    query: getDimensionValuesQueryValidator,
+  }),
+  dimensionConfigController.getDimensionValuesForDataSource,
+);
+
+router.put(
+  "/datasource/:id/dimension-values",
+  validateRequestMiddleware({
+    params,
+    body: putDimensionValuesBodyValidator,
+  }),
+  dimensionConfigController.putDimensionValues,
+);
+
+router.post(
+  "/datasource/:id/dimension-values/refresh",
+  validateRequestMiddleware({
+    params,
+    body: postDimensionValuesRefreshBodyValidator,
+  }),
+  dimensionConfigController.postDimensionValuesRefresh,
+);
+
+router.post(
+  "/datasource/:id/dimension-values/cancel",
+  validateRequestMiddleware({
+    params,
+    body: postDimensionValuesRefreshBodyValidator,
+  }),
+  dimensionConfigController.postDimensionValuesCancel,
 );
 
 export { router as dimensionConfigRouter };

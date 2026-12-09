@@ -6,12 +6,13 @@ import {
 import cloneDeep from "lodash/cloneDeep";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { PiCaretRight, PiDotsThreeVertical, PiPlus } from "react-icons/pi";
-import { Box, Card, Flex, Heading, IconButton } from "@radix-ui/themes";
+import { Box, Card, Flex, IconButton } from "@radix-ui/themes";
 import { DimensionSlicesInterface } from "shared/types/dimension";
 import {
   getExposureQueryIdentifierTypes,
   isEventForwarderManaged,
 } from "shared/util";
+import Heading from "@/ui/Heading";
 import {
   EVENT_FORWARDER_MANAGED_TOOLTIP,
   EventForwarderManagedBadge,
@@ -29,15 +30,16 @@ import { CustomDimensionMetadata } from "@/components/Settings/EditDataSource/Di
 import ProjectBadges from "@/components/ProjectBadges";
 import UITooltip from "@/ui/Tooltip";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
+import Link from "@/ui/Link";
 
 type ExperimentAssignmentQueriesProps = DataSourceQueryEditingModalBaseProps;
 type UIMode = "view" | "edit" | "add" | "dimension";
 export const ExperimentAssignmentQueries: FC<
   ExperimentAssignmentQueriesProps
 > = ({ dataSource, onSave, onCancel, canEdit = true }) => {
-  // Not used yet; evaluated to log the rollout experiment's exposure, since
-  // this section is the other entry point that differs between its arms.
-  useFeatureIsOn(DIMENSION_CONFIG_FLAG);
+  // Also logs the rollout experiment's exposure, since this section is the
+  // other entry point that differs between its arms.
+  const dimensionsPage = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
   const initialOpenIndexes: boolean[] = Array.from(
     Array(dataSource.settings?.queries?.exposure?.length || 0),
   ).fill(true);
@@ -132,7 +134,7 @@ export const ExperimentAssignmentQueries: FC<
       <Flex align="center" gap="2" mb="3" justify="between">
         <Box>
           <Flex align="center" gap="3" mb="0">
-            <Heading as="h3" size="4" mb="0">
+            <Heading as="h3" size="md" mb="0">
               Experiment Assignment Queries
             </Heading>
             <Badge
@@ -164,6 +166,18 @@ export const ExperimentAssignmentQueries: FC<
         Queries that return a list of experiment variation assignment events.
         Returns a record of which experiment variation was assigned to each
         user.
+        {dimensionsPage && experimentExposureQueries.length > 0 && (
+          <>
+            {" "}
+            Pre-compute dimension columns and set their values on the{" "}
+            <Link
+              href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
+            >
+              Dimensions page
+            </Link>
+            .
+          </>
+        )}
       </p>
 
       {/* region Empty state */}
@@ -187,7 +201,7 @@ export const ExperimentAssignmentQueries: FC<
             <Flex align="start" justify="between" py="2" px="3" gap="3">
               {/* region Title Bar */}
               <Box width="100%">
-                <Heading as="h4" size="3" mb="0">
+                <Heading as="h4" size="sm" mb="0">
                   {query.name}
                   {isManaged && (
                     <EventForwarderManagedBadge type="assignment query" />
@@ -305,7 +319,7 @@ export const ExperimentAssignmentQueries: FC<
                     >
                       Edit Query
                     </DropdownMenuItem>
-                    {query.dimensions.length > 0 ? (
+                    {query.dimensions.length > 0 && !dimensionsPage ? (
                       <DropdownMenuItem
                         onClick={handleActionClicked(idx, "dimension")}
                         disabled={isManaged}

@@ -185,8 +185,9 @@ export function getColumnsWithValues(
 }
 
 // For save paths that only write values: a column that gets its first values
-// becomes pre-computed and joins the query's post-stratification list, as it
-// would have before the settings were explicit.
+// joins the query's post-stratification list if it's pre-computed. A column
+// with no setting yet becomes pre-computed, as it would have before the
+// settings were explicit; one turned off stays off.
 export function syncExposureDimensionSettingsWithSavedValues({
   settings,
   previous,
@@ -210,13 +211,12 @@ export function syncExposureDimensionSettingsWithSavedValues({
     .filter((column) => !hadValues.has(column))
     .forEach((column) => {
       const dimension = getExperimentDimensionKey(column);
-      const index = exposureDimensionSettings.findIndex(
+      const setting = exposureDimensionSettings.find(
         (s) => s.dimension === dimension,
       );
-      if (index === -1) {
+      if (setting && !setting.precompute) return;
+      if (!setting) {
         exposureDimensionSettings.push({ dimension, precompute: true });
-      } else {
-        exposureDimensionSettings[index] = { dimension, precompute: true };
       }
       if (!postStratificationDimensions.includes(dimension)) {
         postStratificationDimensions.push(dimension);
@@ -252,7 +252,12 @@ export function applyDimensionConfigChanges(
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );
-  const stored = [...(settings.exposureDimensionSettings ?? [])];
+  // Derived settings are off for every column without values, which nobody
+  // chose, so only the derived "on" flags are kept when first confirming. A
+  // column with no setting gets pre-computed when it gets values.
+  const stored = (settings.exposureDimensionSettings ?? []).filter(
+    (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,
+  );
   const changes: DimensionConfigChange[] = [];
 
   new Map(columnSettings.map((s) => [s.dimension, s.precompute])).forEach(
