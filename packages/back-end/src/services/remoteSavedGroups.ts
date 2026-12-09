@@ -228,6 +228,7 @@ async function checkUploadedCsv(
   context: Context,
   group: SavedGroupInterface,
   fileKey: string,
+  maxBytes: number,
 ): Promise<number> {
   const size = await getFileSize(fileKey);
   if (size === null) {
@@ -235,7 +236,7 @@ async function checkUploadedCsv(
   }
   if (size === 0)
     throw new InvalidRemoteSavedGroupUploadError("The file is empty");
-  if (size > MAX_UPLOAD_BYTES) {
+  if (size > maxBytes) {
     throw new InvalidRemoteSavedGroupUploadError("The file is too large");
   }
 
@@ -293,6 +294,7 @@ export async function createRemoteSavedGroupUpload(
   sourceKey: string,
   fileName?: string,
   source?: SavedGroupUploadInterface["source"],
+  maxBytes: number = MAX_UPLOAD_BYTES,
 ): Promise<ApiSavedGroupUpload> {
   const group = await getRemoteSavedGroupForUpload(context, id);
 
@@ -324,7 +326,7 @@ export async function createRemoteSavedGroupUpload(
 
   let size: number;
   try {
-    size = await checkUploadedCsv(context, group, fileKey);
+    size = await checkUploadedCsv(context, group, fileKey, maxBytes);
   } catch (e) {
     // No record owns the copy yet. Keep the staged file on storage failures
     // so the client can retry without uploading it again.
