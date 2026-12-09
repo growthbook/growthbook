@@ -52,10 +52,10 @@ export default function PowerCalculationStatsEngineSettingsModal({
     alphaToChanceToWin(params.alpha),
   );
 
-  const defaultAlpha =
-    params.type === "frequentist"
-      ? pValueThresholdOrgDefault
-      : ciLowerOrgDefault;
+  // Bayesian thresholds are kept as 1 - chance to win; the power calculator
+  // translates them to the credible-interval alpha before computing power.
+  const defaultAlphaFor = (type: StatsEngineSettings["type"]) =>
+    type === "frequentist" ? pValueThresholdOrgDefault : ciLowerOrgDefault;
   const currentEngine =
     currentParams.type === "bayesian"
       ? "bayesian"
@@ -131,7 +131,9 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 type === "sequential"
                   ? sequentialTestingTuningParameter
                   : false,
-              alpha: unsetThreshold ? defaultAlpha : params.alpha,
+              alpha: unsetThreshold
+                ? defaultAlphaFor(type === "sequential" ? "frequentist" : type)
+                : params.alpha,
             });
           }}
           mt="3"
@@ -167,7 +169,7 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 setPValueThreshold(value);
                 setCurrentParams({
                   ...currentParams,
-                  alpha: value ?? defaultAlpha,
+                  alpha: value ?? defaultAlphaFor("frequentist"),
                 });
               }}
               helpText={
@@ -198,7 +200,9 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 setCiUpperPercent(value);
                 setCurrentParams({
                   ...currentParams,
-                  alpha: value ? chanceToWinToAlpha(value) : defaultAlpha,
+                  alpha: value
+                    ? chanceToWinToAlpha(value)
+                    : defaultAlphaFor("bayesian"),
                 });
               }}
               helpText={

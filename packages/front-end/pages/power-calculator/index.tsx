@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER } from "shared/constants";
 import {
+  chanceToWinThresholdToAlpha,
   powerMetricWeeks,
   PowerCalculationParams,
   PowerCalculationResults,
@@ -114,7 +115,15 @@ const PowerCalculationPage = (): React.ReactElement => {
 
   const results: PowerCalculationResults | undefined = useMemo(() => {
     if (!finalParams) return;
-    return powerMetricWeeks(finalParams);
+    // For Bayesian, `alpha` holds 1 - chance-to-win threshold (what the page
+    // shows and stores); the power code needs the credible-interval alpha.
+    return powerMetricWeeks({
+      ...finalParams,
+      alpha:
+        finalParams.statsEngineSettings.type === "bayesian"
+          ? chanceToWinThresholdToAlpha(1 - finalParams.alpha)
+          : finalParams.alpha,
+    });
   }, [finalParams]);
   return (
     <div className="contents power-calculator container-fluid pagecontents">

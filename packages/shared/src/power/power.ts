@@ -607,6 +607,20 @@ export function findMdeFrequentist(
   return mdeResults;
 }
 
+/**
+ * The alpha for Bayesian power from a chance-to-win threshold. Bayesian power
+ * is the probability that the equal-tailed (1 - alpha) credible interval
+ * excludes 0. A variation wins when its chance to win is above `c` (and loses
+ * when it is below 1 - c) exactly when the equal-tailed (2c - 1) credible
+ * interval is entirely above (or below) 0, so alpha = 2(1 - c). For example, a
+ * 95% threshold is a 90% interval, alpha = 0.1.
+ */
+export function chanceToWinThresholdToAlpha(
+  chanceToWinThreshold: number,
+): number {
+  return 2 * (1 - chanceToWinThreshold);
+}
+
 export function powerMetricWeeks(
   powerSettings: PowerCalculationParams,
 ): PowerCalculationResults {
@@ -867,9 +881,7 @@ export function calculateCutpoint(
   priorMeanDGP: number,
   marginalVarianceTauHat: number,
 ): number {
-  // One-sided critical value to match the stats-engine chance-to-win decision
-  // rule, i.e. an alpha-level cutoff on each tail rather than a two-sided alpha/2 split.
-  const zStar = normal.quantile(1.0 - alpha, 0, 1);
+  const zStar = normal.quantile(1.0 - 0.5 * alpha, 0, 1);
   const upperSign = upper ? 1 : -1;
   const properInt = proper ? 1 : 0;
   const numerator =
