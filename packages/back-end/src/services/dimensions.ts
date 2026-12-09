@@ -500,11 +500,13 @@ export async function getRequestedPrecomputedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  // Saving the Data Source flag requires a writable pipeline, so this skips
-  // the lookup for most Data Sources.
+  // Skips reading dimensions the helper would drop: saving the Data Source
+  // flag requires a writable pipeline, and the flags follow the org's
+  // pre-compute setting.
   const lookup =
     !overridesPrecomputedUnitDimensions(experiment) &&
-    !!datasource.settings.pipelineSettings?.allowWriting;
+    !!datasource.settings.pipelineSettings?.allowWriting &&
+    context.org.settings?.disablePrecomputedDimensions === false;
   return getEffectivePrecomputedUnitDimensionIds(
     experiment,
     datasource,
