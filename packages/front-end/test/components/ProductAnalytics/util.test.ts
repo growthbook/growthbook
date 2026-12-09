@@ -638,6 +638,17 @@ describe("applyTimestampColumn", () => {
     ).toBe("created_at");
   });
 
+  it("keeps a bigNumber chart free of dimensions when a timestamp appears", () => {
+    const config = sqlDraft({
+      chartType: "bigNumber",
+      dimensions: [],
+      dataset: { timestampColumn: null },
+    });
+    const next = applyTimestampColumn(config, "created_at");
+    expect(next.chartType).toBe("bigNumber");
+    expect(next.dimensions).toEqual([]);
+  });
+
   it("resets a line chart, date dimension, and comparison window when the timestamp is cleared", () => {
     const config = sqlDraft({
       previousTimeFrame: {
@@ -842,6 +853,19 @@ describe("stripExplorerDraftFields", () => {
         lineDraft({ valueAxisLabel: "Revenue", anchorYAxisToZero: true }),
       ).chartSettings,
     ).toEqual({ valueAxisLabel: "Revenue" });
+  });
+
+  it("keeps the Tiles style for Big Numbers", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "tiles" }))
+        .chartSettings,
+    ).toEqual({ bigNumberStyle: "tiles" });
+  });
+
+  it("drops the Cards style, which is the default", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ bigNumberStyle: "cards" })),
+    ).not.toHaveProperty("chartSettings");
   });
 });
 

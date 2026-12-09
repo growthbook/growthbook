@@ -13,6 +13,7 @@ const STUBBED_DRIVERS = [
   "@ai-sdk/openai",
   "@ai-sdk/xai",
   "@dqbd/tiktoken",
+  // Presto.test.ts imports the real one via "proxy-agent/dist/index".
   "proxy-agent",
   "kerberos",
   "@google-cloud/bigquery",

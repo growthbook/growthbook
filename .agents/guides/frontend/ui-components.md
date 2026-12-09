@@ -202,7 +202,7 @@ Render identifiers, keys, and other machine-facing strings with `<Text mono>`. T
 | `text-center`, `text-end`                      | `<Text align="center">`                   |
 | `d-none`, `d-block`                            | Conditional rendering                     |
 
-One exception is accepted. When a legacy shared component takes only a `className` (a page shell, or the `bodyClassName` of `PagedModal`), you can match its siblings. Say so in the PR description.
+One exception is accepted. When a legacy shared component takes only a `className` (such as a page shell), you can match its siblings. Say so in the PR description.
 
 ## Accessibility
 
