@@ -27,6 +27,7 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 import { Popover } from "@/ui/Popover";
+import BottomSheet from "@/ui/BottomSheet";
 import { TextField } from "@/ui/TextField";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -204,6 +205,7 @@ export function AskReviewers({
   mutate,
   trigger,
   title = null,
+  sheet = false,
   onOpenChange,
 }: {
   view: ReviewRequestView;
@@ -211,6 +213,8 @@ export function AskReviewers({
   trigger: ReactNode;
   // Where the trigger alone doesn't say what the picker is for.
   title?: string | null;
+  // On a phone: a sheet over the page, closed with Done.
+  sheet?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const { apiCall } = useAuth();
@@ -314,151 +318,162 @@ export function AskReviewers({
     search.current?.focus();
   };
 
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+    if (!next) {
+      setNonApprover(null);
+      setAllTeams(false);
+    }
+  };
+  const content = nonApprover ? (
+    <Flex direction="column" gap="3" p="1">
+      <Callout status="warning" size="sm">
+        {nonApprover.names.join(", ")} cannot approve this draft.
+      </Callout>
+      <Flex justify="end" gap="2">
+        <Button variant="ghost" size="sm" onClick={() => setNonApprover(null)}>
+          Cancel
+        </Button>
+        <Button size="sm" onClick={() => addReviewer(nonApprover.ref, true)}>
+          Ask anyway
+        </Button>
+      </Flex>
+    </Flex>
+  ) : (
+    <Box>
+      {title && !sheet && (
+        <Box px="3" pt="3">
+          <Heading as="h4" size="sm" mb="0">
+            {title}
+          </Heading>
+        </Box>
+      )}
+      <Box p={sheet ? "0" : "2"} pb="2">
+        <TextField
+          ref={search}
+          autoFocus
+          placeholder="Request a person or team…"
+          prepend={<PiMagnifyingGlassBold size={14} />}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </Box>
+      {/* Its scrollbar runs down the popover's own edge. */}
+      <ScrollArea
+        className={sheet ? styles.sheetScroll : styles.pickerScroll}
+        gutter
+      >
+        <Box px={sheet ? "0" : "2"} pb="2">
+          {groups.map((g, gi) => (
+            <Fragment key={g.title}>
+              {gi > 0 && <Separator size="4" my="2" />}
+              <Box px="2" py="1">
+                <Text
+                  size="sm"
+                  weight="medium"
+                  color="text-low"
+                  textTransform="uppercase"
+                >
+                  {g.title}
+                </Text>
+              </Box>
+              {g.items.map((c) => (
+                <Box key={`${c.type}:${c.id}`} asChild px="2" py="1">
+                  <button
+                    type="button"
+                    className={pickerStyles.row}
+                    onClick={() => addReviewer(candidateRef(c))}
+                  >
+                    <Flex align="center" gap="2">
+                      <PersonAvatar name={c.name} team={c.type === "team"} />
+                      <Box minWidth="0">
+                        <Text as="div" size="sm" truncate>
+                          {c.name}
+                        </Text>
+                        <Text as="div" size="sm" color="text-low" truncate>
+                          {c.sub}
+                        </Text>
+                      </Box>
+                    </Flex>
+                  </button>
+                </Box>
+              ))}
+              {g.more > 0 && (
+                <Box asChild px="2" py="1">
+                  <button
+                    type="button"
+                    className={pickerStyles.row}
+                    onClick={() => setAllTeams(true)}
+                  >
+                    <Flex align="center" gap="2">
+                      <Flex
+                        align="center"
+                        justify="center"
+                        width="24px"
+                        flexShrink="0"
+                      >
+                        <PiCaretDown size={14} color="var(--gray-11)" />
+                      </Flex>
+                      <Text size="sm" weight="medium" color="text-low">
+                        Show more ({g.more})
+                      </Text>
+                    </Flex>
+                  </button>
+                </Box>
+              )}
+            </Fragment>
+          ))}
+          {error && (
+            <HelperText status="error" size="sm">
+              {error}
+            </HelperText>
+          )}
+          {candidates.length === 0 && (
+            <Box p="2">
+              <Text size="sm" color="text-low">
+                No matches
+              </Text>
+            </Box>
+          )}
+        </Box>
+      </ScrollArea>
+    </Box>
+  );
+
+  if (sheet) {
+    const heading = title ?? "Invite reviewers";
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={change}
+        title={heading}
+        trigger={trigger}
+      >
+        <Flex align="center" gap="3" mb="3">
+          <Box flexGrow="1">
+            <Heading as="h5" size="sm" mb="0">
+              {heading}
+            </Heading>
+          </Box>
+          <Button onClick={() => change(false)}>Done</Button>
+        </Flex>
+        {content}
+      </BottomSheet>
+    );
+  }
+
   return (
     <Popover
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        onOpenChange?.(next);
-        if (!next) {
-          setNonApprover(null);
-          setAllTeams(false);
-        }
-      }}
+      onOpenChange={change}
       side="bottom"
       align="start"
       showArrow={false}
       sideOffset={8}
       contentStyle={{ padding: nonApprover ? 8 : 0, width: 280 }}
       trigger={trigger}
-      content={
-        nonApprover ? (
-          <Flex direction="column" gap="3" p="1">
-            <Callout status="warning" size="sm">
-              {nonApprover.names.join(", ")} cannot approve this draft.
-            </Callout>
-            <Flex justify="end" gap="2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setNonApprover(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => addReviewer(nonApprover.ref, true)}
-              >
-                Ask anyway
-              </Button>
-            </Flex>
-          </Flex>
-        ) : (
-          <Box>
-            {title && (
-              <Box px="3" pt="3">
-                <Heading as="h4" size="sm" mb="0">
-                  {title}
-                </Heading>
-              </Box>
-            )}
-            <Box p="2">
-              <TextField
-                ref={search}
-                autoFocus
-                placeholder="Request a person or team…"
-                prepend={<PiMagnifyingGlassBold size={14} />}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </Box>
-            {/* Its scrollbar runs down the popover's own edge. */}
-            <ScrollArea className={styles.pickerScroll} gutter>
-              <Box px="2" pb="2">
-                {groups.map((g, gi) => (
-                  <Fragment key={g.title}>
-                    {gi > 0 && <Separator size="4" my="2" />}
-                    <Box px="2" py="1">
-                      <Text
-                        size="sm"
-                        weight="medium"
-                        color="text-low"
-                        textTransform="uppercase"
-                      >
-                        {g.title}
-                      </Text>
-                    </Box>
-                    {g.items.map((c) => (
-                      <Box key={`${c.type}:${c.id}`} asChild px="2" py="1">
-                        <button
-                          type="button"
-                          className={pickerStyles.row}
-                          onClick={() => addReviewer(candidateRef(c))}
-                        >
-                          <Flex align="center" gap="2">
-                            <PersonAvatar
-                              name={c.name}
-                              team={c.type === "team"}
-                            />
-                            <Box minWidth="0">
-                              <Text as="div" size="sm" truncate>
-                                {c.name}
-                              </Text>
-                              <Text
-                                as="div"
-                                size="sm"
-                                color="text-low"
-                                truncate
-                              >
-                                {c.sub}
-                              </Text>
-                            </Box>
-                          </Flex>
-                        </button>
-                      </Box>
-                    ))}
-                    {g.more > 0 && (
-                      <Box asChild px="2" py="1">
-                        <button
-                          type="button"
-                          className={pickerStyles.row}
-                          onClick={() => setAllTeams(true)}
-                        >
-                          <Flex align="center" gap="2">
-                            <Flex
-                              align="center"
-                              justify="center"
-                              width="24px"
-                              flexShrink="0"
-                            >
-                              <PiCaretDown size={14} color="var(--gray-11)" />
-                            </Flex>
-                            <Text size="sm" weight="medium" color="text-low">
-                              Show more ({g.more})
-                            </Text>
-                          </Flex>
-                        </button>
-                      </Box>
-                    )}
-                  </Fragment>
-                ))}
-                {error && (
-                  <HelperText status="error" size="sm">
-                    {error}
-                  </HelperText>
-                )}
-                {candidates.length === 0 && (
-                  <Box p="2">
-                    <Text size="sm" color="text-low">
-                      No matches
-                    </Text>
-                  </Box>
-                )}
-              </Box>
-            </ScrollArea>
-          </Box>
-        )
-      }
+      content={content}
     />
   );
 }
@@ -467,11 +482,14 @@ export default function ReviewerList({
   view,
   mutate,
   compact = false,
+  sheet = false,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
   // A narrow column: each verdict as its icon rather than a badge.
   compact?: boolean;
+  // Asks someone from a sheet, as a phone does.
+  sheet?: boolean;
 }) {
   const { apiCall } = useAuth();
   const { teams, userId } = useUser();
@@ -513,6 +531,7 @@ export default function ReviewerList({
     <AskReviewers
       view={view}
       mutate={mutate}
+      sheet={sheet}
       trigger={
         <button type="button" className={clsx(styles.row, styles.inviteRow)}>
           <span className={styles.inviteIcon}>

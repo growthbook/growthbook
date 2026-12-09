@@ -662,6 +662,7 @@ function ReviewContent({
           view={view}
           mutate={refresh}
           title="Invite reviewers"
+          sheet={phone}
           onOpenChange={(open) => {
             setInviting(open);
             if (open && canRequestNow) requestNow();
@@ -822,7 +823,12 @@ function ReviewContent({
               {people && (
                 <Flex direction="column" gap="3" mt="5">
                   <RevisionCoAuthors view={view} />
-                  <ReviewerList view={view} mutate={refresh} compact />
+                  <ReviewerList
+                    view={view}
+                    mutate={refresh}
+                    compact
+                    sheet={phone}
+                  />
                 </Flex>
               )}
               <RevisionDescription

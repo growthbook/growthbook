@@ -78,3 +78,10 @@
   border-radius: 50%;
   border: 1px dashed var(--violet-a7);
 }
+
+// In a sheet, the list scrolls under its heading and search, above the
+// keyboard.
+.sheetScroll {
+  height: auto;
+  max-height: calc(var(--sheet-viewport-height, 100dvh) * 0.85 - 140px);
+}
