@@ -1,9 +1,11 @@
 import { Flex } from "@radix-ui/themes";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
+import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 
 export type PrecomputedUnitDimensionsChange = {
   overridePrecomputedUnitDimensions?: boolean;
@@ -28,7 +30,44 @@ export default function PrecomputedUnitDimensionsField({
   onChange: (changes: PrecomputedUnitDimensionsChange) => void;
   disabled?: boolean;
 }) {
-  const limitReached = dimensionIds.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS;
+  // Without the Dimensions page there are no Data Source defaults to override
+  const canSetDatasourceDimensions = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
+  const selectedIds = override
+    ? dimensionIds
+    : datasourceDimensions.map((d) => d.id);
+  const limitReached = selectedIds.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS;
+  const picker = (
+    onSelect: (value: string[]) => PrecomputedUnitDimensionsChange,
+  ) => (
+    <MultiSelectField
+      aria-label="Unit dimensions"
+      value={selectedIds}
+      options={options.map((option) => ({
+        ...option,
+        tooltip:
+          limitReached && !selectedIds.includes(option.value)
+            ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} unit dimensions.`
+            : option.tooltip,
+      }))}
+      isOptionDisabled={(option) =>
+        "value" in option && limitReached && !selectedIds.includes(option.value)
+      }
+      onChange={(value) =>
+        onChange(onSelect(value.slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS)))
+      }
+      disabled={disabled}
+    />
+  );
+
+  if (!canSetDatasourceDimensions) {
+    // An empty list falls back to the Data Source, as for experiments saved
+    // before the override existed.
+    return picker((value) => ({
+      overridePrecomputedUnitDimensions: value.length > 0,
+      precomputedUnitDimensionIds: value,
+    }));
+  }
+
   return (
     <Flex direction="column" gap="2">
       <Checkbox
@@ -52,31 +91,7 @@ export default function PrecomputedUnitDimensionsField({
       />
       <Flex direction="column" pl="5">
         {override ? (
-          <MultiSelectField
-            aria-label="Unit dimensions"
-            value={dimensionIds}
-            options={options.map((option) => ({
-              ...option,
-              tooltip:
-                limitReached && !dimensionIds.includes(option.value)
-                  ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} unit dimensions.`
-                  : option.tooltip,
-            }))}
-            isOptionDisabled={(option) =>
-              "value" in option &&
-              limitReached &&
-              !dimensionIds.includes(option.value)
-            }
-            onChange={(value) =>
-              onChange({
-                precomputedUnitDimensionIds: value.slice(
-                  0,
-                  MAX_PRECOMPUTED_UNIT_DIMENSIONS,
-                ),
-              })
-            }
-            disabled={disabled}
-          />
+          picker((value) => ({ precomputedUnitDimensionIds: value }))
         ) : datasourceDimensions.length ? (
           datasourceDimensions.map((d) => (
             <TruncatedText key={d.id} text={d.name} color="text-mid" />
