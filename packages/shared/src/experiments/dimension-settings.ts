@@ -311,12 +311,16 @@ export function getEffectivePrecomputedUnitDimensionIds<
     | null
     | undefined,
   dimensions: T[],
+  orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
 ): string[] {
   // Bandits are never pre-computed
   if (experiment.type === "multi-armed-bandit") return [];
   if (overridesPrecomputedUnitDimensions(experiment)) {
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
+  // The Data Source's follow the org's pre-compute setting, like the
+  // Dimensions page that sets them
+  if (orgSettings?.disablePrecomputedDimensions !== false) return [];
   // An empty id is a legacy default query, as the results runner reads it
   const exposureQueryId =
     experiment.exposureQueryId ||

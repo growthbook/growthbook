@@ -366,7 +366,7 @@ export default function DimensionChooser({
     null,
   );
   const { dimensions, getDatasourceById, getDimensionById } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
   const {
     dimensionless: standardSnapshot,
     experiment,
@@ -381,9 +381,10 @@ export default function DimensionChooser({
             experiment,
             datasource,
             dimensions,
+            orgSettings,
           )
         : [],
-    [experiment, datasource, dimensions],
+    [experiment, datasource, dimensions, orgSettings],
   );
   const selectedDimensionIds = useMemo(() => {
     const parsed = parseDimensionId(value);

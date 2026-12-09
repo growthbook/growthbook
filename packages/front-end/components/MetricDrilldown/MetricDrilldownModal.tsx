@@ -207,7 +207,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
   const { getDatasourceById, dimensions } = useDefinitions();
   const { analysis, experiment } = useSnapshot();
   const experimentDatasource = experiment?.datasource
@@ -275,6 +275,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
               experiment,
               experimentDatasource,
               dimensions,
+              orgSettings,
             )
           : [],
         experimentDatasource,

@@ -323,12 +323,32 @@ describe("getEffectivePrecomputedUnitDimensionIds", () => {
     dimension("dim_prj_a", { projects: ["prj_a"] }),
     dimension("dim_prj_b", { projects: ["prj_b"] }),
   ];
-  const ids = (experiment: Record<string, unknown>) =>
+  const ids = (
+    experiment: Record<string, unknown>,
+    orgSettings: { disablePrecomputedDimensions?: boolean } = {
+      disablePrecomputedDimensions: false,
+    },
+  ) =>
     getEffectivePrecomputedUnitDimensionIds(
       { exposureQueryId: "exposure", project: "prj_a", ...experiment },
       datasource,
       dimensions,
+      orgSettings,
     );
+
+  it("uses none of the Data Source's while the org has pre-compute off", () => {
+    expect(ids({}, { disablePrecomputedDimensions: true })).toEqual([]);
+    expect(ids({}, {})).toEqual([]);
+    expect(
+      ids(
+        {
+          overridePrecomputedUnitDimensions: true,
+          precomputedUnitDimensionIds: ["dim_x"],
+        },
+        { disablePrecomputedDimensions: true },
+      ),
+    ).toEqual(["dim_x"]);
+  });
 
   it("uses the Data Source's of the experiment's identifier type and Project", () => {
     expect(ids({})).toEqual(["dim_flagged", "dim_prj_a"]);

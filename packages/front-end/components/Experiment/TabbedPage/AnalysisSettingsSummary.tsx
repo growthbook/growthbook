@@ -334,11 +334,12 @@ export default function AnalysisSettingsSummary({
           experiment,
           datasource,
           dimensions,
+          orgSettings,
         ),
         datasource ?? undefined,
         hasPipelineModeFeature,
       ),
-    [experiment, datasource, dimensions, hasPipelineModeFeature],
+    [experiment, datasource, dimensions, orgSettings, hasPipelineModeFeature],
   );
   const hasOverallResults = !!dimensionless && !dimensionless.dimension;
   // Overall-first rules apply only while incremental updates are active.
