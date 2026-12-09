@@ -21,6 +21,7 @@ export default function PrecomputedUnitDimensionsField({
   datasourceDimensions,
   onChange,
   disabled,
+  orgPrecomputeOff,
 }: {
   override: boolean;
   dimensionIds: string[];
@@ -29,6 +30,7 @@ export default function PrecomputedUnitDimensionsField({
   datasourceDimensions: { id: string; name: string }[];
   onChange: (changes: PrecomputedUnitDimensionsChange) => void;
   disabled?: boolean;
+  orgPrecomputeOff?: boolean;
 }) {
   // Without the Dimensions page there are no Data Source defaults to override
   const canSetDatasourceDimensions = useFeatureIsOn(DIMENSION_CONFIG_FLAG);
@@ -97,7 +99,11 @@ export default function PrecomputedUnitDimensionsField({
             <TruncatedText key={d.id} text={d.name} color="text-mid" />
           ))
         ) : (
-          <Text color="text-mid">None pre-computed by the Data Source</Text>
+          <Text color="text-mid">
+            {orgPrecomputeOff
+              ? "Pre-computed dimensions are off in Organization Settings"
+              : "None pre-computed by the Data Source"}
+          </Text>
         )}
       </Flex>
     </Flex>

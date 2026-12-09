@@ -1220,6 +1220,9 @@ const AnalysisForm: FC<{
                             datasourceDimensions={
                               datasourcePrecomputedUnitDimensions
                             }
+                            orgPrecomputeOff={
+                              orgSettings.disablePrecomputedDimensions !== false
+                            }
                             onChange={(changes) => {
                               if (
                                 changes.overridePrecomputedUnitDimensions !==

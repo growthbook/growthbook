@@ -563,6 +563,9 @@ export default function AnalysisPlanAdvanced({
                   dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
                   options={unitDimensionOptions}
                   datasourceDimensions={datasourceUnitDimensions}
+                  orgPrecomputeOff={
+                    orgSettings.disablePrecomputedDimensions !== false
+                  }
                   onChange={stage}
                   disabled={disabled}
                 />
