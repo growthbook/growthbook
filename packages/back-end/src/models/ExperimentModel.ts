@@ -542,7 +542,8 @@ export async function getExperimentById(
 export async function getExperimentByUid(
   uid: string,
 ): Promise<ExperimentInterface | null> {
-  if (uid && typeof uid !== "string") return null;
+  // An empty uid must never match experiments that have none stored.
+  if (!uid || typeof uid !== "string") return null;
   const doc = await getCollection(COLLECTION).findOne({
     uid,
   });
@@ -966,9 +967,9 @@ export async function createExperiment({
 
   const experimentToCreate = {
     id: uniqid("exp_"),
-    uid: uuidv4().replace(/-/g, ""),
     // If this is a sample experiment, we'll override the id with data.id
     ...data,
+    uid: uuidv4().replace(/-/g, ""),
     // A new experiment starts from the org's CUPED setting.
     regressionAdjustmentEnabled:
       data.regressionAdjustmentEnabled ??
@@ -1075,7 +1076,12 @@ export async function updateExperiment({
   }
 
   const allChanges = {
-    ...changes,
+    // The public share uid belongs to the server: a caller can never set it.
+    ...omit(changes, "uid"),
+    // Experiments from before uids existed get one the first time they go public.
+    ...(changes.shareLevel === "public" && !experiment.uid
+      ? { uid: uuidv4().replace(/-/g, "") }
+      : {}),
     // Staging a scheduled change, clearing one, or a status change made some
     // other way retires the last failure.
     ...(experiment.scheduledStatusUpdateFailure &&

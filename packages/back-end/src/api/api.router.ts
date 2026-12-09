@@ -266,7 +266,8 @@ router.get(
 );
 
 allRoutes.forEach((route) => {
-  if (!route.method) {
+  // A disabled route is left unregistered, so it falls through to the 404 below.
+  if (!route.method || route.enabled === false) {
     return;
   }
 
@@ -277,7 +278,7 @@ allRoutes.forEach((route) => {
   const versionedPath = `/${version}${route.path}`;
 
   const middleware: RequestHandler[] = [
-    ...(route.middleware ?? []),
+    ...(route.rateLimit ? [route.rateLimit.middleware] : []),
     // Emit RFC 8594 Deprecation header when the route spec provides a date.
     ...(route.deprecationDate
       ? [

@@ -1,5 +1,7 @@
 import fs from "fs";
 import { UPLOAD_METHOD } from "back-end/src/util/secrets";
+import { NotFoundError } from "back-end/src/util/errors";
+import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 import { getDestinationConfig, UploadDestination } from "./config";
 import { gcsFileStorage } from "./gcs";
 import { localFileStorage, resolveUploadPath } from "./local";
@@ -144,6 +146,7 @@ export function getImageData(filePath: string) {
 
 export async function getSignedImageUrl(
   filePath: string,
+  organization: string,
   expiresInMinutes: number = 15,
   destination: UploadDestination = "private",
 ): Promise<string> {
@@ -166,8 +169,11 @@ export async function getSignedImageUrl(
     // Not a full URL, use as-is
   }
 
+  const orgKey = getOrgScopedPath(objectKey, organization);
+  if (!orgKey) throw new NotFoundError("File not found");
+
   return getFileStorage().getSignedReadUrl(
-    objectKey,
+    orgKey,
     expiresInMinutes,
     getDestinationConfig(destination),
   );

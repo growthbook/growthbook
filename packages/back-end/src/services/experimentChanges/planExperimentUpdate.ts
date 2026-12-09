@@ -164,7 +164,6 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "banditConversionWindowUnit",
   "customFields",
   "shareLevel",
-  "uid",
   "analysisSummary",
   "dismissedWarnings",
   "holdoutId",

@@ -11,8 +11,8 @@ import { logger } from "back-end/src/util/logger";
  * the Express wrapper so validation, response shape, and errors match the real
  * REST API.
  *
- * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware and
- * per-route `middleware` arrays (only `getSdkPayload`'s preflight matters here).
+ * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware.
+ * A route's own guards (`enabled`, `rateLimitPerMinute`) apply.
  *
  * Fidelity gap: `query`/`params` are forwarded as-is, so callers should send
  * query values as strings to match how Zod validates real HTTP requests.
@@ -146,6 +146,8 @@ async function executeRoute(
 ): Promise<DispatchResult> {
   const fakeReq = buildFakeReq(ctx, input, params);
   try {
+    const limited = await route.rateLimit?.check(fakeReq);
+    if (limited) return { status: 429, body: limited };
     // Same helper the Express wrapper uses: validates params/query/body, runs
     // the route's `rawHandler`, and maps success/errors to {status, body}.
     const { status, body } = await runApiHandler(
@@ -269,7 +271,8 @@ function buildFakeReq(
         }
       : undefined,
     organization: ctx.org,
-    apiKey: ctx.apiKey ?? "internal-agent",
+    // Empty like a real session request, unless replaying an API key's call
+    apiKey: ctx.apiKey ?? "",
     eventAudit: ctx.auditUser,
     audit: async (data: Parameters<ReqContext["auditLog"]>[0]) => {
       await ctx.auditLog(data);
@@ -414,6 +417,7 @@ function matchRoute(
   const cleanPath = normalizePath(path);
   for (const c of compileRoutes()) {
     if (c.method !== m) continue;
+    if (c.route.enabled === false) continue;
     if (c.route.deprecated && !includeDeprecated) continue;
     const match = c.re.exec(cleanPath);
     if (match) {

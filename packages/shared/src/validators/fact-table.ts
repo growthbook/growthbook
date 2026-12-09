@@ -265,6 +265,13 @@ export const updateFactTablePropsValidator = z
   })
   .strict();
 
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
+
 export const columnAggregationValidator = z.enum([
   "sum",
   "max",
