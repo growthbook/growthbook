@@ -158,6 +158,7 @@ export default function ReviewCommentPopover({
   const refreshNotifications = useRefreshNotifications();
   const [open, setOpen] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const allowed: Record<ReviewDecision, boolean> = {
     Comment: canComment,
     "Requested Changes": canRequestChanges,
@@ -257,6 +258,7 @@ export default function ReviewCommentPopover({
 
   const cancelButton = (
     <Button
+      ref={cancelRef}
       variant="ghost"
       onClick={() => {
         clearDraft();
@@ -426,7 +428,12 @@ export default function ReviewCommentPopover({
         onOpenChange={onOpenChange}
         title="Submit review"
         trigger={resolvedTrigger}
-        onOpenAutoFocus={focusEditor}
+        // Not the editor, whose keyboard would cover the form. Focused while
+        // it slides in, anything would scroll the sheet in early.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          cancelRef.current?.focus({ preventScroll: true });
+        }}
       >
         {content}
       </BottomSheet>
