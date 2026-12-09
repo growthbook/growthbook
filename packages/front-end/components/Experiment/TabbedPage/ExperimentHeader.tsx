@@ -1216,8 +1216,8 @@ export default function ExperimentHeader({
               ) : null}
             </Flex>
           </Flex>
-          {/* At the row's top-right end, wherever the title and buttons wrap.
-              It shares the buttons' row height, so they stay centred on it. */}
+          {/* After the buttons, on their row whether or not the title shares
+              it. It shares their row height, so they stay centred on it. */}
           <Flex
             align="center"
             height="var(--space-6)"

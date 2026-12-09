@@ -63,7 +63,7 @@ export function DetailsPageTitleBar({
   badges?: ReactNode;
   // After the title, or under it when they don't fit side by side.
   newDraft?: ReactNode;
-  // At the row's top-right end, wherever the title and new draft wrap.
+  // After the new draft, on its row whether or not the title shares it.
   menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
@@ -127,8 +127,10 @@ export function DetailsPageTitleBar({
           {newDraft ? (
             // Ends over the revision picker: into the menu button's gap, then
             // back by a border as wide as a card's, which zoom rounds the same way.
+            // Stacked, its button stays at the end, by the menu.
             <Flex
               align="center"
+              justify="end"
               height="var(--space-6)"
               flexShrink="0"
               style={{ marginRight: -9, borderRight: "1px solid transparent" }}

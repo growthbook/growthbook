@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState } from "react";
 
-// Narrow, a details page's buttons sit beside its name and menu while they
-// fit; once they'd wrap, data-stacked gives them a row of their own under
-// both (see .details-title-bar in global.scss).
+// Narrow, a details page's buttons and menu sit beside its name while they
+// fit; once they'd wrap, data-stacked gives them a row of their own under it
+// (see .details-title-bar in global.scss).
 export default function useStackedTitleBar() {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
