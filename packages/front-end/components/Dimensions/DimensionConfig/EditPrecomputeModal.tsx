@@ -39,12 +39,14 @@ export default function EditPrecomputeModal({
   rows,
   canEditExposureDimensions,
   hasPipeline,
+  hasIncrementalRefresh,
   close,
 }: {
   datasource: DataSourceInterfaceWithParams;
   rows: PrecomputeRow[];
   canEditExposureDimensions: boolean;
   hasPipeline: boolean;
+  hasIncrementalRefresh: boolean;
   close: () => void;
 }) {
   const { apiCall } = useAuth();
@@ -64,9 +66,6 @@ export default function EditPrecomputeModal({
   const checked = (row: PrecomputeRow) =>
     draft[row.dimension] ?? row.precompute;
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
-  // Without it, only the assignment queries with values pre-compute a column
-  const hasIncrementalRefresh =
-    hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
   const queriesWithValues = (row: PrecomputeRow) =>
     exposureQueries.filter(
       (q) =>

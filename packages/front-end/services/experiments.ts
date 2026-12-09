@@ -1175,7 +1175,6 @@ export function convertExperimentToTemplate(
   return template;
 }
 
-// Either Pipeline Mode
 export function datasourceHasWritablePipeline(
   datasource: DataSourceInterfaceWithParams | null | undefined,
   hasPipelineModeFeature: boolean,
