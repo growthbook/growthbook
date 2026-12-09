@@ -756,6 +756,44 @@ describe("UserScopedGrowthBook", () => {
     gb.destroy();
   });
 
+  it("Updates existing attributes with updateAttributes", () => {
+    const gb = new GrowthBookClient();
+    gb.initSync({
+      payload: {
+        features: {
+          feature: {
+            defaultValue: false,
+            rules: [
+              {
+                condition: { country: "US" },
+                force: true,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const scoped = gb.createScopedInstance({
+      attributes: {
+        id: "1",
+        country: "GB",
+      },
+    });
+
+    expect(scoped.isOn("feature")).toEqual(false);
+
+    scoped.updateAttributes({ country: "US", plan: "pro" });
+    expect(scoped.isOn("feature")).toEqual(true);
+    expect(scoped.getAttributes()).toEqual({
+      id: "1",
+      country: "US",
+      plan: "pro",
+    });
+
+    gb.destroy();
+  });
+
   it("Can force feature values", () => {
     const gb = new GrowthBookClient();
     gb.initSync({
