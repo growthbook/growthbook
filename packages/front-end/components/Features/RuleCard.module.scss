@@ -126,3 +126,15 @@ $body-inset: 28px;
       inset 0 -1px 0 var(--accent-a4);
   }
 }
+
+// Touch screens don't drag rules, so a phone drops the handle's column, and
+// a callout's icon stays under the index.
+@media (max-width: 767px) {
+  .handle {
+    display: none;
+  }
+
+  .ribbon :global(.rt-CalloutRoot) {
+    padding-left: calc(var(--space-2) - #{$side-bar-width}) !important;
+  }
+}

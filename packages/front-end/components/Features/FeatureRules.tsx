@@ -485,6 +485,7 @@ export default function FeatureRules({
       <SectionFrame
         title="Rules"
         mt="4"
+        bareOnPhone
         stickyTop={stickyHeaderTop}
         actions={
           (!isLocked || lockedBySchedule) &&
