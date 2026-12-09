@@ -16,6 +16,7 @@ $body-inset: 28px;
   box-shadow:
     0 8px 4px -4px var(--card-shadow),
     0 3px 2px -2px var(--card-shadow);
+  container: rule-card / inline-size;
 }
 
 .sideBar {
@@ -95,6 +96,15 @@ $body-inset: 28px;
 
 .body {
   padding-inline: calc(#{$body-inset} - var(--space-2));
+}
+
+// Narrow, as on a phone, the body takes the card's width and its labels a
+// shorter column, as a review's rule cards do.
+@container rule-card (max-width: 480px) {
+  .body {
+    padding-inline: var(--space-1);
+    --rule-label-width: 88px;
+  }
 }
 
 // A rule's callouts run edge to edge under its header, as a modal's warning

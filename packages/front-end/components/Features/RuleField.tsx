@@ -42,7 +42,8 @@ export default function RuleField({
       {/* Centered in a row's height, where a top-aligned label sits too. */}
       <Flex
         flexShrink="0"
-        width={`${LABEL_WIDTH}px`}
+        // A narrow rule card shortens it.
+        width={`var(--rule-label-width, ${LABEL_WIDTH}px)`}
         minHeight="22px"
         align="center"
       >
