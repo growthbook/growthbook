@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual } from "lodash";
+import { cloneDeep, isEqual, sortBy } from "lodash";
 import {
   Dimension,
   ExperimentDimension,
@@ -1078,7 +1078,12 @@ function setDimensionValues(
   };
   if (index === -1) metadata.push(entry);
   else metadata[index] = entry;
-  query.dimensionMetadata = metadata;
+  // Runs keep the earliest columns when the budget runs out
+  const order = query.dimensions ?? [];
+  query.dimensionMetadata = sortBy(metadata, (m) => {
+    const i = order.indexOf(m.dimension);
+    return i === -1 ? order.length : i;
+  });
   return true;
 }
 
