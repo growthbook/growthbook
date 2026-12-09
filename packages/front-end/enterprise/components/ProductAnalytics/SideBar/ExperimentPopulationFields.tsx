@@ -1,15 +1,18 @@
-import React, { useId, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
+import React, { useId, useMemo, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiPlus } from "react-icons/pi";
 import { omit } from "lodash";
 import { getValidDate } from "shared/dates";
 import type { ExperimentExposurePopulationSource } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
+import MultiSelectField from "@/ui/MultiSelectField";
 import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -19,9 +22,6 @@ import {
   getExperimentIdentifierTypes,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import styles from "./ExperimentPopulationFields.module.scss";
-
-// Radix Select items can't use an empty string.
-const ALL_VARIATIONS = "__all__";
 
 /** When a phase ran, or null for one with no start date. */
 function formatPhaseDates(phase: {
@@ -68,6 +68,8 @@ export default function ExperimentPopulationFields({
   onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
   const experimentSelectId = useId();
+  // Opened from the link; a filter with variations chosen shows without it.
+  const [addingVariationFilter, setAddingVariationFilter] = useState(false);
   const { getDatasourceById } = useDefinitions();
   const datasourceObj = getDatasourceById(datasource);
 
@@ -105,6 +107,8 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
+  const variationIds = source.variationIds ?? [];
+  const showVariationFilter = addingVariationFilter || variationIds.length > 0;
   const missing = !loading && !!source.experimentId && !selected;
 
   return (
@@ -126,6 +130,7 @@ export default function ExperimentPopulationFields({
           placeholder={loading ? "Loading..." : "Select an experiment..."}
           disabled={loading}
           onChange={(experimentId) => {
+            setAddingVariationFilter(false);
             const experiment = experiments.find((e) => e.id === experimentId);
             const types = experiment
               ? getExperimentIdentifierTypes(experiment, datasourceObj)
@@ -198,31 +203,50 @@ export default function ExperimentPopulationFields({
           })}
         </Select>
       )}
-      {selected && (
-        <Select
-          label="Variation"
+      {selected && !showVariationFilter && (
+        <Box>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<PiPlus size={14} />}
+            onClick={() => setAddingVariationFilter(true)}
+          >
+            Filter by variation
+          </Button>
+        </Box>
+      )}
+      {selected && showVariationFilter && (
+        <MultiSelectField
+          label="Variations"
           labelWeight="medium"
-          value={source.variationIds?.[0] ?? ALL_VARIATIONS}
-          setValue={(value) => {
+          autoFocus={addingVariationFilter && !variationIds.length}
+          value={variationIds}
+          placeholder="All variations"
+          sort={false}
+          showCopyButton={false}
+          options={selected.variations.map((variation) => ({
+            label: variation.name,
+            value: variation.id,
+          }))}
+          formatOptionLabel={({ value, label }) => (
+            <VariationLabel
+              number={selected.variations.findIndex((v) => v.id === value)}
+              name={label}
+              disableTooltip
+            />
+          )}
+          onChange={(ids) => {
             const rest = omit(source, "variationIds");
+            // Kept in the experiment's order, whatever order they were picked.
+            const ordered = selected.variations
+              .map((variation) => variation.id)
+              .filter((id) => ids.includes(id));
+            // No variations chosen means no filter, so every variation counts.
             onChange(
-              value === ALL_VARIATIONS
-                ? rest
-                : { ...rest, variationIds: [value] },
+              ordered.length ? { ...rest, variationIds: ordered } : rest,
             );
           }}
-        >
-          <SelectItem value={ALL_VARIATIONS}>All variations</SelectItem>
-          {selected.variations.map((variation, i) => (
-            <SelectItem
-              key={variation.id}
-              value={variation.id}
-              textValue={variation.name}
-            >
-              <VariationLabel number={i} name={variation.name} disableTooltip />
-            </SelectItem>
-          ))}
-        </Select>
+        />
       )}
     </Flex>
   );
