@@ -270,8 +270,11 @@ function safeRolloutOutcome(
     healthSettings,
     daysLeft,
   })?.status;
-  if (result === "no-data" || result === "unhealthy") return result;
-  if (result === "rollback-now" && !sr.rampScheduleId) return result;
+  if (result === "unhealthy") return result;
+  // A ramp schedule's monitoring takes no snapshots in manual mode, and the ramp
+  // pauses itself on a failing guardrail.
+  if (sr.rampScheduleId) return null;
+  if (result === "no-data" || result === "rollback-now") return result;
   return daysLeft <= 0 ? "past-duration" : null;
 }
 

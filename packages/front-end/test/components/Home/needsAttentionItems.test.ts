@@ -358,6 +358,15 @@ describe("fromSafeRollout", () => {
     expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
   });
 
+  it("skips a ramp schedule's monitoring that has no data yet, since manual mode takes no snapshots", () => {
+    const sr = safeRollout({
+      rampScheduleId: "rs_1",
+      autoSnapshots: false,
+      analysisSummary: undefined,
+    });
+    expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
+  });
+
   it("never asks to roll back a ramp schedule's monitoring, since the ramp pauses", () => {
     const sr = safeRollout({
       rampScheduleId: "rs_1",
