@@ -10,7 +10,6 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { SqlDialect } from "shared/types/sql";
 import type { FeatureUsageResultInterface } from "shared/validators";
 import { compileSqlTemplate } from "back-end/src/util/sql";
-import { getEnvironmentFilterSql } from "./feature-eval-diagnostics-query";
 
 /** The value shown for every evaluation when the query has no value column. */
 export const FEATURE_USAGE_ALL_VALUES = "All evaluations";
@@ -20,7 +19,6 @@ export const FEATURE_USAGE_MAX_VALUES = 19;
 
 export type FeatureUsageGraphQueryParams = {
   feature: string;
-  environments: string[];
   start: Date;
   end: Date;
   bucket: FeatureUsageResultInterface["bucket"];
@@ -36,12 +34,13 @@ type CountsSource = {
   /** The value source and rule ID, as string expressions; null when not mapped */
   sourceExpr: string | null;
   ruleIdExpr: string | null;
-  environmentColumn: string;
-  environments: string[];
+  /** The environment, as a string expression; null when not mapped */
+  environmentExpr: string | null;
 };
 
 /**
- * Counts evaluations by bucket, value, value source and rule ID, keeping the
+ * Counts evaluations by bucket, environment, value, value source and rule ID,
+ * across every environment, keeping the
  * most common values and counting the rest as `is_other` rows. Sources and
  * rules aren't limited: a flag has few of them. Follows Product Analytics'
  * date filter, `dateTrunc` buckets and top-values CTE.
@@ -59,6 +58,7 @@ function getCountsSql(
         ${t} AS t,
         ${source.sourceExpr ?? none} AS s,
         ${source.ruleIdExpr ?? none} AS r,
+        ${source.environmentExpr ?? none} AS e,
         ${
           // Typed, since Redshift can't group by an untyped literal from a CTE
           source.valueExpr ??
@@ -67,7 +67,7 @@ function getCountsSql(
       FROM __source
       WHERE ${source.featureKeyColumn} = '${dialect.escapeStringLiteral(params.feature)}'
         AND ${source.timestampColumn} >= ${dialect.toTimestamp(params.start)}
-        AND ${source.timestampColumn} <= ${dialect.toTimestamp(params.end)}${getEnvironmentFilterSql(dialect, source.environmentColumn, source.environments)}
+        AND ${source.timestampColumn} <= ${dialect.toTimestamp(params.end)}
     )`;
 
   if (!source.valueExpr) {
@@ -75,9 +75,9 @@ function getCountsSql(
         ${source.sql}
       ),
       ${filtered}
-      SELECT t, v AS value, 0 AS is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
+      SELECT t, e AS environment, v AS value, 0 AS is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
       FROM __filtered
-      GROUP BY t, v, s, r`;
+      GROUP BY t, e, v, s, r`;
   }
 
   // Named `v` until the end: ClickHouse would read `value` inside the CASE
@@ -99,6 +99,7 @@ function getCountsSql(
     __bucketed AS (
       SELECT
         t,
+        e,
         s,
         r,
         CASE WHEN ${isTop} THEN v ELSE NULL END AS value,
@@ -106,9 +107,9 @@ function getCountsSql(
         CASE WHEN v IS NULL OR ${isTop} THEN 0 ELSE 1 END AS is_other
       FROM __filtered
     )
-    SELECT t, value, is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
+    SELECT t, e AS environment, value, is_other, s AS source, r AS rule_id, COUNT(*) AS evaluations
     FROM __bucketed
-    GROUP BY t, value, is_other, s, r`;
+    GROUP BY t, e, value, is_other, s, r`;
 }
 
 /** Evaluations of one Feature Flag, counted by value per hour or day. */
@@ -128,11 +129,6 @@ export function getFeatureUsageGraphQuery(
     "value",
     dialect,
   );
-  const environmentColumn = getFeatureUsageReturnedColumn(
-    featureUsageQuery,
-    "environment",
-    dialect,
-  );
   const valueType = rawValueColumn
     ? // Looked up by the stored name, before any quoting
       getFeatureUsageColumnType(
@@ -147,8 +143,8 @@ export function getFeatureUsageGraphQuery(
       : valueType && valueType !== "string" && valueType !== "boolean"
         ? dialect.castToString(rawValueColumn)
         : rawValueColumn;
-  // Rule IDs can be numbers in a custom table; both are grouped as strings
-  const asString = (role: "source" | "rule_id") => {
+  // Rule IDs can be numbers in a custom table; all are grouped as strings
+  const asString = (role: "source" | "rule_id" | "environment") => {
     const column = getFeatureUsageReturnedColumn(
       featureUsageQuery,
       role,
@@ -178,8 +174,7 @@ export function getFeatureUsageGraphQuery(
         valueExpr,
         sourceExpr: asString("source"),
         ruleIdExpr: asString("rule_id"),
-        environmentColumn: environmentColumn ?? "environment",
-        environments: environmentColumn ? params.environments : [],
+        environmentExpr: asString("environment"),
       },
       params,
     )}`,

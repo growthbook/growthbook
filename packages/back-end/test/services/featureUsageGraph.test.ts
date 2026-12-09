@@ -6,11 +6,14 @@ import {
 } from "shared/dialects";
 import { DataSourceInterface } from "shared/types/datasource";
 import { buildManagedWarehouseFeatureUsageQuery } from "shared/util";
+import { FeatureUsageResultInterface } from "shared/validators";
 import { getFeatureUsageGraphQuery } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import {
+  FEATURE_USAGE_QUERY_FAILED,
   getFeatureUsageDateRange,
   getFeatureUsageGraph,
   getFeatureUsageQueryHash,
+  sumEnvironments,
 } from "back-end/src/services/featureUsageGraph";
 import { ReqContext } from "back-end/types/request";
 
@@ -94,7 +97,6 @@ describe("getFeatureUsageGraphQuery", () => {
 
   const sql = getFeatureUsageGraphQuery(bigQueryDialect, datasource, {
     feature: "my-flag",
-    environments: ["production"],
     ...range,
     bucket: "day",
   });
@@ -110,11 +112,16 @@ describe("getFeatureUsageGraphQuery", () => {
     expect(sql).toMatch(/ELSE 1\s+END\s+AS\s+is_other/);
   });
 
-  it("filters on the mapped feature key, timestamp and environment", () => {
+  it("filters on the mapped feature key and timestamp", () => {
     expect(sql).toMatch(/flag = 'my-flag'/);
     expect(sql).toMatch(/ts >= /);
     expect(sql).toMatch(/ts <= /);
-    expect(sql).toMatch(/env IN \('production'\)/);
+  });
+
+  it("counts every environment, grouped by environment", () => {
+    expect(sql).toMatch(/cast\(env as string\) AS e\b/i);
+    expect(sql).toMatch(/GROUP BY\s+t,\s*e,/);
+    expect(sql).not.toMatch(/\bIN\s*\('/);
   });
 
   it("fills in the query's start date", () => {
@@ -143,12 +150,12 @@ describe("getFeatureUsageGraphQuery", () => {
           ],
         },
       }),
-      { feature: "my-flag", environments: [], ...range, bucket: "day" },
+      { feature: "my-flag", ...range, bucket: "day" },
     );
     expect(withRules).toMatch(/src AS s\b/);
     // A numeric rule ID is grouped as text
     expect(withRules).toMatch(/CAST\(rule AS STRING\) AS r\b/i);
-    expect(withRules).toMatch(/GROUP BY\s+t,\s*v,\s*s,\s*r/);
+    expect(withRules).toMatch(/GROUP BY\s+t,\s*e,\s*v,\s*s,\s*r/);
   });
 
   it("reads a stored column by the name it was stored with", () => {
@@ -168,10 +175,10 @@ describe("getFeatureUsageGraphQuery", () => {
           ],
         },
       }),
-      { feature: "f", environments: ["production"], ...range, bucket: "day" },
+      { feature: "f", ...range, bucket: "day" },
     );
     expect(upperSql).toMatch(/TO_JSON_STRING\(Value\) AS v\b/);
-    expect(upperSql).toMatch(/Environment IN \('production'\)/);
+    expect(upperSql).toMatch(/Environment AS e\b/);
   });
 
   it("quotes a stored mixed-case name where unquoted names fold to lowercase", () => {
@@ -188,7 +195,7 @@ describe("getFeatureUsageGraphQuery", () => {
           ],
         },
       }),
-      { feature: "f", environments: [], ...range, bucket: "day" },
+      { feature: "f", ...range, bucket: "day" },
     );
     expect(pgSql).toMatch(/"Value"/);
   });
@@ -212,7 +219,7 @@ describe("getFeatureUsageGraphQuery", () => {
           ],
         },
       }),
-      { feature: "f", environments: [], ...range, bucket: "day" },
+      { feature: "f", ...range, bucket: "day" },
     );
     expect(numberSql).toMatch(/cast\(val as string\) AS v\b/i);
   });
@@ -220,7 +227,6 @@ describe("getFeatureUsageGraphQuery", () => {
   it("limits top values with the dialect's own syntax", () => {
     const mssqlSql = getFeatureUsageGraphQuery(mssqlDialect, datasource, {
       feature: "f",
-      environments: [],
       ...range,
       bucket: "day",
     });
@@ -247,7 +253,7 @@ describe("getFeatureUsageGraphQuery", () => {
           ],
         },
       }),
-      { feature: "f", environments: [], ...range, bucket: "day" },
+      { feature: "f", ...range, bucket: "day" },
     );
     expect(jsonSql).toMatch(/TO_JSON_STRING\(val\) AS v\b/);
   });
@@ -256,7 +262,6 @@ describe("getFeatureUsageGraphQuery", () => {
     expect(() =>
       getFeatureUsageGraphQuery(bigQueryDialect, bigQueryDatasource({}), {
         feature: "f",
-        environments: [],
         ...range,
         bucket: "day",
       }),
@@ -280,7 +285,6 @@ describe("getFeatureUsageGraphQuery on a Managed Warehouse", () => {
       },
       {
         feature: "my-flag",
-        environments: ["production"],
         start: new Date("2026-11-29T15:00:00Z"),
         end: now,
         bucket: "hour",
@@ -289,7 +293,7 @@ describe("getFeatureUsageGraphQuery on a Managed Warehouse", () => {
     expect(sql).toMatch(/FROM\s+feature_usage/);
     expect(sql).toMatch(/__topValues/);
     expect(sql).toMatch(/feature = 'my-flag'/);
-    expect(sql).toMatch(/environment IN \('production'\)/);
+    expect(sql).toMatch(/environment AS e\b/);
   });
 });
 
@@ -313,7 +317,6 @@ describe("getFeatureUsageGraphQuery without optional columns", () => {
     }),
     {
       feature: "f",
-      environments: ["production"],
       ...range,
       bucket: "day",
     },
@@ -327,8 +330,8 @@ describe("getFeatureUsageGraphQuery without optional columns", () => {
     expect(sql).toMatch(/cast\('All evaluations' as string\) AS v\b/i);
   });
 
-  it("ignores the environment filter", () => {
-    expect(sql).not.toMatch(/\bIN\s*\(/);
+  it("groups every environment together", () => {
+    expect(sql).toMatch(/cast\(''\s+as string\) AS e\b/i);
   });
 
   it("reads no optional column when the query's columns weren't stored", () => {
@@ -341,13 +344,98 @@ describe("getFeatureUsageGraphQuery without optional columns", () => {
       }),
       {
         feature: "f",
-        environments: ["production"],
         ...range,
         bucket: "day",
       },
     );
     expect(legacySql).toMatch(/'All evaluations' as string\) AS v\b/i);
-    expect(legacySql).not.toMatch(/\bIN\s*\(/);
+    expect(legacySql).toMatch(/cast\(''\s+as string\) AS e\b/i);
+  });
+});
+
+describe("sumEnvironments", () => {
+  const rows = [
+    { t: "2026-11-30", environment: "production", value: "on", evaluations: 5 },
+    { t: "2026-11-30", environment: "staging", value: "on", evaluations: 2 },
+    { t: "2026-11-30", environment: "dev", value: "on", evaluations: 1 },
+    { t: "2026-11-30", environment: "staging", value: "off", evaluations: 3 },
+  ];
+
+  it("adds up the picked environments", () => {
+    expect(sumEnvironments(rows, ["production", "staging"])).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 7 },
+      { t: "2026-11-30", value: "off", evaluations: 3 },
+    ]);
+  });
+
+  it("adds up every environment when none are picked", () => {
+    expect(sumEnvironments(rows, [])).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 8 },
+      { t: "2026-11-30", value: "off", evaluations: 3 },
+    ]);
+  });
+
+  it("leaves out rows with no environment when environments are picked", () => {
+    expect(
+      sumEnvironments(
+        [...rows, { t: "2026-11-30", value: "on", evaluations: 4 }],
+        ["production"],
+      ),
+    ).toEqual([{ t: "2026-11-30", value: "on", evaluations: 5 }]);
+  });
+});
+
+describe("getFeatureUsageGraph with picked environments", () => {
+  const rows = [
+    { t: "2026-11-30", environment: "production", value: "on", evaluations: 5 },
+    { t: "2026-11-30", value: "on", evaluations: 4 },
+  ];
+  const graph = (columnMapping: Record<string, string>) => {
+    const datasource = bigQueryDatasource({
+      queries: {
+        featureUsage: [
+          { id: "fuq_1", query: "SELECT * FROM evals", columnMapping },
+        ],
+      },
+    });
+    const saved: FeatureUsageResultInterface = {
+      id: "fur_1",
+      organization: "org_1",
+      dateCreated: now,
+      dateUpdated: now,
+      feature: "my-flag",
+      datasource: "ds_1",
+      range: "30d",
+      bucket: "day",
+      start: range.start,
+      rows,
+      queryHash: getFeatureUsageQueryHash(datasource),
+      ranAt: new Date(),
+    };
+    // The result is fresh, so it's reused without running the query
+    const context = {
+      models: { featureUsageResults: { getLatest: async () => saved } },
+    } as ReqContext;
+    return getFeatureUsageGraph(
+      context,
+      { id: "my-flag", project: "" },
+      datasource,
+      { environments: ["production"], range: "30d" },
+    );
+  };
+
+  it("leaves out rows with an empty environment", async () => {
+    const response = await graph({ environmentColumn: "env" });
+    expect(response.result?.rows).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 5 },
+    ]);
+  });
+
+  it("counts every row when there's no environment column", async () => {
+    const response = await graph({});
+    expect(response.result?.rows).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 9 },
+    ]);
   });
 });
 
@@ -371,6 +459,43 @@ describe("getFeatureUsageGraph for the past hour", () => {
       result: null,
       error: "Live refresh is off for this Data Source's feature usage query.",
     });
+  });
+});
+
+describe("getFeatureUsageGraph after a failed query", () => {
+  it("sends a general message instead of the warehouse's error", async () => {
+    const datasource = bigQueryDatasource({
+      queries: {
+        featureUsage: [{ id: "fuq_1", query: "SELECT * FROM evals" }],
+      },
+    });
+    const saved: FeatureUsageResultInterface = {
+      id: "fur_1",
+      organization: "org_1",
+      dateCreated: now,
+      dateUpdated: now,
+      feature: "my-flag",
+      datasource: "ds_1",
+      range: "30d",
+      bucket: "day",
+      start: range.start,
+      rows: [],
+      queryHash: getFeatureUsageQueryHash(datasource),
+      error: "Syntax error: Unexpected identifier SELEC at [1:1]",
+      failedAt: new Date(),
+    };
+    // The failure is recent, so it's reused without running the query
+    const context = {
+      models: { featureUsageResults: { getLatest: async () => saved } },
+    } as ReqContext;
+    const response = await getFeatureUsageGraph(
+      context,
+      { id: "my-flag", project: "" },
+      datasource,
+      { environments: [], range: "30d" },
+    );
+    expect(response.error).toBe(FEATURE_USAGE_QUERY_FAILED);
+    expect(JSON.stringify(response)).not.toMatch(/SELEC/);
   });
 });
 

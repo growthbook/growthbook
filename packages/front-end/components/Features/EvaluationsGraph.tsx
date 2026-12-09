@@ -161,8 +161,12 @@ export default function EvaluationsGraph() {
   const series = result
     ? getSeries(result.rows, result.bucket, breakdown, ruleLabels, valueType)
     : [];
-  const hiddenKeys =
+  const keptKeys =
     hidden.breakdown === breakdown ? hidden.keys : new Set<string>();
+  // A filter change can leave only hidden values, so show them all then
+  const hiddenKeys = series.every((s) => keptKeys.has(s.value))
+    ? new Set<string>()
+    : keptKeys;
   const visibleSeries = series.filter((s) => !hiddenKeys.has(s.value));
   const seriesTotal = series.reduce((sum, s) => sum + s.total, 0);
   // Hides or shows a series, but never hides all of them
@@ -337,7 +341,12 @@ export default function EvaluationsGraph() {
         <>
           {queryError && (
             <Callout status="error" mb="2">
-              {queryError}
+              {queryError}{" "}
+              <Link
+                href={`/datasources/${datasource.id}#${FEATURE_USAGE_ANCHOR_ID}`}
+              >
+                View feature usage query
+              </Link>
             </Callout>
           )}
           {data.result?.rows.length ? (

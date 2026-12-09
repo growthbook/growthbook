@@ -16,7 +16,6 @@ const BaseClass = MakeModelClass({
         feature: 1,
         datasource: 1,
         range: 1,
-        environmentsKey: 1,
       },
       unique: true,
     },
@@ -28,12 +27,8 @@ const BaseClass = MakeModelClass({
 type ResultKey = {
   feature: string;
   datasource: string;
-  environments: string[];
   range: FeatureUsageRange;
 };
-
-const getEnvironmentsKey = (environments: string[]) =>
-  JSON.stringify([...environments].sort());
 
 // Access is checked by the caller against the Feature Flag and Data Source
 export class FeatureUsageResultModel extends BaseClass {
@@ -58,7 +53,6 @@ export class FeatureUsageResultModel extends BaseClass {
       feature: key.feature,
       datasource: key.datasource,
       range: key.range,
-      environmentsKey: getEnvironmentsKey(key.environments),
     });
   }
 
@@ -78,7 +72,6 @@ export class FeatureUsageResultModel extends BaseClass {
           "bucket" | "start" | "end" | "queryHash"
         > & { error: string }),
   ): Promise<FeatureUsageResultInterface> {
-    const environments = [...key.environments].sort();
     const existing = await this.getLatest(key);
     const update = (saved: FeatureUsageResultInterface | null) =>
       "error" in result
@@ -103,8 +96,6 @@ export class FeatureUsageResultModel extends BaseClass {
       return await this._createOne({
         ...key,
         ...result,
-        environments,
-        environmentsKey: getEnvironmentsKey(environments),
         rows: "rows" in result ? result.rows : [],
         ...("error" in result
           ? { failedAt: new Date() }

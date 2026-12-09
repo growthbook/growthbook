@@ -11,6 +11,8 @@ export const FEATURE_USAGE_OTHER_VALUE = "\u0000other";
 export const featureUsageResultRowValidator = z.object({
   /** Start of the minute, hour or day, as an ISO date in UTC */
   t: z.string(),
+  /** Absent when the environment column isn't mapped */
+  environment: z.string().optional(),
   value: z.string(),
   /** The value source, like force or experiment; absent when not mapped */
   source: z.string().optional(),
@@ -19,17 +21,13 @@ export const featureUsageResultRowValidator = z.object({
   evaluations: z.number(),
 });
 
-/** The latest evaluation counts for a Feature Flag, saved per query. */
+/**
+ * The latest evaluation counts for a Feature Flag, saved per Data Source and
+ * range. Rows cover every environment, so picking environments runs no query.
+ */
 export const featureUsageResultValidator = baseSchema.extend({
   feature: z.string(),
   datasource: z.string(),
-  /** Sorted; empty means all environments */
-  environments: z.array(z.string()),
-  /**
-   * The sorted environments as one JSON string, for the unique index.
-   * Mongo would apply a unique index on the array to each item instead.
-   */
-  environmentsKey: z.string(),
   range: featureUsageRangeValidator,
   bucket: z.enum(["minute", "hour", "day"]),
   /** The first and last instants counted, from Product Analytics' date range */

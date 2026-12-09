@@ -5,6 +5,7 @@ import {
   ExplorationConfig,
   FeatureUsageRange,
   FeatureUsageResultInterface,
+  FeatureUsageResultRow,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -13,6 +14,7 @@ import {
 import {
   formatQueryExecutionErrorForApi,
   getActiveFeatureUsageQuery,
+  getFeatureUsageReturnedColumn,
 } from "shared/util";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import {
@@ -23,8 +25,9 @@ import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
 
 // Any viewer runs the query when the saved result is older than the cache
-// time. It returns only counts by value, and the cache keeps warehouse load to
-// one query per cache period for each Feature Flag and set of options.
+// time. It returns only counts by value and environment, and the cache keeps
+// warehouse load to one query per cache period for each Feature Flag, Data
+// Source and range. Picking environments only filters the saved rows.
 const FEATURE_USAGE_CACHE_MS = FEATURE_USAGE_CACHE_MINUTES * 60 * 1000;
 
 // Error results are rerun sooner, so a fixed query shows up quickly
@@ -38,8 +41,7 @@ const FEATURE_USAGE_LIVE_ERROR_CACHE_MS = Math.max(
   60 * 1000,
 );
 
-// Results kept per Feature Flag, across its Data Sources, ranges and
-// environment sets
+// Results kept per Feature Flag, across its Data Sources and ranges
 const MAX_RESULTS_PER_FEATURE = 20;
 
 // Product Analytics' date ranges: 24 hours back from now, or from UTC
@@ -81,7 +83,7 @@ export function getFeatureUsageDateRange(range: FeatureUsageRange): {
 }
 
 // Bumped when the graph query's results change shape, so saved ones rerun
-const GRAPH_QUERY_VERSION = 2;
+const GRAPH_QUERY_VERSION = 3;
 
 /** Changes when the Data Source's feature usage query or its mapping does. */
 export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
@@ -104,6 +106,31 @@ export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
 // Viewers who load the same stale graph at once share one query. Per server:
 // another server could still run its own.
 const inFlight = new Map<string, Promise<FeatureUsageResultInterface>>();
+
+/**
+ * The rows for the picked environments, added up across them. Empty means
+ * every environment, including rows with no environment.
+ */
+export function sumEnvironments(
+  rows: FeatureUsageResultRow[],
+  environments: string[],
+): FeatureUsageResultRow[] {
+  const picked = new Set(environments);
+  const sums = new Map<string, FeatureUsageResultRow>();
+  for (const { environment, ...row } of rows) {
+    if (picked.size && !picked.has(environment ?? "")) {
+      continue;
+    }
+    const key = JSON.stringify([row.t, row.value, row.source, row.ruleId]);
+    const sum = sums.get(key);
+    if (sum) sum.evaluations += row.evaluations;
+    else sums.set(key, { ...row });
+  }
+  return [...sums.values()];
+}
+
+export const FEATURE_USAGE_QUERY_FAILED =
+  "Failed to load evaluations for this Data Source.";
 
 export type FeatureUsageGraphResponse = {
   result: Pick<
@@ -129,15 +156,34 @@ export async function getFeatureUsageGraph(
   const key = {
     feature: feature.id,
     datasource: datasource.id,
-    environments: options.environments,
     range: options.range,
   };
+  // Anyone who can view the Feature Flag sees the graph, so a failed query
+  // shows a general message instead of the warehouse's error
+  // Without an environment column, every row counts for any environment
+  const query = getActiveFeatureUsageQuery(
+    datasource.settings?.queries?.featureUsage,
+  );
+  const environments =
+    query && getFeatureUsageReturnedColumn(query, "environment")
+      ? options.environments
+      : [];
+  const respond = (
+    result: FeatureUsageResultInterface | null,
+    error?: string,
+  ): FeatureUsageGraphResponse => ({
+    result: result && {
+      bucket: result.bucket,
+      start: result.start,
+      end: result.end,
+      dateUpdated: result.dateUpdated,
+      ranAt: result.ranAt,
+      rows: sumEnvironments(result.rows, environments),
+    },
+    error: error ?? (result?.error ? FEATURE_USAGE_QUERY_FAILED : undefined),
+  });
   const live = options.range === "1h";
-  if (
-    live &&
-    !getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
-      ?.liveRefresh
-  ) {
+  if (live && !query?.liveRefresh) {
     return {
       result: null,
       error: "Live refresh is off for this Data Source's feature usage query.",
@@ -155,7 +201,7 @@ export async function getFeatureUsageGraph(
         ? FEATURE_USAGE_ERROR_CACHE_MS
         : FEATURE_USAGE_CACHE_MS;
     if (lastRun && Date.now() - lastRun.getTime() < maxAge) {
-      return { result: saved, error: saved.error };
+      return respond(saved);
     }
   }
 
@@ -164,10 +210,7 @@ export async function getFeatureUsageGraph(
     !integration.getFeatureUsageGraphQuery ||
     !integration.runFeatureUsageGraphQuery
   ) {
-    return {
-      result: saved,
-      error: "This Data Source can't chart feature evaluations.",
-    };
+    return respond(saved, "This Data Source can't chart feature evaluations.");
   }
 
   const getQuery = integration.getFeatureUsageGraphQuery.bind(integration);
@@ -176,7 +219,6 @@ export async function getFeatureUsageGraph(
     context.org.id,
     key.feature,
     key.datasource,
-    [...key.environments].sort(),
     key.range,
     // A run started before the query was edited isn't joined
     queryHash,
@@ -188,7 +230,6 @@ export async function getFeatureUsageGraph(
       try {
         const sql = getQuery({
           feature: feature.id,
-          environments: options.environments,
           start,
           end,
           bucket,
@@ -202,6 +243,7 @@ export async function getFeatureUsageGraph(
           rows,
         });
       } catch (e) {
+        logger.warn(e, "Feature usage graph query failed");
         // Saved too, so a failing query isn't rerun on every view
         return context.models.featureUsageResults.save(key, {
           bucket,
@@ -225,5 +267,5 @@ export async function getFeatureUsageGraph(
     inFlight.set(inFlightKey, run);
   }
   const result = await run;
-  return { result, error: result.error };
+  return respond(result);
 }

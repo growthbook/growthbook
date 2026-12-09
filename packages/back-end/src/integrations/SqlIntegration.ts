@@ -1298,6 +1298,8 @@ export default abstract class SqlIntegration
       return [
         {
           t: t.toISOString(),
+          // An empty string means the column isn't mapped or was empty
+          ...(row.environment ? { environment: String(row.environment) } : {}),
           value:
             Number(row.is_other) === 1
               ? FEATURE_USAGE_OTHER_VALUE

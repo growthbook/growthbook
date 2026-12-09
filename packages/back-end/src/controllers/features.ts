@@ -6352,9 +6352,8 @@ export async function getFeatureUsage(
     );
   }
 
-  // Each set of environments is its own saved result, so only the ones the
-  // picker offers count: the Data Source's own (or its Event Forwarder's), or
-  // every environment when it lists none
+  // Only the environments the picker offers are accepted: the Data Source's
+  // own (or its Event Forwarder's), or every environment when it lists none
   const environments = [
     ...new Set((query.environments ?? "").split(",").filter(Boolean)),
   ].sort();

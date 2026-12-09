@@ -230,50 +230,62 @@ describe("JSON field identifiers", () => {
   });
 
   it.each([
-    [
-      "adobe",
-      adobeExperiencePlatformQueryServiceDialect,
-      "get_json_object(e.attributes, '$.customerId')",
-    ],
-    [
-      "athena",
-      athenaDialect,
-      "json_extract_scalar(e.attributes, '$.customerId')",
-    ],
-    ["bigquery", bigQueryDialect, "JSON_VALUE(e.attributes, '$.customerId')"],
-    ["databricks", databricksDialect, "e.attributes:customerId"],
-    ["mssql", mssqlDialect, "JSON_VALUE(e.attributes, '$.customerId')"],
-    [
-      "mysql",
-      mysqlDialect,
-      "JSON_UNQUOTE(JSON_EXTRACT(e.attributes, '$.customerId'))",
-    ],
-    [
-      "postgres",
-      postgresDialect,
-      "JSON_EXTRACT_PATH_TEXT(e.attributes::json, 'customerId')",
-    ],
-    [
-      "presto",
-      prestoDialect,
-      "json_extract_scalar(e.attributes, '$.customerId')",
-    ],
-    [
-      "redshift",
-      redshiftDialect,
-      "JSON_EXTRACT_PATH_TEXT(e.attributes, 'customerId', TRUE)",
-    ],
-    [
-      "snowflake",
-      snowflakeDialect,
-      "PARSE_JSON(e.attributes):customerId::string",
-    ],
-    [
-      "vertica",
-      verticaDialect,
-      "MAPLOOKUP(MapJSONExtractor(e.attributes), 'customerId')",
-    ],
-  ])("extracts a JSON field on %s", (_name, dialect, expected) => {
+    {
+      name: "adobe",
+      dialect: adobeExperiencePlatformQueryServiceDialect,
+      expected: "get_json_object(e.attributes, '$.customerId')",
+    },
+    {
+      name: "athena",
+      dialect: athenaDialect,
+      expected: "json_extract_scalar(e.attributes, '$.customerId')",
+    },
+    {
+      name: "bigquery",
+      dialect: bigQueryDialect,
+      expected: "JSON_VALUE(e.attributes, '$.customerId')",
+    },
+    {
+      name: "databricks",
+      dialect: databricksDialect,
+      expected: "e.attributes:customerId",
+    },
+    {
+      name: "mssql",
+      dialect: mssqlDialect,
+      expected: "JSON_VALUE(e.attributes, '$.customerId')",
+    },
+    {
+      name: "mysql",
+      dialect: mysqlDialect,
+      expected: "JSON_UNQUOTE(JSON_EXTRACT(e.attributes, '$.customerId'))",
+    },
+    {
+      name: "postgres",
+      dialect: postgresDialect,
+      expected: "JSON_EXTRACT_PATH_TEXT(e.attributes::json, 'customerId')",
+    },
+    {
+      name: "presto",
+      dialect: prestoDialect,
+      expected: "json_extract_scalar(e.attributes, '$.customerId')",
+    },
+    {
+      name: "redshift",
+      dialect: redshiftDialect,
+      expected: "JSON_EXTRACT_PATH_TEXT(e.attributes, 'customerId', TRUE)",
+    },
+    {
+      name: "snowflake",
+      dialect: snowflakeDialect,
+      expected: "PARSE_JSON(e.attributes):customerId::string",
+    },
+    {
+      name: "vertica",
+      dialect: verticaDialect,
+      expected: "MAPLOOKUP(MapJSONExtractor(e.attributes), 'customerId')",
+    },
+  ])("extracts a JSON field on $name", ({ dialect, expected }) => {
     expect(
       getFeatureUsageIdentifierExpression(
         mapped("attributes.customerId"),
