@@ -1,5 +1,6 @@
 import { ReactElement, useState } from "react";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiArrowUpRight, PiDatabase } from "react-icons/pi";
 import { isProjectDefaultDashboard } from "shared/enterprise";
 import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
@@ -99,18 +100,24 @@ function PickedDashboard({
             {shown ? (
               <>
                 <Box flexGrow="1" />
-                <Text size="sm" color="text-low">
-                  Updated{" "}
-                  <Tooltip
-                    content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
-                  >
-                    <span tabIndex={0}>
-                      {ago(shown.lastUpdated ?? shown.dateUpdated)}
-                    </span>
-                  </Tooltip>
-                </Text>
+                <Flex align="center" gap="1">
+                  <PiDatabase aria-hidden className={styles.metaIcon} />
+                  <Text size="sm" color="text-low">
+                    Updated{" "}
+                    <Tooltip
+                      content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
+                    >
+                      <span tabIndex={0}>
+                        {ago(shown.lastUpdated ?? shown.dateUpdated)}
+                      </span>
+                    </Tooltip>
+                  </Text>
+                </Flex>
                 <Link href={`/product-analytics/dashboards/${shown.id}`}>
-                  Open dashboard
+                  <Flex as="span" align="center" gap="1">
+                    Open dashboard
+                    <PiArrowUpRight aria-hidden />
+                  </Flex>
                 </Link>
               </>
             ) : null}
