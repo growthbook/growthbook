@@ -11,7 +11,9 @@ export function useRefreshNotifications(): () => Promise<void> {
     // The list's keys carry its view and cursor.
     await mutate(
       (key) =>
-        typeof key === "string" && key.startsWith(`${orgId}::/notifications`),
+        typeof key === "string" &&
+        (key.startsWith(`${orgId}::/notifications`) ||
+          key === `${orgId}::/work`),
     );
   }, [mutate, orgId]);
 }

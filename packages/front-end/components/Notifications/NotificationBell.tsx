@@ -1,8 +1,9 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import router from "next/router";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiBell } from "react-icons/pi";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiBell, PiX } from "react-icons/pi";
+import type { RevisionStatus } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import useIdle from "@/hooks/useIdle";
 import { useAuth } from "@/services/auth";
@@ -16,18 +17,26 @@ import {
   DropdownMenuLabel,
 } from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import { compactAge } from "@/components/ReviewRequests/utils";
+import {
+  revisionStatusColor,
+  revisionStatusIcon,
+  revisionStatusLabel,
+} from "@/components/Reviews/RevisionStatusBadge";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import type {
   BadgeResponse,
   NotificationRow,
   NotificationsResponse,
+  WorkItem,
+  WorkResponse,
 } from "./types";
 import { useNotificationCenter } from "./useNotificationCenter";
 import {
   bellRows,
   type BellPages,
-  isOpenAsk,
   nextPageCursor,
   withFirstPage,
   withOlderPage,
@@ -50,9 +59,14 @@ function pathOf(url: string | null): string | null {
   }
 }
 
-function Sentence({ n }: { n: NotificationRow }) {
-  const parts = n.sentence;
-  if (!parts) return <>{n.title}</>;
+function Sentence({
+  parts,
+  fallback = "",
+}: {
+  parts: NotificationRow["sentence"];
+  fallback?: string;
+}) {
+  if (!parts) return <>{fallback}</>;
   const actor = parts.actorName ? parts.actorName.split(" ")[0] : null;
   return (
     <>
@@ -89,10 +103,59 @@ function Row({
         {initial}
       </span>
       <span className={styles.title}>
-        <Sentence n={n} />
+        <Sentence parts={n.sentence} fallback={n.title} />
       </span>
       <span className={styles.when}>{compactAge(n.dateCreated)}</span>
     </button>
+  );
+}
+
+// What it's about is in the sentence; the icon says where it stands, e.g. a
+// revision waiting on review or with changes requested.
+function WorkRow({
+  item,
+  onOpen,
+  onDismiss,
+}: {
+  item: WorkItem;
+  onOpen: (item: WorkItem) => void;
+  onDismiss: (item: WorkItem) => Promise<void>;
+}) {
+  const status = (item.status ?? "pending-review") as RevisionStatus;
+  const color = revisionStatusColor(status);
+  return (
+    <div className={styles.workRow}>
+      <button type="button" className={styles.row} onClick={() => onOpen(item)}>
+        <Tooltip content={revisionStatusLabel(status)}>
+          <span
+            className={styles.status}
+            style={{
+              background: `var(--${color}-a3)`,
+              color: `var(--${color}-11)`,
+            }}
+          >
+            {revisionStatusIcon(status)}
+          </span>
+        </Tooltip>
+        <span className={styles.title}>
+          <Sentence parts={item.sentence} />
+        </span>
+        <span className={styles.when}>{compactAge(item.since)}</span>
+      </button>
+      <Tooltip content="Dismiss">
+        <IconButton
+          type="button"
+          variant="ghost"
+          color="gray"
+          size="1"
+          className={styles.dismiss}
+          onClick={() => onDismiss(item)}
+          aria-label="Dismiss"
+        >
+          <PiX />
+        </IconButton>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -141,13 +204,30 @@ function Panel({
   };
 
   const rows = bellRows(current);
-  const ordered = [
-    ...rows.filter(isOpenAsk),
-    ...rows.filter((n) => !isOpenAsk(n)),
-  ];
+
+  // What I owe leads, until it's done or dismissed.
+  const { data: workData, mutate: mutateWork } = useApi<WorkResponse>("/work");
+  const work = workData?.items ?? [];
+  const [confirmDismissAll, setConfirmDismissAll] = useState(false);
 
   const refresh = async () => {
-    await Promise.all([mutate(), mutateBadge()]);
+    await Promise.all([mutate(), mutateWork(), mutateBadge()]);
+  };
+
+  const dismiss = async (item: WorkItem) => {
+    await mutateWork(
+      { items: work.filter((w) => w.key !== item.key) },
+      { revalidate: false },
+    );
+    await apiCall("/work/dismiss", {
+      method: "POST",
+      body: JSON.stringify({ source: item.source, subject: item.subject }),
+    }).finally(refresh);
+  };
+
+  const openWork = async (item: WorkItem) => {
+    close();
+    if (item.path) await router.push(item.path);
   };
 
   const onOpen = async (n: NotificationRow) => {
@@ -210,6 +290,30 @@ function Panel({
         </Link>
       </div>
       <div className={styles.list}>
+        {work.length > 0 && (
+          <>
+            <div className={styles.section}>
+              <Text size="sm" weight="semibold" color="text-mid">
+                To do
+              </Text>
+              <Box flexGrow="1" />
+              {work.length > 1 && (
+                <Link size="sm" onClick={() => setConfirmDismissAll(true)}>
+                  Dismiss all
+                </Link>
+              )}
+            </div>
+            {work.map((item) => (
+              <WorkRow
+                key={item.key}
+                item={item}
+                onOpen={openWork}
+                onDismiss={dismiss}
+              />
+            ))}
+            {rows.length > 0 && <div className={styles.divider} />}
+          </>
+        )}
         {error ? (
           <Box p="4">
             <Text color="text-mid">{error.message}</Text>
@@ -218,14 +322,14 @@ function Panel({
           <Box p="4">
             <Text color="text-low">Loading…</Text>
           </Box>
-        ) : ordered.length === 0 ? (
+        ) : rows.length === 0 && work.length === 0 ? (
           <Box py="6" px="4" style={{ textAlign: "center" }}>
             <Text color="text-mid" size="sm">
               You’re all caught up
             </Text>
           </Box>
         ) : (
-          ordered.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
+          rows.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
         )}
         {data && !error && nextCursor && (
           <Flex direction="column" align="center" gap="1" p="2">
@@ -245,6 +349,19 @@ function Panel({
           </Flex>
         )}
       </div>
+      {confirmDismissAll && (
+        <ConfirmDialog
+          title={`Dismiss ${work.length} review requests?`}
+          content="Each one leaves your to-dos until someone asks you again"
+          yesText="Dismiss all"
+          onConfirm={async () => {
+            await apiCall("/work/dismiss-all", { method: "POST" });
+            setConfirmDismissAll(false);
+            await refresh();
+          }}
+          onCancel={() => setConfirmDismissAll(false)}
+        />
+      )}
     </div>
   );
 }

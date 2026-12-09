@@ -147,6 +147,9 @@ export interface NotificationDefinition {
   perComment?: boolean;
   // Settle this definition's open rows.
   closesOn?: EventRule[];
+  // In the bell, the open to-do (back-end/src/work) stands for these rows;
+  // they still go out on push channels.
+  shownAsWork?: boolean;
   // Reports its subject ending (a publish), so that end doesn't settle it.
   // Every other row settles once its subject is gone or has ended.
   reportsEnd?: boolean;

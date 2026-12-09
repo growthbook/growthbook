@@ -1,4 +1,4 @@
-import type { NotificationInterface } from "shared/validators";
+import { type NotificationInterface, toRecipient } from "shared/validators";
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getCommentEventsSince } from "back-end/src/models/EventModel";
@@ -71,6 +71,15 @@ export async function handleRevisionEvent(
   event: RevisionEvent,
   now: Date = new Date(),
 ): Promise<void> {
+  // Any review event can change who owes this review (back-end/src/work).
+  await ctx.models.notificationBadgeStates.dangerousBump(
+    [
+      ...event.requestedReviewers,
+      ...event.added,
+      ...event.removed,
+      ...event.reRequested,
+    ].map(toRecipient),
+  );
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
   const writes: Write[] = defs

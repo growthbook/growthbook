@@ -6,7 +6,6 @@ import {
 } from "back-end/src/notifications/entities";
 import { kindOf } from "back-end/src/notifications/registry";
 
-export const BADGE_LIMIT = 100;
 // The badge reads exactly up to here and shows "10+" past it. Its walk stops
 // soon after, so each poll reads a few rows however full the inbox is.
 export const BADGE_CAP = 10;
@@ -116,19 +115,6 @@ export function visibleRows<T extends VisibleRow>(
     rows.filter((r) => r.recipient.type === "user" || r.actorId !== userId),
     pairedDirect,
   );
-}
-
-// The first page leads with every open ask, so a request still waiting on me is
-// never pushed out of sight by newer rows; later pages leave those out, having
-// shown them already.
-export function withOpenAsks<T extends { id: string }>(
-  openAsks: T[],
-  recent: T[],
-  firstPage: boolean,
-): T[] {
-  const open = new Set(openAsks.map((r) => r.id));
-  const rest = recent.filter((r) => !open.has(r.id));
-  return firstPage ? [...openAsks, ...rest] : rest;
 }
 
 // Repeats of one kind of news about one subject show once, as the first row

@@ -35,6 +35,7 @@ import { rowsToLazySettle } from "back-end/src/notifications/readSettle";
 import { badgeCount } from "back-end/src/notifications/center";
 import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
+import { dismissWork, listWork } from "back-end/src/work/registry";
 import {
   ORG,
   ana,
@@ -673,17 +674,12 @@ test("the badge is stored when counted, and counted again after a write for me",
       recipientKey(guy),
     )?.badge?.count;
 
-  await emit(requested());
+  await emit(commented("u_priya", "Looks good"));
   expect(await badge()).toBe(1);
   expect(await stored()).toBe(1);
   expect(await badge()).toBe(1);
 
-  await emit(
-    storedEvent(
-      "reviewersChanged",
-      featurePayload({ added: [], removed: [guy, platform], reRequested: [] }),
-    ),
-  );
+  await asUser("u_guy").models.notifications.markAllRead(new Date());
   expect(await badge()).toBe(0);
 });
 
@@ -1816,5 +1812,77 @@ describe("send jobs", () => {
       "slack-dm",
       "skipped_unavailable",
     );
+  });
+});
+
+test("a review asked of me or my team is a to-do until I dismiss it", async () => {
+  // Read from the revisions themselves.
+  jest.restoreAllMocks();
+  const now = new Date();
+  await getCollection("features").insertOne({
+    id: "feat_work",
+    organization: ORG,
+    project: "",
+    valueType: "boolean",
+    defaultValue: "false",
+    dateCreated: now,
+    dateUpdated: now,
+    environmentSettings: {},
+    version: 1,
+  });
+  const ask = (r: { type: "user"; userId: string } | typeof platform) => ({
+    ...r,
+    requestedByUserId: "u_priya",
+    dateRequested: now,
+  });
+  const revision = (version: number, asks: ReturnType<typeof ask>[]) => ({
+    organization: ORG,
+    featureId: "feat_work",
+    version,
+    baseVersion: 1,
+    status: "pending-review",
+    dateCreated: now,
+    dateUpdated: now,
+    comment: "",
+    defaultValue: "false",
+    rules: {},
+    reviews: [],
+    requestedReviewers: asks,
+    reviewerKeys: asks.map((a) =>
+      a.type === "user" ? `user:${a.userId}` : `team:${a.teamId}`,
+    ),
+  });
+  await getCollection("featurerevisions").insertMany([
+    revision(2, [ask(guy)]),
+    revision(3, [ask(platform)]),
+    revision(4, [ask(ana)]),
+  ]);
+  const work = async () =>
+    (await listWork(asUser("u_guy"))).map((w) => [w.subject, w.sentence.verb]);
+
+  expect(await work()).toEqual(
+    expect.arrayContaining([
+      [{ type: "feature", id: "feat_work", version: 2 }, "asked you to review"],
+      [
+        { type: "feature", id: "feat_work", version: 3 },
+        "asked Platform to review",
+      ],
+    ]),
+  );
+  expect(await work()).toHaveLength(2);
+
+  await dismissWork(asUser("u_guy"), [
+    {
+      source: "reviews.requested",
+      subject: { type: "feature", id: "feat_work", version: 2 },
+    },
+  ]);
+  expect((await work()).map(([subject]) => subject)).toEqual([
+    { type: "feature", id: "feat_work", version: 3 },
+  ]);
+
+  await getCollection("features").deleteMany({ id: "feat_work" });
+  await getCollection("featurerevisions").deleteMany({
+    featureId: "feat_work",
   });
 });

@@ -2327,6 +2327,27 @@ export async function markRevisionAsReviewRequested(
   }
 }
 
+// Revisions in review that ask any of these reviewers ("user:<id>",
+// "team:<id>"), most recently active first. Read access is the caller's to
+// decide from the parent feature.
+export async function getFeatureRevisionsAskingReviewers(
+  organization: string,
+  reviewerKeys: string[],
+  limit: number,
+): Promise<{ featureId: string; version: number }[]> {
+  if (!reviewerKeys.length) return [];
+  const docs = await FeatureRevisionModel.find({
+    organization,
+    reviewerKeys: { $in: reviewerKeys },
+    status: { $in: [...REVIEW_CYCLE_STATUSES] },
+  })
+    .select("featureId version")
+    .sort({ dateUpdated: -1 })
+    .limit(limit)
+    .lean();
+  return docs.map((d) => ({ featureId: d.featureId, version: d.version }));
+}
+
 // Read access is the caller's to decide from the parent feature.
 export async function getRevisionSummariesByPairs(
   organization: string,

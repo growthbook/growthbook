@@ -7,7 +7,6 @@ import {
   myMentionsFilter,
   notClosedAfter,
   myRowsLikeFilter,
-  openRowsQuery,
   pageQuery,
   pointAtWrite,
   readWrites,
@@ -90,19 +89,6 @@ describe("reads", () => {
         { dateCreated: { $lt: at } },
         { dateCreated: at, id: { $lt: "ntf_5" } },
       ],
-    });
-  });
-
-  it("walk my open rows of the ask types for the badge, newest first", () => {
-    expect(openRowsQuery(ORG, mine, ["reviews.requested"], "u_guy")).toEqual({
-      filter: {
-        organization: ORG,
-        recipient: { $in: mine },
-        open: true,
-        readBy: { $ne: "u_guy" },
-        type: { $in: ["reviews.requested"] },
-      },
-      sort: { dateCreated: -1 },
     });
   });
 

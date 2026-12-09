@@ -349,12 +349,14 @@ export function pageQuery(
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
   unresolvedFor: string | null = null,
+  exceptTypes: string[] = [],
 ) {
   return {
     filter: {
       organization,
       recipient: { $in: mine },
       ...(unresolvedFor ? unresolvedBy(unresolvedFor) : {}),
+      ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
       ...(cursor
         ? {
             $or: [
@@ -373,25 +375,14 @@ export function relevantRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
   userId: string,
-) {
-  return {
-    filter: { organization, recipient: { $in: mine }, ...unresolvedBy(userId) },
-    sort: { dateCreated: -1 } as const,
-  };
-}
-
-export function openRowsQuery(
-  organization: string,
-  mine: NotificationRecipient[],
-  types: string[],
-  userId: string,
+  exceptTypes: string[] = [],
 ) {
   return {
     filter: {
       organization,
       recipient: { $in: mine },
       ...unresolvedBy(userId),
-      type: { $in: types },
+      ...(exceptTypes.length ? { type: { $nin: exceptTypes } } : {}),
     },
     sort: { dateCreated: -1 } as const,
   };

@@ -139,3 +139,39 @@
     opacity: 0.7;
   }
 }
+
+.section {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px 2px;
+}
+
+// The dismiss button beside the row's, not inside it.
+.workRow {
+  position: relative;
+
+  .row {
+    padding-right: 44px;
+  }
+}
+
+.dismiss {
+  position: absolute !important;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+.status {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+.divider {
+  margin: 4px 16px;
+  border-top: 1px solid var(--gray-a4);
+}

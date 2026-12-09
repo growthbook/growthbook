@@ -49,6 +49,21 @@ export type NotificationRow = {
   actor: { type: NotificationActor["type"]; id: string; name: string } | null;
 };
 
+// Something I owe, from GET /work (back-end/src/work).
+export type WorkItem = {
+  key: string;
+  source: string;
+  subject: NotificationEntity;
+  since: string;
+  // The subject's state, e.g. a revision's status.
+  status: string | null;
+  sentence: NonNullable<NotificationRow["sentence"]>;
+  context: NotificationRow["context"];
+  path: string | null;
+};
+
+export type WorkResponse = { items: WorkItem[] };
+
 export type NotificationsResponse = {
   notifications: NotificationRow[];
   nextCursor: string | null;

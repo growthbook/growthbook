@@ -1,0 +1,35 @@
+import type { NotificationEntity } from "shared/validators";
+import type { Context } from "back-end/src/models/BaseModel";
+import type {
+  RowContext,
+  SentenceParts,
+} from "back-end/src/notifications/types";
+
+// Something a person owes, read from live state and never stored: it is done
+// when the work is (or they dismiss it), not when they look at it.
+export type WorkItem = {
+  // Stable across reads: the source and its subject.
+  key: string;
+  source: string;
+  subject: NotificationEntity;
+  // When it became theirs.
+  since: Date;
+  // The subject's state as its page shows it, e.g. a revision's status.
+  status: string | null;
+  sentence: SentenceParts;
+  context: RowContext | null;
+  path: string | null;
+};
+
+// One kind of work. A new kind is one new source in the registry.
+export type WorkSource = {
+  type: string;
+  // The caller's open items, at most `limit`.
+  list(
+    ctx: Context,
+    limit: number,
+  ): Promise<Omit<WorkItem, "key" | "source">[]>;
+  // Declines the caller's item about this subject; nothing open changes
+  // nothing.
+  dismiss(ctx: Context, subject: NotificationEntity): Promise<void>;
+};

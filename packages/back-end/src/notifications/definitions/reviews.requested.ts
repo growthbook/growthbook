@@ -20,6 +20,7 @@ import {
 export const reviewRequested = defineNotification({
   type: "reviews.requested",
   kind: "action",
+  shownAsWork: true,
   on: revisionEvents(["reviewRequested", "reviewersChanged"]),
   recipients: (e) =>
     e.verb === "reviewersChanged"

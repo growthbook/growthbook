@@ -150,6 +150,7 @@ import { datasourcesRouter } from "./routers/datasources/datasources.router";
 import { slackIntegrationRouter } from "./routers/slack-integration/slack-integration.router";
 import { reviewsRouter } from "./routers/reviews/reviews.router";
 import { notificationsRouter } from "./routers/notifications/notifications.router";
+import { workRouter } from "./routers/work/work.router";
 import { slackActionsRouter } from "./routers/slack-actions/slack-actions.router";
 import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
@@ -1220,6 +1221,7 @@ app.use(eventWebHooksRouter);
 app.use("/integrations/slack", slackIntegrationRouter);
 app.use("/reviews", reviewsRouter);
 app.use("/notifications", notificationsRouter);
+app.use("/work", workRouter);
 
 // Data Export
 app.use("/data-export", dataExportRouter);

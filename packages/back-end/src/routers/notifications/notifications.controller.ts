@@ -25,7 +25,6 @@ import { plainDetail } from "back-end/src/notifications/mentions";
 import {
   BADGE_CAP,
   storedBadgeStands,
-  BADGE_LIMIT,
   BADGE_WALK,
   badgeCount,
   collapseRepeats,
@@ -35,7 +34,6 @@ import {
   teamCommentIds,
   unpairedTeamRows,
   visibleRows,
-  withOpenAsks,
 } from "back-end/src/notifications/center";
 import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared";
 import { slackStateForUser } from "back-end/src/notifications/channels/slackDm";
@@ -43,8 +41,9 @@ import {
   getChannels,
   getDefinitions,
   kindOf,
-  typesOfKind,
+  typesShownAsWork,
 } from "back-end/src/notifications/registry";
+import { listWork } from "back-end/src/work/registry";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
 const PAGE = 30;
@@ -86,15 +85,12 @@ export async function getNotifications(
   const limit = Math.min(Math.max(Number(req.query.limit) || PAGE, 1), PAGE);
   const cursor = parseCursor(req.query.cursor);
   const all = req.query.view === "all";
-  const [recent, openAsks] = await Promise.all([
-    model.getPage({
-      cursor,
-      limit,
-      unresolved: !all,
-    }),
-    model.getOpenRows(typesOfKind("action"), BADGE_LIMIT),
-  ]);
-  const page = withOpenAsks(openAsks, recent, cursor === null);
+  const page = await model.getPage({
+    cursor,
+    limit,
+    unresolved: !all,
+    exceptTypes: typesShownAsWork(),
+  });
   const [events, paired, mentioned] = await Promise.all([
     loadRowEvents(context, page),
     model.myRowsLike(unpairedTeamRows(page)),
@@ -117,7 +113,7 @@ export async function getNotifications(
     all ? shown : shown.filter((i) => !settled.has(i.row.id)),
   );
 
-  const last = recent[recent.length - 1];
+  const last = page[page.length - 1];
   res.status(200).json({
     status: 200,
     notifications: items.map(({ row, event }) => {
@@ -152,7 +148,7 @@ export async function getNotifications(
       };
     }),
     nextCursor:
-      recent.length === limit && last
+      page.length === limit && last
         ? `${last.dateCreated.getTime()}_${last.id}`
         : null,
   });
@@ -201,13 +197,20 @@ export async function getBadge(req: AuthRequest, res: Response) {
       capped: stored.count >= BADGE_CAP,
     });
   }
-  const rows = await model.getRelevantRows(BADGE_WALK);
-  // A full walk shows as the cap without joining anything: past it, the
-  // filters below rarely drop enough to matter, and the list has the rest.
-  const count =
-    rows.length === BADGE_WALK
-      ? BADGE_CAP
-      : Math.min(BADGE_CAP, await countShown(context, rows));
+  const [rows, work] = await Promise.all([
+    model.getRelevantRows(BADGE_WALK, typesShownAsWork()),
+    listWork(context, BADGE_CAP),
+  ]);
+  // The bell lists both. A full walk shows as the cap without joining
+  // anything: past it, the filters below rarely drop enough to matter, and
+  // the list has the rest.
+  const count = Math.min(
+    BADGE_CAP,
+    work.length +
+      (rows.length === BADGE_WALK
+        ? BADGE_CAP
+        : await countShown(context, rows)),
+  );
   // Saved with the versions read before counting: a write since leaves them
   // behind, and the next poll counts again.
   await context.models.notificationBadgeStates.dangerousSaveBadge(

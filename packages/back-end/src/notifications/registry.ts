@@ -73,8 +73,8 @@ export function kindOf(type: string): NotificationKind {
   return definitions.get(type)?.kind ?? "info";
 }
 
-export function typesOfKind(kind: NotificationKind): string[] {
+export function typesShownAsWork(): string[] {
   return getDefinitions()
-    .filter((d) => d.kind === kind)
+    .filter((d) => d.shownAsWork)
     .map((d) => d.type);
 }

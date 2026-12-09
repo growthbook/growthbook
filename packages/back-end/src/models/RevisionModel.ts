@@ -1363,6 +1363,32 @@ export class RevisionModel extends BaseClass {
     );
   }
 
+  // Revisions in review that ask any of these reviewers ("user:<id>",
+  // "team:<id>"), most recently active first. Read access is the caller's to
+  // decide from each target.
+  async dangerousGetAskingReviewers(
+    reviewerKeys: string[],
+    limit: number,
+  ): Promise<
+    { id: string; target: { type: RevisionTargetType; id: string } }[]
+  > {
+    if (!reviewerKeys.length) return [];
+    const docs = await this._dangerousGetCollection()
+      .find({
+        organization: this.context.org.id,
+        reviewerKeys: { $in: reviewerKeys },
+        status: { $in: [...REVIEW_CYCLE_STATUSES] },
+      })
+      .project({ _id: 0, id: 1, "target.type": 1, "target.id": 1 })
+      .sort({ dateUpdated: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      id: String(d.id),
+      target: { type: d.target.type, id: String(d.target.id) },
+    }));
+  }
+
   // Bookkeeping only: no audit entry and no dateUpdated, so no CAS guard moves.
   async touchActivity(id: string): Promise<void> {
     await this._dangerousGetCollection().updateOne(

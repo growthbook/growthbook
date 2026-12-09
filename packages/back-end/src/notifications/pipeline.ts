@@ -188,6 +188,10 @@ export async function closeAnsweredAsks(
   date: Date,
 ): Promise<void> {
   if (!recipients.length) return;
+  // Their review is no longer owed (back-end/src/work).
+  await ctx.models.notificationBadgeStates.dangerousBump(
+    recipients.map(toRecipient),
+  );
   const type: NotificationType = "reviews.requested";
   await ctx.models.notifications.dangerousClose(
     {

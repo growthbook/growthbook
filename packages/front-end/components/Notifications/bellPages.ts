@@ -1,12 +1,5 @@
 import type { NotificationRow, NotificationsResponse } from "./types";
 
-// An ask I haven't resolved: it leads the list.
-export function isOpenAsk(
-  n: Pick<NotificationRow, "kind" | "open" | "unread">,
-): boolean {
-  return n.kind === "action" && n.open && n.unread;
-}
-
 export type BellPages = {
   // The first page as last seen: the loaded pages continue from its end.
   first: NotificationsResponse | null;

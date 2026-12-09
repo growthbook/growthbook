@@ -23,7 +23,6 @@ import {
   isDuplicateKey,
   myMentionsFilter,
   myRowsLikeFilter,
-  openRowsQuery,
   relevantRowsQuery,
   pageQuery,
   pointAtWrite,
@@ -100,11 +99,13 @@ export class NotificationModel extends BaseClass {
     cursor,
     limit,
     unresolved = false,
+    exceptTypes = [],
   }: {
     cursor: NotificationCursor | null;
     limit: number;
     // Only what the bell shows by default.
     unresolved?: boolean;
+    exceptTypes?: string[];
   }): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length) return [];
@@ -113,6 +114,7 @@ export class NotificationModel extends BaseClass {
       mine,
       cursor,
       unresolved ? this.context.userId : null,
+      exceptTypes,
     );
     const docs = await this._dangerousGetCollection()
       .find(filter)
@@ -178,6 +180,7 @@ export class NotificationModel extends BaseClass {
   // Bounded walk for the badge: what the bell shows by default.
   public async getRelevantRows(
     limit: number,
+    exceptTypes: string[] = [],
   ): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length) return [];
@@ -185,27 +188,7 @@ export class NotificationModel extends BaseClass {
       this.context.org.id,
       mine,
       this.context.userId,
-    );
-    const docs = await this._dangerousGetCollection()
-      .find(filter)
-      .sort(sort)
-      .limit(limit)
-      .toArray();
-    return this.toRows(docs).filter((r) => this.isMine(r.recipient));
-  }
-
-  // My open rows of these (ask) types, which lead the bell's first page.
-  public async getOpenRows(
-    types: string[],
-    limit: number,
-  ): Promise<NotificationInterface[]> {
-    const mine = this.myRecipients();
-    if (!mine.length || !types.length) return [];
-    const { filter, sort } = openRowsQuery(
-      this.context.org.id,
-      mine,
-      types,
-      this.context.userId,
+      exceptTypes,
     );
     const docs = await this._dangerousGetCollection()
       .find(filter)
