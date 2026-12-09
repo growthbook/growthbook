@@ -200,6 +200,25 @@ export function getRecommendedFactMetrics(
       m.numerator ? [equivalenceKey(m.metricType, m.numerator)] : [],
     ),
   );
+  const inlineColumns = factTable.columns
+    .filter(
+      (c) =>
+        c.alwaysInlineFilter &&
+        c.datatype === "string" &&
+        canInlineFilterColumn(factTable, c.column),
+    )
+    .map((column) => ({
+      column,
+      values: (column.topValues ?? []).slice(0, MAX_TOP_VALUES_PER_COLUMN),
+    }));
+  // Values in more than one inline filter column get the column in their name
+  const valueCounts = new Map<string, number>();
+  inlineColumns.forEach(({ values }) =>
+    new Set(values.map((v) => v.trim())).forEach((v) =>
+      valueCounts.set(v, (valueCounts.get(v) ?? 0) + 1),
+    ),
+  );
+
   const candidates = new Map<
     string,
     { metric: RecommendedMetric; tier: number }
@@ -243,7 +262,12 @@ export function getRecommendedFactMetrics(
       return;
     }
 
-    const prefix = filter ? `${filter.value.trim()} - ` : "";
+    let prefix = "";
+    if (filter) {
+      const value = filter.value.trim();
+      const shared = (valueCounts.get(value) ?? 0) > 1;
+      prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
+    }
     const match = filter
       ? ` matching (${columnLabel(filter.column)} = ${filter.value})`
       : "";
@@ -290,25 +314,13 @@ export function getRecommendedFactMetrics(
     );
   });
 
-  factTable.columns
-    .filter(
-      (c) =>
-        c.alwaysInlineFilter &&
-        c.datatype === "string" &&
-        canInlineFilterColumn(factTable, c.column),
-    )
-    .forEach((column) => {
-      (column.topValues ?? [])
-        .slice(0, MAX_TOP_VALUES_PER_COLUMN)
-        .forEach((value) => {
-          const reason = {
-            kind: "topValue" as const,
-            column: columnLabel(column),
-          };
-          add("proportion", reason, { filter: { column, value } });
-          add("mean", reason, { filter: { column, value } });
-        });
+  inlineColumns.forEach(({ column, values }) => {
+    values.forEach((value) => {
+      const reason = { kind: "topValue" as const, column: columnLabel(column) };
+      add("proportion", reason, { filter: { column, value } });
+      add("mean", reason, { filter: { column, value } });
     });
+  });
 
   const targetColumn = (pattern: PatternColumn) =>
     factTable.columns.find(
