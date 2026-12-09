@@ -2531,27 +2531,21 @@ export default function ReviewScroll({
                     </DropdownMenu>
                     <span className={styles.dockSpacer} />
                     {/* A draft picks comment or change request itself. */}
-                    {(view.permissions.canComment || here.length > 0) &&
-                      (crowded ? (
-                        <Button
-                          size="md"
-                          variant="outline"
-                          aria-label="Comment"
-                          className={styles.dockIcon}
-                          onClick={toggleComments}
-                        >
-                          <CommentCount count={here.length} />
-                        </Button>
-                      ) : (
-                        <Button
-                          size="md"
-                          variant="outline"
-                          icon={<CommentCount count={here.length} />}
-                          onClick={toggleComments}
-                        >
-                          Comment
-                        </Button>
-                      ))}
+                    {(view.permissions.canComment || here.length > 0) && (
+                      <Button
+                        size="md"
+                        variant="outline"
+                        aria-label="Comment"
+                        className={clsx(
+                          styles.dockComment,
+                          crowded && styles.dockIcon,
+                        )}
+                        icon={<CommentCount count={here.length} />}
+                        onClick={toggleComments}
+                      >
+                        <span className={styles.dockCommentWord}>Comment</span>
+                      </Button>
+                    )}
                     {shown !== SUMMARY ? (
                       <Button
                         size="md"

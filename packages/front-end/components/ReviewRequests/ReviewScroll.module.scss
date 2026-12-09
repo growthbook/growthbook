@@ -596,8 +596,28 @@ button.decisionBox {
 }
 
 // Only when the verdicts truly need the room does the page menu step out.
+// The comment button keeps just its icon, as it does beside the verdicts.
 @container review (max-width: 400px) {
   .dockCrowded .pagerMenu {
+    display: none;
+  }
+
+  .dockComment {
+    width: calc(var(--base-button-height) * 1.5);
+    padding: 0;
+    gap: 0;
+  }
+
+  .dockCommentWord {
+    display: none;
+  }
+}
+
+// Its label's empty wrapper would otherwise push the icon off center.
+.dockIcon {
+  gap: 0;
+
+  .dockCommentWord {
     display: none;
   }
 }
