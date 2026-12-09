@@ -3052,11 +3052,9 @@ export default function ReviewAndPublish({
 
               const primaryFooterLabel = continueToPublish
                 ? continueLabel
-                : scheduledPending
-                  ? "Publish now and cancel schedule"
-                  : onlyScheduledSelected
-                    ? scheduleToStartLabel(scheduledStartDay)
-                    : "Publish now";
+                : onlyScheduledSelected && !scheduledPending
+                  ? scheduleToStartLabel(scheduledStartDay)
+                  : "Publish now";
 
               {
                 /* Unified auto-publish arming: one checkbox + a mode selector
@@ -3410,24 +3408,42 @@ export default function ReviewAndPublish({
                             : "Schedule publish"}
                         </Button>
                       ) : (
-                        <Button
-                          onClick={primaryFooterEnabled ? doSubmit : undefined}
-                          loading={
-                            submitting &&
-                            (state.submitAction === "publish" ||
-                              continueToPublish)
-                          }
-                          disabled={!primaryFooterEnabled}
-                          icon={state.ctaLocked ? <PiLockSimple /> : undefined}
-                          variant={
-                            scheduledPending && !continueToPublish
-                              ? "outline"
-                              : undefined
-                          }
-                          style={{ width: "100%" }}
-                        >
-                          {primaryFooterLabel}
-                        </Button>
+                        <>
+                          <Button
+                            onClick={
+                              primaryFooterEnabled ? doSubmit : undefined
+                            }
+                            loading={
+                              submitting &&
+                              (state.submitAction === "publish" ||
+                                continueToPublish)
+                            }
+                            disabled={!primaryFooterEnabled}
+                            icon={
+                              state.ctaLocked ? <PiLockSimple /> : undefined
+                            }
+                            variant={
+                              scheduledPending && !continueToPublish
+                                ? "outline"
+                                : undefined
+                            }
+                            style={{
+                              width: "100%",
+                              marginTop: scheduledPending
+                                ? "var(--space-4)"
+                                : undefined,
+                            }}
+                          >
+                            {primaryFooterLabel}
+                          </Button>
+                          {scheduledPending &&
+                            publishEnabled &&
+                            !continueToPublish && (
+                              <HelperText status="info" size="sm" mt="1">
+                                Publishes immediately and cancels the schedule
+                              </HelperText>
+                            )}
+                        </>
                       )}
 
                       {/* ── Uniform status displays for the publish state ──
