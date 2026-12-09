@@ -92,17 +92,15 @@ export type AppFeatures = {
   "new-experiment": boolean;
   "new-experiment-modal": boolean;
   "new-experiment-rule": boolean;
-  "new-fact-table-modal": boolean;
-  "new-fact-table-page": boolean;
   "new-ff-boolean": boolean;
   "new-message": boolean;
-  "new-metric-creation-flow": boolean;
   "new-sample-data": boolean;
   "new-test-values": boolean;
   "no-access-role-type": boolean;
   "nps-survey": Record<string, unknown>;
   "october16-ff": boolean;
   "oe-general-agent-gate": boolean;
+  "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
   populations: boolean;
   "pre-computed-dimensions": boolean;

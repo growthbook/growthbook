@@ -38,6 +38,7 @@ import FactTableDetailsModal from "./FactTableDetailsModal";
 import FactTableColumnsTab from "./FactTableColumnsTab";
 import FactTableFiltersTab from "./FactTableFiltersTab";
 import FactTableMetricsTab from "./FactTableMetricsTab";
+import { RecommendedFactMetricsCallout } from "./RecommendedFactMetricsModal";
 import AggregatedFactTablesCard from "./AggregatedFactTablesCard";
 import FactTableEventsTab from "./FactTableEventsTab";
 import FactTableSampleRows from "./FactTableSampleRows";
@@ -138,7 +139,7 @@ export default function FactTableDetailsPage({
     "filters",
     "metrics",
   ];
-  // The legacy page has its own Virtual Columns tab; here they're on Columns
+  // Old #virtual-columns links land on Columns, which lists virtual columns
   const linkedTab = hash === "virtual-columns" ? "columns" : hash;
   const tab = linkedTab && tabs.includes(linkedTab) ? linkedTab : tabs[0];
   const dialect = datasource ? getDataSourceSqlDialect(datasource.type) : null;
@@ -381,6 +382,12 @@ export default function FactTableDetailsPage({
           </TabsContent>
 
           <TabsContent value="metrics">
+            {!metricsEvent && (
+              <RecommendedFactMetricsCallout
+                factTable={factTable}
+                metrics={page.metrics}
+              />
+            )}
             {metricsEvent ? (
               <Flex align="center" gap="3" mb="3">
                 <Text color="text-mid">
