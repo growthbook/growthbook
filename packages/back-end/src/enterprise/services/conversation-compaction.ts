@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai";
-import type { AIChatMessage } from "shared/ai-chat";
+import { type AIChatMessage, toolResultSnapshotId } from "shared/ai-chat";
 import type { AIConversationCompaction } from "shared/validators";
 import { buildContextPrefix } from "back-end/src/enterprise/services/ai-chat-to-model";
 
@@ -97,8 +97,12 @@ export function summaryPrompt(
       if (p.type === "text") return p.text;
       if (p.type === "tool-call")
         return `[called ${p.toolName}] ${fence("data", clip(JSON.stringify(p.args)))}`;
-      if (p.type === "tool-result")
-        return `[${p.toolName} ${p.isError ? "failed" : "returned"}] ${fence("data", clip(p.result))}`;
+      if (p.type === "tool-result") {
+        // A chart's id can sit past the clip; getSnapshot needs it later.
+        const snapshotId = toolResultSnapshotId(p.result);
+        const result = `${snapshotId ? `snapshotId: ${snapshotId}\n` : ""}${clip(p.result)}`;
+        return `[${p.toolName} ${p.isError ? "failed" : "returned"}] ${fence("data", result)}`;
+      }
       return `[${p.type}]`;
     });
     return `${m.role}: ${prefix}${parts.join("\n")}`;

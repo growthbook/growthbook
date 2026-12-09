@@ -346,6 +346,16 @@ describe("planCompaction", () => {
     expect(prompt).not.toContain("x".repeat(201));
   });
 
+  it("keeps a chart's snapshot id that the clip would cut", () => {
+    const [, , tool] = turn(1, 0);
+    if (tool.role !== "tool") throw new Error("expected a tool message");
+    tool.content[0].result = JSON.stringify({
+      summary: "x".repeat(500),
+      snapshotId: "snap_7",
+    });
+    expect(summaryPrompt(undefined, [tool])).toContain("snapshotId: snap_7");
+  });
+
   it("keeps tool output from closing its fence", () => {
     const [, , tool] = turn(1, 0);
     if (tool.role !== "tool") throw new Error("expected a tool message");
