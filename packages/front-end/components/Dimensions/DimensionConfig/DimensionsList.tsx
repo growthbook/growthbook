@@ -181,15 +181,18 @@ export default function DimensionsList() {
   const canCreateDimension = permissionsUtil.canCreateDimension({});
   const addButton = !orgCanCreateDimensions ? null : (
     <Tooltip
-      content="You don't have permission to add dimensions."
-      enabled={!canCreateDimension}
+      content={
+        canCreateDimension
+          ? "Assignment Query dimensions are columns in your assignment queries. Add them by editing an assignment query on the Data Source."
+          : "You don't have permission to add dimensions."
+      }
     >
       <Flex display="inline-flex" tabIndex={canCreateDimension ? undefined : 0}>
         <Button
           disabled={!canCreateDimension}
           onClick={() => setDimensionForm({ datasource: datasource.id })}
         >
-          Add dimension
+          Add SQL dimension
         </Button>
       </Flex>
     </Tooltip>
@@ -266,9 +269,10 @@ export default function DimensionsList() {
             </Flex>
           </Flex>
           <Text as="div" color="text-low">
-            User properties, like country or browser, that experiment results
-            can be broken down by. Pre-computed dimensions are ready on every
-            results update. <DocLink docSection="dimensions">View docs</DocLink>
+            Experiment unit properties, like country or browser, that experiment
+            results can be broken down by. Pre-computed dimensions are ready on
+            every results update.{" "}
+            <DocLink docSection="dimensions">View docs</DocLink>
           </Text>
           {options.length > 1 && (
             // Lines the ghost button's icon up with the title.
@@ -354,7 +358,7 @@ export default function DimensionsList() {
                   </SortableTableColumnHeader>
                   <SortableTableColumnHeader
                     field="sourceLabel"
-                    help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
+                    help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by identifier type."
                   >
                     Source
                   </SortableTableColumnHeader>
@@ -520,7 +524,7 @@ function RowActions({
   );
 }
 
-// A check when every assignment query uses the dimension, else "1 of 2"
+// A check when every assignment query uses the dimension, else "1 of 2 queries"
 function QueryCoverage({
   label,
   used,
@@ -543,7 +547,7 @@ function QueryCoverage({
         display="inline-flex"
       >
         {unused.length ? (
-          <Text color="text-low">{`${used.length} of ${all.length}`}</Text>
+          <Text color="text-low">{`${used.length} of ${all.length} queries`}</Text>
         ) : (
           <PiCheck />
         )}
