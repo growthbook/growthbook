@@ -1,8 +1,6 @@
 import {
   collapseRepeats,
-  getCachedBadge,
-  invalidateOrgBadges,
-  setCachedBadge,
+  storedBadgeStands,
   withOpenAsks,
 } from "back-end/src/notifications/center";
 
@@ -48,16 +46,32 @@ describe("collapseRepeats", () => {
   });
 });
 
-describe("badge cache", () => {
-  it("drops every badge of one org on a pipeline write, and no other org's", () => {
-    setCachedBadge("org_a", "u_guy", 1);
-    setCachedBadge("org_a", "u_sam", 2);
-    setCachedBadge("org_b", "u_guy", 3);
-    invalidateOrgBadges("org_a");
+describe("storedBadgeStands", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  const stored = {
+    versions: { "user:u_guy": 3, "team:t_a": 1 },
+    computedAt: new Date("2026-12-08T11:00:00Z"),
+  };
+  it("stands while me and my teams are at the versions it was counted from", () => {
+    expect(
+      storedBadgeStands(stored, { "user:u_guy": 3, "team:t_a": 1 }, now),
+    ).toBe(true);
+  });
+  it("is recounted after a write, a team change, a day, or never counted", () => {
     expect([
-      getCachedBadge("org_a", "u_guy"),
-      getCachedBadge("org_a", "u_sam"),
-      getCachedBadge("org_b", "u_guy"),
-    ]).toEqual([null, null, 3]);
+      storedBadgeStands(stored, { "user:u_guy": 4, "team:t_a": 1 }, now),
+      storedBadgeStands(stored, { "user:u_guy": 3 }, now),
+      storedBadgeStands(
+        stored,
+        { "user:u_guy": 3, "team:t_a": 1, "team:t_b": 0 },
+        now,
+      ),
+      storedBadgeStands(
+        stored,
+        { "user:u_guy": 3, "team:t_a": 1 },
+        new Date("2026-12-09T11:00:01Z"),
+      ),
+      storedBadgeStands(null, { "user:u_guy": 0 }, now),
+    ]).toEqual([false, false, false, false, false]);
   });
 });

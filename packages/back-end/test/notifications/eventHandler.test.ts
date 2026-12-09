@@ -4,8 +4,9 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { Job } from "agenda/dist/job";
 import type { EventInterface } from "shared/types/events/event";
 import type { TeamInterface } from "shared/types/team";
-import type { ReviewerRef } from "shared/validators";
+import { type ReviewerRef, recipientKey } from "shared/validators";
 import { teamMembersLookup } from "shared/enterprise";
+import type { Response } from "express";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { NotificationModel } from "back-end/src/models/NotificationModel";
@@ -35,17 +36,16 @@ import type { NotificationSendJobData } from "back-end/src/notifications/pipelin
 import type { Hydrated } from "back-end/src/notifications/types";
 import { countSend } from "back-end/src/notifications/metrics";
 import { rowsToLazySettle } from "back-end/src/notifications/readSettle";
-import {
-  badgeCount,
-  getCachedBadge,
-  setCachedBadge,
-} from "back-end/src/notifications/center";
+import { badgeCount } from "back-end/src/notifications/center";
+import { getBadge } from "back-end/src/routers/notifications/notifications.controller";
+import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   ORG,
   ana,
   featurePayload,
   guy,
   platform,
+  priya,
   storedEvent,
 } from "./fixtures";
 
@@ -619,32 +619,37 @@ test("one push per person, channel and event, whichever row it lands on", async 
   expect(await sends()).toBe(sent);
 });
 
-test("each kind of row write drops the org's cached badges, and no other org's", async () => {
-  const cached = () => [
-    getCachedBadge(ORG, "u_guy"),
-    getCachedBadge("org_other", "u_guy"),
-  ];
-  const after = async (event: EventInterface) => {
-    setCachedBadge(ORG, "u_guy", 1);
-    setCachedBadge("org_other", "u_guy", 3);
+test("each kind of row write moves the badge version of the recipients it touches", async () => {
+  const versions = async () => {
+    const states = await context.models.notificationBadgeStates.getFor([
+      ana,
+      platform,
+    ]);
+    return [ana, platform].map(
+      (r) => states.get(recipientKey(r))?.version ?? 0,
+    );
+  };
+  const moved = async (event: EventInterface) => {
+    const [a, p] = await versions();
     await emit(event);
-    return cached();
+    const [a2, p2] = await versions();
+    return [a2 > a, p2 > p];
   };
   // Writes and folds rows.
-  expect(await after(requested())).toEqual([null, 3]);
-  expect(await after(commented("u_guy", BODY))).toEqual([null, 3]);
+  expect(await moved(requested())).toEqual([false, true]);
+  expect(await moved(commented("u_guy", BODY))).toEqual([true, true]);
   // Only closes: the removed team's ask.
   expect(
-    await after(
+    await moved(
       storedEvent(
         "reviewersChanged",
         featurePayload({ added: [], removed: [platform], reRequested: [] }),
       ),
     ),
-  ).toEqual([null, 3]);
+  ).toEqual([false, true]);
   // Only points the comment's rows at the edit.
   expect(
-    await after(
+    await moved(
       storedEvent(
         "commentEdited",
         featurePayload({
@@ -656,17 +661,71 @@ test("each kind of row write drops the org's cached badges, and no other org's",
         { actor: "u_guy" },
       ),
     ),
-  ).toEqual([null, 3]);
+  ).toEqual([true, true]);
   // Only removes the comment's rows.
   expect(
-    await after(
+    await moved(
       storedEvent(
         "commentDeleted",
         featurePayload({ commentId: "c1", reviewComment: BODY }),
         { actor: "u_guy" },
       ),
     ),
-  ).toEqual([null, 3]);
+  ).toEqual([true, true]);
+});
+
+test("the badge is stored when counted, and counted again after a write for me", async () => {
+  const badge = async () => {
+    let body: { count?: number } = {};
+    const res = {
+      status: () => res,
+      json: (b: { count: number }) => (body = b),
+    };
+    await getBadge(
+      {
+        organization: context.org,
+        userId: "u_guy",
+        email: "g@example.com",
+        teams,
+      } as unknown as AuthRequest,
+      res as unknown as Response,
+    );
+    return body.count;
+  };
+  const stored = async () =>
+    (await context.models.notificationBadgeStates.getFor([guy])).get(
+      recipientKey(guy),
+    )?.badge?.count;
+
+  await emit(requested());
+  expect(await badge()).toBe(1);
+  expect(await stored()).toBe(1);
+  expect(await badge()).toBe(1);
+
+  await emit(
+    storedEvent(
+      "reviewersChanged",
+      featurePayload({ added: [], removed: [guy, platform], reRequested: [] }),
+    ),
+  );
+  expect(await badge()).toBe(0);
+});
+
+test("my read of a team's row moves only my badge version", async () => {
+  await emit(requested());
+  const version = async (r: typeof platform | typeof priya) =>
+    (await context.models.notificationBadgeStates.getFor([r])).get(
+      recipientKey(r),
+    )?.version ?? 0;
+  const before = [await version(priya), await version(platform)];
+  await context.models.notifications.markAllRead(
+    new Date(),
+    typesClosedByRead(),
+  );
+  expect([await version(priya), await version(platform)]).toEqual([
+    before[0] + 1,
+    before[1],
+  ]);
 });
 
 test("an edit that mentions a commenter's recipient replaces their comment row", async () => {

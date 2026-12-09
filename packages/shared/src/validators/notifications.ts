@@ -141,6 +141,32 @@ export const notificationSchema = z
   .strict();
 export type NotificationInterface = z.infer<typeof notificationSchema>;
 
+// One per recipient. `version` moves whenever that recipient's rows change;
+// a user's doc also keeps their badge as last counted, and the versions it
+// was counted from. A poll returns it while those still match.
+export const notificationBadgeStateSchema = z
+  .object({
+    id: z.string(),
+    organization: z.string(),
+    recipient: recipientSchema,
+    version: z.number().int().min(0),
+    badge: z
+      .object({
+        count: z.number().int().min(0),
+        // recipientKey -> that recipient's version when counted.
+        versions: z.record(z.string(), z.number().int().min(0)),
+        computedAt: z.date(),
+      })
+      .strict()
+      .nullable(),
+    dateCreated: z.date(),
+    dateUpdated: z.date(),
+  })
+  .strict();
+export type NotificationBadgeState = z.infer<
+  typeof notificationBadgeStateSchema
+>;
+
 // settings.notifications on the organization. In-app is always on, so only
 // push channels can be pinned off.
 export const orgNotificationSettingsSchema = z

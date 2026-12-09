@@ -6,6 +6,7 @@ import type {
   NotificationInterface,
   putUserNotificationSettingsBody,
 } from "shared/validators";
+import { recipientKey } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { NotFoundError } from "back-end/src/util/errors";
@@ -23,16 +24,14 @@ import { settleLazily } from "back-end/src/notifications/readSettle";
 import { plainDetail } from "back-end/src/notifications/mentions";
 import {
   BADGE_CAP,
+  storedBadgeStands,
   BADGE_LIMIT,
   BADGE_WALK,
   badgeCount,
   collapseRepeats,
-  getCachedBadge,
   hideMentionedComments,
-  invalidateBadge,
   isUnread,
   pairTokens,
-  setCachedBadge,
   teamCommentIds,
   unpairedTeamRows,
   visibleRows,
@@ -120,7 +119,6 @@ export async function getNotifications(
     shown.map((i) => i.row),
     hydrated,
   );
-  if (settled.size) invalidateBadge(context.org.id, context.userId);
   const items = collapseRepeats(
     all ? shown : shown.filter((i) => !settled.has(i.row.id)),
   );
@@ -184,17 +182,31 @@ async function countShown(
   );
 }
 
+// Most polls find nothing changed for me or my teams since the last count,
+// and return it from one small read.
 export async function getBadge(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
-  const cached = getCachedBadge(context.org.id, context.userId);
-  if (cached !== null) {
+  const model = context.models.notifications;
+  const recipients = model.myRecipients();
+  const states =
+    await context.models.notificationBadgeStates.getFor(recipients);
+  const versions = Object.fromEntries(
+    recipients.map((r) => {
+      const key = recipientKey(r);
+      return [key, states.get(key)?.version ?? 0];
+    }),
+  );
+  const now = new Date();
+  const stored =
+    states.get(recipientKey({ type: "user", userId: context.userId }))?.badge ??
+    null;
+  if (stored && storedBadgeStands(stored, versions, now)) {
     return res.status(200).json({
       status: 200,
-      count: cached,
-      capped: cached >= BADGE_CAP,
+      count: stored.count,
+      capped: stored.count >= BADGE_CAP,
     });
   }
-  const model = context.models.notifications;
   const rows = await model.getRelevantRows(
     relevantTo(context.userId),
     BADGE_WALK,
@@ -205,7 +217,12 @@ export async function getBadge(req: AuthRequest, res: Response) {
     rows.length === BADGE_WALK
       ? BADGE_CAP
       : Math.min(BADGE_CAP, await countShown(context, rows));
-  setCachedBadge(context.org.id, context.userId, count);
+  // Saved with the versions read before counting: a write since leaves them
+  // behind, and the next poll counts again.
+  await context.models.notificationBadgeStates.dangerousSaveBadge(
+    { type: "user", userId: context.userId },
+    { count, versions, computedAt: now },
+  );
   res.status(200).json({ status: 200, count, capped: count >= BADGE_CAP });
 }
 
@@ -217,7 +234,6 @@ export async function postRead(
   const row = await context.models.notifications.getById(req.params.id);
   if (!row) throw new NotFoundError("Could not find notification");
   await context.models.notifications.markRead(row.id, typesClosedByRead());
-  invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
 }
 
@@ -230,7 +246,6 @@ export async function postResolve(
     req.body.entity,
     typesClosedByRead(),
   );
-  if (resolved) invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200, resolved });
 }
 
@@ -240,7 +255,6 @@ export async function postReadAll(req: AuthRequest, res: Response) {
     new Date(),
     typesClosedByRead(),
   );
-  invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
 }
 

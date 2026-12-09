@@ -11,7 +11,6 @@ export const BADGE_LIMIT = 100;
 // soon after, so each poll reads a few rows however full the inbox is.
 export const BADGE_CAP = 10;
 export const BADGE_WALK = 25;
-export const BADGE_TTL_MS = 30_000;
 
 type PairRow = Pick<
   NotificationInterface,
@@ -162,46 +161,24 @@ export function badgeCount(
   ).length;
 }
 
-type CacheEntry = { at: number; count: number };
-// org -> user -> count. Kept per org so one write can drop the whole org.
-const badgeCache = new Map<string, Map<string, CacheEntry>>();
-const MAX_PER_ORG = 50_000;
+// How long a stored badge stands with nothing changed: bounds what no row
+// write announces, such as losing access to a project or rows expiring.
+export const BADGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-export function getCachedBadge(
-  org: string,
-  userId: string,
-  now = Date.now(),
-): number | null {
-  const entry = badgeCache.get(org)?.get(userId);
-  if (!entry || now - entry.at > BADGE_TTL_MS) return null;
-  return entry.count;
-}
-
-export function setCachedBadge(
-  org: string,
-  userId: string,
-  count: number,
-  now = Date.now(),
-) {
-  const users = badgeCache.get(org) ?? new Map<string, CacheEntry>();
-  badgeCache.set(org, users);
-  users.set(userId, { at: now, count });
-  if (users.size > MAX_PER_ORG) {
-    for (const [k, v] of users) {
-      if (now - v.at > BADGE_TTL_MS) users.delete(k);
-    }
+// A stored badge stands while it was counted from exactly these recipients
+// (me and my teams now) at their current versions.
+export function storedBadgeStands(
+  stored: { versions: Record<string, number>; computedAt: Date } | null,
+  versions: Record<string, number>,
+  now: Date,
+): boolean {
+  if (!stored) return false;
+  if (now.getTime() - stored.computedAt.getTime() > BADGE_MAX_AGE_MS) {
+    return false;
   }
-}
-
-export function invalidateBadge(org: string, userId: string) {
-  badgeCache.get(org)?.delete(userId);
-}
-
-// Any row write can change the badge of the user, or of every member of the
-// team, it is for; dropping the org's entries covers both. The cache is per
-// process: the write invalidates only the process that handled the event
-// (which may not be the one serving the badge), so other processes catch up
-// within BADGE_TTL_MS.
-export function invalidateOrgBadges(org: string) {
-  badgeCache.delete(org);
+  const keys = Object.keys(versions);
+  return (
+    keys.length === Object.keys(stored.versions).length &&
+    keys.every((k) => stored.versions[k] === versions[k])
+  );
 }

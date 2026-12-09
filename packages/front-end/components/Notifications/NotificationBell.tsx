@@ -4,6 +4,7 @@ import router from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiBell } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import useIdle from "@/hooks/useIdle";
 import { useAuth } from "@/services/auth";
 import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
@@ -256,9 +257,17 @@ function Bell() {
     router.events.on("routeChangeStart", close);
     return () => router.events.off("routeChangeStart", close);
   }, []);
+  // Polls only while someone's here: SWR skips hidden tabs and refetches on
+  // focus, and an idle tab stops until the next input.
+  const idle = useIdle(5 * 60_000);
   const { data, mutate } = useApi<BadgeResponse>("/notifications/badge", {
-    refreshInterval: 60_000,
+    refreshInterval: idle ? 0 : 60_000,
   });
+  const wasIdle = useRef(idle);
+  useEffect(() => {
+    if (wasIdle.current && !idle) void mutate();
+    wasIdle.current = idle;
+  }, [idle, mutate]);
   const count = data?.count ?? 0;
   return (
     <Popover

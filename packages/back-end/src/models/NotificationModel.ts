@@ -5,6 +5,7 @@ import {
   NotificationInterface,
   NotificationRecipient,
   notificationSchema,
+  recipientSchema,
   toEntity,
   toRecipient,
 } from "shared/validators";
@@ -14,7 +15,6 @@ import {
   type FoldFields,
 } from "back-end/src/notifications/entities";
 import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
-import { invalidateOrgBadges } from "back-end/src/notifications/center";
 import {
   NOTIFICATION_INDEXES,
   closeWrites,
@@ -233,12 +233,12 @@ export class NotificationModel extends BaseClass {
       writes.own.filter,
       writes.own.update,
     );
-    if (own.modifiedCount) return true;
-    const rest = await collection.updateOne(
-      writes.rest.filter,
-      writes.rest.update,
-    );
-    return rest.modifiedCount > 0;
+    const changed =
+      own.modifiedCount > 0 ||
+      (await collection.updateOne(writes.rest.filter, writes.rest.update))
+        .modifiedCount > 0;
+    if (changed) await this.bumpMine();
+    return changed;
   }
 
   // Marks my rows about one entity (a revision) read by me: news about it is
@@ -258,7 +258,9 @@ export class NotificationModel extends BaseClass {
       writes.rest.filter,
       writes.rest.update,
     );
-    return own.modifiedCount + rest.modifiedCount > 0;
+    const changed = own.modifiedCount + rest.modifiedCount > 0;
+    if (changed) await this.bumpMine();
+    return changed;
   }
 
   // Marks every row for me and my teams created up to `before` read by me.
@@ -271,11 +273,41 @@ export class NotificationModel extends BaseClass {
     const collection = this._dangerousGetCollection();
     await collection.updateMany(writes.own.filter, writes.own.update);
     await collection.updateMany(writes.rest.filter, writes.rest.update);
+    await this.bumpMine();
   }
 
-  // Every pipeline write can change someone's badge.
-  private changed(n: number): number {
-    if (n > 0) invalidateOrgBadges(this.context.org.id);
+  // My reads change only my badge, even on a team's row.
+  private bumpMine() {
+    if (!this.context.userId) return;
+    return this.context.models.notificationBadgeStates.dangerousBump([
+      { type: "user", userId: this.context.userId },
+    ]);
+  }
+
+  // A pipeline write changes the badge of each recipient whose rows it
+  // touches; read them before the write, which may delete them.
+  private async recipientsWhere(
+    filter: Filter<Document>,
+  ): Promise<NotificationRecipient[]> {
+    const found = await this._dangerousGetCollection().distinct("recipient", {
+      ...filter,
+      organization: this.context.org.id,
+    });
+    return found.flatMap((r) => {
+      const parsed = recipientSchema.safeParse(r);
+      return parsed.success ? [parsed.data] : [];
+    });
+  }
+
+  private async changed(
+    n: number,
+    recipients: NotificationRecipient[],
+  ): Promise<number> {
+    if (n > 0) {
+      await this.context.models.notificationBadgeStates.dangerousBump(
+        recipients,
+      );
+    }
     return n;
   }
 
@@ -287,6 +319,7 @@ export class NotificationModel extends BaseClass {
     eventDate: Date | null = null,
   ) {
     const writes = closeWrites(this.context.org.id, filter, now, eventDate);
+    const recipients = await this.recipientsWhere(writes.close.filter);
     const collection = this._dangerousGetCollection();
     const res = await collection.updateMany(
       writes.close.filter,
@@ -295,7 +328,7 @@ export class NotificationModel extends BaseClass {
     if (writes.date) {
       await collection.updateMany(writes.date.filter, writes.date.update);
     }
-    return this.changed(res.modifiedCount);
+    return this.changed(res.modifiedCount, recipients);
   }
 
   public async dangerousHoldOpen(ids: string[], eventDate: Date, now: Date) {
@@ -320,19 +353,21 @@ export class NotificationModel extends BaseClass {
     now: Date,
   ) {
     const write = pointAtWrite(this.context.org.id, filter, event, now);
+    const recipients = await this.recipientsWhere(write.filter);
     const res = await this._dangerousGetCollection().updateMany(
       write.filter,
       write.update,
     );
-    return this.changed(res.modifiedCount);
+    return this.changed(res.modifiedCount, recipients);
   }
 
   public async dangerousRemove(filter: Filter<Document>) {
+    const recipients = await this.recipientsWhere(filter);
     const res = await this._dangerousGetCollection().deleteMany({
       ...filter,
       organization: this.context.org.id,
     });
-    return this.changed(res.deletedCount);
+    return this.changed(res.deletedCount, recipients);
   }
 
   // Reopens settled rows by id (see reopenWrite). A recipient who holds an
@@ -343,6 +378,8 @@ export class NotificationModel extends BaseClass {
     now: Date,
     eventDate: Date | null = null,
   ) {
+    if (!ids.length) return 0;
+    const recipients = await this.recipientsWhere({ id: { $in: ids } });
     let reopened = 0;
     for (const id of ids) {
       const write = reopenWrite(this.context.org.id, id, now, eventDate);
@@ -356,7 +393,7 @@ export class NotificationModel extends BaseClass {
         if (!isDuplicateKey(e)) throw e;
       }
     }
-    return this.changed(reopened);
+    return this.changed(reopened, recipients);
   }
 
   // Every row this event wrote or last folded into. An edit is not one.
@@ -377,7 +414,10 @@ export class NotificationModel extends BaseClass {
         { ordered: false },
       );
     } finally {
-      this.changed(1);
+      await this.changed(
+        1,
+        drafts.map((d) => d.recipient),
+      );
     }
   }
 
