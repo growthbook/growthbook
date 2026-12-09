@@ -38,6 +38,7 @@ import {
 } from "shared/types/organization";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { formatByteSizeString, getNumberFormatDigits } from "shared/util";
+import { isRowFilterComplete } from "@/components/FactTables/rowFilterUtils";
 import { decimalToPercent } from "@/services/utils";
 import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
 
@@ -233,8 +234,9 @@ export function fromFactMetricFormValues(
 ): CreateFactMetricFormProps {
   const result = { ...values };
   if (result.targetMDE) result.targetMDE = result.targetMDE / 100;
-  result.minPercentChange = result.minPercentChange / 100;
-  result.maxPercentChange = result.maxPercentChange / 100;
+  // A cleared field (NaN, or null after a round trip) stays cleared, not 0.
+  result.minPercentChange = (result.minPercentChange ?? NaN) / 100;
+  result.maxPercentChange = (result.maxPercentChange ?? NaN) / 100;
 
   if (
     result.metricType !== "ratio" &&
@@ -394,10 +396,25 @@ export function validateFactMetricFormValues(
     typeof n === "number" && Number.isFinite(n);
   const type = values.metricType;
 
+  // Save doesn't submit the form, so the fields' `required` never runs.
+  const rowFilters =
+    type === "funnel"
+      ? (values.funnelSettings?.steps.flatMap((s) => s.rowFilters) ?? [])
+      : type === "compound"
+        ? (values.compoundSettings?.components.flatMap((c) => c.rowFilters) ??
+          [])
+        : [
+            ...(values.numerator.rowFilters ?? []),
+            ...(type === "ratio" ? (values.denominator?.rowFilters ?? []) : []),
+          ];
+  if (!rowFilters.every(isRowFilterComplete)) {
+    throw new Error("Finish or remove each row filter");
+  }
+
   if (type !== "funnel") {
     const numerator = values.numerator;
     if (numerator.aggregateFilterColumn && !numerator.aggregateFilter?.trim()) {
-      throw new Error("Enter a threshold comparison, such as >= 3.");
+      throw new Error("Enter a threshold amount");
     }
     if (
       numerator.aggregateFilterColumn &&

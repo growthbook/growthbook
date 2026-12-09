@@ -681,7 +681,6 @@ export default function ResultsFilter({
                     }}
                     prompt="All"
                     closeMenuOnSelect={false}
-                    autoFocus={false}
                     creatable={false}
                     customClassName="multiselect-unfixed"
                     tagOptions={metricTagOptions.map((tag) => ({
