@@ -83,6 +83,7 @@ export function useAssistantChat({
     },
     // A parked call survives a reload.
     onConversationLoaded: syncFromConversation,
+    loadAfterRemoteRun: true,
   });
 
   const { scrollContainerRef, messagesEndRef, handleScroll, resumeAutoScroll } =
