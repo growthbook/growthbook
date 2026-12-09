@@ -100,7 +100,7 @@ const OPTIONAL_ROLES = [
     kind: "environment",
     label: "Environment",
     names: ["environment", "env"],
-    tooltip: "In which environment the flag was evaluated.",
+    tooltip: "In which environment the Feature Flag was evaluated.",
     getColumn: getFeatureUsageEnvironmentColumn,
   },
   {
@@ -108,7 +108,7 @@ const OPTIONAL_ROLES = [
     kind: "value",
     label: "Value",
     names: ["value", "feature_value", "served_value", "val", "feature_val"],
-    tooltip: "The value that was served for the feature flag.",
+    tooltip: "The value that was served for the Feature Flag.",
     getColumn: getFeatureUsageValueColumn,
   },
   {
@@ -132,7 +132,7 @@ const OPTIONAL_ROLES = [
     label: "Rule ID",
     names: ["rule_id", "rule"],
     tooltip:
-      "The rule ID from the feature flag that ultimately provided the value.",
+      "The rule ID from the Feature Flag that ultimately provided the value.",
     getColumn: getFeatureUsageRuleIdColumn,
   },
   {
@@ -201,7 +201,6 @@ const getRoleOptions = (
     ? columns.filter((c) => canHoldJson(c) || c.column === savedColumn)
     : columns;
 
-/** The first column mapped to more than one role, if any. */
 function findDuplicateColumn(columns: unknown[]) {
   const mapped = columns.filter(
     (c): c is string => typeof c === "string" && !!c,
@@ -765,7 +764,7 @@ export const FeatureEvaluationQueryModal = ({
               <ColumnMappingRow
                 label="Timestamp"
                 kind="timestamp"
-                tooltip="When the flag was evaluated."
+                tooltip="When the Feature Flag was evaluated."
                 markRequired
                 value={timestampColumn}
                 options={timestampOptions}
@@ -774,7 +773,7 @@ export const FeatureEvaluationQueryModal = ({
               <ColumnMappingRow
                 label="Feature key"
                 kind="feature"
-                tooltip="Which flag was evaluated."
+                tooltip="Which Feature Flag was evaluated."
                 markRequired
                 value={featureKeyColumn}
                 options={featureKeyOptions}

@@ -114,12 +114,7 @@ export default function RuleEvaluations({
                     className={styles.swatch}
                     style={{ background: s.color }}
                   />
-                  <TruncatedText
-                    text={s.label}
-                    maxWidth={200}
-                    size="sm"
-                    focusable={false}
-                  />
+                  <TruncatedText text={s.label} maxWidth={200} size="sm" />
                 </Flex>
                 <Flex gap="2" flexShrink="0">
                   <Text size="sm" weight="semibold">

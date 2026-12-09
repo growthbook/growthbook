@@ -63,12 +63,14 @@ export function getSourceLabel(source: string) {
  * (the stem, without an environment suffix), like the old usage graph.
  */
 function getRuleLabels(
-  revision: Pick<FeatureRevisionInterface, "rules" | "holdout"> | undefined,
+  revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
+  hasHoldout: boolean,
 ): Map<string, string> {
   const labels = new Map<string, string>([[DEFAULT_RULE_ID, "Default value"]]);
   const rules = Array.isArray(revision?.rules) ? revision.rules : [];
-  // A holdout takes rule slot #1, as in Rule.tsx
-  const offset = revision?.holdout ? 2 : 1;
+  // A holdout takes rule slot #1, as in Rule.tsx. The revision only carries a
+  // holdout it changed, so the feature says whether there is one.
+  const offset = hasHoldout ? 2 : 1;
   rules.forEach((rule, i) => {
     if (!rule.id) return;
     const stem = stemRuleId(rule.id);
@@ -94,8 +96,8 @@ export function getBreakdownKey(
 }
 
 function useFeatureUsageGraphState(
-  feature: Pick<FeatureInterface, "id" | "project" | "valueType">,
-  revision: Pick<FeatureRevisionInterface, "rules" | "holdout"> | undefined,
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">,
+  revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
 ) {
   const source = useFeatureUsageSource(feature);
   const { datasource, environments } = source;
@@ -164,7 +166,10 @@ function useFeatureUsageGraphState(
             : LIVE_REFRESH_EMPTY_MS,
   });
 
-  const ruleLabels = useMemo(() => getRuleLabels(revision), [revision]);
+  const ruleLabels = useMemo(
+    () => getRuleLabels(revision, !!feature.holdout),
+    [revision, feature.holdout],
+  );
 
   return {
     featureId: feature.id,
@@ -203,8 +208,8 @@ export function FeatureUsageGraphProvider({
   revision,
   children,
 }: {
-  feature: Pick<FeatureInterface, "id" | "project" | "valueType">;
-  revision?: Pick<FeatureRevisionInterface, "rules" | "holdout">;
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  revision?: Pick<FeatureRevisionInterface, "rules">;
   children: ReactNode;
 }) {
   const state = useFeatureUsageGraphState(feature, revision);

@@ -21,6 +21,7 @@ import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import Switch from "@/ui/Switch";
+import HelperText from "@/ui/HelperText";
 import AdvancedSection from "@/components/AdvancedSection";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
@@ -40,6 +41,7 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
   const [uiMode, setUiMode] = useState<UIMode>("view");
   const [validatingQuery, setValidatingQuery] = useState(false);
   const [savingLiveRefresh, setSavingLiveRefresh] = useState(false);
+  const [liveRefreshError, setLiveRefreshError] = useState<string | null>(null);
 
   const permissionsUtil = usePermissionsUtil();
   canEdit = canEdit && permissionsUtil.canUpdateDataSourceSettings(dataSource);
@@ -229,6 +231,7 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
                 value={!!featureUsageQuery.liveRefresh}
                 disabled={!canEdit || isManaged || savingLiveRefresh}
                 onChange={async (liveRefresh) => {
+                  setLiveRefreshError(null);
                   setSavingLiveRefresh(true);
                   try {
                     await handleSave()(
@@ -236,13 +239,26 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
                         ? { ...featureUsageQuery, liveRefresh }
                         : omit(featureUsageQuery, "liveRefresh"),
                     );
+                  } catch (e) {
+                    setLiveRefreshError(
+                      e instanceof Error ? e.message : "Couldn't save.",
+                    );
                   } finally {
                     setSavingLiveRefresh(false);
                   }
                 }}
                 label="Live refresh"
                 description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
+                state={liveRefreshError ? "error" : "default"}
+                stateLabel={liveRefreshError ?? undefined}
               />
+              {isManaged || !canEdit ? (
+                <HelperText status="info" size="sm" mt="2">
+                  {isManaged
+                    ? EVENT_FORWARDER_MANAGED_TOOLTIP
+                    : "You don't have permission to edit this Data Source."}
+                </HelperText>
+              ) : null}
             </AdvancedSection>
           </Box>
         </Box>
