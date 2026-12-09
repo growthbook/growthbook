@@ -5206,11 +5206,15 @@ export async function getMergeResultPublishEnvs({
     ),
   ];
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions,
     liveRules: filledLiveRules,
     environmentIds: effectiveEnvironmentIds,
+    // Unfiltered, as the detach reads them: a hidden schedule still sizes its reach.
     schedules: detachScheduleIds.length
-      ? await context.models.rampSchedules.getByIds(detachScheduleIds)
+      ? await context.models.rampSchedules.dangerousGetByIdsBypassPermission(
+          detachScheduleIds,
+        )
       : [],
   });
   if (rampEnvs === "all") return [...effectiveEnvironmentIds];

@@ -15,7 +15,6 @@ import {
   type LinkedChangesResolution,
 } from "shared/util";
 import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
-import clsx from "clsx";
 import Collapsible from "react-collapsible";
 import {
   PiCheck,
@@ -33,6 +32,7 @@ import {
 } from "shared/types/report";
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { format } from "date-fns-tz";
+import clsx from "clsx";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
@@ -58,7 +58,6 @@ import { useWatching } from "@/services/WatchProvider";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { convertExperimentToTemplate } from "@/services/experiments";
 import Button from "@/ui/Button";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -71,7 +70,6 @@ import StartHoldoutModal from "@/components/Experiment/TabbedPage/StartHoldoutMo
 import PhaseSelector from "@/components/Experiment/PhaseSelector";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import {
   DETAILS_TOGGLE_OVERHANG_PX,
@@ -82,9 +80,12 @@ import { hasHealthData } from "@/components/HealthTab/constants";
 import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
 import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import EditableTitle, {
+  editableTitleSlot,
+  titleInline,
+} from "@/components/Layout/EditableTitle";
 import ExperimentActionButtons from "./ExperimentActionButtons";
-import QuickEditButton, { revealsQuickEdit } from "./QuickEditButton";
-import EditExperimentInfoModal from "./EditExperimentInfoModal";
+import { revealsQuickEdit } from "./QuickEditButton";
 import { useEditsBlockedReason } from "./ExperimentEdits";
 import ExperimentStatusIndicator from "./ExperimentStatusIndicator";
 import { RUN_PERMISSION_REASON, StartExperiment } from "./useStartExperiment";
@@ -359,8 +360,6 @@ export default function ExperimentHeader({
   const reportArgs: ExperimentSnapshotReportArgs = {
     userIdType: userIdType as "user" | "anonymous" | undefined,
   };
-  const [tabsPinSentinelRef, headerPinned] =
-    usePinnedHeader(!showDashboardView);
 
   const phases = experiment.phases || [];
   const hasMultiplePhases = phases.length > 1;
@@ -376,7 +375,13 @@ export default function ExperimentHeader({
     ? permissionsUtil.canDeleteExperiment(experiment)
     : permissionsUtil.canDeleteHoldout(holdout);
   const canEditExperiment = !experiment.archived && hasUpdatePermissions;
-  const [editingName, setEditingName] = useState(false);
+  const renameExperiment = async (name: string) => {
+    await apiCall(`/experiment/${experiment.id}`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+    mutate();
+  };
   const editsBlocked = useEditsBlockedReason();
   const canCreateTemplate =
     permissionsUtil.canViewExperimentTemplateModal(experiment.project) &&
@@ -426,7 +431,7 @@ export default function ExperimentHeader({
         updatedReport: ExperimentSnapshotReportInterface;
       }>(`/experiment/${experiment.id}`, {
         method: "POST",
-        body: JSON.stringify({ shareLevel, uid: experiment.uid }),
+        body: JSON.stringify({ shareLevel }),
       })
         .then(() => {
           mutate?.();
@@ -450,7 +455,6 @@ export default function ExperimentHeader({
     }
   }, [
     experiment.id,
-    experiment.uid,
     experiment.shareLevel,
     shareLevel,
     mutate,
@@ -1015,16 +1019,6 @@ export default function ExperimentHeader({
         </Modal>
       )}
 
-      {editingName ? (
-        <EditExperimentInfoModal
-          experiment={experiment}
-          holdout={holdout}
-          setShowEditInfoModal={setEditingName}
-          mutate={mutate}
-          section="name"
-        />
-      ) : null}
-
       <PageBleed className="position-relative pb-2">
         {/* Narrow, the buttons take a row of their own: the title sits nearer
             the header, and further from them. */}
@@ -1037,43 +1031,50 @@ export default function ExperimentHeader({
           mt={{ initial: "-2", sm: "0" }}
           className="details-title-row"
         >
-          <Box className={clsx("details-title", revealsQuickEdit)}>
-            <Heading
-              as="h1"
-              size="2xl"
-              narrowSize="xl"
-              color="text-high"
-              overflowWrap="anywhere"
-              weight="medium"
+          <Box
+            className={clsx(
+              "details-title",
+              revealsQuickEdit,
+              editableTitleSlot,
+            )}
+          >
+            <EditableTitle
+              key={experiment.id}
+              title={experiment.name}
+              name={experiment.name}
+              onRename={
+                canEditExperiment && !isHoldout ? renameExperiment : null
+              }
+              renameBlockedReason={editsBlocked}
             >
-              {experiment.name}
-              {/* The word joiner keeps the pencil on the name's last line. */}
-              {canEditExperiment && !isHoldout ? (
-                <>
-                  {"\u2060"}
-                  <Flex as="span" className="details-title-pencil">
-                    <QuickEditButton
-                      label="Edit name"
-                      onClick={() => setEditingName(true)}
-                      blockedReason={editsBlocked}
+              <Flex
+                as="span"
+                display="inline-flex"
+                align="center"
+                style={titleInline}
+              >
+                {/* Lowered so its text shares the buttons' baseline. */}
+                <Box
+                  as="span"
+                  ml="2"
+                  position="relative"
+                  top="2px"
+                  style={{ userSelect: "none" }}
+                >
+                  <ExperimentStatusIndicator experimentData={experiment} />
+                </Box>
+                {!isHoldout ? (
+                  <Box as="span" ml="2" position="relative" top="2px">
+                    <QaActiveChip
+                      experiment={experiment}
+                      onClick={() =>
+                        setTab("overview", QA_OVERRIDES_SECTION_ID)
+                      }
                     />
-                  </Flex>
-                </>
-              ) : null}
-            </Heading>
-            <Flex as="span" gap="2" ml="3" className="details-title-badges">
-              {/* A flex box, so the badge in it sits on its text's baseline
-                  rather than by its own vertical-align. */}
-              <Flex as="span" style={{ userSelect: "none" }}>
-                <ExperimentStatusIndicator experimentData={experiment} />
+                  </Box>
+                ) : null}
               </Flex>
-              {!isHoldout ? (
-                <QaActiveChip
-                  experiment={experiment}
-                  onClick={() => setTab("overview", QA_OVERRIDES_SECTION_ID)}
-                />
-              ) : null}
-            </Flex>
+            </EditableTitle>
           </Box>
 
           {/* Takes what the title leaves; short of room, the dates wrap below
@@ -1520,86 +1521,70 @@ export default function ExperimentHeader({
       </PageBleed>
 
       {showDashboardView ? null : (
-        <>
-          <div
-            ref={tabsPinSentinelRef}
-            aria-hidden
-            className="d-print-none"
-            style={{
-              height: 1,
-              width: "100%",
-              pointerEvents: "none",
-            }}
-          />
-          <PageBleed
-            className={clsx("experiment-tabs d-print-none", {
-              pinned: headerPinned,
-            })}
-          >
-            <div className="position-relative">
-              <div className="d-flex align-items-center header-tabs">
-                {/* Its dates end at the toggle's gap, under the actions above,
-                    as the feature page's revision picker does. */}
-                <Tabs
-                  value={tab}
-                  onValueChange={setTab}
-                  style={{ flex: 1, minWidth: 0 }}
-                >
-                  <TabsList size="lg">
-                    <Flex align="center" className="flex-1" minWidth="0">
-                      <TabsTrigger value="overview">Setup</TabsTrigger>
-                      <TabsTrigger value="results">Results</TabsTrigger>
-                      {isBandit ? (
-                        <TabsTrigger value="explore">Explore</TabsTrigger>
-                      ) : null}
-                      {!isBandit && !isHoldout && (
-                        <TabsTrigger value="dashboards">Dashboard</TabsTrigger>
-                      )}
-                      {disableHealthTab ? (
-                        <DisabledHealthTabTooltip
-                          reason={
-                            !experiment.datasource
-                              ? "NO_DATASOURCE"
-                              : dataSource
-                                ? "UNSUPPORTED_DATASOURCE"
-                                : datasourceMissing
-                                  ? "DELETED_DATASOURCE"
-                                  : "RESTRICTED_DATASOURCE"
-                          }
-                        >
-                          <TabsTrigger disabled value="health">
-                            Health
-                          </TabsTrigger>
-                        </DisabledHealthTabTooltip>
-                      ) : (
-                        <TabsTrigger
-                          value="health"
-                          onClick={() => {
-                            track("Open health tab", { source: "tab-click" });
-                          }}
-                        >
+        <PageBleed className="experiment-tabs d-print-none">
+          <div className="position-relative">
+            <div className="d-flex align-items-center header-tabs">
+              {/* Its dates end at the toggle's gap, under the actions above,
+                  as the feature page's revision picker does. */}
+              <Tabs
+                value={tab}
+                onValueChange={setTab}
+                style={{ flex: 1, minWidth: 0 }}
+              >
+                <TabsList size="lg">
+                  <Flex align="center" className="flex-1" minWidth="0">
+                    <TabsTrigger value="overview">Setup</TabsTrigger>
+                    <TabsTrigger value="results">Results</TabsTrigger>
+                    {isBandit ? (
+                      <TabsTrigger value="explore">Explore</TabsTrigger>
+                    ) : null}
+                    {!isBandit && !isHoldout && (
+                      <TabsTrigger value="dashboards">Dashboard</TabsTrigger>
+                    )}
+                    {disableHealthTab ? (
+                      <DisabledHealthTabTooltip
+                        reason={
+                          !experiment.datasource
+                            ? "NO_DATASOURCE"
+                            : dataSource
+                              ? "UNSUPPORTED_DATASOURCE"
+                              : datasourceMissing
+                                ? "DELETED_DATASOURCE"
+                                : "RESTRICTED_DATASOURCE"
+                        }
+                      >
+                        <TabsTrigger disabled value="health">
                           Health
-                          {healthNotificationCount > 0 ? (
-                            <Avatar size="sm" ml="2" color="red">
-                              {healthNotificationCount}
-                            </Avatar>
-                          ) : null}
                         </TabsTrigger>
-                      )}
-                      <div className="flex-1" />
-                      {narrow ? null : dateItem}
-                    </Flex>
-                  </TabsList>
-                </Tabs>
-                <DetailsPanelToggle
-                  open={detailsOpen}
-                  setOpen={setDetailsOpen}
-                  className="header-tabs-toggle"
-                />
-              </div>
+                      </DisabledHealthTabTooltip>
+                    ) : (
+                      <TabsTrigger
+                        value="health"
+                        onClick={() => {
+                          track("Open health tab", { source: "tab-click" });
+                        }}
+                      >
+                        Health
+                        {healthNotificationCount > 0 ? (
+                          <Avatar size="sm" ml="2" color="red">
+                            {healthNotificationCount}
+                          </Avatar>
+                        ) : null}
+                      </TabsTrigger>
+                    )}
+                    <div className="flex-1" />
+                    {narrow ? null : dateItem}
+                  </Flex>
+                </TabsList>
+              </Tabs>
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                className="header-tabs-toggle"
+              />
             </div>
-          </PageBleed>
-        </>
+          </div>
+        </PageBleed>
       )}
     </>
   );

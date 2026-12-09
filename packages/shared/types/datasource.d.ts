@@ -163,6 +163,12 @@ export interface ExperimentDimensionMetadata {
   customSlices?: boolean;
 }
 
+export interface ExposureDimensionSetting {
+  /** Full dimension key, e.g. `exp:country` */
+  dimension: string;
+  precompute: boolean;
+}
+
 export interface ExposureQuery {
   id: string;
   name: string;
@@ -178,6 +184,8 @@ export interface ExposureQuery {
   dimensions: string[];
   dimensionSlicesId?: string;
   dimensionMetadata?: ExperimentDimensionMetadata[];
+  /** Ordered dimension keys (`exp:country`). Derived from saved values until the data source's `exposureDimensionSettingsConfirmed` is set. */
+  postStratificationDimensions?: string[];
   error?: string;
   /** Set to "api" for queries auto-created by Event Forwarder. */
   managedBy?: "" | "api";
@@ -344,6 +352,14 @@ export type DataSourceSettings = {
     userIdColumn?: string;
   };
   pipelineSettings?: DataSourcePipelineSettings;
+  /** Derived from saved values until `exposureDimensionSettingsConfirmed` is set. */
+  exposureDimensionSettings?: ExposureDimensionSetting[];
+  /**
+   * Set when someone saves the dimension settings explicitly. Until then
+   * `exposureDimensionSettings` and each query's `postStratificationDimensions` are
+   * re-derived on every read and experiment queries don't read them.
+   */
+  exposureDimensionSettingsConfirmed?: boolean;
   maxConcurrentQueries?: string;
   queryCacheTTLMins?: string;
 };
@@ -354,25 +370,21 @@ export interface GrowthbookClickhouseSettings extends DataSourceSettings {
   sessionReplayProvisioned?: boolean;
   /** AWS region the managed warehouse is provisioned in. Absent means `us-east-1` (pre-EU warehouses). */
   region?: "us-east-1" | "eu-west-1";
-  /** @deprecated Replaced by native JSON columns (`useJsonColumns`); kept for legacy warehouses. */
-  materializedColumns?: MaterializedColumn[];
   /**
-   * When true, per-org tables store `attributes`/`properties` as native JSON columns
-   * (vs String + materialized columns), with identifiers aliased in the fact-table SQL.
+   * Per-org tables store `attributes`/`properties` as native JSON columns, with
+   * identifiers aliased in the fact-table SQL. Always true; the app no longer
+   * branches on it, but the license server still reads it.
    */
   useJsonColumns?: boolean;
-  /**
-   * Transient: set while a provisioned warehouse's per-org tables are being recreated
-   * for the JSON-columns migration. Queries are blocked and the UI shows an "upgrading"
-   * state during this window. Distinct from `hasBeenProvisioned: false` (never set up).
-   */
-  migrating?: boolean;
   /**
    * Custom identifiers preserved from a legacy materialized-column warehouse during the
    * JSON migration that aren't current `hashAttribute`s. They're aliased out of the
    * `attributes` JSON column (like hashAttribute identifiers) so legacy `userIdType`s and
    * the joins keyed on them survive. Persisted so the attribute-change sync re-includes
    * them rather than regenerating identifiers from the schema alone.
+   *
+   * Also holds built-ins (`user_id` / `device_id`) kept when a warehouse moved to
+   * `identifiersFromAttributes` without a hash attribute mapping to them.
    */
   migratedIdentifiers?: string[];
   /**
@@ -395,22 +407,20 @@ export interface GrowthbookClickhouseSettings extends DataSourceSettings {
    */
   typedAttributeColumns?: TypedAttributeColumn[];
   /**
-   * Version of the JSON-ergonomics setup (user settings + typed attribute
-   * columns) last applied to this warehouse. The backfill sweep enqueues
-   * provisioned JSON warehouses whose version is behind
-   * MANAGED_WAREHOUSE_JSON_ERGONOMICS_VERSION; bump that constant to re-sweep.
+   * Identifiers follow the attribute schema: `user_id` / `device_id` only when
+   * a hash attribute folds into them (or they're preserved in
+   * `migratedIdentifiers`), and an `id` hash attribute is its own `id`
+   * identifier, not folded into a built-in. Set at creation and by migration
+   * v1; unset warehouses always list both built-ins.
    */
-  jsonErgonomicsVersion?: number;
+  identifiersFromAttributes?: boolean;
   /**
-   * Which built-in identifier the `id` attribute folds into in generated SQL.
-   * Defaults to "device_id" (the SDK tracking plugin's contract). Orgs that send
-   * a logged-in user ID under the `id` key via the Ingestion API can set
-   * "user_id" so `attributes.id` participates in user_id joins instead. Only
-   * meaningful on JSON-column warehouses, and incompatible with the tracking
-   * plugin: the plugin folds `id` into the physical device_id column client-side
-   * and strips it from the JSON, where this query-time remap can't see it.
+   * Last managed warehouse migration applied (see the migrateManagedWarehouse
+   * job). New warehouses start on the latest version.
    */
-  idAttributeIdentifier?: "user_id" | "device_id";
+  appliedMigrationVersion?: number;
+  /** Version the migration sweep should bring this warehouse to. Set by super admins. */
+  desiredMigrationVersion?: number;
 }
 
 interface DataSourceBase {

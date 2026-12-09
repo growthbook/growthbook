@@ -46,7 +46,6 @@ import SDKConnectionDetailsPanel from "@/components/Features/SDKConnections/SDKC
 import SDKConnectionEditsBar from "@/components/Features/SDKConnections/SDKConnectionEditsBar";
 import { useSdkConnectionStagedEdits } from "@/components/Features/SDKConnections/useSdkConnectionStagedEdits";
 import Tooltip from "@/ui/Tooltip";
-import SDKConnectionEditModal from "@/components/Features/SDKConnections/SDKConnectionEditModal";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import { TabsTrigger } from "@/ui/Tabs";
@@ -55,7 +54,11 @@ import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -347,7 +350,9 @@ export default function SDKConnectionPage() {
   // Edits staged on a revision that has since been discarded or superseded
   // have nowhere to be saved or discarded from, so they hold nothing.
   const hasUnsavedEdits = staged.dirty && !isReadOnly;
-  const stagedBlockedReason = hasUnsavedEdits ? EDITS_BLOCKED_REASON : null;
+  // An open rename holds the revision too.
+  const holdsRevision = hasUnsavedEdits || renaming;
+  const stagedBlockedReason = holdsRevision ? EDITS_BLOCKED_REASON : null;
 
   const supportsBucketingV2 =
     getConnectionSDKCapabilities(displayedConnection).includes("bucketingV2");
@@ -562,15 +567,6 @@ export default function SDKConnectionPage() {
         />
       )}
 
-      {renaming && (
-        <SDKConnectionEditModal
-          connection={displayedConnection}
-          mutate={mutate}
-          close={() => setRenaming(false)}
-          {...revisionProps}
-        />
-      )}
-
       <PageHead
         breadcrumb={[
           { display: "SDK Connections", href: "/sdks" },
@@ -580,8 +576,28 @@ export default function SDKConnectionPage() {
 
       <DetailsPageTitleBar
         title={displayedConnection.name}
-        onRename={canUpdate && !isReadOnly ? () => setRenaming(true) : null}
-        renameBlockedReason={stagedBlockedReason ?? editBlockedReason}
+        name={displayedConnection.name}
+        renameTarget={`${connection.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={
+          canUpdate
+            ? async (name) => {
+                const revision = await putInDraft(
+                  apiCall,
+                  `/sdk-connections/${connection.id}`,
+                  selectedRevision,
+                  { name },
+                );
+                await mutate();
+                if (revision) await onRevisionCreated(revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision) ??
+          stagedBlockedReason ??
+          editBlockedReason
+        }
         badges={
           <>
             {/* Set the first time anything fetches with the key; never reset. */}
@@ -692,7 +708,7 @@ export default function SDKConnectionPage() {
         revisionPicker={
           hasRevisions ? (
             // Held while edits are staged, which belong to the viewed revision.
-            <Tooltip content={EDITS_BLOCKED_REASON} enabled={hasUnsavedEdits}>
+            <Tooltip content={EDITS_BLOCKED_REASON} enabled={holdsRevision}>
               <div>
                 <RevisionDropdown
                   entityId={connection.id}
@@ -701,7 +717,7 @@ export default function SDKConnectionPage() {
                   onSelectRevision={selectFlow}
                   requiresApproval={approvalRequired}
                   context="header"
-                  disabled={hasUnsavedEdits}
+                  disabled={holdsRevision}
                 />
               </div>
             </Tooltip>

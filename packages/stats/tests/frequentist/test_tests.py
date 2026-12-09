@@ -45,6 +45,9 @@ def _round_result_dict(result_dict):
             v = {
                 kk: round_(vv) if isinstance(vv, float) else vv for kk, vv in v.items()
             }
+        elif k == "effectMoments":
+            # Expected results here set it to None; see TestEffectMoments
+            v = None
         elif isinstance(v, tuple) and len(v) == 2:
             v_low = round_(v[0]) if v[0] is not None else None
             v_high = round_(v[1]) if v[1] is not None else None
@@ -76,6 +79,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.06191,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         if result_dict["pValue"]:
@@ -97,6 +101,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.02016,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_rounded_dict)
@@ -117,6 +122,7 @@ class TestTwoSidedTTest(TestCase):
                 pValue=0.80707,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_rounded_dict)
@@ -190,6 +196,7 @@ class TestTwoSidedTTest(TestCase):
                 errorMessage=None,
                 pValue=0.85771,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(_round_result_dict(result_dict), expected_dict)
@@ -211,6 +218,7 @@ class TestSequentialTTest(TestCase):
                 pValue=1,
                 errorMessage=None,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -230,6 +238,7 @@ class TestSequentialTTest(TestCase):
                 pValue=0.0,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertEqual(_round_result_dict(result_dict), expected_dict)
@@ -264,6 +273,7 @@ class TestSequentialTTest(TestCase):
                 pValue=1,
                 pValueErrorMessage=None,
                 errorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -325,6 +335,7 @@ class TestSequentialTTest(TestCase):
                 errorMessage=None,
                 pValue=1.0,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertEqual(_round_result_dict(result_dict), expected_dict)
@@ -382,6 +393,7 @@ class TestOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.06558262868467746,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -405,6 +417,7 @@ class TestOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.03554272489873023,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -431,6 +444,7 @@ class TestOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.9344173713153225,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -454,6 +468,7 @@ class TestOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.9644572751012698,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -482,6 +497,7 @@ class TestSequentialOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -505,6 +521,7 @@ class TestSequentialOneSidedGreaterTTest(TestCase):
                 errorMessage=None,
                 pValue=0.46316491943359384,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -533,6 +550,7 @@ class TestSequentialOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -556,6 +574,7 @@ class TestSequentialOneSidedLesserTTest(TestCase):
                 errorMessage=None,
                 pValue=0.4999,
                 pValueErrorMessage=None,
+                effectMoments=None,
             )
         )
         self.assertDictEqual(
@@ -684,6 +703,45 @@ class TestScaledImpactSubUnitCluster(TestCase):
     def test_errors_when_flag_not_set(self):
         result = self._result("scaled", scale_by_sub_unit_count=False)
         self.assertIsNotNone(result.errorMessage)
+
+
+class TestEffectMoments(TestCase):
+    def setUp(self):
+        self.stat_a = SampleMeanStatistic(sum=1396.87, sum_squares=52377.9767, n=3000)
+        self.stat_b = SampleMeanStatistic(sum=2422.7, sum_squares=134698.29, n=3461)
+
+    def _result(self, difference_type, total_users=None):
+        config = FrequentistConfig(
+            difference_type=difference_type, total_users=total_users
+        )
+        return TwoSidedTTest([(self.stat_a, self.stat_b)], config).compute_result()
+
+    def test_matches_uplift(self):
+        for difference_type in ["relative", "absolute", "scaled"]:
+            result = self._result(difference_type, total_users=6461)
+            self.assertIsNone(result.errorMessage)
+            assert result.effectMoments is not None
+            self.assertEqual(result.effectMoments.pointEstimate, result.uplift.mean)
+            self.assertEqual(result.effectMoments.standardError, result.uplift.stddev)
+
+    def test_unchanged_by_sequential_testing(self):
+        fixed = self._result("relative")
+        sequential = SequentialTwoSidedTTest(
+            [(self.stat_a, self.stat_b)]
+        ).compute_result()
+        self.assertIsNotNone(fixed.effectMoments)
+        self.assertEqual(sequential.effectMoments, fixed.effectMoments)
+        self.assertNotEqual(sequential.ci, fixed.ci)
+
+    def test_absent_from_default_output(self):
+        stat_a = SampleMeanStatistic(sum=1396.87, sum_squares=52377.9767, n=2)
+        no_variance = TwoSidedTTest([(stat_a, self.stat_b)]).compute_result()
+        self.assertEqual(no_variance.errorMessage, ZERO_NEGATIVE_VARIANCE_MESSAGE)
+        self.assertIsNone(no_variance.effectMoments)
+
+        unscalable = self._result("scaled")
+        self.assertIsNotNone(unscalable.errorMessage)
+        self.assertIsNone(unscalable.effectMoments)
 
 
 if __name__ == "__main__":

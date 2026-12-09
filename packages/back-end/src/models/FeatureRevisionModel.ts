@@ -3711,6 +3711,28 @@ export async function getActiveDraftStates(
   return result;
 }
 
+// Each flag's most recent active draft date
+export async function getActiveDraftDates(
+  orgId: string,
+  featureIds?: string[],
+): Promise<Map<string, Date>> {
+  const docs = await FeatureRevisionModel.find(
+    {
+      organization: orgId,
+      status: { $in: ACTIVE_DRAFT_STATUSES },
+      ...(featureIds ? { featureId: { $in: featureIds } } : {}),
+    },
+    { featureId: 1, dateUpdated: 1, _id: 0 },
+  ).lean();
+  const dates = new Map<string, Date>();
+  for (const { featureId, dateUpdated } of docs) {
+    const date = new Date(dateUpdated ?? 0);
+    const existing = dates.get(featureId);
+    if (!existing || date > existing) dates.set(featureId, date);
+  }
+  return dates;
+}
+
 /**
  * Remove a revision its own creator is compensating away: the landing's guarded
  * write lost the CAS race, so nothing landed and the record must not survive as

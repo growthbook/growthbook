@@ -12,6 +12,7 @@ import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { createReport, updateReport } from "back-end/src/models/ReportModel";
 import { createReportSnapshot } from "back-end/src/services/reports";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 import {
   resolveOwnerEmail,
   resolveOwnerToUserId,
@@ -110,6 +111,7 @@ export const postReport = createApiRequestHandler(postReportValidator)(async (
   }
   if (dimension) {
     analysisSettings.dimension = dimension;
+    await validateReportDimension(req.context, analysisSettings, null);
   }
   if (dateStarted) {
     analysisSettings.dateStarted = getValidDate(dateStarted);

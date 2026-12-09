@@ -27,7 +27,6 @@ import CollapsiblePanelLayout, {
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
-import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 
 export async function getServerSideProps(context) {
@@ -122,8 +121,6 @@ export default function PublicExperimentPage(props: PublicExperimentPageProps) {
     !experiment ||
     (experiment?.status === "draft" && !hasResults && phases.length === 1);
 
-  const [tabsPinSentinelRef, headerPinned] = usePinnedHeader(!!experiment);
-
   const isBandit = experiment?.type === "multi-armed-bandit";
   const onOverview = shouldHideTabs || tab === "overview";
 
@@ -175,56 +172,40 @@ export default function PublicExperimentPage(props: PublicExperimentPageProps) {
       ) : null}
 
       {!experiment ? null : (
-        <>
-          <div
-            ref={tabsPinSentinelRef}
-            aria-hidden
-            className="d-print-none"
-            style={{
-              height: 1,
-              width: "100%",
-              pointerEvents: "none",
-            }}
-          />
-          <div
-            className={clsx("experiment-tabs d-print-none", {
-              pinned: headerPinned,
-            })}
-          >
-            <div className="position-relative container-fluid pagecontents px-4">
-              <div className="d-flex align-items-center header-tabs">
-                {/* Kept without tabs: the details toggle lives here. */}
-                <Tabs
-                  value={tab}
-                  onValueChange={(t: ExperimentTab) => setTab(t)}
-                  style={{ flex: 1, minWidth: 0 }}
-                >
-                  {shouldHideTabs ? null : (
-                    <TabsList size="lg">
-                      <Flex align="center" className="flex-1">
-                        <TabsTrigger value="overview">Overview</TabsTrigger>
-                        <TabsTrigger value="results">Results</TabsTrigger>
-                        {isBandit ? (
-                          <TabsTrigger value="explore">Explore</TabsTrigger>
-                        ) : null}
-                      </Flex>
-                    </TabsList>
-                  )}
-                </Tabs>
-                {onOverview ? (
-                  <DetailsPanelToggle
-                    className="header-tabs-toggle"
-                    open={detailsShown}
-                    setOpen={(open) => {
-                      setDetailsWidth(PANEL_WIDTH_PX);
-                      setDetailsOpen(open);
-                    }}
-                  />
-                ) : null}
-              </div>
+        <div className="experiment-tabs d-print-none">
+          <div className="position-relative container-fluid pagecontents px-4">
+            <div className="d-flex align-items-center header-tabs">
+              {/* Kept without tabs: the details toggle lives here. */}
+              <Tabs
+                value={tab}
+                onValueChange={(t: ExperimentTab) => setTab(t)}
+                style={{ flex: 1, minWidth: 0 }}
+              >
+                {shouldHideTabs ? null : (
+                  <TabsList size="lg">
+                    <Flex align="center" className="flex-1">
+                      <TabsTrigger value="overview">Overview</TabsTrigger>
+                      <TabsTrigger value="results">Results</TabsTrigger>
+                      {isBandit ? (
+                        <TabsTrigger value="explore">Explore</TabsTrigger>
+                      ) : null}
+                    </Flex>
+                  </TabsList>
+                )}
+              </Tabs>
+              {onOverview ? (
+                <DetailsPanelToggle
+                  className="header-tabs-toggle"
+                  open={detailsShown}
+                  setOpen={(open) => {
+                    setDetailsWidth(PANEL_WIDTH_PX);
+                    setDetailsOpen(open);
+                  }}
+                />
+              ) : null}
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {experiment ? (

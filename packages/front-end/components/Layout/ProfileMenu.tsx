@@ -13,7 +13,6 @@ import {
   PiLock,
   PiMoon,
   PiPlus,
-  PiShieldCheck,
   PiSignOut,
   PiSlackLogo,
   PiSunDim,
@@ -60,15 +59,6 @@ const ActivityIcon = withOpticalWeight(PiListChecks);
 const TokenIcon = withOpticalWeight(PiKey);
 const LockIcon = withOpticalWeight(PiLock);
 const SignOutIcon = withOpticalWeight(PiSignOut);
-/** 0.1px heavier at the menu's 16px: 0.1 × 256 / 16 in the 256-unit grid. */
-const AdminIcon: IconType = (props) => (
-  <PiShieldCheck
-    {...props}
-    stroke="currentColor"
-    strokeWidth={(0.1 * 256) / 16}
-    strokeLinejoin="round"
-  />
-);
 
 const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" };
 const THEME_ICONS: Record<keyof typeof THEME_LABELS, IconType> = {
@@ -80,14 +70,11 @@ const THEME_ICONS: Record<keyof typeof THEME_LABELS, IconType> = {
 export default function ProfileMenu({
   sidebarItem,
   inPlace,
-  adminLink,
 }: {
   /** Set in the sidebar; without it, it's the header's button. */
   sidebarItem?: SidebarItemLook;
   /** In the drawer, the menu is drawn in place (Sidebar.tsx). */
   inPlace?: SidebarMenuInPlace;
-  /** Admin, for super admins on multi-org installs (Sidebar.tsx's rule). */
-  adminLink?: { name: string; href: string } | null;
 } = {}) {
   const router = useRouter();
   const { name, email, organization, hasCommercialFeature } = useUser();
@@ -225,17 +212,6 @@ export default function ProfileMenu({
         ]
       : []),
     { type: "separator", key: "sep-1" },
-    // Its own group at the top, divided from the rest.
-    ...(adminLink
-      ? [
-          item(
-            "admin",
-            <MenuItemContent Icon={AdminIcon} label={adminLink.name} />,
-            () => go(adminLink.href),
-          ),
-          { type: "separator" as const, key: "sep-admin" },
-        ]
-      : []),
     ...(hasApprovalFlows
       ? [
           item(

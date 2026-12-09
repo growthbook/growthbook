@@ -3,7 +3,6 @@ import clsx from "clsx";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
-import Heading from "@/ui/Heading";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -15,11 +14,9 @@ import {
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
-import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import EditableTitle from "@/components/Layout/EditableTitle";
 
 // The header and tab row of a page built on the details panel.
 
@@ -37,16 +34,30 @@ function revisionPickerWidth(detailsToggle: boolean) {
 // from the side nav to the window, its content on the page's edges.
 export function DetailsPageTitleBar({
   title,
+  name = "",
+  renameTarget = "",
   onRename = null,
   renameBlockedReason = null,
+  stagesRename = false,
+  nameChanged = false,
+  onRenamingChange,
   badges,
   actions,
   children,
 }: {
   title: ReactNode;
+  // What renaming starts from.
+  name?: string;
+  // What a rename writes to, e.g. the record and revision in view; an open
+  // rename closes when it changes.
+  renameTarget?: string;
   // The title's hover pencil, as the experiment page's; none without one.
-  onRename?: (() => void) | null;
+  onRename?: ((name: string) => Promise<void>) | null;
   renameBlockedReason?: string | null;
+  // While the page is being edited, so the save bar saves the name.
+  stagesRename?: boolean;
+  nameChanged?: boolean;
+  onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
   actions?: ReactNode;
@@ -55,9 +66,10 @@ export function DetailsPageTitleBar({
 }) {
   return (
     <PageBleed
+      // Its background, which the app header over it takes too (global.scss).
+      data-header-bg="panel"
       style={{
         position: "relative",
-        background: "var(--color-panel-solid)",
         // From the app header down: it holds the page's top padding itself.
         marginTop: "calc(-1 * var(--page-top-padding))",
         paddingTop: "var(--page-top-padding)",
@@ -76,44 +88,30 @@ export function DetailsPageTitleBar({
         className="details-title-row"
       >
         {/* Raised so the name's x-height centres on the buttons' text. */}
-        <Box
+        <Flex
+          align="center"
+          gap="3"
           mt="-3px"
+          flexGrow="1"
+          minWidth="0"
           className={clsx(
             "details-title",
             onRename ? revealsQuickEdit : undefined,
           )}
         >
-          <Heading
-            as="h1"
-            size="2xl"
-            narrowSize="xl"
-            color="text-high"
-            overflowWrap="anywhere"
-            weight="medium"
-            mb="0"
-          >
-            {title}
-            {/* The word joiner keeps the pencil on the name's last line. */}
-            {onRename ? (
-              <>
-                {"\u2060"}
-                <Flex as="span" className="details-title-pencil">
-                  <QuickEditButton
-                    label="Edit name"
-                    onClick={onRename}
-                    blockedReason={renameBlockedReason}
-                  />
-                </Flex>
-              </>
-            ) : null}
-          </Heading>
-          {badges ? (
-            <Flex as="span" gap="2" ml="3" className="details-title-badges">
-              {badges}
-            </Flex>
-          ) : null}
-        </Box>
-        {actions}
+          <EditableTitle
+            key={renameTarget}
+            title={title}
+            name={name}
+            onRename={onRename}
+            renameBlockedReason={renameBlockedReason}
+            stagesRename={stagesRename}
+            changed={nameChanged}
+            onRenamingChange={onRenamingChange}
+          />
+          {badges}
+        </Flex>
+        <Box flexShrink="0">{actions}</Box>
       </Flex>
       {children}
     </PageBleed>
@@ -236,8 +234,9 @@ export function DetailsPageTabs({
   triggers,
   revisionPicker,
   onCompareRevisions = null,
-  detailsOpen,
-  setDetailsOpen,
+  detailsOpen = false,
+  setDetailsOpen = null,
+  panelName,
   detailsToggle = true,
   leftPanel = null,
   statusBar,
@@ -247,8 +246,11 @@ export function DetailsPageTabs({
   triggers: ReactNode;
   revisionPicker?: ReactNode;
   onCompareRevisions?: (() => void) | null;
-  detailsOpen: boolean;
-  setDetailsOpen: (open: boolean) => void;
+  // The details panel's toggle; none without a panel.
+  detailsOpen?: boolean;
+  setDetailsOpen?: ((open: boolean) => void) | null;
+  // What the panel holds, for its toggle's label; details unless given.
+  panelName?: string;
   // Off where the page's details can't be shown, e.g. while it hosts a review.
   detailsToggle?: boolean;
   // A left panel's name and toggle, before the tabs.
@@ -259,27 +261,16 @@ export function DetailsPageTabs({
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
-  const [sentinelRef, pinned] = usePinnedHeader();
   const tabsRowRef = useTabsRow<HTMLDivElement>();
+  const showsToggle = detailsToggle && setDetailsOpen !== null;
   return (
     <>
-      <div
-        ref={sentinelRef}
-        aria-hidden
-        className="d-print-none"
-        style={{
-          height: 1,
-          width: "100%",
-          pointerEvents: "none",
-          background: "var(--color-panel-solid)",
-        }}
-      />
-      <PageBleed className={clsx("details-tabs d-print-none", { pinned })}>
+      <PageBleed className="details-tabs d-print-none">
         <Box position="relative">
           <Flex
             align="center"
             className={clsx("header-tabs", {
-              "no-details-toggle": !detailsToggle,
+              "no-details-toggle": !showsToggle,
             })}
             ref={tabsRowRef}
           >
@@ -327,15 +318,16 @@ export function DetailsPageTabs({
                 flexShrink="0"
                 ml={onCompareRevisions ? "2" : "4"}
                 className="header-tabs-picker"
-                style={{ width: revisionPickerWidth(detailsToggle) }}
+                style={{ width: revisionPickerWidth(showsToggle) }}
               >
                 {revisionPicker}
               </Box>
             ) : null}
-            {detailsToggle ? (
+            {showsToggle ? (
               <DetailsPanelToggle
                 open={detailsOpen}
                 setOpen={setDetailsOpen}
+                name={panelName}
                 className="header-tabs-toggle"
               />
             ) : null}

@@ -76,6 +76,10 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   hoverDelay?: number;
 } & MarginProps;
 
+// Hover cards and tooltips on select options and values wait this long, so
+// moving through a list doesn't flash one per row.
+export const OPTION_HOVER_DELAY_MS = 500;
+
 export function Popover({
   trigger,
   triggerAsChild = true,

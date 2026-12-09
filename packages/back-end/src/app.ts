@@ -31,10 +31,6 @@ import {
   OAUTH_AS_ENABLED,
   SENTRY_DSN,
 } from "./util/secrets";
-import {
-  getExperimentConfig,
-  getExperimentsScript,
-} from "./controllers/config";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
 import { trackRequestCompletion } from "./services/growthbook";
@@ -330,8 +326,14 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Visual Designer js file (does not require JWT or cors)
-app.get("/js/:key.js", getExperimentsScript);
+// Legacy Visual Designer script, removed. Still valid JS so old script tags don't error.
+app.get("/js/:key.js", (req, res) => {
+  res.setHeader("Content-Type", "text/javascript");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(
+    `console.warn("GrowthBook: this legacy visual editor script is no longer active. Remove this script tag.");window.growthbook=window.growthbook||{refresh:function(){}};`,
+  );
+});
 
 // Inbound Slack traffic (Events API + Interactivity). Mounted ahead of the
 // global JSON parser because Slack signs the raw request bytes (see the
@@ -366,14 +368,17 @@ app.use((req, res, next) => {
   bodyParser.json({ limit: needsLargeBody ? "10mb" : "2mb" })(req, res, next);
 });
 
-// Public API routes (does not require JWT, does require cors with origin = *)
+// Legacy experiment overrides endpoint, removed. Always empty so old clients keep parsing it.
 app.get(
   "/config/:key",
   cors({
     credentials: false,
     origin: "*",
   }),
-  getExperimentConfig,
+  (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.json({ status: 200, overrides: {}, experiments: {} });
+  },
 );
 
 // Public features for SDKs
@@ -1170,10 +1175,6 @@ app.post(
 app.post(
   "/datasource/:datasourceId/managed-warehouse/remove-legacy-identifier",
   datasourcesController.postRemoveManagedWarehouseLegacyIdentifier,
-);
-app.put(
-  "/datasource/:datasourceId/managed-warehouse/id-attribute-identifier",
-  datasourcesController.putManagedWarehouseIdAttributeIdentifier,
 );
 
 if (IS_CLOUD) {

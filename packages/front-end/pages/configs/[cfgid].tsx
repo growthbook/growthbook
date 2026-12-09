@@ -122,7 +122,11 @@ import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -464,17 +468,19 @@ export default function ConfigDetailPage(): React.ReactElement {
   // The key whose field definition is open, or a blank form for a new field.
   const [schemaEdit, setSchemaEdit] = useState<string | null>(null);
   const [addingField, setAddingField] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [fieldDirty, setFieldDirty] = useState(false);
   // An open edit holds the page, as other pages' edit ribbons do: other edits
   // wait. Leaving, or switching away from it, asks first if it has changes.
   const [jsonDirty, setJsonDirty] = useState(false);
   const editOpen =
     editKey !== null || schemaEdit !== null || addingField || jsonDirty;
-  const editsBlocked = editOpen
-    ? EDITS_BLOCKED_REASON
-    : openingDraft
-      ? "Opening a draft…"
-      : null;
+  const editsBlocked =
+    editOpen || renaming
+      ? EDITS_BLOCKED_REASON
+      : openingDraft
+        ? "Opening a draft…"
+        : null;
   const valueDirty =
     editKey !== null &&
     (editText !== editSeed.text || editKind !== editSeed.kind);
@@ -1365,6 +1371,17 @@ export default function ConfigDetailPage(): React.ReactElement {
     if (res?.revision) await onRevisionCreated(res.revision);
   };
 
+  const renameConfig = async (name: string) => {
+    const revision = await putInDraft(
+      apiCall,
+      `/configs/${config.id}`,
+      selectedRevision,
+      { name },
+    );
+    await mutate();
+    if (revision) await onRevisionCreated(revision);
+  };
+
   const removePropertyValue = async (property: string) => {
     const res = await apiCall<{ revision?: Revision }>(
       `/configs/${config.id}/property${writeQuery()}`,
@@ -2103,8 +2120,15 @@ export default function ConfigDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConfig.name}
-        onRename={canEditInfo ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason ?? editsBlocked}
+        name={displayedConfig.name}
+        renameTarget={`${config.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={canDraft ? renameConfig : null}
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision) ??
+          editLockReason ??
+          editsBlocked
+        }
         badges={
           <>
             {/* Live state, like the menu's Archive/Unarchive. */}
@@ -2162,15 +2186,19 @@ export default function ConfigDetailPage(): React.ReactElement {
           allRevisions.length >= 2 ? () => setCompareOpen(true) : null
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={config.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            disabled={!!editsBlocked}
-          />
+          <Tooltip content={editsBlocked} enabled={!!editsBlocked}>
+            <div>
+              <RevisionDropdown
+                entityId={config.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                disabled={!!editsBlocked}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={hostsReview || details.open}
         setDetailsOpen={details.toggle}

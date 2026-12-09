@@ -3,7 +3,6 @@ import { FaPencilAlt } from "react-icons/fa";
 import { SegmentInterface } from "shared/types/segment";
 import { IdeaInterface } from "shared/types/idea";
 import { MetricInterface } from "shared/types/metric";
-import clsx from "clsx";
 import { ago } from "shared/dates";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -18,7 +17,19 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MoreMenu from "@/components/Dropdown/MoreMenu";
 import ProjectBadges from "@/components/ProjectBadges";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { useUser } from "@/services/UserContext";
 import Callout from "@/ui/Callout";
 
@@ -53,6 +64,9 @@ const SegmentPage: FC = () => {
   if (!segmentsError && !ready) {
     return <LoadingOverlay />;
   }
+
+  const showOfficial = hasOfficialItem(segments);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const getSegmentUsage = (s: SegmentInterface) => {
     return async (): Promise<ReactElement | null> => {
@@ -234,132 +248,130 @@ const SegmentPage: FC = () => {
               &quot;annual subscribers&quot; or &quot;left-handed people from
               France.&quot;
             </p>
-            <div style={{ overflowX: "auto" }}>
-              <table
-                className={clsx("table appbox gbtable mb-0", {
-                  "table-hover": !hasFileConfig(),
-                })}
-              >
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Owner</th>
-                    <th>Projects</th>
-                    <th className="d-none d-sm-table-cell">Data Source</th>
-                    <th className="d-none d-md-table-cell">Identifier Type</th>
-                    <th>Date Updated</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {segments.map((s) => {
-                    const datasource = getDatasourceById(s.datasource);
-                    const userIdType = datasource?.properties?.userIds
-                      ? s.userIdType || "user_id"
-                      : "";
-                    return (
-                      <tr key={s.id}>
-                        <td>
+            <Table variant="list" roundedCorners className="appbox">
+              <TableHeader>
+                <TableRow>
+                  {showOfficial ? <OfficialColumnHeader /> : null}
+                  <TableColumnHeader style={nameCellStyle}>
+                    Name
+                  </TableColumnHeader>
+                  <TableColumnHeader>Owner</TableColumnHeader>
+                  <TableColumnHeader>Projects</TableColumnHeader>
+                  <TableColumnHeader className="d-none d-sm-table-cell">
+                    Data Source
+                  </TableColumnHeader>
+                  <TableColumnHeader className="d-none d-md-table-cell">
+                    Identifier Type
+                  </TableColumnHeader>
+                  <TableColumnHeader>Date Updated</TableColumnHeader>
+                  <TableColumnHeader />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {segments.map((s) => {
+                  const datasource = getDatasourceById(s.datasource);
+                  const userIdType = datasource?.properties?.userIds
+                    ? s.userIdType || "user_id"
+                    : "";
+                  return (
+                    <TableRow key={s.id}>
+                      {showOfficial ? (
+                        <OfficialCell type="Segment" managedBy={s.managedBy} />
+                      ) : null}
+                      <TableCell style={nameCellStyle}>
+                        {s.name}{" "}
+                        {s.description ? (
+                          <Tooltip body={s.description} />
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
+                      <TableCell>
+                        {s && (s.projects || []).length > 0 ? (
+                          <ProjectBadges
+                            resourceType="segment"
+                            projectIds={s.projects}
+                          />
+                        ) : (
+                          <ProjectBadges resourceType="segment" />
+                        )}
+                      </TableCell>
+                      <TableCell className="d-none d-sm-table-cell">
+                        {datasource && (
                           <>
-                            <OfficialBadge
-                              type="Segment"
-                              managedBy={s.managedBy}
-                            />
-                            {s.name}{" "}
-                            {s.description ? (
-                              <Tooltip body={s.description} />
+                            <Link href={`/datasources/${datasource.id}`}>
+                              {datasource.name}
+                            </Link>{" "}
+                            {datasource.description ? (
+                              <Tooltip body={datasource.description} />
                             ) : null}
                           </>
-                        </td>
-                        <td>{getOwnerDisplay(s.owner)}</td>
-                        <td className="col-2">
-                          {s && (s.projects || []).length > 0 ? (
-                            <ProjectBadges
-                              resourceType="segment"
-                              projectIds={s.projects}
-                            />
-                          ) : (
-                            <ProjectBadges resourceType="segment" />
-                          )}
-                        </td>
-                        <td className="d-none d-sm-table-cell">
-                          {datasource && (
-                            <>
-                              <Link href={`/datasources/${datasource.id}`}>
-                                {datasource.name}
-                              </Link>{" "}
-                              {datasource.description ? (
-                                <Tooltip body={datasource.description} />
-                              ) : null}
-                            </>
-                          )}
-                        </td>
-                        <td className="d-none d-md-table-cell">
-                          <span
-                            className="badge badge-secondary mr-1"
-                            key={`${s.id}-${userIdType}`}
-                          >
-                            {userIdType}
-                          </span>
-                        </td>
-                        <td>
-                          {s.managedBy !== "config" ? (
-                            <>{ago(s.dateUpdated)}</>
-                          ) : (
-                            <>-</>
-                          )}
-                        </td>
-                        <td>
-                          <MoreMenu useRadix={false}>
-                            {/* If the user has permission & the segment isn't externally managed, show edit icon,
+                        )}
+                      </TableCell>
+                      <TableCell className="d-none d-md-table-cell">
+                        <span
+                          className="badge badge-secondary mr-1"
+                          key={`${s.id}-${userIdType}`}
+                        >
+                          {userIdType}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        {s.managedBy !== "config" ? (
+                          <>{ago(s.dateUpdated)}</>
+                        ) : (
+                          <>-</>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <MoreMenu useRadix={false}>
+                          {/* If the user has permission & the segment isn't externally managed, show edit icon,
                           otherwise the cta should be `View Details`. This is because Segment's don't have an id page,
                          in order for the user to see the sql that powers the segment, we need to show the edit form, but in read only mode */}
-                            <button
-                              className="dropdown-item"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setSegmentForm(s);
-                              }}
-                            >
-                              {permissionsUtil.canUpdateSegment(s, {}) &&
-                              !s.managedBy ? (
-                                <>
-                                  <FaPencilAlt /> Edit
-                                </>
-                              ) : (
-                                <>View Details</>
-                              )}
-                            </button>
-                            {permissionsUtil.canDeleteSegment(s) &&
-                            canStoreSegmentsInMongo &&
-                            // if the segment has a managedBy value, it can't be deleted in the UI
+                          <button
+                            className="dropdown-item"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              setSegmentForm(s);
+                            }}
+                          >
+                            {permissionsUtil.canUpdateSegment(s, {}) &&
                             !s.managedBy ? (
-                              <DeleteButton
-                                useRadix={false}
-                                className="dropdown-item"
-                                displayName={s.name}
-                                text="Delete"
-                                getConfirmationContent={getSegmentUsage(s)}
-                                onClick={async () => {
-                                  await apiCall<{
-                                    status: number;
-                                    message?: string;
-                                  }>(`/segments/${s.id}`, {
-                                    method: "DELETE",
-                                    body: JSON.stringify({ id: s.id }),
-                                  });
-                                  await mutate({});
-                                }}
-                              />
-                            ) : null}
-                          </MoreMenu>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              <>
+                                <FaPencilAlt /> Edit
+                              </>
+                            ) : (
+                              <>View Details</>
+                            )}
+                          </button>
+                          {permissionsUtil.canDeleteSegment(s) &&
+                          canStoreSegmentsInMongo &&
+                          // if the segment has a managedBy value, it can't be deleted in the UI
+                          !s.managedBy ? (
+                            <DeleteButton
+                              useRadix={false}
+                              className="dropdown-item"
+                              displayName={s.name}
+                              text="Delete"
+                              getConfirmationContent={getSegmentUsage(s)}
+                              onClick={async () => {
+                                await apiCall<{
+                                  status: number;
+                                  message?: string;
+                                }>(`/segments/${s.id}`, {
+                                  method: "DELETE",
+                                  body: JSON.stringify({ id: s.id }),
+                                });
+                                await mutate({});
+                              }}
+                            />
+                          ) : null}
+                        </MoreMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

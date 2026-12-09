@@ -104,6 +104,7 @@ import {
   normalizeRampActionsForceValues,
   remapTemplateActions,
   runLockedRampScheduleAction,
+  runPublishRampScheduleAction,
   startReadyScheduleNow,
   syncLinkedSafeRolloutForRampState,
 } from "back-end/src/services/rampSchedule";
@@ -2570,7 +2571,7 @@ export async function applyRevisionChanges(
 
 // Refuse to remove/change a feature's holdout while an experiment in the current
 // draft rules for this feature is linked to the holdout.
-export async function assertNoLinkedHoldoutExperiments(
+async function assertNoLinkedHoldoutExperiments(
   context: ReqContext | ApiReqContext,
   holdoutId: string,
   // The feature's post-publish rules (revision's merged rules)
@@ -3304,6 +3305,7 @@ export async function finalizeRampActionsAfterPublish(
   }
   const failedDetaches = await applyDetachRampActions(
     context,
+    featureAfter.id,
     publishRampDetaches(revision.rampActions, revertRampDetaches),
   );
   const remainingRamps = await cleanupOrphanedRampSchedules(
@@ -3895,6 +3897,7 @@ async function createRampSchedulesForRevision(
  */
 async function applyDetachRampActions(
   context: ReqContext | ApiReqContext,
+  featureId: string,
   actions: RevisionRampDetachAction[],
 ): Promise<RevisionRampDetachAction[]> {
   const failed: RevisionRampDetachAction[] = [];
@@ -3902,18 +3905,26 @@ async function applyDetachRampActions(
     try {
       // Under the advance lock against a fresh read: a stale `targets` write
       // would drop a concurrent add-target, and a step must not fire mid-detach.
-      await runLockedRampScheduleAction(
+      await runPublishRampScheduleAction(
         context,
         action.rampScheduleId,
         async (existing) => {
           const detached = rampTargetsDetachedBy(
             existing.targets,
+            featureId,
             action.ruleId,
           );
+          // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).
+          if (!detached.length && existing.entityId !== featureId) return;
           const remainingTargets = existing.targets.filter(
             (t) => !detached.includes(t),
           );
-          if (action.deleteScheduleWhenEmpty && remainingTargets.length === 0) {
+          // Only the flag's own schedule may be deleted; another anchor's keeps its plan.
+          if (
+            action.deleteScheduleWhenEmpty &&
+            remainingTargets.length === 0 &&
+            existing.entityId === featureId
+          ) {
             // Stop the linked SafeRollout before deletion so it doesn't continue
             // taking snapshots against a ramp that no longer exists.
             if (existing.safeRolloutId) {
@@ -3923,8 +3934,8 @@ async function applyDetachRampActions(
                 "stopped",
               );
             }
-            await context.models.rampSchedules.dangerousDeleteByIdBypassPermission(
-              existing.id,
+            await context.models.rampSchedules.dangerousDeleteBypassPermission(
+              existing,
             );
           } else {
             // Authorized by the landing gate (the detach's reach is in the

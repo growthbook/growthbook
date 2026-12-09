@@ -46,6 +46,7 @@ export default function RevisionStatusBarView({
   message,
   actions,
   error = null,
+  flush = false,
 }: {
   // Drafts are tinted amber, anything else gray.
   draft: boolean;
@@ -58,6 +59,8 @@ export default function RevisionStatusBarView({
   actions?: ReactNode;
   // Why an action failed, on a row of its own under them.
   error?: ReactNode;
+  // On the page content's edges, for a page without cards to line up with.
+  flush?: boolean;
 }) {
   const tint = draft ? "amber" : "gray";
   return (
@@ -76,8 +79,8 @@ export default function RevisionStatusBarView({
           // Inset as the cards' content is below: a card's padding, and a
           // border as wide as the card's, which zoom rounds the same way.
           // Its actions end under the revision picker.
-          paddingInline: "var(--space-5)",
-          borderInline: "1px solid transparent",
+          paddingInline: flush ? 0 : "var(--space-5)",
+          borderInline: flush ? "none" : "1px solid transparent",
           paddingBlock: "var(--space-2)",
           minHeight: REVISION_STATUS_BAR_HEIGHT_PX,
         }}

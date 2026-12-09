@@ -7,13 +7,15 @@ import {
   useState,
 } from "react";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
+import clsx from "clsx";
 import { radixSize, Size as SharedSize } from "@/ui/sizes";
+import styles from "./Button.module.scss";
 
 // "inherit" drops the forced accent color so the button inherits the
 // surrounding Radix accent context (e.g. a Callout's status color).
 export type Color = "violet" | "red" | "green" | "gray" | "inherit";
 export type Variant = "solid" | "soft" | "outline" | "ghost";
-export type Size = SharedSize<"sm" | "md" | "lg" | "xl">;
+export type Size = SharedSize<"xs" | "sm" | "md" | "lg" | "xl">;
 
 export type Props = {
   onClick?:
@@ -67,6 +69,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       wrap = false,
       truncate = false,
       style,
+      className,
       ...otherProps
     },
     ref: ForwardedRef<HTMLButtonElement>,
@@ -84,6 +87,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       <RadixButton
         ref={ref}
         {...otherProps}
+        className={clsx(size === "xs" && styles.xs, className)}
         style={
           wrap
             ? {
@@ -95,7 +99,16 @@ const Button = forwardRef<HTMLButtonElement, Props>(
                 ...style,
               }
             : truncate
-              ? { maxWidth: "100%", ...style }
+              ? // Ghost is content-box, so its padding would sit outside the cap.
+                // Radix buttons don't shrink, so as a flex item this one is
+                // told to, below its text.
+                {
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  flexShrink: 1,
+                  boxSizing: "border-box",
+                  ...style,
+                }
               : style
         }
         onClick={
@@ -117,7 +130,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
         }
         color={color === "inherit" ? undefined : color}
         variant={variant}
-        size={radixSize(size)}
+        size={size === "xs" ? "1" : radixSize(size)}
         disabled={disabled}
         loading={loading}
         type={type}
@@ -138,7 +151,8 @@ const Button = forwardRef<HTMLButtonElement, Props>(
 Button.displayName = "Button";
 export default Button;
 
-type WhiteButtonProps = Omit<Props, "color"> & {
+type WhiteButtonProps = Omit<Props, "color" | "size"> & {
+  size?: Exclude<Size, "xs">;
   fullWidth?: boolean;
 };
 export const WhiteButton = forwardRef<HTMLButtonElement, WhiteButtonProps>(

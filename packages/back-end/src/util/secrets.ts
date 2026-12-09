@@ -425,6 +425,18 @@ if ((prod || !IS_LOCALHOST) && secretAPIKey === "dev") {
 }
 export const SECRET_API_KEY = secretAPIKey;
 
+// Docs search for agents, proxied to Mintlify.
+export const MINTLIFY_ASSISTANT_API_KEY =
+  process.env.MINTLIFY_ASSISTANT_API_KEY || "";
+export const MINTLIFY_DOCS_DOMAIN =
+  process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+// Per caller, per docs route; search and page each get this many a minute.
+export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
+  30,
+  { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
+);
+
 // Fallback provider API keys, so a self-hosted install can be configured
 // entirely from the environment. See services/aiCredentials.ts for precedence.
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
@@ -586,12 +598,15 @@ export const GB_DEV_FORCED_FEATURES = parseDevForcedFeatures(
   process.env.GB_DEV_FORCED_FEATURES,
 );
 
-export type SecretsReplacer = <T extends string | Record<string, string>>(
+export type SecretsReplacer = (<T extends string | Record<string, string>>(
   s: T,
   options?: {
     encode?: (s: string) => string;
   },
-) => T;
+) => T) & {
+  // Puts the reference back wherever a value appears, for anything stored or logged
+  redact: (text: string) => string;
+};
 
 // The origin a webhook URL resolves to once its secrets are filled in, which
 // is where the request goes. Null when the URL can't be rendered.
@@ -611,7 +626,26 @@ export function renderedWebhookOrigin(
 export const secretsReplacer = (
   secrets: Record<string, string>,
 ): SecretsReplacer => {
-  return ((s, options) => {
+  // Longest first, so a value inside another can't split it
+  const byLength = Object.entries(secrets)
+    .filter(([, value]) => !!value)
+    .sort(([, a], [, b]) => b.length - a.length);
+  // Only a value this replacer filled in can come back in a response or error,
+  // so a short value the webhook never used can't rewrite unrelated text
+  const used = new Set<string>();
+  const redact = (text: string) =>
+    byLength
+      .filter(([key]) => used.has(key))
+      .reduce((out, [key, value]) => {
+        const encoded = encodeURIComponent(value);
+        // A failed request's message quotes the URL with `'` escaped as well
+        return [value, encoded, encoded.replace(/'/g, "%27")].reduce(
+          (masked, form) => masked.split(form).join(`{{${key}}}`),
+          out,
+        );
+      }, text);
+
+  const replace = ((s, options) => {
     const encode = options?.encode || ((s: string) => s);
 
     const stringReplacer = (s: string) =>
@@ -622,6 +656,7 @@ export const secretsReplacer = (
           if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
             throw new Error(`"${key}" not defined`);
           }
+          used.add(key);
           const value = encode(secrets[key]);
           // Handlebars rendered `{{{ KEY }}}` like `{{ KEY }}`; a lone brace is literal
           return open && close ? value : open + value + close;
@@ -638,4 +673,5 @@ export const secretsReplacer = (
       {},
     );
   }) as SecretsReplacer;
+  return Object.assign(replace, { redact });
 };

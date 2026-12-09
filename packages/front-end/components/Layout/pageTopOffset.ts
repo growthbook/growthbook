@@ -86,7 +86,7 @@ export function usePageTopOffset(): number {
  * 1px under the header and any bar under it, so pinned tabs cover its edge.
  * Keep in sync with --tabs-top in global.scss.
  */
-export function useTabsTop(): number {
+function useTabsTop(): number {
   return usePageTopOffset() - 1;
 }
 
