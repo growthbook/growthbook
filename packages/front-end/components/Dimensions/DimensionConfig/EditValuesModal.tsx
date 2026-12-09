@@ -220,7 +220,9 @@ export default function EditValuesModal({
         (dirty ? mode === "topValues" || selected.length > 0 : !!pendingRun)
       }
       close={() => {
-        if (dirty && !saved.current) setConfirmingClose(true);
+        // An empty custom list can't be saved, so it isn't worth keeping
+        const unsaved = dirty && !(mode === "custom" && !selected.length);
+        if (unsaved && !saved.current) setConfirmingClose(true);
         else close();
       }}
       submit={
