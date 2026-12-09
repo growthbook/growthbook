@@ -5681,6 +5681,7 @@ export async function postFeatureEvaluate(
       scrubPrerequisites?: boolean;
       skipRulesWithPrerequisites?: boolean;
       evalDate?: string;
+      hashSecureAttributes?: boolean;
     },
     { id: string; version: string }
   >,
@@ -5697,6 +5698,7 @@ export async function postFeatureEvaluate(
     scrubPrerequisites,
     skipRulesWithPrerequisites,
     evalDate,
+    hashSecureAttributes,
   } = req.body;
 
   const feature = await getFeature(context, id);
@@ -5742,6 +5744,7 @@ export async function postFeatureEvaluate(
     namespaces: namespacesToMap(org.settings?.namespaces),
     organization: org,
     constants,
+    hashSecureAttributes: hashSecureAttributes === true,
   });
 
   res.status(200).json({
@@ -5755,6 +5758,7 @@ export async function postFeaturesEvaluate(
     attributes: Record<string, boolean | string | number | object>;
     featureIds: string[];
     environment: string;
+    hashSecureAttributes?: boolean;
   }>,
   res: Response<
     {
@@ -5769,6 +5773,7 @@ export async function postFeaturesEvaluate(
     attributes,
     featureIds, // Array of feature ids to evaluate
     environment,
+    hashSecureAttributes,
   } = req.body;
 
   const features: FeatureInterface[] = [];
@@ -5796,6 +5801,7 @@ export async function postFeaturesEvaluate(
     groupMap: await getSavedGroupMap(context),
     environments: environments,
     safeRolloutMap,
+    hashSecureAttributes: hashSecureAttributes === true,
   });
   res.status(200).json({
     status: 200,

@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -37,6 +38,7 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import MinSDKVersionsList from "@/components/Features/MinSDKVersionsList";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import Switch from "@/ui/Switch";
 import { useUser } from "@/services/UserContext";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 
@@ -49,6 +51,10 @@ export const SimulateFeatureValues: FC<{
   const [currentPage, setCurrentPage] = useState(1);
   const [editAttributesModalOpen, setEditAttributesModalOpen] = useState(false);
   const [attributes, setAttributes] = useState<ArchetypeAttributeValues>({});
+  const [hashSecureAttributes, setHashSecureAttributes] = useState(false);
+  const [evaluatedHashSecureAttributes, setEvaluatedHashSecureAttributes] =
+    useState(false);
+  const latestRequest = useRef(0);
   const [archetype, setArchetype] = useState("");
   const [openWarning, setOpenWarning] = useState(false);
   const [featureResults, setFeatureResults] = useState<
@@ -108,27 +114,37 @@ export const SimulateFeatureValues: FC<{
     const end = start + NUM_PER_PAGE;
     return envFilteredItems.slice(start, end);
   }, [envFilteredItems, currentPage]);
+  const featureIdsKey = JSON.stringify(
+    featureItems.map((feature) => feature.id),
+  );
+  const featureIds = useMemo(
+    () => JSON.parse(featureIdsKey) as string[],
+    [featureIdsKey],
+  );
 
   // refresh the results of the assignment of features for the attributes set
   const refreshResults = useCallback(() => {
     // only refresh if the attributes, features, or environment have changed
     if (
       evaluatedEnvironment !== selectedEnvironment ||
+      evaluatedHashSecureAttributes !== hashSecureAttributes ||
       JSON.stringify(attributes) !== JSON.stringify(evaluatedAttributes) ||
-      JSON.stringify(evaluatedFeatures) !==
-        JSON.stringify(featureItems.map((f) => f.id))
+      JSON.stringify(evaluatedFeatures) !== featureIdsKey
     ) {
+      const request = ++latestRequest.current;
       apiCall<{
         results: { [key: string]: FeatureTestResult }[];
       }>(`/features/eval`, {
         method: "POST",
         body: JSON.stringify({
           attributes: attributes,
-          featureIds: featureItems.map((f) => f.id),
+          featureIds,
           environment: selectedEnvironment === "all" ? "" : selectedEnvironment,
+          hashSecureAttributes,
         }),
       })
         .then((data) => {
+          if (request !== latestRequest.current) return;
           if (data && data.results) {
             setFeatureResults(data.results);
             const featureResultsMap = new Map<string, FeatureTestResult>();
@@ -143,25 +159,33 @@ export const SimulateFeatureValues: FC<{
             setFeatureResultsMap(featureResultsMap);
             // keep track of what we evaluated so we don't have to do it again.
             setEvaluatedAttributes(attributes);
-            setEvaluatedFeatures(featureItems.map((f) => f.id));
+            setEvaluatedFeatures(featureIds);
             setEvaluatedEnvironment(selectedEnvironment);
+            setEvaluatedHashSecureAttributes(hashSecureAttributes);
           }
         })
         .catch((e) => console.error(e));
     }
   }, [
-    featureItems,
+    featureIds,
+    featureIdsKey,
     attributes,
     evaluatedAttributes,
     evaluatedFeatures,
     apiCall,
     selectedEnvironment,
     evaluatedEnvironment,
+    hashSecureAttributes,
+    evaluatedHashSecureAttributes,
   ]);
 
   useEffect(() => {
+    latestRequest.current++;
+  }, [attributes, featureIdsKey, selectedEnvironment, hashSecureAttributes]);
+
+  useEffect(() => {
     refreshResults();
-  }, [featureItems, currentPage, refreshResults, selectedEnvironment]);
+  }, [featureIdsKey, currentPage, refreshResults, selectedEnvironment]);
 
   const archetypeMap = new Map<string, ArchetypeInterface>();
   if (archetypes) {
@@ -432,6 +456,13 @@ export const SimulateFeatureValues: FC<{
         />
       )}
       <div className="">
+        <Switch
+          mb="4"
+          label="Simulate secure attribute hashing"
+          description="Enter secure attributes exactly as your SDK receives them, including any hashes."
+          value={hashSecureAttributes}
+          onChange={setHashSecureAttributes}
+        />
         <div className="row mb-3">
           <div className="col">
             <h1>Simulate Features</h1>

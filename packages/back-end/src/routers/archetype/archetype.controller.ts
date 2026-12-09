@@ -72,6 +72,7 @@ export const getArchetypeAndEval = async (
       scrubPrerequisites?: string;
       skipRulesWithPrerequisites?: string;
       project?: string;
+      hashSecureAttributes?: string;
     }
   >,
   res: Response<GetArchetypeAndEvalResponse | PrivateApiErrorResponse>,
@@ -83,6 +84,7 @@ export const getArchetypeAndEval = async (
     scrubPrerequisites: scrubPrerequisitesStr,
     skipRulesWithPrerequisites: skipRulesWithPrerequisitesStr,
     project,
+    hashSecureAttributes,
   } = req.query;
   const feature = await getFeature(context, id);
 
@@ -158,6 +160,7 @@ export const getArchetypeAndEval = async (
           namespaces: namespacesToMap(org.settings?.namespaces),
           organization: org,
           constants,
+          hashSecureAttributes: hashSecureAttributes === "1",
         });
 
         if (!result) return;
