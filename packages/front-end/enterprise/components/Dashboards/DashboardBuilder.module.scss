@@ -14,18 +14,6 @@
   animation: builderPulse 1.2s ease-in-out infinite;
 }
 
-.titleTile {
-  width: var(--space-7);
-  height: var(--space-7);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-4);
-  background: var(--violet-9);
-  color: var(--violet-contrast);
-}
-
 .placeholder {
   background: var(--color-panel-solid);
   border: 1px solid var(--slate-a4);

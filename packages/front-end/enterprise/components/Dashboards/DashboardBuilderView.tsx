@@ -10,7 +10,6 @@ import {
   useState,
 } from "react";
 import {
-  PiChartLine,
   PiCloudArrowUp,
   PiDatabase,
   PiPencilSimple,
@@ -301,9 +300,6 @@ export default function DashboardBuilderView({
         style={{ overflowY: "auto", paddingTop: "var(--page-top-padding)" }}
       >
         <Flex align="center" gap="3" mb="3" wrap="wrap">
-          <span className={styles.titleTile}>
-            <PiChartLine size={18} />
-          </span>
           <Flex
             direction="column"
             gap="1"
