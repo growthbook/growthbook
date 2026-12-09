@@ -22,8 +22,8 @@ import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
-import { GBInfo, GBSequential } from "@/components/Icons";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import { GBSequential } from "@/components/Icons";
 import {
   SettingsField,
   SettingsGroup,
@@ -131,18 +131,10 @@ export default function StatsEngineSettings() {
           name="confidenceLevel"
           htmlFor="settings-confidenceLevel"
           label={
-            <>
-              Chance to win threshold
-              <Tooltip content={CHANCE_TO_WIN_THRESHOLD_TOOLTIP}>
-                <Flex
-                  ml="2"
-                  display="inline-flex"
-                  style={{ verticalAlign: "middle" }}
-                >
-                  <GBInfo />
-                </Flex>
-              </Tooltip>
-            </>
+            <LabelWithHelp
+              label="Chance to win threshold"
+              help={CHANCE_TO_WIN_THRESHOLD_TOOLTIP}
+            />
           }
           help={`A variation is a winner above this probability. Default for new organizations is ${NEW_ORG_DEFAULT_CONFIDENCE_PCT}%.`}
         >
