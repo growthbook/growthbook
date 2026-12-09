@@ -942,14 +942,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/FactTables/RecommendedFactMetricsModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/FactTables/RowFilterPanel.tsx": {
     "react-hooks/refs": {
       "count": 1

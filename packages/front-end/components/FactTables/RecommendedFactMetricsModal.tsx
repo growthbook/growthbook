@@ -3,20 +3,31 @@ import {
   FactTableInterface,
 } from "shared/types/fact-table";
 import { useState } from "react";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import { Box } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Modal from "@/components/Modal";
 import Field from "@/components/Forms/Field";
 import { getDefaultFactMetricProps } from "@/services/metrics";
-import { GBInfo } from "@/components/Icons";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
+import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { ProgressBar } from "@/ui/ProgressBar";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import Tooltip from "@/ui/Tooltip";
 import {
+  getReasonLabel,
   getRecommendedFactMetrics,
   RecommendedMetric,
 } from "./recommendedFactMetrics";
@@ -38,30 +49,49 @@ export default function RecommendedFactMetricsModal({
 
   const { datasources, project, mutateDefinitions } = useDefinitions();
 
-  const [checked, setChecked] = useState(new Set<number>());
+  const [checked, setChecked] = useState(
+    () =>
+      new Set(
+        metrics.flatMap((m, i) =>
+          m.reason.kind === "base" || m.reason.kind === "orgPattern" ? [i] : [],
+        ),
+      ),
+  );
   const [progress, setProgress] = useState(0);
   const [namePrefix, setNamePrefix] = useState(factTable.name + ":");
-
-  function checkAll() {
-    setChecked(new Set(metrics.map((_, i) => i)));
-  }
 
   function getName(metric: RecommendedMetric) {
     return (namePrefix ? namePrefix.trim() + " " : "") + metric.name;
   }
 
+  const allChecked = checked.size === metrics.length;
+
   return (
-    <Modal
+    <ModalStandard
       open
-      header="Review Recommended Metrics"
-      cta={`Create ${checked.size} Selected Metric${
-        checked.size === 1 ? "" : "s"
-      }`}
+      header="Review suggested Fact Metrics"
+      cta={`Create ${checked.size} Fact Metric${checked.size === 1 ? "" : "s"}`}
       ctaEnabled={checked.size > 0}
-      disabledMessage="Select at least one metric to create"
+      ctaDisabledReason="Select at least one Fact Metric"
       trackingEventModalType="recommended-metrics"
       size="lg"
       close={close}
+      aboveFooterContent={
+        progress > 0 ? (
+          <Box px="5" py="3">
+            <ProgressBar
+              segments={[
+                {
+                  id: "created",
+                  weight: 100,
+                  completion: 100 * progress,
+                  color: "violet",
+                },
+              ]}
+            />
+          </Box>
+        ) : null
+      }
       submit={async () => {
         let failures = 0;
         setProgress(0);
@@ -94,78 +124,61 @@ export default function RecommendedFactMetricsModal({
           numProcessed++;
           setProgress(numProcessed / checked.size);
         }
-        // Hide progress bar at end
         setProgress(0);
 
         await mutateDefinitions();
 
         if (failures) {
+          const total = checked.size;
           setChecked(new Set());
-          throw new Error(`${failures} of the metrics failed to create`);
+          throw new Error(
+            `${failures} of ${total} Fact Metric${total === 1 ? "" : "s"} couldn't be created. Try again.`,
+          );
         }
       }}
     >
-      <p>
-        Review the metrics below and decide which ones you want to create now.
-      </p>
-      <div className="row align-items-center mb-1">
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              checkAll();
-            }}
-            className={
-              checked.size === metrics.length ? "disabled text-muted" : ""
-            }
-          >
-            Select All
-          </a>
-        </div>
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setChecked(new Set());
-            }}
-            className={checked.size === 0 ? "disabled text-muted" : ""}
-          >
-            Unselect All
-          </a>
-        </div>
-
-        <div className="col-auto ml-auto">
-          <div className="form-inline">
-            <Field
-              size="legacy"
-              label="Name Prefix"
-              labelClassName="mr-2"
-              value={namePrefix}
-              onChange={(e) => setNamePrefix(e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th style={{ width: 30 }} />
-            <th>Type</th>
-            <th>Name</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Text as="p" mb="3">
+        Select the Fact Metrics to create.
+      </Text>
+      <Box mb="3">
+        <Field
+          size="md"
+          label="Name prefix"
+          value={namePrefix}
+          onChange={(e) => setNamePrefix(e.target.value)}
+        />
+      </Box>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>
+              <Checkbox
+                label={allChecked ? "Clear selection" : "Select all"}
+                value={
+                  allChecked ? true : checked.size ? "indeterminate" : false
+                }
+                setValue={() =>
+                  setChecked(
+                    allChecked ? new Set() : new Set(metrics.map((_, i) => i)),
+                  )
+                }
+              />
+            </TableColumnHeader>
+            <TableColumnHeader>Type</TableColumnHeader>
+            <TableColumnHeader>Why suggested</TableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {metrics.map((metric, i) => (
-            <tr key={i}>
-              <td>
-                <input
-                  type="checkbox"
-                  checked={checked.has(i)}
-                  onChange={(e) => {
+            <TableRow key={i}>
+              <TableCell>
+                <Checkbox
+                  label={getName(metric)}
+                  weight="regular"
+                  value={checked.has(i)}
+                  setValue={(value) => {
                     const newChecked = new Set(checked);
-                    if (e.target.checked) {
+                    if (value) {
                       newChecked.add(i);
                     } else {
                       newChecked.delete(i);
@@ -173,33 +186,20 @@ export default function RecommendedFactMetricsModal({
                     setChecked(newChecked);
                   }}
                 />
-              </td>
-              <td>
-                <Tooltip body={metric.description}>
-                  <FactMetricTypeDisplayName type={metric.metricType} />
-                  &nbsp;
-                  <GBInfo />
+              </TableCell>
+              <TableCell>
+                <Tooltip content={metric.description}>
+                  <span tabIndex={0}>
+                    <FactMetricTypeDisplayName type={metric.metricType} />
+                  </span>
                 </Tooltip>
-              </td>
-              <td>{getName(metric)}</td>
-            </tr>
+              </TableCell>
+              <TableCell>{getReasonLabel(metric.reason)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-
-      {progress > 0 ? (
-        <div
-          className="progress"
-          style={{ position: "sticky", bottom: "-1rem", height: 10 }}
-        >
-          <div
-            className="progress-bar"
-            role="progressbar"
-            style={{ width: `${100 * parseFloat(progress.toFixed(3))}%` }}
-          />
-        </div>
-      ) : null}
-    </Modal>
+        </TableBody>
+      </Table>
+    </ModalStandard>
   );
 }
 
