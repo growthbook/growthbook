@@ -156,7 +156,13 @@ export default function RevisionStatusBar({
     actions = (
       <>
         {canDiscard ? (
-          <Link onClick={() => setConfirmDiscard(true)}>Discard</Link>
+          <Button
+            variant="outline"
+            color="red"
+            onClick={() => setConfirmDiscard(true)}
+          >
+            Discard draft
+          </Button>
         ) : null}
         <Button
           icon={<PiArrowRight />}
