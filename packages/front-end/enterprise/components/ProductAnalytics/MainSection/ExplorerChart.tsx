@@ -1164,7 +1164,7 @@ function ExplorerChartPanel({
   }
 
   // Big Numbers tiles draw their own rounded border, so they skip this frame.
-  const showsTiles = !error && !hasEmptyData && !!tiles?.length;
+  const shownTiles = !error && !hasEmptyData && tiles?.length ? tiles : null;
 
   return (
     <Flex
@@ -1173,10 +1173,10 @@ function ExplorerChartPanel({
       // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
       // otherwise.
       style={{
-        border: showsTiles
+        border: shownTiles
           ? "none"
           : "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
-        background: showsTiles
+        background: shownTiles
           ? "transparent"
           : "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
@@ -1216,9 +1216,9 @@ function ExplorerChartPanel({
             The query ran successfully, but no data was returned.
           </Text>
         </Flex>
-      ) : tiles && tiles.length > 0 ? (
+      ) : shownTiles ? (
         <BigNumberTiles
-          tiles={tiles}
+          tiles={shownTiles}
           comparisonText={getBigNumberComparisonText(
             submittedExploreState.dateRange,
             submittedComparisonMode ?? "previousPeriod",
