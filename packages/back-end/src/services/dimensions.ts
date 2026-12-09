@@ -989,7 +989,7 @@ export function syncDimensionSettingsWithSavedValues({
 // How long a run may go without a sign of life before it counts as failed
 const DIMENSION_VALUES_RUN_GRACE_MS = 2 * 60 * 1000;
 
-export function getDimensionValuesRunStatus(
+function getDimensionValuesRunStatus(
   run: Pick<
     DimensionSlicesInterface,
     "queries" | "error" | "results" | "cancelledAt"
@@ -1191,7 +1191,6 @@ function getColumnTraffic(
   };
 }
 
-// Saves values from the Dimensions page for any number of assignment queries.
 // Top Values takes the values from the run the query's values come from: the
 // update's finished refresh when it has one, else the run saved before.
 export async function saveDimensionValues(
@@ -1275,7 +1274,7 @@ export async function saveDimensionValues(
   );
 }
 
-// A refresh only runs the query: its values are saved with the values.
+// Starting a run saves nothing, so it only needs permission to run queries.
 export function assertCanStartDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,

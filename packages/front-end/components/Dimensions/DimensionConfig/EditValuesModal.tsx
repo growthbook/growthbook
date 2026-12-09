@@ -40,7 +40,7 @@ const shareFormatter = new Intl.NumberFormat(undefined, {
   maximumSignificantDigits: 2,
 });
 
-export function formatShare(share: number): string {
+function formatShare(share: number): string {
   return shareFormatter.format(share);
 }
 

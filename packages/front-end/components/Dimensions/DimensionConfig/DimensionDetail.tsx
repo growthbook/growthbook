@@ -344,8 +344,6 @@ function ValueBadges({ values }: { values: string[] }) {
   );
 }
 
-// Saves as soon as it's flipped, through the same endpoint as the list's Edit
-// Pre-Compute.
 function PrecomputeSetting({
   datasource,
   dimension,

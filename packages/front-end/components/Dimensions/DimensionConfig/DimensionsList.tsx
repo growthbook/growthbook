@@ -79,7 +79,7 @@ export function usePrecomputeAccess(
   };
 }
 
-export function getDimensionDetailPath(
+function getDimensionDetailPath(
   datasourceId: string,
   dimension: string,
 ): string {

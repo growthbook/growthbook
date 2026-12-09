@@ -95,7 +95,7 @@ export function getExposureDimensionPrecomputeDisabledReason({
   return "Turn on incremental refresh for this Data Source to pre-compute dimensions without values.";
 }
 
-export function getQueriesWithValues(
+function getQueriesWithValues(
   row: Pick<DimensionConfigRow, "name" | "exposureQueryIds">,
   datasource: DataSourceInterfaceWithParams,
 ): ExposureQuery[] {
