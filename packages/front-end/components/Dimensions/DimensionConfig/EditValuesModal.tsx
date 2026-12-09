@@ -167,6 +167,23 @@ export default function EditValuesModal({
     }
   };
 
+  const cancelRefresh = async () => {
+    setRefreshError(null);
+    try {
+      await apiCall(`/datasource/${datasourceId}/dimension-values/cancel`, {
+        method: "POST",
+        body: JSON.stringify({
+          source: { type: "exposureQuery", id: query.source.id },
+        }),
+      });
+      // A cancelled refresh isn't an error to report
+      setRefreshRunId(null);
+      await mutate();
+    } catch (e) {
+      setRefreshError(e.message);
+    }
+  };
+
   const hasAnyValues = entry.values.length > 0 || topValues.length > 0;
   const changedCount = pendingRun?.changedDimensions.length ?? 0;
   return (
@@ -304,6 +321,11 @@ export default function EditValuesModal({
                     ? "Refresh"
                     : "Get values"}
               </Button>
+              {refreshing && (
+                <Button variant="ghost" size="sm" onClick={cancelRefresh}>
+                  Cancel
+                </Button>
+              )}
             </Flex>
           </Flex>
 

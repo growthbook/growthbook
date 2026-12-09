@@ -22,6 +22,7 @@ import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource
 import {
   createDimensionSlices,
   getLatestDimensionSlicesByQuery,
+  updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
 import { usingFileConfig } from "back-end/src/init/config";
@@ -150,4 +151,45 @@ export const postDimensionValuesRefresh = async (
     lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
   });
   res.status(200).json({ status: 200, run });
+};
+
+/**
+ * POST /datasource/:id/dimension-values/cancel
+ * Stops the query's running values refresh, if any.
+ */
+export const postDimensionValuesCancel = async (
+  req: AuthRequest<
+    z.infer<typeof postDimensionValuesRefreshBodyValidator>,
+    { id: string }
+  >,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  const datasource = await getEditableDataSource(context, req.params.id);
+  const query = assertCanStartDimensionValuesRun(
+    context,
+    datasource,
+    req.body.source.id,
+  );
+
+  const latest = (
+    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
+  ).get(query.id);
+  if (
+    latest &&
+    (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
+      "running"
+  ) {
+    const integration = await getIntegrationFromDatasourceId(
+      context,
+      datasource.id,
+      true,
+    );
+    const runner = new DimensionSlicesQueryRunner(context, latest, integration);
+    await runner.cancelQueries();
+    // A cancelled run keeps no queries, like one that just started, so the
+    // error is what marks it as stopped
+    await updateDimensionSlices(latest, { queries: [], error: "Cancelled" });
+  }
+  res.status(200).json({ status: 200 });
 };

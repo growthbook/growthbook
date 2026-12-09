@@ -52,4 +52,13 @@ router.post(
   dimensionConfigController.postDimensionValuesRefresh,
 );
 
+router.post(
+  "/datasource/:id/dimension-values/cancel",
+  validateRequestMiddleware({
+    params,
+    body: postDimensionValuesRefreshBodyValidator,
+  }),
+  dimensionConfigController.postDimensionValuesCancel,
+);
+
 export { router as dimensionConfigRouter };
