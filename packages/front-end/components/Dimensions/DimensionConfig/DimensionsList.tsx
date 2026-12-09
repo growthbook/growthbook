@@ -581,7 +581,7 @@ function RowActions({
             router.push(getDimensionDetailPath(datasource.id, row.dimension));
           }}
         >
-          Edit Values
+          Edit
         </DropdownMenuItem>
       )}
       {canManage && (
