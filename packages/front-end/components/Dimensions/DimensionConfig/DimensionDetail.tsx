@@ -452,7 +452,7 @@ function PrecomputeSetting({
       )}
       <Flex direction="column" gap="2">
         <Tooltip content={disabledReason} enabled={!!disabledReason}>
-          <Flex display="inline-flex">
+          <Flex display="inline-flex" tabIndex={disabledReason ? 0 : undefined}>
             <Switch
               value={locked || row.precompute}
               disabled={!!disabledReason || saving}
