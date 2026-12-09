@@ -75,14 +75,32 @@
   white-space: nowrap;
 }
 
-// Below 1180px the section keeps its name, which a few letters wouldn't give,
-// and the current page truncates instead.
-@media (max-width: 1180px) {
-  .breadcrumb > a {
+// Short of room, the current page gives way first, then any crumbs between,
+// then the first; the one before the current page, the way back, gives way
+// last. Plain-text crumbs keep their names.
+.breadcrumb {
+  > a {
     display: flex;
+    min-width: 0;
+    flex-shrink: 100;
+  }
+  > :first-child {
+    flex-shrink: 10;
+  }
+  > :nth-last-child(3) {
+    flex-shrink: 1;
+  }
+  > :last-child {
+    flex-shrink: 1000;
+  }
+  > .sectionText {
     flex-shrink: 0;
   }
+}
+
+// Below 1180px the current page keeps a few letters before the others give way.
+@media (max-width: 1180px) {
   .currentCrumb {
-    min-width: 72px;
+    min-width: min(72px, calc(var(--crumb-chars) + 2 * var(--space-2)));
   }
 }
