@@ -22,6 +22,7 @@ export type AppEvents = {
     policy: string;
     enabled: boolean;
   };
+  // One per step of each daily data retention run
   "Data Retention Step": {
     step: string;
     outcome: string;
@@ -60,8 +61,6 @@ export type AppEvents = {
     statusCode: number;
     latencyMs: number;
   };
-  // One per step of the daily product analytics retention job. expiredBefore
-  // and expiredAfter count rows past retention before and after the step ran.
   "Request Completed": {
     path: string;
     method: string;
