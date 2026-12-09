@@ -43,6 +43,7 @@ import {
   getUsersByIds,
   updateUser,
 } from "back-end/src/models/UserModel";
+import { getRecentUserLogins } from "back-end/src/models/UserLoginModel";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
@@ -78,6 +79,7 @@ import { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { _dangerousCountFeaturesByOrganization } from "back-end/src/models/FeatureModel";
 import { _dangerousCountExperimentsByOrganization } from "back-end/src/models/ExperimentModel";
 import { _dangerousCountSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import { MANAGED_WAREHOUSE_MIGRATION_VERSION } from "back-end/src/jobs/migrateManagedWarehouse";
 import {
   getLicenseMetaData,
   getUserCodesForOrg,
@@ -203,6 +205,7 @@ export async function _dangerousAdminGetOrganization(
     SavedGroupModel._dangerousCountByOrganization(org.id),
   ]);
   const [projects, features, experiments, sdkConnections, savedGroups] = counts;
+  const warehouse = datasources.find((d) => d.type === "growthbook_clickhouse");
 
   return res.status(200).json({
     status: 200,
@@ -214,6 +217,15 @@ export async function _dangerousAdminGetOrganization(
       ? { ...ssoConnections[0], clientSecret: "" }
       : null,
     datasources: datasources.map(({ id, name, type }) => ({ id, name, type })),
+    managedWarehouseMigration:
+      warehouse?.type === "growthbook_clickhouse" &&
+      warehouse.settings.useJsonColumns
+        ? {
+            applied: warehouse.settings.appliedMigrationVersion ?? 0,
+            desired: warehouse.settings.desiredMigrationVersion ?? 0,
+            latest: MANAGED_WAREHOUSE_MIGRATION_VERSION,
+          }
+        : null,
     counts: { projects, features, experiments, sdkConnections, savedGroups },
   });
 }
@@ -656,11 +668,15 @@ export async function _dangerousAdminGetUser(
     });
   }
 
-  const orgs = await findOrganizationsByMemberIds([user.id]);
+  const [orgs, logins] = await Promise.all([
+    findOrganizationsByMemberIds([user.id]),
+    getRecentUserLogins(user.id),
+  ]);
 
   return res.status(200).json({
     status: 200,
     user: { ...user, passwordHash: "" },
+    logins,
     organizations: orgs.map((org) => {
       const member = org.members.find((m) => m.id === user.id);
       return {
@@ -741,6 +757,7 @@ export async function _dangerousAdminPutMember(
     verified: boolean;
     superAdmin?: unknown;
     resetAuthSubject?: boolean;
+    suspended?: boolean;
   }>,
   res: Response,
 ) {
@@ -748,8 +765,15 @@ export async function _dangerousAdminPutMember(
     return permissionDenied(res, "view");
   }
 
-  const { userId, email, verified, name, superAdmin, resetAuthSubject } =
-    req.body;
+  const {
+    userId,
+    email,
+    verified,
+    name,
+    superAdmin,
+    resetAuthSubject,
+    suspended,
+  } = req.body;
   const updates: Partial<UserInterface> = {};
   const member = await getUserById(userId);
   if (!member) {
@@ -796,6 +820,25 @@ export async function _dangerousAdminPutMember(
     )
   ) {
     return permissionDenied(res, "users");
+  }
+
+  if (
+    typeof suspended === "boolean" &&
+    suspended !== (member.suspended ?? false)
+  ) {
+    if (member.id === req.userId) {
+      return res.status(403).json({
+        status: 403,
+        message: "You cannot suspend your own account",
+      });
+    }
+    if (
+      !hasSuperAdminPermission(req.superAdmin, "suspend") ||
+      !holdsAllSuperAdminPermissions(req.superAdmin, member.superAdmin)
+    ) {
+      return permissionDenied(res, "suspend");
+    }
+    updates.suspended = suspended;
   }
 
   if (superAdmin !== undefined) {

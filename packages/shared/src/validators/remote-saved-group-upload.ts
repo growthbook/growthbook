@@ -16,6 +16,14 @@ const loadReportFields = {
     .describe(
       "The data store's ID, such as `redis-us-east`, set in the loader's config. Loaders sharing a store (such as one Redis) use the same ID. Shown in the UI.",
     ),
+  environment: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "The environment ID the store serves, set in the loader's config. Omitted when the loader isn't set to an environment.",
+    ),
   status: z
     .discriminatedUnion("type", [
       z.object({ type: z.literal("loading") }).strict(),

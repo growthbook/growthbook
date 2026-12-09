@@ -117,6 +117,21 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
   // Check if it is scheduled again because it might have changed between queued and now
   if (!experiment || !isAutoSnapshotScheduled(experiment)) return;
 
+  // Push the next attempt out, even when the schedule is off, so the queue
+  // doesn't retry every 5 minutes
+  if (organization.suspended) {
+    await updateExperiment({
+      context,
+      experiment,
+      changes: {
+        nextSnapshotAttempt:
+          determineNextDate(organization.settings?.updateSchedule ?? null) ??
+          new Date(Date.now() + UPDATE_EVERY),
+      },
+    });
+    return;
+  }
+
   let project = null;
   if (experiment.project) {
     project = await context.models.projects.getById(experiment.project);

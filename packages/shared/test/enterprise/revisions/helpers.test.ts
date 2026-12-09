@@ -181,6 +181,64 @@ describe("revisions helpers", () => {
   });
 
   describe("checkMergeConflicts", () => {
+    it("merges saved group overrides for different environments", () => {
+      const base = { environmentOverrides: {} };
+      const live = { environmentOverrides: { staging: { uploadVersion: 2 } } };
+      const proposed: JsonPatchOperation[] = [
+        {
+          op: "replace",
+          path: "/environmentOverrides",
+          value: { dev: { uploadVersion: null } },
+        },
+      ];
+      const result = checkMergeConflicts(base, live, proposed);
+      expect(result.conflicts).toHaveLength(0);
+      expect(result.mergedChanges).toEqual({
+        environmentOverrides: {
+          staging: { uploadVersion: 2 },
+          dev: { uploadVersion: null },
+        },
+      });
+    });
+
+    it("merges overrides when the base has none", () => {
+      const result = checkMergeConflicts(
+        {},
+        { environmentOverrides: { staging: { uploadVersion: 2 } } },
+        [
+          {
+            op: "add",
+            path: "/environmentOverrides",
+            value: { dev: { uploadVersion: 3 } },
+          },
+        ],
+      );
+      expect(result.conflicts).toHaveLength(0);
+      expect(result.mergedChanges).toEqual({
+        environmentOverrides: {
+          staging: { uploadVersion: 2 },
+          dev: { uploadVersion: 3 },
+        },
+      });
+    });
+
+    it("conflicts when both change the same environment", () => {
+      const result = checkMergeConflicts(
+        { environmentOverrides: {} },
+        { environmentOverrides: { staging: { uploadVersion: 2 } } },
+        [
+          {
+            op: "replace",
+            path: "/environmentOverrides",
+            value: { staging: { uploadVersion: 3 } },
+          },
+        ],
+      );
+      expect(result.conflicts.map((c) => c.field)).toEqual([
+        "environmentOverrides",
+      ]);
+    });
+
     it("returns success when there are no conflicts", () => {
       const base = { name: "old", value: 1 };
       const live = { name: "old", value: 1 };

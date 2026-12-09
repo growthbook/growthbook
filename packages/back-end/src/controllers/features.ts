@@ -232,6 +232,7 @@ import {
   recallReview,
   undoReview,
   getActiveDraft,
+  getActiveDraftDates,
   getActiveDraftStates,
   DraftStatusCounts,
   getMinimalRevisions,
@@ -7385,9 +7386,8 @@ export async function getFeaturesHealth(
   const featureIds = parseIdsQuery(req.query.ids);
 
   const [
-    { features: allFeatures, experiments: allExperiments },
+    { features: allFeatures, experiments: allExperiments, draftDates },
     requestedFeatures,
-    draftRevisions,
     allRampSchedules,
     safeRollouts,
     jsonSchemas,
@@ -7399,17 +7399,18 @@ export async function getFeaturesHealth(
       : Promise.all([
           getAllFeaturesWithoutEditorFields(context),
           getAllExperimentsForStaleGraph(context),
-        ]).then(([features, experiments]) => ({ features, experiments })),
+          getActiveDraftDates(context.org.id),
+        ]).then(([features, experiments, draftDates]) => ({
+          features,
+          experiments,
+          draftDates,
+        })),
     featureIds
       ? getAllFeaturesWithoutEditorFields(context, {
           ids: featureIds,
           includeArchived: true,
         })
       : null,
-    getRevisionsByStatus(context as ReqContext, [...ACTIVE_DRAFT_STATUSES], {
-      sparse: true,
-      featureIds,
-    }),
     featureIds
       ? context.models.rampSchedules.getAllByFeatureIds(featureIds)
       : context.models.rampSchedules.getAll(),
@@ -7429,15 +7430,6 @@ export async function getFeaturesHealth(
     context.org.settings,
     context.hasPremiumFeature("decision-framework"),
   );
-
-  const mostRecentDraftDateByFeatureId = new Map<string, Date>();
-  for (const rev of draftRevisions) {
-    const existing = mostRecentDraftDateByFeatureId.get(rev.featureId);
-    const revDate = new Date(rev.dateUpdated ?? 0);
-    if (!existing || revDate > existing) {
-      mostRecentDraftDateByFeatureId.set(rev.featureId, revDate);
-    }
-  }
 
   const targetFeatures = requestedFeatures ?? allFeatures;
   // Whether a referenced group exists is checked org-wide: a group the viewer
@@ -7491,8 +7483,8 @@ export async function getFeaturesHealth(
       features: allFeatures,
       environments: applicableEnvIds,
       ...lookups,
-      mostRecentDraftDate:
-        mostRecentDraftDateByFeatureId.get(feature.id) ?? null,
+      mostRecentDraftDate: draftDates.get(feature.id) ?? null,
+      draftDates,
     });
 
     result[feature.id] = {
