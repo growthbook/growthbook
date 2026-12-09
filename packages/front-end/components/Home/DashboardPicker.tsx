@@ -20,7 +20,7 @@ import TruncatedText from "@/ui/TruncatedText";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
-  HomeProject,
+  NamedProject,
   dashboardDetail,
   filterDashboards,
   moveActive,
@@ -39,8 +39,8 @@ export default function DashboardPicker({
   onSetAsDefault,
 }: {
   dashboards: readonly HomeDashboardItem[];
-  project: (HomeProject & { name: string }) | null;
-  projects: readonly (HomeProject & { name: string })[];
+  project: NamedProject | null;
+  projects: readonly NamedProject[];
   selected: HomeDashboardItem | null;
   pickActive: boolean;
   onPick: (dashboardId: string) => void;
