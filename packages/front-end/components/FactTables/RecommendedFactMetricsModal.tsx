@@ -155,7 +155,8 @@ export default function RecommendedFactMetricsModal({
         <TableHeader>
           <TableRow>
             <TableColumnHeader>
-              <Flex align="center" gap="2">
+              {/* The Checkbox already spaces its box from its label, so Name lines up with the rows */}
+              <Flex align="center">
                 <Checkbox
                   label={
                     <VisuallyHidden>
