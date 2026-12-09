@@ -52,8 +52,10 @@ export default function RecommendedFactMetricsModal({
   const [checked, setChecked] = useState(
     () =>
       new Set(
-        metrics.flatMap((m, i) =>
-          m.reason.kind === "base" || m.reason.kind === "orgPattern" ? [i] : [],
+        metrics.flatMap((m) =>
+          m.reason.kind === "base" || m.reason.kind === "orgPattern"
+            ? [m.key]
+            : [],
         ),
       ),
   );
@@ -64,14 +66,16 @@ export default function RecommendedFactMetricsModal({
     return (namePrefix ? namePrefix.trim() + " " : "") + metric.name;
   }
 
-  const allChecked = checked.size === metrics.length;
+  // Keys of suggestions that a definitions refresh removed drop out here
+  const selected = metrics.filter((m) => checked.has(m.key));
+  const allChecked = selected.length === metrics.length;
 
   return (
     <ModalStandard
       open
       header="Review suggested Fact Metrics"
-      cta={`Create ${checked.size} Fact Metric${checked.size === 1 ? "" : "s"}`}
-      ctaEnabled={checked.size > 0}
+      cta={`Create ${selected.length} Fact Metric${selected.length === 1 ? "" : "s"}`}
+      ctaEnabled={selected.length > 0}
       ctaDisabledReason="Select at least one Fact Metric"
       trackingEventModalType="recommended-metrics"
       size="lg"
@@ -96,19 +100,19 @@ export default function RecommendedFactMetricsModal({
         let failures = 0;
         setProgress(0);
         let numProcessed = 0;
-        for (const i of checked) {
+        for (const metric of selected) {
           const body = getDefaultFactMetricProps({
             datasources,
             metricDefaults,
             project,
             settings,
             existing: {
-              metricType: metrics[i].metricType,
-              numerator: metrics[i].numerator,
-              description: metrics[i].description,
+              metricType: metric.metricType,
+              numerator: metric.numerator,
+              description: metric.description,
               datasource: factTable.datasource,
               projects: factTable.projects,
-              name: getName(metrics[i]),
+              name: getName(metric),
             },
           });
 
@@ -122,14 +126,14 @@ export default function RecommendedFactMetricsModal({
             failures++;
           }
           numProcessed++;
-          setProgress(numProcessed / checked.size);
+          setProgress(numProcessed / selected.length);
         }
         setProgress(0);
 
         await mutateDefinitions();
 
         if (failures) {
-          const total = checked.size;
+          const total = selected.length;
           setChecked(new Set());
           throw new Error(
             `${failures} of ${total} Fact Metric${total === 1 ? "" : "s"} couldn't be created. Try again.`,
@@ -155,11 +159,11 @@ export default function RecommendedFactMetricsModal({
               <Checkbox
                 label={allChecked ? "Clear selection" : "Select all"}
                 value={
-                  allChecked ? true : checked.size ? "indeterminate" : false
+                  allChecked ? true : selected.length ? "indeterminate" : false
                 }
                 setValue={() =>
                   setChecked(
-                    allChecked ? new Set() : new Set(metrics.map((_, i) => i)),
+                    allChecked ? new Set() : new Set(metrics.map((m) => m.key)),
                   )
                 }
               />
@@ -169,19 +173,19 @@ export default function RecommendedFactMetricsModal({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {metrics.map((metric, i) => (
-            <TableRow key={i}>
+          {metrics.map((metric) => (
+            <TableRow key={metric.key}>
               <TableCell>
                 <Checkbox
                   label={getName(metric)}
                   weight="regular"
-                  value={checked.has(i)}
+                  value={checked.has(metric.key)}
                   setValue={(value) => {
                     const newChecked = new Set(checked);
                     if (value) {
-                      newChecked.add(i);
+                      newChecked.add(metric.key);
                     } else {
-                      newChecked.delete(i);
+                      newChecked.delete(metric.key);
                     }
                     setChecked(newChecked);
                   }}
