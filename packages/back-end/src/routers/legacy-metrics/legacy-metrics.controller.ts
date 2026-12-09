@@ -2,7 +2,6 @@ import type { Response } from "express";
 import { CreateProps } from "shared/types/base-model";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { MetricInterface } from "shared/types/metric";
-import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
@@ -83,19 +82,28 @@ export const postMigrateLegacyMetrics = async (
         const datasource = datasources.get(data.datasource);
         if (!datasource) throw new Error("Could not find Data Source");
 
-        // Detected types win, but keep the migration's number formats
-        const formats = new Map(
-          (data.columns || []).map((c) => [c.column, c.numberFormat]),
+        // Detected types win, but keep the migration's number formats and the
+        // string type that `count distinct` needs on a value column
+        const migrated = new Map(
+          (data.columns || []).map((c) => [c.column, c]),
         );
         const { columns, needsBackgroundRefresh, topValuesUpdates } =
           await refreshColumns(context, datasource, { ...data, columns: [] });
         if (!columns.length) {
           throw new Error("SQL did not return any columns");
         }
-        data.columns = columns.map((c) => ({
-          ...c,
-          numberFormat: formats.get(c.column) || c.numberFormat,
-        }));
+        data.columns = columns.map((c) => {
+          const guess = migrated.get(c.column);
+          return {
+            ...c,
+            datatype:
+              guess?.datatype === "string" &&
+              !data.userIdTypes.includes(c.column)
+                ? "string"
+                : c.datatype,
+            numberFormat: guess?.numberFormat || c.numberFormat,
+          };
+        });
         data.columnRefreshPending = needsBackgroundRefresh;
 
         const factTable = await createFactTable(context, data);
@@ -139,9 +147,12 @@ export const postMigrateLegacyMetrics = async (
     }
   }
 
-  // legacy metric id -> fact metric id
+  // legacy metric id -> fact metric id, for this batch only: `replaces` on
+  // other fact metrics is informational
+  const batchIds = new Set(groups.flatMap((g) => g.metrics.map((m) => m.id)));
   const idMap = new Map<string, string>();
   for (const fm of factMetrics) {
+    if (!batchIds.has(fm.id)) continue;
     for (const legacyId of fm.replaces || []) idMap.set(legacyId, fm.id);
   }
   const swap = (ids: string[]) => [
@@ -161,7 +172,7 @@ export const postMigrateLegacyMetrics = async (
   }
 
   let templatesUpdated = 0;
-  if (orgHasPremiumFeature(context.org, "templates")) {
+  if (context.hasPremiumFeature("templates")) {
     for (const template of await context.models.experimentTemplates.getAll()) {
       const updates = {
         goalMetrics: swap(template.goalMetrics || []),

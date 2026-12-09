@@ -448,6 +448,51 @@ describe("groupLegacyMetricsIntoFactTables", () => {
     },
   );
 
+  it.each([
+    ["string", true],
+    ["number", false],
+  ] as const)(
+    "reuses an existing table for count distinct on a %s column: %s",
+    (datatype, reuse) => {
+      const { groups, errors } = groupLegacyMetricsIntoFactTables(
+        [
+          legacy("cd", "SELECT user_id, timestamp, v AS value FROM t", {
+            aggregation: "COUNT(DISTINCT value)",
+          }),
+        ],
+        {
+          ...options(),
+          existingFactTables: [
+            {
+              id: "ft_existing",
+              name: "Existing",
+              sql: "SELECT user_id, timestamp, v FROM t",
+              userIdTypes: ["user_id"],
+              columns: [
+                {
+                  column: "v",
+                  name: "v",
+                  description: "",
+                  datatype,
+                  numberFormat: "",
+                  deleted: false,
+                  dateCreated: new Date(),
+                  dateUpdated: new Date(),
+                },
+              ],
+            },
+          ],
+        },
+      );
+      expect(errors).toEqual([]);
+      expect(groups[0].metrics[0].numerator).toMatchObject({
+        column: "v",
+        aggregation: "count distinct",
+      });
+      expect(groups[0].existing).toBe(reuse);
+    },
+  );
+
   it("maps custom aggregations, ratios and ignoreNulls", () => {
     const { groups, errors } = groupLegacyMetricsIntoFactTables(
       [
@@ -1381,10 +1426,11 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       inverse: true,
       archived: true,
       regressionAdjustmentEnabled: true,
-      managedBy: "",
+      managedBy: "admin",
       tags: ["x"],
       projects: ["p1"],
     });
+    expect(g.metrics[1].managedBy).toBe("");
   });
 
   it("keeps CTEs in the fact table SQL and in the grouping key", () => {

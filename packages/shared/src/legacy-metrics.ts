@@ -31,7 +31,8 @@ import {
 export type ExistingFactTable = Pick<
   FactTableInterface,
   "id" | "name" | "sql" | "userIdTypes" | "timestampColumn"
->;
+> &
+  Partial<Pick<FactTableInterface, "columns">>;
 
 export interface LegacyMetricGroup {
   factTable: Partial<FactTableInterface> &
@@ -595,6 +596,11 @@ function findExistingFactTable(
       e.filters.every((f) => group.elevated.has(f.key)) &&
       (e.dedupe || !needsDedupe) &&
       group.members.every((m) => keepsDistinct(m, e.columns.values())) &&
+      countDistinctColumns(group).every(
+        (column) =>
+          e.table.columns?.find((c) => c.column === column)?.datatype ===
+          "string",
+      ) &&
       [...userIdTypes].every((t) => e.table.userIdTypes.includes(t)) &&
       [...group.columns].every(
         ([alias, expr]) => e.columns.get(alias) === expr,
@@ -675,18 +681,23 @@ function buildFactTableName(group: Group): string {
   return name;
 }
 
+// Fact metrics only allow `count distinct` on a string column
+function countDistinctColumns(group: Group): string[] {
+  return group.members.flatMap((m) =>
+    m.valueAlias && m.numerator.aggregation === "count distinct"
+      ? [group.renames.get(m.metric.id)?.get(m.valueAlias) ?? m.valueAlias]
+      : [],
+  );
+}
+
 function buildColumns(group: Group, now: Date): ColumnInterface[] {
   const userIdTypes = new Set(group.members.flatMap((m) => m.userIdTypes));
   const valueTypes = new Map<string, MetricInterface["type"]>();
-  // Fact metrics only allow `count distinct` on a string column
-  const countDistinct = new Set<string>();
+  const countDistinct = new Set(countDistinctColumns(group));
   for (const m of group.members) {
     if (!m.valueAlias) continue;
     const alias = group.renames.get(m.metric.id)?.get(m.valueAlias);
     valueTypes.set(alias ?? m.valueAlias, m.metric.type);
-    if (m.numerator.aggregation === "count distinct") {
-      countDistinct.add(alias ?? m.valueAlias);
-    }
   }
   return [...group.columns.keys()].map((column) => {
     const valueType = valueTypes.get(column);
@@ -918,7 +929,9 @@ function buildFactMetric(
   const base = {
     id: options.generateFactMetricId(metric),
     organization: metric.organization,
-    managedBy: metric.managedBy === "api" ? ("api" as const) : ("" as const),
+    // Stays official; creating it needs the same plan and permission
+    managedBy:
+      metric.managedBy === "admin" ? ("admin" as const) : ("" as const),
     owner: resolveOwner(metric.owner, options),
     datasource: metric.datasource,
     dateCreated: now,

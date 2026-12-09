@@ -9,7 +9,22 @@ export const migrateLegacyMetricsValidator = z
       .array(
         z
           .object({
-            factTable: createFactTablePropsValidator.extend({ id: z.string() }),
+            // Only what the conversion produces; the rest has its own checks
+            // in the fact table endpoints
+            factTable: createFactTablePropsValidator
+              .pick({
+                name: true,
+                description: true,
+                owner: true,
+                projects: true,
+                tags: true,
+                datasource: true,
+                userIdTypes: true,
+                sql: true,
+                eventName: true,
+                columns: true,
+              })
+              .extend({ id: z.string() }),
             existing: z.boolean(),
             // Empty when the table is only created for a referencing metric
             metrics: z.array(
