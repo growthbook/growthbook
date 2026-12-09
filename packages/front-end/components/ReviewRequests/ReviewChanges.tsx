@@ -69,6 +69,7 @@ import {
 } from "./RuleCards";
 import {
   envToggleField,
+  expandJsonStrings,
   fieldName,
   humanizeField as humanize,
   keyedDiff,
@@ -127,7 +128,9 @@ function sameAnchor(
 }
 
 function json(v: unknown): string {
-  return v === undefined || v === null ? "" : JSON.stringify(v, null, 2);
+  return v === undefined || v === null
+    ? ""
+    : JSON.stringify(expandJsonStrings(v), null, 2);
 }
 
 const CHANGE_LABEL = {
@@ -1156,6 +1159,12 @@ export function CodeChangeSections({
 
 const SPLIT_DIFF_MIN_WIDTH = 760;
 
+// Line numbers as wide as their digits, not the viewer's 50px apiece.
+const CODE_DIFF_STYLES = {
+  contentText: { wordBreak: "break-all" as const },
+  gutter: { minWidth: 0, padding: "0 6px" },
+};
+
 function CodeSection({
   id,
   diff,
@@ -1227,6 +1236,7 @@ function CodeSection({
         rightTitle={narrow ? undefined : sides.after}
         lineCell={lineCell}
         alwaysShowLines={commentedLines}
+        styles={CODE_DIFF_STYLES}
       />
     </div>
   );

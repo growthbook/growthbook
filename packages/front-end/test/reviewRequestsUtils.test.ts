@@ -7,6 +7,7 @@ import type {
 import {
   anchorFieldLabel,
   commentThreads,
+  expandJsonStrings,
   compactAge,
   entityNoun,
   envToggleField,
@@ -886,5 +887,22 @@ describe("verdict lines", () => {
         history: NO_HISTORY,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("expandJsonStrings", () => {
+  it("opens up strings holding JSON objects or lists, at any depth", () => {
+    expect(
+      expandJsonStrings({
+        value: '{"a":[1,"{\\"b\\":2}"]}',
+        variations: [{ value: "[1, 2]" }],
+      }),
+    ).toEqual({ value: { a: [1, { b: 2 }] }, variations: [{ value: [1, 2] }] });
+  });
+
+  it("leaves other strings, and ones that don't parse, as they are", () => {
+    expect(
+      expandJsonStrings({ a: "true", b: "12", c: "{not json", d: "hi" }),
+    ).toEqual({ a: "true", b: "12", c: "{not json", d: "hi" });
   });
 });

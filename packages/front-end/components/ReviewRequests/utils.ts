@@ -740,3 +740,24 @@ export function threadHas(item: ThreadItem, commentId: string): boolean {
       item.replies.some((r) => r.id === commentId))
   );
 }
+
+// Strings holding a JSON object or list, such as a flag's value, opened up so
+// a diff shows them line by line. A string that doesn't parse stays as it is.
+export function expandJsonStrings(v: unknown): unknown {
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (!s.startsWith("{") && !s.startsWith("[")) return v;
+    try {
+      return expandJsonStrings(JSON.parse(s));
+    } catch {
+      return v;
+    }
+  }
+  if (Array.isArray(v)) return v.map(expandJsonStrings);
+  if (v !== null && typeof v === "object") {
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, expandJsonStrings(x)]),
+    );
+  }
+  return v;
+}
