@@ -18,6 +18,7 @@ import { ApiOrganization } from "shared/validators";
 import { getStampedOrgLimits } from "back-end/src/services/plan-limits";
 import { upgradeOrganizationDoc } from "back-end/src/util/migrations";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import { NotFoundError } from "back-end/src/util/errors";
 import {
   ToInterface,
@@ -605,12 +606,18 @@ export async function getOrganizationsWithNorthStars() {
   return withNorthStars.map(toInterface);
 }
 
-// For the retention job: the orgs that opted in to result retention
+// For the retention job: the orgs that opted in to result retention. A value
+// in config.yml overrides every org's stored setting, as it does on reads.
 export async function getOrganizationIdsWithProductAnalyticsRetention(): Promise<
   string[]
 > {
+  const fromConfig =
+    getConfigOrganizationSettings().productAnalyticsResultRetentionEnabled;
+  if ((fromConfig ?? null) !== null && !fromConfig) return [];
   const docs = await OrganizationModel.find(
-    { "settings.productAnalyticsResultRetentionEnabled": true },
+    fromConfig
+      ? {}
+      : { "settings.productAnalyticsResultRetentionEnabled": true },
     { id: 1 },
   ).lean();
   return docs.map((d) => d.id);

@@ -16,6 +16,7 @@ import {
   run,
 } from "back-end/src/jobs/expireProductAnalyticsResults";
 import { getBackendFeatureValue } from "back-end/src/services/growthbook";
+import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -27,6 +28,13 @@ jest.mock("back-end/src/services/growthbook", () => ({
   getBackendFeatureValue: jest.fn(),
 }));
 const flagMock = getBackendFeatureValue as jest.Mock;
+
+// config.yml is read from disk on self-hosted installs
+jest.mock("back-end/src/init/config", () => ({
+  ...jest.requireActual("back-end/src/init/config"),
+  getConfigOrganizationSettings: jest.fn(() => ({})),
+}));
+const configSettingsMock = getConfigOrganizationSettings as jest.Mock;
 function setFlags(flags: Record<string, unknown>) {
   flagMock.mockImplementation((key: string, fallback: unknown) =>
     key in flags ? flags[key] : fallback,
@@ -125,7 +133,10 @@ describe("expireProductAnalyticsResults", () => {
 
   afterAll(disconnectTestMongo);
 
-  beforeEach(() => setFlags({}));
+  beforeEach(() => {
+    setFlags({});
+    configSettingsMock.mockReturnValue({});
+  });
 
   afterEach(async () => {
     await Promise.all(
@@ -218,6 +229,29 @@ describe("expireProductAnalyticsResults", () => {
     });
     expect(savedQuery?.results.results).toHaveLength(1);
     expect(savedQuery?.resultsExpiredAt).toBeUndefined();
+  });
+
+  it("follows a retention setting in config.yml over each org's stored one", async () => {
+    await collection("analyticsexploration").insertMany([
+      { id: "ae_opted_in", organization: org.id, dateCreated: OLD() },
+      { id: "ae_other", organization: otherOrg.id, dateCreated: OLD() },
+    ]);
+    const remaining = async () =>
+      (await collection("analyticsexploration").find().toArray()).map(
+        (d) => d.id,
+      );
+
+    configSettingsMock.mockReturnValue({
+      productAnalyticsResultRetentionEnabled: false,
+    });
+    await run();
+    expect(await remaining()).toEqual(["ae_opted_in", "ae_other"]);
+
+    configSettingsMock.mockReturnValue({
+      productAnalyticsResultRetentionEnabled: true,
+    });
+    await run();
+    expect(await remaining()).toEqual([]);
   });
 
   it("shows old results to an org that has not opted in", async () => {
