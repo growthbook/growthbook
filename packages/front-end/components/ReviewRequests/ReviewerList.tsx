@@ -316,7 +316,7 @@ export function AskReviewers({
     setNonApprover(null);
     setQuery("");
     await mutate();
-    search.current?.focus();
+    if (!sheet) search.current?.focus();
   };
 
   const change = (next: boolean) => {
