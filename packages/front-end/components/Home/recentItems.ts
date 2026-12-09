@@ -1,11 +1,8 @@
 import { getMetricLink } from "shared/experiments";
-import type { EntityType } from "shared/types/audit";
+import type { AuditInterface, EntityType } from "shared/types/audit";
 import type { ItemType } from "./itemTypes";
 
-export type HistoryEvent = {
-  entity: { object: string; id: string };
-  dateCreated: string;
-};
+export type HistoryEvent = Pick<AuditInterface, "entity" | "dateCreated">;
 
 export type Lookup = (
   id: string,
@@ -41,7 +38,7 @@ export function soleProject(
   return projects?.length === 1 ? projects[0] : null;
 }
 
-function isRecentSource(object: string): object is RecentSource {
+function isRecentSource(object: EntityType): object is RecentSource {
   return Object.hasOwn(RECENT_LINKS, object);
 }
 
@@ -53,7 +50,8 @@ export function recentItems(
   const seen = new Set<string>();
   const out: RecentItem[] = [];
   const newestFirst = [...events].sort(
-    (a, b) => Date.parse(b.dateCreated) - Date.parse(a.dateCreated),
+    (a, b) =>
+      new Date(b.dateCreated).getTime() - new Date(a.dateCreated).getTime(),
   );
   for (const { entity, dateCreated } of newestFirst) {
     if (out.length >= max) break;

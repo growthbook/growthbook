@@ -1,4 +1,5 @@
 import {
+  HistoryEvent,
   Lookup,
   recentItems,
   soleProject,
@@ -14,17 +15,29 @@ function known(items: Record<string, { name: string; projectId?: string }>) {
 
 const none: Lookup = () => undefined;
 
-function event(object: string, id: string, dateCreated: string) {
-  return { entity: { object, id }, dateCreated };
+function event(
+  entity: HistoryEvent["entity"],
+  dateCreated: string,
+): HistoryEvent {
+  return { entity, dateCreated: new Date(dateCreated) };
 }
 
 describe("recentItems", () => {
   it("keeps the newest event for an item edited more than once", () => {
     const items = recentItems(
       [
-        event("feature", "checkout-v2", "2026-12-03T10:00:00.000Z"),
-        event("experiment", "exp_1", "2026-12-03T09:00:00.000Z"),
-        event("feature", "checkout-v2", "2026-12-02T08:00:00.000Z"),
+        event(
+          { object: "feature", id: "checkout-v2" },
+          "2026-12-03T10:00:00.000Z",
+        ),
+        event(
+          { object: "experiment", id: "exp_1" },
+          "2026-12-03T09:00:00.000Z",
+        ),
+        event(
+          { object: "feature", id: "checkout-v2" },
+          "2026-12-02T08:00:00.000Z",
+        ),
       ],
       {
         experiment: known({
@@ -58,10 +71,22 @@ describe("recentItems", () => {
   it("orders items newest first whatever order the events arrive in", () => {
     const items = recentItems(
       [
-        event("feature", "old-flag", "2026-12-01T10:00:00.000Z"),
-        event("feature", "new-flag", "2026-12-03T10:00:00.000Z"),
-        event("feature", "old-flag", "2026-12-02T10:00:00.000Z"),
-        event("feature", "mid-flag", "2026-12-02T12:00:00.000Z"),
+        event(
+          { object: "feature", id: "old-flag" },
+          "2026-12-01T10:00:00.000Z",
+        ),
+        event(
+          { object: "feature", id: "new-flag" },
+          "2026-12-03T10:00:00.000Z",
+        ),
+        event(
+          { object: "feature", id: "old-flag" },
+          "2026-12-02T10:00:00.000Z",
+        ),
+        event(
+          { object: "feature", id: "mid-flag" },
+          "2026-12-02T12:00:00.000Z",
+        ),
       ],
       {
         experiment: none,
@@ -87,7 +112,10 @@ describe("recentItems", () => {
     );
     const items = recentItems(
       Array.from({ length: 8 }, (_, i) =>
-        event("feature", `flag-${i}`, `2026-12-0${8 - i}T00:00:00.000Z`),
+        event(
+          { object: "feature", id: `flag-${i}` },
+          `2026-12-0${8 - i}T00:00:00.000Z`,
+        ),
       ),
       {
         experiment: none,
@@ -109,9 +137,15 @@ describe("recentItems", () => {
   it("skips objects it can't link to and items that were deleted, without spending a slot", () => {
     const items = recentItems(
       [
-        event("datasource", "ds_1", "2026-12-03T06:00:00.000Z"),
-        event("experiment", "exp_gone", "2026-12-03T05:00:00.000Z"),
-        event("savedGroup", "grp_1", "2026-12-03T04:00:00.000Z"),
+        event({ object: "datasource", id: "ds_1" }, "2026-12-03T06:00:00.000Z"),
+        event(
+          { object: "experiment", id: "exp_gone" },
+          "2026-12-03T05:00:00.000Z",
+        ),
+        event(
+          { object: "savedGroup", id: "grp_1" },
+          "2026-12-03T04:00:00.000Z",
+        ),
       ],
       {
         experiment: none,
@@ -136,8 +170,14 @@ describe("recentItems", () => {
   it("links a fact metric to its own page", () => {
     const items = recentItems(
       [
-        event("metric", "fact__revenue", "2026-12-03T02:00:00.000Z"),
-        event("metric", "met_signups", "2026-12-03T01:00:00.000Z"),
+        event(
+          { object: "metric", id: "fact__revenue" },
+          "2026-12-03T02:00:00.000Z",
+        ),
+        event(
+          { object: "metric", id: "met_signups" },
+          "2026-12-03T01:00:00.000Z",
+        ),
       ],
       {
         experiment: none,
