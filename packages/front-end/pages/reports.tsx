@@ -60,8 +60,7 @@ const ReportsPage = (): React.ReactElement => {
         if (onlyMyReports) {
           return r.userId === userId;
         } else {
-          // when showing 'all' show all your reports, but only published reports from everyone else (or if status isn't set because it was before the change)
-          return r.userId === userId || r?.status === "published" || !r?.status;
+          return r.userId === userId || r.shareLevel !== "private";
         }
       });
     },
