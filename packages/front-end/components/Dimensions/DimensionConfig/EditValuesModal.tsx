@@ -75,6 +75,8 @@ export default function EditValuesModal({
   const setMode = (m: DimensionValuesMode) => setDraft({ mode: m, selected });
   const setSelected = (next: string[]) => setDraft({ mode, selected: next });
   const [added, setAdded] = useState<string[]>([]);
+  // The empty state only opens the modal; once left, both modes stay shown
+  const [leftEmptyState, setLeftEmptyState] = useState(false);
   const [newValue, setNewValue] = useState("");
   const [refreshRunId, setRefreshRunId] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -196,7 +198,8 @@ export default function EditValuesModal({
   const hasAnyValues = entry.values.length > 0 || topValues.length > 0;
   const changedCount = pendingRun?.changedDimensions.length ?? 0;
   // Nothing to choose from yet, so the first step is getting values
-  const empty = mode === "topValues" && !hasAnyValues;
+  const noTopValues = mode === "topValues" && !hasAnyValues;
+  const empty = noTopValues && !leftEmptyState;
   const refreshResult = !pendingRun
     ? null
     : !entry.values.length
@@ -311,7 +314,12 @@ export default function EditValuesModal({
                   Cancel refresh
                 </Button>
               ) : (
-                <Link onClick={() => setMode("custom")}>
+                <Link
+                  onClick={() => {
+                    setLeftEmptyState(true);
+                    setMode("custom");
+                  }}
+                >
                   Skip and Add Manually
                 </Link>
               )}
@@ -376,7 +384,11 @@ export default function EditValuesModal({
                     disabled={refreshing}
                     onClick={startRefresh}
                   >
-                    {refreshing ? "Refreshing…" : "Refresh"}
+                    {refreshing
+                      ? "Refreshing…"
+                      : noTopValues
+                        ? "Get Top Values"
+                        : "Refresh"}
                   </Button>
                   {refreshing && (
                     <Button variant="ghost" size="sm" onClick={cancelRefresh}>
@@ -395,155 +407,161 @@ export default function EditValuesModal({
                   {refreshResult}
                 </Callout>
               )}
-              <Table variant="list" stickyHeader={false} roundedCorners>
-                <TableHeader>
-                  <TableRow>
-                    {mode === "custom" && (
-                      <TableColumnHeader width="44px">
-                        <VisuallyHidden>Include</VisuallyHidden>
+              {noTopValues ? (
+                <Text color="text-low">
+                  No values yet. Get top values to find the most common ones.
+                </Text>
+              ) : (
+                <Table variant="list" stickyHeader={false} roundedCorners>
+                  <TableHeader>
+                    <TableRow>
+                      {mode === "custom" && (
+                        <TableColumnHeader width="44px">
+                          <VisuallyHidden>Include</VisuallyHidden>
+                        </TableColumnHeader>
+                      )}
+                      <TableColumnHeader>Value</TableColumnHeader>
+                      <TableColumnHeader justify="end">
+                        Share of traffic
                       </TableColumnHeader>
-                    )}
-                    <TableColumnHeader>Value</TableColumnHeader>
-                    <TableColumnHeader justify="end">
-                      Share of traffic
-                    </TableColumnHeader>
-                    {mode === "custom" && (
-                      <TableColumnHeader width="44px">
-                        <VisuallyHidden>Remove</VisuallyHidden>
-                      </TableColumnHeader>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(mode === "custom" ? customOptions : valuesToSave).map(
-                    (value) => {
-                      const checked = selected.includes(value);
-                      const share = shares.get(value);
-                      return (
-                        <TableRow key={value}>
-                          {mode === "custom" && (
-                            <TableCell>
-                              <Flex justify="center">
-                                <Checkbox
-                                  value={checked}
-                                  disabled={refreshing || (!checked && atCap)}
-                                  disabledMessage={
-                                    !checked && atCap
-                                      ? `Up to ${MAX_DIMENSION_VALUES} values`
-                                      : undefined
-                                  }
-                                  setValue={(v) =>
-                                    setSelected(
-                                      v
-                                        ? [...selected, value]
-                                        : selected.filter((c) => c !== value),
-                                    )
-                                  }
-                                  label={
-                                    <VisuallyHidden>
-                                      Include {value}
-                                    </VisuallyHidden>
-                                  }
-                                />
-                              </Flex>
-                            </TableCell>
-                          )}
-                          <TableCell>
-                            <Text mono>{value}</Text>
-                          </TableCell>
-                          <TableCell justify="end">
-                            {share === undefined ? (
-                              <Text color="text-low">—</Text>
-                            ) : (
-                              formatShare(share)
-                            )}
-                          </TableCell>
-                          {mode === "custom" && (
-                            <TableCell>
-                              {added.includes(value) && (
-                                <Flex align="center" justify="center">
-                                  <IconButton
-                                    type="button"
-                                    variant="ghost"
-                                    color="gray"
-                                    size="1"
-                                    // Ghost buttons pull in their padding, which
-                                    // throws off the row's centering
-                                    m="0"
-                                    aria-label={`Remove ${value}`}
-                                    disabled={refreshing}
-                                    onClick={() => removeValue(value)}
-                                  >
-                                    <PiX />
-                                  </IconButton>
+                      {mode === "custom" && (
+                        <TableColumnHeader width="44px">
+                          <VisuallyHidden>Remove</VisuallyHidden>
+                        </TableColumnHeader>
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(mode === "custom" ? customOptions : valuesToSave).map(
+                      (value) => {
+                        const checked = selected.includes(value);
+                        const share = shares.get(value);
+                        return (
+                          <TableRow key={value}>
+                            {mode === "custom" && (
+                              <TableCell>
+                                <Flex justify="center">
+                                  <Checkbox
+                                    value={checked}
+                                    disabled={refreshing || (!checked && atCap)}
+                                    disabledMessage={
+                                      !checked && atCap
+                                        ? `Up to ${MAX_DIMENSION_VALUES} values`
+                                        : undefined
+                                    }
+                                    setValue={(v) =>
+                                      setSelected(
+                                        v
+                                          ? [...selected, value]
+                                          : selected.filter((c) => c !== value),
+                                      )
+                                    }
+                                    label={
+                                      <VisuallyHidden>
+                                        Include {value}
+                                      </VisuallyHidden>
+                                    }
+                                  />
                                 </Flex>
+                              </TableCell>
+                            )}
+                            <TableCell>
+                              <Text mono>{value}</Text>
+                            </TableCell>
+                            <TableCell justify="end">
+                              {share === undefined ? (
+                                <Text color="text-low">—</Text>
+                              ) : (
+                                formatShare(share)
                               )}
                             </TableCell>
-                          )}
-                        </TableRow>
-                      );
-                    },
-                  )}
-                  {showOther && (
-                    <TableRow>
-                      {mode === "custom" && <TableCell />}
-                      <TableCell>
-                        <Text color="text-low">
-                          Other
-                          {otherCount !== null &&
-                            !otherUnknown &&
-                            ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
-                        </Text>
-                      </TableCell>
-                      <TableCell justify="end">
-                        <Text color="text-low">
-                          {otherUnknown ? "—" : formatShare(otherShare ?? 0)}
-                        </Text>
-                      </TableCell>
-                      {mode === "custom" && <TableCell />}
-                    </TableRow>
-                  )}
-                  {mode === "custom" && (
-                    <TableRow>
-                      <TableCell />
-                      <TableCell colSpan={2}>
-                        <Flex gap="2" align="start">
-                          <Box flexGrow="1">
-                            <TextField
+                            {mode === "custom" && (
+                              <TableCell>
+                                {added.includes(value) && (
+                                  <Flex align="center" justify="center">
+                                    <IconButton
+                                      type="button"
+                                      variant="ghost"
+                                      color="gray"
+                                      size="1"
+                                      // Ghost buttons pull in their padding, which
+                                      // throws off the row's centering
+                                      m="0"
+                                      aria-label={`Remove ${value}`}
+                                      disabled={refreshing}
+                                      onClick={() => removeValue(value)}
+                                    >
+                                      <PiX />
+                                    </IconButton>
+                                  </Flex>
+                                )}
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      },
+                    )}
+                    {showOther && (
+                      <TableRow>
+                        {mode === "custom" && <TableCell />}
+                        <TableCell>
+                          <Text color="text-low">
+                            Other
+                            {otherCount !== null &&
+                              !otherUnknown &&
+                              ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
+                          </Text>
+                        </TableCell>
+                        <TableCell justify="end">
+                          <Text color="text-low">
+                            {otherUnknown ? "—" : formatShare(otherShare ?? 0)}
+                          </Text>
+                        </TableCell>
+                        {mode === "custom" && <TableCell />}
+                      </TableRow>
+                    )}
+                    {mode === "custom" && (
+                      <TableRow>
+                        <TableCell />
+                        <TableCell colSpan={2}>
+                          <Flex gap="2" align="start">
+                            <Box flexGrow="1">
+                              <TextField
+                                size="sm"
+                                aria-label="Add a value"
+                                placeholder="Add a value"
+                                value={newValue}
+                                disabled={refreshing || atCap}
+                                onChange={(e) => setNewValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  // Enter adds the value rather than submitting the modal
+                                  if (e.key !== "Enter") return;
+                                  e.preventDefault();
+                                  addValue();
+                                }}
+                                helpText={
+                                  atCap
+                                    ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
+                                    : undefined
+                                }
+                              />
+                            </Box>
+                            <Button
+                              variant="outline"
                               size="sm"
-                              aria-label="Add a value"
-                              placeholder="Add a value"
-                              value={newValue}
-                              disabled={refreshing || atCap}
-                              onChange={(e) => setNewValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                // Enter adds the value rather than submitting the modal
-                                if (e.key !== "Enter") return;
-                                e.preventDefault();
-                                addValue();
-                              }}
-                              helpText={
-                                atCap
-                                  ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
-                                  : undefined
-                              }
-                            />
-                          </Box>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={!canAdd}
-                            onClick={addValue}
-                          >
-                            Add
-                          </Button>
-                        </Flex>
-                      </TableCell>
-                      <TableCell />
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+                              disabled={!canAdd}
+                              onClick={addValue}
+                            >
+                              Add
+                            </Button>
+                          </Flex>
+                        </TableCell>
+                        <TableCell />
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              )}
               {mode === "custom" && selected.length === 0 && (
                 <HelperText status="info">
                   Select or add at least one value to save a custom list.
