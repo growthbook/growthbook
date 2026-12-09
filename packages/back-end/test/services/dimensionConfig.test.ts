@@ -154,9 +154,9 @@ describe("saveDimensionConfig", () => {
 
     const { datasource, precomputed, read } = await stored();
     expect(datasource?.exposureDimensionSettingsConfirmed).toBe(true);
+    // browser had no values, so its derived "off" isn't stored as a choice
     expect(read?.exposureDimensionSettings).toEqual([
       { dimension: "exp:country", precompute: false },
-      { dimension: "exp:browser", precompute: false },
     ]);
     expect(read?.queries?.exposure?.[0].postStratificationDimensions).toEqual(
       [],

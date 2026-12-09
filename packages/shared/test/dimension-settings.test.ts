@@ -346,6 +346,23 @@ describe("applyDimensionConfigChanges", () => {
     ]);
   });
 
+  it("stores derived flags that are off only once settings are confirmed", () => {
+    const changeOn = [{ dimension: "exp:on", precompute: false }];
+    expect(
+      applyDimensionConfigChanges(current, changeOn).settings
+        .exposureDimensionSettings,
+    ).toEqual([{ dimension: "exp:on", precompute: false }]);
+    expect(
+      applyDimensionConfigChanges(
+        { ...current, exposureDimensionSettingsConfirmed: true },
+        changeOn,
+      ).settings.exposureDimensionSettings,
+    ).toEqual([
+      { dimension: "exp:on", precompute: false },
+      { dimension: "exp:off", precompute: false },
+    ]);
+  });
+
   it("drops unchanged flags and rejects unknown dimensions", () => {
     expect(
       applyDimensionConfigChanges(current, [

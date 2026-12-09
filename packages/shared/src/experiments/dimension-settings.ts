@@ -252,7 +252,12 @@ export function applyDimensionConfigChanges(
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );
-  const stored = [...(settings.exposureDimensionSettings ?? [])];
+  // Derived settings are off for every column without values, which nobody
+  // chose, so only the derived "on" flags are kept when first confirming. A
+  // column with no setting gets pre-computed when it gets values.
+  const stored = (settings.exposureDimensionSettings ?? []).filter(
+    (s) => settings.exposureDimensionSettingsConfirmed || s.precompute,
+  );
   const changes: DimensionConfigChange[] = [];
 
   new Map(columnSettings.map((s) => [s.dimension, s.precompute])).forEach(
