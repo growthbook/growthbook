@@ -36,16 +36,16 @@ export default function DataRetentionSettings() {
 
   return (
     <SettingsGroup
-      id="pa-retention"
-      title="Query Results"
-      description="Query results can contain personal data. Your queries, charts, and dashboards are always kept."
+      id="retention-policies"
+      title="Retention Policies"
+      description="Each policy is off by default and applies to your whole organization. Removed data can't be recovered."
       keywords="data retention product analytics results delete personal data pii explorer dashboards custom sql reports"
     >
       <UnsavedMark name="productAnalyticsResultRetentionEnabled">
         <Checkbox
           id="toggle-productAnalyticsResultRetentionEnabled"
-          label={`Remove query results after ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days`}
-          description="Covers Explorer results, results stored for dashboard blocks, and Custom SQL Report rows. Removed results can't be recovered; run the query again to get fresh results."
+          label={`Remove product analytics query results after ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days`}
+          description="Explorer results, results stored for dashboard blocks, and Custom SQL Report rows. Your queries, charts, and dashboards are kept; run a query again to get fresh results."
           disabled={!canEdit}
           value={!!watch("productAnalyticsResultRetentionEnabled")}
           setValue={(value) => {
