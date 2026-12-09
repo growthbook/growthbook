@@ -494,6 +494,11 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
       ...overrides,
     }) as unknown as ExperimentInterface;
 
+  const precomputeOn = {
+    ...(context as object),
+    org: { id: "org_1", settings: { disablePrecomputedDimensions: false } },
+  } as never;
+
   beforeEach(() => {
     jest.clearAllMocks();
     (findDimensionsByOrganization as jest.Mock).mockResolvedValue([
@@ -517,11 +522,36 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
   it("requests none without a writable pipeline", async () => {
     expect(
       await getRequestedPrecomputedUnitDimensionIds({
-        context,
+        context: precomputeOn,
         experiment: experiment(),
         datasource: datasource({ allowWriting: false }),
       }),
     ).toEqual([]);
+  });
+
+  it("requests none of the Data Source's while the org has pre-compute off", async () => {
+    for (const disablePrecomputedDimensions of [true, undefined]) {
+      expect(
+        await getRequestedPrecomputedUnitDimensionIds({
+          context: {
+            ...(context as object),
+            org: { id: "org_1", settings: { disablePrecomputedDimensions } },
+          } as never,
+          experiment: experiment(),
+          datasource: datasource(writableEphemeralPipeline),
+        }),
+      ).toEqual([]);
+    }
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context,
+        experiment: experiment({
+          overridePrecomputedUnitDimensions: true,
+          precomputedUnitDimensionIds: ["dim_off"],
+        }),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual(["dim_off"]);
   });
 
   it("plans the Data Source's dimensions for an experiment without its own list", async () => {
@@ -532,7 +562,7 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
     );
     const plan = (pipelineSettings: Record<string, unknown>) =>
       planSnapshotDimensions({
-        context,
+        context: precomputeOn,
         experiment: {
           ...experiment(),
           type: "standard",
