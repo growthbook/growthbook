@@ -2,6 +2,7 @@ import type { Response } from "express";
 import type { z } from "zod";
 import type {
   ChannelId,
+  NotificationEntity,
   NotificationInterface,
   putUserNotificationSettingsBody,
 } from "shared/validators";
@@ -218,6 +219,19 @@ export async function postRead(
   await context.models.notifications.markRead(row.id, typesClosedByRead());
   invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
+}
+
+export async function postResolve(
+  req: AuthRequest<{ entity: NotificationEntity }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const resolved = await context.models.notifications.markReadAbout(
+    req.body.entity,
+    typesClosedByRead(),
+  );
+  if (resolved) invalidateBadge(context.org.id, context.userId);
+  res.status(200).json({ status: 200, resolved });
 }
 
 export async function postReadAll(req: AuthRequest, res: Response) {

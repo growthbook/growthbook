@@ -71,7 +71,7 @@ function Row({
   onOpen: (n: NotificationRow) => void;
 }) {
   const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
-  // Only "Show read" lists these: what is still news shows at full strength.
+  // Only "All" lists these: what is unresolved shows at full strength.
   const past = isSettled(n) || (!n.unread && !isOpenAsk(n));
   return (
     <button
@@ -105,7 +105,8 @@ function Panel({
   panelRef: RefObject<HTMLDivElement>;
 }) {
   const { apiCall } = useAuth();
-  // Unread: what's still news, and asks still waiting on me. All: history.
+  // Unresolved: news I haven't seen, and asks still waiting on me. All:
+  // history too.
   const [showRead, setShowRead] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const view = showRead ? "all" : "relevant";
@@ -174,7 +175,7 @@ function Panel({
         <Box flexGrow="1" />
         <DropdownMenu
           trigger={FilterHeading({
-            heading: showRead ? "All" : "Unread",
+            heading: showRead ? "All" : "Unresolved",
             open: filterOpen,
           })}
           variant="soft"
@@ -184,7 +185,7 @@ function Panel({
         >
           <DropdownMenuLabel>Show</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => pickView(false)}>
-            <FilterItem item="Unread" exists={!showRead} />
+            <FilterItem item="Unresolved" exists={!showRead} />
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => pickView(true)}>
             <FilterItem item="All" exists={showRead} />
@@ -204,7 +205,7 @@ function Panel({
             await refresh();
           }}
         >
-          Mark all read
+          Resolve all
         </Link>
       </div>
       <div className={styles.list}>
@@ -278,7 +279,9 @@ function Bell() {
         <button
           type="button"
           className={styles.trigger}
-          aria-label={count ? `Notifications, ${count} open` : "Notifications"}
+          aria-label={
+            count ? `Notifications, ${count} unresolved` : "Notifications"
+          }
         >
           <PiBell size={16} />
           {count > 0 && (

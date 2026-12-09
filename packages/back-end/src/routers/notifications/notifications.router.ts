@@ -1,6 +1,9 @@
 import express from "express";
 import { z } from "zod";
-import { putUserNotificationSettingsBody } from "shared/validators";
+import {
+  notificationEntitySchema,
+  putUserNotificationSettingsBody,
+} from "shared/validators";
 import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
@@ -30,6 +33,15 @@ router.get(
 router.get("/badge", notificationsController.getBadge);
 
 router.post("/read-all", notificationsController.postReadAll);
+
+// Viewing what notifications are about resolves the news among them.
+router.post(
+  "/resolve",
+  validateRequestMiddleware({
+    body: z.object({ entity: notificationEntitySchema }).strict(),
+  }),
+  notificationsController.postResolve,
+);
 
 router.post(
   "/:id/read",

@@ -64,6 +64,7 @@ import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
+import { useResolveNotificationsAbout } from "@/components/Notifications/useResolveNotificationsAbout";
 import ApprovalStatusBand, {
   type ReviewTodoSummary,
 } from "@/components/Reviews/ApprovalStatusBand";
@@ -325,6 +326,15 @@ function ReviewAndPublishRevision<T>({
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
+  useResolveNotificationsAbout(
+    actionsOnly
+      ? null
+      : {
+          type: revision.target.type,
+          id: revision.target.id,
+          revisionId: revision.id,
+        },
+  );
   const mutate = useCallback(async () => {
     await Promise.all([mutateRevision(), refreshNotifications()]);
   }, [mutateRevision, refreshNotifications]);

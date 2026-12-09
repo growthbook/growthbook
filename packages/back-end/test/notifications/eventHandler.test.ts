@@ -411,6 +411,41 @@ test("reading a mention settles it; reading a review ask does not", async () => 
   });
 });
 
+test("viewing a revision resolves my news about it, not its asks or other revisions", async () => {
+  await emit(requested());
+  await emit(
+    storedEvent(
+      "commented",
+      featurePayload({
+        reviewer: reviewer("u_guy"),
+        reviewComment: "Look [@Priya](mention:user/u_priya)",
+        commentId: "c1",
+        mentionedUserIds: ["u_priya"],
+      }),
+      { actor: "u_guy" },
+    ),
+  );
+  const notifications = context.models.notifications;
+  const about = (version: number) =>
+    notifications.markReadAbout(
+      { type: "feature", id: "feat_x", version },
+      typesClosedByRead(),
+    );
+
+  expect(await about(6)).toBe(false);
+  expect(await find("u_priya", "mentions.created")).toMatchObject({
+    open: true,
+  });
+
+  expect(await about(5)).toBe(true);
+  expect(await find("u_priya", "mentions.created")).toMatchObject({
+    open: false,
+  });
+  expect(await find("team_platform", "reviews.requested")).toMatchObject({
+    open: true,
+  });
+});
+
 test("an edited comment shows the old text until the edit event is handled", async () => {
   await emit(commented("u_guy", BODY));
   const hydrated = new Map([

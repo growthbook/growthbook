@@ -1,6 +1,7 @@
 import type { Filter, Document } from "mongodb";
 import { teamsForMember } from "shared/permissions";
 import {
+  NotificationEntity,
   NotificationInterface,
   NotificationRecipient,
   notificationSchema,
@@ -8,7 +9,10 @@ import {
   toRecipient,
 } from "shared/validators";
 import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
-import type { FoldFields } from "back-end/src/notifications/entities";
+import {
+  entityFilter,
+  type FoldFields,
+} from "back-end/src/notifications/entities";
 import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
 import { invalidateOrgBadges } from "back-end/src/notifications/center";
 import {
@@ -235,6 +239,26 @@ export class NotificationModel extends BaseClass {
       writes.rest.update,
     );
     return rest.modifiedCount > 0;
+  }
+
+  // Marks my rows about one entity (a revision) read by me: news about it is
+  // resolved, asks stay until answered. Whether any row changed.
+  public async markReadAbout(
+    entity: NotificationEntity,
+    infoTypes: string[],
+  ): Promise<boolean> {
+    const writes = this.readWrites(entityFilter(toEntity(entity)), infoTypes);
+    if (!writes) return false;
+    const collection = this._dangerousGetCollection();
+    const own = await collection.updateMany(
+      writes.own.filter,
+      writes.own.update,
+    );
+    const rest = await collection.updateMany(
+      writes.rest.filter,
+      writes.rest.update,
+    );
+    return own.modifiedCount + rest.modifiedCount > 0;
   }
 
   // Marks every row for me and my teams created up to `before` read by me.
