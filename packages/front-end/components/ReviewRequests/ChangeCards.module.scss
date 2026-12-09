@@ -728,10 +728,15 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   opacity: 1;
 }
 
-// Touch screens have no hover, so they would never show.
+// Touch screens have no hover, so they would never show. A raw diff's line
+// takes a tap anywhere, so its own shows only once it has comments.
 @media (hover: none) {
   .bub {
     opacity: 1;
+  }
+
+  .lineSpot .bub:not(.bubShown, .bubOn) {
+    opacity: 0;
   }
 }
 
