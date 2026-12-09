@@ -1,0 +1,16 @@
+// Never wider than the room beside the trigger; a long option truncates.
+.content {
+  max-width: var(--radix-select-content-available-width);
+
+  // The scroll area's content otherwise grows to its widest option.
+  :global(.rt-ScrollAreaViewport) > div {
+    width: auto;
+  }
+
+  :global(.rt-SelectItem) > :not(:global(.rt-SelectItemIndicator)) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

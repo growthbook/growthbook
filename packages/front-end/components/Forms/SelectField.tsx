@@ -19,6 +19,7 @@ import clsx from "clsx";
 import { PiXBold, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
+import WindowBoundMenu from "@/components/Forms/WindowBoundMenu";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
@@ -556,6 +557,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
@@ -602,6 +604,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    Menu: WindowBoundMenu,
                     MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
