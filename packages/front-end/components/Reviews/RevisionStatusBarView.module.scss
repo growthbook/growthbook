@@ -61,3 +61,10 @@
       "error error";
   }
 }
+
+// On a phone the revision picker, on its own row just above, already shows it.
+@media (max-width: 767px) {
+  .badge {
+    display: none;
+  }
+}

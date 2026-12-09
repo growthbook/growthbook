@@ -871,6 +871,16 @@ pre {
     z-index: 930;
   }
 }
+// The viewed revision's status bar pins under the tab row. On a phone it
+// scrolls with the page, leaving the screen to the content.
+.details-status-bar {
+  position: sticky;
+  top: var(--tabs-bottom);
+  z-index: 929;
+  @media (max-width: 767px) {
+    position: static;
+  }
+}
 // Narrow, the revision picker takes a row of its own under the tabs, so the
 // tabs keep the width their names need.
 @media (max-width: 767px) {

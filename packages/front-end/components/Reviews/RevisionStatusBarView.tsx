@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PageBleed } from "@/components/Layout/PageFrame";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import Text from "@/ui/Text";
 import styles from "./RevisionStatusBarView.module.scss";
 
@@ -9,11 +10,17 @@ import styles from "./RevisionStatusBarView.module.scss";
 // grows it.
 const REVISION_STATUS_BAR_HEIGHT_PX = 48;
 
-// Its message wraps, so what sticks beneath it reads its real height.
+// Below this the bar scrolls with the page instead of pinning under the tabs.
+// Keep in sync with .details-status-bar in global.scss.
+const UNPINNED_QUERY = "(max-width: 767px)";
+
+// Its message wraps, so what sticks beneath it reads its real height; none
+// where it doesn't pin.
 export function useRevisionStatusBarHeight(): [
   (el: HTMLDivElement | null) => void,
   number,
 ] {
+  const unpinned = useMediaQuery(UNPINNED_QUERY);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(REVISION_STATUS_BAR_HEIGHT_PX);
   useEffect(() => {
@@ -24,7 +31,7 @@ export function useRevisionStatusBarHeight(): [
     observer.observe(el);
     return () => observer.disconnect();
   }, [el]);
-  return [setEl, height];
+  return [setEl, unpinned ? 0 : height];
 }
 
 /**
@@ -57,7 +64,8 @@ export default function RevisionStatusBarView({
     <PageBleed
       className={styles.bar}
       style={{
-        backgroundColor: `var(--${tint}-a3)`,
+        // Opaque, since it pins over the page on its own.
+        background: `linear-gradient(var(--${tint}-a3), var(--${tint}-a3)), var(--color-panel-solid)`,
         // The tab row's underline, above it.
         boxShadow: "inset 0 1px 0 0 var(--gray-a5)",
       }}
@@ -84,7 +92,11 @@ export default function RevisionStatusBarView({
             {icon}
             {label ? <Text weight="semibold">{label}</Text> : null}
           </Flex>
-          {badge ? <Flex flexShrink="0">{badge}</Flex> : null}
+          {badge ? (
+            <Flex flexShrink="0" className={styles.badge}>
+              {badge}
+            </Flex>
+          ) : null}
         </Flex>
         <div className={styles.message}>
           <Text color="text-mid">{message}</Text>

@@ -341,8 +341,10 @@ export function DetailsPageTabs({
             ) : null}
           </Flex>
         </Box>
-        {statusBar}
       </PageBleed>
+      {statusBar ? (
+        <div className="details-status-bar d-print-none">{statusBar}</div>
+      ) : null}
     </>
   );
 }
