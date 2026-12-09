@@ -12,7 +12,6 @@ import { formatExplorationDateRange } from "@/enterprise/components/ProductAnaly
 import { useDashboards } from "@/hooks/useDashboards";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
-import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
@@ -37,22 +36,19 @@ function PickedDashboard({
 }): ReactElement | null {
   const { project, projects, getProjectById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
-  const [settingDefault, setSettingDefault] = useState(false);
+  // The dialog's preselected dashboard, or null while it is closed.
+  const [settingDefault, setSettingDefault] = useState<{
+    dashboardId: string | null;
+  } | null>(null);
   const currentProject = project ? (getProjectById(project) ?? null) : null;
   const [pickId, setPickId] = useSessionStorage<string | null>(pickKey, null);
   const { dashboards, loading, error, mutateDashboards } = useDashboards(false);
   const editable = projects.filter((p) =>
     permissionsUtil.canUpdateProject(p.id),
   );
-  const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
-  const setProjectDefaultDashboard = useSetProjectDefaultDashboard();
-  const onSetAsDefault =
-    currentProject && permissionsUtil.canUpdateProject(currentProject.id)
-      ? async (dashboardId: string) => {
-          await setProjectDefaultDashboard(currentProject.id, dashboardId);
-          setPickId(null);
-        }
-      : null;
+  const onSetDefault = editable.length
+    ? (dashboardId: string | null) => setSettingDefault({ dashboardId })
+    : null;
 
   const failed = !!error && !dashboards.length;
   const settled = !loading && !failed;
@@ -103,7 +99,6 @@ function PickedDashboard({
               onPick={setPickId}
               onClearPick={() => setPickId(null)}
               onSetDefault={onSetDefault}
-              onSetAsDefault={onSetAsDefault}
             />
             {projectNames.length ? (
               <Flex align="center" gap="2" wrap="wrap">
@@ -167,9 +162,10 @@ function PickedDashboard({
       {settingDefault ? (
         <SetProjectDefaultModal
           initialProjectId={project || null}
+          initialDashboardId={settingDefault.dashboardId}
           editable={editable}
           dashboards={dashboards}
-          onClose={() => setSettingDefault(false)}
+          onClose={() => setSettingDefault(null)}
           onSaved={(savedProjectId) => {
             if (savedProjectId === project) setPickId(null);
           }}
