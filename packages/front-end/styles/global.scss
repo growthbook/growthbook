@@ -141,6 +141,9 @@ main {
 
 body {
   -webkit-font-smoothing: antialiased;
+  // No browser box flashed over what's tapped, as Radix does for its own
+  // controls: a control shows its own pressed state.
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--background-color);
   color: var(--text-color-main);
   &.no-scroll {
