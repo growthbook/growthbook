@@ -22,7 +22,7 @@ const NO_POPULATION = "__none__";
 /**
  * Picks the saved Population a metric chart is limited to, with the messages
  * that explain why one can't be used. Renders nothing unless a Population
- * fits the chart or one is already applied.
+ * fits the chart or one is already applied, or the Populations failed to load.
  */
 export default function PopulationPicker({
   unit,
@@ -151,7 +151,23 @@ export default function PopulationPicker({
   // even with the flag off. Otherwise hide it when only None would be listed.
   const showPicker =
     (populationsEnabled && populationOptions.length > 0) || hasPopulation;
-  if (!showPicker) return null;
+
+  const loadError = populationsError ? (
+    <Callout status="error">
+      Unable to load Populations.{" "}
+      <Link onClick={() => retryPopulations()}>Try again</Link>
+    </Callout>
+  ) : null;
+
+  if (!showPicker) {
+    // A failed first fetch isn't "none fit": where the picker could show,
+    // show the error alone so the user can retry.
+    return populationsEnabled &&
+      populationFactTableId !== null &&
+      !hasPopulationList
+      ? loadError
+      : null;
+  }
 
   const populationViolations = getPopulationViolations();
 
@@ -196,12 +212,7 @@ export default function PopulationPicker({
           </SelectItem>
         ))}
       </Select>
-      {populationsError && (
-        <Callout status="error">
-          Unable to load Populations.{" "}
-          <Link onClick={() => retryPopulations()}>Try again</Link>
-        </Callout>
-      )}
+      {loadError}
       {populationViolations.length === 1 && (
         <Callout status="warning">{populationViolations[0]}</Callout>
       )}
