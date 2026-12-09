@@ -329,7 +329,7 @@ export default function EditValuesModal({
               </Button>
               {refreshing && (
                 <Button variant="ghost" size="sm" onClick={cancelRefresh}>
-                  Cancel
+                  Cancel refresh
                 </Button>
               )}
             </Flex>
