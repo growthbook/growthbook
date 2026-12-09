@@ -43,6 +43,7 @@ export type AnalysisSettingsForStatsEngineInit = {
   is_switchback?: boolean;
   switchback_burn_in_prop?: number;
   switchback_burn_out_prop?: number;
+  switchback_period_length_days?: number;
 };
 
 export class AnalysisSettingsForStatsEngine {
@@ -69,6 +70,7 @@ export class AnalysisSettingsForStatsEngine {
   is_switchback: boolean;
   switchback_burn_in_prop: number;
   switchback_burn_out_prop: number;
+  switchback_period_length_days: number;
 
   constructor(args: AnalysisSettingsForStatsEngineInit) {
     this.var_names = args.var_names;
@@ -95,6 +97,8 @@ export class AnalysisSettingsForStatsEngine {
     this.is_switchback = args.is_switchback ?? false;
     this.switchback_burn_in_prop = args.switchback_burn_in_prop ?? 0;
     this.switchback_burn_out_prop = args.switchback_burn_out_prop ?? 0;
+    this.switchback_period_length_days =
+      args.switchback_period_length_days ?? 0;
   }
 }
 

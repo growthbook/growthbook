@@ -419,6 +419,7 @@ export interface ExperimentMetricAnalysisParams {
   isSwitchback?: boolean;
   switchbackBurnInProp?: number;
   switchbackBurnOutProp?: number;
+  switchbackPeriodLengthDays?: number;
 
   analyses: ExperimentSnapshotAnalysisSettings[];
   banditSettings?: SnapshotBanditSettings;

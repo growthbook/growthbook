@@ -12,6 +12,7 @@ from gbstats.bayesian.tests import (
     GaussianPrior,
 )
 from gbstats.frequentist.tests import FrequentistConfig, TwoSidedTTest
+from gbstats.messages import NO_UNITS_IN_VARIATION_MESSAGE
 from gbstats.gbstats import (
     decision_making_conditions,
     process_single_metric,
@@ -31,6 +32,7 @@ from gbstats.models.tests import (
     StrataResultCount,
     pool_switchback_for_display,
     switchback_absolute_impact_factor,
+    switchback_burn_correction_factor,
     switchback_moments_result,
 )
 
@@ -330,9 +332,28 @@ class TestSwitchbackAbsoluteImpactFactor(TestCase):
             switchback_absolute_impact_factor(0.25, 0.25), 4.0, places=DECIMALS
         )
 
-    def test_degenerate_active_fraction_falls_back_to_one(self):
-        self.assertEqual(switchback_absolute_impact_factor(0.5, 0.5), 1.0)
-        self.assertEqual(switchback_absolute_impact_factor(0.7, 0.5), 1.0)
+    def test_degenerate_active_fraction_raises(self):
+        # Validators keep the active fraction positive; a non-positive active
+        # fraction is degenerate and raises rather than silently rescaling.
+        with self.assertRaises(ValueError):
+            switchback_absolute_impact_factor(0.5, 0.5)
+        with self.assertRaises(ValueError):
+            switchback_absolute_impact_factor(0.7, 0.5)
+
+    def test_burn_correction_is_the_non_half_time_part(self):
+        # The burn correction (1 / active_fraction) is exactly the absolute
+        # impact factor without the intrinsic x2 half-time design correction.
+        self.assertAlmostEqual(
+            switchback_burn_correction_factor(0.0, 0.0), 1.0, places=DECIMALS
+        )
+        self.assertAlmostEqual(
+            switchback_burn_correction_factor(0.1, 0.05), 1.0 / 0.85, places=DECIMALS
+        )
+        self.assertAlmostEqual(
+            switchback_absolute_impact_factor(0.1, 0.05),
+            2.0 * switchback_burn_correction_factor(0.1, 0.05),
+            places=DECIMALS,
+        )
 
 
 class TestSwitchbackAbsoluteImpactScaling(TestCase):
@@ -774,6 +795,173 @@ class TestSwitchbackMidExperimentPowerDisabled(TestCase):
         variation = analysis_result.dimensions[0].variations[1]
         assert isinstance(variation, FrequentistVariationResponse)
         self.assertIsNone(variation.power)
+
+
+# Scaled-impact fixtures: 1000 distinct units, 50% traffic, half-day (12h)
+# switchback periods. The intrinsic half-time absolute-impact factor is 2.
+SCALED_TOTAL_USERS = 1000
+SCALED_TRAFFIC = 0.5
+SCALED_PERIOD_DAYS = 0.5
+
+
+def _scaled_adjustment(
+    burn_in_prop=0.0, burn_out_prop=0.0, period_length_days=SCALED_PERIOD_DAYS
+):
+    active_fraction = 1.0 - burn_in_prop - burn_out_prop
+    return SCALED_TOTAL_USERS / (SCALED_TRAFFIC * period_length_days * active_fraction)
+
+
+def _scaled_freq_config(
+    burn_in_prop=0.0,
+    burn_out_prop=0.0,
+    period_length_days=SCALED_PERIOD_DAYS,
+    total_users=SCALED_TOTAL_USERS,
+):
+    return FrequentistConfig(
+        difference_type="scaled",
+        total_users=total_users,
+        traffic_percentage=SCALED_TRAFFIC,
+        phase_length_days=30.0,
+        switchback_period_length_days=period_length_days,
+        switchback_burn_in_prop=burn_in_prop,
+        switchback_burn_out_prop=burn_out_prop,
+    )
+
+
+def _scaled_bayes(stats, **kwargs):
+    config = _scaled_freq_config(**kwargs)
+    return EffectBayesianABTest(
+        [stats],
+        EffectBayesianConfig(
+            difference_type="scaled",
+            prior_effect=GaussianPrior(mean=0, variance=1, proper=False),
+            inverse=False,
+            total_users=config.total_users,
+            traffic_percentage=config.traffic_percentage,
+            phase_length_days=config.phase_length_days,
+            switchback_period_length_days=config.switchback_period_length_days,
+            switchback_burn_in_prop=config.switchback_burn_in_prop,
+            switchback_burn_out_prop=config.switchback_burn_out_prop,
+        ),
+    )
+
+
+class TestSwitchbackScaledImpact(TestCase):
+    def test_scaled_mean_uses_raw_effect_and_daily_adjustment(self):
+        res = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        self.assertIsNone(res.errorMessage)
+        # Raw per-period effect (NOT the 2/active_fraction-scaled absolute
+        # effect) turned into a per-day population total.
+        self.assertAlmostEqual(
+            res.expected,
+            MEAN_BLOCK["effect"] * _scaled_adjustment(),
+            places=DECIMALS,
+        )
+
+    def test_scaled_mean_omits_absolute_impact_factor(self):
+        # The absolute test applies the intrinsic half-time factor (= 2); the
+        # scaled impact must divide it back out, using the raw per-period effect.
+        absolute = TwoSidedTTest(
+            [mean_stats()], FrequentistConfig(difference_type="absolute")
+        ).compute_result()
+        scaled = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        self.assertAlmostEqual(
+            scaled.expected / _scaled_adjustment(),
+            absolute.expected / factor,
+            places=DECIMALS,
+        )
+
+    def test_scaled_mean_ci_scales_like_the_point(self):
+        res = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        base = TwoSidedTTest(
+            [mean_stats()], FrequentistConfig(difference_type="absolute")
+        ).compute_result()
+        adjustment = _scaled_adjustment()
+        res_lower, res_upper = res.ci
+        base_lower, base_upper = base.ci
+        assert res_lower is not None and res_upper is not None
+        assert base_lower is not None and base_upper is not None
+        # base CI carries the factor-2 absolute effect; divide it out and
+        # re-scale by the daily adjustment to recover the scaled CI.
+        self.assertAlmostEqual(
+            res_lower, base_lower / factor * adjustment, places=DECIMALS
+        )
+        self.assertAlmostEqual(
+            res_upper, base_upper / factor * adjustment, places=DECIMALS
+        )
+
+    def test_scaled_mean_burn_correction_lives_on_effect_estimate(self):
+        no_burn = TwoSidedTTest([mean_stats()], _scaled_freq_config())
+        burned = TwoSidedTTest(
+            [mean_stats()], _scaled_freq_config(burn_in_prop=0.1, burn_out_prop=0.1)
+        )
+        # The burn correction (1 / active_fraction) is applied to the effect
+        # estimate, not the per-day adjustment. The scaled moments point is the
+        # burn-corrected per-period effect (no x2 half-time factor): raw with no
+        # trimming, raw / active_fraction with trimming.
+        self.assertAlmostEqual(
+            no_burn.moments_result.point_estimate,
+            MEAN_BLOCK["effect"],
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            burned.moments_result.point_estimate,
+            MEAN_BLOCK["effect"] / 0.8,
+            places=DECIMALS,
+        )
+        # The per-day adjustment no longer depends on the burn props.
+        no_burn_adjustment = no_burn.scaled_impact_adjustment
+        burned_adjustment = burned.scaled_impact_adjustment
+        assert no_burn_adjustment is not None and burned_adjustment is not None
+        self.assertAlmostEqual(
+            no_burn_adjustment,
+            burned_adjustment,
+            places=DECIMALS,
+        )
+        # End-to-end the scaled impact matches folding active_fraction into the
+        # adjustment, and burn trimming inflates it by 1 / active_fraction.
+        self.assertAlmostEqual(
+            burned.compute_result().expected,
+            MEAN_BLOCK["effect"] * _scaled_adjustment(0.1, 0.1),
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            burned.compute_result().expected / no_burn.compute_result().expected,
+            1.0 / 0.8,
+            places=DECIMALS,
+        )
+
+    def test_scaled_ratio_is_not_eligible(self):
+        res = TwoSidedTTest([ratio_stats()], _scaled_freq_config()).compute_result()
+        error_message = res.errorMessage
+        assert error_message is not None
+        self.assertIn("switchback mean", error_message)
+        self.assertEqual(res.expected, 0)
+
+    def test_scaled_mean_missing_period_length_errors(self):
+        res = TwoSidedTTest(
+            [mean_stats()], _scaled_freq_config(period_length_days=0.0)
+        ).compute_result()
+        self.assertEqual(res.errorMessage, NO_UNITS_IN_VARIATION_MESSAGE)
+
+    def test_scaled_mean_missing_total_users_errors(self):
+        res = TwoSidedTTest(
+            [mean_stats()], _scaled_freq_config(total_users=0)
+        ).compute_result()
+        self.assertEqual(res.errorMessage, NO_UNITS_IN_VARIATION_MESSAGE)
+
+    def test_bayesian_scaled_mean_matches_frequentist_point(self):
+        freq = TwoSidedTTest([mean_stats()], _scaled_freq_config()).compute_result()
+        bayes = _scaled_bayes(mean_stats()).compute_result()
+        self.assertIsNone(bayes.errorMessage)
+        self.assertAlmostEqual(
+            bayes.expected,
+            MEAN_BLOCK["effect"] * _scaled_adjustment(),
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(bayes.expected, freq.expected, places=DECIMALS)
 
 
 if __name__ == "__main__":

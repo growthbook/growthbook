@@ -43,6 +43,7 @@ class AnalysisSettingsForStatsEngine:
     is_switchback: bool = False
     switchback_burn_in_prop: float = 0.0
     switchback_burn_out_prop: float = 0.0
+    switchback_period_length_days: float = 0.0
 
 
 @dataclass

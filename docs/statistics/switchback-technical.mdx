@@ -319,6 +319,34 @@ Point estimation is the same as in the [user-level case](#user-level-case). For 
 
 For a ratio metric in the cluster case, for example revenue per purchase, point estimation is the same as in the [user-level ratio case](#ratio-metric-user-level-case). For standard-error estimation we use the [cluster-robust sandwich](#cluster-robust-case-region-level), clustering at the region level.
 
+## Reported absolute effect
+
+The estimators above identify the per-period treatment effect $\Delta = \mu_T - \mu_C$. Before it is displayed, the **absolute** switchback effect is rescaled by a factor that reflects two features of the design: the half-time nature of a balanced switchback, and the trimming of each period's burn-in and burn-out windows. Writing $b_{\text{in}}$ and $b_{\text{out}}$ for the burn-in and burn-out proportions of a period and
+
+$$
+\begin{align*}
+a &= 1 - b_{\text{in}} - b_{\text{out}}
+\end{align*}
+$$
+
+for the resulting **active fraction**, the reported absolute effect and its standard error are
+
+$$
+\begin{align*}
+\hat{\Delta}_{\text{abs, reported}} &= \frac{2}{a}\,\hat{\Delta}, \qquad \widehat{\operatorname{se}}_{\text{abs, reported}} = \frac{2}{a}\,\widehat{\operatorname{se}}(\hat{\Delta}).
+\end{align*}
+$$
+
+The relative lift is reported without this scaling, since both the $2$ and the $1/a$ cancel in the ratio $\hat{\Delta} / \mu_C$. The two factors have distinct motivations, described next, and the [scaled impact](#interaction-with-scaled-impact) estimate keeps only one of them.
+
+### Factor of 2: half-time design correction
+
+At any given period a switchback places the entire network on a single variation, so under a balanced two-arm schedule the treatment is live for only half of the experiment; the other half the network is on control. Multiplying by 2 adjusts for this, except when estimating lift, where the factor of 2 cancels.
+
+### Active fraction: burn-in and burn-out trimming
+
+Carryover between variations is strongest right after a switch, so the beginning (burn-in) and end (burn-out) of each period are excluded from scoring: a metric event contributes to a period's estimate only if its timestamp falls in the period's **active** window, a fraction $a$ of the period. The contrast $\Delta$ is therefore estimated from only the active fraction of each period. Dividing by $a$ rescales that active-window estimate back to a whole period.
+
 ## Regression
 
 Here we describe how to estimate the regression coefficients and their covariance for the models used above. We put the models inside a regression framework because: 1) it permits us to use the delta method to estimate the lift; 2) it permits us to use the sandwich estimator to account for clustering. Using any of the models above, we stack the per-unit outcomes and design matrices into the response vector $\boldsymbol{Y}$ and the design matrix $\boldsymbol{X}$. The least squares estimator of $\boldsymbol{\beta}$ is

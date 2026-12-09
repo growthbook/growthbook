@@ -105,6 +105,7 @@ export function getAnalysisSettingsForStatsEngine(
   isSwitchback: boolean = false,
   switchbackBurnInProp: number = 0,
   switchbackBurnOutProp: number = 0,
+  switchbackPeriodLengthDays: number = 0,
 ): AnalysisSettingsForStatsEngine {
   const sortedVariations = putBaselineVariationFirst(
     variations,
@@ -141,6 +142,7 @@ export function getAnalysisSettingsForStatsEngine(
     is_switchback: isSwitchback,
     switchback_burn_in_prop: switchbackBurnInProp,
     switchback_burn_out_prop: switchbackBurnOutProp,
+    switchback_period_length_days: switchbackPeriodLengthDays,
   };
 
   return analysisData;
@@ -249,6 +251,7 @@ function createStatsEngineData(
         !!params.isSwitchback,
         params.switchbackBurnInProp ?? 0,
         params.switchbackBurnOutProp ?? 0,
+        params.switchbackPeriodLengthDays ?? 0,
       ),
     ),
     bandit_settings: banditSettings
@@ -885,6 +888,9 @@ export async function analyzeExperimentResults({
         ? snapshotSettings.switchbackSettings.burnOutHours /
           snapshotSettings.switchbackSettings.periodHours
         : 0,
+    switchbackPeriodLengthDays: snapshotSettings.switchbackSettings
+      ? snapshotSettings.switchbackSettings.periodHours / 24
+      : 0,
     phaseLengthHours: Math.max(
       hoursBetween(snapshotSettings.startDate, snapshotSettings.endDate),
       1,

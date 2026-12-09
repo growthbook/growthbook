@@ -54,6 +54,9 @@ class BaseConfig:
     post_stratify: bool = False
     switchback_burn_in_prop: float = 0.0
     switchback_burn_out_prop: float = 0.0
+    # Length of one switchback period, in days. Used to turn the per-period
+    # switchback effect into a per-day effect for scaled impact.
+    switchback_period_length_days: float = 0.0
 
 
 @staticmethod
@@ -238,13 +241,19 @@ def sum_stats(
     return stat_a, stat_b
 
 
-def switchback_absolute_impact_factor(
+def switchback_burn_correction_factor(
     burn_in_prop: float, burn_out_prop: float
 ) -> float:
     active_fraction = 1.0 - burn_in_prop - burn_out_prop
     if active_fraction <= 0:
-        return 1.0
-    return 2.0 / active_fraction
+        raise ValueError("Burn in and out proportions must sum to less than 1")
+    return 1.0 / active_fraction
+
+
+def switchback_absolute_impact_factor(
+    burn_in_prop: float, burn_out_prop: float
+) -> float:
+    return 2.0 * switchback_burn_correction_factor(burn_in_prop, burn_out_prop)
 
 
 def _switchback_strata_count(stat: SwitchbackMeanStatistic) -> "StrataResultCount":
@@ -294,6 +303,7 @@ def switchback_moments_result(
     post_stratify: bool = True,
     burn_in_prop: float = 0.0,
     burn_out_prop: float = 0.0,
+    include_half_time_factor: bool = True,
 ) -> EffectMomentsResult:
     """Collapse one or more SQL-provided switchback estimator blocks to effect
     moments.
@@ -337,7 +347,11 @@ def switchback_moments_result(
     point_estimate = result.point_estimate
     standard_error = result.standard_error
     if not relative:
-        factor = switchback_absolute_impact_factor(burn_in_prop, burn_out_prop)
+        factor = (
+            switchback_absolute_impact_factor(burn_in_prop, burn_out_prop)
+            if include_half_time_factor
+            else switchback_burn_correction_factor(burn_in_prop, burn_out_prop)
+        )
         point_estimate *= factor
         standard_error *= factor
     return EffectMomentsResult(
@@ -467,6 +481,7 @@ class BaseABTest(ABC):
                 self.config.post_stratify,
                 self.config.switchback_burn_in_prop,
                 self.config.switchback_burn_out_prop,
+                include_half_time_factor=not self.scaled,
             )
         moments_config = EffectMomentsConfig(
             difference_type="relative" if self.relative else "absolute"
@@ -503,6 +518,10 @@ class BaseABTest(ABC):
 
     @property
     def scaled_impact_eligible(self) -> bool:
+        if self.is_switchback:
+            return isinstance(self.stat_a, SwitchbackMeanStatistic) and isinstance(
+                self.stat_b, SwitchbackMeanStatistic
+            )
         if self.scale_by_sub_unit_count:
             eligible_types = (RatioStatistic, RegressionAdjustedRatioStatistic)
             return isinstance_union(self.stat_a, eligible_types) and isinstance_union(
@@ -520,6 +539,18 @@ class BaseABTest(ABC):
         if not count:
             return None
         return count
+
+    @property
+    def scaled_impact_adjustment(self) -> Optional[float]:
+        count = self.scaled_impact_count
+        if count is None:
+            return None
+        if self.is_switchback:
+            period_length_days = self.config.switchback_period_length_days
+            if period_length_days <= 0:
+                return None
+            return count / (self.traffic_percentage * period_length_days)
+        return count / (self.traffic_percentage * self.phase_length_days)
 
     @abstractmethod
     def compute_result(self) -> TestResult:

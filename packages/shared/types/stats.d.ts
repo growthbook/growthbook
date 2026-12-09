@@ -320,6 +320,7 @@ export interface AnalysisSettingsForStatsEngine {
   is_switchback?: boolean;
   switchback_burn_in_prop?: number;
   switchback_burn_out_prop?: number;
+  switchback_period_length_days?: number;
 }
 
 export interface BanditSettingsForStatsEngine {

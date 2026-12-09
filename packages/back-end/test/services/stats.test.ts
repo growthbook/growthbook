@@ -674,7 +674,7 @@ describe("getAnalysisSettingsForStatsEngine", () => {
     ).toBe(false);
   });
 
-  it("defaults the switchback burn-in/out props to 0 and threads them through", () => {
+  it("defaults the switchback burn-in/out props and period length to 0 and threads them through", () => {
     const defaults = getAnalysisSettingsForStatsEngine(
       analysisSettings,
       reportVariations,
@@ -683,6 +683,7 @@ describe("getAnalysisSettingsForStatsEngine", () => {
     );
     expect(defaults.switchback_burn_in_prop).toBe(0);
     expect(defaults.switchback_burn_out_prop).toBe(0);
+    expect(defaults.switchback_period_length_days).toBe(0);
     const threaded = getAnalysisSettingsForStatsEngine(
       analysisSettings,
       reportVariations,
@@ -692,9 +693,11 @@ describe("getAnalysisSettingsForStatsEngine", () => {
       true,
       0.1,
       0.05,
+      0.5,
     );
     expect(threaded.switchback_burn_in_prop).toBe(0.1);
     expect(threaded.switchback_burn_out_prop).toBe(0.05);
+    expect(threaded.switchback_period_length_days).toBe(0.5);
   });
 });
 
