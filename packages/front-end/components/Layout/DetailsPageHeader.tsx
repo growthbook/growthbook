@@ -139,7 +139,7 @@ export function DetailsPageTitleBar({
               wrap="wrap-reverse"
               align="center"
               gapX="4"
-              gapY="2"
+              gapY={lineBadges ? "3" : "2"}
               minHeight={lineBadges ? undefined : "var(--space-6)"}
               {...(lineBadges || (narrow && actions)
                 ? // Always under the title on a phone, the badges' line above
