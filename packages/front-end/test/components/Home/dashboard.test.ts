@@ -176,45 +176,16 @@ describe("filterDashboards", () => {
 });
 
 describe("dashboardDetail", () => {
-  it("says who sees a Project default and who owns it", () => {
-    expect(
-      dashboardDetail({
-        shareLevel: "published",
-        owner: "Ana Lima",
-        defaultFor: "Growth",
-        projectName: "Growth",
-      }),
-    ).toBe("Everyone in Growth · Ana Lima");
+  it("says who sees a Project default", () => {
+    expect(dashboardDetail({ owner: "Ana Lima", defaultFor: "Growth" })).toBe(
+      "Everyone in Growth",
+    );
   });
 
-  it("names the owner and first Project for other dashboards", () => {
-    expect(
-      dashboardDetail({
-        shareLevel: "published",
-        owner: "Ana Lima",
-        defaultFor: null,
-        projectName: "Billing",
-      }),
-    ).toBe("Ana Lima · Billing");
-    expect(
-      dashboardDetail({
-        shareLevel: "published",
-        owner: "Ana Lima",
-        defaultFor: null,
-        projectName: null,
-      }),
-    ).toBe("Ana Lima");
-  });
-
-  it("says a private dashboard is only visible to you", () => {
-    expect(
-      dashboardDetail({
-        shareLevel: "private",
-        owner: "Ana Lima",
-        defaultFor: null,
-        projectName: "Billing",
-      }),
-    ).toBe("Only you see this · Billing");
+  it("names only the owner for other dashboards", () => {
+    expect(dashboardDetail({ owner: "Ana Lima", defaultFor: null })).toBe(
+      "Ana Lima",
+    );
   });
 });
 
