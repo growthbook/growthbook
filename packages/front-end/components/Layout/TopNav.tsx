@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { PiList } from "react-icons/pi";
 import { IconButton } from "@radix-ui/themes";
@@ -8,6 +8,7 @@ import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
 import useKeyExpiryNotices from "@/components/Notices/useKeyExpiryNotices";
 import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/PayloadSizeNotices";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import styles from "./TopNav.module.scss";
 import { usePageHead } from "./PageHead";
 import HeaderBreadcrumb from "./HeaderBreadcrumb";
@@ -23,6 +24,9 @@ const TopNav: FC<{
   showNotices?: boolean;
 }> = ({ toggleLeftMenu, menuOpen, pageTitle, showNotices }) => {
   const { breadcrumb } = usePageHead();
+  // Crumbs truncate on their own; only what's left over fades out.
+  const titleRef = useRef<HTMLDivElement>(null);
+  const titleOverflows = useIsOverflowingX(titleRef, true, breadcrumb);
   // The header's fade shows once the page has scrolled under it.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -42,7 +46,10 @@ const TopNav: FC<{
       breadcrumb.length > 0 ? breadcrumb : [{ display: pageTitle }];
 
     return (
-      <div className={styles.pagetitle}>
+      <div
+        ref={titleRef}
+        className={clsx(styles.pagetitle, titleOverflows && styles.overflows)}
+      >
         {toggleLeftMenu ? (
           <HeaderBreadcrumb pageTitle={pageTitle} />
         ) : (

@@ -84,14 +84,16 @@
   display: inline-block;
   white-space: nowrap;
   vertical-align: middle;
-  // Fades a title the notices crowd out instead of cutting it hard. The box
-  // fills the free space, so a title that fits never reaches the fade.
-  -webkit-mask-image: linear-gradient(
-    to right,
-    #000 calc(100% - 32px),
-    transparent
-  );
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  // Fades a title the notices crowd out past its crumbs' truncating, instead
+  // of cutting it hard.
+  &.overflows {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 32px),
+      transparent
+    );
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
 }
 .mobilemenu.mobilemenu {
   display: none;

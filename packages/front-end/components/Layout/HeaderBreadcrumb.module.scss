@@ -1,11 +1,8 @@
-// Keeps a truncated crumb's ellipsis clear of .pagetitle's 32px fade
-// (TopNav.module.scss).
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding-right: var(--space-8);
   translate: 1px 0;
 }
 
