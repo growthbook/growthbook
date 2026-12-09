@@ -19,6 +19,8 @@ type Edge = "top" | "bottom" | "left" | "right";
 const WHEEL_DEADSPACE_PX = 100;
 // A trackpad swipe carries some sideways movement; a mouse wheel's never does.
 const TRACKPAD_MEMORY_MS = 600;
+// How long the scrollbars stay after a touch scroll, momentum included, stops.
+const TOUCH_SCROLLBAR_LINGER_MS = 600;
 
 function sidewaysWheelDelta(e: WheelEvent, el: HTMLElement): number {
   const unit =
@@ -120,6 +122,49 @@ const ScrollArea = forwardRef<
     };
   }, [edgeCue, sidewaysGutter, pinScrollbar, vertical, sideways]);
 
+  // A touch pan cancels the pointer that hovering shows the scrollbars for,
+  // so they stay from the touch's start until its scroll settles.
+  const [touchScrolling, setTouchScrolling] = useState(false);
+  const hidesScrollbars = !pinScrollbar && type !== "always";
+  useEffect(() => {
+    const el = viewport.current;
+    if (!hidesScrollbars || !el) return;
+    let touching = false;
+    let timer: number | null = null;
+    const hideLater = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        setTouchScrolling(false);
+      }, TOUCH_SCROLLBAR_LINGER_MS);
+    };
+    const onTouchStart = () => {
+      touching = true;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+      setTouchScrolling(true);
+    };
+    const onTouchEnd = () => {
+      touching = false;
+      hideLater();
+    };
+    // Momentum carries the scroll on past the finger lifting.
+    const onScroll = () => {
+      if (!touching && timer !== null) hideLater();
+    };
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("scroll", onScroll);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [hidesScrollbars]);
+
   useEffect(() => {
     const el = viewport.current;
     if (wheelScrollsSideways !== "area" || !el) return;
@@ -212,7 +257,7 @@ const ScrollArea = forwardRef<
   const scrollArea = (
     <RadixScrollArea
       ref={viewport}
-      type={pinScrollbar ? "auto" : type}
+      type={pinScrollbar || touchScrolling ? "auto" : type}
       size={radixSize(size)}
       scrollbars={direction}
       onScroll={onScroll}
