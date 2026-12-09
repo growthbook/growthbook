@@ -34,6 +34,8 @@ export type RecommendedMetric = Pick<
   metricType: "proportion" | "mean";
   name: string;
   reason: SuggestionReason;
+  // Stable across re-renders, so selection survives a definitions refresh
+  key: string;
 };
 
 export type OrgDefinitions = {
@@ -224,6 +226,7 @@ export function getRecommendedFactMetrics(
     candidates.set(key, {
       tier: TIERS[reason.kind],
       metric: {
+        key,
         metricType,
         numerator,
         reason,
