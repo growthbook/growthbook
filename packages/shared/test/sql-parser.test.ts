@@ -650,6 +650,15 @@ describe("parseSelectSQL scalar subqueries", () => {
 
 describe("parseSelectSQL allowAggregates", () => {
   const opt = { allowAggregates: true };
+  it("ignores DISTINCT over rows that are already one per group", () => {
+    expect(
+      parseSelectSQL(
+        "SELECT DISTINCT a, COUNT(*) AS n FROM t GROUP BY a",
+        "postgres",
+        opt,
+      ).dedupe,
+    ).toBeUndefined();
+  });
   it("reports whole-item aggregates over a GROUP BY", () => {
     const r = parseSelectSQL(
       "SELECT user_id, DATE(ts) AS d, SUM(amt) AS value, COUNT(*) n, COUNT(DISTINCT s.id) AS c, MAX(x), COUNT(y) FROM t s GROUP BY 1, 2",
@@ -977,7 +986,8 @@ describe("parseSelectSQL filters and aliases", () => {
     ["ts >= '2024-01-15'", ">=", ["2024-01-15"]],
     ["ts < '2024-01-15'", "<", ["2024-01-15"]],
     ["ts <= '2024-01-15 10:00:00'", "<=", ["2024-01-15 10:00:00"]],
-    ["ts > '2024-01-15T10:00:00+02:00'", ">", ["2024-01-15T10:00:00+02:00"]],
+    ["ts > '2024-01-15T10:00:00Z'", ">", ["2024-01-15T10:00:00Z"]],
+    ["ts = '2024-01-15 10:00:00'", "=", ["2024-01-15 10:00:00"]],
     ["'2024-01-15' <= ts", ">=", ["2024-01-15"]],
     ["amount > 5", ">", ["5"]],
     [
@@ -998,9 +1008,14 @@ describe("parseSelectSQL filters and aliases", () => {
     },
   );
 
-  // On a date column the typed filter would run to the end of the day, or
-  // match no rows at all
+  // On a date column the typed filter would run to the end of the day, move
+  // the time to UTC, or match no rows at all
   it.each([
+    "ts > '2024-01-15T10:00:00+02:00'",
+    "ts = '2024-01-15'",
+    "ts != '2024-1-5'",
+    "ts = '0000-00-00 00:00:00'",
+    "ts IN ('2024-01-15', '2024-01-16')",
     "ts <= '2024-01-15'",
     "ts > '2024-01-15'",
     "'2024-01-15' >= ts",

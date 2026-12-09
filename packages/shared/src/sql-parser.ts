@@ -5,6 +5,7 @@ import { getDataSourceSqlDialect } from "./dialects";
 import {
   isDateOnlyRowFilterValue,
   isValidRowFilterDateValue,
+  normalizeRowFilterDateValue,
 } from "./experiments/experiments";
 import { getSqlStringRules } from "./sql";
 
@@ -814,14 +815,24 @@ function isTautology(tokens: Token[]): boolean {
   );
 }
 
-// A string compared by order is a date. On a date column the typed filter reads
-// a bare day as the whole day and matches nothing on a value it cannot parse,
-// so only a comparison it reads the way the warehouse does becomes one
+// A string compared by order is a date, and so is one that looks like a date
+// under an equality. On a date column the typed filter reads a bare day as the
+// whole day, moves a UTC offset to UTC, and matches nothing on a value it
+// cannot parse, so only a comparison it reads the way the warehouse does
+// becomes one
 function readsLikeSql(operator: RowFilter["operator"], values: string[]) {
-  if (!/^([<>]=?|(not_)?between)$/.test(operator)) return true;
+  const ordered = /^([<>]=?|(not_)?between)$/.test(operator);
+  if (!ordered && !/^(!?=|(not_)?in)$/.test(operator)) return true;
   return values.every((v, i) => {
     if (/^-?(\d+|\d*\.\d+)$/.test(v)) return true;
+    if (!ordered && !/^\d+[-/]\d+[-/]\d+/.test(v)) return true;
     if (!isValidRowFilterDateValue(v)) return false;
+    // A column without a time zone ignores the offset, so the time is not moved
+    if (
+      normalizeRowFilterDateValue(v).slice(11, 16) !== v.trim().slice(11, 16)
+    ) {
+      return false;
+    }
     // Both read these as the start of the day
     return (
       !isDateOnlyRowFilterValue(v) ||
@@ -1166,6 +1177,9 @@ function parseSingleSelect(
     });
   }
   const aggregated = select.some((c) => c.aggregation);
+  // Aggregated rows are one per group already, so DISTINCT removes none of the
+  // rows they were counted or summed from
+  if (aggregated) dedupe = false;
 
   // Must cover every non-aggregated select expression
   if (groupTokens) {

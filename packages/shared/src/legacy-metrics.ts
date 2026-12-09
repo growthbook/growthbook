@@ -107,6 +107,8 @@ interface Group {
   userIdExprs: Map<string, string>;
   columns: Map<string, string>;
   renames: Map<string, Map<string, string>>;
+  // Columns a metric aggregates, and whether with `count distinct`
+  valueColumns: Map<string, boolean>;
   filterAliases: Map<string, string>;
   // Shared by every member, so moved into the fact table WHERE; key -> SQL
   elevated: Map<string, string>;
@@ -497,24 +499,41 @@ function parseLegacyMetric(
   };
 }
 
-// Renames with a numeric suffix when the alias is taken by another expression
-function addColumn(group: Group, alias: string, expr: string): string {
+// Renames with a numeric suffix when the alias is taken by another expression,
+// or by the same one aggregated the other way: Fact Metrics only allow
+// `count distinct` on a string column, and nothing else on one
+function addColumn(
+  group: Group,
+  alias: string,
+  expr: string,
+  countDistinct?: boolean,
+): string {
+  const taken = (target: string) =>
+    group.columns.has(target) &&
+    (group.columns.get(target) !== expr ||
+      (countDistinct !== undefined &&
+        group.valueColumns.get(target) === !countDistinct));
   let target = alias;
-  for (
-    let n = 2;
-    group.columns.has(target) && group.columns.get(target) !== expr;
-    n++
-  ) {
-    target = `${alias}_${n}`;
-  }
+  for (let n = 2; taken(target); n++) target = `${alias}_${n}`;
   group.columns.set(target, expr);
+  if (countDistinct !== undefined) {
+    group.valueColumns.set(target, countDistinct);
+  }
   return target;
 }
 
 function addSelectColumns(group: Group, member: ParsedLegacyMetric) {
   const renames = new Map<string, string>();
+  const { numerator } = member;
   for (const [alias, expr] of member.columns) {
-    const target = addColumn(group, alias, expr);
+    const target = addColumn(
+      group,
+      alias,
+      expr,
+      alias === numerator.column
+        ? numerator.aggregation === "count distinct"
+        : undefined,
+    );
     if (target !== alias) renames.set(alias, target);
   }
   group.renames.set(member.metric.id, renames);
@@ -596,10 +615,11 @@ function findExistingFactTable(
       e.filters.every((f) => group.elevated.has(f.key)) &&
       (e.dedupe || !needsDedupe) &&
       group.members.every((m) => keepsDistinct(m, e.columns.values())) &&
-      countDistinctColumns(group).every(
-        (column) =>
-          e.table.columns?.find((c) => c.column === column)?.datatype ===
-          "string",
+      [...group.valueColumns].every(
+        ([column, countDistinct]) =>
+          (e.table.columns?.find((c) => c.column === column)?.datatype ===
+            "string") ===
+          countDistinct,
       ) &&
       [...userIdTypes].every((t) => e.table.userIdTypes.includes(t)) &&
       [...group.columns].every(
@@ -681,19 +701,9 @@ function buildFactTableName(group: Group): string {
   return name;
 }
 
-// Fact metrics only allow `count distinct` on a string column
-function countDistinctColumns(group: Group): string[] {
-  return group.members.flatMap((m) =>
-    m.valueAlias && m.numerator.aggregation === "count distinct"
-      ? [group.renames.get(m.metric.id)?.get(m.valueAlias) ?? m.valueAlias]
-      : [],
-  );
-}
-
 function buildColumns(group: Group, now: Date): ColumnInterface[] {
   const userIdTypes = new Set(group.members.flatMap((m) => m.userIdTypes));
   const valueTypes = new Map<string, MetricInterface["type"]>();
-  const countDistinct = new Set(countDistinctColumns(group));
   for (const m of group.members) {
     if (!m.valueAlias) continue;
     const alias = group.renames.get(m.metric.id)?.get(m.valueAlias);
@@ -711,12 +721,12 @@ function buildColumns(group: Group, now: Date): ColumnInterface[] {
         ? "string"
         : column === "timestamp"
           ? "date"
-          : countDistinct.has(column)
+          : group.valueColumns.get(column)
             ? "string"
             : valueType
               ? "number"
               : "",
-      numberFormat: countDistinct.has(column)
+      numberFormat: group.valueColumns.get(column)
         ? ""
         : valueType === "revenue"
           ? "currency"
@@ -1090,6 +1100,7 @@ export function groupLegacyMetricsIntoFactTables(
           userIdExprs: new Map(),
           columns: new Map(),
           renames: new Map(),
+          valueColumns: new Map(),
           filterAliases: new Map(),
           elevated: new Map(),
         };

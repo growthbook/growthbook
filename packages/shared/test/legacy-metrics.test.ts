@@ -449,15 +449,17 @@ describe("groupLegacyMetricsIntoFactTables", () => {
   );
 
   it.each([
-    ["string", true],
-    ["number", false],
+    ["COUNT(DISTINCT value)", "string", true],
+    ["COUNT(DISTINCT value)", "number", false],
+    ["MAX(value)", "string", false],
+    ["MAX(value)", "number", true],
   ] as const)(
-    "reuses an existing table for count distinct on a %s column: %s",
-    (datatype, reuse) => {
+    "reuses an existing table for %s on a %s column: %s",
+    (aggregation, datatype, reuse) => {
       const { groups, errors } = groupLegacyMetricsIntoFactTables(
         [
-          legacy("cd", "SELECT user_id, timestamp, v AS value FROM t", {
-            aggregation: "COUNT(DISTINCT value)",
+          legacy("m", "SELECT user_id, timestamp, v AS value FROM t", {
+            aggregation,
           }),
         ],
         {
@@ -485,13 +487,57 @@ describe("groupLegacyMetricsIntoFactTables", () => {
         },
       );
       expect(errors).toEqual([]);
-      expect(groups[0].metrics[0].numerator).toMatchObject({
-        column: "v",
-        aggregation: "count distinct",
-      });
+      expect(groups[0].metrics[0].numerator.column).toBe("v");
       expect(groups[0].existing).toBe(reuse);
     },
   );
+
+  it("keeps a count distinct value apart from the same column summed", () => {
+    const sql = "SELECT user_id, timestamp, v AS value FROM t";
+    const { groups, errors } = groupLegacyMetricsIntoFactTables(
+      [
+        legacy("cd", sql, { aggregation: "COUNT(DISTINCT value)" }),
+        legacy("sum", sql),
+        legacy("max", sql, { aggregation: "MAX(value)" }),
+      ],
+      options(),
+    );
+    expect(errors).toEqual([]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].factTable.sql).toBe(
+      "SELECT \n  user_id,\n  timestamp,\n  v,\n  v AS v_2\nFROM t",
+    );
+    expect(
+      groups[0].factTable.columns.map((c) => [c.column, c.datatype]),
+    ).toEqual([
+      ["user_id", "string"],
+      ["timestamp", "date"],
+      ["v", "string"],
+      ["v_2", "number"],
+    ]);
+    expect(groups[0].metrics.map((m) => m.numerator.column)).toEqual([
+      "v",
+      "v_2",
+      "v_2",
+    ]);
+  });
+
+  it("does not deduplicate the rows behind a DISTINCT over aggregated rows", () => {
+    const { groups, errors } = groupLegacyMetricsIntoFactTables(
+      [
+        legacy(
+          "n",
+          "SELECT DISTINCT user_id, ts AS timestamp, COUNT(*) AS value FROM t GROUP BY user_id, ts",
+        ),
+      ],
+      options(),
+    );
+    expect(errors).toEqual([]);
+    expect(groups[0].factTable.sql).toBe(
+      "SELECT \n  user_id,\n  ts AS timestamp\nFROM t",
+    );
+    expect(groups[0].metrics[0].numerator.column).toBe("$$count");
+  });
 
   it("maps custom aggregations, ratios and ignoreNulls", () => {
     const { groups, errors } = groupLegacyMetricsIntoFactTables(
