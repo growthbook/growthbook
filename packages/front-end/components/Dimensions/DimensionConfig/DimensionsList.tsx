@@ -261,6 +261,7 @@ export default function DimensionsList() {
           rows={rows}
           canEditExposureDimensions={canEditExposureDimensions}
           hasPipeline={hasPipeline}
+          hasIncrementalRefresh={hasIncrementalRefresh}
           close={() => setEditingPrecompute(false)}
         />
       )}
