@@ -236,6 +236,8 @@ button.decisionBox {
   align-items: center;
   gap: var(--space-2);
   transition: opacity 0.2s ease;
+  // It anchors the publish popover, whose unstyled anchor points.
+  cursor: auto;
 }
 
 // A phone's buttons and segments give up some padding to stay on one line.
@@ -245,7 +247,10 @@ button.decisionBox {
     gap: var(--space-1);
   }
 
-  :global(.rt-SegmentedControlItemLabel) {
+  // Past the app's own segment padding, which is more specific.
+  :global(.rt-SegmentedControlRoot.gb-segmented-control)
+    :global(.rt-SegmentedControlItem)
+    :global(.rt-SegmentedControlItemLabel) {
     padding-inline: var(--space-2);
   }
 }
