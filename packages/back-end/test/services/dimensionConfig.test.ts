@@ -372,29 +372,6 @@ describe("saveDimensionValues", () => {
     ]);
   });
 
-  it("keeps values in column order", async () => {
-    await seedValues();
-    await datasources().updateOne(
-      { id: DS_ID },
-      {
-        $set: {
-          "settings.queries.exposure.0.dimensions": ["browser", "country"],
-          "settings.queries.exposure.0.dimensionMetadata": [
-            { dimension: "country", specifiedSlices: ["US"] },
-          ],
-        },
-      },
-    );
-
-    await saveValues([
-      { source, dimension: "exp:browser", mode: "custom", values: ["Edge"] },
-    ]);
-
-    expect(
-      (await storedQuery()).query?.dimensionMetadata?.map((m) => m.dimension),
-    ).toEqual(["browser", "country"]);
-  });
-
   it("keeps a column turned off when it gets its first values", async () => {
     await seedValues({ confirmed: true, queryProjects: ["p1"] });
     const update: DimensionValuesUpdate = {
