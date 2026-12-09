@@ -879,12 +879,14 @@ pre {
       height: 0 !important;
     }
   }
-  // The title's buttons span the content, sharing it evenly; text-only ghost
-  // buttons keep their size. Each wrapper on the way to a button grows too.
   .details-title-buttons {
     flex: 1 1 100%;
     margin-right: 0 !important;
     border-right: 0 !important;
+  }
+  // Buttons that span their row, sharing it evenly; links and text-only ghost
+  // buttons keep their size. Each wrapper on the way to a button grows too.
+  .phone-full-width-buttons {
     :has(.rt-BaseButton:not(.rt-variant-ghost)) {
       display: flex;
       flex: 1 1 0;

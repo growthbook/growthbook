@@ -160,7 +160,7 @@ export function DetailsPageTitleBar({
                 // the same way.
                 <Flex
                   align="center"
-                  className="details-title-buttons"
+                  className="details-title-buttons phone-full-width-buttons"
                   style={{
                     marginRight: -9,
                     borderRight: "1px solid transparent",

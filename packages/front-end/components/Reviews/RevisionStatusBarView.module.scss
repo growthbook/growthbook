@@ -103,4 +103,9 @@
     padding-inline: 0;
     border-inline: none;
   }
+
+  // On their own line, the actions span it.
+  .row:not(.bareIcon) .actions {
+    justify-self: stretch;
+  }
 }

@@ -115,7 +115,11 @@ export default function RevisionStatusBarView({
           <Text color="text-mid">{message}</Text>
         </Flex>
         {actions ? (
-          <Flex className={styles.actions} align="center" gap="4">
+          <Flex
+            className={clsx(styles.actions, "phone-full-width-buttons")}
+            align="center"
+            gap="4"
+          >
             {actions}
           </Flex>
         ) : null}
