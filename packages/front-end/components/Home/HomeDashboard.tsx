@@ -14,6 +14,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import ProjectBadges from "@/components/ProjectBadges";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
 import HomeCard, { type Loadable } from "./HomeCard";
@@ -98,6 +99,17 @@ function PickedDashboard({
               onSetDefault={onSetDefault}
               onSetAsDefault={onSetAsDefault}
             />
+            {shown ? (
+              <Flex align="center" gap="2">
+                <ProjectBadges
+                  resourceType="dashboard"
+                  projectIds={
+                    shown.projects?.length ? shown.projects : undefined
+                  }
+                  skipMargin
+                />
+              </Flex>
+            ) : null}
             {isProjectDefault && currentProject ? (
               <Tooltip
                 content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
