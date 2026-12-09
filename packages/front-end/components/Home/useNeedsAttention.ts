@@ -41,7 +41,7 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
       revisions.data && safeRollouts.data
         ? buildNeedsAttention({
             experiments: experiments.experiments,
-            indicatorFor: (e) => indicatorFor(e),
+            indicatorFor,
             revisions: revisions.data.revisions,
             safeRollouts: safeRollouts.data.safeRollouts,
             featureMeta: featureMetaById,

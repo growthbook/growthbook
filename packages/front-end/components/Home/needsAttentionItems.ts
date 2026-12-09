@@ -304,7 +304,7 @@ export function fromSafeRollout(
 
 export function buildNeedsAttention<E extends ExperimentInput>(input: {
   experiments: readonly E[];
-  indicatorFor: (e: E) => IndicatorInput;
+  indicatorFor: (e: NoInfer<E>) => IndicatorInput;
   revisions: readonly RevisionInput[];
   safeRollouts: readonly SafeRolloutInterface[];
   featureMeta: ReadonlyMap<string, FlagMeta>;
