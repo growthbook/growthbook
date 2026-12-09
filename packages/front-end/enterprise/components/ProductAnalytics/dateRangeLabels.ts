@@ -97,14 +97,12 @@ const WINDOW_UNIT_ABBREVIATIONS: Record<(typeof lookbackUnit)[number], string> =
 // same number of days, which is the same calendar length.
 function getWindowMonths(dateRange: ExplorationDateRange): number | null {
   if (dateRange.predefined === "last12Months") return 12;
-  if (
-    dateRange.predefined === "customLookback" &&
+  const months = dateRange.lookbackValue ?? 0;
+  return dateRange.predefined === "customLookback" &&
     dateRange.lookbackUnit === "month" &&
-    (dateRange.lookbackValue ?? 0) > 0
-  ) {
-    return dateRange.lookbackValue ?? null;
-  }
-  return null;
+    months > 0
+    ? months
+    : null;
 }
 
 const same = (text: string) => ({ short: text, long: text });
