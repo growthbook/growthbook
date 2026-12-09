@@ -166,9 +166,9 @@ export default function EditPrecomputeModal({
     if (!permissionsUtil.canUpdateDimension(dimension, dimension)) {
       return "You don't have permission to edit this dimension.";
     }
-    // Only turning on an unsaved dimension is blocked, so a change can be undone
-    if (checked(row) || row.precompute) return null;
-    if (!hasPipeline) {
+    if (checked(row)) return null;
+    // Restoring a saved dimension needs no pipeline
+    if (!row.precompute && !hasPipeline) {
       if (!datasource.properties?.supportsWritingTables) {
         return `${datasource.name} doesn't support Pipeline Mode, so its SQL dimensions can't be pre-computed.`;
       }
@@ -177,9 +177,18 @@ export default function EditPrecomputeModal({
       }
       return "Turn on Pipeline Mode for this Data Source to pre-compute SQL dimensions.";
     }
+    // The server only counts the cap when a save turns a dimension on, so a
+    // saved one can be restored unless an unsaved one took its place.
+    const turnsOnAnother = rows.some(
+      (r) =>
+        r.sqlDimension?.userIdType === dimension.userIdType &&
+        !r.precompute &&
+        checked(r),
+    );
     if (
       (sqlCounts.get(dimension.userIdType) ?? 0) >=
-      MAX_PRECOMPUTED_UNIT_DIMENSIONS
+        MAX_PRECOMPUTED_UNIT_DIMENSIONS &&
+      (!row.precompute || turnsOnAnother)
     ) {
       return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
     }
