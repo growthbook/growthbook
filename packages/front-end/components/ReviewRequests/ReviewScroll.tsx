@@ -913,9 +913,11 @@ function PublishChecklist({ children }: { children: ReactNode }) {
 }
 
 // Opens the review form with Approve chosen, wherever it's offered.
-function approveButton(short = false) {
+// Filled only until you've given a verdict.
+function approveButton(short = false, outline = false) {
   return (
     <Button
+      variant={outline ? "outline" : "solid"}
       color="green"
       icon={revisionStatusIcon("approved")}
       className={short ? undefined : styles.approveButton}
@@ -954,6 +956,7 @@ function ChosenVerdict({
       trigger={
         <Button
           size="md"
+          variant="outline"
           color={color}
           className={styles.chosenVerdict}
           icon={revisionStatusIcon(verdict)}
@@ -1021,7 +1024,7 @@ function ReviewDecisions({
           )}
       {myVerdict === "approved"
         ? chosen("approved")
-        : reviewPopover(approveButton(short), {
+        : reviewPopover(approveButton(short, myVerdict !== null), {
             decisionOnOpen: "approve",
             side,
           })}
