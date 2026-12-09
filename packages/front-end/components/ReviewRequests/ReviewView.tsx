@@ -686,26 +686,26 @@ function ReviewContent({
   const ribbonActions = (tools: RibbonTools) => (
     <>
       <Box mr="auto">
-        {phone ? (
-          // The segmented control's look in one button, which switches.
-          <button
-            type="button"
-            className={styles.formatToggle}
-            aria-label={
-              diffFormat === "formatted" ? "Show raw diff" : "Show changes"
-            }
-            onClick={() =>
-              setDiffFormat(diffFormat === "formatted" ? "json" : "formatted")
-            }
-          >
-            <span data-on={diffFormat === "formatted" || undefined}>
-              <PiCards />
-            </span>
-            <span data-on={diffFormat !== "formatted" || undefined}>
-              <PiGitDiff />
-            </span>
-          </button>
-        ) : (
+        {/* Short of room, the segmented control's look in one button that
+            switches. */}
+        <button
+          type="button"
+          className={styles.formatToggle}
+          aria-label={
+            diffFormat === "formatted" ? "Show raw diff" : "Show changes"
+          }
+          onClick={() =>
+            setDiffFormat(diffFormat === "formatted" ? "json" : "formatted")
+          }
+        >
+          <span data-on={diffFormat === "formatted" || undefined}>
+            <PiCards />
+          </span>
+          <span data-on={diffFormat !== "formatted" || undefined}>
+            <PiGitDiff />
+          </span>
+        </button>
+        <Box className={styles.formatSegments}>
           <SegmentedControl
             aria-label="Show changes as"
             borderless
@@ -724,7 +724,7 @@ function ReviewContent({
               },
             ]}
           />
-        )}
+        </Box>
       </Box>
       {canReview &&
         (tools.verdictMenu ??

@@ -153,7 +153,7 @@ div.prose :is(p, ul, ol) {
 // The borderless segmented control, as one button that switches the view.
 .formatToggle {
   all: unset;
-  display: inline-flex;
+  display: none;
   height: var(--space-6);
   border-radius: var(--radius-2);
   color: var(--gray-11);
@@ -176,5 +176,15 @@ div.prose :is(p, ul, ol) {
 
   &:focus-visible {
     outline: 2px solid var(--focus-8);
+  }
+}
+
+@container ribbon (max-width: 460px) {
+  .formatToggle {
+    display: inline-flex;
+  }
+
+  .formatSegments {
+    display: none;
   }
 }
