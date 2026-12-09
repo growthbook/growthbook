@@ -1,10 +1,8 @@
 import { ReactElement, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { isProjectDefaultDashboard } from "shared/enterprise";
 import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -16,7 +14,7 @@ import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
-import HomeCard from "./HomeCard";
+import HomeCard, { type Loadable } from "./HomeCard";
 import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
 
@@ -46,95 +44,85 @@ function PickedDashboard({
   );
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
-  if (loading || (error && !dashboards.length)) {
+  const failed = !!error && !dashboards.length;
+  if (loading || failed) {
     const expectsCard =
       pickId || currentProject?.defaultDashboardId || (error && onSetDefault);
     if (!expectsCard) return null;
-    return (
-      <Box className={styles.full}>
-        <HomeCard
-          title="Dashboard"
-          skeletonRows={6}
-          state={
-            error
-              ? { status: "error", retry: () => mutateDashboards() }
-              : { status: "loading" }
-          }
-        >
-          {() => null}
-        </HomeCard>
-      </Box>
-    );
   }
-
-  const shown = resolveHomeDashboard({
-    dashboards,
-    project: currentProject,
-    pickId,
-  });
-  if (!shown && !onSetDefault) return null;
+  const shown =
+    loading || failed
+      ? null
+      : resolveHomeDashboard({ dashboards, project: currentProject, pickId });
+  if (!loading && !failed && !shown && !onSetDefault) return null;
 
   const isProjectDefault =
     !!shown &&
     currentProject !== null &&
     isProjectDefaultDashboard(currentProject, shown);
   const dateRange = shown?.globalControls?.dateRange;
+  const state: Loadable<null> = loading
+    ? { status: "loading" }
+    : failed
+      ? { status: "error", retry: () => mutateDashboards() }
+      : { status: "ready", data: null };
 
   return (
-    <Frame px="0" py="0" mb="0" className={`${styles.card} ${styles.full}`}>
-      <Flex
-        align="center"
-        wrap="wrap"
-        gapX="3"
-        gapY="2"
-        className={`${styles.cardHeader} ${shown ? "" : styles.cardHeaderOnly}`}
-      >
-        <Heading as="h2" size="xs">
-          Dashboard
-        </Heading>
-        <DashboardPicker
-          dashboards={dashboards}
-          project={currentProject}
-          selected={shown}
-          onPick={setPickId}
-          onSetDefault={onSetDefault}
-        />
-        {isProjectDefault && currentProject ? (
-          <Tooltip
-            content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
-          >
-            <Badge label="Project default" color="violet" tabIndex={0} />
-          </Tooltip>
-        ) : null}
-        {dateRange ? (
-          <Text size="sm" color="text-low">
-            {formatExplorationDateRange(dateRange)}
-          </Text>
-        ) : null}
-        {shown ? (
+    <Box className={styles.full}>
+      <HomeCard
+        title="Dashboard"
+        skeletonRows={6}
+        state={state}
+        actions={() => (
           <>
-            <Box flexGrow="1" />
-            <Text size="sm" color="text-low">
-              Updated{" "}
+            <DashboardPicker
+              dashboards={dashboards}
+              project={currentProject}
+              selected={shown}
+              onPick={setPickId}
+              onSetDefault={onSetDefault}
+            />
+            {isProjectDefault && currentProject ? (
               <Tooltip
-                content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
+                content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
               >
-                <span tabIndex={0}>
-                  {ago(shown.lastUpdated ?? shown.dateUpdated)}
-                </span>
+                <Badge label="Project default" color="violet" tabIndex={0} />
               </Tooltip>
-            </Text>
-            <Link href={`/product-analytics/dashboards/${shown.id}`}>
-              Open dashboard
-            </Link>
+            ) : null}
+            {dateRange ? (
+              <Text size="sm" color="text-low">
+                {formatExplorationDateRange(dateRange)}
+              </Text>
+            ) : null}
+            {shown ? (
+              <>
+                <Box flexGrow="1" />
+                <Text size="sm" color="text-low">
+                  Updated{" "}
+                  <Tooltip
+                    content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
+                  >
+                    <span tabIndex={0}>
+                      {ago(shown.lastUpdated ?? shown.dateUpdated)}
+                    </span>
+                  </Tooltip>
+                </Text>
+                <Link href={`/product-analytics/dashboards/${shown.id}`}>
+                  Open dashboard
+                </Link>
+              </>
+            ) : null}
           </>
-        ) : null}
-      </Flex>
-      {shown ? (
-        <Box p="3">
-          <DashboardView dashboard={shown} />
-        </Box>
-      ) : null}
+        )}
+      >
+        {() =>
+          shown ? (
+            <Box p="3">
+              <DashboardView dashboard={shown} />
+            </Box>
+          ) : null
+        }
+      </HomeCard>
       {settingDefault ? (
         <SetProjectDefaultModal
           initialProjectId={project || null}
@@ -146,6 +134,6 @@ function PickedDashboard({
           }}
         />
       ) : null}
-    </Frame>
+    </Box>
   );
 }
