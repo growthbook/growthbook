@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, ReactNode } from "react";
 import { Box, Flex, IconButton, Separator, Text } from "@radix-ui/themes";
 import { FaPlusCircle } from "react-icons/fa";
 import {
@@ -11,6 +11,8 @@ import {
 } from "react-icons/pi";
 import { Select, SelectItem } from "@/ui/Select";
 import Field from "@/components/Forms/Field";
+import Metadata from "@/ui/Metadata";
+import { EmptyValue } from "@/components/DetailsPanelFields";
 import { useDecisionCriteriaForm } from "@/hooks/useDecisionCriteriaForm";
 
 // One width for every row's label, so each row's field starts in line.
@@ -95,11 +97,119 @@ const ACTION_OPTIONS: {
 interface DecisionCriteriaModalContentProps {
   decisionCriteriaFormProps: ReturnType<typeof useDecisionCriteriaForm>;
   editable?: boolean;
+  // Read-only, off where the page already shows them.
+  showNameAndDescription?: boolean;
+}
+
+// An outcome with its icon, kept on one line.
+function Outcome({
+  option,
+}: {
+  option: { label: string; color: "green" | "red" | "amber"; icon: ReactNode };
+}) {
+  return (
+    <Flex
+      as="span"
+      display="inline-flex"
+      align="center"
+      gap="1"
+      style={{ verticalAlign: "bottom" }}
+    >
+      {option.icon}
+      <Text color={option.color}>{option.label}</Text>
+    </Flex>
+  );
+}
+
+const lower = (
+  options: { value: string; label: string }[],
+  value: string,
+): string =>
+  options.find((o) => o.value === value)?.label.toLowerCase() ?? value;
+
+// The criteria as sentences, for those who can't change them.
+function ReadOnlyCriteria({
+  form,
+  showNameAndDescription,
+}: {
+  form: ReturnType<typeof useDecisionCriteriaForm>["form"];
+  showNameAndDescription: boolean;
+}) {
+  const action = (value: string) =>
+    ACTION_OPTIONS.find((o) => o.value === value);
+  const defaultAction = action(form.watch("defaultAction"));
+  return (
+    <Flex direction="column" gap="3">
+      {showNameAndDescription ? (
+        <>
+          <Metadata stacked label="Name" value={form.watch("name")} />
+          <Metadata
+            stacked
+            label="Description"
+            value={form.watch("description") || <EmptyValue />}
+          />
+        </>
+      ) : null}
+      <Flex direction="column" gap="1">
+        <Text weight="bold" size="2">
+          Rules
+        </Text>
+        <Text size="2">
+          Rules are evaluated in order. If a rule matches, an action is
+          recommended and no further rules are evaluated.
+        </Text>
+      </Flex>
+      {form.watch("rules").map((rule, ruleIndex) => {
+        const then = action(rule.action);
+        return (
+          <Flex
+            key={rule.key}
+            className="appbox mb-0"
+            direction="column"
+            gap="1"
+            p="3"
+          >
+            <Text weight="bold" size="2">
+              Rule {ruleIndex + 1}
+            </Text>
+            {rule.conditions.map((condition, conditionIndex) => {
+              const direction = GOAL_DIRECTION_OPTIONS.find(
+                (o) => o.value === condition.direction,
+              );
+              return (
+                <Text key={condition.key} as="div" size="2">
+                  <Text color="gray">
+                    {conditionIndex === 0 ? "If" : "and"}
+                  </Text>{" "}
+                  <Text weight="medium">
+                    {lower(MATCH_OPTIONS, condition.match)}{" "}
+                    {lower(METRICS_OPTIONS, condition.metrics)}
+                  </Text>{" "}
+                  are {direction ? <Outcome option={direction} /> : null}
+                </Text>
+              );
+            })}
+            <Text as="div" size="2">
+              <Text weight="medium">Then</Text>{" "}
+              {then ? <Outcome option={then} /> : null}
+            </Text>
+          </Flex>
+        );
+      })}
+      <Flex className="appbox bg-light mb-0" p="3">
+        <Text as="div" size="2">
+          <Text weight="medium">Otherwise</Text>{" "}
+          {defaultAction ? <Outcome option={defaultAction} /> : null}
+        </Text>
+      </Flex>
+    </Flex>
+  );
 }
 
 const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
   decisionCriteriaFormProps,
   editable = true,
+  showNameAndDescription = true,
 }) => {
   const {
     addRule,
@@ -110,6 +220,15 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
     updateCondition,
     updateRuleAction,
   } = decisionCriteriaFormProps;
+
+  if (!editable) {
+    return (
+      <ReadOnlyCriteria
+        form={form}
+        showNameAndDescription={showNameAndDescription}
+      />
+    );
+  }
 
   // Handle add rule click with propagation prevention
   const handleAddRuleClick = (e: React.MouseEvent) => {
@@ -132,7 +251,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
             value={form.watch("name")}
             onChange={(e) => form.setValue("name", e.target.value)}
             required
-            disabled={!editable}
           />
         </div>
         <Text weight="bold" size="2">
@@ -145,7 +263,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
             value={form.watch("description")}
             onChange={(e) => form.setValue("description", e.target.value)}
             minRows={1}
-            disabled={!editable}
           />
         </div>
       </Flex>
@@ -170,7 +287,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
             <Text weight="bold" size="2">
               Rule {ruleIndex + 1}
             </Text>
-            {ruleIndex > 0 && editable && (
+            {ruleIndex > 0 && (
               <IconButton
                 variant="ghost"
                 color="red"
@@ -207,7 +324,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                       setValue={(value) =>
                         updateCondition(rule.key, condition.key, "match", value)
                       }
-                      disabled={!editable}
                     >
                       {MATCH_OPTIONS.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
@@ -237,7 +353,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                           value,
                         );
                       }}
-                      disabled={!editable}
                     >
                       {METRICS_OPTIONS.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
@@ -259,7 +374,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                           value,
                         )
                       }
-                      disabled={!editable || condition.metrics === "guardrails"}
+                      disabled={condition.metrics === "guardrails"}
                     >
                       {(condition.metrics === "goals"
                         ? GOAL_DIRECTION_OPTIONS
@@ -285,7 +400,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                   justify="end"
                   flexShrink="0"
                 >
-                  {conditionIndex > 0 && editable && (
+                  {conditionIndex > 0 && (
                     <IconButton
                       variant="ghost"
                       color="red"
@@ -305,25 +420,23 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
           ))}
 
           <Flex justify="start" mt="1" mb="1">
-            {editable && (
-              <Text
-                as="span"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  addCondition(rule.key);
-                }}
-                color="purple"
-                style={{
-                  cursor: "pointer",
-                }}
-              >
-                <Flex align="center" gap="1">
-                  <FaPlusCircle size={10} />
-                  <span>Add condition</span>
-                </Flex>
-              </Text>
-            )}
+            <Text
+              as="span"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                addCondition(rule.key);
+              }}
+              color="purple"
+              style={{
+                cursor: "pointer",
+              }}
+            >
+              <Flex align="center" gap="1">
+                <FaPlusCircle size={10} />
+                <span>Add condition</span>
+              </Flex>
+            </Text>
           </Flex>
 
           <Flex gap="4" align="center" width="100%">
@@ -342,7 +455,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                     value as "ship" | "rollback" | "review",
                   )
                 }
-                disabled={!editable}
               >
                 {ACTION_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
@@ -358,21 +470,19 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
         </Flex>
       ))}
       <Flex justify="start" mt="1" mb="1">
-        {editable && (
-          <Text
-            as="span"
-            onClick={handleAddRuleClick}
-            color="purple"
-            style={{
-              cursor: "pointer",
-            }}
-          >
-            <Flex align="center" gap="1">
-              <FaPlusCircle size={10} />
-              <span>Add rule</span>
-            </Flex>
-          </Text>
-        )}
+        <Text
+          as="span"
+          onClick={handleAddRuleClick}
+          color="purple"
+          style={{
+            cursor: "pointer",
+          }}
+        >
+          <Flex align="center" gap="1">
+            <FaPlusCircle size={10} />
+            <span>Add rule</span>
+          </Flex>
+        </Text>
       </Flex>
 
       <Flex direction="column" gap="1" className="appbox bg-light p-2 mb-0">
@@ -391,7 +501,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                 value as "ship" | "rollback" | "review",
               )
             }
-            disabled={!editable}
           >
             {ACTION_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value}>

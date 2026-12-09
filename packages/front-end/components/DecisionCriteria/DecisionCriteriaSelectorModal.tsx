@@ -110,6 +110,7 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             <DecisionCriteriaModalContent
               decisionCriteriaFormProps={decisionCriteriaFormProps}
               editable={false}
+              showNameAndDescription={false}
             />
           </>
         )}
