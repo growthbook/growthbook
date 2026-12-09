@@ -13,7 +13,7 @@ import { SettingsGroup, UnsavedMark } from "./SettingsGroup";
 
 // Cloud rolls the setting out behind a flag. An org that already turned it on
 // always sees it, so it can turn it off again.
-export function useShowProductAnalyticsSettings(): boolean {
+export function useShowDataRetentionSettings(): boolean {
   const { settings } = useUser();
   const flagOn = useFeatureIsOn<AppFeatures>(
     "product-analytics-result-retention-setting",
@@ -23,7 +23,7 @@ export function useShowProductAnalyticsSettings(): boolean {
   );
 }
 
-export default function ProductAnalyticsSettings() {
+export default function DataRetentionSettings() {
   const { watch, setValue } =
     useFormContext<OrganizationSettingsWithMetricDefaults>();
   const canEdit = usePermissionsUtil().canManageOrgSettings();
@@ -37,9 +37,9 @@ export default function ProductAnalyticsSettings() {
   return (
     <SettingsGroup
       id="pa-retention"
-      title="Result Retention"
+      title="Query Results"
       description="Query results can contain personal data. Your queries, charts, and dashboards are always kept."
-      keywords="product analytics retention results delete personal data pii explorer dashboards custom sql reports"
+      keywords="data retention product analytics results delete personal data pii explorer dashboards custom sql reports"
     >
       <UnsavedMark name="productAnalyticsResultRetentionEnabled">
         <Checkbox

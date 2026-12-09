@@ -19,9 +19,9 @@ import DatasourceSettings from "@/components/GeneralSettings/DatasourceSettings"
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
 import LearningSettings from "@/components/GeneralSettings/LearningSettings";
 import AISettings from "@/components/GeneralSettings/AISettings";
-import ProductAnalyticsSettings, {
-  useShowProductAnalyticsSettings,
-} from "@/components/GeneralSettings/ProductAnalyticsSettings";
+import DataRetentionSettings, {
+  useShowDataRetentionSettings,
+} from "@/components/GeneralSettings/DataRetentionSettings";
 import {
   resolveSettingsHash,
   scrollToSettingsSection,
@@ -61,7 +61,7 @@ const GeneralSettingsPage = (): React.ReactElement => {
     crowded,
   } = useSettingsNav();
   const { settings, organization, refreshOrganization } = useUser();
-  const showProductAnalyticsSettings = useShowProductAnalyticsSettings();
+  const showDataRetentionSettings = useShowDataRetentionSettings();
   const { promptForm } = useSettingsForm();
   const pageRef = useRef<HTMLDivElement>(null);
   // Re-applies the hash scroll while cards above load, until the user takes over.
@@ -261,9 +261,9 @@ const GeneralSettingsPage = (): React.ReactElement => {
             <NorthStarMetricSettings />
           </SettingsSection>
 
-          {showProductAnalyticsSettings && (
-            <SettingsSection id="product-analytics">
-              <ProductAnalyticsSettings />
+          {showDataRetentionSettings && (
+            <SettingsSection id="data-retention">
+              <DataRetentionSettings />
             </SettingsSection>
           )}
 

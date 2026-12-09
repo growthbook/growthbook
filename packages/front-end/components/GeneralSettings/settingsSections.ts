@@ -33,9 +33,10 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       "Defaults for new metrics, Data Source lookbacks, and North Star metrics.",
   },
   {
-    id: "product-analytics",
-    title: "Product Analytics",
-    description: "How long query results are kept.",
+    id: "data-retention",
+    title: "Data Retention",
+    description:
+      "How long GrowthBook keeps data that can contain personal information.",
   },
   {
     id: "features",
@@ -174,7 +175,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "topValuesLookbackValue",
     "northStar",
   ],
-  "product-analytics": ["productAnalyticsResultRetentionEnabled"],
+  "data-retention": ["productAnalyticsResultRetentionEnabled"],
   features: [
     "featureKeyExample",
     "featureRegexValidator",
