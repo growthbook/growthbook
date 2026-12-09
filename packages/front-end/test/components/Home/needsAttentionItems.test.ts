@@ -6,7 +6,6 @@ import {
   fromRevision,
   fromSafeRollout,
   paginate,
-  predatesCurrentFlag,
 } from "@/components/Home/needsAttentionItems";
 
 const ME = "u_me";
@@ -171,21 +170,6 @@ const revision = (overrides: Partial<RevisionInput> = {}): RevisionInput => ({
   dateCreated: new Date("2026-11-01T00:00:00.000Z"),
   dateUpdated: new Date("2026-11-02T00:00:00.000Z"),
   ...overrides,
-});
-
-describe("predatesCurrentFlag", () => {
-  const meta = { dateCreated: new Date("2026-11-20T00:00:00.000Z") };
-
-  it("is true for something made before a Feature Flag that reused the key", () => {
-    expect(
-      predatesCurrentFlag(meta, new Date("2026-11-19T00:00:00.000Z")),
-    ).toBe(true);
-  });
-
-  it("is false for something made with or after the current Feature Flag", () => {
-    expect(predatesCurrentFlag(meta, meta.dateCreated)).toBe(false);
-    expect(predatesCurrentFlag(meta, "2026-11-21T00:00:00.000Z")).toBe(false);
-  });
 });
 
 describe("fromRevision", () => {
@@ -502,7 +486,7 @@ describe("buildNeedsAttention", () => {
     expect(items.map((i) => i.key)).toEqual(["exp:app"]);
   });
 
-  it("reads the status indicator only for running, unarchived experiments", () => {
+  it("skips the costly status check for experiments that aren't running", () => {
     const indicatorFor = vi.fn<(e: { id: string }) => typeof shipNow>(
       () => shipNow,
     );

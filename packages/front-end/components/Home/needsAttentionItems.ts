@@ -168,7 +168,7 @@ type FlagMeta = Pick<
   "owner" | "project" | "archived" | "version" | "dateCreated"
 >;
 
-export function predatesCurrentFlag(
+function predatesCurrentFlag(
   meta: Pick<FeatureMetaInfo, "dateCreated">,
   created: Date | string,
 ): boolean {
