@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
-import { PiArrowClockwise, PiX } from "react-icons/pi";
+import { PiArrowClockwise, PiClock, PiListBullets, PiX } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
 import {
   DimensionValuesEntry,
@@ -10,9 +10,11 @@ import {
 } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import EmptyStateMessage from "@/components/EmptyStateMessage";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
 import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
 import HelperText from "@/ui/HelperText";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -29,6 +31,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import styles from "./EditValuesModal.module.scss";
 
 export const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
@@ -192,6 +195,15 @@ export default function EditValuesModal({
 
   const hasAnyValues = entry.values.length > 0 || topValues.length > 0;
   const changedCount = pendingRun?.changedDimensions.length ?? 0;
+  // Nothing to choose from yet, so the first step is getting values
+  const empty = mode === "topValues" && !hasAnyValues;
+  const refreshResult = !pendingRun
+    ? null
+    : !entry.values.length
+      ? `Found ${topValues.length} ${topValues.length === 1 ? "value" : "values"}. Save to use them.`
+      : changedCount === 0
+        ? `Refresh found no new values in ${query.name}.`
+        : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}. Save to use them.`;
   return (
     <ModalStandard
       open
@@ -208,33 +220,37 @@ export default function EditValuesModal({
         if (dirty && !saved.current) setConfirmingClose(true);
         else close();
       }}
-      submit={async () => {
-        if (!dirty && !pendingRun) return;
-        const run = pendingRun ? { run: pendingRun.id } : {};
-        await apiCall(`/datasource/${datasourceId}/dimension-values`, {
-          method: "PUT",
-          body: JSON.stringify({
-            updates: [
-              mode === "custom"
-                ? {
-                    source: query.source,
-                    dimension: entry.dimension,
-                    mode,
-                    values: selected,
-                    ...run,
-                  }
-                : {
-                    source: query.source,
-                    dimension: entry.dimension,
-                    mode,
-                    ...run,
-                  },
-            ],
-          }),
-        });
-        await Promise.all([mutate(), mutateDefinitions()]);
-        saved.current = true;
-      }}
+      submit={
+        empty
+          ? undefined
+          : async () => {
+              if (!dirty && !pendingRun) return;
+              const run = pendingRun ? { run: pendingRun.id } : {};
+              await apiCall(`/datasource/${datasourceId}/dimension-values`, {
+                method: "PUT",
+                body: JSON.stringify({
+                  updates: [
+                    mode === "custom"
+                      ? {
+                          source: query.source,
+                          dimension: entry.dimension,
+                          mode,
+                          values: selected,
+                          ...run,
+                        }
+                      : {
+                          source: query.source,
+                          dimension: entry.dimension,
+                          mode,
+                          ...run,
+                        },
+                  ],
+                }),
+              });
+              await Promise.all([mutate(), mutateDefinitions()]);
+              saved.current = true;
+            }
+      }
     >
       {confirmingClose && (
         <ConfirmDialog
@@ -246,7 +262,7 @@ export default function EditValuesModal({
         />
       )}
       <Flex direction="column" gap="4">
-        {refreshing && (
+        {refreshing && !empty && (
           <Callout status="info">
             Editing is paused while {query.name} refreshes.
           </Callout>
@@ -264,239 +280,278 @@ export default function EditValuesModal({
             settings.
           </Callout>
         )}
-        {pendingRun && (
-          <Callout status="info">
-            {changedCount === 0
-              ? `Refresh found no new values in ${query.name}.`
-              : `Refresh found new values for ${changedCount} ${changedCount === 1 ? "dimension" : "dimensions"} in ${query.name}. Save to use them.`}
-          </Callout>
-        )}
-
-        <RadioGroup
-          value={mode}
-          setValue={(v) => setMode(v as DimensionValuesMode)}
-          disabled={refreshing}
-          options={[
-            {
-              value: "topValues",
-              label: "Top values from traffic",
-              description: `The most common values over the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days.`,
-            },
-            {
-              value: "custom",
-              label: "Custom list",
-              description:
-                "Choose the values yourself. Anything else is grouped as Other.",
-            },
-          ]}
-        />
-
-        <Flex direction="column" gap="2">
-          <Flex align="center" justify="between" gap="3">
-            <Flex align="center" gap="2">
-              <Heading as="h3" size="sm" mb="0">
-                Values
-              </Heading>
-              <Badge
-                label={String(valuesToSave.length)}
-                color="gray"
-                variant="soft"
-                radius="full"
-              />
-            </Flex>
-            <Flex align="center" gap="3">
-              {updated && (
-                <Tooltip content={datetime(updated)}>
-                  <Flex display="inline-flex" tabIndex={0}>
-                    <Text size="sm" color="text-low">
-                      Updated {ago(updated)}
-                    </Text>
-                  </Flex>
-                </Tooltip>
-              )}
+        {empty ? (
+          <Flex
+            direction="column"
+            align="center"
+            gap="4"
+            p="5"
+            className={styles.emptyState}
+          >
+            <EmptyStateMessage
+              icon={<PiListBullets size={20} />}
+              title="No values yet"
+              description={
+                pendingRun
+                  ? `No traffic in ${query.name} over the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days. Add your own values instead.`
+                  : `Get the most common values from the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days of traffic, or add your own.`
+              }
+            />
+            <Flex align="center" gap="4">
               <Button
-                variant="soft"
                 size="sm"
                 icon={<PiArrowClockwise />}
                 disabled={refreshing}
                 onClick={startRefresh}
               >
-                {refreshing
-                  ? "Refreshing…"
-                  : hasAnyValues
-                    ? "Refresh"
-                    : "Get values"}
+                {refreshing ? "Getting top values…" : "Get Top Values"}
               </Button>
-              {refreshing && (
+              {refreshing ? (
                 <Button variant="ghost" size="sm" onClick={cancelRefresh}>
                   Cancel refresh
                 </Button>
+              ) : (
+                <Link onClick={() => setMode("custom")}>
+                  Skip and Add Manually
+                </Link>
               )}
             </Flex>
           </Flex>
+        ) : (
+          <>
+            <RadioGroup
+              value={mode}
+              setValue={(v) => setMode(v as DimensionValuesMode)}
+              disabled={refreshing}
+              options={[
+                {
+                  value: "topValues",
+                  label: "Top values from traffic",
+                  description: `The most common values over the last ${DIMENSION_VALUES_LOOKBACK_DAYS} days.`,
+                },
+                {
+                  value: "custom",
+                  label: "Custom list",
+                  description:
+                    "Choose the values yourself. Anything else is grouped as Other.",
+                },
+              ]}
+            />
 
-          {mode === "topValues" && !hasAnyValues ? (
-            <Text color="text-low">
-              No values yet. Get values to find the most common ones in{" "}
-              {query.name}.
-            </Text>
-          ) : (
-            <Table variant="list" stickyHeader={false} roundedCorners>
-              <TableHeader>
-                <TableRow>
-                  {mode === "custom" && (
-                    <TableColumnHeader width="44px">
-                      <VisuallyHidden>Include</VisuallyHidden>
-                    </TableColumnHeader>
+            <Flex direction="column" gap="2">
+              <Flex align="center" justify="between" gap="3">
+                <Flex align="center" gap="2">
+                  <Heading as="h3" size="sm" mb="0">
+                    Values
+                  </Heading>
+                  <Badge
+                    label={String(valuesToSave.length)}
+                    color="gray"
+                    variant="soft"
+                    radius="full"
+                  />
+                </Flex>
+                <Flex align="center" gap="3">
+                  {updated && (
+                    <Tooltip content={`Updated ${datetime(updated)}`}>
+                      <Flex
+                        display="inline-flex"
+                        align="center"
+                        gap="1"
+                        tabIndex={0}
+                      >
+                        <Text size="sm" color="text-low">
+                          <PiClock aria-label="Updated" />
+                        </Text>
+                        <Text size="sm" color="text-low">
+                          {ago(updated)}
+                        </Text>
+                      </Flex>
+                    </Tooltip>
                   )}
-                  <TableColumnHeader>Value</TableColumnHeader>
-                  <TableColumnHeader justify="end">
-                    Share of traffic
-                  </TableColumnHeader>
-                  {mode === "custom" && (
-                    <TableColumnHeader width="44px">
-                      <VisuallyHidden>Remove</VisuallyHidden>
-                    </TableColumnHeader>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<PiArrowClockwise />}
+                    disabled={refreshing}
+                    onClick={startRefresh}
+                  >
+                    {refreshing ? "Refreshing…" : "Refresh"}
+                  </Button>
+                  {refreshing && (
+                    <Button variant="ghost" size="sm" onClick={cancelRefresh}>
+                      Cancel refresh
+                    </Button>
                   )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(mode === "custom" ? customOptions : valuesToSave).map(
-                  (value) => {
-                    const checked = selected.includes(value);
-                    const share = shares.get(value);
-                    return (
-                      <TableRow key={value}>
-                        {mode === "custom" && (
-                          <TableCell>
-                            <Flex justify="center">
-                              <Checkbox
-                                value={checked}
-                                disabled={refreshing || (!checked && atCap)}
-                                disabledMessage={
-                                  !checked && atCap
-                                    ? `Up to ${MAX_DIMENSION_VALUES} values`
-                                    : undefined
-                                }
-                                setValue={(v) =>
-                                  setSelected(
-                                    v
-                                      ? [...selected, value]
-                                      : selected.filter((c) => c !== value),
-                                  )
-                                }
-                                label={
-                                  <VisuallyHidden>
-                                    Include {value}
-                                  </VisuallyHidden>
-                                }
-                              />
-                            </Flex>
-                          </TableCell>
-                        )}
-                        <TableCell>
-                          <Text mono>{value}</Text>
-                        </TableCell>
-                        <TableCell justify="end">
-                          {share === undefined ? (
-                            <Text color="text-low">—</Text>
-                          ) : (
-                            formatShare(share)
-                          )}
-                        </TableCell>
-                        {mode === "custom" && (
-                          <TableCell>
-                            {added.includes(value) && (
-                              <Flex align="center" justify="center">
-                                <IconButton
-                                  type="button"
-                                  variant="ghost"
-                                  color="gray"
-                                  size="1"
-                                  // Ghost buttons pull in their padding, which
-                                  // throws off the row's centering
-                                  m="0"
-                                  aria-label={`Remove ${value}`}
-                                  disabled={refreshing}
-                                  onClick={() => removeValue(value)}
-                                >
-                                  <PiX />
-                                </IconButton>
+                </Flex>
+              </Flex>
+
+              {pendingRun && refreshResult && (
+                <Callout
+                  status="info"
+                  dismissible
+                  id={`dimension-values-refresh-${pendingRun.id}`}
+                >
+                  {refreshResult}
+                </Callout>
+              )}
+              <Table variant="list" stickyHeader={false} roundedCorners>
+                <TableHeader>
+                  <TableRow>
+                    {mode === "custom" && (
+                      <TableColumnHeader width="44px">
+                        <VisuallyHidden>Include</VisuallyHidden>
+                      </TableColumnHeader>
+                    )}
+                    <TableColumnHeader>Value</TableColumnHeader>
+                    <TableColumnHeader justify="end">
+                      Share of traffic
+                    </TableColumnHeader>
+                    {mode === "custom" && (
+                      <TableColumnHeader width="44px">
+                        <VisuallyHidden>Remove</VisuallyHidden>
+                      </TableColumnHeader>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(mode === "custom" ? customOptions : valuesToSave).map(
+                    (value) => {
+                      const checked = selected.includes(value);
+                      const share = shares.get(value);
+                      return (
+                        <TableRow key={value}>
+                          {mode === "custom" && (
+                            <TableCell>
+                              <Flex justify="center">
+                                <Checkbox
+                                  value={checked}
+                                  disabled={refreshing || (!checked && atCap)}
+                                  disabledMessage={
+                                    !checked && atCap
+                                      ? `Up to ${MAX_DIMENSION_VALUES} values`
+                                      : undefined
+                                  }
+                                  setValue={(v) =>
+                                    setSelected(
+                                      v
+                                        ? [...selected, value]
+                                        : selected.filter((c) => c !== value),
+                                    )
+                                  }
+                                  label={
+                                    <VisuallyHidden>
+                                      Include {value}
+                                    </VisuallyHidden>
+                                  }
+                                />
                               </Flex>
+                            </TableCell>
+                          )}
+                          <TableCell>
+                            <Text mono>{value}</Text>
+                          </TableCell>
+                          <TableCell justify="end">
+                            {share === undefined ? (
+                              <Text color="text-low">—</Text>
+                            ) : (
+                              formatShare(share)
                             )}
                           </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  },
-                )}
-                {showOther && (
-                  <TableRow>
-                    {mode === "custom" && <TableCell />}
-                    <TableCell>
-                      <Text color="text-low">
-                        Other
-                        {otherCount !== null &&
-                          !otherUnknown &&
-                          ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
-                      </Text>
-                    </TableCell>
-                    <TableCell justify="end">
-                      <Text color="text-low">
-                        {otherUnknown ? "—" : formatShare(otherShare ?? 0)}
-                      </Text>
-                    </TableCell>
-                    {mode === "custom" && <TableCell />}
-                  </TableRow>
-                )}
-                {mode === "custom" && (
-                  <TableRow>
-                    <TableCell />
-                    <TableCell colSpan={2}>
-                      <Flex gap="2" align="start">
-                        <Box flexGrow="1">
-                          <TextField
+                          {mode === "custom" && (
+                            <TableCell>
+                              {added.includes(value) && (
+                                <Flex align="center" justify="center">
+                                  <IconButton
+                                    type="button"
+                                    variant="ghost"
+                                    color="gray"
+                                    size="1"
+                                    // Ghost buttons pull in their padding, which
+                                    // throws off the row's centering
+                                    m="0"
+                                    aria-label={`Remove ${value}`}
+                                    disabled={refreshing}
+                                    onClick={() => removeValue(value)}
+                                  >
+                                    <PiX />
+                                  </IconButton>
+                                </Flex>
+                              )}
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    },
+                  )}
+                  {showOther && (
+                    <TableRow>
+                      {mode === "custom" && <TableCell />}
+                      <TableCell>
+                        <Text color="text-low">
+                          Other
+                          {otherCount !== null &&
+                            !otherUnknown &&
+                            ` (${otherCount} ${otherCount === 1 ? "value" : "values"})`}
+                        </Text>
+                      </TableCell>
+                      <TableCell justify="end">
+                        <Text color="text-low">
+                          {otherUnknown ? "—" : formatShare(otherShare ?? 0)}
+                        </Text>
+                      </TableCell>
+                      {mode === "custom" && <TableCell />}
+                    </TableRow>
+                  )}
+                  {mode === "custom" && (
+                    <TableRow>
+                      <TableCell />
+                      <TableCell colSpan={2}>
+                        <Flex gap="2" align="start">
+                          <Box flexGrow="1">
+                            <TextField
+                              size="sm"
+                              aria-label="Add a value"
+                              placeholder="Add a value"
+                              value={newValue}
+                              disabled={refreshing || atCap}
+                              onChange={(e) => setNewValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                // Enter adds the value rather than submitting the modal
+                                if (e.key !== "Enter") return;
+                                e.preventDefault();
+                                addValue();
+                              }}
+                              helpText={
+                                atCap
+                                  ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
+                                  : undefined
+                              }
+                            />
+                          </Box>
+                          <Button
+                            variant="outline"
                             size="sm"
-                            aria-label="Add a value"
-                            placeholder="Add a value"
-                            value={newValue}
-                            disabled={refreshing || atCap}
-                            onChange={(e) => setNewValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              // Enter adds the value rather than submitting the modal
-                              if (e.key !== "Enter") return;
-                              e.preventDefault();
-                              addValue();
-                            }}
-                            helpText={
-                              atCap
-                                ? `Up to ${MAX_DIMENSION_VALUES} values. Clear one to add another.`
-                                : undefined
-                            }
-                          />
-                        </Box>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={!canAdd}
-                          onClick={addValue}
-                        >
-                          Add
-                        </Button>
-                      </Flex>
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-          {mode === "custom" && selected.length === 0 && (
-            <HelperText status="info">
-              Select or add at least one value to save a custom list.
-            </HelperText>
-          )}
-        </Flex>
+                            disabled={!canAdd}
+                            onClick={addValue}
+                          >
+                            Add
+                          </Button>
+                        </Flex>
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+              {mode === "custom" && selected.length === 0 && (
+                <HelperText status="info">
+                  Select or add at least one value to save a custom list.
+                </HelperText>
+              )}
+            </Flex>
+          </>
+        )}
       </Flex>
     </ModalStandard>
   );

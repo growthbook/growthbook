@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
 import {
@@ -25,10 +25,10 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
-import Checkbox from "@/ui/Checkbox";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
+import Switch from "@/ui/Switch";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
@@ -132,6 +132,12 @@ function DimensionDetailContent({
   const [editingQueryId, setEditingQueryId] = useState<string | null>(null);
 
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
+  const queriesWithColumn = exposureQueries.filter((q) =>
+    (q.dimensions ?? []).includes(column),
+  );
+  const queriesWithoutColumn = exposureQueries.filter(
+    (q) => !(q.dimensions ?? []).includes(column),
+  );
   const editing = data?.queries.find((q) => q.source.id === editingQueryId);
   const editingEntry = editing?.dimensions.find(
     (d) => d.dimension === dimension,
@@ -210,7 +216,7 @@ function DimensionDetailContent({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {exposureQueries.map((q) => {
+            {queriesWithColumn.map((q) => {
               // A column's first values turn pre-compute on once settings are
               // confirmed, which changes the Data Source's settings
               const turnsOnPrecompute = (query: typeof q) =>
@@ -219,25 +225,20 @@ function DimensionDetailContent({
                 datasource.settings.exposureDimensionSettings?.find(
                   (s) => s.dimension === dimension,
                 )?.precompute !== true;
-              const hasColumn = (q.dimensions ?? []).includes(column);
               const values = data?.queries.find((v) => v.source.id === q.id);
               const entry = values?.dimensions.find(
                 (d) => d.dimension === dimension,
               );
-              const editReason = !hasColumn
-                ? `${q.name} has no ${column} column.`
-                : hasFileConfig()
-                  ? "Data Sources are managed by config.yml."
-                  : isEventForwarderManaged(q)
-                    ? EVENT_FORWARDER_MANAGED_TOOLTIP
-                    : !permissionsUtil.canUpdateExposureQuery(q, datasource)
-                      ? "You don't have permission to edit this assignment query."
-                      : turnsOnPrecompute(q) &&
-                          !permissionsUtil.canUpdateDataSourceSettings(
-                            datasource,
-                          )
-                        ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
-                        : null;
+              const editReason = hasFileConfig()
+                ? "Data Sources are managed by config.yml."
+                : isEventForwarderManaged(q)
+                  ? EVENT_FORWARDER_MANAGED_TOOLTIP
+                  : !permissionsUtil.canUpdateExposureQuery(q, datasource)
+                    ? "You don't have permission to edit this assignment query."
+                    : turnsOnPrecompute(q) &&
+                        !permissionsUtil.canUpdateDataSourceSettings(datasource)
+                      ? `Adding ${column}'s first values in ${q.name} turns pre-compute on, which needs permission to edit this Data Source's settings.`
+                      : null;
               return (
                 <TableRow key={q.id}>
                   <TableCell>
@@ -249,24 +250,16 @@ function DimensionDetailContent({
                     <TruncatedText text={q.name} maxWidth={280} />
                   </TableCell>
                   <TableCell>
-                    {!hasColumn ? (
-                      <Text color="text-low">
-                        Not available. This assignment query has no {column}{" "}
-                        column.
-                      </Text>
-                    ) : !data ? (
+                    {!data ? (
                       <LoadingSpinner />
                     ) : entry?.values.length ? (
                       <ValueBadges values={entry.values} />
                     ) : (
-                      <Text color="text-low">
-                        No values yet. Add values to use it for
-                        post-stratification.
-                      </Text>
+                      <Text color="text-low">No values yet</Text>
                     )}
                   </TableCell>
                   <TableCell>
-                    {values?.lastUpdated && hasColumn ? (
+                    {values?.lastUpdated ? (
                       <Tooltip content={datetime(values.lastUpdated)}>
                         <Flex display="inline-flex" tabIndex={0}>
                           <Text color="text-low">
@@ -299,6 +292,28 @@ function DimensionDetailContent({
             })}
           </TableBody>
         </Table>
+      )}
+      {queriesWithoutColumn.length > 0 && (
+        <Text color="text-low">
+          Not available in{" "}
+          {queriesWithoutColumn.map((q, i) => (
+            <Fragment key={q.id}>
+              {i === 0
+                ? ""
+                : i === queriesWithoutColumn.length - 1
+                  ? queriesWithoutColumn.length > 2
+                    ? ", and "
+                    : " and "
+                  : ", "}
+              <Text weight="semibold" color="text-high">
+                {q.name}
+              </Text>{" "}
+              ({getExposureQueryIdentifierTypes(q).join(", ")})
+            </Fragment>
+          ))}{" "}
+          because {queriesWithoutColumn.length === 1 ? "it has" : "they have"}{" "}
+          no {column} column.
+        </Text>
       )}
     </Flex>
   );
@@ -360,8 +375,6 @@ function PrecomputeSetting({
   );
   if (!row) return null;
 
-  const queryName = (id: string) =>
-    datasource.settings.queries?.exposure?.find((q) => q.id === id)?.name ?? id;
   const hasPipeline = datasourceHasWritablePipeline(
     datasource,
     hasCommercialFeature("pipeline-mode"),
@@ -428,7 +441,7 @@ function PrecomputeSetting({
       {confirmingOff && (
         <ConfirmDialog
           title={`Stop pre-computing ${column}?`}
-          content={`${column} will also stop being used for post-stratification in ${row.postStratificationExposureQueryIds.map(queryName).join(", ")}.`}
+          content={`Experiment updates will no longer pre-compute ${column}, and it won't be used for post-stratification.`}
           yesText="Stop pre-computing"
           onConfirm={async () => {
             setConfirmingOff(false);
@@ -438,24 +451,27 @@ function PrecomputeSetting({
         />
       )}
       <Flex direction="column" gap="2">
-        <Checkbox
-          value={locked || row.precompute}
-          disabled={!!disabledReason || saving}
-          disabledMessage={disabledReason ?? undefined}
-          setValue={(on) => {
-            if (!on && row.postStratificationExposureQueryIds.length) {
-              setConfirmingOff(true);
-              return;
-            }
-            void save(on);
-          }}
-          label="Pre-compute on every experiment update"
-          description={
-            hasIncrementalRefresh
-              ? "Applies to experiments analyzed by the identifier types below."
-              : "Applies to experiments analyzed by the identifier types below that have values."
-          }
-        />
+        <Tooltip content={disabledReason} enabled={!!disabledReason}>
+          <Flex display="inline-flex">
+            <Switch
+              value={locked || row.precompute}
+              disabled={!!disabledReason || saving}
+              onChange={(on) => {
+                if (!on) {
+                  setConfirmingOff(true);
+                  return;
+                }
+                void save(on);
+              }}
+              label="Pre-compute on every experiment update"
+              description={
+                hasIncrementalRefresh
+                  ? "Applies to experiments analyzed by the identifier types below."
+                  : "Applies to experiments analyzed by the identifier types below that have values."
+              }
+            />
+          </Flex>
+        </Tooltip>
         {saveError && <Callout status="error">{saveError}</Callout>}
       </Flex>
     </Frame>

@@ -168,6 +168,19 @@ export const ExperimentAssignmentQueries: FC<
         Returns a record of which experiment variation was assigned to each
         user.
       </p>
+      {dimensionsPage && experimentExposureQueries.length > 0 && (
+        <Box mb="3">
+          <Text color="text-mid">
+            Add dimension columns by editing an assignment query. Set
+            pre-computing and values on the Dimensions page.{" "}
+            <Link
+              href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
+            >
+              Manage Dimensions
+            </Link>
+          </Text>
+        </Box>
+      )}
 
       {/* region Empty state */}
       {experimentExposureQueries.length === 0 ? (
@@ -364,19 +377,6 @@ export const ExperimentAssignmentQueries: FC<
                   containerClassName="mb-0"
                   expandable
                 />
-              </Box>
-            )}
-            {dimensionsPage && query.dimensions.length > 0 && (
-              <Box px="2" pb="2" pt={isOpen ? "2" : "3"}>
-                <Text color="text-mid">
-                  Pre-computing and values for these columns are set on the
-                  Dimensions page.{" "}
-                  <Link
-                    href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
-                  >
-                    Manage Dimensions
-                  </Link>
-                </Text>
               </Box>
             )}
           </Card>
