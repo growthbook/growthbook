@@ -20,6 +20,7 @@ import Callout from "@/ui/Callout";
 import UITooltip from "@/ui/Tooltip";
 import { getErrorDetails } from "@/services/apiCallError";
 import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import useVisibleViewport from "@/hooks/useVisibleViewport";
 import LoadingOverlay from "./LoadingOverlay";
 import Portal from "./Modal/Portal";
 import { DocHeaderIcon, DocSection } from "./DocLink";
@@ -418,10 +419,15 @@ const Modal: FC<ModalProps> = ({
     };
   }, [dismissible, close, open]);
 
+  const sheetVars = useVisibleViewport(open && !inline);
+
   const modalHtml = (
     <div
       ref={modalRef}
-      className={clsx("modal", { show: open })}
+      className={clsx("modal", {
+        show: open,
+        [styles.floating]: !inline && size !== "fill",
+      })}
       style={{
         display: open ? "block" : "none",
         position: inline ? "relative" : undefined,
@@ -440,15 +446,16 @@ const Modal: FC<ModalProps> = ({
     >
       <div
         className={`modal-dialog modal-${size}`}
-        style={
-          size === "max"
+        style={{
+          ...(size === "max"
             ? { width: "95vw", maxWidth: 1400, margin: "2vh auto" }
             : size === "xl"
               ? { width: "95vw", maxWidth: 1100 }
               : size === "fill"
                 ? { width: "100%", maxWidth: "100%" }
-                : {}
-        }
+                : {}),
+          ...sheetVars,
+        }}
       >
         {submit && !isSuccess ? (
           <form

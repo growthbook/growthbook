@@ -148,7 +148,11 @@ export default function ModalBase({
       </Modal.Header>
       {subheader && <Modal.Description>{subheader}</Modal.Description>}
       {aboveBody ? (
-        <Box flexShrink="0" px="7" pt="5">
+        <Box
+          flexShrink="0"
+          pt="5"
+          style={{ paddingInline: "var(--modal-gutter)" }}
+        >
           {aboveBody}
         </Box>
       ) : null}
@@ -157,7 +161,7 @@ export default function ModalBase({
         <Box
           style={
             {
-              "--modal-warning-banner-inset": "var(--space-7)",
+              "--modal-warning-banner-inset": "var(--modal-gutter)",
             } as CSSProperties
           }
         >

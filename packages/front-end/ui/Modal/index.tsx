@@ -20,9 +20,11 @@ import {
   ComponentProps,
 } from "react";
 import { v4 as uuidv4 } from "uuid";
+import clsx from "clsx";
 import track, { TrackEventProps } from "@/services/track";
 import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
+import useVisibleViewport from "@/hooks/useVisibleViewport";
 import ErrorDisplay from "../ErrorDisplay";
 import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
@@ -168,6 +170,7 @@ function Root({
   const contentRef = useResizeAnimation<HTMLDivElement>(
     resizeKey === null ? null : `${size}:${resizeKey}`,
   );
+  const sheetVars = useVisibleViewport(open);
 
   const setError = useCallback(
     (message: string | null, details: string | null = null) => {
@@ -253,9 +256,14 @@ function Root({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content
         ref={contentRef}
-        // Radix's scrolling wrapper is padded; at this height that overflows
-        // the viewport, so global-radix-overrides drops it.
-        className={size === "max" ? "rt-DialogContent--max" : undefined}
+        className={clsx(
+          styles.content,
+          // Radix's scrolling wrapper is padded; at this height that overflows
+          // the viewport, so global-radix-overrides drops it.
+          size === "max" && "rt-DialogContent--max",
+          (size === "max" || size === "fill") && styles.tall,
+          size === "fill" && styles.fill,
+        )}
         size={getRadixSize(size)}
         width={size === "max" ? "95vw" : undefined}
         maxWidth={getMaxWidth(size)}
@@ -283,12 +291,7 @@ function Root({
           overflow: "hidden",
           // In gutter mode, header, body and footer each carry their own padding.
           padding: padding === "even" ? EVEN_PADDING : 0,
-          ...(size === "fill"
-            ? {
-                width: "calc(100vw - 32px)",
-                height: "calc(100vh - 32px)",
-              }
-            : {}),
+          ...sheetVars,
         }}
       >
         {showCloseButton ? (
@@ -325,7 +328,13 @@ function Root({
 
 function Header({ children }: { children: ReactNode }) {
   return (
-    <Flex flexShrink="0" justify="between" align="center" gap="3" pt="6" px="7">
+    <Flex
+      flexShrink="0"
+      justify="between"
+      align="center"
+      gap="3"
+      style={{ padding: "var(--modal-top) var(--modal-gutter) 0" }}
+    >
       {children}
     </Flex>
   );
@@ -341,7 +350,7 @@ function Title({ children }: { children: ReactNode }) {
 
 function Description({ children }: { children: ReactNode }) {
   return (
-    <Box flexShrink="0" px="7" mt="1">
+    <Box flexShrink="0" mt="1" style={{ paddingInline: "var(--modal-gutter)" }}>
       <Dialog.Description size="3" style={{ color: "var(--color-text-mid)" }}>
         {children}
       </Dialog.Description>
@@ -368,7 +377,7 @@ function Body({ children }: { children: ReactNode }) {
     >
       <Box
         className={styles.body}
-        style={{ padding: "0 var(--space-7) var(--space-5)" }}
+        style={{ padding: "0 var(--modal-gutter) var(--space-5)" }}
       >
         {error && <ErrorDisplay error={error} details={errorDetails} mb="5" />}
         {children}
@@ -416,8 +425,8 @@ function Footer({
         // action on the left lines up with the content.
         style={{
           padding: evenlyPadded
-            ? EVEN_PADDING
-            : "20px var(--space-7) 20px calc(var(--space-7) - var(--space-3))",
+            ? `${EVEN_PADDING} ${EVEN_PADDING} calc(${EVEN_PADDING} + var(--modal-bottom))`
+            : "20px var(--modal-gutter) calc(20px + var(--modal-bottom)) calc(var(--modal-gutter) - var(--space-3))",
         }}
       >
         {children}

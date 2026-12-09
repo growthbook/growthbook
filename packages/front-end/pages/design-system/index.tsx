@@ -8,6 +8,7 @@ import AnalysisResultSummaryStories from "@/ui/AnalysisResultSummary.stories";
 import SizeCohesionStories from "@/ui/SizeCohesion.stories";
 import AvatarStories from "@/ui/Avatar.stories";
 import BadgeStories from "@/ui/Badge.stories";
+import BottomSheetStories from "@/ui/BottomSheet.stories";
 import BreadcrumbsStories from "@/ui/Breadcrumbs.stories";
 import ButtonStories from "@/ui/Button.stories";
 import CalloutStories from "@/ui/Callout.stories";
@@ -87,6 +88,7 @@ export default function DesignSystemPage() {
     },
     { name: "Avatar", Stories: AvatarStories },
     { name: "Badge", Stories: BadgeStories },
+    { name: "BottomSheet", Stories: BottomSheetStories },
     { name: "Breadcrumbs", Stories: BreadcrumbsStories },
     { name: "Button", Stories: ButtonStories },
     { name: "Callout", Stories: CalloutStories },
