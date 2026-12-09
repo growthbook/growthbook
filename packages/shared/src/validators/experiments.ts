@@ -270,30 +270,24 @@ export function getSwitchbackScheduleErrors(settings: {
   switchbackBurnOutUnit?: "hours" | "days" | null;
 }): string[] {
   const errors: string[] = [];
+  const scheduleValue = settings.switchbackScheduleValue ?? null;
   const period =
-    settings.switchbackScheduleValue != null && settings.switchbackScheduleUnit
-      ? scheduleValueToHours(
-          settings.switchbackScheduleValue,
-          settings.switchbackScheduleUnit,
-        )
+    scheduleValue !== null && settings.switchbackScheduleUnit
+      ? scheduleValueToHours(scheduleValue, settings.switchbackScheduleUnit)
       : null;
-  if (period == null || period <= 0) {
+  if (period === null || period <= 0) {
     errors.push("Switchback period must be a positive duration.");
     return errors;
   }
+  const burnInValue = settings.switchbackBurnInValue ?? null;
   const burnIn =
-    settings.switchbackBurnInValue != null && settings.switchbackBurnInUnit
-      ? scheduleValueToHours(
-          settings.switchbackBurnInValue,
-          settings.switchbackBurnInUnit,
-        )
+    burnInValue !== null && settings.switchbackBurnInUnit
+      ? scheduleValueToHours(burnInValue, settings.switchbackBurnInUnit)
       : 0;
+  const burnOutValue = settings.switchbackBurnOutValue ?? null;
   const burnOut =
-    settings.switchbackBurnOutValue != null && settings.switchbackBurnOutUnit
-      ? scheduleValueToHours(
-          settings.switchbackBurnOutValue,
-          settings.switchbackBurnOutUnit,
-        )
+    burnOutValue !== null && settings.switchbackBurnOutUnit
+      ? scheduleValueToHours(burnOutValue, settings.switchbackBurnOutUnit)
       : 0;
   if (burnIn < 0) errors.push("Switchback burn-in can't be negative.");
   if (burnOut < 0) errors.push("Switchback burn-out can't be negative.");
