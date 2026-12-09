@@ -1,6 +1,9 @@
 import {
+  ActivityEvent,
   HistoryEvent,
   Lookup,
+  lastChange,
+  lastChangeText,
   recentItems,
   soleProject,
 } from "@/components/Home/recentItems";
@@ -170,5 +173,101 @@ describe("soleProject", () => {
   it("returns no Project when the list is empty or missing", () => {
     expect(soleProject([])).toBe(null);
     expect(soleProject(undefined)).toBe(null);
+  });
+});
+
+describe("lastChange", () => {
+  const item = {
+    key: "experiment:exp_1",
+    at: Date.parse("2026-12-03T09:00:00.000Z"),
+  };
+  const me = "u_me";
+
+  function activity(
+    event: ActivityEvent["event"],
+    user: ActivityEvent["user"],
+    dateCreated: string,
+    entity: ActivityEvent["entity"] = { object: "experiment", id: "exp_1" },
+  ): ActivityEvent {
+    return { event, user, entity, dateCreated: new Date(dateCreated) };
+  }
+
+  function label(events: ActivityEvent[]) {
+    return lastChangeText(lastChange(item, events, me), "1 hour ago");
+  }
+
+  it("says the user edited the item when no one else changed it since", () => {
+    expect(label([])).toBe("You edited 1 hour ago");
+    expect(lastChange(item, [], me).at).toBe(item.at);
+  });
+
+  it("names someone else's newer change and uses its time", () => {
+    const events = [
+      activity(
+        "experiment.start",
+        { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" },
+        "2026-12-03T11:00:00.000Z",
+      ),
+    ];
+    expect(label(events)).toBe("Started by Ana Diaz · 1 hour ago");
+    expect(lastChange(item, events, me).at).toBe(
+      Date.parse("2026-12-03T11:00:00.000Z"),
+    );
+  });
+
+  it("falls back to the email, then to someone else, but never an id", () => {
+    expect(
+      label([
+        activity(
+          "experiment.stop",
+          { id: "u_ana", name: "", email: "ana@example.com" },
+          "2026-12-03T11:00:00.000Z",
+        ),
+      ]),
+    ).toBe("Stopped by ana@example.com · 1 hour ago");
+    expect(
+      label([
+        activity(
+          "experiment.phase",
+          { system: true },
+          "2026-12-03T11:00:00.000Z",
+        ),
+      ]),
+    ).toBe("Updated by someone else · 1 hour ago");
+  });
+
+  it("ignores older changes, the user's own, and other items", () => {
+    expect(
+      label([
+        activity(
+          "experiment.stop",
+          { id: me, name: "Me", email: "me@example.com" },
+          "2026-12-03T12:00:00.000Z",
+        ),
+        activity(
+          "experiment.start",
+          { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" },
+          "2026-12-03T12:00:00.000Z",
+          { object: "experiment", id: "exp_2" },
+        ),
+        activity(
+          "experiment.start",
+          { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" },
+          "2026-12-03T08:00:00.000Z",
+        ),
+      ]),
+    ).toBe("You edited 1 hour ago");
+  });
+
+  it("labels an event it has no verb for as an update", () => {
+    expect(
+      label([
+        activity(
+          "experiment.update",
+          { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" },
+          "2026-12-03T11:00:00.000Z",
+        ),
+      ]),
+    ).toBe("Updated by Ana Diaz · 1 hour ago");
   });
 });

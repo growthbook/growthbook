@@ -7,12 +7,17 @@ import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useUser } from "@/services/UserContext";
 import { useAllExperiments } from "./useAllExperiments";
 import HomeCard, { type Loadable } from "./HomeCard";
 import ItemSummary from "./ItemSummary";
 import { ITEM_TYPES } from "./itemTypes";
 import {
+  ActivityEvent,
   HistoryEvent,
+  LastChange,
+  lastChange,
+  lastChangeText,
   RECENT_ITEMS_MAX,
   RecentItem,
   recentItems,
@@ -20,10 +25,15 @@ import {
 } from "./recentItems";
 import styles from "./Home.module.scss";
 
-function useJumpBackIn(): Loadable<RecentItem[]> {
+type JumpBackInItem = RecentItem & { change: LastChange };
+
+function useJumpBackIn(): Loadable<JumpBackInItem[]> {
   const { getMetricById, getFactMetricById, getSavedGroupById } =
     useDefinitions();
+  const { userId } = useUser();
   const history = useApi<{ events: HistoryEvent[] }>("/user/history");
+  // Others' changes to watched items. Optional: rows fall back to "You edited".
+  const activity = useApi<{ events: ActivityEvent[] }>("/activity");
   const experiments = useAllExperiments();
   const featureMeta = useFeatureMetaInfo();
 
@@ -52,9 +62,17 @@ function useJumpBackIn(): Loadable<RecentItem[]> {
           ? { name: g.groupName, projectId: soleProject(g.projects) }
           : undefined;
       },
-    });
+    }).map((item) => ({
+      ...item,
+      // Without the user's id, their own entries can't be told apart.
+      change: userId
+        ? lastChange(item, activity.data?.events ?? [], userId)
+        : { at: item.at, by: null },
+    }));
   }, [
     history.data,
+    activity.data,
+    userId,
     experiments.experimentsMap,
     featureMeta.features,
     getMetricById,
@@ -103,7 +121,7 @@ export default function JumpBackIn(): ReactElement {
   );
 }
 
-function RecentRow({ item }: { item: RecentItem }): ReactElement {
+function RecentRow({ item }: { item: JumpBackInItem }): ReactElement {
   const { getProjectById } = useDefinitions();
   const { label, Icon, mono } = ITEM_TYPES[item.type];
   const descriptionId = useId();
@@ -114,7 +132,10 @@ function RecentRow({ item }: { item: RecentItem }): ReactElement {
     <ItemSummary
       type={item.type}
       name={item.name}
-      meta={[projectName, `Last activity ${datetime(new Date(item.at))}`]
+      meta={[
+        projectName,
+        lastChangeText(item.change, datetime(new Date(item.change.at))),
+      ]
         .filter(Boolean)
         .join(" · ")}
       descriptionId={descriptionId}
@@ -139,7 +160,7 @@ function RecentRow({ item }: { item: RecentItem }): ReactElement {
             ) : null}
           </Flex>
           <Text size="sm" color="text-mid" whiteSpace="nowrap">
-            {ago(new Date(item.at))}
+            {ago(new Date(item.change.at))}
           </Text>
         </Box>
       </Link>
