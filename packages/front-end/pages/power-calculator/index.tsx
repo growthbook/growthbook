@@ -21,7 +21,7 @@ import useConfidenceLevels from "@/hooks/useConfidenceLevels";
 
 const WEEKS = 9;
 const INITIAL_FORM_PARAMS = { metrics: {} } as const;
-const LOCAL_STORAGE_KEY = "GROWTHBOOK_POWER_CALCULATION";
+const LOCAL_STORAGE_KEY = "GROWTHBOOK_POWER_CALCULATION_V2";
 
 type PageSettings = {
   powerCalculationParams?: FullModalPowerCalculationParams;
@@ -39,7 +39,8 @@ const PowerCalculationPage = (): React.ReactElement => {
   const orgSettings = useOrgSettings();
 
   const pValueThreshold = usePValueThreshold(undefined);
-  const { ciLower } = useConfidenceLevels(undefined);
+  const { ciUpper } = useConfidenceLevels(undefined);
+  const bayesianDefaultAlpha = chanceToWinThresholdToAlpha(ciUpper);
 
   const initialJSONParams = localStorage.getItem(LOCAL_STORAGE_KEY);
 
@@ -103,27 +104,19 @@ const PowerCalculationPage = (): React.ReactElement => {
         powerCalculationParams.alpha ||
         (statsEngineSettings.type === "frequentist"
           ? pValueThreshold
-          : ciLower),
+          : bayesianDefaultAlpha),
     };
   }, [
     powerCalculationParams,
     variations,
     statsEngineSettings,
     pValueThreshold,
-    ciLower,
+    bayesianDefaultAlpha,
   ]);
 
   const results: PowerCalculationResults | undefined = useMemo(() => {
     if (!finalParams) return;
-    // For Bayesian, `alpha` holds 1 - chance-to-win threshold (what the page
-    // shows and stores); the power code needs the credible-interval alpha.
-    return powerMetricWeeks({
-      ...finalParams,
-      alpha:
-        finalParams.statsEngineSettings.type === "bayesian"
-          ? chanceToWinThresholdToAlpha(1 - finalParams.alpha)
-          : finalParams.alpha,
-    });
+    return powerMetricWeeks(finalParams);
   }, [finalParams]);
   return (
     <div className="contents power-calculator container-fluid pagecontents">

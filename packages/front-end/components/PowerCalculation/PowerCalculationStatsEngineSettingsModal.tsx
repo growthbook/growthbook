@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER } from "shared/constants";
-import { StatsEngineSettings } from "shared/power";
+import {
+  StatsEngineSettings,
+  alphaToChanceToWinThreshold,
+  chanceToWinThresholdToAlpha,
+} from "shared/power";
 import Collapsible from "react-collapsible";
 import { PiCaretRightFill } from "react-icons/pi";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -16,12 +20,14 @@ export type StatsEngineSettingsWithAlpha = StatsEngineSettings & {
   alpha: number;
 };
 
-export function alphaToChanceToWin(alpha: number): number {
-  return parseFloat((100 * (1 - alpha)).toFixed(6));
+export function alphaToChanceToWinPercent(alpha: number): number {
+  return parseFloat((100 * alphaToChanceToWinThreshold(alpha)).toFixed(6));
 }
 
-export function chanceToWinToAlpha(chanceToWin: number): number {
-  return parseFloat(((100 - chanceToWin) / 100).toFixed(6));
+export function chanceToWinPercentToAlpha(chanceToWinPercent: number): number {
+  return parseFloat(
+    chanceToWinThresholdToAlpha(chanceToWinPercent / 100).toFixed(6),
+  );
 }
 
 export type Props = {
@@ -37,8 +43,8 @@ export default function PowerCalculationStatsEngineSettingsModal({
 }: Props) {
   const orgSettings = useOrgSettings();
   const pValueThresholdOrgDefault = usePValueThreshold(undefined);
-  const { ciLower: ciLowerOrgDefault, ciUpper: ciUpperOrgDefault } =
-    useConfidenceLevels(undefined);
+  const { ciUpper: ciUpperOrgDefault } = useConfidenceLevels(undefined);
+  const bayesianDefaultAlpha = chanceToWinThresholdToAlpha(ciUpperOrgDefault);
 
   const sequentialTestingTuningParameter =
     orgSettings.sequentialTestingTuningParameter ||
@@ -49,13 +55,11 @@ export default function PowerCalculationStatsEngineSettingsModal({
     params.alpha,
   );
   const [ciUpperPercent, setCiUpperPercent] = useState<number | undefined>(
-    alphaToChanceToWin(params.alpha),
+    alphaToChanceToWinPercent(params.alpha),
   );
 
-  // Bayesian thresholds are kept as 1 - chance to win; the power calculator
-  // translates them to the credible-interval alpha before computing power.
   const defaultAlphaFor = (type: StatsEngineSettings["type"]) =>
-    type === "frequentist" ? pValueThresholdOrgDefault : ciLowerOrgDefault;
+    type === "frequentist" ? pValueThresholdOrgDefault : bayesianDefaultAlpha;
   const currentEngine =
     currentParams.type === "bayesian"
       ? "bayesian"
@@ -201,7 +205,7 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 setCurrentParams({
                   ...currentParams,
                   alpha: value
-                    ? chanceToWinToAlpha(value)
+                    ? chanceToWinPercentToAlpha(value)
                     : defaultAlphaFor("bayesian"),
                 });
               }}
