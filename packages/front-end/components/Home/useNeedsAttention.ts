@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import type { FeatureMetaInfo } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SafeRolloutInterface } from "shared/types/safe-rollout";
 import useApi from "@/hooks/useApi";
@@ -26,9 +25,9 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
 
   const experiments = useExperiments();
   const featureMeta = useFeatureMetaInfo();
-  const revisions = useApi<{
-    revisions: (FeatureRevisionInterface & { featureMeta?: FeatureMetaInfo })[];
-  }>("/revision/feature?sparse=true");
+  const revisions = useApi<{ revisions: FeatureRevisionInterface[] }>(
+    "/revision/feature?sparse=true",
+  );
   const safeRollouts = useApi<{ safeRollouts: SafeRolloutInterface[] }>(
     "/safe-rollout",
   );

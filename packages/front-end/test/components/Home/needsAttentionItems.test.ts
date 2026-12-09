@@ -157,10 +157,10 @@ describe("fromExperiment", () => {
 
 type RevisionInput = Parameters<typeof fromRevision>[0];
 const meta = {
-  id: "checkout-v2",
   project: "prj_web",
   owner: "u_priya",
   archived: false,
+  version: 7,
   dateCreated: new Date("2026-10-01T00:00:00.000Z"),
 };
 const revision = (overrides: Partial<RevisionInput> = {}): RevisionInput => ({
@@ -170,7 +170,6 @@ const revision = (overrides: Partial<RevisionInput> = {}): RevisionInput => ({
   createdBy: { type: "dashboard", id: "u_jake", email: "j@x.io", name: "Jake" },
   dateCreated: new Date("2026-11-01T00:00:00.000Z"),
   dateUpdated: new Date("2026-11-02T00:00:00.000Z"),
-  featureMeta: meta,
   ...overrides,
 });
 
@@ -191,7 +190,7 @@ describe("predatesCurrentFlag", () => {
 
 describe("fromRevision", () => {
   it("maps a pending review to Needs review linked to that revision", () => {
-    expect(fromRevision(revision(), ME)).toEqual({
+    expect(fromRevision(revision(), meta, ME)).toEqual({
       key: "rev:checkout-v2:4",
       type: "feature-flag",
       name: "checkout-v2",
@@ -216,31 +215,32 @@ describe("fromRevision", () => {
         status,
         createdBy: { type: "dashboard", id: ME, email: "me@x.io", name: "Me" },
       });
-      expect(fromRevision(mine, ME)).toMatchObject({ status: "draft", reason });
+      expect(fromRevision(mine, meta, ME)).toMatchObject({
+        status: "draft",
+        reason,
+      });
     },
   );
 
   it("skips someone else's draft", () => {
-    expect(fromRevision(revision({ status: "draft" }), ME)).toBeNull();
+    expect(fromRevision(revision({ status: "draft" }), meta, ME)).toBeNull();
   });
 
   it("skips published revisions", () => {
-    expect(fromRevision(revision({ status: "published" }), ME)).toBeNull();
+    expect(
+      fromRevision(revision({ status: "published" }), meta, ME),
+    ).toBeNull();
   });
 
   it("skips archived, unreadable, and re-created Feature Flags", () => {
     expect(
-      fromRevision(revision({ featureMeta: { ...meta, archived: true } }), ME),
+      fromRevision(revision(), { ...meta, archived: true }, ME),
     ).toBeNull();
-    expect(fromRevision(revision({ featureMeta: undefined }), ME)).toBeNull();
+    expect(fromRevision(revision(), undefined, ME)).toBeNull();
     expect(
       fromRevision(
-        revision({
-          featureMeta: {
-            ...meta,
-            dateCreated: new Date("2026-11-15T00:00:00.000Z"),
-          },
-        }),
+        revision(),
+        { ...meta, dateCreated: new Date("2026-11-15T00:00:00.000Z") },
         ME,
       ),
     ).toBeNull();
@@ -473,6 +473,7 @@ describe("buildNeedsAttention", () => {
         experiments,
         indicatorFor: (e) => (e.id === "d_sick" ? unhealthy : shipNow),
         revisions: [revision()],
+        featureMeta: new Map([["checkout-v2", meta]]),
       }),
     );
     expect(items.map((i) => i.key)).toEqual([
@@ -530,6 +531,7 @@ describe("buildNeedsAttention", () => {
             createdBy: { type: "api_key", apiKey: "key_1" },
           }),
         ],
+        featureMeta: new Map([["checkout-v2", meta]]),
       }),
     );
     expect(items).toEqual([]);

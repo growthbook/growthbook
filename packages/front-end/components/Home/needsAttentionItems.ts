@@ -162,12 +162,11 @@ type RevisionInput = Pick<
   | "createdBy"
   | "dateCreated"
   | "dateUpdated"
-> & {
-  featureMeta?: Pick<
-    FeatureMetaInfo,
-    "project" | "owner" | "archived" | "dateCreated"
-  >;
-};
+>;
+type FlagMeta = Pick<
+  FeatureMetaInfo,
+  "owner" | "project" | "archived" | "version" | "dateCreated"
+>;
 
 export function predatesCurrentFlag(
   meta: Pick<FeatureMetaInfo, "dateCreated">,
@@ -186,9 +185,9 @@ const OWN_DRAFT_REASON: Partial<
 
 export function fromRevision(
   r: RevisionInput,
+  meta: Omit<FlagMeta, "version"> | undefined,
   userId: string | null,
 ): NeedsAttentionItem | null {
-  const meta = r.featureMeta;
   if (!meta || meta.archived) return null;
   if (predatesCurrentFlag(meta, r.dateCreated)) return null;
 
@@ -278,12 +277,7 @@ function safeRolloutOutcome(
 
 export function fromSafeRollout(
   sr: SafeRolloutInterface,
-  meta:
-    | Pick<
-        FeatureMetaInfo,
-        "owner" | "project" | "archived" | "version" | "dateCreated"
-      >
-    | undefined,
+  meta: FlagMeta | undefined,
   healthSettings: ExperimentHealthSettings,
   now: number,
 ): NeedsAttentionItem | null {
@@ -308,14 +302,12 @@ export function fromSafeRollout(
   };
 }
 
-type SafeRolloutMeta = Parameters<typeof fromSafeRollout>[1];
-
 export function buildNeedsAttention<E extends ExperimentInput>(input: {
   experiments: readonly E[];
   indicatorFor: (e: E) => IndicatorInput;
   revisions: readonly RevisionInput[];
   safeRollouts: readonly SafeRolloutInterface[];
-  featureMeta: ReadonlyMap<string, NonNullable<SafeRolloutMeta>>;
+  featureMeta: ReadonlyMap<string, FlagMeta>;
   healthSettings: ExperimentHealthSettings;
   userId: string | null;
   project: string;
@@ -326,7 +318,9 @@ export function buildNeedsAttention<E extends ExperimentInput>(input: {
     ...input.experiments.map((e) =>
       fromExperiment(e, () => input.indicatorFor(e), userId),
     ),
-    ...input.revisions.map((r) => fromRevision(r, userId)),
+    ...input.revisions.map((r) =>
+      fromRevision(r, input.featureMeta.get(r.featureId), userId),
+    ),
     ...input.safeRollouts.map((sr) =>
       fromSafeRollout(
         sr,
