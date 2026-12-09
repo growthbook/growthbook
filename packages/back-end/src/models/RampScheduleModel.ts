@@ -1,30 +1,39 @@
 import escapeRegExp from "lodash/escapeRegExp";
-import mongoose from "mongoose";
-import { UpdateProps } from "shared/types/base-model";
 import {
+  eventUserToApiEventUser,
+  ANCHORED_RAMP_SCHEDULE_STATUSES,
   ApiRampScheduleInterface,
   RampScheduleInterface,
+  RampScheduleStatus,
+  RampStartAction,
   RampStepAction,
   RampTarget,
   StepHoldConditions,
+  getRampRetry,
   isAwaitingStartApproval,
   isReadyForApproval,
   rampScheduleValidator,
 } from "shared/validators";
+import mongoose from "mongoose";
+import { UpdateProps } from "shared/types/base-model";
 import {
   rampSchedulePublishEnvironments,
   RULE_ID_ENV_SUFFIX_DELIMITER,
   stemRuleId,
   isRampScheduleServing,
   unanchoredRampTargets,
+  monitoringConfigToApi,
 } from "shared/util";
 import { rampScheduleApiSpec } from "back-end/src/api/specs/ramp-schedule.spec";
 import {
   assertRampScheduleReplanAllowed,
   changesRampPlan,
   toApiRampStep,
+  withStringForce,
 } from "back-end/src/services/rampPlanReview";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
+import type { ApiReqContext } from "back-end/types/api";
+import type { ReqContext } from "back-end/types/request";
 import {
   appendRampEvent,
   assertCanEditRampScheduleConfig,
@@ -34,8 +43,12 @@ import {
   getEffectiveRampAutoUpdateState,
   getRampAutoUpdatePreference,
   getRampMonitoringMode,
+  normalizeRampPlanForceValues,
+  rampStartValuesOf,
   runLockedRampScheduleAction,
   syncLinkedSafeRolloutForRampState,
+  assertValidMonitoringConfigChange,
+  withMonitoringDatasourceKey,
 } from "back-end/src/services/rampSchedule";
 import { applyPagination } from "back-end/src/util/handler";
 import {
@@ -45,6 +58,7 @@ import {
 } from "back-end/src/util/errors";
 import { rampTargetsEquivalent } from "back-end/src/util/flattenRules";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { resolveApiMonitoringConfig } from "back-end/src/services/assignmentQuerySelection";
 import { MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "rampschedules";
@@ -85,12 +99,19 @@ const BaseClass = MakeModelClass({
     updateEvent: "rampSchedule.update",
     deleteEvent: "rampSchedule.delete",
   },
+  // Retry bookkeeping, written on every failed attempt.
+  skipAuditLogFields: ["stepFailure"],
+  skipDateUpdatedFields: ["stepFailure"],
   additionalIndexes: [
     // Agenda poller queries by nextProcessAt on every tick — must be indexed.
     // Intentionally omits the organization prefix because
     // dangerouslyFindAllDueSchedules is a cross-tenant query.
     // sparse: true matches the existing index (most documents have nextProcessAt: null).
     { fields: { nextProcessAt: 1 }, sparse: true },
+    // ...and by the retry time of a failed step.
+    { fields: { "stepFailure.retryAt": 1 }, sparse: true },
+    // Every feature publish reads the feature's schedules (getAllByFeatureId).
+    { fields: { organization: 1, entityId: 1 } },
   ],
   globallyUniquePrimaryKeys: true,
   defaultValues: {
@@ -229,9 +250,26 @@ export function migrateRampScheduleStatus<T extends { status?: string }>(
   return doc;
 }
 
+/**
+ * `context` must have the monitoring data source cached; the model's
+ * getForeignKeys does that on every read and write.
+ */
 export function rampScheduleToApiInterface(
+  context: ReqContext | ApiReqContext,
   doc: RampScheduleInterface,
 ): ApiRampScheduleInterface {
+  const stepFailure = getRampRetry(doc);
+  const monitoringConfig = doc.monitoringConfig
+    ? {
+        ...monitoringConfigToApi(
+          doc.monitoringConfig,
+          context.foreignRefs.datasource.get(doc.monitoringConfig.datasourceId)
+            ?.settings?.queries?.exposure ?? [],
+        ),
+        signalMetricIds: doc.monitoringConfig.signalMetricIds ?? [],
+      }
+    : doc.monitoringConfig;
+
   return {
     id: doc.id,
     dateCreated: doc.dateCreated.toISOString(),
@@ -240,9 +278,14 @@ export function rampScheduleToApiInterface(
     entityType: doc.entityType,
     entityId: doc.entityId,
     targets: doc.targets,
-    startActions: doc.startActions,
-    steps: doc.steps.map(toApiRampStep),
-    endActions: doc.endActions,
+    // Plans written before values were normalized may still hold a raw JSON
+    // `force`; emit the string form the scheduler will apply.
+    startActions: doc.startActions?.map(withStringForce),
+    steps: doc.steps.map((s) => ({
+      ...toApiRampStep(s),
+      actions: (s.actions ?? []).map(withStringForce),
+    })),
+    endActions: doc.endActions?.map(withStringForce),
     startDate: dateToIso(doc.startDate),
     cutoffDate: dateToIso(doc.cutoffDate),
     requiresStartApproval: doc.requiresStartApproval,
@@ -256,12 +299,7 @@ export function rampScheduleToApiInterface(
     nextProcessAt: dateToIso(doc.nextProcessAt),
     elapsedMs: doc.elapsedMs,
     lockdownConfig: doc.lockdownConfig,
-    monitoringConfig: doc.monitoringConfig
-      ? {
-          ...doc.monitoringConfig,
-          signalMetricIds: doc.monitoringConfig.signalMetricIds ?? [],
-        }
-      : doc.monitoringConfig,
+    monitoringConfig,
     experimentHealthAction: doc.experimentHealthAction,
     currentStepEnteredAt: dateToIso(doc.currentStepEnteredAt),
     // The record is only meaningful for the current step (see the field's
@@ -282,12 +320,22 @@ export function rampScheduleToApiInterface(
         ? {
             ...doc.stepApproval,
             approvedAt: doc.stepApproval.approvedAt.toISOString(),
+            approvedByUser: eventUserToApiEventUser(
+              doc.stepApproval.approvedByUser ?? undefined,
+            ),
           }
         : undefined,
     awaitingApproval: isReadyForApproval(doc) || isAwaitingStartApproval(doc),
     monitoringStartDate: dateToIso(doc.monitoringStartDate),
     lastRollbackAt: dateToIso(doc.lastRollbackAt),
     lastRollbackReason: doc.lastRollbackReason,
+    stepFailure: stepFailure
+      ? {
+          attempts: stepFailure.attempts,
+          lastError: stepFailure.lastError,
+          retryAt: stepFailure.retryAt.toISOString(),
+        }
+      : null,
     monitoringStatus: doc.monitoringConfig
       ? (() => {
           const autoUpdateState = getEffectiveRampAutoUpdateState(doc);
@@ -318,7 +366,7 @@ type LegacyApiRampTrigger =
 type PostBodyAction = {
   targetType?: "feature-rule";
   targetId?: string;
-  patch: Partial<RampStepAction["patch"]>;
+  patch: Partial<RampStartAction["patch"]>;
 };
 
 // Accepts both the new `{ interval, holdConditions }` shape and the legacy
@@ -402,10 +450,29 @@ function assertTargetsAnchored(
 }
 
 export class RampScheduleModel extends BaseClass {
-  protected async beforeCreate(doc: RampScheduleInterface) {
+  protected override getForeignKeys(doc: RampScheduleInterface) {
+    return withMonitoringDatasourceKey(
+      super.getForeignKeys(doc),
+      doc.monitoringConfig,
+    );
+  }
+  protected override async beforeCreate(doc: RampScheduleInterface) {
     assertTargetsAnchored(doc, []);
   }
-  protected async beforeUpdate(
+  protected override async customValidation(
+    doc: RampScheduleInterface,
+    previousDoc?: RampScheduleInterface,
+  ) {
+    const project = this.getProject(doc);
+    await assertValidMonitoringConfigChange(
+      this.context,
+      previousDoc?.monitoringConfig,
+      doc.monitoringConfig,
+      // A ramp without an anchoring feature has no project to check against.
+      project === undefined ? undefined : { project },
+    );
+  }
+  protected override async beforeUpdate(
     existing: RampScheduleInterface,
     updates: UpdateProps<RampScheduleInterface>,
   ) {
@@ -415,9 +482,28 @@ export class RampScheduleModel extends BaseClass {
     );
   }
 
+  // Raw anchor projects: the feature ref cache omits flags the caller can't read.
+  private anchorProjects = new Map<string, string | undefined>();
+  protected override async populateForeignRefs(docs: RampScheduleInterface[]) {
+    await super.populateForeignRefs(docs);
+    const missing = [...new Set(docs.map((d) => d.entityId))].filter(
+      (id) => !this.anchorProjects.has(id),
+    );
+    const { getFeatureProjectsByIds } = await import(
+      "back-end/src/models/FeatureModel"
+    );
+    const projects = await getFeatureProjectsByIds(this.context, missing);
+    projects.forEach((project, id) => this.anchorProjects.set(id, project));
+  }
+
+  // Ids of `docs` the caller can't read, so messages can leave them out.
+  public async unreadableIds(docs: RampScheduleInterface[]) {
+    await this.populateForeignRefs(docs);
+    return new Set(docs.filter((d) => !this.canRead(d)).map((d) => d.id));
+  }
+
   private getProject(doc: RampScheduleInterface): string | undefined {
-    const { feature } = this.getForeignRefs(doc, false);
-    return feature?.project;
+    return this.anchorProjects.get(doc.entityId);
   }
 
   protected canRead(doc: RampScheduleInterface) {
@@ -471,7 +557,7 @@ export class RampScheduleModel extends BaseClass {
     );
   }
 
-  protected migrate(legacyDoc: unknown): RampScheduleInterface {
+  protected override migrate(legacyDoc: unknown): RampScheduleInterface {
     const doc = legacyDoc as RampScheduleInterface;
     const endCondMigrated = migrateRampScheduleEndCondition(doc);
     const statusMigrated = migrateRampScheduleStatus(endCondMigrated);
@@ -565,10 +651,10 @@ export class RampScheduleModel extends BaseClass {
     return result;
   }
 
-  protected toApiInterface(
+  protected override toApiInterface(
     doc: RampScheduleInterface,
   ): ApiRampScheduleInterface {
-    return rampScheduleToApiInterface(doc);
+    return rampScheduleToApiInterface(this.context, doc);
   }
 
   public override async handleApiList(
@@ -618,6 +704,40 @@ export class RampScheduleModel extends BaseClass {
       this.context,
       req.params.id,
       (schedule) => this.applyApiUpdateLocked(req, schedule),
+    );
+  }
+
+  private async validateApiPlanPatches(
+    context: ApiReqContext,
+    schedule: RampScheduleInterface,
+    updates: Record<string, unknown>,
+  ) {
+    // Lazy: the validations module reaches back into this model through the
+    // request context, so a static import trips initialization.
+    const {
+      collectRampPlanActions,
+      mergedRampPlan,
+      rampPatchEntriesForTargets,
+      validateRampPlanPatches,
+    } = await import("back-end/src/api/features/validations");
+    if (!collectRampPlanActions(updates).length) return;
+    const actions = collectRampPlanActions(mergedRampPlan(updates, schedule));
+    const featureIds = [
+      ...new Set(
+        actions
+          .map(
+            (a) => schedule.targets.find((t) => t.id === a.targetId)?.entityId,
+          )
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    await context.populateForeignRefs({ feature: featureIds });
+    await validateRampPlanPatches(
+      context,
+      rampPatchEntriesForTargets(actions, schedule.targets, (id) =>
+        context.foreignRefs.feature.get(id),
+      ),
+      { stored: [schedule] },
     );
   }
 
@@ -736,7 +856,13 @@ export class RampScheduleModel extends BaseClass {
       updates.lockdownConfig = body.lockdownConfig;
     }
     if (body.monitoringConfig !== undefined) {
-      const monitoringConfig = body.monitoringConfig;
+      const monitoringConfig = body.monitoringConfig
+        ? await resolveApiMonitoringConfig(
+            this.context,
+            body.monitoringConfig,
+            schedule.monitoringConfig,
+          )
+        : null;
       updates.monitoringConfig =
         monitoringConfig && monitoringConfig.monitoringMode
           ? {
@@ -774,6 +900,31 @@ export class RampScheduleModel extends BaseClass {
     // Same publish-class gate as the dashboard PUT; canUpdate() alone passes
     // with draft access, which is right for name/monitoring edits only.
     await assertCanEditRampScheduleConfig(this.context, schedule, updates);
+    // In-lock, after the permission gate: targets resolve against the in-lock
+    // document.
+    await this.validateApiPlanPatches(req.context, schedule, updates);
+
+    // Rule values are strings; bring any raw JSON `force` in the new plan to
+    // that form and reject a value the feature's type does not accept. A
+    // start value echoing the rule's own or the stored anchor is not judged.
+    const feature = this.getForeignRefs(schedule, false).feature;
+    Object.assign(
+      updates,
+      normalizeRampPlanForceValues(
+        updates as Pick<
+          RampScheduleInterface,
+          "steps" | "startActions" | "endActions"
+        >,
+        feature,
+        {
+          knownStartValues: rampStartValuesOf(
+            feature,
+            schedule.targets,
+            schedule.startActions,
+          ),
+        },
+      ),
+    );
 
     const editedFields = Object.keys(updates).filter(
       (k) => k !== "nextProcessAt" && k !== "eventHistory",
@@ -804,7 +955,7 @@ export class RampScheduleModel extends BaseClass {
   ) {
     const schedule = await this.getById(req.params.id);
     if (!schedule) {
-      throw new Error("Ramp schedule not found");
+      throw new NotFoundError("Ramp schedule not found");
     }
 
     if (schedule.status === "running") {
@@ -861,6 +1012,58 @@ export class RampScheduleModel extends BaseClass {
       entityType: "feature",
       entityId: { $in: featureIds },
     });
+  }
+
+  public async getByStatuses(
+    statuses: RampScheduleStatus[],
+  ): Promise<RampScheduleInterface[]> {
+    // Older docs still store `pending-approval`, which reads back as running.
+    return this._find({
+      status: {
+        $in: statuses.includes("running")
+          ? [...statuses, "pending-approval"]
+          : statuses,
+      },
+    });
+  }
+
+  // Schedules whose anchor a publish of `featureId` must reconcile with. Unfiltered:
+  // the publish gate authorizes them, even when the anchor's project is unreadable.
+  public async findAnchoredByTargetFeature(
+    featureId: string,
+  ): Promise<RampScheduleInterface[]> {
+    return this._find(
+      {
+        status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
+        targets: {
+          $elemMatch: {
+            entityType: "feature",
+            entityId: featureId,
+            status: "active",
+          },
+        },
+      },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  public async dangerousGetByIdBypassPermission(
+    id: string,
+  ): Promise<RampScheduleInterface | null> {
+    const [doc] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true },
+    );
+    return doc ?? null;
+  }
+
+  public async dangerousGetByIdsBypassPermission(
+    ids: string[],
+  ): Promise<RampScheduleInterface[]> {
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
   }
 
   public async findByTargetRule(
@@ -1027,6 +1230,8 @@ export class RampScheduleModel extends BaseClass {
             // Ready schedules whose start is due are matched by startDate too,
             // so a deferred "start now" survives a clobbered nextProcessAt.
             { status: "ready", startDate: { $ne: null, $lte: now } },
+            // A failed step retries on its own clock, whatever drives the rest.
+            { "stepFailure.retryAt": { $ne: null, $lte: now } },
           ],
         },
         { projection: { id: 1, organization: 1, _id: 0 } },

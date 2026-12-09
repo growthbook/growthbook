@@ -38,6 +38,7 @@ export function RowFilterFields({
   const firstSelectOptions = getRowFilterSelectOptions({
     columnOptions,
     savedFilters: columnSource.savedFilters,
+    savedFiltersLabel: columnSource.savedFiltersLabel,
     selectedSavedFilterId:
       filter.operator === "saved_filter" ? filter.values?.[0] : undefined,
   });
@@ -55,7 +56,7 @@ export function RowFilterFields({
 
   const columnSelect = isSqlExpr ? null : (
     <SelectField
-      size="small"
+      size="md"
       value={getRowFilterSelectValue(filter)}
       onChange={(v) =>
         onUpdate(
@@ -77,13 +78,14 @@ export function RowFilterFields({
   const operatorSelect = state.operatorInputRequired &&
     firstSelectCompleted && (
       <SelectField
-        size="small"
+        size="md"
         value={state.displayOperator}
         onChange={(v: RowFilter["operator"]) =>
           onUpdate(getRowFilterOperatorChange(v, filter, state.isDateColumn))
         }
         options={state.operatorOptions}
         sort={false}
+        isSearchable={false}
         required
       />
     );
@@ -139,9 +141,14 @@ export function RowFilterEditorRows({
             direction="row"
             gap="2"
             key={`${rowDeleted}-${i}`}
-            align="center"
+            // A field's hint grows it downward, leaving the row in place
+            align="start"
           >
-            {i > 0 && <div>AND</div>}
+            {i > 0 && (
+              <Flex align="center" height="32px">
+                AND
+              </Flex>
+            )}
             <RowFilterFields
               filter={filter}
               columnSource={columnSource}
@@ -149,37 +156,37 @@ export function RowFilterEditorRows({
               dateInputWidth={dateInputWidth}
               onUpdate={updateRowFilter}
             >
-              {({ columnSelect, operatorSelect, valueInput, isSqlExpr }) => (
-                <>
-                  {columnSelect}
-                  {operatorSelect}
-                  {valueInput &&
-                    (isSqlExpr ? (
-                      <Box flexGrow="1" minWidth="0">
-                        {valueInput}
-                      </Box>
-                    ) : (
-                      valueInput
-                    ))}
-                </>
+              {({ columnSelect, operatorSelect, valueInput }) => (
+                // Selects keep their text; short of room, the value wraps
+                <Flex gap="2" wrap="wrap" flexGrow="1" minWidth="0">
+                  {columnSelect && <Box flexShrink="0">{columnSelect}</Box>}
+                  {operatorSelect && <Box flexShrink="0">{operatorSelect}</Box>}
+                  {valueInput && (
+                    <Box flexGrow="1" flexBasis="160px" minWidth="0">
+                      {valueInput}
+                    </Box>
+                  )}
+                </Flex>
               )}
             </RowFilterFields>
-            <IconButton
-              variant="ghost"
-              color="gray"
-              aria-label="Remove filter"
-              title="Remove filter"
-              ml="1"
-              onClick={(e) => {
-                e.preventDefault();
-                const newFilters = [...value];
-                newFilters.splice(i, 1);
-                setValue(newFilters);
-                setRowDeleted(!rowDeleted);
-              }}
-            >
-              <PiX />
-            </IconButton>
+            <Flex align="center" height="32px">
+              <IconButton
+                variant="ghost"
+                color="gray"
+                aria-label="Remove filter"
+                title="Remove filter"
+                ml="1"
+                onClick={(e) => {
+                  e.preventDefault();
+                  const newFilters = [...value];
+                  newFilters.splice(i, 1);
+                  setValue(newFilters);
+                  setRowDeleted(!rowDeleted);
+                }}
+              >
+                <PiX />
+              </IconButton>
+            </Flex>
           </Flex>
         );
       })}

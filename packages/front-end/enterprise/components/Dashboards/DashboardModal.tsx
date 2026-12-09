@@ -49,6 +49,7 @@ export default function DashboardModal({
   close,
   submit,
   type = "experiment",
+  children,
 }: {
   mode: "create" | "edit" | "duplicate";
   initial?: CreateDashboardArgs["data"];
@@ -56,6 +57,8 @@ export default function DashboardModal({
   close: () => void;
   submit: (data: CreateDashboardArgs["data"]) => void;
   type?: "general" | "experiment";
+  /** Rendered after the fields with no spacing added: bring your own. */
+  children?: React.ReactNode;
 }) {
   const defaultRefreshInterval = getExperimentRefreshFrequency();
   const {
@@ -66,7 +69,7 @@ export default function DashboardModal({
   } = useUser();
 
   const { projects } = useDefinitions();
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   const isOwner = userId === initial?.userId;
   const canManageSharingAndEditLevels = isOwner || isAdmin;
 
@@ -129,7 +132,7 @@ export default function DashboardModal({
   const { cronString, cronError } = useCronValidation(currentUpdateSchedule);
 
   const hasGeneralDashboardSharing = hasCommercialFeature(
-    "share-product-analytics-dashboards",
+    "product-analytics-dashboards",
   );
 
   const renderViewAccessSelector = ({
@@ -209,7 +212,8 @@ export default function DashboardModal({
       close={close}
       closeCta="Cancel"
     >
-      <Flex direction="column" gap="3">
+      {/* No gap: each legacy field already carries its own bottom margin. */}
+      <Flex direction="column" gap="0">
         <Field
           size="legacy"
           label="Name"
@@ -235,6 +239,7 @@ export default function DashboardModal({
             />
             {/* Refresh with its own interval for product analytics dashboards */}
             <Checkbox
+              mb="4"
               label="Auto-update dashboard data"
               value={form.watch("enableAutoUpdates")}
               setValue={(checked) => {
@@ -267,6 +272,7 @@ export default function DashboardModal({
             {/* Refresh based on experiment refresh schedule */}
             {refreshInterval && (
               <Checkbox
+                mb="4"
                 label="Auto-update dashboard data"
                 description={`An automatic data refresh will occur ${refreshInterval}.`}
                 disabled={updateSchedule?.type === "never"}
@@ -307,6 +313,7 @@ export default function DashboardModal({
             )}
           </>
         ) : null}
+        {children}
       </Flex>
     </Modal>
   );

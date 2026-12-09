@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFeatureValue } from "@growthbook/growthbook-react";
+import { useFeature } from "@growthbook/growthbook-react";
 import { Flex, IconButton, TextArea } from "@radix-ui/themes";
+import clsx from "clsx";
 import { PiArrowLeft, PiX } from "react-icons/pi";
 import { useForm } from "react-hook-form";
 import {
@@ -10,6 +11,7 @@ import {
   npsValueOf,
 } from "shared/nps";
 import { NpsDisposition, NpsSurveyStatus } from "shared/validators";
+import { hasSuperAdminPermission } from "shared/permissions";
 import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -18,6 +20,8 @@ import { isCloud } from "@/services/env";
 import track from "@/services/track";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { navIntroClaimsThisLoad } from "@/services/nav-intro";
+import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import styles from "./NPSSurvey.module.scss";
 import {
   inSampledCohort,
@@ -125,7 +129,7 @@ function CheckMark() {
 export default function NPSSurvey() {
   // Tunable in GrowthBook without a deploy; parseSurveyConfig documents the
   // accepted shapes.
-  const surveyConfig: unknown = useFeatureValue("nps-survey", 0);
+  const surveyConfig: unknown = useFeature("nps-survey").value ?? 0;
   const { rate: sampleRate, minTenureDays } = parseSurveyConfig(surveyConfig);
   const { apiCall } = useAuth();
   const {
@@ -139,9 +143,10 @@ export default function NPSSurvey() {
   // Per-user: the server half of this cooldown is per-account, so a shared key
   // would let one person suppress the next account on the same browser.
   const storageKey = userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY;
+  const newShell = useNewAppShell();
   // Staff-gated rather than flag-gated; the server re-checks this before
   // honouring `preview`.
-  const isStaff = !!superAdmin;
+  const isStaff = hasSuperAdminPermission(superAdmin, "view");
   const suppressed = withinCooldown(npsSurveyAt);
   // Tenure is the account's own age, so a new hire at an established org isn't
   // asked on their first day.
@@ -200,6 +205,9 @@ export default function NPSSurvey() {
       withinCooldown(readStored(storageKey)?.date)
     )
       return;
+    // One prompt per load: the intro modal would leave this card behind its
+    // overlay, unclickable, yet recorded as shown. A later load asks instead.
+    if (newShell === true && navIntroClaimsThisLoad(accountCreatedAt)) return;
     const t = window.setTimeout(() => {
       // A background tab still fires this timer; don't spend the once-per-cycle
       // slot on a card nobody saw.
@@ -215,6 +223,8 @@ export default function NPSSurvey() {
     forceShow,
     orgSuspended,
     storageKey,
+    newShell,
+    accountCreatedAt,
   ]);
 
   // Tabs opened together all pass the gate before any records an impression, so
@@ -369,7 +379,13 @@ export default function NPSSurvey() {
   const cat: NpsCategory | null = score !== null ? npsCategoryOf(score) : null;
 
   const card = (
-    <div className={`${styles.wrapper} ${closing ? styles.closing : ""}`}>
+    <div
+      className={clsx(
+        styles.wrapper,
+        newShell === true && styles.inShell,
+        closing && styles.closing,
+      )}
+    >
       <div
         className={styles.card}
         role="dialog"

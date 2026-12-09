@@ -14,8 +14,10 @@ import LinkButton from "@/ui/LinkButton";
 import { AssistantBubble } from "@/enterprise/components/AIChat/AIChatPrimitives";
 import ExplorerChart from "@/enterprise/components/ProductAnalytics/MainSection/ExplorerChart";
 import SimpleExplorationTable from "@/enterprise/components/ProductAnalytics/MainSection/SimpleExplorationTable";
+import SaveToDashboardModal, {
+  canSaveToDashboard,
+} from "@/enterprise/components/ProductAnalytics/SaveToDashboardModal";
 import ExplorerDataTable from "@/enterprise/components/ProductAnalytics/MainSection/ExplorerDataTable";
-import SaveToDashboardModal from "@/enterprise/components/ProductAnalytics/SaveToDashboardModal";
 import { isTableChartType } from "@/enterprise/components/ProductAnalytics/util";
 
 export interface ChartData {
@@ -23,12 +25,15 @@ export interface ChartData {
   exploration: ProductAnalyticsExploration | null;
 }
 
-const EXPLORER_PATHS: Record<ExplorationConfig["type"], string> = {
+// Null until that type has an Explorer page.
+const EXPLORER_PATHS: Record<ExplorationConfig["type"], string | null> = {
   metric: "/product-analytics/explore/metrics",
   fact_table: "/product-analytics/explore/fact-table",
   data_source: "/product-analytics/explore/data-source",
   sql: "/product-analytics/explore/sql",
   funnel: "/product-analytics/explore/funnel",
+  journey: "/product-analytics/explore/journey",
+  population: null,
 };
 
 export function chartDataFromToolResult(result: unknown): ChartData | null {
@@ -55,6 +60,12 @@ interface ExplorationBubbleProps {
   animate?: boolean;
   compact?: boolean;
   showSaveAction?: boolean;
+  /**
+   * The title takes only the space beside the actions and truncates there,
+   * rather than the row wrapping them below it (the AI Assistant panel, at
+   * narrow widths).
+   */
+  truncateTitle?: boolean;
 }
 
 export default function ExplorationBubble({
@@ -63,13 +74,17 @@ export default function ExplorationBubble({
   animate = true,
   compact = false,
   showSaveAction = true,
+  truncateTitle = false,
 }: ExplorationBubbleProps) {
   const [showSaveModal, setShowSaveModal] = useState(false);
-  const explorerUrl = `${EXPLORER_PATHS[chartData.config.type]}?config=${encodeExplorationConfig(chartData.config)}`;
+  const explorerPath = EXPLORER_PATHS[chartData.config.type];
+  const explorerUrl = explorerPath
+    ? `${explorerPath}?config=${encodeExplorationConfig(chartData.config)}`
+    : null;
   const isTable = isTableChartType(chartData.config.chartType);
 
   return (
-    <AssistantBubble wide>
+    <AssistantBubble variant="artifact">
       {showSaveModal && (
         <SaveToDashboardModal
           close={() => setShowSaveModal(false)}
@@ -78,31 +93,40 @@ export default function ExplorationBubble({
         />
       )}
       <Flex align="center" gap="2" mb="2" wrap="wrap" style={{ minWidth: 0 }}>
-        <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+        <Flex
+          align="center"
+          gap="2"
+          style={
+            truncateTitle ? { minWidth: 0, flex: "1 1 0" } : { minWidth: 0 }
+          }
+        >
           <PiSparkle size={12} style={{ flexShrink: 0 }} />
           <Text size="sm" weight="medium" truncate>
             {isTable ? "Generated table" : "Generated chart"}
           </Text>
         </Flex>
         <Flex ml="auto" gap="1" wrap="wrap">
-          {showSaveAction && (
-            <Button
+          {showSaveAction &&
+            canSaveToDashboard(chartData.config.dataset.type) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                color="violet"
+                onClick={() => setShowSaveModal(true)}
+              >
+                Save to dashboard
+              </Button>
+            )}
+          {explorerUrl && (
+            <LinkButton
+              href={explorerUrl}
               variant="ghost"
               size="sm"
               color="violet"
-              onClick={() => setShowSaveModal(true)}
             >
-              Save to Dashboard
-            </Button>
+              Open in Explorer
+            </LinkButton>
           )}
-          <LinkButton
-            href={explorerUrl}
-            variant="ghost"
-            size="sm"
-            color="violet"
-          >
-            Open in Explorer
-          </LinkButton>
         </Flex>
       </Flex>
       {chartData.config.chartType === "rawTable" ? (
@@ -119,7 +143,6 @@ export default function ExplorationBubble({
             exploration={chartData.exploration}
             error={chartData.exploration?.error ?? null}
             submittedExploreState={chartData.config}
-            loading={false}
           />
         </Flex>
       ) : isTable ? (

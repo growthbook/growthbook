@@ -2,7 +2,7 @@ import { FC } from "react";
 import { StylesConfig } from "react-select";
 import { TagInterface } from "shared/types/tag";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import MultiSelectField from "@/ui/MultiSelectField";
+import MultiSelectField, { MultiSelectFieldSize } from "@/ui/MultiSelectField";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { findClosestRadixColor, TAG_COLORS_MAP } from "@/services/tags";
 import { RadixColor } from "@/ui/HelperText";
@@ -22,20 +22,30 @@ const TagsInput: FC<{
   onChange: (tags: string[]) => void;
   value: string[];
   autoFocus?: boolean;
+  label?: string;
   closeMenuOnSelect?: boolean;
   tagOptions?: TagInterface[];
   prompt?: string;
   creatable?: boolean;
   customClassName?: string;
+  size?: MultiSelectFieldSize;
+  legacyLabelFormatting?: boolean;
+  disabled?: boolean;
+  id?: string;
 }> = ({
   onChange,
   value,
-  autoFocus = true,
+  autoFocus = false,
+  label,
   closeMenuOnSelect = false,
   tagOptions,
   prompt = "Tags...",
   creatable = true,
   customClassName,
+  size,
+  legacyLabelFormatting,
+  disabled,
+  id,
 }) => {
   const { tags, getTagById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
@@ -119,7 +129,9 @@ const TagsInput: FC<{
 
   return (
     <MultiSelectField
-      legacyHeight
+      size={size}
+      label={label}
+      legacyLabelFormatting={legacyLabelFormatting}
       options={
         tagOptions.map((t) => {
           // Converts Radix color to hex color to make it compatible with MultiSelectField
@@ -142,6 +154,8 @@ const TagsInput: FC<{
       placeholder={prompt}
       creatable={creatable}
       customClassName={customClassName}
+      disabled={disabled}
+      id={id}
     />
   );
 };

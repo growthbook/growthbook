@@ -3,6 +3,7 @@ import { FaPencilAlt } from "react-icons/fa";
 import { DimensionInterface } from "shared/types/dimension";
 import NextLink from "next/link";
 import { ago } from "shared/dates";
+import { getExposureQueryIdentifierTypes } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import Link from "@/ui/Link";
@@ -29,7 +30,12 @@ import Table, {
 } from "@/ui/Table";
 import MoreMenu from "@/components/Dropdown/MoreMenu";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import { useUser } from "@/services/UserContext";
 
 type ExperimentDimensionItem = {
@@ -50,22 +56,18 @@ function getExperimentDimensions(
     ds.settings.queries?.exposure?.forEach((eq) => {
       eq.dimensions.forEach((d) => {
         const key = `${d}-${ds.id}`;
-        if (!collapsedExperimentDimensions[key]) {
-          collapsedExperimentDimensions[key] = {
-            id: key,
-            dimension: d,
-            datasourceName: ds.name,
-            datasourceId: ds.id,
-            identifierTypes: [eq.userIdType],
-          };
-        } else if (
-          !collapsedExperimentDimensions[key].identifierTypes.includes(
-            eq.userIdType,
-          )
-        ) {
-          collapsedExperimentDimensions[key].identifierTypes.push(
-            eq.userIdType,
-          );
+        collapsedExperimentDimensions[key] ??= {
+          id: key,
+          dimension: d,
+          datasourceName: ds.name,
+          datasourceId: ds.id,
+          identifierTypes: [],
+        };
+        const { identifierTypes } = collapsedExperimentDimensions[key];
+        for (const identifierType of getExposureQueryIdentifierTypes(eq)) {
+          if (!identifierTypes.includes(identifierType)) {
+            identifierTypes.push(identifierType);
+          }
         }
       });
     });
@@ -87,9 +89,7 @@ const DimensionsPage: FC = () => {
   const { getOwnerDisplay } = useUser();
 
   const permissionsUtil = usePermissionsUtil();
-  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension();
-  const hasEditDimensionPermission = permissionsUtil.canUpdateDimension();
-  const hasDeleteDimensionPermissions = permissionsUtil.canDeleteDimension();
+  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension({});
   const orgCanCreateDimensions = hasFileConfig()
     ? envAllowsCreatingDimensions()
     : true;
@@ -118,6 +118,9 @@ const DimensionsPage: FC = () => {
     ],
     pageSize: 10,
   });
+
+  const showOfficial = hasOfficialItem(dimensions);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const {
     items: unitDimensionsItems,
@@ -276,7 +279,11 @@ const DimensionsPage: FC = () => {
           >
             <TableHeader>
               <TableRow>
-                <SortableTableColumnHeaderUnit field="name">
+                {showOfficial ? <OfficialColumnHeader /> : null}
+                <SortableTableColumnHeaderUnit
+                  field="name"
+                  style={nameCellStyle}
+                >
                   Name
                 </SortableTableColumnHeaderUnit>
                 <SortableTableColumnHeaderUnit field="owner">
@@ -304,17 +311,12 @@ const DimensionsPage: FC = () => {
                   datasource?.properties?.queryLanguage || "sql";
                 return (
                   <TableRow key={s.id} className="hover-highlight">
-                    <TableCell>
-                      <>
-                        <OfficialBadge
-                          type="Dimension"
-                          managedBy={s.managedBy}
-                        />
-                        {s.name}{" "}
-                        {s.description ? (
-                          <Tooltip body={s.description} />
-                        ) : null}
-                      </>
+                    {showOfficial ? (
+                      <OfficialCell type="Dimension" managedBy={s.managedBy} />
+                    ) : null}
+                    <TableCell style={nameCellStyle}>
+                      {s.name}{" "}
+                      {s.description ? <Tooltip body={s.description} /> : null}
                     </TableCell>
                     <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
                     <TableCell className="d-none d-sm-table-cell">
@@ -349,7 +351,7 @@ const DimensionsPage: FC = () => {
                     </TableCell>
                     {!s.managedBy ? (
                       <TableCell>
-                        {hasEditDimensionPermission ? (
+                        {permissionsUtil.canUpdateDimension(s, {}) ? (
                           <a
                             href="#"
                             className="tr-hover text-primary mr-3"
@@ -362,7 +364,7 @@ const DimensionsPage: FC = () => {
                             <FaPencilAlt />
                           </a>
                         ) : null}
-                        {hasDeleteDimensionPermissions ? (
+                        {permissionsUtil.canDeleteDimension(s) ? (
                           <DeleteButton
                             useRadix={false}
                             link={true}

@@ -1,11 +1,13 @@
 import { useState, FC, useMemo } from "react";
 import { Environment } from "shared/types/organization";
-import { isProjectListValidForProject } from "shared/util";
+import {
+  isProductionEnvironment,
+  isProjectListValidForProject,
+} from "shared/util";
 import { BiShow } from "react-icons/bi";
-import { BsThreeDotsVertical } from "react-icons/bs";
-import { FaRegCircleCheck, FaRegCircleXmark } from "react-icons/fa6";
 import { ImBlocked } from "react-icons/im";
-import { Flex, IconButton } from "@radix-ui/themes";
+import { PiCheckCircle, PiXCircle } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
@@ -22,10 +24,12 @@ import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Heading from "@/ui/Heading";
 import {
+  ROW_MENU_COLUMN_WIDTH,
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableHeader,
@@ -34,6 +38,19 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
+
+const BooleanStatusIcon: FC<{ value: boolean; tooltip: string }> = ({
+  value,
+  tooltip,
+}) => (
+  <Tooltip body={tooltip}>
+    {value ? (
+      <PiCheckCircle style={{ color: "var(--green-9)", fontSize: 18 }} />
+    ) : (
+      <PiXCircle style={{ color: "var(--gray-8)", fontSize: 18 }} />
+    )}
+  </Tooltip>
+);
 
 const EnvironmentsPage: FC = () => {
   const { project } = useDefinitions();
@@ -45,7 +62,9 @@ const EnvironmentsPage: FC = () => {
       )
     : environments;
 
-  const { data: sdkConnectionData } = useSDKConnections();
+  const { data: sdkConnectionData } = useSDKConnections({
+    includeArchived: true,
+  });
   const sdkConnectionsMap = useMemo(() => {
     const map: Record<string, string[]> = {};
     sdkConnectionData?.connections?.forEach((c) => {
@@ -107,7 +126,7 @@ const EnvironmentsPage: FC = () => {
           </Modal>
         )}
       <Flex align="center" justify="between" mb="1">
-        <Heading as="h1" size="xl" mb="0">
+        <Heading as="h1" size="xl" mb="2">
           Environments
         </Heading>
         {canCreate && (
@@ -128,8 +147,9 @@ const EnvironmentsPage: FC = () => {
               <TableColumnHeader>Projects</TableColumnHeader>
               <TableColumnHeader>SDK Connections</TableColumnHeader>
               <TableColumnHeader>Default state</TableColumnHeader>
+              <TableColumnHeader>Production</TableColumnHeader>
               <TableColumnHeader>Show on features page</TableColumnHeader>
-              <TableColumnHeader style={{ width: 30 }} />
+              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -155,7 +175,7 @@ const EnvironmentsPage: FC = () => {
                 refreshOrganization();
               };
               return (
-                <TableRow key={e.id}>
+                <TableRow key={e.id} align="start">
                   <TableCell>{e.id}</TableCell>
                   <TableCell>{e.description}</TableCell>
                   <TableCell>
@@ -192,38 +212,29 @@ const EnvironmentsPage: FC = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    <Tooltip
-                      body={
+                    <BooleanStatusIcon
+                      value={e.defaultState !== false}
+                      tooltip={
                         e.defaultState === false
                           ? "New features default to disabled"
                           : "New features default to enabled"
                       }
-                    >
-                      {e.defaultState === false ? (
-                        <FaRegCircleXmark
-                          style={{ color: "var(--gray-8)", fontSize: 18 }}
-                        />
-                      ) : (
-                        <FaRegCircleCheck
-                          style={{ color: "var(--green-9)", fontSize: 18 }}
-                        />
-                      )}
-                    </Tooltip>
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <BooleanStatusIcon
+                      value={isProductionEnvironment(e)}
+                      tooltip={
+                        isProductionEnvironment(e)
+                          ? "Production environment"
+                          : "Non-production environment"
+                      }
+                    />
                   </TableCell>
                   <TableCell>{e.toggleOnList ? "yes" : ""}</TableCell>
-                  <TableCell>
+                  <TableCell justify="end">
                     <DropdownMenu
-                      trigger={
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          radius="full"
-                          size="2"
-                          highContrast
-                        >
-                          <BsThreeDotsVertical size={18} />
-                        </IconButton>
-                      }
+                      trigger={<RowMenuTrigger label={`Actions for ${e.id}`} />}
                       menuPlacement="end"
                       variant="soft"
                     >

@@ -1,8 +1,9 @@
-import { PiCaretLeft, PiCaretRight, PiTimer } from "react-icons/pi";
+import { PiCaretLeft, PiCaretRight, PiTimer, PiX } from "react-icons/pi";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { Flex, IconButton } from "@radix-ui/themes";
 import { useRef, useState } from "react";
-import type { ReactNode } from "react";
+import clsx from "clsx";
+import type { CSSProperties, ReactNode } from "react";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -16,10 +17,12 @@ import QueryModal from "@/components/Experiment/QueryModal";
 import { floatRound } from "@/services/utils";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import ScrollArea, { pinnedTo } from "@/ui/ScrollArea";
 import {
   flattenHeaderStructureForCsv,
   type HeaderStructure,
 } from "@/components/Settings/flattenHeaderStructureForCsv";
+import styles from "./DisplayTestQueryResults.module.scss";
 
 export type { HeaderStructure };
 
@@ -60,12 +63,21 @@ export type TestQueryResultsTableProps = {
   showNoRowsWarning?: boolean;
   emptyResultsContent?: ReactNode;
   onViewSql?: () => void;
+  /** Extra style applied to the SQL code block's own container. */
+  sqlStyle?: CSSProperties;
+  /** Passed through to the SQL code block's own `maxHeight`. */
+  sqlMaxHeight?: string;
+  compact?: boolean;
+  onClose?: () => void;
 };
 
 export type Props = Omit<TestQueryResultsTableProps, "onViewSql"> & {
   close?: () => void;
   paddingTop?: number;
 };
+
+// Low enough that a handful of columns fit without scrolling sideways.
+const COLUMN_MIN_WIDTH = 100;
 
 export function TestQueryResultsTable({
   results,
@@ -86,6 +98,10 @@ export function TestQueryResultsTable({
   showNoRowsWarning = true,
   emptyResultsContent,
   onViewSql,
+  sqlStyle,
+  sqlMaxHeight,
+  compact,
+  onClose,
 }: TestQueryResultsTableProps) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const cols = orderedColumnKeys ?? Object.keys(results?.[0] || {});
@@ -95,6 +111,19 @@ export function TestQueryResultsTable({
   const useTwoRowHeader = headerStructure != null && orderedColumnKeys != null;
   const durationStatus = error ? "Query failed" : "Query succeeded";
   const showDurationStatus = showDuration && duration > 0;
+
+  const closeButton = onClose ? (
+    <IconButton
+      type="button"
+      variant="ghost"
+      color="gray"
+      size="1"
+      aria-label="Close results"
+      onClick={onClose}
+    >
+      <PiX />
+    </IconButton>
+  ) : null;
 
   const showRenderedSqlContent =
     Boolean(error) ||
@@ -187,20 +216,25 @@ export function TestQueryResultsTable({
       }}
       className="mt-3"
     >
+      {closeButton ? (
+        <Flex justify="end" mb="2">
+          {closeButton}
+        </Flex>
+      ) : null}
       {error ? (
         isManagedWarehousePendingQueryError(error) ? (
           <div className="mb-3 mr-auto" style={{ maxWidth: 720 }}>
-            <ManagedWarehouseNoEventsCallout />
+            <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
           </div>
         ) : (
-          <Callout status="error" mr="auto">
+          <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
             {error}
           </Callout>
         )
       ) : (
         showNoRowsWarning &&
         !results.length && (
-          <Callout status="warning" mr="auto">
+          <Callout status="warning" size={compact ? "sm" : "md"} mr="auto">
             No rows returned, could not verify result
           </Callout>
         )
@@ -210,6 +244,8 @@ export function TestQueryResultsTable({
         language="sql"
         errorLine={errorLine}
         expandable={expandable}
+        style={sqlStyle}
+        maxHeight={sqlMaxHeight}
       />
     </div>
   );
@@ -220,8 +256,8 @@ export function TestQueryResultsTable({
       style={{
         flex: 1,
         minHeight: 0,
-        marginTop: 8,
-        marginBottom: 16,
+        marginTop: compact ? 0 : 8,
+        marginBottom: compact ? 0 : 16,
         border: "1px solid var(--gray-a3)",
         borderRadius: "var(--radius-4)",
         backgroundColor: "var(--color-panel-translucent)",
@@ -234,10 +270,12 @@ export function TestQueryResultsTable({
         emptyResultsContent
       ) : (
         <>
-          <div className="rounded p-2 bg-light">
+          <div className={styles.toolbar}>
             {downloadError ? (
               <div className="mb-2">
-                <Callout status="error">{downloadError}</Callout>
+                <Callout status="error" size={compact ? "sm" : "md"}>
+                  {downloadError}
+                </Callout>
               </div>
             ) : null}
             <Flex align="center" gap="4">
@@ -302,7 +340,7 @@ export function TestQueryResultsTable({
                   <span
                     aria-label={`${durationStatus} in ${floatRound(duration, 2)} milliseconds`}
                     style={{
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
                       gap: 4,
                       color: error ? "var(--red-11)" : "var(--green-11)",
@@ -353,22 +391,24 @@ export function TestQueryResultsTable({
                   ) : null}
                 </DropdownMenu>
               ) : null}
+              {closeButton}
             </Flex>
           </div>
-          <div
-            style={{ width: "100%", overflow: "auto", flexGrow: 1 }}
-            className="mb-3"
+          <ScrollArea
             ref={tableBodyScrollRef}
+            direction="both"
+            edgeCue="shadow"
+            skipEdges={["top"]}
+            style={{ width: "100%", flexGrow: 1, minHeight: 0 }}
           >
-            <table className="table table-bordered appbox gbtable table-hover mb-0">
-              <thead
-                style={{
-                  position: "sticky",
-                  top: -1,
-                  zIndex: 2,
-                  backgroundColor: "var(--color-panel-solid)",
-                }}
-              >
+            <table
+              className={clsx(
+                "table table-bordered gbtable table-hover mb-0",
+                compact && "table-sm",
+                styles.table,
+              )}
+            >
+              <thead className={pinnedTo.top}>
                 {useTwoRowHeader && headerStructure ? (
                   <>
                     <tr>
@@ -377,7 +417,7 @@ export function TestQueryResultsTable({
                           key={idx}
                           rowSpan={cell.rowSpan}
                           colSpan={cell.colSpan ?? 1}
-                          style={{ minWidth: 150 }}
+                          style={{ minWidth: COLUMN_MIN_WIDTH }}
                         >
                           {cell.label}
                         </th>
@@ -385,7 +425,7 @@ export function TestQueryResultsTable({
                     </tr>
                     <tr>
                       {headerStructure.row2Labels.map((label, idx) => (
-                        <th key={idx} style={{ minWidth: 150 }}>
+                        <th key={idx} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                           {label}
                         </th>
                       ))}
@@ -394,7 +434,7 @@ export function TestQueryResultsTable({
                 ) : (
                   <tr>
                     {cols.map((col, i) => (
-                      <th key={col} style={{ minWidth: 150 }}>
+                      <th key={col} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                         {labels[i] ?? col}
                       </th>
                     ))}
@@ -421,7 +461,7 @@ export function TestQueryResultsTable({
                   ))}
               </tbody>
             </table>
-          </div>
+          </ScrollArea>
         </>
       )}
     </Flex>

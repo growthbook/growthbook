@@ -12,13 +12,18 @@ import {
   filterEnvironmentsByFeature,
   MergeResultChanges,
   checkIfRevisionNeedsReview,
+  getRevertTargetArchived,
   getRevertTargetHoldout,
   getRulesForEnvironment,
 } from "shared/util";
 import { isEqual } from "lodash";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { postFeatureRevisionRevertValidator } from "shared/validators";
-import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
+import {
+  assertCanRevertArchived,
+  assertRevertLandingGuards,
+  assertRevertValuesReadable,
+} from "back-end/src/services/revertGuards";
 import { revertFootprint } from "back-end/src/revisions/featureDraftAuthority";
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
 import type { ApiReqContext } from "back-end/types/api";
@@ -45,7 +50,11 @@ import {
 import { addTagsDiff } from "back-end/src/models/TagModel";
 import { getEnvironments } from "back-end/src/services/organizations";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
-import { isArchiveTransition } from "back-end/src/revisions/archiveTransition";
+import {
+  confirmationLink,
+  landingActions,
+  requireConfirmation,
+} from "back-end/src/services/confirmations";
 import { assertValidHoldout } from "./v2Shared";
 import { canUseRestApiBypassSetting } from "./reviewBypass";
 
@@ -173,29 +182,14 @@ export async function revertFeatureRevision(
     changes.prerequisites = targetRevision.prerequisites;
   }
 
-  // Sparse: only revert archived if this revision explicitly changed it.
-  if (
-    targetRevision.archived !== undefined &&
-    targetRevision.archived !== (feature.archived ?? false)
-  ) {
+  // A revision that predates archived snapshots restores an active flag rather
+  // than leaving a later archive in place.
+  const targetArchived = getRevertTargetArchived(targetRevision);
+  if (targetArchived !== (feature.archived ?? false)) {
     if (isPublish) {
-      if (!context.permissions.canRevertFeature(feature, allEnabledEnvs)) {
-        context.permissions.throwPermissionError();
-      }
-      // Restoring an archived state still takes the flag out of service, so it
-      // carries the same delete-class gate as archiving it any other way.
-      // Revert authority covers the restoration, not the elevation.
-      if (
-        isArchiveTransition({
-          proposed: targetRevision.archived,
-          current: feature.archived,
-        }) &&
-        !context.permissions.canDeleteFeature(feature, allEnabledEnvs)
-      ) {
-        context.permissions.throwPermissionError();
-      }
+      assertCanRevertArchived(context, feature, targetArchived, allEnabledEnvs);
     }
-    changes.archived = targetRevision.archived;
+    changes.archived = targetArchived;
   }
 
   if (targetRevision.metadata) {
@@ -346,8 +340,12 @@ export async function revertFeatureRevision(
   if (targetRevision.prerequisites !== undefined) {
     revisionChanges.prerequisites = targetRevision.prerequisites;
   }
-  if (targetRevision.archived !== undefined) {
-    revisionChanges.archived = targetRevision.archived;
+  // Only when the revert changes it: `createRevision` snapshots the live value
+  // otherwise, and the approval check below reads this against the raw live
+  // revision, where an explicit `false` beside a legacy revision's absent value
+  // would count as an `archived` change.
+  if (changes.archived !== undefined) {
+    revisionChanges.archived = changes.archived;
   }
   if (targetRevision.metadata !== undefined) {
     revisionChanges.metadata = targetRevision.metadata;
@@ -368,6 +366,13 @@ export async function revertFeatureRevision(
       context.permissions.throwPermissionError();
     }
 
+    await requireConfirmation(context, {
+      actions: ["feature.draft"],
+      project: feature.project,
+      summary: `Draft a revert of ${feature.id} to revision ${targetRevision.version}`,
+      links: [confirmationLink("feature", feature.id)],
+      pin: feature.dateUpdated,
+    });
     const newDraft = await createRevision({
       context,
       feature,
@@ -391,6 +396,8 @@ export async function revertFeatureRevision(
   if (!context.permissions.canRevertFeature(feature, NO_ENVIRONMENT_BINDING)) {
     context.permissions.throwPermissionError();
   }
+
+  assertRevertValuesReadable(context, feature, changes);
 
   // Bypass via restApiBypassesReviews (API keys/PATs only — JWT-backed REST
   // calls should behave like dashboard actions), FlagsBypassApprovals, or the
@@ -451,7 +458,18 @@ export async function revertFeatureRevision(
         ]
       : [];
 
-  await assertFeatureMoveDependentsGuard(context, feature, changes.metadata);
+  await assertRevertLandingGuards(context, feature, changes, targetRevision);
+  await requireConfirmation(context, {
+    actions: landingActions(
+      "feature",
+      changes.archived === true && !feature.archived,
+    ),
+    bypassing: bypassedGates,
+    project: feature.project,
+    summary: `Revert ${feature.id} to revision ${targetRevision.version}`,
+    links: [confirmationLink("feature", feature.id)],
+    pin: feature.dateUpdated,
+  });
   const { revision: publishedRevision, updatedFeature } =
     await createAndPublishRevision({
       context,

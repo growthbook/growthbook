@@ -60,7 +60,6 @@ type SharedProps = {
   canCreate: boolean;
   onDashboardSelect: (value: string) => void;
   onCreateNew: () => void;
-  error: string | null;
   refreshInterval?: string;
   updateSchedule?: { type: string };
   defaultFormValues: FormValues;
@@ -87,7 +86,6 @@ export function SelectDashboardAndBlockPage({
   canCreate,
   onDashboardSelect,
   onCreateNew,
-  error,
   refreshInterval,
   updateSchedule,
   defaultFormValues,
@@ -180,7 +178,7 @@ export function SelectDashboardAndBlockPage({
       .join(", ");
   }, [metricsFilter, getExperimentMetricById, getMetricGroupById]);
   const metricFiltersTagsDisplay = useMemo(() => {
-    // commma-separated list of metric tags
+    // comma-separated list of metric tags
     return metricTagFilter.join(", ");
   }, [metricTagFilter]);
 
@@ -207,12 +205,6 @@ export function SelectDashboardAndBlockPage({
   return (
     <>
       <Box mb="6">
-        {error && (
-          <Callout status="error" mb="3">
-            {error}
-          </Callout>
-        )}
-
         <Box mb="4">
           <Text
             weight="bold"

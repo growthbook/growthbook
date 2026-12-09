@@ -9,6 +9,8 @@ import {
   aspectRatioToDims,
   humanizeAspectRatio,
   buildImageAspectInstruction,
+  anthropicStructuredOutputMode,
+  resolveMaxOutputTokens,
 } from "../src/ai";
 
 describe("getProviderForAIModel", () => {
@@ -286,5 +288,58 @@ describe("resolveDefaultSTTModel", () => {
   it("returns null when no provider serves transcription", () => {
     expect(resolveDefaultSTTModel(["anthropic", "google"])).toBeNull();
     expect(resolveDefaultSTTModel([])).toBeNull();
+  });
+});
+
+describe("anthropicStructuredOutputMode", () => {
+  it("uses native structured output on the spike-verified models", () => {
+    expect(anthropicStructuredOutputMode("claude-opus-5-5")).toBe(
+      "outputFormat",
+    );
+    expect(anthropicStructuredOutputMode("claude-sonnet-5")).toBe(
+      "outputFormat",
+    );
+  });
+
+  it("falls back to the json tool on models without structured output", () => {
+    expect(anthropicStructuredOutputMode("claude-sonnet-4-20250514")).toBe(
+      "jsonTool",
+    );
+    // Not individually spike-tested; mirrors @ai-sdk/anthropic's own
+    // capability table, which marks these as json-tool-only.
+    expect(anthropicStructuredOutputMode("claude-opus-4-8")).toBe("jsonTool");
+    expect(anthropicStructuredOutputMode("claude-sonnet-4-6")).toBe("jsonTool");
+    expect(anthropicStructuredOutputMode("claude-haiku-4-5-20251001")).toBe(
+      "jsonTool",
+    );
+  });
+
+  it("is null for other providers", () => {
+    expect(anthropicStructuredOutputMode("gpt-4o")).toBeNull();
+    expect(anthropicStructuredOutputMode("gemini-2.5-flash")).toBeNull();
+  });
+});
+
+describe("resolveMaxOutputTokens", () => {
+  it("keeps the safe value when the model's ceiling is unknown", () => {
+    expect(resolveMaxOutputTokens("gpt-4o", 16000, 32000)).toBe(16000);
+    expect(resolveMaxOutputTokens("mistral-large-latest", 8000)).toBe(8000);
+  });
+
+  it("uses the extended value on a model with a documented ceiling", () => {
+    expect(resolveMaxOutputTokens("claude-sonnet-5", 16000, 32000)).toBe(32000);
+  });
+
+  it("never exceeds the documented ceiling", () => {
+    expect(
+      resolveMaxOutputTokens("claude-haiku-4-5-20251001", 16000, 100000),
+    ).toBe(64000);
+  });
+
+  it("clamps the safe value too when no extended value is given", () => {
+    expect(resolveMaxOutputTokens("claude-haiku-4-5-20251001", 100000)).toBe(
+      64000,
+    );
+    expect(resolveMaxOutputTokens("claude-sonnet-5", 8000)).toBe(8000);
   });
 });

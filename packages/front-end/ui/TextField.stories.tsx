@@ -8,6 +8,8 @@ export default function TextFieldStories() {
   const [email, setEmail] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [code, setCode] = useState("");
+  const [notes, setNotes] = useState("");
+  const [date, setDate] = useState("");
   const [formMessage, setFormMessage] = useState<string | null>(null);
 
   const handleValidationSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -46,6 +48,17 @@ export default function TextFieldStories() {
 
       <Flex direction="column" gap="3" maxWidth="360px">
         <TextField
+          label="Multiline"
+          multiline
+          placeholder="Starts at one line and grows as you type"
+          helpText="Up to 6 rows, then it scrolls."
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </Flex>
+
+      <Flex direction="column" gap="3" maxWidth="360px">
+        <TextField
           label="With help text"
           placeholder="Enter a value"
           helpText="This is some helpful context for the field."
@@ -66,6 +79,20 @@ export default function TextFieldStories() {
           errorLevel="warning"
           value={value}
           onChange={(e) => setValue(e.target.value)}
+        />
+        <TextField
+          label="Invalid (message shown elsewhere)"
+          placeholder="Enter a value"
+          invalid
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <TextField
+          label="Date without the native picker button"
+          type="date"
+          hideNativePicker
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
         />
         <TextField
           label="Disabled"

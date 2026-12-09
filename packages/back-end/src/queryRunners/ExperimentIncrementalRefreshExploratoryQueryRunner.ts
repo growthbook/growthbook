@@ -1,6 +1,9 @@
+import { resolveExposureQueryForAnalysis } from "shared/util";
+import type { QueryRunnerFailureCause } from "shared/types/query";
 import {
   ExperimentMetricInterface,
   getFactMetricFactTableIds,
+  isFactCompoundMetric,
   isFactFunnelMetric,
   isFactMetric,
   isRatioMetric,
@@ -41,17 +44,18 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { updateReport } from "back-end/src/models/ReportModel";
 import { parseDimension } from "back-end/src/services/experiments";
+import { cancelExperimentSnapshot } from "back-end/src/services/snapshotCancellation";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { assertIncrementalRefreshPrerequisites } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentIncrementalPipelineRequiresFullRefreshError } from "back-end/src/util/errors";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
 
 export type ExperimentIncrementalRefreshExploratoryQueryParams = {
@@ -93,12 +97,12 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
     throw new Error("Exposure query not found");
   }
 
-  const resolvedExposureQuery = {
-    query: exposureQuery.query,
-    userIdType: exposureQuery.userIdType,
-  };
+  const resolvedExposureQuery = resolveExposureQueryForAnalysis(
+    exposureQuery,
+    snapshotSettings.exposureQueryIdentifierType,
+  );
 
-  // Only include metrics tied to this experiment, which is goverend by the snapshotSettings.metricSettings
+  // Only include metrics tied to this experiment, which is governed by the snapshotSettings.metricSettings
   // after the introduction of metric slices
   const selectedMetrics = getQueryableMetricsFromSnapshotSettings(
     snapshotSettings,
@@ -192,6 +196,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
   const metricSourceGroups = getIncrementalRefreshMetricSources({
     metrics: factMetrics,
     existingMetricSources: existingSources ?? [],
+    extendExistingSources: false,
     integration,
     snapshotSettings,
   });
@@ -249,7 +254,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
     // data is fully present in this FT. Cross-FT ratios and multifact
     // funnels are handled in dedicated passes below.
     const sameFtMetrics = group.metrics.filter((m) => {
-      if (isFactFunnelMetric(m)) {
+      if (isFactFunnelMetric(m) || isFactCompoundMetric(m)) {
         const ftIds = [...new Set(getFactMetricFactTableIds(m))];
         return ftIds.length === 1;
       }
@@ -312,6 +317,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
             queryMetadata,
           ),
         ),
+        metadata: { factTableIds: [group.factTableId] },
         queryType: "experimentIncrementalRefreshStatistics",
       });
       queries.push(statisticsQuery);
@@ -381,6 +387,9 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
           queryMetadata,
         ),
       ),
+      metadata: {
+        factTableIds: subGroup.pipelines.map((p) => p.group.factTableId),
+      },
       queryType: "experimentIncrementalRefreshStatistics",
     });
     queries.push(multiSourceStatsQuery);
@@ -405,7 +414,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
 
   protected override onHeartbeat(): void {
     this.context.models.incrementalRefresh
-      .touchLockHeartbeat(this.model.experiment, this.model.id)
+      .touchReaderHeartbeat(this.model.experiment, this.model.id)
       .catch((e) =>
         this.context.logger.warn(
           e,
@@ -414,11 +423,20 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       );
   }
 
+  prepareAnalysisData(
+    params: Pick<
+      ExperimentIncrementalRefreshExploratoryQueryParams,
+      "metricMap" | "variationNames"
+    >,
+  ): void {
+    this.metricMap = params.metricMap;
+    this.variationNames = params.variationNames;
+  }
+
   async startQueries(
     params: ExperimentIncrementalRefreshExploratoryQueryParams,
   ): Promise<Queries> {
-    this.metricMap = params.metricMap;
-    this.variationNames = params.variationNames;
+    this.prepareAnalysisData(params);
     if (params.experimentQueryMetadata) {
       this.integration.setAdditionalQueryMetadata?.(
         params.experimentQueryMetadata,
@@ -453,11 +471,33 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       this.context,
       {
         ...params,
-        asOf: this.model.sourceSnapshotDateCreated,
+        // Judge in-progress conversions against the same data end as the
+        // Overall Results; breakdowns older than the field fall back to its
+        // run time.
+        asOf:
+          this.model.sourceSnapshotEndDate ??
+          this.model.sourceSnapshotDateCreated,
       },
       this.integration,
       this.startQuery.bind(this),
     );
+  }
+
+  // A writer that cleared this run's reader entry while its queries were
+  // starting saw an empty query list and cancelled none of them, so finish
+  // that cancel here, before a refresh pass can conclude the run itself.
+  protected override async beforeFirstRefresh(): Promise<void> {
+    if (
+      this.model.status === "running" &&
+      !(await this.context.models.incrementalRefresh.isLockedBySnapshotId(
+        this.model.experiment,
+        this.model.id,
+      ))
+    ) {
+      await cancelExperimentSnapshot(this.context, this.model, {
+        interruptedByWriter: true,
+      });
+    }
   }
 
   // largely copied from ExperimentResultsQueryRunner
@@ -469,6 +509,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         analysisSettings: this.model.analyses.map((a) => a.settings),
         variationNames: this.variationNames,
         metricMap: this.metricMap,
+        isStandaloneBreakdown: true,
       });
 
     const result: SnapshotResult = {
@@ -514,13 +555,15 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
   protected override async writeErrorIfStillActive(
     error: string,
   ): Promise<void> {
+    // Reached from the runner's own failure paths, where neither the queries
+    // nor the analysis is known to be at fault.
     const wrote = await errorSnapshotIfStillRunning(
       this.context,
       this.model.id,
-      {
-        queries: this.model.queries,
-        error,
-      },
+      { queries: this.model.queries, error },
+      "unknown",
+      { concludedBy: this.concludedBy },
+      this.experimentUpdateExecutionLogger,
     );
     if (wrote) {
       await this.context.models.incrementalRefresh
@@ -540,12 +583,14 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     runStarted,
     result,
     error,
+    failureCause,
   }: {
     status: QueryStatus;
     queries: Queries;
     runStarted?: Date;
     result?: SnapshotResult;
     error?: string;
+    failureCause?: QueryRunnerFailureCause;
   }): Promise<ExperimentSnapshotInterface> {
     const updates: Partial<ExperimentSnapshotInterface> = {
       queries,
@@ -563,6 +608,8 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       context: this.context,
       id: this.model.id,
       updates,
+      failureCause,
+      conclusion: { concludedBy: this.concludedBy },
       experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
     });
     if (
@@ -575,7 +622,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     }
 
     // Release the incremental refresh lock on any terminal status. This runner
-    // acquires the lock (see createSnapshotFromPlan) so that it does not read
+    // acquires the lock (see startPlannedResultsUpdate) so that it does not read
     // the shared pipeline tables while an incremental refresh is mutating them.
     if (updates.status !== "running") {
       await this.context.models.incrementalRefresh

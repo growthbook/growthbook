@@ -2,7 +2,6 @@
 title: Custom Hooks
 description: Run custom validation when a feature is published. Available on self-hosted GrowthBook only.
 sidebarTitle: Custom Hooks
-slug: /features/custom-hooks
 ---
 
 With self-hosted GrowthBook Enterprise, you can extend GrowthBook's validation logic with Custom Hooks.
@@ -17,7 +16,7 @@ Custom Hooks are JavaScript snippets that run on the server during validation. U
 
 You can create multiple hooks of the same type for flexible, granular validation rules. Each hook has a **scope** that controls which resources it runs for:
 
-- **Global** — runs for every feature or experiment (depending on hook type).
+- **Global** — runs for every Feature Flag, experiment, Config, or SDK Connection (depending on hook type).
 - **Project** — runs only for resources in the selected projects.
 - **Feature** — runs only for a single feature.
 
@@ -25,6 +24,11 @@ Manage global and Project-scoped hooks under **Settings → Custom Hooks**. Mana
 a hook for one Feature Flag from that flag's **Validation** tab. This tab also
 lists the global and Project hooks that apply to the Feature Flag. Experiment
 hooks can only use a global or Project scope.
+
+SDK Connections have the same scopes as Feature Flags. The `validateSdkConnection`
+and `validateSdkConnectionRevision` hook types can use a global, Project, or
+SDK Connection scope. Manage a hook for one SDK Connection from that
+connection's **Validation** tab.
 
 The same model applies to [Configs](/features/configs). The `validateConfig` and
 `validateConfigRevision` hook types run when a Config is saved or published and
@@ -36,9 +40,9 @@ indirect descendants through `parent` or `extends`. If a publish moves a Config
 into that family, the hook runs during the same publish. A descendant Config's
 page lists both its own hooks and the hooks it inherits.
 
-Creating or changing a global, Project-scoped, or Config-scoped hook requires the
-**Custom Hooks** permission. A hook for one Feature Flag requires **Edit** access
-to that flag instead.
+Creating or changing a global, Project-scoped, Config-scoped, or SDK
+Connection-scoped hook requires the **Custom Hooks** permission. A hook for one
+Feature Flag requires **Edit** access to that flag instead.
 
 The REST API can change a hook's scope after creation. The caller must have
 permission to manage both the old and new scopes. To remove an entity scope,
@@ -61,7 +65,9 @@ A hook may execute **multiple times for a single save**. GrowthBook runs hooks e
 
 ### Debugging
 
-If a Custom Hook throws an error during execution, the error message will be used as the validation error shown in the UI. This allows you to provide clear feedback to users about why their changes were rejected. Hook errors are prefixed with `Custom hook:`, which distinguishes them from schema-conformance errors (prefixed with the offending field, e.g. `value: …`) and from validation-rule failures (which surface the rule's own message).
+To reject a change, throw an error you create (`new Error(...)`, `new TypeError(...)`, a custom subclass) or a string. Its message is shown to the person editing the Feature Flag, Config, or Experiment exactly as written, with no prefix, so write it for them.
+
+If the hook itself fails (an error raised by the JavaScript engine, such as reading a property of `undefined`, a failed `fetch`, or a timeout), users see a generic message asking them to retry or contact their admins instead. The hook's name, stack trace, and console output are available under **Show details** so they can share them with you. Console output from a rejecting hook is also shown there, never in the main message.
 
 When creating a Custom Hook, use the built-in test interface to tweak inputs and run the hook. The test output shows all errors, warnings, console messages, and the return value (if any).
 
@@ -85,6 +91,22 @@ if (feature.tags.length === 0) {
 ```
 
 Because execution continues after `addWarning`, you can raise warnings and still `throw` later in the same hook.
+
+A warning or thrown error can include links in Markdown syntax, such as a link
+to your internal guidelines. In the app, `http://` and `https://` links and
+paths that start with `/` are shown as links, and they open in a new tab. A
+path such as `/experiment/${experiment.id}` opens that page on your own
+GrowthBook instance. A REST API client receives the raw text. Links are also
+rendered in any user-entered text your hook adds to the message, such as an
+experiment name.
+
+```js
+if (!feature.description) {
+  addWarning(
+    "Consider adding a description. See [our flag guidelines](https://wiki.example.com/flags)."
+  );
+}
+```
 
 ### Incremental Changes
 
@@ -252,11 +274,11 @@ if (
 
 The hook runs at publish time with `revision.status === "published"` on the proposed revision, so you can gate publishes specifically. `revision.reviews` holds the active reviewer verdicts for the current review cycle — one entry per reviewer in the shape `{ userId, user, status, timestamp, teams }`:
 
-- `userId` — stable reviewer identifier: the user ID for dashboard users, or the API key ID for service accounts.
-- `user` — the full event user: `{ type: "dashboard", id, name, email }` for humans, `{ type: "api_key", apiKey }` for service accounts (where `apiKey` is the key's ID, not its secret).
+- `userId` — who reviewed: the user ID of the signed-in member, a Personal Access Token's owner, or the member whose role an organization API key assumed with `X-GrowthBook-Requested-By`; otherwise the key's own ID, for a key that reviewed as itself.
+- `user` — the full event user: `{ type: "dashboard", id, name, email }` for someone in the app, `{ type: "api_key", apiKey, id, name, email }` for a Personal Access Token, and `{ type: "api_key", apiKey, name, requestedBy, assumedRole }` for an organization API key, where `name` is the key's name, `requestedBy` is the member it named, and `assumedRole` is `true` when the key acted as that member, with only what both of them can do. `apiKey` is the key's ID, not its secret.
 - `status` — `"approved"` or `"changes-requested"` for active verdicts. When draft content changes after a verdict is given (and the org's review settings reset reviews on change), the verdict is demoted to `"approved-stale"` / `"changes-requested-stale"` — still attributable, but no longer an active verdict, so policies matching on the active statuses ignore it automatically. A verdict that was retracted no longer appears, and all verdicts clear when a new review cycle starts (review re-requested or recalled).
 - `timestamp` — when the verdict was submitted. Compare against `revision.dateUpdated` to detect approvals that predate later edits.
-- `teams` — the teams the reviewer belongs to _right now_, as `[{ id, name }]`, so a policy can key on team instead of on a list of user IDs. Resolved at publish time from current membership, not recorded when the verdict was given: moving someone out of a team stops their approval satisfying a team requirement. Empty for API-key reviewers and for anyone no longer in the organization.
+- `teams` — the teams the reviewer belongs to _right now_, as `[{ id, name }]`, so a policy can key on team instead of on a list of user IDs. Resolved at publish time from current membership, not recorded when the verdict was given: moving someone out of a team stops their approval satisfying a team requirement. A key that assumed a member's role carries that member's teams. Empty for a key that reviewed as itself and for anyone no longer in the organization.
 
 `validateConfigRevision` exposes reviewers in this same shape, so one policy can be written against both. Comments are not verdicts and never appear in `reviews`, and each reviewer appears once, with their latest verdict.
 
@@ -291,7 +313,7 @@ if (revision.status === "published") {
 
 Disable **Incremental Changes Only** for publish-gating hooks so the policy is enforced on every publish.
 
-Example: Require approval from a specific service account plus at least one human.
+Example: Require an approval sent through the release-bot API key, plus one given in the app. The key can approve as itself, or assume the role of a member it names with `X-GrowthBook-Requested-By`, in which case the verdict counts as that member's and a later verdict from the same member in the app replaces it.
 
 ```js
 if (revision.status === "published") {
@@ -300,12 +322,12 @@ if (revision.status === "published") {
   );
   if (!approvals.some((r) => r.user?.type === "api_key" && r.user.apiKey === "key_abc123")) {
     throw new Error(
-      "Publishing requires approval from the release-bot service account."
+      "Publishing requires an approval sent through the release-bot key."
     );
   }
   if (!approvals.some((r) => r.user?.type === "dashboard")) {
     throw new Error(
-      "Publishing requires at least one human approval."
+      "Publishing requires at least one approval given in the app."
     );
   }
 }
@@ -388,18 +410,18 @@ if (config.isHookTarget && !config.value?.owner) {
 }
 ```
 
-Example: Enforce an approval policy — require a service-account approval plus at least one human (mirrors the feature-flag `validateFeatureRevision` gate). Disable **Incremental Changes Only** for this hook so it runs on every publish.
+Example: Enforce an approval policy — require an approval sent through the release-bot API key plus one given in the app (mirrors the feature-flag `validateFeatureRevision` gate). Disable **Incremental Changes Only** for this hook so it runs on every publish.
 
 ```js
 if (revision) {
   const approvals = (revision.reviews || []).filter(
-    (r) => r.decision === "approve" && !r.stale
+    (r) => r.status === "approved"
   );
-  if (!approvals.some((r) => r.userId === "key_abc123")) {
-    throw new Error("Publishing requires approval from the release-bot service account.");
+  if (!approvals.some((r) => r.user?.type === "api_key" && r.user.apiKey === "key_abc123")) {
+    throw new Error("Publishing requires an approval sent through the release-bot key.");
   }
-  if (!approvals.some((r) => r.userId !== "key_abc123")) {
-    throw new Error("Publishing requires at least one human approval.");
+  if (!approvals.some((r) => r.user?.type === "dashboard")) {
+    throw new Error("Publishing requires at least one approval given in the app.");
   }
 }
 ```
@@ -470,5 +492,76 @@ Example: Warn without blocking when an experiment has no hypothesis.
 ```js
 if (!experiment.hypothesis && experiment.status !== "draft") {
   addWarning("Consider adding a hypothesis before starting this experiment.");
+}
+```
+
+### validateSdkConnection
+
+Called whenever the SDK Connection itself is written: on create, when a change to it or to one of its webhooks is saved directly, and on publish. Changes staged into a draft are covered by `validateSdkConnectionRevision` instead.
+
+Receives two arguments:
+
+- `sdkConnection`: the connection's settings as the change leaves them, such as `name`, `environment`, `projects`, `languages`, `encryptPayload`, and `archived`. Client keys, encryption keys, and other secrets are left out.
+- `sdkWebhooks`: the connection's webhooks as the change leaves them. Each has its `name`, `endpoint`, `httpMethod`, `payloadFormat`, and `headers` as an object. A secret referenced in an endpoint or header, such as `{{ CDN_TOKEN }}`, is passed as written, never as the secret's value.
+
+A Project-scoped hook runs for an SDK Connection that is limited to at least one of the hook's Projects. An SDK Connection that serves all Projects is checked by global hooks only.
+
+Example: Require payload encryption in production.
+
+```js
+if (sdkConnection.environment === "production" && !sdkConnection.encryptPayload) {
+  throw new Error("Production SDK Connections must encrypt their payload.");
+}
+```
+
+Example: Only allow webhooks that call an approved host.
+
+```js
+for (const webhook of sdkWebhooks) {
+  if (!webhook.endpoint.startsWith("https://hooks.example.com/")) {
+    throw new Error(`Webhook "${webhook.name}" must call hooks.example.com.`);
+  }
+}
+```
+
+Example: Require an Authorization header on every webhook.
+
+```js
+for (const webhook of sdkWebhooks) {
+  const names = Object.keys(webhook.headers).map((name) => name.toLowerCase());
+  if (!names.includes("authorization")) {
+    throw new Error(`Webhook "${webhook.name}" needs an Authorization header.`);
+  }
+}
+```
+
+### validateSdkConnectionRevision
+
+Called whenever an SDK Connection revision is created or updated: each save into a draft, a rebase onto the live version, and a change saved directly, which lands as a revision that is already published. It runs again when a draft is published.
+
+Receives three arguments:
+
+- `sdkConnection`: the live connection's settings, as they stand before this revision publishes.
+- `sdkWebhooks`: the live connection's webhooks, in the same shape as for `validateSdkConnection`.
+- `revision`: the revision being written. `revision.sdkConnection` and `revision.sdkWebhooks` hold what it proposes, in the same shape as the live values. It also carries `version`, `status`, `title`, `comment`, `authorId`, `contributors`, `author`, `coauthors`, and `reviews`. Reviews use the same shape as feature revisions, described under [validateFeatureRevision](#validatefeaturerevision), so one policy can be written against both. A revision that is being created has no `version` yet. As for Feature revisions, `status` is `published` when the hook runs at publish and for a change saved directly, and the stored status (`draft`, `pending-review`, `approved`, `changes-requested`) on every other save.
+
+Example: Block staging a move to another environment.
+
+```js
+if (revision.sdkConnection.environment !== sdkConnection.environment) {
+  throw new Error("An SDK Connection cannot be moved to another environment.");
+}
+```
+
+Example: Require an approval from a named reviewer before anything is published. The rule leaves earlier saves alone.
+
+```js
+if (revision.status === "published") {
+  const approvals = (revision.reviews || []).filter(
+    (review) => review.status === "approved",
+  );
+  if (!approvals.some((review) => review.userId === "key_abc123")) {
+    throw new Error("Requires release-bot approval.");
+  }
 }
 ```

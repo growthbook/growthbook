@@ -1,7 +1,9 @@
+import clsx from "clsx";
 import React, {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
@@ -12,8 +14,13 @@ import Paragraph from "@tiptap/extension-paragraph";
 import TextNode from "@tiptap/extension-text";
 import HardBreak from "@tiptap/extension-hard-break";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
-import { Flex } from "@radix-ui/themes";
-import { PiArrowRightBold, PiStop } from "react-icons/pi";
+import { Flex, VisuallyHidden } from "@radix-ui/themes";
+import {
+  PiArrowElbowDownLeftBold,
+  PiArrowRightBold,
+  PiStop,
+  PiStopBold,
+} from "react-icons/pi";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { AIChatMention } from "shared/ai-chat";
 import Badge from "@/ui/Badge";
@@ -46,6 +53,8 @@ import TokenHoverCard, {
 } from "./TokenHoverCard";
 import DictationButton from "./DictationButton";
 import { useDictation } from "./useDictation";
+import { GhostText, GHOST_TEXT_NAME, docEnd } from "./extensions/ghostText";
+import { useAutocomplete } from "./useAutocomplete";
 import SuggestionList, {
   SUGGESTION_LISTBOX_ID,
   suggestionOptionId,
@@ -78,11 +87,27 @@ export interface ChatComposerProps {
   autoFocus?: boolean;
   /** "wide" = PA chat, "compact" = agent panel, "hero" = PA empty state. */
   variant?: "wide" | "compact" | "hero";
+  /** Compact only, opt-in (the AI Assistant panel). */
+  seamless?: boolean;
   mentionItems?: MentionItem[];
   /** Until true, mentions aren't marked stale — the list may still be loading. */
   mentionItemsReady?: boolean;
   /** Omit to hide slash commands (PA chat has none). */
   skillItems?: SkillItem[];
+  /** Inline AI continuation of the draft; Tab accepts. */
+  autocomplete?: boolean;
+  /** Recent turns steer the continuation. */
+  conversationId?: string;
+  /** A whole reply to offer in an empty draft, from the assistant's last message. */
+  suggestedReply?: { key: string; text: string };
+  /** Canned prompts to complete against before asking the model. */
+  quickSuggestions?: readonly string[];
+  /** Ids of what explains the box to screen readers, e.g. why it's disabled. */
+  describedBy?: string;
+  /** Hero only: controls shown in the box's bottom-left corner. Keep them no taller than the send button. */
+  heroToolbar?: React.ReactNode;
+  /** Text on the send button, beside its arrow. Wide and hero only: compact has no room for it. */
+  sendLabel?: string;
 }
 
 type ActiveSuggestion =
@@ -138,9 +163,17 @@ function ChatComposer(
     placeholder = "Ask about metrics, experiments, or setup...",
     autoFocus = false,
     variant = "wide",
+    seamless = false,
     mentionItems,
     mentionItemsReady = false,
     skillItems,
+    autocomplete = false,
+    conversationId,
+    suggestedReply,
+    quickSuggestions,
+    describedBy,
+    heroToolbar,
+    sendLabel,
   }: ChatComposerProps,
   ref: React.ForwardedRef<ChatComposerHandle>,
 ) {
@@ -153,6 +186,23 @@ function ChatComposer(
   const rows = suggestion ? toRows(suggestion) : [];
   const suggestionVisible = suggestion !== null;
   const suggestionOpen = rows.length > 0;
+  // The ghost is only drawn for an empty caret at the end, so the hint, the
+  // shortcut and the fetch follow the same condition.
+  const [caretAtEnd, setCaretAtEnd] = useState(true);
+  const {
+    ghost: ghostText,
+    accept: acceptGhost,
+    dismiss: dismissGhost,
+  } = useAutocomplete({
+    text: value,
+    enabled:
+      autocomplete && caretAtEnd && !loading && !disabled && !suggestionVisible,
+    conversationId,
+    suggestedReply,
+    quickSuggestions,
+  });
+  const ghost = suggestionVisible || !caretAtEnd ? "" : ghostText;
+  const ghostId = useId();
 
   const hideCardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Read by the editor's Enter handler, which is configured before dictation exists.
@@ -211,6 +261,8 @@ function ChatComposer(
     [suggestion],
   );
 
+  const placeholderRef = useRef(placeholder);
+  placeholderRef.current = placeholder;
   const editor = useEditor({
     immediatelyRender: false,
     autofocus: autoFocus ? "end" : false,
@@ -220,8 +272,10 @@ function ChatComposer(
       TextNode,
       HardBreak,
       UndoRedo,
+      GhostText,
       Placeholder.configure({
-        placeholder,
+        // Read when drawn, so a changed placeholder shows (see below).
+        placeholder: () => placeholderRef.current,
         showOnlyWhenEditable: false,
       }),
       MetricMention.configure({
@@ -303,6 +357,15 @@ function ChatComposer(
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Chat message",
+        ...(disabled ? { "aria-disabled": "true" } : {}),
+        ...(ghost || describedBy
+          ? {
+              "aria-describedby": [ghost ? ghostId : null, describedBy]
+                .filter(Boolean)
+                .join(" "),
+            }
+          : {}),
+        ...(ghost ? { "aria-keyshortcuts": "Tab ArrowRight" } : {}),
         ...(suggestionVisible
           ? {
               "aria-expanded": "true",
@@ -331,6 +394,26 @@ function ChatComposer(
           }
           return false;
         }
+        // Plain Tab or Right arrow, as in Claude. Modifier combos keep their
+        // own meaning (Shift+Tab moves focus, Alt/Cmd+Right jump words).
+        if (
+          ghost &&
+          (event.key === "Tab" || event.key === "ArrowRight") &&
+          !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+        ) {
+          const { selection, doc } = view.state;
+          const end = docEnd(doc);
+          // Same condition the ghost is drawn under: a caret at the very end.
+          if (selection.empty && selection.to === end) {
+            view.dispatch(view.state.tr.insertText(ghost, end));
+            acceptGhost();
+            return true;
+          }
+        }
+        if (ghost && event.key === "Escape") {
+          dismissGhost();
+          return true;
+        }
         if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
           if (!loading && !disabled && !dictatingRef.current) {
@@ -342,6 +425,10 @@ function ChatComposer(
       },
     },
     onUpdate: ({ editor: e }) => onChange(editorToText(e)),
+    onSelectionUpdate: ({ editor: e }) => {
+      const { selection, doc } = e.state;
+      setCaretAtEnd(selection.empty && selection.to === docEnd(doc));
+    },
   });
 
   useImperativeHandle(
@@ -359,6 +446,12 @@ function ChatComposer(
     editor?.setEditable(!loading && !disabled);
   }, [editor, loading, disabled]);
 
+  // The placeholder is drawn as a decoration: redraw it when it changes.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr);
+  }, [editor, placeholder]);
+
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const storage = editor.storage[METRIC_MENTION_NAME] as MentionStorage;
@@ -372,6 +465,12 @@ function ChatComposer(
     if (!editor) return;
     editor.storage[SKILL_COMMAND_NAME].items = skillItems ?? [];
   }, [editor, skillItems]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.storage[GHOST_TEXT_NAME].text = ghost;
+    editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
+  }, [editor, ghost]);
 
   const handleFocus = useCallback(() => setFocused(true), []);
   const handleBlur = useCallback(() => setFocused(false), []);
@@ -408,35 +507,65 @@ function ChatComposer(
   const isCompact = variant === "compact";
   const isHero = variant === "hero";
 
-  const Icon = isLocalStream ? PiStop : PiArrowRightBold;
+  const Icon = isLocalStream
+    ? seamless
+      ? PiStopBold
+      : PiStop
+    : PiArrowRightBold;
   const action = isLocalStream
     ? { onClick: onCancel, label: "Cancel generation", disabled: false }
-    : { onClick: submit, label: "Send message", disabled: !canSend };
+    : {
+        onClick: submit,
+        label: "Send message",
+        disabled: !canSend,
+      };
 
-  const sendButton = isCompact ? (
-    <button
-      type="button"
-      className={`${styles.sendButton}${isLocalStream ? ` ${styles.stopButton}` : ""}`}
-      onClick={action.onClick}
-      disabled={action.disabled}
-      title={action.label}
-      aria-label={action.label}
-    >
-      <Icon size={16} />
-    </button>
-  ) : (
-    <Button
-      className={styles.wideSendButton}
-      color={isLocalStream ? "gray" : "violet"}
-      variant={isLocalStream ? "soft" : "solid"}
-      onClick={action.onClick}
-      disabled={action.disabled}
-      title={action.label}
-      aria-label={action.label}
-    >
-      <Icon size={16} />
-    </Button>
-  );
+  const sendButton =
+    isCompact && seamless && !isLocalStream ? (
+      // Stop, while streaming, stays as below.
+      <Button
+        className={styles.primarySendButton}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        title={action.label}
+        aria-label={action.label}
+      >
+        <PiArrowElbowDownLeftBold size={16} />
+      </Button>
+    ) : isCompact ? (
+      <button
+        type="button"
+        className={`${styles.sendButton}${isLocalStream ? ` ${styles.stopButton}` : ""}`}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        title={action.label}
+        aria-label={action.label}
+      >
+        <Icon size={16} />
+      </button>
+    ) : sendLabel && !isLocalStream ? (
+      <Button
+        className={styles.labelledSend}
+        onClick={submit}
+        disabled={!canSend}
+        icon={<Icon size={12} />}
+        iconPosition="right"
+      >
+        {sendLabel}
+      </Button>
+    ) : (
+      <Button
+        className={styles.wideSendButton}
+        color={isLocalStream ? "gray" : "violet"}
+        variant={isLocalStream ? "soft" : "solid"}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        title={action.label}
+        aria-label={action.label}
+      >
+        <Icon size={16} />
+      </Button>
+    );
 
   // Typing dismisses a stale dictation error.
   const { clearError: clearDictationError } = dictation;
@@ -444,19 +573,13 @@ function ChatComposer(
     clearDictationError();
   }, [value, clearDictationError]);
 
-  // Compact only: there the mic and send are the same 30px button, so it's a swap.
-  const micIsPrimary = isCompact && !canSend && !isLocalStream;
   const dictateButton = (
-    <DictationButton
-      dictation={dictation}
-      disabled={loading || disabled}
-      primary={micIsPrimary}
-    />
+    <DictationButton dictation={dictation} disabled={loading || disabled} />
   );
   const buttons = (
     <>
       {dictateButton}
-      {!(micIsPrimary && dictation.available) && sendButton}
+      {sendButton}
     </>
   );
 
@@ -481,6 +604,15 @@ function ChatComposer(
       onMouseLeave={scheduleHideCard}
     >
       <TokenHoverCard hovered={hoveredToken} cardRef={cardRef} />
+      {ghost && (
+        <VisuallyHidden id={ghostId}>Suggestion: {ghost}</VisuallyHidden>
+      )}
+      {/* Static text, always mounted: announced once when a suggestion appears, not on every keystroke. */}
+      <VisuallyHidden role="status">
+        {ghost
+          ? "Suggestion available. Press Tab or Right arrow to accept."
+          : ""}
+      </VisuallyHidden>
       {suggestionVisible && suggestion && (
         <SuggestionList
           items={rows}
@@ -509,7 +641,19 @@ function ChatComposer(
         onBlur={handleBlur}
       />
       {isHero ? (
-        <div className={styles.heroSendButton}>{buttons}</div>
+        <Flex
+          align="center"
+          justify="between"
+          gap="3"
+          className={styles.heroBar}
+        >
+          <Flex align="center" gap="2">
+            {heroToolbar}
+          </Flex>
+          <Flex align="center" gap="2">
+            {buttons}
+          </Flex>
+        </Flex>
       ) : (
         buttons
       )}
@@ -517,7 +661,16 @@ function ChatComposer(
   );
 
   if (isCompact) {
-    return <div className={styles.compactWrapper}>{box}</div>;
+    return (
+      <div
+        className={clsx(
+          styles.compactWrapper,
+          seamless && styles.compactWrapperSeamless,
+        )}
+      >
+        {box}
+      </div>
+    );
   }
 
   if (isHero) return box;

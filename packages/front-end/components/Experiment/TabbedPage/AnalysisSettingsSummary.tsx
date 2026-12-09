@@ -7,23 +7,27 @@ import React, {
   useEffect,
   useRef,
 } from "react";
-import { OrganizationSettings } from "shared/types/organization";
-import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import {
   expandMetricGroups,
   getAllMetricIdsFromExperiment,
   getAllExpandedMetricIdsFromExperiment,
-  isFactMetric,
-  isFactMetricJoinable,
-  isMetricJoinable,
   expandDerivedMetricsInMap,
   ExperimentMetricDefinition,
   getLatestPhaseVariations,
   isDimensionPrecomputed,
-  getExperimentOutdatedReasonLabel,
+  isAutoSnapshotScheduled,
+  isExperimentResultsUpdateDisabled,
+  EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
+  getNewMetricsUpdate,
+  getSnapshotDataAsOfDate,
+  getResultsOutdatedReasons,
+  getResultsOutdatedReasonLabel,
+  getNewMetricsUpdateRefusal,
+  getPlannedCopiedMetricSettings,
 } from "shared/experiments";
+import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
   isNewerOverallResultsDataAvailable,
   getIncrementalFullRefreshReasons,
@@ -31,30 +35,31 @@ import {
   OVERALL_NON_INCREMENTAL_FULL_REFRESH_REASON,
   IncrementalFullRefreshComparable,
 } from "shared/enterprise";
-import { getSnapshotAnalysis } from "shared/util";
-import { MetricGroupInterface } from "shared/types/metric-groups";
+import {
+  resolveAnalysisIdentifierType,
+  getSnapshotCutoffDate,
+} from "shared/util";
 import { getValidDate } from "shared/dates";
 import {
-  DEFAULT_P_VALUE_THRESHOLD,
-  DEFAULT_POST_STRATIFICATION_ENABLED,
-  DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
+  DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
-import { startCase } from "lodash";
-import { PiArrowSquareOut } from "react-icons/pi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import ResultMoreMenu, {
   shouldOfferMenuRefresh,
 } from "@/components/Experiment/ResultMoreMenu";
 import { useExperimentSnapshotUpdate } from "@/hooks/useExperimentSnapshotUpdate";
-import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
+import {
+  getSnapshotQueryStatus,
+  SNAPSHOT_QUEUED_MESSAGE,
+  useSnapshot,
+} from "@/components/Experiment/SnapshotProvider";
 import { useAuth } from "@/services/auth";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePValueThreshold from "@/hooks/usePValueThreshold";
 import { useIncrementalPipelineFallbackConfirm } from "@/hooks/useIncrementalPipelineFallbackConfirm";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { useUser } from "@/services/UserContext";
-import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
 import RefreshResultsButton from "@/components/Experiment/RefreshResultsButton";
 import IncrementalPipelineFallbackDialog from "@/components/Experiment/IncrementalPipelineFallbackDialog";
 import FullRefreshRequiredDialog from "@/components/Experiment/FullRefreshRequiredDialog";
@@ -63,23 +68,29 @@ import QueriesLastRun from "@/components/Queries/QueriesLastRun";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import OutdatedBadge from "@/components/OutdatedBadge";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import {
   getIsExperimentIncludedInIncrementalRefresh,
   getPipelineSettingsAfterDisablingExperiment,
   getHonoredPrecomputedUnitDimensionIds,
+  getResultsSubUnitTotal,
+  getUnitDisplayName,
+  getUnjoinableMetricIds,
 } from "@/services/experiments";
 import Metadata from "@/ui/Metadata";
+import Tooltip from "@/ui/Tooltip";
 import ResultsFilter from "@/components/Experiment/ResultsFilter/ResultsFilter";
 import { filterMetricsByTags } from "@/hooks/useExperimentTableRows";
 import DimensionChooser from "@/components/Dimensions/DimensionChooser";
-import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
 
 export interface Props {
   experiment: ExperimentInterfaceStringDates;
+  // Added metrics a new-metrics update would compute.
+  newMetricIds: readonly string[];
   mutate: () => void;
   statsEngine: StatsEngine;
   editMetrics?: () => void;
@@ -113,6 +124,7 @@ const numberFormatter = Intl.NumberFormat();
 
 export default function AnalysisSettingsSummary({
   experiment,
+  newMetricIds,
   mutate: mutateExperiment,
   statsEngine,
   editMetrics,
@@ -148,9 +160,12 @@ export default function AnalysisSettingsSummary({
   const datasourceSettings = experiment.datasource
     ? getDatasourceById(experiment.datasource)?.settings
     : undefined;
-  const userIdType = datasourceSettings?.queries?.exposure?.find(
-    (e) => e.id === experiment.exposureQueryId,
-  )?.userIdType;
+  const userIdType = resolveAnalysisIdentifierType(
+    datasourceSettings?.queries?.exposure?.find(
+      (e) => e.id === experiment.exposureQueryId,
+    ),
+    experiment.exposureQueryIdentifierType,
+  );
 
   const orgSettings = useOrgSettings();
   const pValueThreshold = usePValueThreshold(experiment.project);
@@ -223,27 +238,59 @@ export default function AnalysisSettingsSummary({
     };
   });
 
-  const totalUnits = useMemo(() => {
+  const healthUnits = useMemo(() => {
     const healthVariationUnits =
       snapshot?.health?.traffic?.overall?.variationUnits;
-    if (healthVariationUnits && healthVariationUnits.length > 0) {
-      return healthVariationUnits.reduce((acc, a) => acc + a, 0);
-    }
-    // Fallback to using results for total units if health units not available
+    if (!healthVariationUnits?.length) return null;
+    return healthVariationUnits.reduce((acc, a) => acc + a, 0);
+  }, [snapshot?.health?.traffic?.overall?.variationUnits]);
+  const resultsUnits = useMemo(() => {
     let totalUsers = 0;
     analysis?.results?.forEach((result) => {
       result?.variations?.forEach((v) => (totalUsers += v?.users || 0));
     });
     return totalUsers;
-  }, [analysis?.results, snapshot?.health?.traffic?.overall?.variationUnits]);
+  }, [analysis?.results]);
+  const totalUnits = healthUnits ?? resultsUnits;
+  // A cluster's subunits can fall into several breakdown slices, so summing
+  // slices would count it more than once. Use the overall results instead.
+  const overallVariations = useMemo(
+    () =>
+      dimensionless?.analyses?.find((a) => !a.settings.dimensions.length)
+        ?.results?.[0]?.variations ?? null,
+    [dimensionless?.analyses],
+  );
+  const overallClusterUnits = useMemo(
+    () =>
+      overallVariations
+        ? overallVariations.reduce((acc, v) => acc + (v?.users || 0), 0)
+        : null,
+    [overallVariations],
+  );
+  // From the overall snapshot too, so a breakdown keeps it. Without health
+  // traffic, fall back to the metrics' own subunit counts.
+  const overallSubUnits = useMemo(() => {
+    const healthVariationUnits =
+      dimensionless?.health?.traffic?.overall?.variationUnits;
+    if (healthVariationUnits?.length) {
+      return healthVariationUnits.reduce((acc, a) => acc + a, 0);
+    }
+    return overallVariations ? getResultsSubUnitTotal(overallVariations) : null;
+  }, [
+    dimensionless?.health?.traffic?.overall?.variationUnits,
+    overallVariations,
+  ]);
 
-  // Convert userIdType to display name (e.g. "user_id" -> "User Ids")
-  const unitDisplayName = userIdType
-    ? startCase(userIdType.split("_").join(" ")) + "s"
-    : "Units";
+  // Cluster results are analyzed per cluster, so their unit counts are
+  // clusters, while health traffic counts subunits.
+  const clusterSubUnitIdentifier = snapshot?.settings?.isClusterExperiment
+    ? snapshot.settings.clusterSubUnitIdentifier
+    : undefined;
+  const clusterIdentifier =
+    snapshot?.settings?.exposureQueryIdentifierType ?? userIdType;
 
   const { apiCall } = useAuth();
-  const { status } = getQueryStatus(latest?.queries || [], latest?.error);
+  const { status } = getSnapshotQueryStatus(latest);
 
   const {
     customValidation: confirmIncrementalPipelineFallback,
@@ -274,7 +321,7 @@ export default function AnalysisSettingsSummary({
   const { incrementalRefresh, mutate: mutateIncrementalRefresh } =
     useIncrementalRefresh(isIncremental ? experiment.id : "");
   useEffect(() => {
-    // If dimensionless snapshto changes, re-fecth incremental refresh data
+    // If dimensionless snapshot changes, re-fetch incremental refresh data
     if (!isIncremental) return;
     mutateIncrementalRefresh();
   }, [isIncremental, dimensionless?.id, mutateIncrementalRefresh]);
@@ -306,6 +353,9 @@ export default function AnalysisSettingsSummary({
       skipPartialData: experiment.skipPartialData ?? false,
       datasourceId: experiment.datasource,
       exposureQueryId: experiment.exposureQueryId ?? "",
+      exposureQueryIdentifierType: userIdType,
+      isClusterExperiment: experiment.isClusterExperiment,
+      clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
       // Match isOutdated's commercial-feature gate for regression adjustment.
       regressionAdjustmentEnabled: hasRegressionAdjustmentFeature
         ? !!experiment.regressionAdjustmentEnabled
@@ -323,6 +373,14 @@ export default function AnalysisSettingsSummary({
       skipPartialData: dimensionless.settings.skipPartialData,
       datasourceId: dimensionless.settings.datasourceId,
       exposureQueryId: dimensionless.settings.exposureQueryId,
+      exposureQueryIdentifierType: resolveAnalysisIdentifierType(
+        datasourceSettings?.queries?.exposure?.find(
+          (e) => e.id === dimensionless.settings.exposureQueryId,
+        ),
+        dimensionless.settings.exposureQueryIdentifierType,
+      ),
+      isClusterExperiment: dimensionless.settings.isClusterExperiment,
+      clusterSubUnitIdentifier: dimensionless.settings.clusterSubUnitIdentifier,
       regressionAdjustmentEnabled:
         dimensionless.settings.regressionAdjustmentEnabled,
       experimentId: dimensionless.settings.experimentId,
@@ -350,6 +408,8 @@ export default function AnalysisSettingsSummary({
     phase,
     hasRegressionAdjustmentFeature,
     incrementalRefresh,
+    userIdType,
+    datasourceSettings,
   ]);
 
   const overallNeedsFullRefresh =
@@ -368,6 +428,12 @@ export default function AnalysisSettingsSummary({
     overallNeedsFullRefresh || overallNeverRanIncrementally;
   const hideOutdatedBadge =
     viewingDimensionThatRequiresOverallFirst && overallNeedsFullRefresh;
+  // Org setting that freezes results (overall and dimension) of stopped
+  // experiments once the grace period has elapsed. Custom reports stay open.
+  const resultsUpdateDisabled = isExperimentResultsUpdateDisabled(
+    experiment,
+    orgSettings,
+  );
 
   const newerOverallResultsAvailable = isNewerOverallResultsDataAvailable(
     sourceSnapshot,
@@ -434,38 +500,23 @@ export default function AnalysisSettingsSummary({
     ),
   );
 
-  const unjoinableMetrics = useMemo(() => {
-    const unjoinables = new Set<string>();
-    allExpandedMetrics.forEach((m) => {
-      const metric = getExperimentMetricById(m);
-      if (!metric) return;
-      const isJoinable =
-        userIdType && datasourceSettings
-          ? isFactMetric(metric)
-            ? isFactMetricJoinable(
-                metric,
-                userIdType,
-                getFactTableById,
-                datasourceSettings,
-              )
-            : isMetricJoinable(
-                metric.userIdTypes || [],
-                userIdType,
-                datasourceSettings,
-              )
-          : true;
-      if (!isJoinable) {
-        unjoinables.add(m);
-      }
-    });
-    return unjoinables;
-  }, [
-    allExpandedMetrics,
-    getFactTableById,
-    userIdType,
-    datasourceSettings,
-    getExperimentMetricById,
-  ]);
+  const unjoinableMetrics = useMemo(
+    () =>
+      getUnjoinableMetricIds({
+        metricIds: allExpandedMetrics,
+        getExperimentMetricById,
+        getFactTableById,
+        userIdType,
+        datasourceSettings,
+      }),
+    [
+      allExpandedMetrics,
+      getFactTableById,
+      userIdType,
+      datasourceSettings,
+      getExperimentMetricById,
+    ],
+  );
 
   const conversionWindowMetrics = useMemo(() => {
     const conversionWindowMetrics = new Set<string>();
@@ -479,22 +530,88 @@ export default function AnalysisSettingsSummary({
     return conversionWindowMetrics;
   }, [allExpandedMetrics, getExperimentMetricById]);
 
-  const { outdated, reasons } = isOutdated({
-    experiment,
-    snapshot,
-    metricGroups,
-    orgSettings,
-    pValueThreshold,
-    statsEngine,
-    hasRegressionAdjustmentFeature,
-    hasPostStratificationFeature,
-    hasSequentialFeature,
-    phase,
-    unjoinableMetrics,
-    conversionWindowMetrics,
-    newerOverallResultsAvailable:
-      newerOverallResultsAvailable && !incrementalUpdatesUnavailable,
-  });
+  const outdatedReasons = snapshot
+    ? getResultsOutdatedReasons({
+        experiment,
+        snapshot,
+        metricGroups,
+        orgSettings,
+        pValueThreshold,
+        statsEngine,
+        features: {
+          regressionAdjustment: hasRegressionAdjustmentFeature,
+          postStratification: hasPostStratificationFeature,
+          sequentialTesting: hasSequentialFeature,
+        },
+        phase,
+        exposureQueries: datasourceSettings?.queries?.exposure ?? [],
+        unjoinableMetricIds: unjoinableMetrics,
+        conversionWindowMetricIds: conversionWindowMetrics,
+        newerOverallResultsAvailable:
+          newerOverallResultsAvailable && !incrementalUpdatesUnavailable,
+        resultsUpdateDisabled,
+      })
+    : [];
+  const plannedCopiedMetricSettings = useMemo(
+    () =>
+      snapshot
+        ? getPlannedCopiedMetricSettings({
+            parentSettings: snapshot.settings,
+            experiment,
+            metricGroups,
+            organizationSettings: orgSettings,
+            getMetricById: getExperimentMetricById,
+          })
+        : null,
+    [snapshot, experiment, metricGroups, orgSettings, getExperimentMetricById],
+  );
+  const fullRefreshRequired =
+    !viewingDimensionThatRequiresOverallFirst && overallNeedsFullRefresh;
+  // The run the back end would plan next. It rebuilds the Incremental
+  // Pipeline's tables when their settings changed or there are none.
+  const plannedRunnerKind: SnapshotQueryRunnerKind = !isIncremental
+    ? "results"
+    : overallNeedsFullRefresh || !incrementalRefresh?.unitsTableFullName
+      ? "incremental-full"
+      : "incremental-update";
+  // When this holds, the split Update button stands in for the Outdated badge.
+  // The back end builds on the latest successful standard Overall snapshot,
+  // which this is when it's a standard one.
+  const offerNewMetricsUpdate =
+    !!snapshot &&
+    !!plannedCopiedMetricSettings &&
+    snapshot.type === "standard" &&
+    newMetricIds.length > 0 &&
+    hasData &&
+    !dimension &&
+    outdatedReasons.includes("metrics_changed") &&
+    getNewMetricsUpdateRefusal({
+      experiment,
+      phase,
+      separateExperimentResultQueries:
+        !!datasource?.properties?.separateExperimentResultQueries,
+      parent: snapshot,
+      outdatedReasons,
+      window: {
+        windowHours:
+          orgSettings.newMetricsUpdateWindowHours ??
+          DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
+        now: new Date(),
+      },
+      planned: {
+        runnerKind: plannedRunnerKind,
+        settings: plannedCopiedMetricSettings,
+      },
+    }) === null;
+  const snapshotNewMetricsUpdate = snapshot
+    ? getNewMetricsUpdate(snapshot)
+    : null;
+  // A new-metrics update keeps its base's cutoff, where null means none.
+  const snapshotCutoffDate = !snapshot
+    ? null
+    : snapshotNewMetricsUpdate
+      ? snapshotNewMetricsUpdate.base.cutoffDate
+      : getSnapshotCutoffDate(snapshot.settings);
 
   // If a dimension breakdown already covers the latest Overall Results, another
   // dimension update would read the same caches. Point the user to Overall
@@ -609,223 +726,6 @@ export default function AnalysisSettingsSummary({
     getExperimentMetricById,
   ]);
 
-  function isDifferent(
-    val1?: string | boolean | number | null,
-    val2?: string | boolean | number | null,
-  ) {
-    if (!val1 && !val2) return false;
-    return val1 !== val2;
-  }
-
-  function isDifferentStringArray(
-    val1?: string[] | null,
-    val2?: string[] | null,
-  ) {
-    if (!val1 && !val2) return false;
-    if (!val1 || !val2) return true;
-    if (val1.length !== val2.length) return true;
-    // Order matters: snapshot results are indexed by variation position.
-    return val1.some((v, i) => v !== val2[i]);
-  }
-
-  function isStringArrayMissingElements(
-    strings: string[] = [],
-    elements: string[] = [],
-  ) {
-    if (!elements.length) return false;
-    if (elements.length > strings.length) return true;
-    return elements.some((v) => !strings.includes(v));
-  }
-
-  function isDifferentDate(
-    val1: Date,
-    val2: Date,
-    threshold: number = 86400000,
-  ) {
-    // 86400000 = 1 day
-    return Math.abs(val1.getTime() - val2.getTime()) >= threshold;
-  }
-
-  function isOutdated({
-    experiment: exp,
-    snapshot: snap,
-    metricGroups: mg = [],
-    orgSettings: org,
-    pValueThreshold: projectScopedPValueThreshold,
-    statsEngine: engine,
-    hasRegressionAdjustmentFeature,
-    hasPostStratificationFeature,
-    hasSequentialFeature,
-    phase: currentPhase,
-    unjoinableMetrics: unjoinable,
-    conversionWindowMetrics: conversion,
-    newerOverallResultsAvailable,
-  }: {
-    experiment?: ExperimentInterfaceStringDates;
-    snapshot?: ExperimentSnapshotInterface;
-    metricGroups?: MetricGroupInterface[];
-    orgSettings: OrganizationSettings;
-    pValueThreshold: number;
-    statsEngine: StatsEngine;
-    hasRegressionAdjustmentFeature: boolean;
-    hasPostStratificationFeature: boolean;
-    hasSequentialFeature: boolean;
-    phase?: number;
-    unjoinableMetrics?: Set<string>;
-    conversionWindowMetrics?: Set<string>;
-    newerOverallResultsAvailable?: boolean;
-  }): { outdated: boolean; reasons: string[] } {
-    const snapshotSettings = snap?.settings;
-    const analysisSettings = snap ? getSnapshotAnalysis(snap)?.settings : null;
-    if (!exp || !snapshotSettings || !analysisSettings) {
-      return { outdated: false, reasons: [] };
-    }
-
-    const reasons: string[] = [];
-
-    if (
-      isDifferent(
-        analysisSettings.statsEngine || DEFAULT_STATS_ENGINE,
-        engine || DEFAULT_STATS_ENGINE,
-      )
-    ) {
-      reasons.push("Stats engine changed");
-    }
-    if (isDifferent(exp.activationMetric, snapshotSettings.activationMetric)) {
-      reasons.push(getExperimentOutdatedReasonLabel("activationMetric"));
-    }
-    if (isDifferent(exp.segment, snapshotSettings.segment)) {
-      reasons.push(getExperimentOutdatedReasonLabel("segment"));
-    }
-    if (isDifferent(exp.queryFilter, snapshotSettings.queryFilter)) {
-      reasons.push(getExperimentOutdatedReasonLabel("queryFilter"));
-    }
-    if (isDifferent(exp.skipPartialData, snapshotSettings.skipPartialData)) {
-      reasons.push(getExperimentOutdatedReasonLabel("skipPartialData"));
-    }
-    if (isDifferent(exp.exposureQueryId, snapshotSettings.exposureQueryId)) {
-      reasons.push(getExperimentOutdatedReasonLabel("exposureQueryId"));
-    }
-    if (
-      isDifferent(
-        exp.attributionModel || "firstExposure",
-        snapshotSettings.attributionModel || "firstExposure",
-      )
-    ) {
-      reasons.push(getExperimentOutdatedReasonLabel("attributionModel"));
-    }
-
-    const snapshotMetrics = Array.from(
-      new Set(
-        expandMetricGroups(
-          getAllMetricIdsFromExperiment(snapshotSettings, false, mg),
-          mg,
-        ),
-      ),
-    ).filter((m) => (unjoinable ? !unjoinable.has(m) : true));
-
-    let experimentMetrics = Array.from(
-      new Set(
-        expandMetricGroups(getAllMetricIdsFromExperiment(exp, false, mg), mg),
-      ),
-    ).filter((m) => (unjoinable ? !unjoinable.has(m) : true));
-
-    if (exp.type === "holdout" && conversion?.size) {
-      experimentMetrics = experimentMetrics.filter((m) => !conversion.has(m));
-    }
-    if (isStringArrayMissingElements(snapshotMetrics, experimentMetrics)) {
-      reasons.push("Metrics changed");
-    }
-
-    if (
-      isDifferentStringArray(
-        getLatestPhaseVariations(exp).map((v) => v.key),
-        snapshotSettings.variations.map((v) => v.id),
-      )
-    ) {
-      reasons.push("Variations changed");
-    }
-    if (
-      isDifferentDate(
-        getValidDate(exp.phases?.[currentPhase ?? 0]?.dateStarted ?? ""),
-        getValidDate(snapshotSettings.startDate),
-      ) ||
-      isDifferentDate(
-        getValidDate(exp.phases?.[currentPhase ?? 0]?.dateEnded ?? ""),
-        getValidDate(snapshotSettings.endDate),
-      )
-    ) {
-      reasons.push("Analysis dates changed");
-    }
-    if (
-      isDifferent(
-        analysisSettings.pValueThreshold || DEFAULT_P_VALUE_THRESHOLD,
-        projectScopedPValueThreshold || DEFAULT_P_VALUE_THRESHOLD,
-      )
-    ) {
-      reasons.push("P-value threshold changed");
-    }
-
-    const experimentRegressionAdjustmentEnabled =
-      !hasRegressionAdjustmentFeature
-        ? false
-        : !!exp.regressionAdjustmentEnabled;
-    if (
-      isDifferent(
-        experimentRegressionAdjustmentEnabled,
-        !!analysisSettings?.regressionAdjusted,
-      )
-    ) {
-      reasons.push(
-        getExperimentOutdatedReasonLabel("regressionAdjustmentEnabled"),
-      );
-    }
-
-    const experimentPostStratificationEnabled =
-      !hasPostStratificationFeature || org.disablePrecomputedDimensions
-        ? false
-        : (exp.postStratificationEnabled ??
-          org.postStratificationEnabled ??
-          DEFAULT_POST_STRATIFICATION_ENABLED);
-    if (
-      isDifferent(
-        experimentPostStratificationEnabled,
-        !!analysisSettings?.postStratificationEnabled,
-      )
-    ) {
-      reasons.push("Post-stratification settings changed");
-    }
-
-    const experimentSequentialEnabled =
-      engine !== "frequentist" || !hasSequentialFeature
-        ? false
-        : (exp.sequentialTestingEnabled ?? !!org.sequentialTestingEnabled);
-    const experimentSequentialTuningParameter: number =
-      exp.sequentialTestingTuningParameter ??
-      org.sequentialTestingTuningParameter ??
-      DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER;
-    if (
-      (isDifferent(
-        experimentSequentialEnabled,
-        !!analysisSettings?.sequentialTesting,
-      ) ||
-        (experimentSequentialEnabled &&
-          experimentSequentialTuningParameter !==
-            analysisSettings?.sequentialTestingTuningParameter)) &&
-      engine === "frequentist"
-    ) {
-      reasons.push("Sequential testing settings changed");
-    }
-
-    // For incremental-refresh dimension breakdowns: the breakdown reads from
-    // the overall results, so newer overall data makes it outdated too.
-    if (newerOverallResultsAvailable) {
-      reasons.push("Newer Overall Results are available");
-    }
-
-    return { outdated: reasons.length > 0, reasons };
-  }
-
   // Determine if any filters are currently set
   const hasActiveFilters =
     (metricTagFilter?.length || 0) > 0 ||
@@ -865,10 +765,27 @@ export default function AnalysisSettingsSummary({
           }}
         >
           <Flex align="center" gap="4">
-            {snapshot ? (
+            {snapshot && clusterSubUnitIdentifier ? (
+              <>
+                {overallClusterUnits !== null && (
+                  <Metadata
+                    label={getUnitDisplayName(clusterIdentifier)}
+                    value={numberFormatter.format(overallClusterUnits)}
+                    style={{ whiteSpace: "nowrap" }}
+                  />
+                )}
+                {overallSubUnits !== null && (
+                  <Metadata
+                    label={getUnitDisplayName(clusterSubUnitIdentifier)}
+                    value={numberFormatter.format(overallSubUnits)}
+                    style={{ whiteSpace: "nowrap" }}
+                  />
+                )}
+              </>
+            ) : snapshot ? (
               <Metadata
-                label={unitDisplayName}
-                value={numberFormatter.format(totalUnits ?? 0)}
+                label={getUnitDisplayName(userIdType)}
+                value={numberFormatter.format(totalUnits)}
                 style={{ whiteSpace: "nowrap" }}
               />
             ) : null}
@@ -876,13 +793,14 @@ export default function AnalysisSettingsSummary({
             <Flex align="center" gap="2">
               <QueriesLastRun
                 status={status}
-                dateCreated={snapshot?.dateCreated}
+                dateCreated={
+                  snapshot ? getSnapshotDataAsOfDate(snapshot) : undefined
+                }
+                cutoffDate={snapshotCutoffDate}
                 sourceSnapshot={sourceSnapshot}
                 latestQueryDate={latest?.dateCreated}
                 nextUpdate={experiment.nextSnapshotAttempt}
-                autoUpdateEnabled={
-                  experiment.autoSnapshots && !experiment.disableAutoSnapshots
-                }
+                autoUpdateEnabled={isAutoSnapshotScheduled(experiment)}
                 showAutoUpdateWidget={true}
                 failedString={
                   latest && !latest.queries.length && latest.error
@@ -902,13 +820,14 @@ export default function AnalysisSettingsSummary({
                     : undefined
                 }
               />
-              {hasData &&
-              outdated &&
-              status !== "running" &&
-              !hideOutdatedBadge ? (
+              {!hasData ||
+              status === "running" ||
+              status === "queued" ||
+              hideOutdatedBadge ||
+              offerNewMetricsUpdate ? null : outdatedReasons.length > 0 ? (
                 <OutdatedBadge
                   label={`These results are outdated. Click "Update" to re-run the analysis.`}
-                  reasons={reasons}
+                  reasons={outdatedReasons.map(getResultsOutdatedReasonLabel)}
                   hasData={hasData && hasValidStatsEngine}
                 />
               ) : null}
@@ -917,52 +836,68 @@ export default function AnalysisSettingsSummary({
             {ds &&
             permissionsUtil.canRunExperimentQueries(ds) &&
             allMetrics.length > 0 ? (
-              <RefreshResultsButton
-                entityType={
-                  experiment.type === "holdout" ? "holdout" : "experiment"
+              <Tooltip
+                content={
+                  status === "queued"
+                    ? SNAPSHOT_QUEUED_MESSAGE
+                    : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
                 }
-                entityId={experiment.id}
-                datasourceId={experiment.datasource}
-                latest={latest}
-                experimentSnapshotTrackingProps={{
-                  trackingSource: "RunQueriesButton",
-                  datasourceType: datasource?.type || null,
-                }}
-                onSuccess={() => {
-                  if (experiment.type === "multi-armed-bandit") {
-                    setSnapshotType?.("exploratory");
-                  } else {
-                    setSnapshotType?.(undefined);
-                  }
-                }}
-                // Poll loop + post-submit refresh hit the default
-                // status-only `mutate()` — the provider auto-upgrades to a
-                // full snapshot fetch when status reports a newer successful
-                // run, so a heavy refetch here would be redundant.
-                mutate={mutate}
-                mutateAdditional={mutateExperiment}
-                setRefreshError={setRefreshError}
-                experiment={experiment}
-                phase={phase}
-                dimension={dimension}
-                setAnalysisSettings={setAnalysisSettings}
-                customValidation={confirmRefresh}
-                onSnapshotRefreshBlocked={handleSnapshotRefreshBlocked}
-                disabled={
-                  viewingDimensionThatRequiresOverallFirst &&
-                  overallResultsRequiredBeforeDimensionRefresh
-                }
-                fullRefreshRequired={
-                  !viewingDimensionThatRequiresOverallFirst &&
-                  overallNeedsFullRefresh
-                }
-                fullRefreshReasons={fullRefreshReasons}
-              />
+                enabled={resultsUpdateDisabled || status === "queued"}
+              >
+                <Flex display="inline-flex">
+                  <RefreshResultsButton
+                    entityType={
+                      experiment.type === "holdout" ? "holdout" : "experiment"
+                    }
+                    entityId={experiment.id}
+                    datasourceId={experiment.datasource}
+                    latest={latest}
+                    experimentSnapshotTrackingProps={{
+                      trackingSource: "RunQueriesButton",
+                      datasourceType: datasource?.type || null,
+                    }}
+                    onSuccess={() => {
+                      if (experiment.type === "multi-armed-bandit") {
+                        setSnapshotType?.("exploratory");
+                      } else {
+                        setSnapshotType?.(undefined);
+                      }
+                    }}
+                    // Poll loop + post-submit refresh hit the default
+                    // status-only `mutate()` — the provider auto-upgrades to a
+                    // full snapshot fetch when status reports a newer successful
+                    // run, so a heavy refetch here would be redundant.
+                    mutate={mutate}
+                    mutateAdditional={mutateExperiment}
+                    setRefreshError={setRefreshError}
+                    experiment={experiment}
+                    phase={phase}
+                    dimension={dimension}
+                    setAnalysisSettings={setAnalysisSettings}
+                    customValidation={confirmRefresh}
+                    onSnapshotRefreshBlocked={handleSnapshotRefreshBlocked}
+                    disabled={
+                      resultsUpdateDisabled ||
+                      status === "queued" ||
+                      (viewingDimensionThatRequiresOverallFirst &&
+                        overallResultsRequiredBeforeDimensionRefresh)
+                    }
+                    fullRefreshRequired={fullRefreshRequired}
+                    fullRefreshReasons={fullRefreshReasons}
+                    offerNewMetricsUpdate={offerNewMetricsUpdate}
+                  />
+                </Flex>
+              </Tooltip>
             ) : null}
 
             <ResultMoreMenu
               experiment={experiment}
               datasource={datasource}
+              forceRefreshDisabledReason={
+                resultsUpdateDisabled
+                  ? EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
+                  : undefined
+              }
               forceRefresh={
                 allMetrics.length > 0 &&
                 shouldOfferMenuRefresh({
@@ -1077,10 +1012,8 @@ export default function AnalysisSettingsSummary({
           button (same `allMetrics.length > 0` gate). With no metrics there is
           nothing to rescan, and Results already shows "Add at least 1 metric". */}
       {incrementalUpdatesUnavailable && allMetrics.length > 0 && (
-        <Callout status="warning" mt="2">
-          <Text weight="semibold" size="md">
-            Updates will rescan full experiment data.
-          </Text>{" "}
+        <Callout status="warning" contentAlign="center" mt="2">
+          Updates will rescan the full experiment data.{" "}
           {incrementalPipelineUnsupportedReason}
         </Callout>
       )}
@@ -1098,29 +1031,21 @@ export default function AnalysisSettingsSummary({
 
       {viewingDimensionThatRequiresOverallFirst &&
       overallResultsRequiredBeforeDimensionRefresh ? (
-        <Callout status="warning" mt="2">
-          {overallNeedsFullRefresh ? (
-            <>
-              <Text weight="semibold" size="md">
-                Overall Results require a Full Refresh.
-              </Text>{" "}
-              Dimension Results are computed from Overall Results and would be
-              inaccurate.{" "}
-              <Link onClick={goToOverallResults}>
-                Refresh Overall Results <PiArrowSquareOut size={15} />
-              </Link>
-            </>
-          ) : (
-            <>
-              <Text weight="semibold" size="md">
-                Overall Results need to be run first.
-              </Text>{" "}
-              Dimension Results are computed from Overall Results.{" "}
-              <Link onClick={goToOverallResults}>
-                Run Overall Results <PiArrowSquareOut size={15} />
-              </Link>
-            </>
-          )}
+        <Callout
+          status="warning"
+          contentAlign="center"
+          mt="2"
+          action={
+            <Button variant="outline" size="sm" onClick={goToOverallResults}>
+              {overallNeedsFullRefresh
+                ? "Refresh overall results"
+                : "Run overall results"}
+            </Button>
+          }
+        >
+          {overallNeedsFullRefresh
+            ? "Overall results need a full refresh first. Dimension results are computed from them and would be inaccurate."
+            : "Run overall results first. Dimension results are computed from them."}
         </Callout>
       ) : null}
 
@@ -1134,23 +1059,27 @@ export default function AnalysisSettingsSummary({
       ) : null}
 
       {refreshError && (
-        <>
-          <Callout status="error" mt="2">
-            <strong>Error updating data: </strong> {refreshError}
-          </Callout>
-          {isExperimentIncludedInIncrementalRefresh && (
-            <Box mt="2" mb="2">
-              <Text size="sm" color="text-low">
-                If this error persists, you can try disabling Incremental
-                Refresh for this experiment by{" "}
-                <Link onClick={handleDisableIncrementalRefresh}>
-                  clicking here
-                </Link>
-                .
-              </Text>
-            </Box>
-          )}
-        </>
+        <Callout
+          status="error"
+          contentAlign="center"
+          mt="2"
+          action={
+            isExperimentIncludedInIncrementalRefresh ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDisableIncrementalRefresh}
+              >
+                Disable incremental refresh
+              </Button>
+            ) : null
+          }
+        >
+          Error updating data: {refreshError}
+          {isExperimentIncludedInIncrementalRefresh
+            ? " If it persists, try disabling incremental refresh for this experiment."
+            : null}
+        </Callout>
       )}
       {queriesModalOpen &&
         latest &&

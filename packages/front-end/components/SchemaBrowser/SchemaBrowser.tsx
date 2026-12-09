@@ -1,6 +1,6 @@
 import { InformationSchemaInterfaceWithPaths } from "shared/types/integrations";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import { isManagedWarehouseUnavailable } from "shared/util";
+import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import {
   Fragment,
   useCallback,
@@ -10,8 +10,7 @@ import {
   useState,
 } from "react";
 import Collapsible from "react-collapsible";
-import { FaAngleDown, FaAngleRight } from "react-icons/fa";
-import { PiTable } from "react-icons/pi";
+import { PiCaretDown, PiCaretRight, PiTable } from "react-icons/pi";
 import clsx from "clsx";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import { useAuth } from "@/services/auth";
@@ -24,6 +23,8 @@ import {
   PanelResizeHandle,
 } from "@/components/ResizablePanels";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import SchemaBrowserWrapper from "./SchemaBrowserWrapper";
 import RetryInformationSchemaCard from "./RetryInformationSchemaCard";
 import PendingInformationSchemaCard from "./PendingInformationSchemaCard";
@@ -50,9 +51,14 @@ export default function SchemaBrowser({
   updateSqlInput,
   sql = "",
 }: Props) {
-  const managedWarehousePending = isManagedWarehouseUnavailable(datasource);
+  const managedWarehousePending =
+    isManagedWarehouseAwaitingProvisioning(datasource);
 
-  const { data, mutate } = useApi<{
+  const {
+    data,
+    error: fetchError,
+    mutate,
+  } = useApi<{
     informationSchema: InformationSchemaInterfaceWithPaths;
   }>(`/datasource/${datasource.id}/schema`, {
     shouldRun: () => !managedWarehousePending,
@@ -245,7 +251,13 @@ export default function SchemaBrowser({
     );
   }
 
-  if (!data) return <LoadingSpinner />;
+  if (!data) {
+    return fetchError ? (
+      <Callout status="error">{fetchError.message}</Callout>
+    ) : (
+      <LoadingSpinner />
+    );
+  }
 
   return (
     <div className="d-flex flex-column h-100">
@@ -267,8 +279,7 @@ export default function SchemaBrowser({
             tableFilter={tableFilter}
             onTableFilterChange={setTableFilter}
           >
-            {informationSchema?.databases.length &&
-            !informationSchema?.error &&
+            {!informationSchema?.error &&
             informationSchema?.status === "COMPLETE" ? (
               <div
                 className="p-1"
@@ -288,11 +299,21 @@ export default function SchemaBrowser({
                             database.databaseName,
                             schema.schemaName,
                           );
+                          const schemaLabel = ["bigquery", "postgres"].includes(
+                            datasource.type,
+                          )
+                            ? `${database.databaseName}.${schema.schemaName}`
+                            : datasource.type === "growthbook_clickhouse"
+                              ? "Tables"
+                              : schema.schemaName;
                           return (
                             <div key={schemaKey}>
                               <Collapsible
                                 className="pb-1"
                                 lazyRender={true}
+                                // The trigger is a span, so it takes this to
+                                // be reachable and opened from a keyboard.
+                                tabIndex={0}
                                 open={
                                   isFiltering
                                     ? true
@@ -308,51 +329,38 @@ export default function SchemaBrowser({
                                     [schemaKey]: false,
                                   }));
                                 }}
+                                triggerClassName={actionStyles.schemaTrigger}
+                                triggerOpenedClassName={
+                                  actionStyles.schemaTrigger
+                                }
                                 trigger={
-                                  ["bigquery", "postgres"].includes(
-                                    datasource.type,
-                                  ) ? (
-                                    <>
-                                      <FaAngleRight />
-                                      {`${database.databaseName}.${schema.schemaName}`}
-                                    </>
-                                  ) : datasource.type ===
-                                    "growthbook_clickhouse" ? (
-                                    <>
-                                      <FaAngleRight />
-                                      Tables
-                                    </>
-                                  ) : (
-                                    <>
-                                      <FaAngleRight />
-                                      {`${schema.schemaName}`}
-                                    </>
-                                  )
+                                  <>
+                                    <Text color="text-low">
+                                      <PiCaretRight
+                                        className={actionStyles.icon}
+                                      />
+                                    </Text>
+                                    <TruncatedText
+                                      text={schemaLabel}
+                                      weight="semibold"
+                                      focusable={false}
+                                    />
+                                  </>
                                 }
                                 triggerWhenOpen={
-                                  ["bigquery", "postgres"].includes(
-                                    datasource.type,
-                                  ) ? (
-                                    <>
-                                      <FaAngleDown />
-                                      {`${database.databaseName}.${schema.schemaName}`}
-                                    </>
-                                  ) : datasource.type ===
-                                    "growthbook_clickhouse" ? (
-                                    <>
-                                      <FaAngleRight />
-                                      Tables
-                                    </>
-                                  ) : (
-                                    <>
-                                      <FaAngleDown />
-                                      {`${schema.schemaName}`}
-                                    </>
-                                  )
+                                  <>
+                                    <Text color="text-low">
+                                      <PiCaretDown
+                                        className={actionStyles.icon}
+                                      />
+                                    </Text>
+                                    <TruncatedText
+                                      text={schemaLabel}
+                                      weight="semibold"
+                                      focusable={false}
+                                    />
+                                  </>
                                 }
-                                triggerStyle={{
-                                  fontWeight: "bold",
-                                }}
                                 transitionTime={100}
                               >
                                 {schema.tables.map((table) => {
@@ -365,7 +373,6 @@ export default function SchemaBrowser({
                                         actionStyles.row,
                                         actionStyles.hoverRow,
                                         selected && actionStyles.selectedRow,
-                                        "pl-3 py-1",
                                       )}
                                       style={{ userSelect: "none" }}
                                       tabIndex={0}
@@ -383,10 +390,15 @@ export default function SchemaBrowser({
                                         }
                                       }}
                                     >
-                                      <PiTable />
-                                      <span className={actionStyles.label}>
-                                        {table.tableName}
-                                      </span>
+                                      <Text color="text-low">
+                                        <PiTable
+                                          className={actionStyles.icon}
+                                        />
+                                      </Text>
+                                      <TruncatedText
+                                        text={table.tableName}
+                                        focusable={false}
+                                      />
                                       <span
                                         className={clsx(
                                           actionStyles.actions,
@@ -396,10 +408,12 @@ export default function SchemaBrowser({
                                         <SchemaCopyButton
                                           value={tablePath}
                                           tooltip="Copy full table path"
+                                          ariaLabel={`Copy full path of ${table.tableName}`}
                                         />
                                         {updateSqlInput ? (
                                           <SchemaSqlInsertButton
                                             tooltip={`Insert SELECT * FROM ${tablePath} query into editor`}
+                                            ariaLabel={`Insert SELECT * FROM ${tablePath} query into editor`}
                                             onClick={() => {
                                               selectTable(table.id, tablePath);
                                               updateSqlInput(

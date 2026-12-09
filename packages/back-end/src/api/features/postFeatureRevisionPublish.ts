@@ -8,7 +8,6 @@ import { getFeature, publishRevision } from "back-end/src/models/FeatureModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { addTagsDiff } from "back-end/src/models/TagModel";
 import {
-  assertFeatureValuesValidForPublish,
   getMergeResultPublishEnvs,
   toApiRevision,
 } from "back-end/src/services/features";
@@ -32,6 +31,13 @@ import {
   PublishBlockedError,
 } from "back-end/src/revisions/publishGates";
 import { assertCanPublishFeatureRevision } from "back-end/src/revisions/featureDraftAuthority";
+import {
+  confirmationLink,
+  gateNotices,
+  landingActions,
+  rampPlanActions,
+  requireConfirmation,
+} from "back-end/src/services/confirmations";
 import { canUseRestApiBypassSetting } from "./reviewBypass";
 
 export async function publishFeatureRevision(
@@ -152,7 +158,7 @@ export async function publishFeatureRevision(
   // the org REST setting), so `canForceMergeStaleBase` is the permission — matching
   // the sequential backstop below. Approval, however, is also bypassed by the REST
   // setting (`canUseRestApiBypass`).
-  const { blocking, bypassed } = evaluatePublishGates(gates, {
+  const { blocking, bypassed, skipped } = evaluatePublishGates(gates, {
     // On the interactive path also honor the query alias (`?ignoreWarnings=true`)
     // via context.ignoreWarnings, matching the other entities. NOT on the armed
     // path: a background context has ignoreWarnings always-true, and its
@@ -221,16 +227,6 @@ export async function publishFeatureRevision(
     mergeChanges,
   });
 
-  // Armed/scheduled path only: the feature's own-schema value net still throws
-  // here (interactive publishes ran it above as a gate). The config-backed net +
-  // custom hooks run in publishRevision -> prevalidatePublishRevision below.
-  if (!inlineValidationGates) {
-    assertFeatureValuesValidForPublish(req.context, feature, {
-      defaultValue: mergeChanges.defaultValue,
-      rules: mergeChanges.rules,
-    });
-  }
-
   // Armed/scheduled path only: the same archive-dependents check as a throw
   // (interactive publishes emitted it as a gate above). Features have no arm-time
   // acknowledgment machinery, so a deferred fire re-enters with a background
@@ -248,6 +244,24 @@ export async function publishFeatureRevision(
       feature,
       mergeChanges.metadata,
     );
+  }
+
+  // Armed and auto-on-approval publishes were held, if at all, when set up.
+  if (inlineValidationGates) {
+    await requireConfirmation(req.context, {
+      actions: landingActions(
+        "feature",
+        mergeChanges.archived === true && !feature.archived,
+        rampPlanActions(revision),
+      ),
+      environments: envsToCheck,
+      bypassing: bypassed,
+      notices: gateNotices(skipped),
+      project: feature.project,
+      summary: `Publish revision ${revision.version} of ${feature.id}`,
+      links: [confirmationLink("feature", feature.id)],
+      pin: revision.dateUpdated,
+    });
   }
 
   const updatedFeature = await publishRevision({

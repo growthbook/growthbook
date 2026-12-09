@@ -1,6 +1,7 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BlockLayout,
   DashboardInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockInterface,
@@ -24,7 +25,7 @@ import {
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
-import { Container, Flex, IconButton, Text } from "@radix-ui/themes";
+import { Container, Flex, IconButton } from "@radix-ui/themes";
 import {
   PiCaretDoubleLeft,
   PiCaretDoubleRight,
@@ -34,6 +35,8 @@ import {
 import clsx from "clsx";
 import { cloneDeep, pick } from "lodash";
 import { isDefined } from "shared/util";
+import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
@@ -41,10 +44,8 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
-import DashboardEditor, {
-  DASHBOARD_TOPBAR_HEIGHT,
-  getGridKeyForBlock,
-} from "./DashboardEditor";
+import DashboardEditor, { DASHBOARD_TOPBAR_HEIGHT } from "./DashboardEditor";
+import { getGridKeyForBlock } from "./DashboardEditor/DashboardCanvas";
 import { SubmitDashboard, UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardEditorSidebar from "./DashboardEditor/DashboardEditorSidebar";
 import { isBlockTypeAllowed } from "./DashboardEditor/dashboardBlockTypes";
@@ -293,6 +294,7 @@ export default function DashboardWorkspace({
     setStagedInsert(undefined);
     setEditingBlockIndex(undefined);
     setStagedEditBlock(undefined);
+    setStagedLayouts(null);
     setEditSidebarDirty(false);
     setFocusedBlockIndex(undefined);
   };
@@ -317,6 +319,11 @@ export default function DashboardWorkspace({
   const [stagedEditBlock, setStagedEditBlock] = useState<
     DashboardBlockInterfaceOrData<DashboardBlockInterface> | undefined
   >(undefined);
+  // Where the other blocks moved to make way for the one being edited; saved
+  // and discarded with it.
+  const [stagedLayouts, setStagedLayouts] = useState<
+    (BlockLayout | undefined)[] | null
+  >(null);
 
   useEffect(() => {
     const activeKeys = DASHBOARD_GLOBAL_FILTER_KEYS.filter((key) =>
@@ -419,7 +426,11 @@ export default function DashboardWorkspace({
   };
 
   const blocksWithStagedEdit = blocks.map((block, i) =>
-    i === editingBlockIndex ? (stagedEditBlock ?? block) : block,
+    i === editingBlockIndex
+      ? (stagedEditBlock ?? block)
+      : stagedLayouts?.[i]
+        ? { ...block, layout: stagedLayouts[i] }
+        : block,
   );
   const effectiveBlocks = stagedInsert
     ? insertBlockAtIndex(
@@ -440,6 +451,7 @@ export default function DashboardWorkspace({
     setEditingBlockIndex(i);
     setEditSidebarDirty(true);
     setStagedEditBlock(effectiveBlocks[i]);
+    setStagedLayouts(null);
   };
 
   const deleteBlock = (i: number) => {
@@ -493,26 +505,25 @@ export default function DashboardWorkspace({
           px="7"
           style={{
             height: DASHBOARD_WORKSPACE_NAV_HEIGHT,
-            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--violet-2)`,
+            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
           }}
         >
           <Flex align="center" gap="1">
             {dashboard.id === "new" ? null : saveError ? (
               <Tooltip body={saveError} delay={0}>
-                <PiX color="red" />
-                <Text color="red" ml="1" size="1">
+                <HelperText status="error" size="sm">
                   Error saving dashboard
-                </Text>
+                </HelperText>
               </Tooltip>
             ) : saving ? (
               <>
                 <LoadingSpinner />
-                <Text size="1">Saving...</Text>
+                <Text size="sm">Saving...</Text>
               </>
             ) : (
               <>
                 <PiCheckCircle style={{ color: "var(--violet-11)" }} />
-                <Text size="1">Edits are saved automatically</Text>
+                <Text size="sm">Edits are saved automatically</Text>
               </>
             )}
           </Flex>
@@ -587,7 +598,7 @@ export default function DashboardWorkspace({
           overflowY="scroll"
           px="7"
           gap="4"
-          style={{ backgroundColor: "var(--violet-2)" }}
+          style={{ backgroundColor: "var(--color-background)" }}
           ref={scrollAreaRef}
         >
           <div style={{ flexGrow: 1, minWidth: 0 }}>
@@ -677,6 +688,7 @@ export default function DashboardWorkspace({
                         block ? { ...block, layout: editedLayout } : block,
                       );
                     }
+                    setStagedLayouts(next.map((b) => b.layout));
                     return;
                   }
                   setBlocksAndSubmit(next);
@@ -757,11 +769,11 @@ export default function DashboardWorkspace({
                   isDefined(editingBlockIndex) &&
                   isDefined(blockToSubmit)
                 ) {
-                  setBlocksAndSubmit([
-                    ...blocks.slice(0, editingBlockIndex),
-                    blockToSubmit,
-                    ...blocks.slice(editingBlockIndex + 1),
-                  ]);
+                  setBlocksAndSubmit(
+                    blocksWithStagedEdit.map((block, i) =>
+                      i === editingBlockIndex ? blockToSubmit : block,
+                    ),
+                  );
                 }
                 clearEditingState();
               }}

@@ -54,6 +54,19 @@
       pointer-events: none;
       color: var(--gray-a9);
     }
+
+    // A suggested reply in an empty composer replaces the placeholder.
+    p:global(.is-empty):has(:global(.composer-ghost))::before {
+      display: none;
+    }
+
+    // Autocomplete continuation, inline after the caret.
+    :global(.composer-ghost) {
+      pointer-events: none;
+      user-select: none;
+      color: var(--gray-a9);
+      white-space: pre-wrap;
+    }
   }
 
   &.readOnly :global(.ProseMirror) {
@@ -99,6 +112,40 @@
   border-top: 1px solid var(--gray-a3);
   background: var(--color-panel-solid);
   padding: 10px 12px 12px;
+}
+
+.compactWrapperSeamless {
+  border-top: none;
+  background: transparent;
+  padding: 4px 24px 32px;
+}
+
+// Still a clear change from its resting border when focused, so focus
+// stays visible.
+.compactWrapperSeamless .compactBox {
+  background: var(--color-panel-solid);
+  box-shadow:
+    0 0 3px var(--slate-a2),
+    0 1px 2px var(--slate-a2),
+    0 4px 8px -2px var(--slate-a3);
+  transition: border-color 150ms ease;
+
+  &:hover:not(.compactBoxFocused) {
+    border-color: var(--slate-9);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.compactWrapperSeamless .compactBoxFocused {
+  border-color: var(--slate-11);
+}
+
+// On the text itself, so the whole area is clickable.
+.compactWrapperSeamless .editor :global(.ProseMirror) {
+  min-height: 52px;
 }
 
 .compactBox {
@@ -157,14 +204,19 @@
   box-shadow: 0 0 0 1px var(--violet-8);
 }
 
-.heroSendButton {
+// The design's labelled send button: full height, small type. The label inherits the size.
+.labelledSend {
+  gap: var(--space-1);
+  font-size: var(--font-size-1);
+}
+
+// One row, so the toolbar and the send button share a vertical centre.
+.heroBar {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: var(--space-3);
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 // --- Buttons -----------------------------------------------------------------
@@ -217,6 +269,23 @@
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+}
+
+// 6px from the box's edges on one line (its 4px padding and 2px more),
+// which also centers it on the 32px line.
+.primarySendButton.primarySendButton {
+  width: 28px;
+  height: 28px;
+  margin: 0 2px 2px 0;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: var(--radius-3);
+
+  > span {
+    display: flex;
+    align-items: center;
+    line-height: 0;
   }
 }
 

@@ -5,11 +5,9 @@ import { getFactMetricFactTableIds } from "shared/experiments";
 import { FaArrowRight } from "react-icons/fa";
 import { useRouter } from "next/router";
 import { Box, Flex, Separator } from "@radix-ui/themes";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import FactTableModal from "@/components/FactTables/FactTableModal";
 import NewFactTableModal from "@/components/FactTables/NewFactTableModal";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import {
@@ -23,7 +21,12 @@ import FactTableSearchFilters from "@/components/Search/FactTableSearchFilters";
 import SortedTags from "@/components/Tags/SortedTags";
 import ProjectBadges from "@/components/ProjectBadges";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -97,7 +100,6 @@ export default function FactTablesPage() {
   const permissionsUtil = usePermissionsUtil();
 
   const [createFactOpen, setCreateFactOpen] = useState(false);
-  const twoStepCreate = useFeatureIsOn("new-fact-table-modal");
   const [showArchived, setShowArchived] = useState(false);
 
   const factMetricCounts: Record<string, number> = {};
@@ -119,6 +121,8 @@ export default function FactTablesPage() {
     projects,
   );
 
+  const showOfficial = hasOfficialItem(filteredFactTables);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const factTablesWithLabels = useAddComputedFields(
     filteredFactTables,
     (table) => {
@@ -216,15 +220,12 @@ export default function FactTablesPage() {
 
   return (
     <Box className="pagecontents container-fluid">
-      {createFactOpen &&
-        (twoStepCreate ? (
-          <NewFactTableModal close={() => setCreateFactOpen(false)} />
-        ) : (
-          <FactTableModal close={() => setCreateFactOpen(false)} />
-        ))}
+      {createFactOpen && (
+        <NewFactTableModal close={() => setCreateFactOpen(false)} />
+      )}
       <PageHead breadcrumb={[{ display: "Fact Tables" }]} />
       <Flex align="center" justify="between" gap="3" mb="4">
-        <Heading as="h1" size="xl" mb="0">
+        <Heading as="h1" size="xl" mb="2">
           Fact Tables
         </Heading>
         {filteredFactTables.length > 0 && hasDatasource ? (
@@ -444,7 +445,11 @@ export default function FactTablesPage() {
       ) : (
         <Box>
           <Flex justify="between" mb="3" gap="3" align="center" wrap="wrap">
-            <Box className="relative" width={{ initial: "100%", sm: "40%" }}>
+            <Box
+              className="relative"
+              width={{ initial: "100%", sm: "40%" }}
+              style={{ minWidth: 160 }}
+            >
               <Field
                 placeholder="Search..."
                 type="search"
@@ -461,7 +466,8 @@ export default function FactTablesPage() {
           <Table variant="list" stickyHeader roundedCorners className="appbox">
             <TableHeader>
               <TableRow>
-                <SortableTableColumnHeader field="name">
+                {showOfficial ? <OfficialColumnHeader /> : null}
+                <SortableTableColumnHeader field="name" style={nameCellStyle}>
                   Name
                 </SortableTableColumnHeader>
                 <SortableTableColumnHeader field="datasourceName">
@@ -521,13 +527,11 @@ export default function FactTablesPage() {
                   }}
                   className="cursor-pointer"
                 >
-                  <TableCell>
+                  {showOfficial ? (
+                    <OfficialCell type="fact table" managedBy={f.managedBy} />
+                  ) : null}
+                  <TableCell style={nameCellStyle}>
                     <Link href={`/fact-tables/${f.id}`}>{f.name}</Link>
-                    <OfficialBadge
-                      type="fact table"
-                      managedBy={f.managedBy}
-                      leftGap={true}
-                    />
                   </TableCell>
                   <TableCell>{f.datasourceName}</TableCell>
                   <TableCell>
@@ -562,7 +566,10 @@ export default function FactTablesPage() {
 
               {!items.length && isFiltered && (
                 <TableRow>
-                  <TableCell colSpan={10} style={{ textAlign: "center" }}>
+                  <TableCell
+                    colSpan={showOfficial ? 11 : 10}
+                    style={{ textAlign: "center" }}
+                  >
                     No matching fact tables.{" "}
                     <a
                       href="#"

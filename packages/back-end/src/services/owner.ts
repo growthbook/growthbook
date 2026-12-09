@@ -1,4 +1,5 @@
 import { ReqContext } from "back-end/types/request";
+import { logger } from "back-end/src/util/logger";
 
 /**
  * Resolves an owner input value (userId or email address) to a userId.
@@ -39,14 +40,9 @@ export async function resolveOwnerToUserId(
 }
 
 /**
- * Resolves the owner for a create request, falling back to the authenticated
- * user when no owner is provided in the request body.
- *
- * The `owner` field is optional on create endpoints, but the created resource
- * must always have an owner. When the body omits it we fall back to
- * `context.userId`, which is only populated for Personal Access Tokens (PATs).
- * Regular organization API keys have no associated user, so in that case the
- * caller must provide an explicit owner — otherwise we throw.
+ * Resolves the owner for a create request, falling back to the person behind
+ * it: a personal access token's owner, or the member whose role an org key
+ * assumes. A key acting as itself must send an owner, or this throws.
  */
 export async function resolveOwnerForCreate(
   ownerInput: string | undefined,
@@ -55,14 +51,15 @@ export async function resolveOwnerForCreate(
 ): Promise<string> {
   const resolved = await resolveOwnerToUserId(ownerInput, context, { strict });
   if (resolved) return resolved;
-  if (context.userId) return context.userId;
+  if (context.actingUserId) return context.actingUserId;
   throw new Error(
-    "Must specify an `owner` in the request body. The `owner` field is only optional when authenticating with a Personal Access Token (PAT).",
+    "Must specify an `owner` in the request body. It's optional only with a personal access token, or an organization API key that assumes a named member's role.",
   );
 }
 
 // In-memory userId → email cache. Safe to key by userId alone because
-// UserModel ids are globally unique (users live outside any single org).
+// UserModel ids are globally unique (users live outside any single org);
+// it is shared across orgs, so only look up ids of the caller's members.
 // Stale for up to TTL when a user changes their email — same trade-off
 // as expandedMemberInfoCache in services/organizations.
 const USER_EMAIL_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -104,11 +101,17 @@ async function buildOwnerEmailMap(
   const now = Date.now();
   const map = new Map<string, string | undefined>();
 
-  const userIds = [
+  const candidateIds = [
     ...new Set(
       ownerValues.filter((o): o is string => !!o && o.startsWith("u_")),
     ),
   ];
+  // Only resolve this org's members, filtered before the shared cache.
+  const memberIds =
+    candidateIds.length > 0
+      ? new Set(context.org.members.map((m) => m.id))
+      : new Set<string>();
+  const userIds = candidateIds.filter((id) => memberIds.has(id));
 
   const userEmailMap = new Map<string, string>();
   const missingIds: string[] = [];
@@ -155,11 +158,29 @@ function withOwnerEmail<T extends object>(
 }
 
 /**
+ * The owner's email for a notification payload, or undefined when the owner
+ * is unset or cannot be resolved to a known user. Never throws: the email
+ * decorates a notification, and a failed lookup must not suppress it.
+ */
+export async function getOwnerEmail(
+  owner: string | undefined,
+  context: ReqContext,
+): Promise<string | undefined> {
+  if (!owner) return undefined;
+  try {
+    return (await buildOwnerEmailMap([owner], context)).get(owner);
+  } catch (error) {
+    logger.warn(error, "Failed to resolve owner email for notification");
+    return undefined;
+  }
+}
+
+/**
  * Attaches a resolved `ownerEmail` to a single API doc.
  *
  * - If the doc has no string `owner` field, it is returned unchanged.
  * - If the `owner` cannot be resolved to an email (e.g. a legacy display name
- *   or a userId no longer in the DB), the doc is returned unchanged.
+ *   or a userId that is not a member of the org), the doc is returned unchanged.
  * - Otherwise a shallow copy of the doc is returned with `ownerEmail` set.
  *
  * For lists of docs, prefer `resolveOwnerEmails` so the DB lookup is batched.

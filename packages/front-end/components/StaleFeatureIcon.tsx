@@ -149,15 +149,17 @@ export default function StaleFeatureIcon({
         >
           Stale detection off
         </Badge>
-        <Modal
-          open={open}
-          close={() => setOpen(false)}
-          header="Stale Status"
-          trackingEventModalType="stale-feature-status"
-          closeCta="Close"
-        >
-          {neverStaleContent}
-        </Modal>
+        {open && (
+          <Modal
+            open={open}
+            close={() => setOpen(false)}
+            header="Stale Status"
+            trackingEventModalType="stale-feature-status"
+            closeCta="Close"
+          >
+            {neverStaleContent}
+          </Modal>
+        )}
       </>
     );
   }
@@ -189,15 +191,17 @@ export default function StaleFeatureIcon({
         >
           —
         </Badge>
-        <Modal
-          open={open}
-          close={() => setOpen(false)}
-          header="Stale Status"
-          trackingEventModalType="stale-feature-status"
-          closeCta="Close"
-        >
-          {loadingContent}
-        </Modal>
+        {open && (
+          <Modal
+            open={open}
+            close={() => setOpen(false)}
+            header="Stale Status"
+            trackingEventModalType="stale-feature-status"
+            closeCta="Close"
+          >
+            {loadingContent}
+          </Modal>
+        )}
       </>
     );
   }
@@ -268,7 +272,9 @@ export default function StaleFeatureIcon({
               Reason
             </Text>
             <Text size="md" as="div">
-              {staleReasonToMessageMap[staleReason]}
+              {staleReason === "toggled-off"
+                ? "Disabled in every environment."
+                : staleReasonToMessageMap[staleReason]}
             </Text>
           </Box>
         )}
@@ -331,7 +337,7 @@ export default function StaleFeatureIcon({
                           (info.reason === "toggled-off" || !valueType) && (
                             <span
                               style={{
-                                fontFamily: "monospace",
+                                fontFamily: "var(--code-font-family)",
                                 fontSize: "0.85em",
                               }}
                             >
@@ -437,16 +443,18 @@ export default function StaleFeatureIcon({
       >
         {label}
       </Badge>
-      <Modal
-        open={open}
-        close={() => setOpen(false)}
-        header="Stale Status"
-        trackingEventModalType="stale-feature-status"
-        closeCta="Close"
-        size="lg"
-      >
-        {body}
-      </Modal>
+      {open && (
+        <Modal
+          open={open}
+          close={() => setOpen(false)}
+          header="Stale Status"
+          trackingEventModalType="stale-feature-status"
+          closeCta="Close"
+          size="lg"
+        >
+          {body}
+        </Modal>
+      )}
     </>
   );
 }

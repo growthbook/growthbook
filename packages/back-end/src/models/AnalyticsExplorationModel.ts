@@ -4,19 +4,25 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
+  PopulationInterface,
 } from "shared/validators";
-import md5 from "md5";
 import {
   calculateProductAnalyticsDateRange,
-  getDateGranularity,
   hasTimestampColumn,
+  withRequestedDisplayConfig,
 } from "shared/enterprise";
 import { getValidDate } from "shared/dates";
+import {
+  JOURNEY_CACHE_CANDIDATE_LIMIT,
+  journeyCacheCandidateVerdict,
+  journeyResultCanServe,
+} from "shared/journeys";
 import {
   getQueryById,
   toQueryApiInterface,
 } from "back-end/src/models/QueryModel";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
+import { getExplorationConfigHashes } from "back-end/src/util/explorationConfigHashes";
 import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
@@ -28,6 +34,7 @@ import analyticsExplorationApiSpec, {
   postDataSourceExplorationEndpoint,
   postSqlExplorationEndpoint,
   postFunnelExplorationEndpoint,
+  postJourneyExplorationEndpoint,
   searchProductAnalyticsResourcesEndpoint,
   getProductAnalyticsColumnsEndpoint,
   getProductAnalyticsColumnValuesEndpoint,
@@ -44,17 +51,21 @@ import { MakeModelClass } from "./BaseModel";
 function toApiInterface(
   exploration: ProductAnalyticsExploration,
 ): ApiAnalyticsExploration {
+  const client = withRequestedDisplayConfig(exploration, exploration.config);
+  if (client.config.type === "population") {
+    throw new Error("Population previews are not part of the REST API");
+  }
   return {
-    id: exploration.id,
-    dateCreated: exploration.dateCreated.toISOString(),
-    dateUpdated: exploration.dateUpdated.toISOString(),
-    datasource: exploration.datasource,
-    status: exploration.status,
-    dateStart: exploration.dateStart,
-    dateEnd: exploration.dateEnd,
-    error: exploration.error ?? null,
-    result: exploration.result,
-    config: exploration.config,
+    id: client.id,
+    dateCreated: client.dateCreated.toISOString(),
+    dateUpdated: client.dateUpdated.toISOString(),
+    datasource: client.datasource,
+    status: client.status,
+    dateStart: client.dateStart,
+    dateEnd: client.dateEnd,
+    error: client.error ?? null,
+    result: client.result,
+    config: client.config,
   };
 }
 
@@ -100,7 +111,14 @@ const BaseClass = MakeModelClass({
   collectionName: COLLECTION_NAME,
   idPrefix: "ae_",
   globallyUniquePrimaryKeys: false,
-  additionalIndexes: [],
+  additionalIndexes: [
+    // expireOldQueries scans running explorations across every org each minute.
+    {
+      fields: { dateCreated: 1 },
+      name: "running_dateCreated",
+      partialFilterExpression: { status: "running" },
+    },
+  ],
   apiConfig: {
     modelKey: "analyticsExplorations",
     openApiSpec: analyticsExplorationApiSpec,
@@ -110,6 +128,7 @@ const BaseClass = MakeModelClass({
       makeExplorationHandler(postDataSourceExplorationEndpoint),
       makeExplorationHandler(postSqlExplorationEndpoint),
       makeExplorationHandler(postFunnelExplorationEndpoint),
+      makeExplorationHandler(postJourneyExplorationEndpoint),
       defineCustomApiHandler({
         ...searchProductAnalyticsResourcesEndpoint,
         reqHandler: async (req) => {
@@ -145,7 +164,9 @@ const BaseClass = MakeModelClass({
           const exploration = await analyticsExplorations.getById(
             req.params.id,
           );
-          if (!exploration) return req.context.throwNotFoundError();
+          if (!exploration || exploration.config.type === "population") {
+            return req.context.throwNotFoundError();
+          }
           const queryId = exploration.queries?.[0]?.query;
           const query = queryId
             ? await getQueryById(req.context, queryId)
@@ -164,78 +185,22 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
-  // Every saved exploration in the org, ignoring the caller's read permissions.
-  // Only for authoritative dependency scans (e.g. blocking deletion of a fact
-  // table column an exploration still references), where missing an exploration
-  // the caller cannot read would let the delete through and leave that
-  // exploration generating SQL for a column that no longer exists. Never return
-  // these to the caller.
-  public async dangerousGetAllForDependencyScan(): Promise<
-    ProductAnalyticsExploration[]
-  > {
-    return this._find({}, { bypassReadPermissionChecks: true });
+  // Cached results on one datasource, newest first, without their result rows
+  // (journeys can be large). Read-filtered, so callers only see what they can read.
+  // shortcut: loads every cached row for the datasource; add a
+  // { datasource, dateUpdated } index or a cap if the cache grows large.
+  public getAllWithoutResultsForDatasource(datasource: string) {
+    return this._find(
+      { datasource },
+      { projection: { result: 0 }, sort: { dateUpdated: -1 } },
+    );
   }
 
-  public getConfigHashes(config: ExplorationConfig) {
-    const dataset = config.dataset;
-    if (!dataset) return null;
-
-    const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
-
-    const dimensions = config.dimensions.map((dimension) => {
-      if (dimension.dimensionType === "date") {
-        // Evaluate "auto" granularity for higher cache hit rates
-        return {
-          ...dimension,
-          dateGranularity: getDateGranularity(
-            dimension.dateGranularity,
-            dateRange,
-          ),
-        };
-      }
-      return dimension;
-    });
-
-    // General settings hash
-    const generalSettingsHash = md5(
-      JSON.stringify({
-        type: config.type,
-        datasource: config.datasource,
-        dimensions: dimensions,
-        factTableId: dataset.type === "fact_table" ? dataset.factTableId : null,
-        table: dataset.type === "data_source" ? dataset.table : null,
-        path: dataset.type === "data_source" ? dataset.path : null,
-        sql: dataset.type === "sql" ? dataset.sql : null,
-        rawTable: config.chartType === "rawTable",
-        timestampColumn:
-          dataset.type === "data_source" || dataset.type === "sql"
-            ? dataset.timestampColumn
-            : null,
-        // Funnel-specific keys: unit and concurrency window affect query
-        // results but live at the dataset level rather than per-step.
-        funnelUnit: dataset.type === "funnel" ? dataset.unit : null,
-        funnelConcurrencyWindowSeconds:
-          dataset.type === "funnel"
-            ? (dataset.concurrencyWindowSeconds ?? 0)
-            : null,
-      }),
-    );
-
-    // Value hashes. Funnels treat the whole steps array as one logical
-    // "value" (decision in the funnels plan): a single hash invalidates
-    // the cache on any step change. Per-step incremental refresh is a
-    // future optimization.
-    const valueHashes =
-      dataset.type === "funnel"
-        ? [md5(JSON.stringify(dataset.steps))]
-        : config.chartType === "rawTable"
-          ? []
-          : dataset.values.map((value) => md5(JSON.stringify(value)));
-
-    return {
-      generalSettingsHash,
-      valueHashes,
-    };
+  /** See `getExplorationConfigHashes`. */
+  public getConfigHashes(
+    ...args: Parameters<typeof getExplorationConfigHashes>
+  ) {
+    return getExplorationConfigHashes(...args);
   }
 
   public static migrateFunnelSteps(
@@ -284,35 +249,103 @@ export class AnalyticsExplorationModel extends BaseClass {
     return this.canCreate(doc);
   }
 
-  public async findLatestByConfig(config: ExplorationConfig) {
+  public async findLatestByConfig(
+    config: ExplorationConfig,
+    options?: {
+      minUnusedLookahead?: number;
+      /** See `getConfigHashes`. */
+      savedPopulation?: Pick<PopulationInterface, "steps"> | null;
+      metricDefinitions?: Map<string, object> | null;
+    },
+  ) {
     const { dataset } = config;
     if (!dataset) return null;
 
-    const configHashes = this.getConfigHashes(config);
+    const configHashes = this.getConfigHashes(
+      config,
+      options?.savedPopulation ?? null,
+      options?.metricDefinitions ?? null,
+    );
     if (!configHashes) return null;
 
-    // 1. Get all possible matches (ignoring date ranges for now)
-    const matches = await this._find(
-      {
-        datasource: config.datasource,
-        status: "success",
-        configHash: configHashes.generalSettingsHash,
-        valueHashes: { $eq: configHashes.valueHashes },
-      },
-      { sort: { dateCreated: -1 }, limit: 5 },
-    );
+    const query = {
+      datasource: config.datasource,
+      status: "success" as const,
+      configHash: configHashes.generalSettingsHash,
+      valueHashes: { $eq: configHashes.valueHashes },
+    };
+    const requestedJourney =
+      config.dataset.type === "journey" ? config.dataset : null;
 
-    if (
-      dataset.type === "sql" &&
-      !hasTimestampColumn(dataset.timestampColumn)
-    ) {
-      return matches[0] ?? null;
+    // 1. Get all possible matches (ignoring date ranges for now)
+    if (!requestedJourney) {
+      const matches = await this._find(query, {
+        sort: { dateCreated: -1 },
+        limit: 5,
+      });
+      if (
+        dataset.type === "sql" &&
+        !hasTimestampColumn(dataset.timestampColumn)
+      ) {
+        return matches[0] ?? null;
+      }
+      return this.pickBestDateRangeMatch(config, matches);
     }
 
+    // Journeys look at many more candidates because a single result can serve a
+    // whole family of paths. Decide from the configs alone first — result rows
+    // run to MAX_JOURNEY_RESULT_ROWS each, so loading 40 of them to reject 39 on
+    // a config mismatch is the expensive way to do it.
+    const candidates = await this._find(query, {
+      sort: { dateCreated: -1 },
+      limit: JOURNEY_CACHE_CANDIDATE_LIMIT,
+      projection: { result: 0 },
+    });
+
+    const needRows: string[] = [];
+    const servable: typeof candidates = [];
+    for (const candidate of candidates) {
+      if (candidate.config.dataset.type !== "journey") continue;
+      const verdict = journeyCacheCandidateVerdict({
+        cachedDataset: candidate.config.dataset,
+        requestedDataset: requestedJourney,
+        minUnusedLookahead: options?.minUnusedLookahead,
+      });
+      if (verdict === "yes") servable.push(candidate);
+      else if (verdict === "needs-rows") needRows.push(candidate.id);
+    }
+
+    if (needRows.length) {
+      const withRows = await this._find({ id: { $in: needRows } });
+      for (const match of withRows) {
+        if (match.config.dataset.type !== "journey") continue;
+        if (
+          journeyResultCanServe({
+            cachedDataset: match.config.dataset,
+            cachedRows: match.result?.rows ?? [],
+            requestedDataset: requestedJourney,
+            minUnusedLookahead: options?.minUnusedLookahead,
+          })
+        ) {
+          servable.push(match);
+        }
+      }
+    }
+
+    const best = this.pickBestDateRangeMatch(config, servable);
+    // `servable` mixes rows-free candidates with fully loaded ones; re-read the
+    // winner so the caller always gets a complete document.
+    return best && !best.result ? await this.getById(best.id) : best;
+  }
+
+  private pickBestDateRangeMatch(
+    config: ExplorationConfig,
+    compatible: ProductAnalyticsExploration[],
+  ) {
     const requestedDates = calculateProductAnalyticsDateRange(config.dateRange);
 
     // 2. Find the analysis that best matches the requested date range
-    const bestMatch = matches.reduce(
+    const bestMatch = compatible.reduce(
       (max, current) => {
         const requestedRange =
           requestedDates.endDate.getTime() - requestedDates.startDate.getTime();
@@ -368,6 +401,8 @@ export class AnalyticsExplorationModel extends BaseClass {
   protected async beforeCreate(
     doc: ProductAnalyticsExploration,
   ): Promise<void> {
+    // Callers that key on a saved Population compute the hashes themselves.
+    if (doc.configHash) return;
     const configHashes = this.getConfigHashes(doc.config);
     if (!configHashes) return;
     doc.configHash = configHashes.generalSettingsHash;

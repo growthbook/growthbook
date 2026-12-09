@@ -1,10 +1,14 @@
 import {
-  validateFeatureValue,
+  FEATURE_KEY_PATTERN,
+  FEATURE_KEY_PATTERN_ERROR,
+} from "shared/constants";
+import {
   getRuleAttributeScopeProjectIds,
   normalizeTargetingProjects,
 } from "shared/util";
 import { postFeatureV2Validator } from "shared/validators";
 import { FeatureInterface } from "shared/types/feature";
+import { assertStorableFeatureValue } from "back-end/src/util/storableFeatureValue";
 import { getApiCreateEnabledEnvironments } from "back-end/src/util/features";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { assertCanCreateFeatureInState } from "back-end/src/revisions/featureDraftAuthority";
@@ -19,31 +23,28 @@ import {
   assertFeatureValuesValid,
   createInterfaceEnvSettingsFromApiEnvSettings,
   getApiFeatureObjV2,
-  getSavedGroupMap,
+  getFeatureDefinitionLookups,
 } from "back-end/src/services/features";
 import { assertConfigBackedFeatureValuesValid } from "back-end/src/services/configValidation";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import { getEnvironments } from "back-end/src/services/organizations";
+import { holdFeatureCreate } from "back-end/src/services/confirmations";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import { addTags } from "back-end/src/models/TagModel";
 import { parseApiJsonSchema } from "back-end/src/util/feature-json-schema";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
 import type { ApiFeatureEnvSettings } from "./postFeature";
 import {
-  assertValidRuleEnvironments,
+  assertValidFeatureRules,
   validateCustomFields,
   validateRuleAttributes,
-  validateRulesReferences,
 } from "./validations";
 import { validateEnvKeys } from "./postFeature";
 import {
   assertConfigSchemaCompat,
   assertValidProjectId,
   assertValidProjectIds,
-  assertValidRuleProjectIds,
   assertUniqueRuleIds,
-  assertValidRuleExperimentIds,
-  validateRulesScheduleRules,
   assertValidRuleConfigKeys,
   assertValidBaseConfig,
   assertValidDefaultValueConfig,
@@ -75,10 +76,8 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
       throw new Error(`Feature id '${req.body.id}' already exists.`);
     }
 
-    if (!req.body.id.match(/^[a-zA-Z0-9_.:|-]+$/)) {
-      throw new Error(
-        "Feature keys can only include letters, numbers, hyphens, and underscores.",
-      );
+    if (!new RegExp(FEATURE_KEY_PATTERN).test(req.body.id)) {
+      throw new Error(FEATURE_KEY_PATTERN_ERROR);
     }
 
     const orgEnvs = getEnvironments(req.context.org);
@@ -155,15 +154,8 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
       mapV2ApiRuleToFeatureRule(rule),
     );
     assertUniqueRuleIds(feature.rules);
-    assertValidRuleEnvironments(req.context, feature.rules);
-    await assertValidRuleProjectIds(feature.rules, req.context);
-    await assertValidRuleExperimentIds(feature.rules, req.context);
-    // Same condition / saved-group reference checks the per-rule endpoints
-    // run; the payload builder silently drops a condition it cannot parse and
-    // unknown group ids, which widens the rule's audience.
-    await validateRulesReferences(feature.rules, req.context);
+    await assertValidFeatureRules(req.context, feature.rules);
     await assertValidPrerequisiteParents(req.context, feature);
-    validateRulesScheduleRules(feature.rules, req.context);
 
     // Config backing comes through dedicated fields — reject a raw `@config:`
     // in the default value, validate the fields, then compose the stored value
@@ -211,8 +203,8 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
       feature.valueType,
     );
     feature.jsonSchema = jsonSchema;
-    // Always normalize; enforce the schema unless explicitly skipped.
-    feature.defaultValue = validateFeatureValue(
+    // Enforce the schema unless explicitly skipped.
+    feature.defaultValue = assertStorableFeatureValue(
       req.context.canSkipSchemaValidationFor("feature")
         ? { ...feature, jsonSchema: undefined }
         : feature,
@@ -242,6 +234,11 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
     });
     // After the gate so an unreadable id cannot be probed for existence.
     await assertValidProjectIds(req.body.targetingProjects, req.context);
+    await holdFeatureCreate(
+      req.context,
+      feature,
+      getApiCreateEnabledEnvironments(orgEnvs, req.body.environments),
+    );
 
     // AFTER every authorization: tags are a persistent org-level side effect, and
     // writing them first meant a request that then 403'd had already mutated tag
@@ -252,7 +249,16 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
 
     addIdsToFlatRules(feature.rules, feature.id);
 
-    await createFeature(req.context, feature);
+    await createFeature(req.context, feature, {
+      comment: req.body.comment,
+    });
+    if (req.context.actingUserId) {
+      await req.context.models.watch.upsertWatch({
+        userId: req.context.actingUserId,
+        item: feature.id,
+        type: "features",
+      });
+    }
 
     await req.audit({
       event: "feature.create",
@@ -260,13 +266,14 @@ export const postFeatureV2 = createApiRequestHandler(postFeatureV2Validator)(
       details: auditDetailsCreate(feature),
     });
 
-    const groupMap = await getSavedGroupMap(req.context);
     const experimentMap = await getExperimentMapForFeature(
       req.context,
       feature.id,
     );
-    const safeRolloutMap =
-      await req.context.models.safeRollout.getAllPayloadSafeRollouts();
+    const { groupMap, safeRolloutMap } = await getFeatureDefinitionLookups(
+      req.context,
+      { features: [feature], experiments: experimentMap.values() },
+    );
     const revision = await getRevision({
       context: req.context,
       organization: feature.organization,

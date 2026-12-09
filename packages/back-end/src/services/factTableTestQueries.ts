@@ -1,8 +1,9 @@
 import {
+  buildRowFilterWhereClause,
   expandVirtualColumnsInSql,
   getFactTableTimestampColumn,
-  getRowFilterSQL,
 } from "shared/experiments";
+import { DEFAULT_TEST_QUERY_DAYS } from "shared/constants";
 import {
   FactFilterTestResults,
   FactTableInterface,
@@ -10,7 +11,6 @@ import {
   RowFilterTestResults,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
-import type { SqlDialect } from "shared/types/sql";
 import { ReqContext } from "back-end/types/request";
 import {
   getSourceIntegrationObject,
@@ -57,10 +57,13 @@ export async function runFactTableTestQuery(
     query,
     limit,
     notNullColumn,
+    testDays,
   }: {
     query: string;
     limit?: number;
     notNullColumn?: string;
+    // Overrides the org's test query lookback for this query only.
+    testDays?: number;
   },
   preloaded?: ReturnType<typeof requireTestQueryIntegration>,
 ): Promise<FactFilterTestResults> {
@@ -73,7 +76,7 @@ export async function runFactTableTestQuery(
     templateVariables: {
       eventName: factTable.eventName,
     },
-    testDays: context.org.settings?.testQueryDays,
+    testDays: testDays ?? context.org.settings?.testQueryDays,
     timestampColumn,
     limit,
     notNullColumn,
@@ -84,59 +87,12 @@ export async function runFactTableTestQuery(
       sql,
       [timestampColumn],
       "factTableValidation",
+      factTable.id,
     );
     return { sql, ...results };
   } catch (e) {
     return { sql, error: e.message };
   }
-}
-
-export function buildRowFilterWhereClause({
-  rowFilters,
-  factTable,
-  dialect,
-}: {
-  rowFilters: RowFilter[];
-  factTable: Pick<FactTableInterface, "columns" | "filters" | "userIdTypes">;
-  dialect: Pick<
-    SqlDialect,
-    | "jsonExtract"
-    | "escapeStringLiteral"
-    | "stringMatch"
-    | "evalBoolean"
-    | "castToTimestamp"
-    | "identifierQuote"
-  >;
-}): string {
-  const where: string[] = [];
-  rowFilters.forEach((rowFilter) => {
-    const sql = getRowFilterSQL({
-      rowFilter,
-      factTable,
-      jsonExtract: dialect.jsonExtract,
-      escapeStringLiteral: dialect.escapeStringLiteral,
-      stringMatch: dialect.stringMatch,
-      evalBoolean: dialect.evalBoolean,
-      castToTimestamp: dialect.castToTimestamp,
-      identifierQuote: dialect.identifierQuote,
-    });
-
-    // Incomplete/deleted filters would silently widen the preview.
-    if (sql === null) {
-      if (rowFilter.operator === "saved_filter") {
-        throw new Error(
-          `Saved Filter "${rowFilter.values?.[0]}" no longer exists. Remove it from the row filters to preview rows.`,
-        );
-      }
-      throw new Error(
-        `The row filter on "${rowFilter.column || rowFilter.operator}" is incomplete and cannot be previewed.`,
-      );
-    }
-
-    where.push(sql);
-  });
-
-  return where.join("\n  AND ");
 }
 
 export async function testFilterQuery(
@@ -180,20 +136,41 @@ export async function testRowFiltersQuery(
     dialect,
   });
 
-  const result = await runFactTableTestQuery(
-    context,
-    datasource,
-    factTable,
-    {
-      query: `SELECT * FROM ${wrapFactTableSql(factTable.sql)}${
-        where ? `\nWHERE ${where}` : ""
-      }`,
-      limit: SAMPLE_ROWS_LIMIT,
-    },
-    integration,
+  const query = `SELECT * FROM ${wrapFactTableSql(factTable.sql)}${
+    where ? `\nWHERE ${where}` : ""
+  }`;
+  const result = await runNarrowThenWiden(
+    context.org.settings?.testQueryDays ?? DEFAULT_TEST_QUERY_DAYS,
+    SAMPLE_ROWS_LIMIT,
+    (testDays) =>
+      runFactTableTestQuery(
+        context,
+        datasource,
+        factTable,
+        { query, limit: SAMPLE_ROWS_LIMIT, testDays },
+        integration,
+      ),
   );
 
   return { ...result, where };
+}
+
+/**
+ * Sample rows try the last day first. `LIMIT` doesn't cut bytes billed on
+ * scan-priced warehouses (BigQuery, Athena), so a narrow window is cheaper.
+ * A run with fewer rows than `limit` and no error retries over the org's full
+ * window. If that retry fails, the narrow rows are kept.
+ */
+export async function runNarrowThenWiden(
+  orgWindow: number,
+  limit: number,
+  run: (testDays: number) => Promise<FactFilterTestResults>,
+): Promise<FactFilterTestResults> {
+  const narrow = await run(Math.min(1, orgWindow));
+  const narrowCount = narrow.results?.length ?? 0;
+  if (narrow.error || narrowCount >= limit || orgWindow <= 1) return narrow;
+  const wide = await run(orgWindow);
+  return wide.error && narrowCount ? narrow : wide;
 }
 
 export async function testVirtualColumnQuery(

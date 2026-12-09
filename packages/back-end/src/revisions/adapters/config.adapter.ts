@@ -16,6 +16,9 @@ import {
   configResetReviewOnChange,
   constantAutopublishOnApproval,
   formatAncestorFieldConflictMessage,
+  orgRequiresAnyReview,
+  configChangeReachesDescendants,
+  configChangeReshapesFamily,
 } from "shared/util";
 import {
   configValidator,
@@ -38,6 +41,7 @@ import {
 import {
   assertConfigInvariantsValid,
   assertConfigValueValidForPublish,
+  configValidationLeaf,
 } from "back-end/src/services/configValidation";
 import { assertConfigNotLocked } from "back-end/src/services/configLock";
 import {
@@ -48,11 +52,12 @@ import {
   captureConfigExperimentGuardAcknowledgment,
   configChangeAffectsServedValue,
   configRevisionAffectsServedValue,
-  describeConfigConflictKeys,
+  describeExperimentGuardConflicts,
   evaluateConfigExperimentGuardConflicts,
 } from "back-end/src/services/experimentGuard";
 import {
   captureConfigLockAcknowledgment,
+  describeLockedConfigs,
   evaluateConfigLockConflicts,
 } from "back-end/src/services/configLockGuard";
 import {
@@ -125,12 +130,9 @@ function configProjects(snapshot: ConfigInterface): string[] {
 }
 
 function configApprovalConfigured(context: Context): boolean {
-  if (!context.hasPremiumFeature("require-approvals")) return false;
-  const requireReviews = context.org.settings?.requireReviews;
-  if (typeof requireReviews === "boolean") return requireReviews;
-  return (
-    Array.isArray(requireReviews) &&
-    requireReviews.some((r) => r.requireReviewOn)
+  return orgRequiresAnyReview(
+    context.org.settings,
+    context.hasPremiumFeature("require-approvals"),
   );
 }
 
@@ -342,11 +344,9 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
     }
 
     const touchesLineageOrSchema =
-      normalizedChanges.schema !== undefined ||
-      normalizedChanges.parent !== undefined ||
-      "extends" in normalizedChanges;
+      configChangeReshapesFamily(normalizedChanges);
 
-    if (touchesLineageOrSchema) {
+    if (configChangeReachesDescendants(normalizedChanges)) {
       const proposedRoot = {
         ...entity,
         ...normalizedChanges,
@@ -357,7 +357,7 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       // bulk commit, where the plan gate validates the combined end-state and
       // compensation undoes a throw; NEVER on a revert (isRevert), which has
       // no compensation to roll the root write back.
-      if (!context.bulkPublishApplying) {
+      if (touchesLineageOrSchema && !context.bulkPublishApplying) {
         await assertConfigDescendantsReconcilable(context, proposedRoot);
       }
       // Soft governance warning (removes/retypes fields descendants use) — a
@@ -524,13 +524,8 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
         ? await captureConfigSchemaBreakAcknowledgment(
             context,
             {
-              key: entity.key,
+              ...configValidationLeaf(proposedConfig),
               project: entity.project,
-              value: proposedConfig.value,
-              schema: proposedConfig.schema,
-              parent: proposedConfig.parent,
-              extends: proposedConfig.extends,
-              extensible: proposedConfig.extensible,
             },
             proposedArchived,
           )
@@ -583,16 +578,17 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       context.ignoreWarnings || canBypassApprovalForConfig(context, entity);
     const gates: PublishGate[] = [];
 
-    const experimentConflicts = [
-      ...(await evaluateConfigExperimentGuardConflicts(context, entity)),
-    ].sort();
-    if (experimentConflicts.length) {
+    const experimentConflicts = await evaluateConfigExperimentGuardConflicts(
+      context,
+      entity,
+    );
+    if (experimentConflicts.size) {
       if (override) {
         logger.info(
           {
             configId: entity.id,
             userId: context.userId,
-            conflictKeys: experimentConflicts,
+            conflictKeys: [...experimentConflicts.keys()].sort(),
           },
           "Config experiment guard overridden on a direct publish",
         );
@@ -600,11 +596,10 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       gates.push({
         type: "experiment-guard",
         severity: "warning",
-        messages: [
-          `Publishing this Config rewrites the live value served to a running experiment (${describeConfigConflictKeys(
-            experimentConflicts,
-          )}).`,
-        ],
+        messages: await describeExperimentGuardConflicts(
+          context,
+          experimentConflicts,
+        ),
         override: "ignoreWarnings",
         requiresPermission: null,
         resolution: null,
@@ -633,38 +628,16 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       gates.push({
         type: "dependent-config-locked",
         severity: "warning",
-        messages: [
-          `Publishing this Config changes the resolved value of locked Config(s): ${lockConflicts.join(
-            ", ",
-          )}.`,
-        ],
+        messages: await describeLockedConfigs(context, lockConflicts),
         override: "ignoreWarnings",
         requiresPermission: null,
         resolution: null,
       });
     }
 
-    // Presence-aware for the clearable fields (schema/parent/extends), matching
-    // assertPublishable: `?? entity` would resurrect a cleared value.
     const schemaBreaks = await evaluateConfigOwnSchemaBreakConflicts(context, {
-      key: entity.key,
+      ...configValidationLeaf(entity, filteredChanges),
       project: entity.project,
-      value: (filteredChanges.value as string | undefined) ?? entity.value,
-      schema:
-        "schema" in filteredChanges
-          ? (filteredChanges.schema as ConfigInterface["schema"])
-          : entity.schema,
-      parent:
-        "parent" in filteredChanges
-          ? (filteredChanges.parent as string | undefined)
-          : entity.parent,
-      extends:
-        "extends" in filteredChanges
-          ? (filteredChanges.extends as string[] | undefined)
-          : entity.extends,
-      extensible:
-        (filteredChanges.extensible as boolean | undefined) ??
-        entity.extensible,
     });
     if (schemaBreaks.length) {
       if (override) {
@@ -693,11 +666,7 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
     // descendants still use — the gate form of
     // assertConfigSchemaChangeSafeForDescendants, evaluated on the same
     // normalized proposed root the apply would write.
-    if (
-      "schema" in filteredChanges ||
-      filteredChanges.parent !== undefined ||
-      "extends" in filteredChanges
-    ) {
+    if (configChangeReachesDescendants(filteredChanges)) {
       const { changes: normalizedChanges, conflicting } =
         await normalizeConfigChangesAgainstAncestors(
           entity,
@@ -725,7 +694,9 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
         );
       }
       try {
-        await assertConfigDescendantsReconcilable(context, proposedRoot);
+        if (configChangeReshapesFamily(filteredChanges)) {
+          await assertConfigDescendantsReconcilable(context, proposedRoot);
+        }
       } catch (e) {
         // Only a 4xx-class reconcilability rejection is a real blocking gate;
         // an infra/5xx failure of the descendant scan must surface as itself,
@@ -907,29 +878,7 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
         entity,
         revision,
         { armed: !!options?.deferred },
-        {
-          value: (filteredChanges.value as string | undefined) ?? entity.value,
-          // Presence-aware for the clearable fields: `?? entity` can't tell
-          // "unchanged" from "cleared" (schema clears to null, parent/extends to
-          // ""/[]), which would resurrect the pre-clear value and desync this
-          // fire from the arm-time capture (applyPatchToSnapshot) — bricking the
-          // deferred publish with a terminal guard error.
-          schema:
-            "schema" in filteredChanges
-              ? (filteredChanges.schema as ConfigInterface["schema"])
-              : entity.schema,
-          parent:
-            "parent" in filteredChanges
-              ? (filteredChanges.parent as string | undefined)
-              : entity.parent,
-          extends:
-            "extends" in filteredChanges
-              ? (filteredChanges.extends as string[] | undefined)
-              : entity.extends,
-          extensible:
-            (filteredChanges.extensible as boolean | undefined) ??
-            entity.extensible,
-        },
+        configValidationLeaf(entity, filteredChanges),
         // Model an archive/unarchive transition only when this revision flips
         // `archived` (mirrors the arm-time capture). assertConfigPublishGuards
         // then runs assertConfigArchiveSchemaBreakGuard against dependents, and —
@@ -959,17 +908,14 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       );
     }
 
-    const touchesLineageOrSchema =
-      normalizedChanges.schema !== undefined ||
-      normalizedChanges.parent !== undefined ||
-      "extends" in normalizedChanges;
-
-    if (touchesLineageOrSchema) {
+    if (configChangeReachesDescendants(normalizedChanges)) {
       const proposedRoot = {
         ...entity,
         ...normalizedChanges,
       } as ConfigInterface;
-      await assertConfigDescendantsReconcilable(context, proposedRoot);
+      if (configChangeReshapesFamily(normalizedChanges)) {
+        await assertConfigDescendantsReconcilable(context, proposedRoot);
+      }
       // On a deferred merge a tripped descendant warning is terminal (parks the
       // revision + fires publishFailed) instead of silently skipped — the
       // request-less context's forced ignoreWarnings isn't user intent.
@@ -978,29 +924,11 @@ export const configAdapter: EntityRevisionAdapter<ConfigInterface> = {
       });
     }
 
-    const postValue =
-      (normalizedChanges.value as string | undefined) ?? entity.value;
+    const published = configValidationLeaf(entity, normalizedChanges);
     await assertConfigValueValidForPublish(
       context,
-      {
-        key: entity.key,
-        name: entity.name,
-        value: postValue,
-        // Honor an explicit schema clear (null): a schema-less revert publishes
-        // against no schema rather than the schema it's removing.
-        schema:
-          "schema" in normalizedChanges
-            ? (normalizedChanges.schema as ConfigInterface["schema"])
-            : entity.schema,
-        parent:
-          (normalizedChanges.parent as string | undefined) ?? entity.parent,
-        extends:
-          "extends" in normalizedChanges
-            ? (normalizedChanges.extends as string[] | undefined)
-            : entity.extends,
-        extensible: entity.extensible,
-      },
-      { value: postValue },
+      published,
+      { value: published.value },
       revision,
       {
         deferred: !!options?.deferred,

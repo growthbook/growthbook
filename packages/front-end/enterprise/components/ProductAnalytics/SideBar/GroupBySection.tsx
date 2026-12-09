@@ -7,6 +7,7 @@ import type {
   ProductAnalyticsDynamicDimension,
   ProductAnalyticsStaticDimension,
 } from "shared/validators";
+import { configHasPopulation } from "shared/enterprise";
 import Button from "@/ui/Button";
 import {
   getMaxDimensions,
@@ -57,9 +58,16 @@ function reindexAfterRemoval<T>(
 }
 
 export default function GroupBySection() {
-  const { draftExploreState, setDraftExploreState, commonColumns } =
-    useExplorerContext();
-  const { getFactTableById, getFactMetricById } = useDefinitions();
+  const {
+    draftExploreState,
+    setDraftExploreState,
+    commonColumns,
+    getFullFactTableById,
+  } = useExplorerContext();
+  const { getFactMetricById } = useDefinitions();
+  const hasPopulation = configHasPopulation(draftExploreState);
+  const defaultMaxValues =
+    draftExploreState.type === "journey" ? 3 : DEFAULT_MAX_VALUES;
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(
     Array(draftExploreState.dimensions.length).fill(false),
   );
@@ -132,7 +140,7 @@ export default function GroupBySection() {
         {
           dimensionType: "dynamic",
           column: null,
-          maxValues: DEFAULT_MAX_VALUES,
+          maxValues: defaultMaxValues,
         },
       ],
     }));
@@ -164,7 +172,7 @@ export default function GroupBySection() {
         return {
           dimensionType: "dynamic",
           column,
-          maxValues: DEFAULT_MAX_VALUES,
+          maxValues: defaultMaxValues,
         };
       }),
     }));
@@ -190,7 +198,7 @@ export default function GroupBySection() {
         return {
           dimensionType: "dynamic",
           column: d.column,
-          maxValues: DEFAULT_MAX_VALUES,
+          maxValues: defaultMaxValues,
         };
       }),
     }));
@@ -258,13 +266,18 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={commonColumns.length === 0}
-          content="No group by columns are available."
+          enabled={hasPopulation || commonColumns.length === 0}
+          content={
+            hasPopulation
+              ? "Charts with a Population can only be grouped by date."
+              : "No group by columns are available."
+          }
         >
           <Button
             size="sm"
             variant="ghost"
             disabled={
+              hasPopulation ||
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
@@ -286,7 +299,7 @@ export default function GroupBySection() {
         const valueOptions = getColumnTopValues(
           draftExploreState.dataset,
           dim.column,
-          getFactTableById,
+          getFullFactTableById,
           getFactMetricById,
         ).map((v) => ({ label: v, value: v }));
 
@@ -304,7 +317,7 @@ export default function GroupBySection() {
           >
             <Flex direction="row" gap="2" align="center">
               <SelectField
-                size="small"
+                size="md"
                 containerStyle={{ flex: 1, minWidth: 0 }}
                 value={dim.column || ""}
                 onChange={(val) => handleColumnChange(i, val)}
@@ -357,7 +370,7 @@ export default function GroupBySection() {
                   <Flex direction="column" gap="2">
                     <SelectField
                       label="Breakdown type"
-                      size="small"
+                      size="md"
                       disabled={!dim.column}
                       value={dim.dimensionType}
                       onChange={(val) =>

@@ -18,6 +18,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import GraphTypeSelector from "@/enterprise/components/ProductAnalytics/MainSection/Toolbar/GraphTypeSelector";
 import FunnelGraphTypeSelector from "@/enterprise/components/ProductAnalytics/MainSection/Toolbar/FunnelGraphTypeSelector";
+import JourneyGraphTypeSelector from "@/enterprise/components/ProductAnalytics/MainSection/Toolbar/JourneyGraphTypeSelector";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import type { DateRangeCompareValue } from "@/enterprise/components/ProductAnalytics/DateRangeComparePanel";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -29,18 +30,16 @@ import {
   createEmptyValue,
   getInitialInlineFilters,
   isTimelessSqlExploration,
-  showAsAppliesTo,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
-import ExplorerPageActions from "@/enterprise/components/ProductAnalytics/ExplorerPageActions";
 import MetricTabContent from "./MetricTabContent";
 import FactTableTabContent from "./FactTableTabContent";
 import DatasourceTabContent from "./DatasourceTabContent";
 import SqlTabContent from "./SqlTabContent";
 import FunnelTabContent from "./FunnelTabContent";
+import JourneyTabContent from "./JourneyTabContent";
 import GroupBySection from "./GroupBySection";
 import SaveFunnelMetricAction from "./SaveFunnelMetricAction";
-import ShowAsSection from "./ShowAsSection";
 import DatasourceConfigurator from "./DatasourceConfigurator";
 import ChartSettingsSection from "./ChartSettingsSection";
 import SchemaBrowserSection from "./SchemaBrowserSection";
@@ -55,8 +54,6 @@ interface Props {
   // config and would discard the value just picked.
   onClaimDashboardDateRange?: (value: DateRangeCompareValue) => void;
   onSubmit?: () => void;
-  hideHeaderActions?: boolean;
-  headerActions?: ReactNode;
   hideDataSourceSelector?: boolean;
   /** When true, only show explore chart controls (no SQL schema browser). */
   sqlExploreConfigOnly?: boolean;
@@ -70,8 +67,6 @@ export default function ExplorerSideBar({
   onGlobalControlSettingsChange,
   onClaimDashboardDateRange,
   onSubmit,
-  hideHeaderActions = false,
-  headerActions,
   hideDataSourceSelector = false,
   sqlExploreConfigOnly = false,
   dashboardHeaderLeadingContent,
@@ -87,8 +82,7 @@ export default function ExplorerSideBar({
     isStale,
     error,
   } = useExplorerContext();
-  const { factTables, getFactMetricById, getFactTableById, project } =
-    useDefinitions();
+  const { factTables, getFactTableById, project } = useDefinitions();
   const { permissionsUtil } = useUser();
   const dataset = draftExploreState.dataset;
   const activeType: DatasetType = dataset?.type ?? "metric";
@@ -111,12 +105,15 @@ export default function ExplorerSideBar({
 
   const hasFunnelInputs =
     dataset?.type === "funnel" && !!dataset.steps?.some((s) => !!s.factTableId);
+  const hasJourneyInputs = dataset?.type === "journey" && !!dataset.factTableId;
   const hasInputs =
     dataset?.type === "funnel"
       ? hasFunnelInputs
-      : isRawTable && dataset?.type === "sql"
-        ? Object.keys(dataset.columnTypes).length > 0
-        : (dataset?.values?.length ?? 0) > 0;
+      : dataset?.type === "journey"
+        ? hasJourneyInputs
+        : isRawTable && dataset?.type === "sql"
+          ? Object.keys(dataset.columnTypes).length > 0
+          : (dataset?.values?.length ?? 0) > 0;
   const dateRangeValue: DateRangeCompareValue = {
     dateRange: draftExploreState.dateRange,
     comparison: compareEnabled
@@ -201,11 +198,7 @@ export default function ExplorerSideBar({
       {error && renderingInDashboardSidebar ? (
         <Callout status="error">{error}</Callout>
       ) : null}
-      {hideHeaderActions ? null : headerActions ? (
-        <Flex justify="end" align="center" height="32px" py="2" gap="2">
-          {headerActions}
-        </Flex>
-      ) : renderingInDashboardSidebar ? (
+      {renderingInDashboardSidebar ? (
         <Flex justify="end" align="center" height="32px" py="2" gap="2">
           <Flex
             direction="row"
@@ -254,11 +247,7 @@ export default function ExplorerSideBar({
             </Tooltip>
           </Flex>
         </Flex>
-      ) : (
-        <Flex justify="end" align="center" height="32px" py="2" gap="2">
-          <ExplorerPageActions />
-        </Flex>
-      )}
+      ) : null}
       {renderingInDashboardSidebar &&
       showSqlSchemaBrowser &&
       isSqlSetupState ? (
@@ -295,6 +284,8 @@ export default function ExplorerSideBar({
             <Text weight="medium">Chart Type</Text>
             {activeType === "funnel" ? (
               <FunnelGraphTypeSelector />
+            ) : activeType === "journey" ? (
+              <JourneyGraphTypeSelector />
             ) : (
               <GraphTypeSelector />
             )}
@@ -327,7 +318,7 @@ export default function ExplorerSideBar({
                   range, and applying a change claims it. */}
               <DateRangeCompareDropdown
                 fullWidth
-                showCompare={!isRawTable}
+                showCompare={activeType !== "journey" && !isRawTable}
                 showGranularity={isTimeSeriesChart}
                 value={dateRangeValue}
                 onChange={applyDateRange}
@@ -426,18 +417,16 @@ export default function ExplorerSideBar({
         {activeType === "data_source" && <DatasourceTabContent />}
         {activeType === "sql" && showChartControls && <SqlTabContent />}
         {activeType === "funnel" && <FunnelTabContent />}
+        {activeType === "journey" && <JourneyTabContent />}
       </Box>
 
-      {showChartControls &&
-        activeType !== "funnel" &&
-        showAsAppliesTo(draftExploreState, getFactMetricById) && (
-          <ShowAsSection />
-        )}
       {showChartControls && hasInputs && !isRawTable && <GroupBySection />}
       {activeType === "funnel" && renderingInDashboardSidebar && (
         <SaveFunnelMetricAction />
       )}
-      {showChartControls && activeType !== "funnel" && <ChartSettingsSection />}
+      {showChartControls &&
+        activeType !== "funnel" &&
+        activeType !== "journey" && <ChartSettingsSection />}
     </Flex>
   );
 }

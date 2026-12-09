@@ -1,5 +1,6 @@
+import cloneDeep from "lodash/cloneDeep";
 import { isEqual, omit, uniqWith } from "lodash";
-import { isString } from "shared/util";
+import { getSnapshotCutoffDate, isString } from "shared/util";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -37,7 +38,7 @@ import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { executeAndSaveQuery } from "back-end/src/routers/saved-queries/saved-queries.controller";
 import {
   getDefaultExperimentAnalysisSettings,
-  createSnapshot,
+  startResultsUpdate,
   getAdditionalExperimentAnalysisSettings,
   determineNextDate,
 } from "back-end/src/services/experiments";
@@ -45,6 +46,7 @@ import { createMetricAnalysis } from "back-end/src/services/metric-analysis";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { CasConflictError } from "back-end/src/models/BaseModel";
 
 /**
  * Determines if nextUpdate should be recalculated based on changes to auto-updates or schedule
@@ -194,10 +196,11 @@ export async function updateExperimentDashboards({
       postStratificationEnabled,
       dimension: snapshotSettings.dimensionId,
       pValueThreshold: scopedDashboardSettings.pValueThreshold.value,
+      pValueCorrection: scopedDashboardSettings.pValueCorrection.value,
       metricGroups,
     });
 
-    const queryRunner = await createSnapshot({
+    const queryRunner = await startResultsUpdate({
       experiment,
       context,
       phaseIndex: experiment.phases.length - 1,
@@ -211,6 +214,7 @@ export async function updateExperimentDashboards({
       useCache: true,
       type: "exploratory",
       triggeredBy: "update-dashboards",
+      cutoff: getSnapshotCutoffDate(mainSnapshot.settings),
     });
     await queryRunner.waitForResults();
   }
@@ -242,17 +246,41 @@ export async function updateNonExperimentDashboard(
   context: ReqContext | ApiReqContext,
   dashboard: DashboardInterface,
 ) {
-  // Copy the blocks of the dashboard to overwrite their fields
-  const newBlocks = dashboard.blocks.map((block) => ({ ...block }));
-  await updateDashboardMetricAnalyses(context, newBlocks);
-  await updateDashboardSavedQueries(context, newBlocks);
-  await updateDashboardExplorations(context, newBlocks, dashboard);
-  await context.models.dashboards.dangerousUpdateBypassPermission(dashboard, {
-    blocks: newBlocks,
-    nextUpdate:
-      determineNextDate(dashboard.updateSchedule || null) ?? undefined,
-    lastUpdated: new Date(),
-  });
+  // A deep copy: the refresh writes into nested fields, and callers compare against the blocks they passed.
+  const newBlocks = cloneDeep(dashboard.blocks);
+  await refreshDashboardBlocks(context, newBlocks, dashboard);
+  try {
+    // Guarded: a publish or edit that landed while the queries ran must not be overwritten.
+    await context.models.dashboards.updateIfUnchanged(
+      dashboard,
+      {
+        blocks: newBlocks,
+        nextUpdate:
+          determineNextDate(dashboard.updateSchedule || null) ?? undefined,
+        lastUpdated: new Date(),
+      },
+      undefined,
+      // Anyone who can read a dashboard may refresh its results.
+      { dangerouslyBypassCanUpdate: true },
+    );
+  } catch (e) {
+    if (!(e instanceof CasConflictError)) throw e;
+    logger.info(
+      { dashboardId: dashboard.id },
+      "Dashboard changed during its refresh; results dropped",
+    );
+  }
+}
+
+// Re-runs everything a list of blocks shows, writing the new results into the blocks.
+export async function refreshDashboardBlocks(
+  context: ReqContext | ApiReqContext,
+  blocks: DashboardInterface["blocks"],
+  dashboard: Pick<DashboardInterface, "globalControls" | "comparison">,
+) {
+  await updateDashboardMetricAnalyses(context, blocks);
+  await updateDashboardSavedQueries(context, blocks);
+  await updateDashboardExplorations(context, blocks, dashboard);
 }
 
 // Returns a boolean indicating whether the blocks have been modified and will need to be saved to db
@@ -548,7 +576,7 @@ export async function updateDashboardExplorations(
       }
       // This should never happen when cache="never", but just in case
       if (!primaryResult.value) {
-        throw new Error("Failed run to run product analytics query");
+        throw new Error("Failed to run product analytics query");
       }
       // A failed run resolves rather than rejecting, so without this the block
       // would point at a broken result and the refresh would report success.

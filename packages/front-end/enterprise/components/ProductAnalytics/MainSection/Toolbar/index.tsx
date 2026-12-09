@@ -1,11 +1,15 @@
 import { Flex } from "@radix-ui/themes";
 import { useEffect, useState } from "react";
+import { isEqual } from "lodash";
 import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
-import { isTimelessSqlExploration } from "@/enterprise/components/ProductAnalytics/util";
+import {
+  ExplorerDraftConfig,
+  isTimelessSqlExploration,
+} from "@/enterprise/components/ProductAnalytics/util";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import type { DateRangeCompareValue } from "@/enterprise/components/ProductAnalytics/DateRangeComparePanel";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
@@ -13,16 +17,21 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import GraphTypeSelector from "./GraphTypeSelector";
 import FunnelGraphTypeSelector from "./FunnelGraphTypeSelector";
 import FunnelYAxisSelector from "./FunnelYAxisSelector";
+import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 
 export default function Toolbar() {
   const {
     draftExploreState,
     setDraftExploreState,
+    handleSubmit,
+    isStale,
+    isSubmittable,
     compareEnabled,
     comparisonMode,
     managedWarehouseUnavailable,
   } = useExplorerContext();
   const isFunnel = draftExploreState.dataset?.type === "funnel";
+  const isJourney = draftExploreState.dataset?.type === "journey";
   const isRawTable =
     draftExploreState.dataset?.type === "sql" &&
     draftExploreState.chartType === "rawTable";
@@ -54,6 +63,7 @@ export default function Toolbar() {
   // granularity to show.
   const showGranularity =
     !isFunnel &&
+    !isJourney &&
     ["line", "area", "timeseries-table"].includes(draftExploreState.chartType);
 
   const dateRangeValue: DateRangeCompareValue = {
@@ -75,43 +85,48 @@ export default function Toolbar() {
     comparison,
     granularity,
   }: DateRangeCompareValue) => {
-    setDraftExploreState((prev) => {
-      const next = {
-        ...prev,
+    const withRange: ExplorerDraftConfig = {
+      ...draftExploreState,
+      dateRange,
+      ...(granularity
+        ? {
+            dimensions: draftExploreState.dimensions.map((d) =>
+              d.dimensionType === "date"
+                ? { ...d, dateGranularity: granularity }
+                : d,
+            ),
+          }
+        : {}),
+    };
+    const next: ExplorerDraftConfig = { ...withRange };
+    if (comparison?.enabled) {
+      next.comparisonMode = resolveComparisonMode(comparison);
+      next.previousTimeFrame = resolveComparisonPreviousTimeFrame(
         dateRange,
-        ...(granularity
-          ? {
-              dimensions: prev.dimensions.map((d) =>
-                d.dimensionType === "date"
-                  ? { ...d, dateGranularity: granularity }
-                  : d,
-              ),
-            }
-          : {}),
-      };
-      if (!comparison?.enabled) {
-        const {
-          previousTimeFrame: _,
-          comparisonMode: __,
-          ...withoutCompare
-        } = next;
-        return withoutCompare;
-      }
-      const mode = resolveComparisonMode(comparison);
-      return {
-        ...next,
-        comparisonMode: mode,
-        previousTimeFrame: resolveComparisonPreviousTimeFrame(
-          dateRange,
-          comparison,
-        ),
-      };
-    });
+        comparison,
+      );
+    } else {
+      delete next.previousTimeFrame;
+      delete next.comparisonMode;
+    }
+
+    // Same gate as Update: an empty required inline filter is stripped on submit.
+    if (!isSubmittable) {
+      setDraftExploreState(next);
+      return;
+    }
+    if (isEqual(next, draftExploreState)) {
+      // `setDraft` skips the next auto-submit, which an unchanged draft never
+      // fires, so it would swallow a later one.
+      if (isStale) void handleSubmit();
+      return;
+    }
+    void handleSubmit({ setDraft: true, config: next });
   };
 
   const dateRangeDropdown = (
     <DateRangeCompareDropdown
-      showCompare={!isRawTable}
+      showCompare={!isJourney && !isRawTable}
       showGranularity={showGranularity}
       value={dateRangeValue}
       onChange={applyDateRange}
@@ -123,7 +138,13 @@ export default function Toolbar() {
     <Flex align="start" gap="3" width="100%" style={{ minHeight: "32px" }}>
       {/* Left Side */}
       <Flex align="center" gap="3" style={{ flexShrink: 0, height: "32px" }}>
-        {isFunnel ? <FunnelGraphTypeSelector /> : <GraphTypeSelector />}
+        {isFunnel ? (
+          <FunnelGraphTypeSelector />
+        ) : isJourney ? (
+          <JourneyGraphTypeSelector />
+        ) : (
+          <GraphTypeSelector />
+        )}
         {isFunnel && draftExploreState.chartType !== "table" && (
           <FunnelYAxisSelector />
         )}

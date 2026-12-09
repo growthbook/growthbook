@@ -10,6 +10,9 @@ import Field from "@/components/Forms/Field";
 import Tooltip from "@/ui/Tooltip";
 import { GBInfo } from "@/components/Icons";
 
+export const CHANCE_TO_WIN_THRESHOLD_TOOLTIP =
+  "A variation is called a winner when its chance to win is above this threshold. Under a flat prior, use 97.5% to match the frequentist engine's default P-value threshold of 0.05.";
+
 export function getConfidenceLevelHighlight(percent: number | undefined): {
   highlightColor: string;
   warningMsg: string;
@@ -61,7 +64,10 @@ interface ChanceToWinThresholdFieldProps<
   defaultValue?: number;
   helpTextAppend?: ReactNode;
   containerClassName?: string;
-  rules?: Omit<RegisterOptions<TFormValues, TName>, "min" | "max">;
+  rules?: Omit<
+    RegisterOptions<TFormValues, TName>,
+    "min" | "max" | "pattern" | "valueAsNumber" | "valueAsDate"
+  >;
 }
 
 export default function ChanceToWinThresholdField<
@@ -96,7 +102,7 @@ export default function ChanceToWinThresholdField<
       label={
         <>
           {label}
-          <Tooltip content="A variation is called a winner when its chance to win is above this threshold. Under a flat prior, use 97.5% to match the frequentist engine's default P-value threshold of 0.05.">
+          <Tooltip content={CHANCE_TO_WIN_THRESHOLD_TOOLTIP}>
             <Flex
               ml="2"
               display="inline-flex"
@@ -121,6 +127,9 @@ export default function ChanceToWinThresholdField<
       }}
       className="ml-2"
       containerClassName={containerClassName}
+      // No wider than its column, so its label, field and help wrap in a
+      // narrow one (Bootstrap's form-inline groups don't shrink).
+      containerStyle={{ maxWidth: "100%" }}
       append="%"
       disabled={disabled}
       error={errorMessage}

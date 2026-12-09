@@ -6,6 +6,7 @@ import { PiDotsSix } from "react-icons/pi";
 import {
   ComparisonMode,
   DatasetType,
+  datasetTypeHasValues,
   ExplorationConfig,
   ExplorationDateRange,
 } from "shared/validators";
@@ -42,19 +43,14 @@ import {
   decodeExplorationConfig,
   explorationConfigParser,
   ExplorerDraftConfig,
+  getInitialInlineFilters,
   previousTimeFrameQueryParser,
   comparisonModeQueryParser,
   stripExplorerDraftFields,
+  EXPLORER_TYPE_LABELS,
 } from "./util";
+import { EXPLORER_AUTO_RUN_QUERY } from "./journeyFunnel";
 import styles from "./Explorer.module.scss";
-
-const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
-  metric: "Metric",
-  fact_table: "Fact Table",
-  data_source: "Data Source",
-  sql: "SQL",
-  funnel: "Funnel",
-};
 
 const explorationQueryParser = explorationConfigParser.withOptions({
   shallow: true,
@@ -84,6 +80,7 @@ function deriveConfigError(
   urlConfig: ExplorationConfig | null,
   rawParam: string | undefined,
   type: DatasetType,
+  lockedDatasourceId?: string,
 ): string | null {
   if (!rawParam) return null;
 
@@ -100,19 +97,24 @@ function deriveConfigError(
     } explorer.`;
   }
 
+  // The selector that would reveal a mismatch is hidden here, so a saved
+  // config for another Data Source would otherwise silently win.
+  if (lockedDatasourceId && urlConfig.datasource !== lockedDatasourceId) {
+    return "This link was created from a different Data Source.";
+  }
+
   return null;
 }
 
 export function ExplorerContent({
-  height = "calc(100vh - 72px)",
+  // Less the page's own padding above and below it (--explorer-frame-y).
+  height = "calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))",
   hideDataSourceSelector = false,
-  hideSidebarHeaderActions = false,
-  sidebarHeaderActions,
+  hideHeaderActions = false,
 }: {
   height?: string;
   hideDataSourceSelector?: boolean;
-  hideSidebarHeaderActions?: boolean;
-  sidebarHeaderActions?: React.ReactNode;
+  hideHeaderActions?: boolean;
 }) {
   const {
     managedWarehouseUnavailable,
@@ -122,6 +124,33 @@ export function ExplorerContent({
   const sqlEditorContext = useOptionalSqlEditorContext();
   const isSql = draftExploreState.type === "sql";
   const isFunnel = draftExploreState.type === "funnel";
+  // Page-level actions sit in a header above the resizable panels, not in the
+  // sidebar, so they keep their size however narrow the sidebar is dragged.
+  const pageActions = hideHeaderActions ? null : <ExplorerPageActions />;
+
+  // The Data Source row both explorer layouts share. SQL puts its page actions
+  // in the tab bar instead, so it renders this row without them.
+  const headerRow = (actions: React.ReactNode) =>
+    !hideDataSourceSelector || actions ? (
+      <Flex
+        align="center"
+        justify="between"
+        wrap="wrap"
+        gap="2"
+        px="2"
+        mt="1"
+        flexShrink="0"
+        // Min, not fixed, so the actions can wrap onto a second line.
+        minHeight="32px"
+      >
+        {hideDataSourceSelector ? null : <DataSourceDropdown />}
+        {actions ? (
+          <Flex align="center" gap="2" ml="auto">
+            {actions}
+          </Flex>
+        ) : null}
+      </Flex>
+    ) : null;
 
   const explorerBody = (
     <PanelGroup direction="horizontal">
@@ -132,9 +161,7 @@ export function ExplorerContent({
         minSize={65}
         style={{ display: "flex", flexDirection: "column" }}
       >
-        <ExplorerMainSection
-          showDataSourceSelector={!hideDataSourceSelector && !isSql}
-        />
+        <ExplorerMainSection />
       </Panel>
 
       <PanelResizeHandle
@@ -149,25 +176,33 @@ export function ExplorerContent({
         <Box
           flexGrow="1"
           mb="3"
-          mt={isSql ? "3" : "9"}
+          mt="3"
           style={{ backgroundColor: "var(--gray-a3)", width: "1px" }}
         ></Box>
         <PiDotsSix size={16} style={{ transform: "rotate(90deg)" }} />
         <Box
           flexGrow="1"
-          my="3"
-          style={{ backgroundColor: "var(--gray-a3)", width: "1px" }}
+          mt="3"
+          style={{
+            backgroundColor: "var(--gray-a3)",
+            width: "1px",
+            marginBottom: "var(--explorer-page-bottom, 12px)",
+          }}
         ></Box>
       </PanelResizeHandle>
 
       <Panel id="sidebar" order={2} defaultSize={25} minSize={20}>
-        <Flex direction="column" height="100%">
+        <Flex
+          direction="column"
+          height="100%"
+          // SQL's schema browser already ends 24px up, inside the sidebar.
+          style={{
+            paddingBottom: isSql ? undefined : "var(--explorer-page-bottom)",
+          }}
+        >
           <Box style={{ flex: 1, minHeight: 0 }}>
             <ShadowedScrollArea height="100%">
-              <ExplorerSideBar
-                hideHeaderActions={hideSidebarHeaderActions || isSql}
-                headerActions={sidebarHeaderActions}
-              />
+              <ExplorerSideBar />
             </ShadowedScrollArea>
           </Box>
           {isFunnel && (
@@ -194,13 +229,7 @@ export function ExplorerContent({
       ) : null}
       {isSql && sqlEditorContext ? (
         <>
-          <Flex direction="column" gap="1" px="2" flexShrink="0">
-            {!hideDataSourceSelector ? (
-              <Flex align="center" height="32px" mt="1">
-                <DataSourceDropdown />
-              </Flex>
-            ) : null}
-          </Flex>
+          {headerRow(null)}
           <Tabs
             value={sqlEditorContext.viewMode}
             onValueChange={(value) => {
@@ -262,18 +291,19 @@ export function ExplorerContent({
                 </Tooltip>
               </TabsList>
               <Flex align="center" gap="2">
-                {!hideSidebarHeaderActions && !sidebarHeaderActions ? (
-                  <ExplorerPageActions />
-                ) : (
-                  sidebarHeaderActions
-                )}
+                {pageActions}
               </Flex>
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
           </Tabs>
         </>
       ) : (
-        explorerBody
+        <>
+          {headerRow(pageActions)}
+          <Box flexGrow="1" minHeight="0">
+            {explorerBody}
+          </Box>
+        </>
       )}
     </Flex>
   );
@@ -349,15 +379,40 @@ function ExplorerPreviousTimeFrameUrlSync({
   return null;
 }
 
-export default function Explorer({ type }: { type: DatasetType }) {
+export default function Explorer({
+  type,
+  datasourceId,
+  lockDatasource = false,
+  height,
+}: {
+  type: DatasetType;
+  datasourceId?: string;
+  lockDatasource?: boolean;
+  height?: string;
+}) {
   return (
     <NuqsAdapter>
-      <ExplorerInner type={type} />
+      <ExplorerInner
+        type={type}
+        datasourceId={datasourceId}
+        lockDatasource={lockDatasource}
+        height={height}
+      />
     </NuqsAdapter>
   );
 }
 
-function ExplorerInner({ type }: { type: DatasetType }) {
+function ExplorerInner({
+  type,
+  datasourceId: lockedDatasourceId,
+  lockDatasource = false,
+  height,
+}: {
+  type: DatasetType;
+  datasourceId?: string;
+  lockDatasource?: boolean;
+  height?: string;
+}) {
   const router = useRouter();
   const defaultDataSourceId = useDefaultDataSourceId();
   const {
@@ -393,7 +448,8 @@ function ExplorerInner({ type }: { type: DatasetType }) {
   const rawParam = getQueryParam(router.query.config);
   const metricId = getQueryParam(router.query.metricId);
   const factTableId = getQueryParam(router.query.factTableId);
-  const datasourceId = getQueryParam(router.query.datasourceId);
+  const datasourceId =
+    lockedDatasourceId ?? getQueryParam(router.query.datasourceId);
   const funnelMetricId = getQueryParam(router.query.funnelMetricId);
   const seedId =
     type === "metric"
@@ -404,29 +460,35 @@ function ExplorerInner({ type }: { type: DatasetType }) {
           ? funnelMetricId
           : datasourceId;
 
-  const configError = deriveConfigError(urlConfig, rawParam, type);
+  const configError = deriveConfigError(
+    urlConfig,
+    rawParam,
+    type,
+    lockDatasource ? lockedDatasourceId : undefined,
+  );
 
   const [configErrorModal, setConfigErrorModal] = useState<string | null>(
     () => configError,
   );
 
-  // Funnels seed their first step in createEmptyDataset. SQL starts without a
-  // value so running raw SQL does not also trigger an exploration query.
+  // Funnels/journeys seed their own shape in createEmptyDataset. SQL starts
+  // without a value so running raw SQL does not also trigger an exploration
+  // query. Those types also don't start with a date dimension.
   const defaultDataset = createEmptyDataset(type);
+  const seedsValues = datasetTypeHasValues(type) && type !== "sql";
   const defaultDraftState = {
     ...DEFAULT_EXPLORE_STATE,
     type,
     datasource: defaultDataSourceId,
-    dataset:
-      type === "funnel" || type === "sql"
-        ? defaultDataset
-        : { ...defaultDataset, values: [createEmptyValue(type)] },
-    // Funnels don't render time-series charts, so the default date dimension
-    // from DEFAULT_EXPLORE_STATE doesn't apply — start with no dimensions and
-    // let the user add one explicitly via "Group By".
-    // SQL starts in the unaggregated result view after the query is tested.
-    ...(type === "funnel" || type === "sql" ? { dimensions: [] } : {}),
-    ...(type === "sql" ? { chartType: "rawTable" as const } : {}),
+    dataset: seedsValues
+      ? { ...defaultDataset, values: [createEmptyValue(type)] }
+      : defaultDataset,
+    ...(seedsValues ? {} : { dimensions: [] }),
+    ...(type === "journey"
+      ? { chartType: "bar" as const }
+      : type === "sql"
+        ? { chartType: "rawTable" as const }
+        : {}),
   } as ExplorerDraftConfig;
 
   let seedError: string | null = null;
@@ -489,13 +551,18 @@ function ExplorerInner({ type }: { type: DatasetType }) {
           dataset: {
             ...createEmptyDataset("fact_table"),
             factTableId: factTable.id,
-            values: [createEmptyValue("fact_table")],
+            values: [
+              {
+                ...createEmptyValue("fact_table"),
+                rowFilters: getInitialInlineFilters(factTable),
+              },
+            ],
           },
         } as ExplorerDraftConfig;
       } else if (ready) {
         seedError = "Could not find the requested Fact Table.";
       }
-    } else if (type === "data_source" && datasourceId) {
+    } else if ((type === "data_source" || type === "sql") && datasourceId) {
       const datasource = getDatasourceById(datasourceId);
       if (datasource) {
         seededConfig = {
@@ -524,6 +591,10 @@ function ExplorerInner({ type }: { type: DatasetType }) {
     urlConfig && !configError ? urlConfig : (seededConfig ?? defaultDraftState);
   const initialConfig: ExplorerDraftConfig = {
     ...baseConfig,
+    // A rejected config skips seeding
+    ...(lockDatasource && lockedDatasourceId
+      ? { datasource: lockedDatasourceId }
+      : {}),
     ...(urlPreviousTimeFrame
       ? {
           previousTimeFrame: urlPreviousTimeFrame,
@@ -563,10 +634,17 @@ function ExplorerInner({ type }: { type: DatasetType }) {
         initialLinkedFunnelMetricId={
           type === "funnel" ? (funnelMetricId ?? null) : null
         }
+        autoSubmitOnLoad={
+          type === "funnel" &&
+          getQueryParam(router.query[EXPLORER_AUTO_RUN_QUERY]) === "1"
+        }
         trackingSource="manual-explorer"
       >
         {datasources.length === 0 ? (
-          <Flex direction="column" height="calc(100vh - 72px)">
+          <Flex
+            direction="column"
+            height="calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))"
+          >
             <EmptyState />
           </Flex>
         ) : (
@@ -581,7 +659,21 @@ function ExplorerInner({ type }: { type: DatasetType }) {
               setUrlPreviousTimeFrame={setUrlPreviousTimeFrame}
               setUrlComparisonMode={setUrlComparisonMode}
             />
-            <ExplorerContent />
+            {/* The page's 32px bottom under the card, the sidebar and the
+                line between them: the frame ends 8px above the window. */}
+            <div
+              style={
+                {
+                  display: "contents",
+                  "--explorer-page-bottom": "24px",
+                } as React.CSSProperties
+              }
+            >
+              <ExplorerContent
+                hideDataSourceSelector={lockDatasource}
+                height={height}
+              />
+            </div>
           </>
         )}
       </ExplorerProvider>

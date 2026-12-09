@@ -5,10 +5,10 @@ import {
   ReactNode,
   useContext,
   useMemo,
-  useState,
 } from "react";
 import ReactSelect, {
   components,
+  CSSObjectWithLabel,
   GroupBase,
   MultiValueGenericProps,
   MultiValueProps,
@@ -19,6 +19,8 @@ import ReactSelect, {
   FormatOptionLabelMeta,
   ClearIndicatorProps,
   DropdownIndicatorProps,
+  FilterOptionOption,
+  ActionMeta,
 } from "react-select";
 import {
   SortableContainer,
@@ -30,9 +32,12 @@ import { arrayMove } from "@dnd-kit/sortable";
 import CreatableSelect from "react-select/creatable";
 import { isDefined } from "shared/util";
 import clsx from "clsx";
-import { PiCaretDown, PiCopy, PiX } from "react-icons/pi";
-import { Tooltip } from "@radix-ui/themes";
+import { PiCaretDown, PiX } from "react-icons/pi";
+import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
+import { CopyFieldIndicator } from "@/ui/FieldIndicator";
+import Tooltip from "@/ui/Tooltip";
+import { OPTION_HOVER_DELAY_MS } from "@/ui/Popover";
 import Badge from "@/ui/Badge";
 import {
   ReactSelectProps,
@@ -43,6 +48,7 @@ import {
 } from "@/components/Forms/SelectField";
 import Field, { FieldProps } from "@/components/Forms/Field";
 import HelperText from "@/ui/HelperText";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import { Size } from "@/ui/sizes";
 import { ColorOption } from "@/components/Tags/TagsInput";
 
@@ -50,13 +56,13 @@ type MultiValueLabelStyle = {
   fontSize: string;
   fontWeight: number;
   cursor: string | undefined;
-  title: boolean;
+  tooltips: boolean;
 };
 const MultiValueLabelStyleContext = createContext<MultiValueLabelStyle>({
   fontSize: "12px",
   fontWeight: 500,
   cursor: undefined,
-  title: true,
+  tooltips: true,
 });
 
 const SortableMultiValue = SortableElement(
@@ -75,14 +81,9 @@ const SortableMultiValue = SortableElement(
 const SortableMultiValueLabel = (
   props: MultiValueGenericProps<SingleValue, true, GroupBase<SingleValue>>,
 ) => {
-  const { title: showTitle, ...style } = useContext(
-    MultiValueLabelStyleContext,
-  );
-  const tooltip = props.data?.tooltip;
-  const innerProps =
-    showTitle && !tooltip
-      ? { ...props.innerProps, title: props.data?.label || "" }
-      : props.innerProps;
+  const { tooltips, ...style } = useContext(MultiValueLabelStyleContext);
+  // With valueTooltips off, the label's own content (e.g. a hover card) owns hover.
+  const tooltip = tooltips ? props.data?.tooltip : undefined;
   const label = (
     <span
       style={{
@@ -92,22 +93,41 @@ const SortableMultiValueLabel = (
         ...style,
       }}
     >
-      <components.MultiValueLabel {...props} innerProps={innerProps} />
+      <components.MultiValueLabel {...props} />
     </span>
   );
-  return tooltip ? <Tooltip content={tooltip}>{label}</Tooltip> : label;
+  return tooltip ? (
+    <Tooltip content={tooltip} delayDuration={OPTION_HOVER_DELAY_MS}>
+      {label}
+    </Tooltip>
+  ) : (
+    label
+  );
 };
+
+// Whether a menu row reads as selected, when that isn't just its value being picked.
+const OptionCheckedContext = createContext<((value: string) => boolean) | null>(
+  null,
+);
 
 const OptionWithTooltip = (
   props: OptionProps<SingleValue, true, GroupBase<SingleValue>>,
 ) => {
+  const isChecked = useContext(OptionCheckedContext);
+  const innerProps = isChecked
+    ? { ...props.innerProps, "aria-selected": isChecked(props.data.value) }
+    : props.innerProps;
   const tooltip = props.data?.tooltip;
-  if (!tooltip) return <components.Option {...props} />;
+  if (!tooltip) return <components.Option {...props} innerProps={innerProps} />;
   // Anchored to the label, not the full-width row, so the tooltip sits beside
   // the text and stays out of the way while moving down the list.
   return (
-    <components.Option {...props}>
-      <Tooltip content={tooltip} side="right">
+    <components.Option {...props} innerProps={innerProps}>
+      <Tooltip
+        content={tooltip}
+        side="right"
+        delayDuration={OPTION_HOVER_DELAY_MS}
+      >
         <span style={{ display: "inline-block" }}>{props.children}</span>
       </Tooltip>
     </components.Option>
@@ -131,6 +151,7 @@ const Input = (props: InputProps) => {
 // Hide heading only for the first *visible* group when its label is empty.
 // If the first group has all options selected (group hidden), the second group
 // becomes the first visible one and should not show an empty heading either.
+// A menu that keeps selected options shows every group.
 function GroupHeading(
   props: React.ComponentProps<typeof components.GroupHeading>,
 ) {
@@ -139,13 +160,17 @@ function GroupHeading(
   const selectProps = props.selectProps as {
     options?: GroupedValue[];
     value?: SingleValue[];
+    hideSelectedOptions?: boolean;
   };
+  const hidesSelected = selectProps?.hideSelectedOptions !== false;
   const options = selectProps?.options ?? [];
   const selectedSet = new Set(
     (selectProps?.value ?? []).map((v) => v?.value).filter(Boolean),
   );
   const firstVisibleGroup = options.find((g) =>
-    (g?.options ?? []).some((opt) => opt.value && !selectedSet.has(opt.value)),
+    (g?.options ?? []).some(
+      (opt) => opt.value && !(hidesSelected && selectedSet.has(opt.value)),
+    ),
   );
   const isFirstVisibleGroup = firstVisibleGroup === group;
   const hasLabel = label && label !== "";
@@ -161,63 +186,33 @@ function GroupHeading(
   );
 }
 
-function CopyButton({ value }: { value: string[] }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const text = JSON.stringify(value);
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 750);
-    });
-  };
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  return (
-    <Tooltip
-      content={copied ? "Copied" : "Copy to clipboard"}
-      open={copied ? true : undefined}
-    >
-      <button
-        type="button"
-        className="gb-multi-select__copy-button"
-        onClick={handleCopy}
-        onMouseDown={handleMouseDown}
-      >
-        <PiCopy />
-      </button>
-    </Tooltip>
-  );
-}
-
-function IndicatorsContainerWithCopyButton(
+function IndicatorsContainerWithExtras(
   props: React.ComponentProps<typeof components.IndicatorsContainer>,
 ) {
   const selectProps = props.selectProps as unknown as {
     showCopyButton?: boolean;
+    extraIndicator?: ReactNode;
     value?: Array<{ value: string; label: string }>;
   };
 
-  const showCopy = selectProps?.showCopyButton === true;
   const options = selectProps?.value;
+  const values = options?.map((opt) => opt.value) ?? [];
+  const showCopy = selectProps?.showCopyButton === true && values.length > 0;
+  const extra = selectProps?.extraIndicator;
 
-  if (!showCopy || !options || options.length === 0) {
+  if (!showCopy && !extra) {
     return <components.IndicatorsContainer {...props} />;
   }
 
-  // Extract just the value strings from the option objects
-  const values = options.map((opt) => opt.value);
-
   return (
     <components.IndicatorsContainer {...props}>
-      <CopyButton value={values} />
+      {extra}
+      {showCopy ? (
+        <CopyFieldIndicator
+          value={JSON.stringify(values)}
+          className="gb-multi-select__copy-button"
+        />
+      ) : null}
       {props.children}
     </components.IndicatorsContainer>
   );
@@ -234,6 +229,8 @@ function CustomClearIndicator(props: ClearIndicatorProps<ColorOption, true>) {
 function CustomMultiValueRemove(
   props: React.ComponentProps<typeof components.MultiValueRemove>,
 ) {
+  // Nothing to remove from a field that can't change.
+  if (props.selectProps.isDisabled) return null;
   return (
     <span style={{ display: "flex", alignSelf: "stretch" }}>
       <components.MultiValueRemove
@@ -279,8 +276,15 @@ export type MultiSelectFieldProps = Omit<
   placeholder?: string;
   options: (Option | GroupedValue)[];
   initialOption?: string;
-  onChange: (value: string[]) => void;
+  // `action` tells removing a chip apart from picking in the menu.
+  onChange: (
+    value: string[],
+    action?: ActionMeta<SingleValue>["action"],
+  ) => void;
+  /** Sorts the menu options and lets selected chips be dragged to reorder. */
   sort?: boolean;
+  /** Overrides `sort` for the menu only, so chips stay draggable. */
+  sortOptions?: boolean;
   customStyles?: StylesConfig<ColorOption, true>;
   customClassName?: string;
   closeMenuOnSelect?: boolean;
@@ -292,16 +296,36 @@ export type MultiSelectFieldProps = Omit<
   formatGroupLabel?: (value: GroupedValue) => ReactNode;
   onPaste?: (e: React.ClipboardEvent<HTMLInputElement>) => void;
   isOptionDisabled?: (_: Option) => boolean;
+  /** Keep chosen options in the menu (e.g. to show checkmarks) instead of hiding them. */
+  hideSelectedOptions?: boolean;
+  /** Whether a menu row is announced as selected, when rows can be covered by other picks. */
+  isOptionChecked?: (value: string) => boolean;
+  filterOption?: (
+    option: FilterOptionOption<SingleValue>,
+    inputValue: string,
+  ) => boolean;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   noMenu?: boolean;
   showCopyButton?: boolean;
+  /** Rendered before the copy button and dropdown caret. */
+  extraIndicator?: ReactNode;
   size?: MultiSelectFieldSize;
   /** Preserve the pre-design-system 36px control height. */
   legacyHeight?: boolean;
-  valueTitles?: boolean;
+  /** Tallest the open menu grows before it scrolls, in px (default 300). */
+  maxMenuHeight?: number;
+  /** Names the control when its visible label isn't the `label` prop. */
+  "aria-label"?: string;
+  /** Off for a short list picked only from the menu: no typing to search. */
+  isSearchable?: boolean;
+  /** Hover text on each chosen value: its option's tooltip. */
+  valueTooltips?: boolean;
   labelSize?: TextSizes;
   labelWeight?: TextWeights;
   errorLevel?: "error" | "warning";
   legacyLabelFormatting?: boolean;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
 };
 
 const MultiSelectField: FC<MultiSelectFieldProps> = ({
@@ -311,6 +335,7 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
   initialOption,
   placeholder = "Select...",
   sort = true,
+  sortOptions = sort,
   disabled,
   autoFocus,
   customStyles,
@@ -321,23 +346,33 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
   formatGroupLabel,
   onPaste: userOnPaste,
   isOptionDisabled,
+  hideSelectedOptions,
+  isOptionChecked,
+  filterOption,
+  onKeyDown,
   noMenu,
   required,
   pattern,
   showCopyButton = true,
+  extraIndicator,
   size,
   legacyHeight,
-  valueTitles = true,
+  maxMenuHeight,
+  "aria-label": ariaLabel,
+  valueTooltips = true,
+  isSearchable = true,
   labelSize,
   labelWeight = "semibold",
   errorLevel = "error",
   legacyLabelFormatting = true,
+  patternMessage,
   ...otherProps
 }) => {
+  const patternHint = usePatternHint(pattern, patternMessage);
   const resolvedSize = size ?? "md";
   const usesLegacyHeight = legacyHeight ?? size === undefined;
   const styleSize = usesLegacyHeight ? "legacy" : resolvedSize;
-  const [map, sorted] = useSelectOptions(options, initialOption, sort);
+  const [map, sorted] = useSelectOptions(options, initialOption, sortOptions);
   // Creatable values may not exist in `options`; keep them as chips rather than dropping them.
   const selected = value
     .map((v) => map.get(v) ?? (creatable ? { label: v, value: v } : undefined))
@@ -394,31 +429,26 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
       }
 
       if (Array.isArray(parsed)) {
-        let newValues = parsed
-          .map((v) => String(v))
-          .filter(Boolean)
-          .filter((v) => {
-            if (!pattern) return true;
-            return new RegExp(pattern).test(v);
-          })
-          .filter((v) => {
-            if (creatable) return true;
-            return map.has(v);
-          });
+        const known = patternHint
+          .keep(parsed.map((v) => String(v)).filter(Boolean))
+          .filter((v) => creatable || map.has(v));
+        // Values it knows are taken as values, even any it can't add, rather
+        // than left as search text.
+        if (!known.length) return;
+        event.preventDefault();
+        event.stopPropagation();
 
-        // Remove duplicates within pasted values AND against existing values
+        // A disabled option can't be picked, so it can't be pasted either; nor
+        // a value it already has, or one pasted twice.
         const seen = new Set(value);
-        newValues = newValues.filter((v) => {
+        const newValues = known.filter((v) => {
+          const option = map.get(v);
+          if (option && isOptionDisabled?.(option)) return false;
           if (seen.has(v)) return false;
           seen.add(v);
           return true;
         });
-
-        if (newValues.length > 0) {
-          event.preventDefault();
-          event.stopPropagation();
-          onChange([...value, ...newValues]);
-        }
+        if (newValues.length > 0) onChange([...value, ...newValues]);
       }
     });
 
@@ -454,6 +484,27 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
             : ReactSelectProps.styles.control(base, state)),
           minHeight: usesLegacyHeight ? 36 : sizeMinHeight[resolvedSize],
         }),
+        multiValueLabel: (
+          base: CSSObjectWithLabel,
+          state: MultiValueProps<ColorOption, true, GroupBase<ColorOption>>,
+        ) => {
+          const styled = customStyles?.multiValueLabel
+            ? customStyles.multiValueLabel(
+                ReactSelectProps.styles.multiValueLabel(base),
+                state,
+              )
+            : ReactSelectProps.styles.multiValueLabel(base);
+          // With no remove button, the label closes the tag as it opens it. It
+          // still takes the pointer, so its tooltip or hover card reads while the
+          // field can't change.
+          return state.selectProps.isDisabled
+            ? {
+                ...styled,
+                paddingRight: styled.paddingLeft ?? base.paddingLeft,
+                pointerEvents: "auto",
+              }
+            : styled;
+        },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         valueContainer: (base: any) => ({
           ...base,
@@ -469,196 +520,221 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
       fontSize: !usesLegacyHeight && resolvedSize === "lg" ? "14px" : "12px",
       fontWeight: 500,
       cursor: sort ? "grab" : undefined,
-      title: valueTitles,
+      tooltips: valueTooltips,
     }),
-    [resolvedSize, sort, usesLegacyHeight, valueTitles],
+    [resolvedSize, sort, usesLegacyHeight, valueTooltips],
   );
   return (
-    <MultiValueLabelStyleContext.Provider value={labelStyle}>
-      <Field
-        {...fieldProps}
-        customClassName={clsx(customClassName, {
-          "cursor-disabled": disabled,
-        })}
-        render={(id, ref) => {
-          return (
-            <>
-              {!legacyLabelFormatting &&
-                label !== undefined &&
-                (typeof label === "string" ? (
-                  <Text
-                    as="label"
-                    htmlFor={id}
-                    size={labelSize ?? "md"}
-                    weight={labelWeight}
-                  >
-                    {label}
-                  </Text>
-                ) : (
-                  label
-                ))}
-              <div style={{ position: "relative" }}>
-                <Component
-                  className={clsx(`gb-multi-select--${styleSize}`, {
-                    error: !!error && errorLevel === "error",
-                    warning: !!error && errorLevel === "warning",
-                  })}
-                  onPaste={handlePaste}
-                  showCopyButton={showCopyButton}
-                  classNamePrefix="gb-multi-select"
-                  helperClass={`multi-select-container gb-multi-select--${styleSize}`}
-                  axis="xy"
-                  shouldCancelStart={() => !sort}
-                  onSortEnd={(s, e) => {
-                    onSortEnd(s, e);
-                    // The following is a hack to clean up elements that might be
-                    // left in the dom after dragging. Hopefully we can remove this
-                    // if react-select and react-sortable fixes it.
-                    setTimeout(() => {
-                      const nodes = document.querySelectorAll(
-                        "body > .multi-select-container",
+    <OptionCheckedContext.Provider value={isOptionChecked ?? null}>
+      <MultiValueLabelStyleContext.Provider value={labelStyle}>
+        <Field
+          {...fieldProps}
+          customClassName={clsx(customClassName, {
+            "cursor-disabled": disabled,
+          })}
+          render={(id, ref) => {
+            return (
+              <>
+                {!legacyLabelFormatting &&
+                  label !== undefined &&
+                  (typeof label === "string" ? (
+                    <Text
+                      as="label"
+                      htmlFor={id}
+                      size={labelSize ?? "md"}
+                      weight={labelWeight}
+                    >
+                      {label}
+                    </Text>
+                  ) : (
+                    label
+                  ))}
+                <div style={{ position: "relative" }}>
+                  <Component
+                    className={clsx(`gb-multi-select--${styleSize}`, {
+                      error: !!error && errorLevel === "error",
+                      warning: !!error && errorLevel === "warning",
+                    })}
+                    onPaste={handlePaste}
+                    showCopyButton={showCopyButton}
+                    extraIndicator={extraIndicator}
+                    classNamePrefix="gb-multi-select"
+                    helperClass={`multi-select-container gb-multi-select--${styleSize}`}
+                    axis="xy"
+                    shouldCancelStart={() => !sort || !!disabled}
+                    onSortEnd={(s, e) => {
+                      onSortEnd(s, e);
+                      // The following is a hack to clean up elements that might be
+                      // left in the dom after dragging. Hopefully we can remove this
+                      // if react-select and react-sortable fixes it.
+                      setTimeout(() => {
+                        const nodes = document.querySelectorAll(
+                          "body > .multi-select-container",
+                        );
+                        nodes.forEach((n) => {
+                          n.remove();
+                        });
+                      }, 100);
+                    }}
+                    distance={4}
+                    getHelperDimensions={({ node }) =>
+                      node.getBoundingClientRect()
+                    }
+                    inputId={id}
+                    aria-label={ariaLabel}
+                    ref={ref}
+                    formatOptionLabel={formatOptionLabel}
+                    formatGroupLabel={formatGroupLabel}
+                    isDisabled={disabled || false}
+                    options={sorted}
+                    isMulti={true}
+                    onChange={(selected, meta) => {
+                      patternHint.clear();
+                      onChange(
+                        selected?.map((s) => s.value) ?? [],
+                        meta.action,
                       );
-                      nodes.forEach((n) => {
-                        n.remove();
-                      });
-                    }, 100);
-                  }}
-                  distance={4}
-                  getHelperDimensions={({ node }) =>
-                    node.getBoundingClientRect()
-                  }
-                  id={id}
-                  ref={ref}
-                  formatOptionLabel={formatOptionLabel}
-                  formatGroupLabel={formatGroupLabel}
-                  isDisabled={disabled || false}
-                  options={sorted}
-                  isMulti={true}
-                  onChange={(selected) => {
-                    onChange(selected?.map((s) => s.value) ?? []);
-                  }}
-                  isValidNewOption={(value) => {
-                    if (!pattern) return !!value;
-                    return new RegExp(pattern).test(value);
-                  }}
-                  components={{
-                    MultiValue: SortableMultiValue,
-                    MultiValueLabel: SortableMultiValueLabel,
-                    MultiValueRemove: CustomMultiValueRemove,
-                    Option: OptionWithTooltip,
-                    Input,
-                    ClearIndicator: CustomClearIndicator,
-                    GroupHeading,
-                    ...(showCopyButton
-                      ? {
-                          IndicatorsContainer:
-                            IndicatorsContainerWithCopyButton,
-                        }
-                      : {}),
-                    ...(creatable && noMenu
-                      ? {
-                          Menu: () => null,
-                          DropdownIndicator: () => null,
-                          IndicatorSeparator: () => null,
-                        }
-                      : creatable
+                    }}
+                    isValidNewOption={(value) =>
+                      !!value && patternHint.fits(value)
+                    }
+                    onInputChange={(text, meta) => {
+                      if (meta.action === "input-change") {
+                        patternHint.typed(text);
+                      } else if (meta.action === "input-blur") {
+                        patternHint.keep([meta.prevInputValue]);
+                      }
+                    }}
+                    components={{
+                      MultiValue: SortableMultiValue,
+                      MultiValueLabel: SortableMultiValueLabel,
+                      MultiValueRemove: CustomMultiValueRemove,
+                      Option: OptionWithTooltip,
+                      Input,
+                      ClearIndicator: CustomClearIndicator,
+                      GroupHeading,
+                      ...(showCopyButton || extraIndicator
+                        ? { IndicatorsContainer: IndicatorsContainerWithExtras }
+                        : {}),
+                      ...(creatable && noMenu
                         ? {
-                            DropdownIndicator: CustomDropdownIndicator,
+                            Menu: () => null,
+                            DropdownIndicator: () => null,
                             IndicatorSeparator: () => null,
-                            MenuList: (props) => {
-                              return (
-                                <>
-                                  <div
-                                    style={{
-                                      fontWeight: 500,
-                                      fontSize: "var(--font-size-1)",
-                                      marginLeft: "var(--space-2)",
-                                      marginRight: "var(--space-2)",
-                                      marginTop: "var(--space-2)",
-                                      marginBottom: "var(--space-1)",
-                                    }}
-                                  >
-                                    Select an option or create one
-                                  </div>
-                                  <components.MenuList {...props} />
-                                </>
-                              );
-                            },
                           }
-                        : {
-                            DropdownIndicator: CustomDropdownIndicator,
-                            IndicatorSeparator: () => null,
-                          }),
-                  }}
-                  {...(creatable && noMenu
-                    ? {
-                        // Prevent multi-select from submitting if you type the same value twice
-                        onKeyDown: (e) => {
-                          const v = (e.target as HTMLInputElement).value;
-                          if (e.code === "Enter" && (!v || value.includes(v))) {
-                            e.preventDefault();
-                          }
-                        },
-                      }
-                    : {})}
-                  closeMenuOnSelect={closeMenuOnSelect}
-                  autoFocus={autoFocus}
-                  value={selected}
-                  {...(creatable
-                    ? {
-                        formatCreateLabel: (input: string) => {
-                          return (
-                            <span>
-                              <Text as="span" color="text-mid">
-                                Create
-                              </Text>{" "}
-                              <Badge
-                                color="violet"
-                                variant="soft"
-                                radius="small"
-                                label={input}
-                              />
-                            </span>
-                          );
-                        },
-                      }
-                    : {})}
-                  placeholder={initialOption ?? placeholder}
-                  isOptionDisabled={isOptionDisabled}
-                  {...{ ...ReactSelectProps, ...mergeStyles }}
-                />
-                {required && (
-                  <input
-                    tabIndex={-1}
-                    autoComplete="off"
-                    style={{
-                      opacity: 0,
-                      width: "100%",
-                      height: 0,
-                      position: "absolute",
-                      pointerEvents: "none",
+                        : creatable
+                          ? {
+                              DropdownIndicator: CustomDropdownIndicator,
+                              IndicatorSeparator: () => null,
+                              MenuList: (props) => {
+                                return (
+                                  <>
+                                    <div
+                                      style={{
+                                        fontWeight: 500,
+                                        fontSize: "var(--font-size-1)",
+                                        marginLeft: "var(--space-2)",
+                                        marginRight: "var(--space-2)",
+                                        marginTop: "var(--space-2)",
+                                        marginBottom: "var(--space-1)",
+                                      }}
+                                    >
+                                      Select an option or create one
+                                    </div>
+                                    <VirtualizedMenuList {...props} />
+                                  </>
+                                );
+                              },
+                            }
+                          : {
+                              DropdownIndicator: CustomDropdownIndicator,
+                              IndicatorSeparator: () => null,
+                              MenuList: VirtualizedMenuList,
+                            }),
                     }}
-                    value={value.join(",")}
-                    onChange={() => {}}
-                    onFocus={() => {
-                      if (ref?.current) {
-                        ref.current.focus();
+                    onKeyDown={(e) => {
+                      const v = (e.target as HTMLInputElement).value;
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        patternHint.keep([v]);
+                      }
+                      if (onKeyDown) return onKeyDown(e);
+                      // Prevent multi-select from submitting if you type the same value twice
+                      if (
+                        creatable &&
+                        noMenu &&
+                        e.code === "Enter" &&
+                        (!v || value.includes(v))
+                      ) {
+                        e.preventDefault();
                       }
                     }}
-                    required
+                    closeMenuOnSelect={closeMenuOnSelect}
+                    maxMenuHeight={maxMenuHeight}
+                    autoFocus={autoFocus}
+                    value={selected}
+                    {...(creatable
+                      ? {
+                          formatCreateLabel: (input: string) => {
+                            return (
+                              <span>
+                                <Text as="span" color="text-mid">
+                                  Create
+                                </Text>{" "}
+                                <Badge
+                                  color="violet"
+                                  variant="soft"
+                                  radius="small"
+                                  label={input}
+                                />
+                              </span>
+                            );
+                          },
+                        }
+                      : {})}
+                    placeholder={initialOption ?? placeholder}
+                    isOptionDisabled={isOptionDisabled}
+                    hideSelectedOptions={hideSelectedOptions}
+                    filterOption={filterOption}
+                    {...{ ...ReactSelectProps, ...mergeStyles }}
+                    isSearchable={isSearchable}
                   />
-                )}
-              </div>
-              {error && (
-                <HelperText status={errorLevel} mt="1">
-                  {error}
-                </HelperText>
-              )}
-            </>
-          );
-        }}
-      />
-    </MultiValueLabelStyleContext.Provider>
+                  {required && (
+                    <input
+                      tabIndex={-1}
+                      autoComplete="off"
+                      style={{
+                        opacity: 0,
+                        width: "100%",
+                        height: 0,
+                        position: "absolute",
+                        pointerEvents: "none",
+                      }}
+                      value={value.join(",")}
+                      onChange={() => {}}
+                      onFocus={() => {
+                        if (ref?.current) {
+                          ref.current.focus();
+                        }
+                      }}
+                      required
+                    />
+                  )}
+                </div>
+                {error ? (
+                  <HelperText status={errorLevel} mt="1">
+                    {error}
+                  </HelperText>
+                ) : patternHint.hint ? (
+                  <HelperText status="error" mt="1">
+                    {patternHint.hint}
+                  </HelperText>
+                ) : null}
+              </>
+            );
+          }}
+        />
+      </MultiValueLabelStyleContext.Provider>
+    </OptionCheckedContext.Provider>
   );
 };
 

@@ -11,12 +11,18 @@ import {
 } from "shared/validators";
 import {
   applyTimestampColumn,
-  getCommonColumns,
+  createEmptyFunnelStep,
+  getAvailableDimensionColumns,
+  getQueryTimeoutErrorMessage,
   getColumnTopValues,
+  normalizeFunnelStepOrder,
   normalizeTimelessSqlConfig,
   resolveSqlPreviewTimestamp,
+  stripExplorerDraftFields,
   validateDimensions,
   type ExplorerDraftConfig,
+  buildExplorationTableColumnFormats,
+  formatExplorationTableCell,
 } from "@/enterprise/components/ProductAnalytics/util";
 
 function makeColumn(overrides: Partial<ColumnInterface>): ColumnInterface {
@@ -33,7 +39,7 @@ function makeColumn(overrides: Partial<ColumnInterface>): ColumnInterface {
   };
 }
 
-// getCommonColumns only reads `columns` and `userIdTypes` off the fact table.
+// getAvailableDimensionColumns only reads `columns` and `userIdTypes` off the fact table.
 function makeFactTable(
   columns: ColumnInterface[],
   userIdTypes: string[] = [],
@@ -60,9 +66,11 @@ function factTableDataset(): ExplorationDataset {
 
 const noFactMetric = () => null;
 
-describe("getCommonColumns", () => {
+describe("getAvailableDimensionColumns", () => {
   it("returns empty when dataset is null", () => {
-    expect(getCommonColumns(null, () => null, noFactMetric)).toEqual([]);
+    expect(
+      getAvailableDimensionColumns(null, () => null, noFactMetric),
+    ).toEqual([]);
   });
 
   it("returns empty when the dataset has no values", () => {
@@ -71,7 +79,9 @@ describe("getCommonColumns", () => {
       factTableId: "ft_1",
       values: [],
     };
-    expect(getCommonColumns(dataset, () => null, noFactMetric)).toEqual([]);
+    expect(
+      getAvailableDimensionColumns(dataset, () => null, noFactMetric),
+    ).toEqual([]);
   });
 
   it("includes only top-level string columns, sorted by name", () => {
@@ -83,10 +93,10 @@ describe("getCommonColumns", () => {
     ]);
 
     expect(
-      getCommonColumns(factTableDataset(), () => ft, noFactMetric),
+      getAvailableDimensionColumns(factTableDataset(), () => ft, noFactMetric),
     ).toEqual([
-      { column: "browser", name: "Browser" },
-      { column: "country", name: "Country" },
+      { column: "browser", name: "Browser", datatype: "string" },
+      { column: "country", name: "Country", datatype: "string" },
     ]);
   });
 
@@ -101,8 +111,8 @@ describe("getCommonColumns", () => {
     );
 
     expect(
-      getCommonColumns(factTableDataset(), () => ft, noFactMetric),
-    ).toEqual([{ column: "country", name: "Country" }]);
+      getAvailableDimensionColumns(factTableDataset(), () => ft, noFactMetric),
+    ).toEqual([{ column: "country", name: "Country", datatype: "string" }]);
   });
 
   it("expands string JSON fields into dot-notation columns", () => {
@@ -121,11 +131,11 @@ describe("getCommonColumns", () => {
     ]);
 
     expect(
-      getCommonColumns(factTableDataset(), () => ft, noFactMetric),
+      getAvailableDimensionColumns(factTableDataset(), () => ft, noFactMetric),
     ).toEqual([
-      { column: "country", name: "Country" },
-      { column: "props.city", name: "Props.city" },
-      { column: "props.plan", name: "Props.plan" },
+      { column: "country", name: "Country", datatype: "string" },
+      { column: "props.city", name: "Props.city", datatype: "string" },
+      { column: "props.plan", name: "Props.plan", datatype: "string" },
     ]);
   });
 
@@ -142,8 +152,8 @@ describe("getCommonColumns", () => {
     ]);
 
     expect(
-      getCommonColumns(factTableDataset(), () => ft, noFactMetric),
-    ).toEqual([{ column: "country", name: "Country" }]);
+      getAvailableDimensionColumns(factTableDataset(), () => ft, noFactMetric),
+    ).toEqual([{ column: "country", name: "Country", datatype: "string" }]);
   });
 
   it("falls back to the column id when a JSON column has no name", () => {
@@ -157,8 +167,10 @@ describe("getCommonColumns", () => {
     ]);
 
     expect(
-      getCommonColumns(factTableDataset(), () => ft, noFactMetric),
-    ).toEqual([{ column: "props.plan", name: "props.plan" }]);
+      getAvailableDimensionColumns(factTableDataset(), () => ft, noFactMetric),
+    ).toEqual([
+      { column: "props.plan", name: "props.plan", datatype: "string" },
+    ]);
   });
 
   it("maps data_source columnTypes to string columns", () => {
@@ -184,9 +196,9 @@ describe("getCommonColumns", () => {
       ],
     };
 
-    expect(getCommonColumns(dataset, () => null, noFactMetric)).toEqual([
-      { column: "country", name: "country" },
-    ]);
+    expect(
+      getAvailableDimensionColumns(dataset, () => null, noFactMetric),
+    ).toEqual([{ column: "country", name: "country", datatype: "string" }]);
   });
 
   it("offers every scalar column of a sql dataset, but not `other`", () => {
@@ -216,11 +228,13 @@ describe("getCommonColumns", () => {
       ],
     };
 
-    expect(getCommonColumns(dataset, () => null, noFactMetric)).toEqual([
-      { column: "active", name: "active" },
-      { column: "installs", name: "installs" },
-      { column: "month", name: "month" },
-      { column: "plan", name: "plan" },
+    expect(
+      getAvailableDimensionColumns(dataset, () => null, noFactMetric),
+    ).toEqual([
+      { column: "active", name: "active", datatype: "boolean" },
+      { column: "installs", name: "installs", datatype: "number" },
+      { column: "month", name: "month", datatype: "date" },
+      { column: "plan", name: "plan", datatype: "string" },
     ]);
   });
 
@@ -264,8 +278,12 @@ describe("getCommonColumns", () => {
       }) as FactMetricInterface;
 
     expect(
-      getCommonColumns(dataset, getFactTableById, getFactMetricById),
-    ).toEqual([{ column: "country", name: "Country" }]);
+      getAvailableDimensionColumns(
+        dataset,
+        getFactTableById,
+        getFactMetricById,
+      ),
+    ).toEqual([{ column: "country", name: "Country", datatype: "string" }]);
   });
 
   it("excludes columns a ratio metric's denominator table can't resolve", () => {
@@ -304,8 +322,12 @@ describe("getCommonColumns", () => {
       }) as FactMetricInterface;
 
     expect(
-      getCommonColumns(dataset, getFactTableById, getFactMetricById),
-    ).toEqual([{ column: "country", name: "Country" }]);
+      getAvailableDimensionColumns(
+        dataset,
+        getFactTableById,
+        getFactMetricById,
+      ),
+    ).toEqual([{ column: "country", name: "Country", datatype: "string" }]);
   });
 });
 
@@ -400,6 +422,50 @@ describe("getColumnTopValues", () => {
       ).sort(),
     ).toEqual(["CA", "MX", "US"]);
   });
+
+  it("includes top values from a ratio metric's denominator fact table, not just the numerator", () => {
+    const dataset: ExplorationDataset = {
+      type: "metric",
+      values: [
+        {
+          type: "metric",
+          name: "a",
+          rowFilters: [],
+          metricId: "met_a",
+          unit: null,
+          denominatorUnit: null,
+        },
+      ],
+    };
+
+    const numeratorFt = makeFactTable([
+      makeColumn({ column: "country", topValues: ["US"] }),
+    ]);
+    const denominatorFt = makeFactTable([
+      makeColumn({ column: "country", topValues: ["CA"] }),
+    ]);
+
+    const getFactTableById = (id: string) =>
+      id === "ft_numerator"
+        ? numeratorFt
+        : id === "ft_denominator"
+          ? denominatorFt
+          : null;
+    const getFactMetricById = () =>
+      ({
+        numerator: { factTableId: "ft_numerator" },
+        denominator: { factTableId: "ft_denominator" },
+      }) as FactMetricInterface;
+
+    expect(
+      getColumnTopValues(
+        dataset,
+        "country",
+        getFactTableById,
+        getFactMetricById,
+      ).sort(),
+    ).toEqual(["CA", "US"]);
+  });
 });
 
 describe("validateDimensions", () => {
@@ -476,6 +542,45 @@ describe("validateDimensions", () => {
     expect(
       validateDimensions(config, () => ft, noFactMetric).dimensions,
     ).toEqual([]);
+  });
+
+  it("keeps dimensions when the fact table can't be resolved at all", () => {
+    const config = makeConfig([
+      { dimensionType: "static", column: "country", values: ["US"] },
+    ]);
+
+    expect(
+      validateDimensions(config, () => null, noFactMetric).dimensions,
+    ).toEqual(config.dimensions);
+  });
+
+  it("keeps dimensions on a sql dataset with no known columnTypes", () => {
+    const config: ExplorationConfig = {
+      ...makeConfig([
+        { dimensionType: "dynamic", column: "country", maxValues: 5 },
+      ]),
+      type: "sql",
+      dataset: {
+        type: "sql",
+        sql: "SELECT * FROM events",
+        timestampColumn: null,
+        columnTypes: {},
+        values: [
+          {
+            type: "sql",
+            name: "value",
+            rowFilters: [],
+            valueType: "count",
+            valueColumn: null,
+            unit: null,
+          },
+        ],
+      },
+    };
+
+    expect(
+      validateDimensions(config, () => null, noFactMetric).dimensions,
+    ).toEqual(config.dimensions);
   });
 });
 
@@ -607,5 +712,224 @@ describe("resolveSqlPreviewTimestamp", () => {
         inferredTimestamp: "created_at",
       }),
     ).toBe(null);
+  });
+});
+
+describe("getQueryTimeoutErrorMessage", () => {
+  it("suggests fewer steps for funnels", () => {
+    expect(getQueryTimeoutErrorMessage("funnel")).toBe(
+      "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+    );
+  });
+
+  it("suggests only a shorter date range otherwise", () => {
+    expect(getQueryTimeoutErrorMessage("metric")).toBe(
+      "This query is taking longer than expected. Try a shorter date range, then run again.",
+    );
+  });
+});
+
+describe("normalizeFunnelStepOrder", () => {
+  const step = (name: string) => createEmptyFunnelStep({ name });
+
+  it("renumbers default names by position and keeps custom names", () => {
+    // Inserted after step 1: [Step 1, new "Step 2", old "Step 2", custom]
+    const result = normalizeFunnelStepOrder([
+      step("Step 1"),
+      step("Step 2"),
+      step("Step 2"),
+      step("Checkout"),
+    ]);
+    expect(result.map((s) => s.name)).toEqual([
+      "Step 1",
+      "Step 2",
+      "Step 3",
+      "Checkout",
+    ]);
+  });
+
+  it("clears optional and conversion window on the first step only", () => {
+    const later = {
+      ...step("b"),
+      optional: true,
+      conversionWindow: { unit: "days" as const, value: 2 },
+    };
+    const result = normalizeFunnelStepOrder([{ ...later, name: "a" }, later]);
+    expect(result[0]).toMatchObject({
+      name: "a",
+      optional: false,
+      conversionWindow: null,
+    });
+    expect(result[1]).toBe(later);
+  });
+
+  it("keeps step objects when nothing changes", () => {
+    const steps = [step("Step 1"), step("Checkout")];
+    const result = normalizeFunnelStepOrder(steps);
+    expect(result[0]).toBe(steps[0]);
+    expect(result[1]).toBe(steps[1]);
+    expect(normalizeFunnelStepOrder([])).toEqual([]);
+  });
+});
+
+describe("stripExplorerDraftFields", () => {
+  function lineDraft(
+    chartSettings?: ExplorerDraftConfig["chartSettings"],
+  ): ExplorerDraftConfig {
+    return {
+      type: "sql",
+      datasource: "ds_1",
+      chartType: "line",
+      dateRange: {
+        predefined: "last7Days",
+        startDate: null,
+        endDate: null,
+        lookbackValue: null,
+        lookbackUnit: null,
+      },
+      dimensions: [
+        { dimensionType: "date", column: "date", dateGranularity: "auto" },
+      ],
+      dataset: {
+        type: "sql",
+        sql: "SELECT 1",
+        timestampColumn: "created_at",
+        columnTypes: { created_at: "date" },
+        values: [],
+      },
+      ...(chartSettings ? { chartSettings } : {}),
+    } as ExplorerDraftConfig;
+  }
+
+  it("keeps anchorYAxisToZero when it is turned off", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ anchorYAxisToZero: false }))
+        .chartSettings,
+    ).toEqual({ anchorYAxisToZero: false });
+  });
+
+  it("drops anchorYAxisToZero when it is the default (true)", () => {
+    expect(
+      stripExplorerDraftFields(lineDraft({ anchorYAxisToZero: true })),
+    ).not.toHaveProperty("chartSettings");
+  });
+
+  it("leaves chartSettings absent when nothing is set", () => {
+    expect(stripExplorerDraftFields(lineDraft())).not.toHaveProperty(
+      "chartSettings",
+    );
+  });
+
+  it("keeps custom axis labels alongside an unanchored axis", () => {
+    expect(
+      stripExplorerDraftFields(
+        lineDraft({
+          categoryAxisLabel: " Day ",
+          valueAxisLabel: "",
+          anchorYAxisToZero: false,
+        }),
+      ).chartSettings,
+    ).toEqual({
+      categoryAxisLabel: "Day",
+      valueAxisLabel: "",
+      anchorYAxisToZero: false,
+    });
+  });
+
+  it("keeps custom axis labels but drops a default anchorYAxisToZero", () => {
+    expect(
+      stripExplorerDraftFields(
+        lineDraft({ valueAxisLabel: "Revenue", anchorYAxisToZero: true }),
+      ).chartSettings,
+    ).toEqual({ valueAxisLabel: "Revenue" });
+  });
+});
+
+describe("formatExplorationTableCell", () => {
+  it("leaves label columns untouched even when they look numeric", () => {
+    expect(formatExplorationTableCell("2026", { type: "text" })).toBe("2026");
+    expect(formatExplorationTableCell(90210, { type: "text" })).toBe("90210");
+  });
+
+  it("adds separators and fixed decimals to number columns", () => {
+    expect(
+      formatExplorationTableCell(26770, { type: "number", fractionDigits: 0 }),
+    ).toBe("26,770");
+    expect(
+      formatExplorationTableCell(1234.5, { type: "number", fractionDigits: 2 }),
+    ).toBe("1,234.50");
+  });
+
+  it("never reinterprets a string in a number column", () => {
+    expect(
+      formatExplorationTableCell("12.3%", {
+        type: "number",
+        fractionDigits: 0,
+      }),
+    ).toBe("12.3%");
+    expect(
+      formatExplorationTableCell("2026", { type: "number", fractionDigits: 0 }),
+    ).toBe("2026");
+  });
+
+  it("renders empty values as blank", () => {
+    expect(formatExplorationTableCell(null, { type: "text" })).toBe("");
+    expect(formatExplorationTableCell(undefined, undefined)).toBe("");
+  });
+});
+
+describe("buildExplorationTableColumnFormats", () => {
+  const rows = [
+    { date: "2026", count: 10, rate: 12.5, curr: 3, prev: 2.25 },
+    { date: "2025", count: 20, rate: 12.25, curr: 4, prev: null },
+  ];
+
+  it("marks label columns as text", () => {
+    const formats = buildExplorationTableColumnFormats(rows, ["date"], []);
+    expect(formats).toEqual({ date: { type: "text" } });
+  });
+
+  it("keeps decimals for a column whose values all round to zero", () => {
+    const tiny = [{ rate: 0.004 }, { rate: 0.001 }];
+    const formats = buildExplorationTableColumnFormats(tiny, [], [["rate"]]);
+    expect(formats).toEqual({ rate: { type: "number", fractionDigits: 2 } });
+    expect(formatExplorationTableCell(0.004, formats.rate)).toBe("0.00");
+  });
+
+  it("uses decimals only for columns that have fractional values", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["count"], ["rate"]],
+    );
+    expect(formats.count).toEqual({ type: "number", fractionDigits: 0 });
+    expect(formats.rate).toEqual({ type: "number", fractionDigits: 2 });
+  });
+
+  it("shares one decimal count across a grouped pair", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["curr", "prev"]],
+    );
+    expect(formats.curr).toEqual({ type: "number", fractionDigits: 2 });
+    expect(formats.prev).toEqual({ type: "number", fractionDigits: 2 });
+  });
+
+  it("gives a group its value format, keeping the shared decimal count", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["count"], ["curr", "prev"]],
+      { groupValueFormats: ["", "currency"], currency: "USD" },
+    );
+    expect(formats.count).toEqual({ type: "number", fractionDigits: 0 });
+    expect(formats.prev).toEqual({
+      type: "value",
+      format: "currency",
+      currency: "USD",
+      fractionDigits: 2,
+    });
+    expect(formatExplorationTableCell(4, formats.curr)).toBe("$4.00");
   });
 });

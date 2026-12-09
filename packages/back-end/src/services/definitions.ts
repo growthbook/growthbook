@@ -2,10 +2,13 @@ import { ReqContext } from "back-end/types/request";
 import { getMetricsForDefinitions } from "back-end/src/models/MetricModel";
 import {
   getDataSourcesByOrganization,
-  getEventIngestorRegionForOrganization,
+  getEventPipelineStatusForOrganization,
 } from "back-end/src/models/DataSourceModel";
 import { getDataSourcesWithParams } from "back-end/src/services/datasourceResponse";
-import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
+import {
+  canReadDimension,
+  findDimensionsByOrganization,
+} from "back-end/src/models/DimensionModel";
 import { getAllTags } from "back-end/src/models/TagModel";
 import { getAllFactTablesForDefinitions } from "back-end/src/models/FactTableModel";
 
@@ -39,7 +42,12 @@ export async function getDefinitionsData(context: ReqContext) {
     factMetrics,
     decisionCriteria,
     webhookSecrets,
-    eventIngestorRegion,
+    {
+      eventIngestorRegion,
+      hasManagedWarehouse,
+      hasEventForwarder,
+      eventForwarderEnvironments,
+    },
     targetingOptOutProjectIds,
   ] = await Promise.all([
     getMetricsForDefinitions(context),
@@ -59,17 +67,15 @@ export async function getDefinitionsData(context: ReqContext) {
     context.models.factMetrics.getAll(),
     context.models.decisionCriteria.getAll(),
     context.models.webhookSecrets.getAllForFrontEnd(),
-    getEventIngestorRegionForOrganization(context),
+    getEventPipelineStatusForOrganization(context),
     // Unfiltered: a project the viewer cannot read still refuses targeting,
     // so the editor must know to disable "All Projects".
     context.getTargetingOptOutProjectIds(),
   ]);
 
-  // A dimension inherits project access from its datasource, so drop any whose
-  // datasource is inaccessible or no longer exists.
   const readableDatasourceIds = new Set(datasources.map((ds) => ds.id));
   const visibleDimensions = dimensions.filter((dimension) =>
-    readableDatasourceIds.has(dimension.datasource),
+    canReadDimension(context, dimension, readableDatasourceIds),
   );
 
   return {
@@ -89,6 +95,9 @@ export async function getDefinitionsData(context: ReqContext) {
     decisionCriteria,
     webhookSecrets,
     eventIngestorRegion,
+    hasManagedWarehouse,
+    hasEventForwarder,
+    eventForwarderEnvironments,
     targetingOptOutProjectIds,
   };
 }

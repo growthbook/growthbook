@@ -1,7 +1,9 @@
 import { isEqual } from "lodash";
 import { pruneApprovalRuleReferences } from "shared/util";
+import { isDashboardEligibleAsProjectDefault } from "shared/enterprise";
 import { TeamInterface } from "shared/types/team";
 import {
+  OAuthGrantInterface,
   ManagedBy,
   ProjectInterface,
   projectValidator,
@@ -21,6 +23,8 @@ import {
   updateOrganization,
 } from "./OrganizationModel";
 import { MakeModelClass } from "./BaseModel";
+import { ApiKeyModel } from "./ApiKeyModel";
+import { COLLECTION_NAME as OAUTH_GRANTS } from "./OAuthGrantModel";
 
 function slugify(text: string): string {
   return text
@@ -56,6 +60,7 @@ const BaseClass = MakeModelClass({
   defaultValues: {
     description: "",
     settings: {},
+    owner: "",
   },
 });
 
@@ -100,6 +105,34 @@ export class ProjectModel extends BaseClass {
     return this.context.permissions.canUpdateProject(doc.id);
   }
 
+  public async setDefaultDashboard(
+    project: ProjectInterface,
+    dashboardId: string | null,
+  ) {
+    if (dashboardId !== null) {
+      // Clearing stays allowed, so an org that lost the feature can remove it.
+      if (!this.context.hasPremiumFeature("product-analytics-dashboards")) {
+        this.context.throwPlanDoesNotAllowError(
+          "Your plan does not support dashboards.",
+        );
+      }
+      const dashboard =
+        await this.context.models.dashboards.getById(dashboardId);
+      if (
+        !dashboard ||
+        !isDashboardEligibleAsProjectDefault(dashboard, project.id)
+      ) {
+        this.context.throwBadRequestError(
+          "Dashboard is not available for this Project.",
+        );
+      }
+    }
+    // undefined unsets the field.
+    await this.update(project, {
+      defaultDashboardId: dashboardId ?? undefined,
+    });
+  }
+
   protected canDelete(doc: ProjectInterface) {
     return this.context.permissions.canDeleteProject(doc.id);
   }
@@ -127,6 +160,18 @@ export class ProjectModel extends BaseClass {
       getCollection<TeamInterface>("teams").updateMany(
         { organization: this.context.org.id, "projectRoles.project": doc.id },
         { $pull: { projectRoles: { project: doc.id } } },
+      ),
+      ApiKeyModel.dangerousRemoveProjectRolesForProject(
+        this.context.org.id,
+        doc.id,
+      ),
+      // Every refresh mints an access token from these, and minting rejects a missing project.
+      getCollection<OAuthGrantInterface>(OAUTH_GRANTS).updateMany(
+        {
+          organization: this.context.org.id,
+          "permissions.projectRoles.project": doc.id,
+        },
+        { $pull: { "permissions.projectRoles": { project: doc.id } } },
       ),
     ]);
     for (const result of cleanups) {
@@ -334,6 +379,7 @@ export class ProjectModel extends BaseClass {
       publicId: project.publicId,
       restrictAccess: project.restrictAccess,
       allowTargeting: project.allowTargeting ?? true,
+      owner: project.owner ?? "",
       dateCreated: project.dateCreated.toISOString(),
       dateUpdated: project.dateUpdated.toISOString(),
       settings: {

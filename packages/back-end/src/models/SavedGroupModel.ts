@@ -1,22 +1,32 @@
+import { SAVED_GROUP_CONFLICT_ANALYSIS_MAX_VALUES } from "shared/constants";
+import { forEachSavedGroupIdInCondition } from "shared/sdk-versioning";
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
-import { isEqual, omit } from "lodash";
+import { omit } from "lodash";
 import {
   SavedGroupInterface,
   LegacySavedGroupInterface,
   SavedGroupWithoutValues,
   SavedGroupForDefinitions,
+  SavedGroupMetadata,
 } from "shared/types/saved-group";
 import { savedGroupValidator, ApiSavedGroup } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import { UpdateFilter } from "mongodb";
 import { savedGroupUpdated } from "back-end/src/services/savedGroups";
+import { BadRequestError } from "back-end/src/util/errors";
 import {
-  captureEventBuffer,
-  emitOrDeferBulkPublishEvent,
+  assertValidRemoteSavedGroupWrite,
+  deleteRemoteSavedGroupUploads,
+} from "back-end/src/services/remoteSavedGroups";
+import { assertSavedGroupProjectScope } from "back-end/src/services/savedGroupProjectScope";
+import {
+  updatedEventEmitter,
   entityKey,
 } from "back-end/src/events/bulkPublishCorrelation";
+import { NO_REACH } from "back-end/src/events/relatedEntities";
 import { assertRegisteredAttributes } from "back-end/src/services/attributes";
 import { overlayDocsById } from "back-end/src/util/scanOverlay.util";
+import { loadSavedGroupsWithNested } from "back-end/src/util/featureDefinitionReferences.util";
 import { canLandEntityUpdate } from "back-end/src/revisions/archiveTransition";
 import {
   logSavedGroupCreatedEvent,
@@ -31,6 +41,7 @@ import { MakeModelClass } from "./BaseModel";
 // or archived from the org schema. Normal create/update paths leave it unset.
 type WriteOptions = {
   skipAttributeValidation?: boolean;
+  isCompensation?: boolean;
 };
 
 const BaseClass = MakeModelClass({
@@ -56,8 +67,10 @@ const BaseClass = MakeModelClass({
   additionalIndexes: [{ fields: { organization: 1 } }],
 });
 
+const idsQuery = (ids?: string[]) => (ids ? { id: { $in: ids } } : {});
+
 export class SavedGroupModel extends BaseClass<WriteOptions> {
-  // Substitutes proposed (unwritten) saved-group docs into getAll() reads so a
+  // Substitutes proposed (unwritten) saved-group docs into full and metadata reads so a
   // publish-time scan (the archive-dependents gate resolves saved-group →
   // saved-group condition references) sees the batch's combined end-state.
   // Only ever set on a dedicated plan-scoped scan context — never a request
@@ -144,6 +157,25 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
     previousDoc?: SavedGroupInterface,
     writeOptions?: WriteOptions,
   ) {
+    if (!this.context.bulkPublishApplying && !writeOptions?.isCompensation) {
+      await assertSavedGroupProjectScope(this.context, doc, previousDoc);
+    }
+    if (doc.type === "remote") {
+      await assertValidRemoteSavedGroupWrite(
+        this.context,
+        doc,
+        previousDoc,
+        !!writeOptions?.isCompensation,
+      );
+    } else if (doc.currentUploadVersion !== undefined) {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have a currentUploadVersion",
+      );
+    } else if (Object.keys(doc.environmentOverrides ?? {}).length) {
+      throw new BadRequestError(
+        "Only remote Saved Groups can have environmentOverrides",
+      );
+    }
     if (writeOptions?.skipAttributeValidation) return;
     if (doc.type === "condition" && doc.condition) {
       assertRegisteredAttributes(
@@ -172,40 +204,53 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
     // If the values, condition, projects, or archived state change, we need to
     // invalidate cached feature rules. `archived` IS refreshed: the archive
     // guard is only a bypassable warning, so a still-referenced group can be
-    // archived (ignoreWarnings) — `filterUsedSavedGroups` then drops it from
+    // archived (ignoreWarnings) — `getUsedSavedGroupIds` then drops it from
     // every referencing feature's payload, and unarchiving restores it, both
     // of which change served values.
-    if (
-      updates.values ||
-      updates.condition ||
-      updates.projects ||
-      updates.archived !== undefined
-    ) {
-      savedGroupUpdated(this.context).catch((e) => {
+    const refreshesPayloads =
+      !!updates.values ||
+      !!updates.condition ||
+      !!updates.projects ||
+      updates.archived !== undefined;
+
+    const previous = this.toApiInterface(existing);
+    const current = this.toApiInterface(newDoc);
+    const emit = updatedEventEmitter(
+      this.context,
+      entityKey("saved-group", newDoc.id),
+      previous,
+      current,
+      (reach) =>
+        logSavedGroupUpdatedEvent(this.context, previous, current, reach),
+    );
+
+    if (refreshesPayloads) {
+      savedGroupUpdated(this.context, newDoc.id, {
+        projectsChanged: !!updates.projects,
+        onReach: emit,
+      }).catch((e) => {
         this.context.logger.error(
           e,
           "Error refreshing SDK Payload on saved group update",
         );
       });
-    }
-
-    // Don't emit `savedGroup.updated` if nothing meaningful changed (e.g. only
-    // `dateUpdated` was bumped) — mirrors the feature webhook behavior. During
-    // a bulk-publish commit the emission defers to the post-commit flush.
-    const previous = this.toApiInterface(existing);
-    const current = this.toApiInterface(newDoc);
-    if (
-      !isEqual(omit(previous, ["dateUpdated"]), omit(current, ["dateUpdated"]))
-    ) {
-      await emitOrDeferBulkPublishEvent(
-        () => logSavedGroupUpdatedEvent(this.context, previous, current),
-        entityKey("saved-group", newDoc.id),
-        captureEventBuffer(this.context),
-      );
+    } else {
+      await emit?.(NO_REACH);
     }
   }
 
   protected async afterDelete(doc: SavedGroupInterface) {
+    if (doc.type === "remote") {
+      // The group is already gone, so a failure here can't be retried through
+      // it; the rest of the delete still runs, and the upload cleanup job
+      // removes what's left.
+      await deleteRemoteSavedGroupUploads(this.context, doc.id).catch((err) =>
+        this.context.logger.error(
+          err,
+          "Could not delete a remote Saved Group's uploads",
+        ),
+      );
+    }
     await logSavedGroupDeletedEvent(this.context, this.toApiInterface(doc));
   }
 
@@ -221,9 +266,117 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
     await touchDefinitionsVersion(this.context.org.id);
   }
 
-  public async getAllWithoutValues(): Promise<SavedGroupWithoutValues[]> {
-    const groups = await this._find({}, { projection: { values: 0 } });
-    return groups as SavedGroupWithoutValues[];
+  /** Full groups, ID lists included, for the given ids. */
+  public async getByIdsWithValues(
+    ids: string[],
+  ): Promise<SavedGroupInterface[]> {
+    if (!ids.length) return [];
+    const groups = await this._find(idsQuery(ids));
+    return overlayDocsById(groups, this.overlayFor(ids));
+  }
+
+  // The bulk publisher's proposed groups, limited to `ids` when given.
+  private overlayFor(ids?: string[]) {
+    if (!ids || !this.scanOverlay) return this.scanOverlay;
+    const requested = new Set(ids);
+    return new Map([...this.scanOverlay].filter(([id]) => requested.has(id)));
+  }
+
+  /** The groups a condition names and those they reach, without values. */
+  public async getReferencedWithoutValues(
+    condition: string | undefined,
+  ): Promise<SavedGroupWithoutValues[]> {
+    if (!condition) return [];
+    const ids: string[] = [];
+    try {
+      forEachSavedGroupIdInCondition(JSON.parse(condition), (id) =>
+        ids.push(id),
+      );
+    } catch {
+      return [];
+    }
+    return loadSavedGroupsWithNested(ids, (wanted) =>
+      this.getAllWithoutValues(wanted),
+    );
+  }
+
+  /** Metadata for `ids` and every group they reach through condition groups. */
+  public async getMetadataWithNested(
+    ids: string[],
+  ): Promise<SavedGroupMetadata[]> {
+    return loadSavedGroupsWithNested(ids, (wanted) => this.getMetadata(wanted));
+  }
+
+  /**
+   * Which of `ids` don't exist in the organization at all. Unlike reads, this
+   * ignores the viewer's project access: a group they can't read still exists,
+   * and they already have its id.
+   */
+  public async getMissingIds(ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const found = await this._dangerousGetCollection()
+      .find(
+        { organization: this.context.org.id, id: { $in: ids } },
+        { projection: { id: 1 } },
+      )
+      .toArray();
+    const existing = new Set(found.map((doc) => doc.id));
+    return ids.filter((id) => !existing.has(id));
+  }
+
+  /** Everything but the ID lists, which can be enormous. All groups, or `ids`. */
+  public async getAllWithoutValues(
+    ids?: string[],
+  ): Promise<SavedGroupWithoutValues[]> {
+    if (ids && !ids.length) return [];
+    const groups = await this._find(idsQuery(ids), {
+      projection: { values: 0 },
+    });
+    return overlayDocsById(
+      groups as SavedGroupWithoutValues[],
+      this.overlayFor(ids),
+      (group) => omit(group, "values"),
+    );
+  }
+
+  /** As `getAllWithoutValues`, with whether each ID list is non-empty. */
+  public async getMetadata(ids: string[]): Promise<SavedGroupMetadata[]> {
+    if (!ids.length) return [];
+    const [groups, withValues, large] = await Promise.all([
+      this.getAllWithoutValues(ids),
+      this._find(
+        { ...idsQuery(ids), values: { $type: "array", $ne: [] } } as Parameters<
+          typeof this._find
+        >[0],
+        { projection: { values: 0, condition: 0 } },
+      ),
+      // Only a list longer than the cap has an element past it. Sized in
+      // Mongo so no ID list leaves the database.
+      this._find(
+        {
+          ...idsQuery(ids),
+          [`values.${SAVED_GROUP_CONFLICT_ANALYSIS_MAX_VALUES}`]: {
+            $exists: true,
+          },
+        } as Parameters<typeof this._find>[0],
+        { projection: { values: 0, condition: 0 } },
+      ),
+    ]);
+    const nonEmpty = new Set(withValues.map((group) => group.id));
+    const largeIds = new Set(large.map((group) => group.id));
+    return groups.map((group) => {
+      const proposed = this.scanOverlay?.get(group.id);
+      return {
+        ...group,
+        hasValues: proposed
+          ? !!proposed.values?.length
+          : nonEmpty.has(group.id),
+        largeValues: proposed
+          ? (proposed.values?.length ?? 0) >
+            SAVED_GROUP_CONFLICT_ANALYSIS_MAX_VALUES
+          : largeIds.has(group.id),
+      };
+    });
   }
 
   /**
@@ -252,6 +405,10 @@ export class SavedGroupModel extends BaseClass<WriteOptions> {
       projects: savedGroup.projects || [],
       archived: !!savedGroup.archived,
       useEmptyListGroup: savedGroup.useEmptyListGroup,
+      currentUploadVersion: savedGroup.currentUploadVersion,
+      ...(savedGroup.type === "remote" && {
+        environmentOverrides: savedGroup.environmentOverrides ?? {},
+      }),
     };
   }
   /**

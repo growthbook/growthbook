@@ -21,6 +21,12 @@ class Uplift:
     stddev: float
 
 
+@dataclass
+class EffectMomentsResponse:
+    pointEstimate: float
+    standardError: float
+
+
 ResponseCI = Tuple[Optional[float], Optional[float]]
 
 
@@ -30,6 +36,8 @@ class TestResult:
     ci: ResponseCI
     uplift: Uplift
     errorMessage: Optional[str]
+    # Sampling moments of the effect: before any prior or sequential adjustment.
+    effectMoments: Optional[EffectMomentsResponse]
 
 
 RiskType = Literal["absolute", "relative"]
@@ -86,6 +94,8 @@ class MetricStats:
     count: int
     stddev: float
     mean: float
+    # Cluster experiments only
+    sub_count: int = 0
 
 
 @dataclass

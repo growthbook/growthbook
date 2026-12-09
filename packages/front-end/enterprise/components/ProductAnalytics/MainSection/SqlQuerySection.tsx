@@ -25,7 +25,11 @@ import AiSqlGenerator from "@/components/SchemaBrowser/AiSqlGenerator";
 import AreaWithHeader from "@/components/SchemaBrowser/AreaWithHeader";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
-import { canFormatSql, formatSql } from "@/services/sqlFormatter";
+import {
+  canFormatSql,
+  formatSql,
+  getFormatSqlShortcutLabel,
+} from "@/services/sqlFormatter";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import {
   useExplorerContext,
@@ -35,6 +39,7 @@ import { useSqlEditorContext } from "@/enterprise/components/ProductAnalytics/Sq
 import styles from "@/components/SchemaBrowser/EditSqlModal.module.scss";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useSqlQueryPreview, { PREVIEW_ROW_LIMIT } from "./useSqlQueryPreview";
+import sectionStyles from "./SqlQuerySection.module.scss";
 const SQL_PLACEHOLDER = `SELECT
     orderId,
     orderDate,
@@ -98,7 +103,11 @@ function SqlQueryActions({
           </IconButton>
         }
       >
-        <DropdownMenuItem onClick={onFormat} disabled={!canFormat}>
+        <DropdownMenuItem
+          onClick={onFormat}
+          disabled={!canFormat}
+          shortcut={getFormatSqlShortcutLabel()}
+        >
           Format
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onToggleAutocomplete}>
@@ -189,7 +198,11 @@ export default function SqlQuerySection({
 
   if (!dataset) return null;
 
-  const handleFormatClick = () => {
+  const canFormat =
+    !loading && datasource ? canFormatSql(datasource.type) : false;
+
+  const handleFormat = () => {
+    if (!localSql || !canFormat) return;
     const result = formatSql(localSql, datasource?.type);
     if (result.error) {
       setFormatError(result.error);
@@ -205,8 +218,6 @@ export default function SqlQuerySection({
     !!localSql.trim() &&
     !!draftExploreState.datasource &&
     canRunQueries;
-  const canFormat =
-    !loading && datasource ? canFormatSql(datasource.type) : false;
   const openExplore = (mode: SqlExploreMode) => {
     setSqlExploreMode(mode);
     markExploreSeen();
@@ -313,7 +324,7 @@ export default function SqlQuerySection({
             formatError={formatError}
             isAutocompleteEnabled={isAutocompleteEnabled}
             loading={loading}
-            onFormat={handleFormatClick}
+            onFormat={handleFormat}
             onRun={() => void previewQuery(localSql)}
             onToggleAutocomplete={() =>
               setIsAutocompleteEnabled(!isAutocompleteEnabled)
@@ -339,6 +350,7 @@ export default function SqlQuerySection({
                   void previewQuery(localSql);
                 }
               }}
+              onFormatShortcut={handleFormat}
               completions={autoCompletions}
               fullHeight
               paddingTop={8}
@@ -348,12 +360,8 @@ export default function SqlQuerySection({
         );
         return (
           <Box
+            className={showHeader ? sectionStyles.queryPanel : undefined}
             style={{
-              border: showHeader ? "1px solid var(--gray-a3)" : undefined,
-              borderRadius: showHeader ? "var(--radius-4)" : undefined,
-              backgroundColor: showHeader
-                ? "var(--color-panel-translucent)"
-                : undefined,
               overflow: "hidden",
               flex: fullHeight && showContent ? 1 : undefined,
               minHeight: fullHeight && showContent ? 0 : undefined,

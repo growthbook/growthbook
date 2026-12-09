@@ -2,7 +2,6 @@
 title: Stale Feature Flag Detection
 description: Find feature flags that are fully rolled out, unused, or inactive so you can archive or remove them.
 sidebarTitle: Stale Feature Detection
-slug: /features/stale-detection
 ---
 
 Over time, some feature flags become "stale" — they're no longer actively used or relevant, but they remain in your system. Stale flags add clutter to your dashboard and make it harder to understand which flags actually matter. GrowthBook can automatically detect these flags so you can clean them up.
@@ -28,6 +27,7 @@ Hover over the verdict in the **Stale** column to see the reason for each enviro
 A flag is considered stale if it hasn't been updated in two weeks **and** meets at least one of these criteria:
 
 - No active environments (the flag is disabled everywhere)
+- No enabled rules in any active environment
 - One-sided rules that send 100% of traffic to a single variation
 - The only thing an environment serves is the released variation of an experiment that stopped more than 30 days ago
 
@@ -56,3 +56,5 @@ To re-enable stale detection, navigate to the menu in the top right of the featu
 <Tip>
 Use [Code References](/features/code-references) alongside stale detection to see exactly where a stale flag is used in your codebase, making cleanup faster and safer.
 </Tip>
+
+For a worked example, [verify which branch should survive and prepare a release flag cleanup PR](/guides-for-agents/remove-a-release-flag).

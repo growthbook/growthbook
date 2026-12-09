@@ -3,6 +3,7 @@ import { ApiTeamInterface, TeamInterface } from "shared/types/team";
 import { UpdateProps } from "shared/types/base-model";
 import { areProjectRolesValid, isRoleValid } from "shared/permissions";
 import { stringToBoolean } from "shared/util";
+import escapeRegExp from "lodash/escapeRegExp";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
   getCollection,
@@ -47,7 +48,12 @@ const BaseClass = MakeModelClass({
         reqHandler: async (req) => {
           const team = await req.context.models.teams.getById(req.params.id);
           if (!team) return req.context.throwNotFoundError();
-          assertCanChangeTeamMembership(req.context, team, req.body.members);
+          assertCanChangeTeamMembership(
+            req.context,
+            team,
+            req.body.members,
+            "add",
+          );
           await addMembersToTeam({
             organization: req.context.org,
             userIds: req.body.members,
@@ -63,7 +69,12 @@ const BaseClass = MakeModelClass({
         reqHandler: async (req) => {
           const team = await req.context.models.teams.getById(req.params.id);
           if (!team) return req.context.throwNotFoundError();
-          assertCanChangeTeamMembership(req.context, team, req.body.members);
+          assertCanChangeTeamMembership(
+            req.context,
+            team,
+            req.body.members,
+            "remove",
+          );
           await removeMembersFromTeam({
             organization: req.context.org,
             userIds: req.body.members,
@@ -164,7 +175,7 @@ export class TeamModel extends BaseClass {
 
   public async findByName(name: string) {
     return this._findOne({
-      name: { $regex: name, $options: "i" },
+      name: { $regex: escapeRegExp(name), $options: "i" },
     });
   }
 

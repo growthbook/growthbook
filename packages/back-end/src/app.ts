@@ -18,6 +18,7 @@ import { AI_PROVIDERS } from "shared/ai";
 import { populationDataRouter } from "back-end/src/routers/population-data/population-data.router";
 import decisionCriteriaRouter from "back-end/src/enterprise/routers/decision-criteria/decision-criteria.router";
 import { revisionRouter } from "back-end/src/routers/revision/revision.router";
+import { scrubRevisionResponses } from "back-end/src/routers/revision/scrubRevisionResponses";
 import { usingFileConfig } from "./init/config";
 import { AuthRequest } from "./types/AuthRequest";
 import {
@@ -30,16 +31,14 @@ import {
   OAUTH_AS_ENABLED,
   SENTRY_DSN,
 } from "./util/secrets";
-import {
-  getExperimentConfig,
-  getExperimentsScript,
-} from "./controllers/config";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
+import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
 import { trackRequestCompletion } from "./services/growthbook";
 import { wrapController } from "./routers/wrapController";
 import apiRouter from "./api/api.router";
 import scimRouter from "./scim/scim.router";
 import { getBuild } from "./util/build";
+import { trimTrailingSlashes } from "./util/http.util";
 import {
   oauthAsAuthedRouter,
   oauthAsPublicRouter,
@@ -115,6 +114,7 @@ import { getCustomLogProps, httpLogger, logger } from "./util/logger";
 import {
   ApiError,
   shouldSkipErrorLog,
+  SchemaValidationError,
   SoftWarningError,
   SQLExecutionError,
 } from "./util/errors";
@@ -127,11 +127,13 @@ import { tagRouter } from "./routers/tag/tag.router";
 import { savedGroupRouter } from "./routers/saved-group/saved-group.router";
 import { ArchetypeRouter } from "./routers/archetype/archetype.router";
 import { learningsRouter } from "./routers/learnings/learnings.router";
+import { confirmationsRouter } from "./routers/confirmations/confirmations.router";
 import { AttributeRouter } from "./routers/attributes/attributes.router";
 import { customFieldsRouter } from "./routers/custom-fields/custom-fields.router";
 import {
   constantsRouter,
   constantDraftStatesRouter,
+  constantResolvablesRouter,
 } from "./routers/constant/constant.router";
 import {
   configsRouter,
@@ -144,13 +146,16 @@ import { savedQueriesRouter } from "./routers/saved-queries/saved-queries.router
 import { projectRouter } from "./routers/project/project.router";
 import { vercelRouter } from "./routers/vercel-native-integration/vercel-native-integration.router";
 import { factTableRouter } from "./routers/fact-table/fact-table.router";
+import { datasourcesRouter } from "./routers/datasources/datasources.router";
 import { slackIntegrationRouter } from "./routers/slack-integration/slack-integration.router";
+import { slackActionsRouter } from "./routers/slack-actions/slack-actions.router";
 import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
 import { environmentRouter } from "./routers/environment/environment.router";
 import { teamRouter } from "./routers/teams/teams.router";
-import { urlRedirectRouter } from "./routers/url-redirects/url-redirects.router";
+import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/experiment-qa-overrides.router";
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
+import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
 import { findOrCreateGeneratedHypothesis } from "./models/GeneratedHypothesis";
 import {
@@ -160,6 +165,7 @@ import {
 import { templateRouter } from "./routers/experiment-template/template.router";
 import { safeRolloutRouter } from "./routers/safe-rollout/safe-rollout.router";
 import { holdoutRouter } from "./routers/holdout/holdout.router";
+import { experimentChangesRouter } from "./routers/experiment-changes/experiment-changes.router";
 import { rampScheduleRouter } from "./routers/ramp-schedule/ramp-schedule.router";
 import { rampScheduleTemplateRouter } from "./routers/ramp-schedule-template/ramp-schedule-template.router";
 import { runStatsEngine } from "./services/stats";
@@ -169,6 +175,10 @@ import { autoRunRouter } from "./routers/auto-run/auto-run.router";
 import { importingRouter } from "./routers/importing/importing.router";
 import { productAnalyticsRouter } from "./routers/product-analytics/product-analytics.router";
 import { sessionReplayRouter } from "./routers/session-replay/session-replay.router";
+import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
+import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
+import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
+import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
 const app = express();
@@ -244,6 +254,7 @@ if (stringToBoolean(process.env.PYTHON_SERVER_MODE)) {
 }
 
 app.use(cookieParser());
+app.use(rejectQueryOperators);
 
 // Health check route  (does not require JWT or cors)
 app.get("/healthcheck", (req, res) => {
@@ -287,10 +298,10 @@ app.get("/", (req, res) => {
     res.json({
       name: "GrowthBook API",
       production: ENVIRONMENT === "production",
-      api_host: (
+      api_host: trimTrailingSlashes(
         process.env.API_HOST ||
-        req.protocol + "://" + req.hostname + ":" + app.get("port")
-      ).replace(/\/+$/, ""),
+          req.protocol + "://" + req.hostname + ":" + app.get("port"),
+      ),
       app_origin: APP_ORIGIN,
       config_source: usingFileConfig() ? "file" : "db",
       email_enabled: isEmailEnabled(),
@@ -311,11 +322,24 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Visual Designer js file (does not require JWT or cors)
-app.get("/js/:key.js", getExperimentsScript);
+// Legacy Visual Designer script, removed. Still valid JS so old script tags don't error.
+app.get("/js/:key.js", (req, res) => {
+  res.setHeader("Content-Type", "text/javascript");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(
+    `console.warn("GrowthBook: this legacy visual editor script is no longer active. Remove this script tag.");window.growthbook=window.growthbook||{refresh:function(){}};`,
+  );
+});
 
-// 2mb default; 10mb for screenshot upload and visual-editor AI image
-// gen (the latter accepts a base64-encoded reference image).
+// Inbound Slack traffic (Events API + Interactivity). Mounted ahead of the
+// global JSON parser because Slack signs the raw request bytes (see the
+// router). It only registers /events and /interactions; everything else under
+// this prefix falls through to the session-authed slackIntegrationRouter below.
+// Never add those two paths to that router.
+app.use("/integrations/slack", slackActionsRouter);
+
+// 2mb default; 10mb for screenshot upload and the visual-editor AI routes
+// that accept base64-encoded images.
 app.use((req, res, next) => {
   const isScreenshotUpload =
     req.method === "POST" &&
@@ -329,21 +353,28 @@ app.use((req, res, next) => {
   const isVisualEditorFigmaToVariant =
     req.method === "POST" &&
     req.path === "/api/v1/visual-editor/ai/figma-to-variant";
+  // AI edits carry up to two base64 image attachments.
+  const isVisualEditorEdit =
+    req.method === "POST" && req.path === "/api/v1/visual-editor/ai/edit";
   const needsLargeBody =
     isScreenshotUpload ||
     isVisualEditorImageGen ||
-    isVisualEditorFigmaToVariant;
+    isVisualEditorFigmaToVariant ||
+    isVisualEditorEdit;
   bodyParser.json({ limit: needsLargeBody ? "10mb" : "2mb" })(req, res, next);
 });
 
-// Public API routes (does not require JWT, does require cors with origin = *)
+// Legacy experiment overrides endpoint, removed. Always empty so old clients keep parsing it.
 app.get(
   "/config/:key",
   cors({
     credentials: false,
     origin: "*",
   }),
-  getExperimentConfig,
+  (req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.json({ status: 200, overrides: {}, experiments: {} });
+  },
 );
 
 // Public features for SDKs
@@ -431,6 +462,7 @@ const INTERNAL_API_ALLOWED_HEADERS = [
   "Authorization",
   "X-Organization",
   "X-SSO-Connection-ID",
+  "X-GrowthBook-Requested-By",
   "x-no-compression",
   ...GROWTHBOOK_TRACKING_HEADERS,
 ];
@@ -581,6 +613,7 @@ const requireUserIdHandler: RequestHandler = async (req, res, next) => {
   next();
 };
 app.use(asyncHandler(requireUserIdHandler));
+app.use(scrubRevisionResponses);
 
 // OAuth consent helpers (authenticated)
 if (OAUTH_AS_ENABLED) {
@@ -635,6 +668,7 @@ if (IS_CLOUD) {
     subscriptionController.updateCustomerData,
   );
   app.get("/billing/usage", subscriptionController.getUsage);
+  app.get("/billing/usage/by-key", subscriptionController.getUsageByKey);
 }
 app.post("/subscription/new", subscriptionController.postNewProSubscription);
 app.post(
@@ -671,6 +705,7 @@ app.use("/saved-groups", savedGroupRouter);
 app.use("/archetype", ArchetypeRouter);
 
 app.use("/learnings", learningsRouter);
+app.use("/confirmations", confirmationsRouter);
 
 app.use("/attribute", AttributeRouter);
 
@@ -678,6 +713,7 @@ app.use("/custom-fields", customFieldsRouter);
 
 app.use("/constants", constantsRouter);
 app.use("/constants-draft-states", constantDraftStatesRouter);
+app.use("/constants-resolvables", constantResolvablesRouter);
 app.use("/configs", configsRouter);
 app.use("/configs-draft-states", configDraftStatesRouter);
 
@@ -720,6 +756,7 @@ app.get(
 
 // Metric Analyses
 app.use(metricAnalysisRouter);
+app.use(queryLogsRouter);
 
 // Metric Groups
 app.use(metricGroupRouter);
@@ -728,6 +765,7 @@ app.use(metricGroupRouter);
 app.use(populationDataRouter);
 
 // Experiments
+app.use(experimentExposuresRouter);
 app.get("/experiments", experimentsController.getExperiments);
 app.post("/experiments", experimentsController.postExperiments);
 app.get(
@@ -776,14 +814,6 @@ app.get(
   experimentsController.getExperimentIncrementalRefresh,
 );
 app.post("/experiment/:id/phase", experimentsController.postExperimentPhase);
-app.post(
-  "/experiment/:id/targeting",
-  experimentsController.postExperimentTargeting,
-);
-app.post(
-  "/experiment/:id/features",
-  experimentsController.postExperimentFeatureValues,
-);
 app.post("/experiment/:id/status", experimentsController.postExperimentStatus);
 app.post(
   "/experiment/:id/approve-scheduled-start",
@@ -805,10 +835,6 @@ app.post("/experiment/:id/stop", experimentsController.postExperimentStop);
 app.put(
   "/experiment/:id/variation/:variation/screenshot",
   experimentsController.addScreenshot,
-);
-app.delete(
-  "/experiment/:id/variation/:variation/screenshot",
-  experimentsController.deleteScreenshot,
 );
 app.post(
   "/experiment/:id/archive",
@@ -893,8 +919,8 @@ app.use("/templates", templateRouter);
 // Decision Criteria
 app.use("/decision-criteria", decisionCriteriaRouter);
 
-// URL Redirects
-app.use("/url-redirects", urlRedirectRouter);
+// Experiment QA Overrides
+app.use("/qa-overrides", experimentQaOverrideRouter);
 
 // Safe Rollouts
 app.use("/safe-rollout", safeRolloutRouter);
@@ -907,6 +933,8 @@ app.use("/ramp-schedule-templates", rampScheduleTemplateRouter);
 
 // Holdouts
 app.use("/holdout", holdoutRouter);
+
+app.use("/experiment/:id/changes", experimentChangesRouter);
 
 // Reports
 app.get("/report/:id", reportsController.getReport);
@@ -941,6 +969,7 @@ app.use("/demo-datasource-project", demoDatasourceProjectRouter);
 app.get("/feature", featuresController.getFeatures);
 app.get("/feature/:id", featuresController.getFeatureById);
 app.get("/feature/:id/revisions", featuresController.getFeatureRevisions);
+app.get("/feature/:id/code-refs", featuresController.getFeatureCodeRefs);
 app.get("/feature/:id/usage", featuresController.getFeatureUsage);
 app.get("/feature/:id/watchers", featuresController.getFeatureWatchers);
 app.post("/feature", featuresController.postFeatures);
@@ -1017,10 +1046,6 @@ app.post(
   "/feature/:id/:version/contextual-bandit",
   featuresController.postFeatureContextualBanditRefRule,
 );
-app.delete(
-  "/experiment/:id/linked-feature/:featureId",
-  experimentsController.deleteExperimentLinkedFeature,
-);
 app.put("/feature/:id/:version/comment", featuresController.putRevisionComment);
 app.put("/feature/:id/:version/title", featuresController.putRevisionTitle);
 app.put("/feature/:id/:version/rule", featuresController.putFeatureRule);
@@ -1076,9 +1101,14 @@ app.get(
 );
 app.post("/datasources", datasourcesController.postDataSources);
 app.post(
+  "/datasources/test-connection",
+  datasourcesController.postTestDataSourceConnection,
+);
+app.post(
   "/datasources/event-forwarder/test-access",
   datasourcesController.postTestEventForwarderAccessForCreate,
 );
+app.use(datasourcesRouter);
 app.put("/datasource/:id", datasourcesController.putDataSource);
 app.delete("/datasource/:id", datasourcesController.deleteDataSource);
 app.put(
@@ -1105,8 +1135,15 @@ app.post(
   "/datasource/:id/event-forwarder/resume",
   datasourcesController.postResumeEventForwarder,
 );
+app.post(
+  "/datasource/:id/event-forwarder/restart",
+  datasourcesController.postRestartEventForwarder,
+);
+app.put(
+  "/datasource/:id/event-forwarder/environments",
+  datasourcesController.putEventForwarderEnvironments,
+);
 app.get("/datasource/:id/metrics", datasourcesController.getDataSourceMetrics);
-app.get("/datasource/:id/queries", datasourcesController.getDataSourceQueries);
 app.post(
   "/datasource/:id/query/:queryId/cancel",
   datasourcesController.cancelDataSourceQuery,
@@ -1126,10 +1163,6 @@ app.post(
 app.post(
   "/datasource/:datasourceId/managed-warehouse/remove-legacy-identifier",
   datasourcesController.postRemoveManagedWarehouseLegacyIdentifier,
-);
-app.put(
-  "/datasource/:datasourceId/managed-warehouse/id-attribute-identifier",
-  datasourcesController.putManagedWarehouseIdAttributeIdentifier,
 );
 
 if (IS_CLOUD) {
@@ -1170,7 +1203,8 @@ app.get(
 app.use("/events", eventsRouter);
 app.use(eventWebHooksRouter);
 
-// Slack integration
+// Slack integration settings (session-authed). /events and /interactions on
+// this prefix belong to slackActionsRouter, mounted before the JSON parser.
 app.use("/integrations/slack", slackIntegrationRouter);
 
 // Data Export
@@ -1246,15 +1280,27 @@ app.put(
   adminController._dangerousAdminEnableOrganization,
 );
 app.get(
+  "/admin/organization/:orgId",
+  adminController._dangerousAdminGetOrganization,
+);
+app.get(
   "/admin/organization/:orgId/members",
   adminController._dangerousAdminGetOrganizationMembers,
 );
+app.get(
+  "/admin/organization/:orgId/license",
+  adminController._dangerousAdminGetOrganizationLicense,
+);
 app.get("/admin/members", adminController._dangerousAdminGetMembers);
+app.get("/admin/user/:userId", adminController._dangerousAdminGetUser);
 app.put("/admin/member", adminController._dangerousAdminPutMember);
 app.post(
   "/admin/sso-connection",
   adminController._dangerousAdminUpsertSSOConnection,
 );
+app.use(adminManagedWarehouseRouter);
+app.use(adminAutoExperimentsRouter);
+app.use(superAdminTokensRouter);
 
 // License
 app.get("/license", licenseController.getLicenseData);
@@ -1269,19 +1315,18 @@ app.post(
 );
 app.post("/license/verify-email", licenseController.postVerifyEmail);
 
-app.get("/generated-hypothesis/:uuid", (async (
-  req: express.Request,
-  res: express.Response,
-  _next: express.NextFunction,
-) => {
-  const authReq = req as AuthRequest<null, { uuid: string }>;
-  const context = getContextFromReq(authReq);
-  const generatedHypothesis = await findOrCreateGeneratedHypothesis(
-    context,
-    authReq.params.uuid,
-  );
-  return res.json({ generatedHypothesis });
-}) as unknown as RequestHandler);
+app.get(
+  "/generated-hypothesis/:uuid",
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthRequest<null, { uuid: string }>;
+    const context = getContextFromReq(authReq);
+    const generatedHypothesis = await findOrCreateGeneratedHypothesis(
+      context,
+      authReq.params.uuid,
+    );
+    res.json({ generatedHypothesis });
+  }),
+);
 
 // Dashboards
 app.use("/dashboards", dashboardsRouter);
@@ -1348,6 +1393,7 @@ const errorHandler: ErrorRequestHandler = (
     message: string;
     errorId?: string;
     warnings?: string[];
+    override?: "skipSchemaValidation";
     code?: string;
     details?: unknown;
     sql?: string;
@@ -1359,6 +1405,10 @@ const errorHandler: ErrorRequestHandler = (
   // Picked up by front-end (when combined with 422 status code) to show a "Save anyway" dialog
   if (err instanceof SoftWarningError) {
     body.warnings = err.warnings;
+  }
+  // Picked up by the front-end to offer its schema bypass.
+  if (err instanceof SchemaValidationError) {
+    body.override = "skipSchemaValidation";
   }
   // Surface the rendered SQL so the front-end can display it alongside the error
   if (err instanceof SQLExecutionError) {

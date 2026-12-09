@@ -7,8 +7,10 @@ import {
 import { AttributeMap } from "shared/types/feature";
 import {
   GroupMap,
+  SavedGroupForPayload,
   SavedGroupsValues,
   SavedGroupInterface,
+  SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
 
 function getTimestamp(date: Date | string): number {
@@ -20,6 +22,19 @@ function getTimestamp(date: Date | string): number {
 
 export const SAVED_GROUP_SIZE_LIMIT_BYTES = 1024 * 1024;
 export const SMALL_GROUP_SIZE_LIMIT = 100;
+
+// An empty Saved Group scope is shared everywhere. A consumer targeting all
+// projects (null) can therefore only use an unscoped group.
+export function isSavedGroupAvailableForProjects(
+  group: Pick<SavedGroupInterface, "projects">,
+  projects: readonly string[] | null,
+): boolean {
+  return (
+    !group.projects?.length ||
+    (projects !== null && projects.every((p) => group.projects!.includes(p)))
+  );
+}
+
 export const ID_LIST_DATATYPES: SDKAttributeType[] = [
   "number",
   "string",
@@ -31,6 +46,19 @@ export function isIdListSupportedAttribute(
   if (attribute?.disableEqualityConditions) return false;
   const datatype = attribute?.datatype;
   return !!datatype && ID_LIST_DATATYPES.includes(datatype);
+}
+
+// Remote groups are matched by a lookup outside the SDK, which can't hash values.
+export const REMOTE_GROUP_DATATYPES: SDKAttributeType[] = [
+  "number",
+  "string",
+] as const;
+export function isRemoteGroupSupportedAttribute(
+  attribute?: Pick<SDKAttribute, "datatype" | "disableEqualityConditions">,
+): boolean {
+  if (attribute?.disableEqualityConditions) return false;
+  const datatype = attribute?.datatype;
+  return !!datatype && REMOTE_GROUP_DATATYPES.includes(datatype);
 }
 
 export function getSavedGroupsValuesFromGroupMap(
@@ -68,18 +96,21 @@ export function getSavedGroupsValuesFromInterfaces(
   ) as SavedGroupsValues;
 }
 
+// Accepts (string | number)[] because a GroupMap's values may already have been
+// coerced upstream, unlike a raw SavedGroupInterface whose values are always
+// strings. Re-coercing an already-numeric value is a no-op.
 export function getTypedSavedGroupValues(
-  values: string[],
+  values: (string | number)[],
   type?: string,
-): string[] | number[] {
+): (string | number)[] {
   if (type === "number") {
-    return values.map((v) => parseFloat(v));
+    return values.map((v) => (typeof v === "number" ? v : parseFloat(v)));
   }
   return values;
 }
 
 export function getSavedGroupValueType(
-  group: SavedGroupInterface,
+  group: SavedGroupForPayload,
   organization: Pick<OrganizationInterface, "settings">,
 ): string {
   const attributes = organization.settings?.attributeSchema;
@@ -320,4 +351,105 @@ export function savedGroupMergeResultHasChanges(
 ): boolean {
   if (!result.success) return false;
   return Object.keys(result.result).length > 0;
+}
+
+/** How much of each end of an uploaded CSV is checked. */
+export const REMOTE_SAVED_GROUP_SAMPLE_BYTES = 64 * 1024;
+
+type RemoteGroupUploads = Pick<
+  SavedGroupInterface,
+  "currentUploadVersion" | "environmentOverrides"
+>;
+
+/**
+ * The upload an environment loads: its override, otherwise the default. `null`
+ * when it loads no IDs.
+ */
+export function getEnvironmentUploadVersion(
+  group: RemoteGroupUploads,
+  environment: string,
+): number | null {
+  const override = group.environmentOverrides?.[environment];
+  if (override) return override.uploadVersion;
+  return group.currentUploadVersion ?? null;
+}
+
+/**
+ * Every upload the group uses: the default and each environment's.
+ * @param environments When given, only overrides for these environments
+ * count, so one left on a deleted environment is ignored.
+ */
+export function getUsedUploadVersions(
+  group: RemoteGroupUploads,
+  environments?: string[],
+): number[] {
+  const versions = new Set<number>();
+  if (group.currentUploadVersion !== undefined) {
+    versions.add(group.currentUploadVersion);
+  }
+  for (const [environment, override] of Object.entries(
+    group.environmentOverrides ?? {},
+  )) {
+    if (environments && !environments.includes(environment)) continue;
+    if (override.uploadVersion !== null) versions.add(override.uploadVersion);
+  }
+  return [...versions];
+}
+
+/** The environments with an override that uses this upload. */
+export function getEnvironmentsUsingUpload(
+  group: RemoteGroupUploads,
+  version: number,
+): string[] {
+  return Object.entries(group.environmentOverrides ?? {})
+    .filter(([, override]) => override.uploadVersion === version)
+    .map(([environment]) => environment);
+}
+
+/**
+ * The overrides with one environment's set, or removed (`null`) so it uses
+ * the default again. Other environments' overrides are kept.
+ */
+export function withEnvironmentOverride(
+  overrides: SavedGroupEnvironmentOverrides | undefined,
+  environment: string,
+  override: SavedGroupEnvironmentOverrides[string] | null,
+): SavedGroupEnvironmentOverrides {
+  const next = { ...overrides };
+  if (override) {
+    next[environment] = override;
+  } else {
+    delete next[environment];
+  }
+  return next;
+}
+
+/**
+ * The group's uploads after using `version` as the default, or for the given
+ * environments only. Other environments keep what they use.
+ */
+export function withUploadVersion(
+  group: RemoteGroupUploads,
+  version: number,
+  environments: string[] | null,
+): Required<Pick<RemoteGroupUploads, "environmentOverrides">> &
+  Pick<RemoteGroupUploads, "currentUploadVersion"> {
+  if (!environments) {
+    return {
+      currentUploadVersion: version,
+      environmentOverrides: { ...group.environmentOverrides },
+    };
+  }
+  let environmentOverrides = { ...group.environmentOverrides };
+  for (const environment of environments) {
+    environmentOverrides = withEnvironmentOverride(
+      environmentOverrides,
+      environment,
+      { uploadVersion: version },
+    );
+  }
+  return {
+    currentUploadVersion: group.currentUploadVersion,
+    environmentOverrides,
+  };
 }

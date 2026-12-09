@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { RowFilter } from "shared/types/fact-table";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -35,6 +36,9 @@ export function RowFilterValueInput({
   const { inputType, isDateColumn, multiValueInput, useValueOptions } = state;
   const isSqlExpr = operator === "sql_expr";
   const numberPattern = inputType === "number" ? NUMBER_PATTERN : undefined;
+  const patternMessage = "This column takes numbers only";
+  // A keystroke the number column refused, until the next one it takes.
+  const [refusedKey, setRefusedKey] = useState(false);
 
   if (isDateColumn && !multiValueInput) {
     return (
@@ -58,6 +62,7 @@ export function RowFilterValueInput({
         sort={false}
         autoFocus={autoFocus}
         pattern={numberPattern}
+        patternMessage={patternMessage}
         placeholder="Select values..."
         required
       />
@@ -69,6 +74,7 @@ export function RowFilterValueInput({
         delimiters={["Enter", "Tab"]}
         autoFocus={autoFocus}
         pattern={numberPattern}
+        patternMessage={patternMessage}
         required
       />
     );
@@ -77,7 +83,7 @@ export function RowFilterValueInput({
   if (useValueOptions) {
     return (
       <SelectField
-        size="small"
+        size="md"
         value={values?.[0] || ""}
         onChange={(v) => onChange([v], true)}
         options={state.valueOptions}
@@ -85,6 +91,7 @@ export function RowFilterValueInput({
         sort={false}
         autoFocus={autoFocus}
         pattern={numberPattern}
+        patternMessage={patternMessage}
         placeholder="Select value..."
         required
       />
@@ -104,8 +111,11 @@ export function RowFilterValueInput({
           inputType === "number" &&
           v !== "" &&
           !NUMBER_PARTIAL_PATTERN.test(v)
-        )
+        ) {
+          setRefusedKey(true);
           return;
+        }
+        setRefusedKey(false);
         onChange([v], false);
       }}
       onBlur={(e) => onChange([e.target.value], true)}
@@ -124,6 +134,7 @@ export function RowFilterValueInput({
       type="text"
       inputMode={inputType === "number" ? "decimal" : undefined}
       pattern={numberPattern}
+      error={refusedKey ? patternMessage : undefined}
       required
     />
   );
