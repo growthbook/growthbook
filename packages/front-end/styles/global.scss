@@ -30,12 +30,6 @@
   // The experiment page's and the redesigned feature page's tab rows.
   --tabs-bar-height: 45px;
   --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height));
-  // A page title's line, a step shorter on a phone, where the title is a size
-  // smaller (EditableTitle).
-  --page-title-line-height: var(--heading-line-height-7);
-  @media (max-width: 767px) {
-    --page-title-line-height: var(--heading-line-height-6);
-  }
 
   // The page's side padding steps with the window's width; past a 1680px page
   // (beside the side nav) the content centers. Computed from the window, so
@@ -697,6 +691,13 @@ pre {
 }
 
 .radix-themes {
+  // A page title's line, a step shorter on a phone, where the title is a size
+  // smaller (EditableTitle). Here, not on :root, where Radix's heading tokens
+  // aren't defined.
+  --page-title-line-height: var(--heading-line-height-7);
+  @media (max-width: 767px) {
+    --page-title-line-height: var(--heading-line-height-6);
+  }
   // The whole page's background, which the page and anything pinned over it
   // read.
   --page-bg: var(--color-background);

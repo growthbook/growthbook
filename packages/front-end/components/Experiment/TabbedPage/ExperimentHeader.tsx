@@ -1053,18 +1053,11 @@ export default function ExperimentHeader({
                 align="center"
                 style={titleInline}
               >
-                {/* Lowered so its text shares the buttons' baseline. */}
-                <Box
-                  as="span"
-                  ml="2"
-                  position="relative"
-                  top="2px"
-                  style={{ userSelect: "none" }}
-                >
+                <Box as="span" ml="2" style={{ userSelect: "none" }}>
                   <ExperimentStatusIndicator experimentData={experiment} />
                 </Box>
                 {!isHoldout ? (
-                  <Box as="span" ml="2" position="relative" top="2px">
+                  <Box as="span" ml="2">
                     <QaActiveChip
                       experiment={experiment}
                       onClick={() =>
