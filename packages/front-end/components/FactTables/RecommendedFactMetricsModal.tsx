@@ -14,7 +14,6 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { ProgressBar } from "@/ui/ProgressBar";
@@ -140,79 +139,76 @@ export default function RecommendedFactMetricsModal({
         }
       }}
     >
-      <Text as="p" mb="3">
-        Select the Fact Metrics to create.
-      </Text>
-      <Box mb="3">
+      <Flex direction="column" gap="3">
         <TextField
           label="Name prefix"
           helpText="Added to the start of each Fact Metric name"
           value={namePrefix}
           onChange={(e) => setNamePrefix(e.target.value)}
         />
-      </Box>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableColumnHeader>
-              {/* The Checkbox already spaces its box from its label, so Name lines up with the rows */}
-              <Flex align="center">
-                <Checkbox
-                  label={
-                    <VisuallyHidden>
-                      {allChecked ? "Clear selection" : "Select all"}
-                    </VisuallyHidden>
-                  }
-                  value={
-                    allChecked
-                      ? true
-                      : selected.length
-                        ? "indeterminate"
-                        : false
-                  }
-                  setValue={() =>
-                    setChecked(
-                      allChecked
-                        ? new Set()
-                        : new Set(metrics.map((m) => m.key)),
-                    )
-                  }
-                />
-                Name
-              </Flex>
-            </TableColumnHeader>
-            <TableColumnHeader>Type</TableColumnHeader>
-            <TableColumnHeader>Why suggested</TableColumnHeader>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {metrics.map((metric) => (
-            <TableRow key={metric.key}>
-              <TableCell>
-                <Checkbox
-                  label={getName(metric)}
-                  description={metric.description}
-                  weight="regular"
-                  value={checked.has(metric.key)}
-                  setValue={(value) => {
-                    const newChecked = new Set(checked);
-                    if (value) {
-                      newChecked.add(metric.key);
-                    } else {
-                      newChecked.delete(metric.key);
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>
+                {/* The Checkbox already spaces its box from its label, so Name lines up with the rows */}
+                <Flex align="center">
+                  <Checkbox
+                    label={
+                      <VisuallyHidden>
+                        {allChecked ? "Clear selection" : "Select all"}
+                      </VisuallyHidden>
                     }
-                    setChecked(newChecked);
-                  }}
-                />
-              </TableCell>
-              <TableCell>
-                <FactMetricTypeDisplayName type={metric.metricType} />
-              </TableCell>
-              <TableCell>{getReasonLabel(metric.reason)}</TableCell>
+                    value={
+                      allChecked
+                        ? true
+                        : selected.length
+                          ? "indeterminate"
+                          : false
+                    }
+                    setValue={() =>
+                      setChecked(
+                        allChecked
+                          ? new Set()
+                          : new Set(metrics.map((m) => m.key)),
+                      )
+                    }
+                  />
+                  Name
+                </Flex>
+              </TableColumnHeader>
+              <TableColumnHeader>Type</TableColumnHeader>
+              <TableColumnHeader>Why suggested</TableColumnHeader>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {metrics.map((metric) => (
+              <TableRow key={metric.key}>
+                <TableCell>
+                  <Checkbox
+                    label={getName(metric)}
+                    description={metric.description}
+                    weight="regular"
+                    value={checked.has(metric.key)}
+                    setValue={(value) => {
+                      const newChecked = new Set(checked);
+                      if (value) {
+                        newChecked.add(metric.key);
+                      } else {
+                        newChecked.delete(metric.key);
+                      }
+                      setChecked(newChecked);
+                    }}
+                  />
+                </TableCell>
+                <TableCell>
+                  <FactMetricTypeDisplayName type={metric.metricType} />
+                </TableCell>
+                <TableCell>{getReasonLabel(metric.reason)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Flex>
     </ModalStandard>
   );
 }
@@ -246,6 +242,8 @@ export function RecommendedFactMetricsCallout({
       )}
       <Callout
         status="info"
+        dismissible
+        id={`recommended-fact-metrics:${factTable.id}`}
         mb="3"
         action={<Link onClick={() => setOpen(true)}>Review suggestions</Link>}
       >
