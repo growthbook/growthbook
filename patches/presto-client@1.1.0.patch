@@ -1,8 +1,8 @@
 diff --git a/lib/presto-client/index.js b/lib/presto-client/index.js
-index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb251e633f2 100644
+index f84c6cfc92c5ad826b3f096d3505cff31e30017d..1da3cae83e993224346ce23bc1de6eb9a8b9c3b1 100644
 --- a/lib/presto-client/index.js
 +++ b/lib/presto-client/index.js
-@@ -62,8 +62,24 @@ var Client = exports.Client = function(args){
+@@ -62,8 +62,27 @@ var Client = exports.Client = function(args){
          this.protocol = 'https:';
          this.ssl = args.ssl;
      }
@@ -14,6 +14,9 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb2
 +    // Follow nextUri to the host it names (see request()). Set it only when
 +    // the agent's proxy blocks internal addresses, such as Smokescreen.
 +    this.followNextUriHost = !!args.followNextUriHost;
++    // Set once a followed nextUri falls back to the coordinator, and kept for this
++    // client's later requests. Presto.createClient() builds one client per query.
++    this.pinFollowUps = false;
  };
  
 +// URL normalizes case, IPv6 brackets and default ports; the trailing dot of a
@@ -27,7 +30,7 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb2
  Client.prototype.request = function(opts, callback) {
      var client = this;
      var contentBody = null;
-@@ -79,14 +95,40 @@ Client.prototype.request = function(opts, callback) {
+@@ -79,14 +98,40 @@ Client.prototype.request = function(opts, callback) {
      } else {
          try {
              // "opts" argument should be an URL, probably nextUri
@@ -46,8 +49,8 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb2
 +            if (follow) {
 +                // A coordinator behind a load balancer can name an internal host the
 +                // proxy refuses. Retry on the configured coordinator, as without the
-+                // proxy, and stay there for the rest of the query. If that fails too,
-+                // report the followed host's error.
++                // proxy, and stay there for this client's later requests. If that fails
++                // too, report the followed host's error.
 +                var done = callback;
 +                callback = function(error, code, data) {
 +                    if (!error) return done(error, code, data);
@@ -72,7 +75,7 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..a250cf318a1120eff20145d3c1feabb2
              };
          } catch (error) {
              return callback(error);
-@@ -102,20 +144,50 @@ Client.prototype.request = function(opts, callback) {
+@@ -102,20 +147,50 @@ Client.prototype.request = function(opts, callback) {
  
      opts.headers[client.headers.USER_AGENT] = this.userAgent;
  
