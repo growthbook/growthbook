@@ -8,7 +8,6 @@ import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Field from "@/components/Forms/Field";
 import { getDefaultFactMetricProps } from "@/services/metrics";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -16,6 +15,7 @@ import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import TextField from "@/ui/TextField";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { ProgressBar } from "@/ui/ProgressBar";
 import Table, {
@@ -144,9 +144,9 @@ export default function RecommendedFactMetricsModal({
         Select the Fact Metrics to create.
       </Text>
       <Box mb="3">
-        <Field
-          size="md"
+        <TextField
           label="Name prefix"
+          helpText="Added to the start of each Fact Metric name"
           value={namePrefix}
           onChange={(e) => setNamePrefix(e.target.value)}
         />
