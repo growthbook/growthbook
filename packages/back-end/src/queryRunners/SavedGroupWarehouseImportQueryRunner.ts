@@ -38,8 +38,12 @@ export interface SavedGroupWarehouseImportParams {
 
 export interface SavedGroupWarehouseImportResult {
   memberCount: number;
+  bytes: number;
   uploadVersion: number;
 }
+
+// The populationMembers query's one result row: what was written to storage.
+type WrittenMembers = { memberCount: number; bytes: number };
 
 /**
  * Lists a Population's members and records them as the next upload version of
@@ -53,9 +57,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportParams,
   SavedGroupWarehouseImportResult
 > {
-  // What this process wrote to storage, for the log line when the import ends.
-  private written = { members: 0, bytes: 0 };
-
   // Runs every 30 seconds from start until the import's final status is saved,
   // so the hand-off after the query keeps the lock too.
   protected override onHeartbeat(): void {
@@ -128,7 +129,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
-  ): Promise<QueryResponse<{ memberCount: number }[]>> {
+  ): Promise<QueryResponse<WrittenMembers[]>> {
     let statistics: QueryResponse["statistics"];
     const stream = integration.streamQuery?.(query, queryMetadata);
     const rowChunks = (async function* () {
@@ -145,19 +146,19 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       yield result.rows;
     })();
 
-    this.written = { members: 0, bytes: 0 };
+    const written = { members: 0, bytes: 0 };
     await writeFileStream(
       this.model.stagingKey,
       "text/csv",
       streamMembersCsv(
         rowChunks,
         params.attributeKey,
-        this.written,
+        written,
         this.memberCap(integration),
       ),
     );
     return {
-      rows: [{ memberCount: this.written.members }],
+      rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
     };
   }
@@ -166,7 +167,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     queryMap: QueryMap,
   ): Promise<SavedGroupWarehouseImportResult> {
     const rows = queryMap.get("populationMembers")?.result as
-      | { memberCount: number }[]
+      | WrittenMembers[]
       | undefined;
     if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
@@ -189,7 +190,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       { type: "warehouseImport", warehouseImportId: this.model.id },
       MAX_STREAMED_IMPORT_BYTES,
     );
-    return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
+    return { ...rows[0], uploadVersion: upload.version };
   }
 
   async getLatestModel(): Promise<SavedGroupWarehouseImportInterface> {
@@ -235,8 +236,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
             { ...updates, status: importStatus },
             {
               datasourceType: this.integration.datasource.type,
-              bytes: this.written.bytes,
-              members: this.written.members,
+              bytes: result?.bytes,
             },
           );
     // A lost update is expected once the import is stale. Logging is for the

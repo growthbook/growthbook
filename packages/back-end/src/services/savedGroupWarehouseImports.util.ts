@@ -143,7 +143,6 @@ export function logUnrecordedImportVersion(
 type ImportEndDetails = {
   datasourceType?: string;
   bytes?: number;
-  members?: number;
 };
 
 /**
@@ -207,8 +206,7 @@ export function logImportEnded(
       savedGroupId: warehouseImport.savedGroupId,
       datasourceType: details.datasourceType ?? null,
       durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
-      // A failed import has no stored count, but may have read rows.
-      members: details.members ?? warehouseImport.memberCount,
+      members: warehouseImport.memberCount,
       bytes: details.bytes ?? null,
       error: warehouseImport.error,
     },

@@ -364,9 +364,8 @@ function parseFloatField(
 }
 
 type QueryLogOutcome =
-  | { response: QueryResponse }
-  | { error: string; errorCode?: string }
-  | { streamed: true; statistics?: QueryStatistics };
+  | { rowsReturned: number; statistics?: QueryStatistics }
+  | { error: string; errorCode?: string };
 
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
@@ -449,7 +448,8 @@ export default abstract class SqlIntegration
           metadata,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
-          response,
+          rowsReturned: response.rows.length,
+          statistics: response.statistics,
         });
         return response;
       } catch (e) {
@@ -480,10 +480,19 @@ export default abstract class SqlIntegration
     let outcome: QueryLogOutcome = {
       error: "The query was stopped before it finished.",
     };
+    const rows = original.call(this, sql, stamped);
+    let rowsReturned = 0;
     try {
-      const statistics = yield* original.call(this, sql, stamped);
-      outcome = { streamed: true, statistics };
-      return statistics;
+      // Counted as they pass, so the log has the same fields as runQuery's.
+      for (;;) {
+        const next = await rows.next();
+        if (next.done) {
+          outcome = { rowsReturned, statistics: next.value };
+          return next.value;
+        }
+        rowsReturned += next.value.length;
+        yield next.value;
+      }
     } catch (e) {
       outcome = {
         error: getErrorMessage(e),
@@ -491,6 +500,9 @@ export default abstract class SqlIntegration
       };
       throw e;
     } finally {
+      // Ends the warehouse query when the caller stopped reading early; does
+      // nothing once it finished or failed.
+      await rows.return(undefined);
       void this.recordQueryLog(stamped, startedAt, undefined, outcome);
     }
   }
@@ -502,9 +514,7 @@ export default abstract class SqlIntegration
     externalId: string | undefined,
     outcome: QueryLogOutcome,
   ) {
-    const response = "response" in outcome ? outcome.response : undefined;
-    const statistics =
-      "streamed" in outcome ? outcome.statistics : response?.statistics;
+    const succeeded = "error" in outcome ? undefined : outcome;
     try {
       await this.context.models.queryLogs.create({
         datasource: this.datasource.id,
@@ -521,8 +531,8 @@ export default abstract class SqlIntegration
         snapshotTriggeredBy: metadata.snapshotTriggeredBy,
         snapshotType: metadata.snapshotType,
         userId: metadata.userId || undefined,
-        rowsReturned: response?.rows.length,
-        statistics,
+        rowsReturned: succeeded?.rowsReturned,
+        statistics: succeeded?.statistics,
         // Just enough for a short preview in the UI
         error:
           "error" in outcome

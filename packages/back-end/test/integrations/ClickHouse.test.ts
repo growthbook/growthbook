@@ -480,6 +480,52 @@ describe("ClickHouse streamQuery", () => {
     );
   });
 
+  it("logs a streamed query's rows and statistics like runQuery's", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [
+              { json: () => ({ row: { unit_id: "a" } }) },
+              { json: () => ({ row: { unit_id: "b" } }) },
+            ];
+            yield [
+              { json: () => ({ row: { unit_id: "c" } }) },
+              {
+                json: () => ({
+                  progress: {
+                    read_rows: "9",
+                    read_bytes: "90",
+                    elapsed_ns: "1000000",
+                  },
+                }),
+              },
+            ];
+          })(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    const create = jest.fn().mockResolvedValue(undefined);
+
+    for await (const chunk of integration({
+      models: { queryLogs: { create } },
+    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" })) {
+      expect(chunk.length).toBeGreaterThan(0);
+    }
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "succeeded",
+        rowsReturned: 3,
+        statistics: {
+          executionDurationMs: 1,
+          rowsProcessed: 9,
+          bytesProcessed: 90,
+        },
+      }),
+    );
+  });
+
   it("returns the last progress totals as the query's statistics", async () => {
     const progress = (read_rows: string, elapsed_ns: string) => ({
       json: () => ({
