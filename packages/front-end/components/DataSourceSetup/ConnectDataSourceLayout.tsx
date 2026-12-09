@@ -42,6 +42,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   DataRegion,
   DEFAULT_DATA_REGION,
+  getDataRegionLabel,
   useDataRegionOptions,
 } from "@/services/dataRegions";
 import {
@@ -80,10 +81,14 @@ import DataSourceConnectInstructions, {
   ConnectSetupKind,
 } from "./DataSourceConnectInstructions";
 import EventForwarderDestinationFields, {
+  EventForwarderAllTakenCallout,
+  EventForwarderEnvironmentField,
   defaultEventForwarderDestination,
   eventDestinationEntryHint,
   eventDestinationWithConnectionSchema,
   eventForwarderDestinationFromDatasource,
+  useEventForwarderAllTakenBy,
+  useEventForwarderEnvironmentRequired,
 } from "./EventForwarderDestinationFields";
 import {
   generateSnowflakeKeyPair,
@@ -147,6 +152,7 @@ export default function ConnectDataSourceLayout({
     ready: definitionsReady,
     projects: orgProjects,
     project,
+    eventForwarderEnvironments,
   } = useDefinitions();
   const { apiCall, orgId } = useAuth();
   const permissionsUtil = usePermissionsUtil();
@@ -244,6 +250,12 @@ export default function ConnectDataSourceLayout({
   const eventForwarderRegion = checksWrite
     ? resolvedRegion
     : savedEventForwarderRegion;
+  const environmentRequired =
+    useEventForwarderEnvironmentRequired(eventForwarderRegion);
+  // Another forwarder receives every environment in this region
+  const eventForwarderAllTakenBy = useEventForwarderAllTakenBy(
+    checksWrite ? eventForwarderRegion : null,
+  );
   const sinkType = isEventForwarderSink(datasource.type)
     ? datasource.type
     : null;
@@ -286,6 +298,23 @@ export default function ConnectDataSourceLayout({
     [regionsByArea, detectedWarehouseRegionId],
   );
 
+  // Drops a picked environment the region already forwards (that one, or all)
+  const resolveRegion = (region: DataRegion | null) => {
+    setResolvedRegion(region);
+    if (!region) return;
+    const inRegion = eventForwarderEnvironments.filter(
+      (e) => e.region === region,
+    );
+    setEventDestination((current) =>
+      current.environment &&
+      inRegion.some(
+        (e) => !e.environment || e.environment === current.environment,
+      )
+        ? { ...current, environment: "" }
+        : current,
+    );
+  };
+
   const chooseManualRegion = (id: string) => {
     setManualWarehouseRegionId(id);
     setRegionBlockedMessage(null);
@@ -294,7 +323,7 @@ export default function ConnectDataSourceLayout({
       return;
     }
     const mapped = getGrowthBookRegionForWarehouseRegion(sinkType, id);
-    setResolvedRegion(mapped && allowedRegions.has(mapped) ? mapped : null);
+    resolveRegion(mapped && allowedRegions.has(mapped) ? mapped : null);
   };
 
   useEffect(() => {
@@ -681,7 +710,7 @@ export default function ConnectDataSourceLayout({
           allowed.has(detected.growthBookRegion)
         ) {
           setManualWarehouseRegionId(detected.warehouseRegionId ?? "");
-          setResolvedRegion(detected.growthBookRegion);
+          resolveRegion(detected.growthBookRegion);
         } else if (detected.growthBookRegion) {
           setRegionBlockedMessage(
             `This warehouse is in ${detected.warehouseRegionId}, which routes to GrowthBook's ${ingestorForRegion(detected.growthBookRegion)}. That ingestor is not enabled for this organization.`,
@@ -714,6 +743,18 @@ export default function ConnectDataSourceLayout({
   // us-east-1, because it cannot be changed later.
   const needsEventForwarderRegion =
     !existing && setup === "event_forwarder" && !eventForwarderRegion;
+  // The detected region turned out to have the picked one taken
+  const eventForwarderEnvironmentTaken =
+    checksWrite &&
+    !!eventDestination.environment &&
+    eventForwarderEnvironments.some(
+      (e) =>
+        e.region === eventForwarderRegion &&
+        e.environment === eventDestination.environment,
+    );
+  const needsEventForwarderEnvironment =
+    eventForwarderEnvironmentTaken ||
+    (checksWrite && !eventDestination.environment && environmentRequired);
   const noCreatableProjects =
     !existing &&
     definitionsReady &&
@@ -732,6 +773,8 @@ export default function ConnectDataSourceLayout({
     !needsProjectSelection &&
     !needsEventForwarderRegion &&
     (!checksWrite || !!eventForwarderDraft) &&
+    !needsEventForwarderEnvironment &&
+    !eventForwarderAllTakenBy &&
     (!needsSuccessfulTest || testStatus === "passed") &&
     (existing ? dirty : true);
 
@@ -770,6 +813,15 @@ export default function ConnectDataSourceLayout({
     }
     if (needsEventForwarderRegion) {
       return "Choose a warehouse region to continue";
+    }
+    if (eventForwarderAllTakenBy && eventForwarderRegion) {
+      return `Another Event Forwarder already receives all environments in ${getDataRegionLabel(eventForwarderRegion)}`;
+    }
+    if (eventForwarderEnvironmentTaken && eventForwarderRegion) {
+      return `${eventDestination.environment} already has an Event Forwarder in ${getDataRegionLabel(eventForwarderRegion)}. Select another environment to continue`;
+    }
+    if (needsEventForwarderEnvironment) {
+      return "Select an environment to continue";
     }
     if (existing && !dirty) {
       return "No changes to save";
@@ -1264,13 +1316,31 @@ export default function ConnectDataSourceLayout({
                   <Callout status="error">{regionBlockedMessage}</Callout>
                 ) : null}
                 {checksWrite && writeStatus === "passed" && resolvedRegion ? (
-                  <Text as="p" size="sm" color="text-mid" mb="0">
-                    Events will be routed to GrowthBook&apos;s{" "}
-                    <Text as="span" size="sm" weight="medium">
-                      {ingestorForRegion(resolvedRegion)}
+                  <>
+                    <Text as="p" size="sm" color="text-mid" mb="0">
+                      Events will be routed to GrowthBook&apos;s{" "}
+                      <Text as="span" size="sm" weight="medium">
+                        {ingestorForRegion(resolvedRegion)}
+                      </Text>
+                      , then written to your warehouse.
                     </Text>
-                    , then written to your warehouse.
-                  </Text>
+                    {/* Environment doesn't affect the test, so it doesn't reset it */}
+                    <EventForwarderAllTakenCallout region={resolvedRegion} />
+                    <Box maxWidth="360px">
+                      <EventForwarderEnvironmentField
+                        value={eventDestination.environment ?? ""}
+                        onChange={(environment) => {
+                          setEventDestination((current) => ({
+                            ...current,
+                            environment,
+                          }));
+                          setDirty(true);
+                        }}
+                        region={resolvedRegion}
+                        disabled={isSampleData}
+                      />
+                    </Box>
+                  </>
                 ) : null}
               </Flex>
             )}

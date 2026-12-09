@@ -1,4 +1,5 @@
 import { listMetricExperimentsValidator } from "shared/validators";
+import { stringToBoolean } from "shared/util";
 import { getLatestPhaseVariations } from "shared/experiments";
 import {
   applyPagination,
@@ -13,6 +14,7 @@ import {
 import {
   _getSnapshots,
   getExperimentMetricById,
+  getPhaseVariationsInSnapshotOrder,
 } from "back-end/src/services/experiments";
 import { NotFoundError } from "back-end/src/util/errors";
 
@@ -45,11 +47,9 @@ export const listMetricExperiments = createApiRequestHandler(
   };
 
   const bandits =
-    req.query.bandits === "true"
-      ? true
-      : req.query.bandits === "false"
-        ? false
-        : undefined;
+    req.query.bandits === undefined
+      ? undefined
+      : stringToBoolean(req.query.bandits.toString());
 
   const experiments = await getFilteredExperimentsUsingMetric({
     context: req.context,
@@ -82,9 +82,15 @@ export const listMetricExperiments = createApiRequestHandler(
     const analysis = snapshot?.analyses?.[0];
     const snapshotVariations = analysis?.results?.[0]?.variations ?? [];
     const phaseVariations = getLatestPhaseVariations(experiment);
+    const variationsInSnapshotOrder = snapshot
+      ? getPhaseVariationsInSnapshotOrder(experiment, snapshot)
+      : [];
 
-    const variations = phaseVariations.map((variation, i) => {
-      const metricResult = snapshotVariations[i]?.metrics?.[metricId];
+    const variations = phaseVariations.map((variation) => {
+      const resultIndex = variationsInSnapshotOrder.findIndex(
+        (v) => v?.id === variation.id,
+      );
+      const metricResult = snapshotVariations[resultIndex]?.metrics?.[metricId];
       return {
         variationId: variation.id,
         variationName: variation.name,

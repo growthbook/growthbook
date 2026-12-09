@@ -117,6 +117,10 @@ jobs:
           name: ${{ env.APP_NAME }}
           org: growthbook
           region: sjc
+          # The action's defaults (1 CPU / 256MB) override [[vm]] in preview-pr-fly.toml.
+          cpu: 4
+          cpukind: shared
+          memory: 2048
           secrets: APP_ORIGIN=${{ env.APP_URL }}
             API_HOST=${{ env.APP_URL }}:4433
             MONGODB_URI=${{ secrets.MONGODB_URI_STAGING }}
@@ -133,7 +137,7 @@ jobs:
           URL="${{ env.APP_URL }}:4433/healthcheck"
           echo "Waiting for $URL to become healthy..."
           for i in $(seq 1 12); do
-            if curl -sf "$URL" > /dev/null 2>&1; then
+            if curl -sf -m 10 "$URL" > /dev/null 2>&1; then
               echo "Health check passed after $((i * 5))s"
               exit 0
             fi

@@ -23,6 +23,7 @@ import {
   getRampRetry,
   isAwaitingStartApproval,
   startApprovalPending,
+  EventRelatedEntity,
 } from "shared/validators";
 import { ResourceEvents } from "shared/types/events/base-types";
 import {
@@ -46,6 +47,7 @@ import {
   resolveAnalysisIdentifierType,
 } from "shared/util";
 import uniqid from "uniqid";
+import { runWithRelatedEntities } from "back-end/src/events/relatedEntities";
 import {
   getEnvironmentIdsFromOrg,
   getEnvironments,
@@ -91,11 +93,13 @@ const LOCKDOWN_ACTIVE_STATUSES = ["running"] as const;
 
 // A failed acquire means either contention or a deleted document — check so
 // callers don't burn retries and report "in progress" for a missing doc.
+// Unfiltered: publish reconciliation may lock a schedule the caller can't read.
 async function assertScheduleExistsAfterFailedAcquire(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
 ): Promise<void> {
-  const exists = await ctx.models.rampSchedules.getById(scheduleId);
+  const exists =
+    await ctx.models.rampSchedules.dangerousGetByIdBypassPermission(scheduleId);
   if (!exists) {
     throw new NotFoundError("Ramp schedule no longer exists");
   }
@@ -147,12 +151,17 @@ async function runWithAcquiredAdvanceLock<T>(
 export async function readRampScheduleInLock(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
+  { dangerouslyBypassPermission = false } = {},
 ): Promise<RampScheduleInterface | null> {
-  const schedule = await ctx.models.rampSchedules.getById(scheduleId);
+  const model = ctx.models.rampSchedules;
+  const schedule = dangerouslyBypassPermission
+    ? await model.dangerousGetByIdBypassPermission(scheduleId)
+    : await model.getById(scheduleId);
   const held = schedule && shiftRampTimersForHold(schedule, new Date());
-  return held
-    ? ctx.models.rampSchedules.updateById(scheduleId, held)
-    : schedule;
+  if (!held) return schedule;
+  return dangerouslyBypassPermission
+    ? model.dangerousUpdateBypassPermission(schedule, held)
+    : model.updateById(scheduleId, held);
 }
 
 // Non-reentrant; throws RampAdvanceLockBusyError when held. Callers must
@@ -206,18 +215,44 @@ export async function runLockedRampScheduleAction<T>(
     fresh: RampScheduleInterface,
     heartbeat: () => Promise<void>,
   ) => Promise<T>,
+  options: { dangerouslyBypassPermission?: boolean } = {},
 ): Promise<T> {
   return withRampScheduleAdvanceLockRetry(
     ctx,
     scheduleId,
     async (heartbeat) => {
-      const fresh = await readRampScheduleInLock(ctx, scheduleId);
+      const fresh = await readRampScheduleInLock(ctx, scheduleId, options);
       if (!fresh) {
         throw new NotFoundError("Ramp schedule no longer exists");
       }
       return fn(fresh, heartbeat);
     },
   );
+}
+
+// Publish reconciliation of the publishing flag's own targets: the landing gate
+// authorized it, so the anchor's project need not be readable or writable.
+export async function runPublishRampScheduleAction<T>(
+  ctx: ReqContext | ApiReqContext,
+  scheduleId: string,
+  fn: (fresh: RampScheduleInterface) => Promise<T>,
+): Promise<T> {
+  try {
+    return await runLockedRampScheduleAction(ctx, scheduleId, fn, {
+      dangerouslyBypassPermission: true,
+    });
+  } catch (e) {
+    if (!(e instanceof ConflictError || e instanceof RampAdvanceLockBusyError))
+      throw e;
+    // Busy or stale errors name the schedule; keep a hidden one unnamed.
+    const reader = (ctx.warningReaderContext ?? ctx).models.rampSchedules;
+    const doc = await reader.dangerousGetByIdBypassPermission(scheduleId);
+    if (doc && (await reader.unreadableIds([doc])).size) {
+      e.message =
+        "A ramp schedule on this flag was busy or changed while publishing; retry the publish.";
+    }
+    throw e;
+  }
 }
 
 /**
@@ -449,6 +484,7 @@ interface EntityHandler {
     actions: RampStepAction[],
     opts: {
       stepLabel: string;
+      comment: string;
       user: EventUser;
       environment?: string | null;
       judgeTargeting?: boolean;
@@ -957,7 +993,8 @@ export type RampBaseStateUpdate = {
 };
 export type RampBaseStateRefusal = {
   kind: "ramp-running" | "ramp-controlled-field" | "ramp-shared-base-state";
-  scheduleId: string;
+  // Null for a schedule the caller can't read.
+  scheduleId: string | null;
   message: string;
 };
 export type RampBaseStateSyncPlan = {
@@ -987,6 +1024,7 @@ export function planRampBaseStateSync({
   liveRules,
   nextRules,
   apiRequest = false,
+  hiddenScheduleIds = new Set(),
 }: {
   featureId: string;
   schedules: RampScheduleInterface[];
@@ -994,8 +1032,25 @@ export function planRampBaseStateSync({
   nextRules: FeatureRule[];
   // API callers get field names and routes; the dashboard gets plain wording.
   apiRequest?: boolean;
+  // Still refused, but named by rule only.
+  hiddenScheduleIds?: Set<string>;
 }): RampBaseStateSyncPlan {
   const refusals: RampBaseStateRefusal[] = [];
+  const refuse = (
+    kind: RampBaseStateRefusal["kind"],
+    schedule: RampScheduleInterface,
+    ruleId: string,
+    message: string,
+  ) =>
+    refusals.push(
+      hiddenScheduleIds.has(schedule.id)
+        ? {
+            kind,
+            scheduleId: null,
+            message: `Rule "${ruleId}" is part of a ramp schedule you don't have access to. Ask someone who does to pause it or change its plan.`,
+          }
+        : { kind, scheduleId: schedule.id, message },
+    );
   const updates: RampBaseStateUpdate[] = [];
   const label = (f: string) => (apiRequest ? f : (RAMP_FIELD_LABELS[f] ?? f));
   for (const schedule of schedules) {
@@ -1035,29 +1090,31 @@ export function planRampBaseStateSync({
         // A schedule with no steps only replays its anchor at the cutoff, so
         // there is nothing to pause for.
         if (schedule.status === "running" && schedule.steps.length > 0) {
-          refusals.push({
-            kind: "ramp-running",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-running",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" is part of the running ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
+                  `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
               : `Rule "${liveRule.id}" has a running ramp-up. Pause it before publishing changes to the rule.`,
-          });
+          );
           continue;
         }
         const owned = changed
           .filter((f) => setBy(f))
           .map((f) => `${label(f)} is set by ${setBy(f)}`);
         if (owned.length) {
-          refusals.push({
-            kind: "ramp-controlled-field",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-controlled-field",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}": ${owned.join(", ")} of ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
-                `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
+                  `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
+                  `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
               : `Rule "${liveRule.id}": the ${owned.join(", ")} of its ramp-up. Change it in the ramp-up plan.`,
-          });
+          );
           continue;
         }
         const anchor = anchorFor(liveRule.id);
@@ -1081,14 +1138,15 @@ export function planRampBaseStateSync({
           refusedAnchors.add(anchor);
           const others = diverging.map((r) => `"${r.id}"`).join(", ");
           const rules = `${diverging.length === 1 ? "Rule" : "Rules"} ${others}`;
-          refusals.push({
-            kind: "ramp-shared-base-state",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-shared-base-state",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" shares one base state with ${rules} in the legacy ramp schedule "${schedule.name}" (${schedule.id}), so this change would also apply there. ` +
-                `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
+                  `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
               : `Rule "${liveRule.id}" shares its ramp-up with ${rules}, so this change would also apply there. Remove the ramp-up, publish the change, then add a new ramp-up.`,
-          });
+          );
           continue;
         }
         const key = `${anchor.targetId}:${anchor.patch.ruleId}`;
@@ -1165,11 +1223,15 @@ export async function planRampBaseStateSyncForPublish(
   );
   return planRampBaseStateSync({
     featureId: feature.id,
+    // Bulk planning scans as admin; visibility is the caller's.
+    hiddenScheduleIds: await (
+      ctx.warningReaderContext ?? ctx
+    ).models.rampSchedules.unreadableIds(schedules),
     schedules: schedules.map((schedule) => {
       if (schedule.status === "running" && schedule.steps.length > 0) {
         return schedule;
       }
-      const detached = detachedRampTargets(schedule, detaching);
+      const detached = detachedRampTargets(feature.id, schedule, detaching);
       return detached.length
         ? {
             ...schedule,
@@ -1202,7 +1264,7 @@ export async function applyRampBaseStateSync(
   written: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { schedule, patches } of updates) {
-    await runLockedRampScheduleAction(ctx, schedule.id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, schedule.id, async (fresh) => {
       const actions = fresh.startActions ?? [];
       const anchors = patches.map((p) => actions.find((a) => sameAction(a, p)));
       // The gates ran on a pre-lock snapshot; a resume or re-plan since then
@@ -1235,7 +1297,7 @@ export async function applyRampBaseStateSync(
         })),
         event: eventHistory[eventHistory.length - 1],
       });
-      await ctx.models.rampSchedules.updateById(fresh.id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions: patchStartActions(actions, patches),
         eventHistory,
       });
@@ -1250,7 +1312,7 @@ export async function restoreRampBaseStates(
   preImages: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { id, patches, event } of preImages) {
-    await runLockedRampScheduleAction(ctx, id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, id, async (fresh) => {
       // History is append-only, so position orders writes that share a
       // millisecond. An event already truncated away counts everything as later.
       const history = fresh.eventHistory ?? [];
@@ -1287,7 +1349,7 @@ export async function restoreRampBaseStates(
         }
         return { ...a, patch: patch as RampStartPatch };
       });
-      await ctx.models.rampSchedules.updateById(id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions,
         eventHistory: mine < 0 ? history : history.filter((_, i) => i !== mine),
       });
@@ -1297,7 +1359,8 @@ export async function restoreRampBaseStates(
 
 export const featureEntityHandler: EntityHandler = {
   async applyActions(ctx, entityId, actions, opts) {
-    const { stepLabel, user, environment, judgeTargeting, notes } = opts;
+    const { stepLabel, comment, user, environment, judgeTargeting, notes } =
+      opts;
 
     const feature = await getFeature(ctx, entityId);
     if (!feature) throw new Error(`Feature not found: ${entityId}`);
@@ -1396,7 +1459,7 @@ export const featureEntityHandler: EntityHandler = {
       environments: ctx.environments,
       changes: { rules: updatedRules },
       publish: false,
-      comment: stepLabel,
+      comment,
       title: stepLabel,
       org: ctx.org,
       // Start/rollback replay a persisted anchor or earlier step. As with the
@@ -1412,7 +1475,7 @@ export const featureEntityHandler: EntityHandler = {
       feature,
       revision,
       result: forceResult,
-      comment: stepLabel,
+      comment,
       bypassLockdown: true,
       rampEnginePublish: true,
     });
@@ -1699,7 +1762,12 @@ async function executeStepActions(
   // revision's label shows the folded range instead of a normal single advance.
   // judgeTargeting: stored step or end patches are checked before they land.
   // Rollbacks are not: refusing a retreat is worse than replaying a stale step.
-  opts: { fromStepIndex?: number; judgeTargeting?: boolean } = {},
+  // rollback: titles the revision as a return to `stepIndex`, the reason in its comment.
+  opts: {
+    fromStepIndex?: number;
+    judgeTargeting?: boolean;
+    rollback?: { reason?: string };
+  } = {},
 ): Promise<string[]> {
   const notes: string[] = [];
   const ruleActions = actions.filter((a) => a.targetType === "feature-rule");
@@ -1764,17 +1832,45 @@ async function executeStepActions(
   } else {
     stepLabel = `Ramp step ${stepIndex + 1} of ${schedule.steps.length}`;
   }
+  let comment = stepLabel;
+  if (opts.rollback) {
+    stepLabel = `Rolled back to "${stepLabel}"`;
+    comment = opts.rollback.reason
+      ? `${stepLabel}. ${opts.rollback.reason}`
+      : stepLabel;
+  }
+
+  const rampEntity: EventRelatedEntity = {
+    type: "rampSchedule",
+    id: schedule.id,
+    name: schedule.name,
+    action: opts.rollback
+      ? "rollback"
+      : isStartAction
+        ? "start"
+        : isCompleteAction
+          ? "complete"
+          : "step",
+    step:
+      isStartAction || isSimpleSchedule
+        ? null
+        : Math.min(stepIndex, schedule.steps.length - 1) + 1,
+    steps: schedule.steps.length,
+  };
 
   for (const [, group] of byEntity) {
     const handler = getEntityHandler(group.entityType);
     try {
-      await handler.applyActions(ctx, group.entityId, group.actions, {
-        stepLabel,
-        user,
-        environment: group.environment,
-        judgeTargeting: opts.judgeTargeting,
-        notes,
-      });
+      await runWithRelatedEntities([rampEntity], () =>
+        handler.applyActions(ctx, group.entityId, group.actions, {
+          stepLabel,
+          comment,
+          user,
+          environment: group.environment,
+          judgeTargeting: opts.judgeTargeting,
+          notes,
+        }),
+      );
     } catch (e) {
       if ((e as Error).message?.startsWith("Feature not found:")) {
         // The linked feature was deleted while the ramp was running. Skip this
@@ -2206,7 +2302,9 @@ export async function rollbackToStep(
 
   const now = new Date();
   if (rollbackActions.length > 0) {
-    await executeStepActions(ctx, schedule, targetStepIndex, rollbackActions);
+    await executeStepActions(ctx, schedule, targetStepIndex, rollbackActions, {
+      rollback: { reason },
+    });
   }
 
   const emitEvent = options.emitEvent ?? true;

@@ -1,12 +1,11 @@
 import { InformationSchemaInterface } from "shared/types/integrations";
-import { PiArrowClockwise, PiDatabase } from "react-icons/pi";
-import { Box, IconButton } from "@radix-ui/themes";
+import { PiDatabase } from "react-icons/pi";
+import { Box } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import Tooltip from "@/components/Tooltip/Tooltip";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
-import Callout from "@/ui/Callout";
 import AreaWithHeader from "./AreaWithHeader";
+import SchemaPanelHeader, { SchemaRefreshButton } from "./SchemaPanelHeader";
+import actionStyles from "./SchemaBrowserSqlActions.module.scss";
 
 export default function SchemaBrowserWrapper({
   children,
@@ -38,65 +37,41 @@ export default function SchemaBrowserWrapper({
       backgroundColor="var(--color-surface)"
       header={
         <>
-          <div className="d-flex justify-content-between px-2">
-            <label className="font-weight-bold mb-1 d-flex align-items-center">
-              <PiDatabase className="mr-2" />
-              <span className="pl-1">{datasourceName}</span>
-            </label>
-            {informationSchema && !informationSchema.error && (
-              <div className="d-flex align-items-center pl-5">
-                <label className="ml-3 mb-0">
-                  <Tooltip
-                    body={
-                      <div>
-                        <div>
-                          {`Last Updated: ${new Date(
-                            informationSchema.dateUpdated,
-                          ).toLocaleString()}`}
-                        </div>
-                        {!canRunQueries ? (
-                          <Callout status="warning" size="sm" mt="2">
-                            You don&apos;t have permission to load tables for
-                            this Data Source.
-                          </Callout>
-                        ) : null}
-                      </div>
+          <SchemaPanelHeader
+            icon={<PiDatabase className={actionStyles.icon} />}
+            title={datasourceName}
+            actions={
+              informationSchema && !informationSchema.error ? (
+                <SchemaRefreshButton
+                  label="Refresh tables"
+                  dateUpdated={informationSchema.dateUpdated}
+                  blockedReason={
+                    canRunQueries
+                      ? undefined
+                      : "You don't have permission to load tables for this Data Source."
+                  }
+                  fetching={fetching}
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      await apiCall<{
+                        status: number;
+                        message?: string;
+                      }>(`/datasource/${datasourceId}/schema`, {
+                        method: "PUT",
+                        body: JSON.stringify({
+                          informationSchemaId: informationSchema.id,
+                        }),
+                      });
+                      setFetching(true);
+                    } catch (e) {
+                      setError(e.message);
                     }
-                    tipPosition="top"
-                    style={{ display: "flex" }}
-                  >
-                    <IconButton
-                      type="button"
-                      variant="ghost"
-                      color="gray"
-                      size="1"
-                      aria-label="Refresh tables"
-                      disabled={fetching || !canRunQueries}
-                      onClick={async () => {
-                        setError(null);
-                        try {
-                          await apiCall<{
-                            status: number;
-                            message?: string;
-                          }>(`/datasource/${datasourceId}/schema`, {
-                            method: "PUT",
-                            body: JSON.stringify({
-                              informationSchemaId: informationSchema.id,
-                            }),
-                          });
-                          setFetching(true);
-                        } catch (e) {
-                          setError(e.message);
-                        }
-                      }}
-                    >
-                      {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
-                    </IconButton>
-                  </Tooltip>
-                </label>
-              </div>
-            )}
-          </div>
+                  }}
+                />
+              ) : null
+            }
+          />
           {informationSchema && !informationSchema.error && (
             <Box mt="1">
               <Field

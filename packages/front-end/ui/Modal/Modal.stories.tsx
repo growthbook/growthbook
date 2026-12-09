@@ -1,6 +1,7 @@
 import { Box, Flex, TextField } from "@radix-ui/themes";
 import { useState } from "react";
 import Modal, { Size } from "@/ui/Modal";
+import ModalWarningBanner from "@/components/Modal/ModalWarningBanner";
 import Table, {
   TableBody,
   TableCell,
@@ -9,10 +10,14 @@ import Table, {
   TableRow,
 } from "../Table";
 import Button from "../Button";
+import Link from "../Link";
 import { Select, SelectItem } from "../Select";
 import Text from "../Text";
 import Checkbox from "../Checkbox";
+import RadioGroup from "../RadioGroup";
 import ModalForm, { useModalForm } from "./ModalForm";
+import ModalStandard from "./Patterns/ModalStandard";
+import ModalPaged from "./Patterns/ModalPaged";
 
 function SubmitButton() {
   const { loading } = useModalForm();
@@ -56,7 +61,144 @@ function WideTable() {
   );
 }
 
+function ModalPagedStory({ close }: { close: () => void }) {
+  const [kind, setKind] = useState("");
+  const [name, setName] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <ModalPaged
+      open={true}
+      close={close}
+      header="Paged Modal"
+      size="lg"
+      trackingEventModalType=""
+      cta="Publish"
+      submit={async () => {}}
+      pages={[
+        {
+          id: "kind",
+          label: "Kind",
+          blocked: !kind && "Pick a kind",
+          // Picking a kind starts its own tracked flow, so Next counts as a submit.
+          trackNext: true,
+          content: (
+            <RadioGroup
+              value={kind}
+              setValue={setKind}
+              options={[
+                { value: "quick", label: "Quick (skips the details page)" },
+                { value: "full", label: "Full" },
+              ]}
+            />
+          ),
+        },
+        {
+          id: "details",
+          label: "Details",
+          hidden: kind === "quick",
+          blocked: !name && "Enter a name",
+          // Checked on Next; "taken" fails, as a server check would.
+          onNext: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            if (name.trim() === "taken") {
+              throw new Error("That name is taken");
+            }
+          },
+          content: (
+            <Flex direction="column" gap="1">
+              <Text weight="semibold">Name (try &quot;taken&quot;)</Text>
+              <TextField.Root
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Flex>
+          ),
+        },
+        {
+          id: "review",
+          label: "Review",
+          size: "md",
+          blocked: !confirmed && 'Check "Confirm" to publish',
+          content: <Text>Everything looks good.</Text>,
+          aboveFooterContent: (
+            <ModalWarningBanner
+              controls={
+                <Checkbox
+                  label="Confirm"
+                  value={confirmed}
+                  setValue={setConfirmed}
+                />
+              }
+            >
+              Publishing applies immediately.
+            </ModalWarningBanner>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function SinglePageStory({ close }: { close: () => void }) {
+  return (
+    <ModalPaged
+      open={true}
+      close={close}
+      header="One page"
+      trackingEventModalType=""
+      submit={async () => {}}
+      pages={[
+        {
+          id: "only",
+          label: "Only",
+          content: <Text>With one page it looks like ModalStandard.</Text>,
+        },
+      ]}
+    />
+  );
+}
+
+function SubmitDoneStory({ close }: { close: () => void }) {
+  const [custom, setCustom] = useState(false);
+  const [saved, setSaved] = useState("");
+  return (
+    <ModalPaged
+      open={true}
+      close={close}
+      header="Save a view"
+      trackingEventModalType=""
+      cta="Save"
+      onBack={custom ? () => setCustom(false) : undefined}
+      submit={async () => setSaved(custom ? "Custom view" : "Default view")}
+      done={{
+        header: "View saved",
+        content: <Text>{saved} is ready to use.</Text>,
+        action: <Link href="#">Open it</Link>,
+      }}
+      pages={[
+        {
+          id: "view",
+          label: "View",
+          content: custom ? (
+            <Text>Custom mode: Back returns to the default mode.</Text>
+          ) : (
+            <Flex direction="column" gap="2" align="start">
+              <Text>Default mode.</Text>
+              <Button variant="outline" onClick={() => setCustom(true)}>
+                Switch to custom
+              </Button>
+            </Flex>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 export default function ModalStories() {
+  const [pattern, setPattern] = useState<
+    "standard-blocked" | "paged" | "paged-single" | "paged-done" | null
+  >(null);
   const [size, setSize] = useState<Size | null>(null);
   const [scrolling, setScrolling] = useState(false);
   const [environment, setEnvironment] = useState("production");
@@ -137,7 +279,40 @@ export default function ModalStories() {
         </ModalForm>
       </Modal.Root>
 
+      {pattern === "standard-blocked" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Disabled with a reason"
+          trackingEventModalType=""
+          submit={async () => {}}
+          ctaEnabled={false}
+          ctaDisabledReason="Hover to see why the button is disabled"
+        >
+          <Text>The CTA explains itself in a tooltip.</Text>
+        </ModalStandard>
+      )}
+      {pattern === "paged" && (
+        <ModalPagedStory close={() => setPattern(null)} />
+      )}
+      {pattern === "paged-single" && (
+        <SinglePageStory close={() => setPattern(null)} />
+      )}
+      {pattern === "paged-done" && (
+        <SubmitDoneStory close={() => setPattern(null)} />
+      )}
+
       <Flex direction="row" gap="3" wrap="wrap">
+        <Button onClick={() => setPattern("standard-blocked")}>
+          Standard, disabled with reason
+        </Button>
+        <Button onClick={() => setPattern("paged")}>Paged Modal</Button>
+        <Button onClick={() => setPattern("paged-single")}>
+          Paged Modal (one page)
+        </Button>
+        <Button onClick={() => setPattern("paged-done")}>
+          Paged Modal (submit, then done)
+        </Button>
         <Button onClick={() => openModal("md", false)}>Medium Modal</Button>
         <Button onClick={() => openModal("lg", false)}>Large Modal</Button>
         <Button onClick={() => openModal("md", true)}>

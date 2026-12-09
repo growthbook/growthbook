@@ -80,8 +80,10 @@ export default function StatsEngineSettings() {
 
   const sequentialEnabled = form.watch("sequentialTestingEnabled");
   const properPriors = form.watch("metricDefaults.priorSettings.proper");
-  const priorMean = form.watch("metricDefaults.priorSettings.mean");
-  const priorStdDev = form.watch("metricDefaults.priorSettings.stddev");
+  const priorMean = form.watch("metricDefaults.priorSettings.mean") ?? 0;
+  const priorStdDev =
+    form.watch("metricDefaults.priorSettings.stddev") ??
+    DEFAULT_PROPER_PRIOR_STDDEV;
 
   const highlight = (color: string) => ({
     borderColor: color,
@@ -210,7 +212,7 @@ export default function StatsEngineSettings() {
                     {...form.register("metricDefaults.priorSettings.stddev", {
                       valueAsNumber: true,
                       validate: (v) => {
-                        return !(v <= 0);
+                        return !(v !== undefined && v <= 0);
                       },
                     })}
                   />
@@ -263,7 +265,7 @@ export default function StatsEngineSettings() {
           name="pValueCorrection"
           htmlFor="settings-pValueCorrection"
           label="Multiple comparisons correction"
-          help="Applied to experiments with several goal metrics or variations."
+          help="Applied to experiments with several goal metrics or variations. Takes effect the next time an experiment's results update."
         >
           <Box width="400px" maxWidth="100%">
             <SelectField

@@ -1,18 +1,21 @@
 import { z } from "zod";
-import { countBy, isEmpty, isEqual } from "lodash";
+import { countBy, isEmpty, isEqual, isNull, omitBy } from "lodash";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   deleteDataSourceValidator,
   postDataSourceInformationSchemaRefreshValidator,
+  postDataSourceValidator,
   updateDataSourceValidator,
 } from "shared/validators";
 import {
+  DataSourceParams,
   DataSourcePipelineSettings,
   DataSourceSettings,
   ExposureQuery,
   UserIdType,
 } from "shared/types/datasource";
 import {
+  createDataSource,
   getDataSourceById,
   toDataSourceApiInterface,
 } from "back-end/src/models/DataSourceModel";
@@ -25,6 +28,7 @@ import { queueUpdateInformationSchema } from "back-end/src/jobs/updateInformatio
 import {
   deleteDataSourceWithChecks,
   updateDataSourceWithChecks,
+  withDefaultEventSettings,
 } from "back-end/src/services/datasourceChanges";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { ApiReqContext } from "back-end/types/api";
@@ -32,7 +36,7 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 
 type SettingsInput = Omit<
   z.infer<typeof updateDataSourceValidator.bodySchema>,
-  "name" | "description" | "projectIds"
+  "name" | "description" | "projectIds" | "connection"
 >;
 
 /**
@@ -224,16 +228,46 @@ async function getDataSource(context: ApiReqContext, id: string) {
   return datasource;
 }
 
+export const postDataSource = createApiRequestHandler(postDataSourceValidator)(
+  async (req) => {
+    const { context } = req;
+    const { name, description, projectIds, connection, ...settingsInput } =
+      req.body;
+    const { type, ...params } = connection;
+    if (
+      !context.permissions.canCreateDataSource({ projects: projectIds, type })
+    ) {
+      context.permissions.throwPermissionError();
+    }
+    if (projectIds?.length) {
+      await context.models.projects.ensureProjectsExist(projectIds);
+    }
+    const datasource = await createDataSource(
+      context,
+      name,
+      type,
+      omitBy(params, isNull) as DataSourceParams,
+      withDefaultEventSettings(applyApiDataSourceSettings(settingsInput)),
+      undefined,
+      description,
+      projectIds,
+    );
+    return { dataSource: toDataSourceApiInterface(datasource) };
+  },
+);
+
 export const updateDataSource = createApiRequestHandler(
   updateDataSourceValidator,
 )(async (req) => {
   const { context } = req;
   const datasource = await getDataSource(context, req.params.id);
-  const { name, description, projectIds, ...settingsInput } = req.body;
+  const { name, description, projectIds, connection, ...settingsInput } =
+    req.body;
   if (projectIds?.length) {
     await context.models.projects.ensureProjectsExist(projectIds);
   }
   const hasSettings = Object.keys(settingsInput).length > 0;
+  const { type, ...params } = connection ?? { type: undefined };
 
   const { eventForwarderWarning } = await updateDataSourceWithChecks(
     context,
@@ -241,6 +275,8 @@ export const updateDataSource = createApiRequestHandler(
     {
       name,
       projects: projectIds,
+      type,
+      params: connection && (params as Partial<DataSourceParams>),
       settings: hasSettings
         ? applyApiDataSourceSettings(settingsInput, datasource.settings)
         : undefined,

@@ -1,7 +1,10 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { getExposureQueryIdentifierTypes } from "shared/util";
-import { expandMetricGroups } from "shared/experiments";
+import {
+  expandMetricGroups,
+  isDimensionOfferedForProject,
+} from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
   getUnsetAnalysisSettings,
@@ -32,7 +35,7 @@ import ActivationMetricRow from "@/components/Experiment/ActivationMetricRow";
 import MetricAnalysisWindowSelector from "@/components/Experiment/MetricAnalysisWindowSelector";
 import CustomMetricSlicesSelector from "@/components/Experiment/CustomMetricSlicesSelector";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import AdvancedSection from "@/components/AdvancedSection";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -111,30 +114,6 @@ export function ConversionWindowsRow({
   );
 }
 
-/** The collapsed "Advanced" section under a form's main fields. */
-export function AdvancedSection({
-  open,
-  setOpen,
-  children,
-}: {
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <CollapseTrigger open={open} onOpenChange={setOpen} caret="start">
-        <Text weight="medium" color="text-high">
-          Advanced
-        </Text>
-      </CollapseTrigger>
-      <Collapse open={open}>
-        <Box pt="3">{children}</Box>
-      </Collapse>
-    </>
-  );
-}
-
 /** One boxed group of advanced analysis settings. */
 export function SettingsCard({
   title,
@@ -176,6 +155,7 @@ export default function AnalysisPlanAdvanced({
   manageOverrides,
   manageOverridesBlockedReason = null,
   canEdit,
+  savedUnitDimensionIds,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -195,6 +175,8 @@ export default function AnalysisPlanAdvanced({
   /** Why the override editor couldn't change anything here. */
   manageOverridesBlockedReason?: string | null;
   canEdit: boolean;
+  /** The saved experiment's ids, kept offered so an unsaved removal can be undone. */
+  savedUnitDimensionIds: string[];
 }) {
   const {
     getDatasourceById,
@@ -298,7 +280,11 @@ export default function AnalysisPlanAdvanced({
             .filter(
               (d) =>
                 d.datasource === datasourceId &&
-                (!identifierType || d.userIdType === identifierType),
+                (!identifierType || d.userIdType === identifierType) &&
+                isDimensionOfferedForProject(d, experiment.project, [
+                  ...savedUnitDimensionIds,
+                  ...(experiment.precomputedUnitDimensionIds ?? []),
+                ]),
             )
             .map((d) => ({ label: d.name, value: d.id }))
         : [],
@@ -308,6 +294,9 @@ export default function AnalysisPlanAdvanced({
       dimensions,
       identifierType,
       hasCommercialFeature,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+      savedUnitDimensionIds,
     ],
   );
   const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];

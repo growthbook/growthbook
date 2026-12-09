@@ -12,6 +12,9 @@ import {
   METRIC_DEFINITION_EXCLUDED_FIELDS,
   METRIC_QUERY_STATUS_FIELDS,
   FIELDS_NOT_REQUIRING_DATE_UPDATED,
+  insertMetric,
+  insertMetrics,
+  updateMetric,
 } from "back-end/src/models/MetricModel";
 import { usingFileConfig, getConfigMetrics } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
@@ -239,5 +242,52 @@ describe("definitions version exclusion invariants", () => {
     for (const field of FIELDS_NOT_REQUIRING_DATE_UPDATED) {
       expect(METRIC_DEFINITION_EXCLUDED_FIELDS).toContain(field);
     }
+  });
+});
+
+// These call model functions directly, against the general rule of testing
+// helpers only. Access-control checks get regression tests wherever they live
+// (PR #7934 review).
+describe("managedBy: config cannot be set from a request", () => {
+  const msg = "Cannot mark a Metric as managed by config.yml.";
+
+  it("rejects it on create", async () => {
+    await expect(
+      insertMetric(context, makeMetric({ managedBy: "config" })),
+    ).rejects.toThrow(msg);
+    await expect(
+      insertMetrics(context, [makeMetric({ managedBy: "config" })]),
+    ).rejects.toThrow(msg);
+  });
+
+  it("rejects changing it to config on update", async () => {
+    await expect(
+      updateMetric(context, makeMetric({ managedBy: "" }), {
+        managedBy: "config",
+      }),
+    ).rejects.toThrow(msg);
+  });
+});
+
+describe("managedBy: api can only be set through the API", () => {
+  const msg = "Cannot mark a metric as managed by the API outside of the API.";
+
+  it("rejects it on create and on update", async () => {
+    await expect(
+      insertMetric(context, makeMetric({ managedBy: "api" })),
+    ).rejects.toThrow(msg);
+    await expect(
+      updateMetric(context, makeMetric({ managedBy: "" }), {
+        managedBy: "api",
+      }),
+    ).rejects.toThrow(msg);
+  });
+
+  it("accepts a resent unchanged value on update", async () => {
+    await expect(
+      updateMetric(context, makeMetric({ managedBy: "admin" }), {
+        managedBy: "admin",
+      }),
+    ).resolves.toBeUndefined();
   });
 });

@@ -10,7 +10,7 @@ import type { ReqContext } from "back-end/types/request";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import type { AIConversationModel } from "back-end/src/models/AIConversationModel";
 import {
-  dispatchInternal,
+  dispatchForAgent,
   type DispatchInput,
 } from "back-end/src/agent/dispatcher";
 import {
@@ -73,6 +73,9 @@ export interface AgentConfig<TParams = unknown> {
 
   /** Parse agent-specific params from the full request body */
   parseParams: (body: Record<string, unknown>) => TParams;
+
+  /** The page an agent that lives on one page is on, when the request carries none. */
+  currentPage?: (params: TParams) => string;
 
   /** Build the system prompt for the current request */
   buildSystemPrompt: (ctx: ReqContext, params: TParams) => Promise<string>;
@@ -427,7 +430,8 @@ async function executeAgentTurn<TParams>({
           method: pendingAction.method,
           path: pendingAction.path,
           currentPage:
-            typeof body.currentPage === "string" ? body.currentPage : null,
+            config.currentPage?.(params) ??
+            (typeof body.currentPage === "string" ? body.currentPage : null),
         })
       : undefined;
     await resolvePendingAction(
@@ -897,7 +901,7 @@ async function resolvePendingAction(
       query: pendingAction.query,
     };
     try {
-      const dispatched = await dispatchInternal(context, dispatchInput);
+      const dispatched = await dispatchForAgent(context, dispatchInput);
       result = dispatched;
       isError = !(dispatched.status >= 200 && dispatched.status < 300);
     } finally {

@@ -1,5 +1,4 @@
 import React, { FC, useEffect, useMemo, useState } from "react";
-import { PiTrophyDuotone } from "react-icons/pi";
 import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
@@ -8,6 +7,7 @@ import {
   getLatestPhaseVariations,
   getMetricResultStatus,
   isFactMetric,
+  restoreOpenAdjustedCI,
 } from "shared/experiments";
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import {
@@ -22,11 +22,14 @@ import {
   Variation,
 } from "shared/types/experiment";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import Table, { TableBody, TableCell, TableHeader, TableRow } from "@/ui/Table";
 import VariationLabel from "@/ui/VariationLabel";
 import useApi from "@/hooks/useApi";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import ChangeColumn from "@/components/Experiment/ChangeColumn";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
 import Pagination from "@/components/Pagination";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
@@ -60,7 +63,7 @@ export const METRIC_EXPERIMENT_MANAGED_COLUMNS: ManagedColumnDef[] = [
   { id: "variationId", label: "Variation" },
   { id: "date", label: "Date" },
   { id: "status", label: "Status" },
-  { id: "users", label: "Variation Units" },
+  { id: "users", label: "Variation units" },
   { id: "lift", label: "Lift", hideForBandits: true },
 ];
 
@@ -199,7 +202,8 @@ function MetricExperimentResultTab({
           statsEngine = analysis.settings.statsEngine;
           effectiveDifferenceType = analysis.settings.differenceType;
           variationResults = analysis.results?.[0]?.variations.map((v) => {
-            return v.metrics?.[metric.id];
+            const stats = v.metrics?.[metric.id];
+            return stats && restoreOpenAdjustedCI(stats);
           });
         }
       }
@@ -244,7 +248,10 @@ function MetricExperimentResultTab({
             variationResults: variationResults[i],
             lift: variationResults[i].uplift?.mean ?? undefined,
             users: variationResults[i].users,
-            shipped: e.results === "won" && e.winner == i,
+            // Only a stopped experiment has a winner; a restarted one may
+            // still carry its old result.
+            shipped:
+              e.status === "stopped" && e.results === "won" && e.winner === i,
             significant: significant,
             resultsStatus: resultsStatus,
             directionalStatus: directionalStatus,
@@ -266,7 +273,7 @@ function MetricExperimentResultTab({
     pValueThreshold,
   ]);
 
-  const { items, SortableTH } = useSearch({
+  const { items, SortableTableColumnHeader } = useSearch({
     items: expData,
     localStorageKey: "metricExperiments",
     defaultSortField: "date",
@@ -305,45 +312,46 @@ function MetricExperimentResultTab({
     switch (colId) {
       case "variationId":
         return (
-          <td>
-            <Flex
-              align="center"
-              gap="1"
-              className="my-1"
-              style={{ maxWidth: 220 }}
-            >
-              <VariationLabel number={e.variationId} name={e.variationName} />
-              {e.shipped ? (
-                <Tooltip body={"Variation marked as the winner"}>
-                  <PiTrophyDuotone />
-                </Tooltip>
-              ) : null}
+          <TableCell>
+            <Flex align="center" gap="1" style={{ maxWidth: 220 }}>
+              <VariationLabel
+                number={e.variationId}
+                name={e.variationName}
+                maxWidth="200px"
+              />
+              {e.shipped ? <ResultsIndicator results="won" size="sm" /> : null}
             </Flex>
-          </td>
+          </TableCell>
         );
       case "date":
         return (
-          <td className="nowrap" title={datetime(e.date)}>
-            {e.status === "running"
-              ? "started"
-              : e.status === "draft"
-                ? "created"
-                : e.status === "stopped"
-                  ? "ended"
-                  : ""}{" "}
-            {date(e.date)}
-          </td>
+          <TableCell style={{ whiteSpace: "nowrap" }}>
+            <Tooltip content={datetime(e.date)}>
+              <span tabIndex={0}>
+                {e.status === "running"
+                  ? "Started"
+                  : e.status === "draft"
+                    ? "Created"
+                    : e.status === "stopped"
+                      ? "Ended"
+                      : ""}{" "}
+                {date(e.date)}
+              </span>
+            </Tooltip>
+          </TableCell>
         );
       case "status":
         return (
-          <td>
-            <div className="my-1">
-              <ExperimentStatusIndicator experimentData={e} />
-            </div>
-          </td>
+          <TableCell>
+            <ExperimentStatusIndicator experimentData={e} size="xs" />
+          </TableCell>
         );
       case "users":
-        return <td>{e.users ? formatNumber(e.users) : ""}</td>;
+        return (
+          <TableCell justify="end">
+            {e.users ? formatNumber(e.users) : ""}
+          </TableCell>
+        );
       case "lift":
         return e.variationResults ? (
           <ChangeColumn
@@ -370,11 +378,15 @@ function MetricExperimentResultTab({
             showPlusMinus={false}
             statsEngine={e.statsEngine}
             differenceType={e.differenceType}
-            showCI={true}
-            className={resultsHighlightClassname}
+            showCI={false}
+            // ChangeColumn renders its own <td>; this gives it the table's
+            // cell padding.
+            className={clsx(resultsHighlightClassname, "rt-TableCell")}
           />
         ) : (
-          <td>No results available</td>
+          <TableCell justify="end">
+            <Text color="text-mid">No results</Text>
+          </TableCell>
         );
       default:
         return null;
@@ -387,43 +399,54 @@ function MetricExperimentResultTab({
       hover: false,
     });
     return (
-      <tr
-        key={`${e.id}-${e.variationId}`}
-        className="hover-highlight impact-results"
-      >
-        <td>
-          <div className="my-1">
-            <Link className="font-weight-bold" href={`/experiment/${e.id}`}>
-              {e.name}
-            </Link>
-          </div>
-        </td>
+      <TableRow key={`${e.id}-${e.variationId}`} className="impact-results">
+        <TableCell style={{ padding: "var(--space-0)" }}>
+          <Link
+            href={`/experiment/${e.id}`}
+            style={{
+              padding: "var(--space-3)",
+              display: "block",
+              color: "var(--color-text-high)",
+            }}
+          >
+            {e.name}
+          </Link>
+        </TableCell>
         {visibleColumns.map((c) => (
           <React.Fragment key={`${e.id}-${e.variationId}-${c.id}`}>
             {renderCell(c.id, e, resultsHighlightClassname)}
           </React.Fragment>
         ))}
-      </tr>
+      </TableRow>
     );
   });
 
   return (
     <div>
-      <table className="table appbox">
-        <thead className="bg-light">
-          <tr>
-            <SortableTH field="name" className="nowrap">
+      <Table variant="list" roundedCorners scrollX maxHeight={800}>
+        <TableHeader>
+          <TableRow>
+            <SortableTableColumnHeader field="name">
               Experiment
-            </SortableTH>
+            </SortableTableColumnHeader>
             {visibleColumns.map((c) => (
-              <SortableTH key={c.id} field={c.id} className="nowrap">
+              <SortableTableColumnHeader
+                key={c.id}
+                field={c.id}
+                // Numbers line up on the right, under their header.
+                style={
+                  c.id === "users" || c.id === "lift"
+                    ? { textAlign: "right" }
+                    : undefined
+                }
+              >
                 {c.label}
-              </SortableTH>
+              </SortableTableColumnHeader>
             ))}
-          </tr>
-        </thead>
-        <tbody>{expRows}</tbody>
-      </table>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{expRows}</TableBody>
+      </Table>
       {items.length > numPerPage && (
         <Pagination
           numItemsTotal={items.length}
@@ -496,9 +519,7 @@ const MetricExperiments: FC<MetricAnalysisProps> = ({
         outerClassName !== undefined ? outerClassName : "appbox p-3 mb-3"
       }
     >
-      <div className="mt-1" style={{ maxHeight: 800, overflowY: "auto" }}>
-        {body}
-      </div>
+      {body}
     </div>
   );
 };

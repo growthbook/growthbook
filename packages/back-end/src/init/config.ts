@@ -181,6 +181,8 @@ export function getConfigDatasources(
       params: encryptParams(d.params),
       settings: d.settings,
       type: d.type,
+      // Only set here: a file-config source can't record a query's check
+      verifyServerCert: d.verifyServerCert,
       dateCreated: null,
       dateUpdated: null,
     });

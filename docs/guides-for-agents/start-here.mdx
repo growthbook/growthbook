@@ -1,22 +1,45 @@
 ---
 title: "Start Here"
-description: "Give your coding agent a complete GrowthBook implementation guide for feature flags, experiments, migrations, LLM changes, or Kubernetes self-hosting."
+description: "Find a coding-agent guide for feature flags, rollouts, A/B tests, search ranking experiments, migration planning, self-hosting, or troubleshooting."
 sidebarTitle: "Start here"
 ---
 
 These guides are written for AI coding agents and the engineers working with them. Choose the task you want to complete, then give your agent the guide's URL and the copyable prompt near the top of the page.
 
-Each guide includes repository inspection, a reference implementation, configuration, tests, failure handling, rollback, and the evidence needed to finish the task. The agent should adapt the examples to your application and explain any assumptions or missing inputs.
+Use an empty scratch directory for standalone examples and a branch or worktree for changes to your application.
 
 ## Choose your task
 
-| Task                                                        | Guide                                                                                                 |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Add feature flags to a Next.js App Router application       | [Production feature flags for Next.js](/guides-for-agents/nextjs-app-router-production-feature-flags) |
-| Run a code-based A/B test with a free GrowthBook plan       | [A/B testing in JavaScript](/guides-for-agents/free-ab-test-javascript)                               |
-| Replace environment-variable, file, or database flags       | [Migrate DIY feature flags](/guides-for-agents/migrate-diy-feature-flags)                             |
-| Compare a new LLM prompt or model with the current behavior | [Test an LLM prompt or model change](/guides-for-agents/test-llm-prompt-model-change)                 |
-| Operate GrowthBook on your own Kubernetes infrastructure    | [Self-host GrowthBook on Kubernetes](/guides-for-agents/self-host-growthbook-kubernetes)              |
+### Ship and operate features
+
+| Task                                                             | Guide                                                                                                 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Add targeted flags and rollouts without an account or client key | [Local flags.ts](/guides-for-agents/local-feature-flags-typescript)                                   |
+| Add feature flags to a Next.js App Router application            | [Production feature flags for Next.js](/guides-for-agents/nextjs-app-router-production-feature-flags) |
+| Pilot a backend change with two customer workspaces              | [Pilot a FastAPI change](/guides-for-agents/roll-out-a-fastapi-change)                                |
+| Remove a release flag after rollout                              | [Remove a release flag](/guides-for-agents/remove-a-release-flag)                                     |
+| Replace environment-variable, file, or database flags            | [Migrate DIY feature flags](/guides-for-agents/migrate-diy-feature-flags)                             |
+| Operate GrowthBook on your own Kubernetes infrastructure         | [Self-host on Kubernetes](/guides-for-agents/self-host-growthbook-kubernetes)                         |
+
+### Run and measure an experiment
+
+| Task                                                        | Guide                                                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Run a code-based A/B test with a free GrowthBook plan       | [Run a free JavaScript A/B test](/guides-for-agents/free-ab-test-javascript)                            |
+| Measure a signup test with existing GA4 events              | [Measure signups with GA4](/guides-for-agents/measure-signups-with-ga4)                                 |
+| Compare two search rankers using real interactions          | [Compare search rankers with interleaving](/guides-for-agents/compare-search-rankers-with-interleaving) |
+| Test a shorter onboarding flow across app versions          | [Test React Native onboarding](/guides-for-agents/test-onboarding-in-react-native)                      |
+| Serve the assigned headline in the first HTML response      | [Fix a flashing headline](/guides-for-agents/fix-landing-page-test-flicker)                             |
+| Keep teammates in the same experiment variation             | [Experiment by workspace](/guides-for-agents/experiment-by-workspace)                                   |
+| Compare a new LLM prompt or model with the current behavior | [Test an LLM change](/guides-for-agents/test-llm-prompt-model-change)                                   |
+
+### Investigate an existing system
+
+| Task                                                         | Guide                                                                                         |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Find what would need to change before a LaunchDarkly renewal | [Audit LaunchDarkly dependencies](/guides-for-agents/assess-launchdarkly-migration)           |
+| Locate a missing experiment exposure                         | [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users) |
+| Explain an unexpected experiment traffic split               | [Investigate a sample ratio mismatch](/guides-for-agents/investigate-sample-ratio-mismatch)   |
 
 ## Hand a guide to your agent
 
@@ -26,19 +49,3 @@ Each guide includes repository inspection, a reference implementation, configura
 4. Review the changed files, test results, assumptions, and remaining steps. The prompt identifies which production actions need your authorization.
 
 Use **Copy page** to supply the content if your agent cannot open the URL. You can also append `.md` to a guide URL to retrieve its Markdown version. Give the agent the complete guide so it has the implementation, failure, and rollback details.
-
-## Understand the guide map
-
-The guides follow a **0 → 1 → 100** sequence:
-
-- **0:** Inspect the repository, define the contract, preserve existing behavior, and build the foundation.
-- **1:** Prove one controlled path with tests, observable outcomes, and rollback evidence.
-- **100:** Complete the rollout or decision, establish ownership, and remove temporary code where appropriate.
-
-For an experiment, “100” means reaching a documented decision and completing cleanup. It does not mean assigning every user to the treatment.
-
-## Use the reference implementation in context
-
-Your repository's instructions, current dependencies, identity model, analytics, and deployment conventions matter. The guides include version pins and source references; ask the agent to check those against your environment before applying an example.
-
-The correct result can also be a decision to use a smaller implementation, gather missing measurement data, or postpone a production rollout. The guide should help the agent explain that decision and identify the next useful step.

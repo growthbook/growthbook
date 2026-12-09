@@ -19,6 +19,7 @@ import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
   getClusterSubUnit,
   getLatestPhaseVariations,
+  isDimensionOfferedForProject,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -62,6 +63,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
+import AdvancedSection from "@/components/AdvancedSection";
 import MetricAnalysisWindowSelector from "./MetricAnalysisWindowSelector";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
@@ -72,7 +74,6 @@ import {
 } from "./EditMetricsForm";
 import ActivationMetricRow from "./ActivationMetricRow";
 import {
-  AdvancedSection,
   ConversionWindowsRow,
   QueryFilterHelp,
   SettingsCard,
@@ -87,7 +88,7 @@ export type AnalysisFormFocus = "datasource" | "exposureQuery" | "goalMetrics";
 export const DATASOURCE_CHANGE_NOTE =
   "Metrics and segments that aren't from the new Data Source are removed.";
 
-const getIneligibleGroupsMessage = (groupNames: string[]) =>
+export const getIneligibleGroupsMessage = (groupNames: string[]) =>
   `Remove these metric groups before saving. They include metrics that cluster experiments can't analyze: ${groupNames.join(", ")}.`;
 
 export function IneligibleClusterMetricsCallouts({
@@ -434,10 +435,22 @@ const AnalysisForm: FC<{
                 resolveAnalysisIdentifierType(
                   exposureQuery,
                   exposureQueryIdentifierType,
-                )),
+                )) &&
+            isDimensionOfferedForProject(
+              d,
+              experiment.project,
+              experiment.precomputedUnitDimensionIds ?? [],
+            ),
         )
         .map((d) => ({ label: d.name, value: d.id })),
-    [dimensions, datasourceField, exposureQuery, exposureQueryIdentifierType],
+    [
+      dimensions,
+      datasourceField,
+      exposureQuery,
+      exposureQueryIdentifierType,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+    ],
   );
   const datasourceHasWritableEphemeralPipelineEnabled = useMemo(
     () =>

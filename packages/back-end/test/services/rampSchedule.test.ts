@@ -1733,13 +1733,24 @@ describe("withRampScheduleAdvanceLock", () => {
     const acquireAdvanceLock = jest.fn().mockResolvedValue(acquired);
     const releaseAdvanceLock = jest.fn().mockResolvedValue(undefined);
     // The doc exists — a failed acquire is diagnosed as contention, not 404.
-    const getById = jest.fn().mockResolvedValue({ id: "rs_1" });
+    const dangerousGetByIdBypassPermission = jest
+      .fn()
+      .mockResolvedValue({ id: "rs_1" });
     const ctx = {
       models: {
-        rampSchedules: { acquireAdvanceLock, releaseAdvanceLock, getById },
+        rampSchedules: {
+          acquireAdvanceLock,
+          releaseAdvanceLock,
+          dangerousGetByIdBypassPermission,
+        },
       },
     };
-    return { ctx, acquireAdvanceLock, releaseAdvanceLock, getById };
+    return {
+      ctx,
+      acquireAdvanceLock,
+      releaseAdvanceLock,
+      dangerousGetByIdBypassPermission,
+    };
   };
 
   it("runs fn and releases the lock when acquired", async () => {
@@ -1799,10 +1810,16 @@ describe("withRampScheduleAdvanceLockRetry", () => {
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
     const releaseAdvanceLock = jest.fn().mockResolvedValue(undefined);
-    const getById = jest.fn().mockResolvedValue({ id: "rs_1" });
+    const dangerousGetByIdBypassPermission = jest
+      .fn()
+      .mockResolvedValue({ id: "rs_1" });
     const ctx = {
       models: {
-        rampSchedules: { acquireAdvanceLock, releaseAdvanceLock, getById },
+        rampSchedules: {
+          acquireAdvanceLock,
+          releaseAdvanceLock,
+          dangerousGetByIdBypassPermission,
+        },
       },
     };
     const fn = jest.fn().mockResolvedValue("done");
@@ -1824,7 +1841,9 @@ describe("withRampScheduleAdvanceLockRetry", () => {
         rampSchedules: {
           acquireAdvanceLock,
           releaseAdvanceLock: jest.fn(),
-          getById: jest.fn().mockResolvedValue({ id: "rs_1" }),
+          dangerousGetByIdBypassPermission: jest
+            .fn()
+            .mockResolvedValue({ id: "rs_1" }),
         },
       },
     };
@@ -1842,7 +1861,7 @@ describe("withRampScheduleAdvanceLockRetry", () => {
         rampSchedules: {
           acquireAdvanceLock,
           releaseAdvanceLock: jest.fn(),
-          getById: jest.fn().mockResolvedValue(null),
+          dangerousGetByIdBypassPermission: jest.fn().mockResolvedValue(null),
         },
       },
     };
@@ -5738,6 +5757,25 @@ describe("planRampBaseStateSync", () => {
     );
   });
 
+  it("still refuses under a schedule the caller can't read, without naming it", () => {
+    const { refusals } = planRampBaseStateSync({
+      featureId: "f1",
+      schedules: [schedule()],
+      liveRules: [rule()],
+      nextRules: [rule({ coverage: 0.9 })],
+      apiRequest: true,
+      hiddenScheduleIds: new Set(["rs_1"]),
+    });
+    expect(refusals).toEqual([
+      {
+        kind: "ramp-controlled-field",
+        scheduleId: null,
+        message:
+          'Rule "r1" is part of a ramp schedule you don\'t have access to. Ask someone who does to pause it or change its plan.',
+      },
+    ]);
+  });
+
   describe("a legacy all-environment target over migrated siblings", () => {
     const sibling = (env: string, over: Record<string, unknown> = {}) =>
       rule({
@@ -5876,6 +5914,7 @@ describe("planRampBaseStateSync", () => {
           models: {
             rampSchedules: {
               findAnchoredByTargetFeature: jest.fn().mockResolvedValue([s]),
+              unreadableIds: jest.fn().mockResolvedValue(new Set()),
             },
           },
         } as never,
@@ -5929,8 +5968,10 @@ describe("applyRampBaseStateSync / restoreRampBaseStates", () => {
       actorId: "u1",
       models: {
         rampSchedules: {
-          getById: jest.fn().mockResolvedValue(doc),
-          updateById,
+          // Publish-gated: the anchor's project need not be readable.
+          dangerousGetByIdBypassPermission: jest.fn().mockResolvedValue(doc),
+          unreadableIds: jest.fn().mockResolvedValue(new Set()),
+          dangerousUpdateBypassPermission: updateById,
           acquireAdvanceLock: jest.fn().mockResolvedValue(true),
           releaseAdvanceLock: jest.fn().mockResolvedValue(undefined),
         },

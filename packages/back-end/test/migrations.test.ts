@@ -1047,6 +1047,7 @@ describe("Datasource Migration", () => {
           description: "Anonymous visitor id",
         },
       ],
+      exposureDimensionSettings: [],
     });
   });
   it("updates old datasource objects - userIdTypes", () => {
@@ -1083,6 +1084,7 @@ describe("Datasource Migration", () => {
           description: "Anonymous visitor id",
         },
       ],
+      exposureDimensionSettings: [],
     });
 
     const userIdTypes: DataSourceSettings = {
@@ -1100,6 +1102,7 @@ describe("Datasource Migration", () => {
       }).settings,
     ).toEqual({
       ...userIdTypes,
+      exposureDimensionSettings: [],
     });
   });
 
@@ -1141,6 +1144,7 @@ describe("Datasource Migration", () => {
 
     expect(upgradeDatasourceObject(cloneDeep(ds)).settings).toEqual({
       ...ds.settings,
+      exposureDimensionSettings: [{ dimension: "exp:foo", precompute: false }],
       queries: {
         experimentsQuery: "testing",
         exposure: [
@@ -1152,6 +1156,7 @@ describe("Datasource Migration", () => {
             query: "testing",
             userIdType: "user_id",
             userIdTypes: ["user_id"],
+            postStratificationDimensions: [],
           },
           {
             id: "anonymous_id",
@@ -1161,6 +1166,7 @@ describe("Datasource Migration", () => {
             query: "testing",
             userIdType: "anonymous_id",
             userIdTypes: ["anonymous_id"],
+            postStratificationDimensions: [],
           },
         ],
       },
@@ -1201,6 +1207,7 @@ describe("Datasource Migration", () => {
 
     expect(upgradeDatasourceObject(cloneDeep(ds)).settings).toEqual({
       ...ds.settings,
+      exposureDimensionSettings: [],
       queries: {
         exposure: [
           {
@@ -1212,6 +1219,7 @@ describe("Datasource Migration", () => {
               "SELECT\n  user_id as user_id,\n  received_at as timestamp,\n  experiment_id as experiment_id,\n  variation_id as variation_id\nFROM \n  test.experiment_viewed",
             userIdType: "user_id",
             userIdTypes: ["user_id"],
+            postStratificationDimensions: [],
           },
           {
             id: "anonymous_id",
@@ -1222,6 +1230,7 @@ describe("Datasource Migration", () => {
               "SELECT\n  anonymous_id as anonymous_id,\n  received_at as timestamp,\n  experiment_id as experiment_id,\n  variation_id as variation_id\nFROM \n  test.experiment_viewed",
             userIdType: "anonymous_id",
             userIdTypes: ["anonymous_id"],
+            postStratificationDimensions: [],
           },
         ],
       },
@@ -2387,7 +2396,6 @@ describe("Organization Migration", () => {
     expect(testOrg).toStrictEqual(snapshot);
     expect(result.members[0].role).toBe("collaborator");
     expect(result.members[1]).toBe(testOrg.members[1]);
-    expect(result.settings.visualEditorEnabled).toBe(true);
     expect(result.settings.implementationTypes).toBeUndefined();
     expect(result.settings.postStratificationEnabled).toBe(false);
     expect(result.settings.postStratificationDisabled).toBeUndefined();

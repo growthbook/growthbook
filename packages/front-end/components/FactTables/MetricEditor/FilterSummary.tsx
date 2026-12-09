@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { FactTableDefinition, RowFilter } from "shared/types/fact-table";
 import {
@@ -17,6 +17,7 @@ const SQL_PREVIEW_MAX_HEIGHT = 200;
 // pointer can rest on it without the preview closing.
 const PREVIEW_PADDING = "15px 20px";
 const PREVIEW_CLOSE_DELAY_MS = 120;
+const LABEL_MAX_LINES = 2;
 
 function RowFilterPopoverContent({
   sql,
@@ -73,7 +74,7 @@ function RowFilterBadge({
   rowFilter: RowFilter;
   factTable: FactTableDefinition | null;
 }) {
-  const sql = getRowFilterDisplaySQL(rowFilter, factTable);
+  const sql = getRowFilterDisplaySQL(rowFilter, factTable, true);
   const description = getRowFilterDescription(rowFilter, factTable);
   const savedFilterId =
     rowFilter.operator === "saved_filter"
@@ -184,10 +185,22 @@ function RowFilterBadge({
             color="violet"
             radius="small"
             style={{
+              flexShrink: 1,
               whiteSpace: "normal",
               overflowWrap: "anywhere",
             }}
-            label={description}
+            label={
+              <span
+                style={{
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: LABEL_MAX_LINES,
+                  overflow: "hidden",
+                }}
+              >
+                {description}
+              </span>
+            }
           />
         </button>
       }
@@ -195,7 +208,8 @@ function RowFilterBadge({
   );
 }
 
-export default function FilterSummary({
+// The filters as badges, joined as the query joins them.
+export function FilterBadges({
   rowFilters,
   factTable,
 }: {
@@ -203,30 +217,17 @@ export default function FilterSummary({
   factTable: FactTableDefinition | null;
 }) {
   return (
-    <Flex direction="column" gap="2">
-      <Flex align="center" gap="2">
-        <Text weight="semibold">Row filter</Text>
-        <Badge label={String(rowFilters.length)} color="gray" radius="full" />
-      </Flex>
-      <Box
-        p="2"
-        style={{
-          border: "1px solid var(--gray-a7)",
-          borderRadius: "var(--radius-2)",
-        }}
-      >
-        {rowFilters.length ? (
-          <Flex gap="2" wrap="wrap">
-            {rowFilters.map((rf, i) => (
-              <RowFilterBadge key={i} rowFilter={rf} factTable={factTable} />
-            ))}
-          </Flex>
-        ) : (
-          <Text size="sm" color="text-mid">
-            No filters
-          </Text>
-        )}
-      </Box>
+    <Flex gap="2" wrap="wrap" align="center">
+      {rowFilters.map((rf, i) => (
+        <Fragment key={i}>
+          {i > 0 ? (
+            <Text size="sm" color="text-low">
+              AND
+            </Text>
+          ) : null}
+          <RowFilterBadge rowFilter={rf} factTable={factTable} />
+        </Fragment>
+      ))}
     </Flex>
   );
 }

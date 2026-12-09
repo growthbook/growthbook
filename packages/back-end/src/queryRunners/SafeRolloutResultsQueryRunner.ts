@@ -15,12 +15,13 @@ import {
   analyzeExperimentTraffic,
 } from "back-end/src/services/stats";
 import { logger } from "back-end/src/util/logger";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 import {
   ExperimentResultsQueryParams,
   startExperimentResultQueries,
-  TRAFFIC_QUERY_NAME,
 } from "./ExperimentResultsQueryRunner";
+import { TRAFFIC_QUERY_NAME } from "./experimentQueryNaming";
 
 export type SafeRolloutSnapshotResult = {
   unknownVariations: string[];

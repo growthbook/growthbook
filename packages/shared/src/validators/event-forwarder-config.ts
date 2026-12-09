@@ -22,14 +22,16 @@ export const eventForwarderConfigValidator = baseSchema
     projects: z.array(z.string()), // Initial values should be derived from the data source this was created from
     /** Kafka topic name — pinned at creation; teardown must use this value (not derived from env). */
     topic: z.string(),
-    /** Confluent schema registry schema id; absent for JSON (databricks) sinks. */
+    /** Legacy schema registry id; new forwarders get 0. */
     schemaId: z.number().optional(),
     sinkType: eventForwarderSinkTypeValidator,
-    /** AWS region hosting this forwarder's Kafka/Confluent resources. Set once at creation; absent means `us-east-1`. */
+    /** AWS region hosting this forwarder's Kafka resources. Set once at creation; absent means `us-east-1`. */
     region: z.enum(["us-east-1", "eu-west-1"]).optional(),
+    /** Only events from SDK Connections in these environments are forwarded; empty means all. */
+    environments: z.array(z.string()).optional(),
     config: z.string(), // Encrypted sink-specific configuration
     status: eventForwarderStatusValidator,
-    /** Confluent connector name — set after successful provisioning; teardown uses this only (not env-derived). */
+    /** Connector name — set after successful provisioning; teardown uses this only (not env-derived). */
     connectorName: z.string().optional(),
     connectorId: z.string().optional(),
     lastProvisioningError: z.string().optional(),

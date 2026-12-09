@@ -15,7 +15,7 @@ import {
   addOrUpdateSnapshotAnalysis,
   addOrUpdateSnapshotMultipleAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getQueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   createSnapshotAnalysesBatched,
   createSnapshotAnalysis,
@@ -37,6 +37,9 @@ jest.mock("back-end/src/services/stats", () => ({
 
 jest.mock("back-end/src/queryRunners/QueryRunner", () => ({
   QueryRunner: class {},
+}));
+
+jest.mock("back-end/src/queryRunners/QueryExecutor", () => ({
   getQueryMap: jest.fn(),
 }));
 
@@ -363,6 +366,49 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
     expect(settings.assignmentQueryId).toBe("eq_new");
   });
 
+  it("dates a new-metrics update's results by its base update, not its own run", () => {
+    const refresh = makeSnapshot();
+    const dataEnd = new Date("2025-01-02T00:00:00.000Z");
+    const baseRanAt = new Date("2025-01-02T00:05:00.000Z");
+    const baseRunStarted = new Date("2025-01-02T00:05:00.130Z");
+    const ranAt = new Date("2025-01-05T09:30:00.000Z");
+    Object.assign(refresh, {
+      dateCreated: ranAt,
+      runStarted: ranAt,
+      settings: { ...refresh.settings, endDate: dataEnd },
+      updateScope: {
+        kind: "new_metrics" as const,
+        parentSnapshotId: "snp_base",
+        queriedMetricIds: ["met_1"],
+        base: {
+          dateCreated: baseRanAt,
+          runStarted: baseRunStarted,
+          cutoffDate: dataEnd,
+        },
+      },
+    });
+    const fullRun = { ...refresh, updateScope: undefined };
+
+    const toDates = (snapshot: typeof refresh) => {
+      const { dateEnd, dateUpdated } = toSnapshotApiInterface(
+        makeExperiment(),
+        snapshot,
+        new Map(),
+        [],
+      );
+      return { dateEnd, dateUpdated };
+    };
+
+    expect(toDates(refresh)).toEqual({
+      dateEnd: baseRunStarted.toISOString(),
+      dateUpdated: baseRanAt.toISOString(),
+    });
+    expect(toDates(fullRun)).toEqual({
+      dateEnd: ranAt.toISOString(),
+      dateUpdated: ranAt.toISOString(),
+    });
+  });
+
   it("emits 0 (not null) for missing statistics to preserve its contract", () => {
     const snapshot = makeSnapshot();
     snapshot.analyses = [
@@ -412,6 +458,120 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
       result.results[0].metrics[0].variations[1].analyses[0]
         .effectStandardError,
     ).toBe(0.02);
+  });
+});
+
+describe("toSnapshotApiInterface variation labels", () => {
+  // Column 0 holds the data of key "0", column 1 the data of key "1".
+  const makeTwoColumnSnapshot = () => {
+    const snapshot = makeSnapshot();
+    snapshot.analyses = [
+      makeSuccessAnalysis(
+        makeAnalysisSettings({ dimensions: [""] }),
+        makeOverallResult("met_1", [
+          makeSnapshotMetricData({ value: 100 }),
+          makeSnapshotMetricData({ value: 200 }),
+        ]),
+      ),
+    ];
+    return snapshot;
+  };
+  const reorderedExperiment = (): ExperimentInterface => ({
+    ...makeExperiment(),
+    variations: [
+      { id: "var_b", name: "B", key: "1", screenshots: [] },
+      { id: "var_a", name: "A", key: "0", screenshots: [] },
+    ],
+  });
+  const toLabels = (
+    experiment: ExperimentInterface,
+    snapshot: ExperimentSnapshotInterface,
+  ) =>
+    toSnapshotApiInterface(
+      experiment,
+      snapshot,
+      new Map(),
+      [],
+    ).results[0].metrics[0].variations.map((v) => ({
+      variationId: v.variationId,
+      variationName: v.variationName,
+      numerator: v.analyses[0].numerator,
+    }));
+
+  it("labels each column by its snapshot key after variations are reordered", () => {
+    expect(toLabels(reorderedExperiment(), makeTwoColumnSnapshot())).toEqual([
+      { variationId: "var_a", variationName: "A", numerator: 100 },
+      { variationId: "var_b", variationName: "B", numerator: 200 },
+    ]);
+  });
+
+  it("leaves the result of a removed variation unlabelled", () => {
+    const snapshot = makeSnapshot();
+    snapshot.settings = {
+      ...snapshot.settings,
+      variations: [
+        { id: "0", weight: 0.34 },
+        { id: "1", weight: 0.33 },
+        { id: "2", weight: 0.33 },
+      ],
+    };
+    snapshot.analyses = [
+      makeSuccessAnalysis(
+        makeAnalysisSettings({ dimensions: [""] }),
+        makeOverallResult("met_1", [
+          makeSnapshotMetricData({ value: 100 }),
+          makeSnapshotMetricData({ value: 200 }),
+          makeSnapshotMetricData({ value: 300 }),
+        ]),
+      ),
+    ];
+    const experiment: ExperimentInterface = {
+      ...makeExperiment(),
+      variations: [
+        { id: "var_b", name: "B", key: "1", screenshots: [] },
+        { id: "var_c", name: "C", key: "2", screenshots: [] },
+      ],
+    };
+
+    expect(toLabels(experiment, snapshot)).toEqual([
+      { variationId: undefined, variationName: undefined, numerator: 100 },
+      { variationId: "var_b", variationName: "B", numerator: 200 },
+      { variationId: "var_c", variationName: "C", numerator: 300 },
+    ]);
+  });
+
+  it("labels by position a snapshot saved before variation keys were", () => {
+    // What migrateSnapshot gives such a snapshot: positions, not keys.
+    const snapshot = makeTwoColumnSnapshot();
+    snapshot.settings = {
+      ...snapshot.settings,
+      variations: [
+        { id: "0", weight: 0 },
+        { id: "1", weight: 0 },
+      ],
+    };
+    const experiment: ExperimentInterface = {
+      ...makeExperiment(),
+      variations: [
+        { id: "var_a", name: "A", key: "1", screenshots: [] },
+        { id: "var_b", name: "B", key: "2", screenshots: [] },
+      ],
+    };
+
+    expect(toLabels(experiment, snapshot)).toEqual([
+      { variationId: "var_a", variationName: "A", numerator: 100 },
+      { variationId: "var_b", variationName: "B", numerator: 200 },
+    ]);
+  });
+
+  it("labels columns by position when the snapshot has no variation keys", () => {
+    const snapshot = makeTwoColumnSnapshot();
+    snapshot.settings = { ...snapshot.settings, variations: [] };
+
+    expect(toLabels(reorderedExperiment(), snapshot)).toEqual([
+      { variationId: "var_b", variationName: "B", numerator: 100 },
+      { variationId: "var_a", variationName: "A", numerator: 200 },
+    ]);
   });
 });
 

@@ -19,6 +19,7 @@ import type {
   JourneyStepGroup,
   ExplorationDateRange,
   ProductAnalyticsChartSettings,
+  ProductAnalyticsExploration,
 } from "shared/validators";
 import {
   explorationConfigValidator,
@@ -54,14 +55,35 @@ import {
   getRelevantFactTableIds,
   normalizeShowAs,
   fillMissingUnits,
+  getAnnotatedName,
+  getExplorationRenderOpts,
+  getValueName,
 } from "shared/enterprise";
-import type { DimensionFactTable } from "shared/enterprise";
+import type {
+  DimensionFactTable,
+  ResolvedGranularity,
+} from "shared/enterprise";
 import {
   operatorLabelMap,
   getColumnInfo,
   isRowFilterComplete,
 } from "@/components/FactTables/rowFilterUtils";
 import { renumberStepNames } from "@/components/FactTables/funnelStepUpdates";
+import {
+  formatExplorerValue,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+
+export const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
+  metric: "Metric",
+  fact_table: "Fact Table",
+  data_source: "Data Source",
+  sql: "SQL",
+  funnel: "Funnel",
+  journey: "User Journey",
+  population: "Population",
+};
+
 export {
   getAvailableDimensionColumns,
   getRelevantFactTableIds,
@@ -176,6 +198,13 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   if (elapsedSec < 300) return 10000;
   if (elapsedSec < 600) return 20000;
   return 0;
+}
+
+export function getQueryTimeoutErrorMessage(
+  datasetType: ExplorationConfig["dataset"]["type"],
+): string {
+  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
+  return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 
 export const VALUE_TYPE_OPTIONS: {
@@ -892,6 +921,10 @@ function cleanChartSettings(
   if (chartSettings.anchorYAxisToZero === false) {
     next.anchorYAxisToZero = false;
   }
+  // Only persist the non-default: one shared chart is the default.
+  if (chartSettings.separateValueCharts) {
+    next.separateValueCharts = true;
+  }
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -1454,15 +1487,37 @@ export function compareConfig(
   return { needsFetch: fetchKeyChanged, needsUpdate: true };
 }
 
-export type ResolvedGranularity = "hour" | "day" | "week" | "month" | "year";
+export type { ResolvedGranularity } from "shared/enterprise";
 
-// "utc" shows warehouse dates (see parseWarehouseDate) unshifted; "local" is for buckets built in the browser.
+let cachedUsesHour12: boolean | null = null;
+/** Whether the browser's locale writes times on a 12-hour clock. */
+function usesHour12(): boolean {
+  cachedUsesHour12 ??=
+    new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions()
+      .hour12 ?? false;
+  return cachedUsesHour12;
+}
+
+/**
+ * A date bucket's label. `timeZone`: "utc" shows warehouse dates (see
+ * parseWarehouseDate) unshifted; "local" is for buckets built in the browser.
+ *
+ * The default style is for tooltips and tables ("November 2026", "Week of Nov
+ * 2, 2026"). `compact` is for axis ticks: short months and no "Week of".
+ * `showYear: false` drops the year, except at year granularity.
+ */
 export function formatDateByGranularity(
   date: Date,
   granularity: ResolvedGranularity,
   timeZone: "utc" | "local" = "utc",
+  {
+    compact = false,
+    showYear = true,
+  }: { compact?: boolean; showYear?: boolean } = {},
 ): string {
   const tz = timeZone === "utc" ? "UTC" : undefined;
+  const year = showYear ? { year: "numeric" as const } : {};
+  const month = compact ? ("short" as const) : ("long" as const);
   switch (granularity) {
     case "year":
       return date.toLocaleDateString(undefined, {
@@ -1471,21 +1526,36 @@ export function formatDateByGranularity(
       });
     case "month":
       return date.toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "long",
+        ...year,
+        month,
         timeZone: tz,
       });
-    case "week":
-      return `Week of ${date.toLocaleDateString(undefined, {
-        year: "numeric",
+    case "week": {
+      const start = date.toLocaleDateString(undefined, {
+        ...year,
         month: "short",
         day: "numeric",
         timeZone: tz,
-      })}`;
+      });
+      return compact ? start : `Week of ${start}`;
+    }
     case "hour":
+      if (compact) {
+        // Hourly buckets always start on the hour, so 12-hour locales drop the
+        // minutes ("Jul 25, 9 AM"); 24-hour ones keep them ("25 Jul, 09:00"),
+        // where a bare "09" would read oddly.
+        return date.toLocaleString(undefined, {
+          ...year,
+          month,
+          day: "numeric",
+          hour: "numeric",
+          ...(usesHour12() ? {} : { minute: "2-digit" as const }),
+          timeZone: tz,
+        });
+      }
       return `${date.toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "long",
+        ...year,
+        month,
         day: "numeric",
         timeZone: tz,
       })} ${date.toLocaleTimeString(undefined, {
@@ -1496,12 +1566,101 @@ export function formatDateByGranularity(
     case "day":
     default:
       return date.toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "long",
+        ...year,
+        month,
         day: "numeric",
         timeZone: tz,
       });
   }
+}
+
+/**
+ * How a result-table column displays its cells. Decided per column, never by
+ * sniffing a value: a year bucket "2026" and a count 2026 look identical.
+ */
+export type ExplorationTableColumnFormat =
+  | { type: "text" }
+  | { type: "number"; fractionDigits: number }
+  | {
+      type: "value";
+      format: Exclude<ExplorerValueFormat, "">;
+      currency: string;
+      /** The column's shared decimal count, for currency and percentages. */
+      fractionDigits: number;
+    };
+
+/**
+ * The single place result-table cells become display strings. Rows hold
+ * export-ready values (labels as strings, quantities as numbers); this adds
+ * the on-screen-only concerns: thousands separators and aligned decimals.
+ */
+export function formatExplorationTableCell(
+  value: unknown,
+  format: ExplorationTableColumnFormat | undefined,
+): string {
+  if (value == null) return "";
+  if (
+    format?.type === "value" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return formatExplorerValue(value, format.format, {
+      currency: format.currency,
+      fractionDigits: format.fractionDigits,
+    });
+  }
+  if (
+    format?.type === "number" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return value.toLocaleString(undefined, {
+      minimumFractionDigits: format.fractionDigits,
+      maximumFractionDigits: format.fractionDigits,
+    });
+  }
+  return String(value);
+}
+
+/**
+ * Column formats for a result table. `textKeys` are label columns. Each group
+ * in `numberKeyGroups` shares one decimal count (two when any of its values
+ * has a fraction, otherwise none) so a column, or a current/previous pair,
+ * reads consistently. `valueFormats.groupValueFormats` is index-aligned with
+ * `numberKeyGroups`: a group with a format shows it instead of plain numbers.
+ */
+export function buildExplorationTableColumnFormats(
+  rowData: Record<string, unknown>[],
+  textKeys: string[],
+  numberKeyGroups: string[][],
+  valueFormats?: { groupValueFormats: ExplorerValueFormat[]; currency: string },
+): Record<string, ExplorationTableColumnFormat> {
+  const formats: Record<string, ExplorationTableColumnFormat> = {};
+  for (const key of textKeys) formats[key] = { type: "text" };
+  numberKeyGroups.forEach((group, groupIndex) => {
+    const hasFraction = rowData.some((row) =>
+      group.some((key) => {
+        const v = row[key];
+        return (
+          typeof v === "number" && Number.isFinite(v) && !Number.isInteger(v)
+        );
+      }),
+    );
+    const fractionDigits = hasFraction ? 2 : 0;
+    const format = valueFormats?.groupValueFormats[groupIndex] ?? "";
+    for (const key of group) {
+      formats[key] =
+        valueFormats && format !== ""
+          ? {
+              type: "value",
+              format,
+              currency: valueFormats.currency,
+              fractionDigits,
+            }
+          : { type: "number", fractionDigits };
+    }
+  });
+  return formats;
 }
 
 /** Formats a millisecond duration as a compact "1m 23s" style string. */
@@ -1772,3 +1931,79 @@ export const comparisonModeQueryParser = createParser<ComparisonMode | null>({
   },
   serialize: (value) => value ?? "",
 });
+
+export const CHART_TYPES_WITH_AXES = new Set<ExplorationConfig["chartType"]>([
+  "line",
+  "area",
+  "bar",
+  "stackedBar",
+  "horizontalBar",
+  "stackedHorizontalBar",
+]);
+
+export function canSeparateValueCharts(config: ExplorationConfig): boolean {
+  return (
+    CHART_TYPES_WITH_AXES.has(config.chartType) &&
+    datasetHasValues(config.dataset) &&
+    config.dataset.values.length > 1
+  );
+}
+
+export function showsSeparateValueCharts(config: ExplorationConfig): boolean {
+  return (
+    canSeparateValueCharts(config) &&
+    !!config.chartSettings?.separateValueCharts
+  );
+}
+
+/**
+ * A separate chart's heading: the value's name with how it's calculated, e.g.
+ * "Revenue (per user_id)", since the chart has no axis title or legend to say so.
+ * Ratios and quantiles have no calculation mode, so they keep the plain name.
+ */
+export function getSeparateChartTitle(
+  config: ExplorationConfig,
+  index: number,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): string {
+  if (!datasetHasValues(config.dataset)) return "";
+  const value = config.dataset.values[0];
+  const { primaryAxisShowAs, sharedUnit } = getExplorationRenderOpts(
+    config,
+    getFactMetricById,
+  );
+  return primaryAxisShowAs === null
+    ? getValueName(value, index)
+    : getAnnotatedName(value, index, primaryAxisShowAs, sharedUnit);
+}
+
+/**
+ * The config and results narrowed to one value, for drawing it as its own
+ * chart. Its heading names the value, so its value axis has no title.
+ */
+export function sliceExplorationToValue(
+  config: ExplorationConfig,
+  exploration: ProductAnalyticsExploration | null,
+  index: number,
+): {
+  config: ExplorationConfig;
+  exploration: ProductAnalyticsExploration | null;
+} {
+  const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
+  return {
+    config: {
+      ...config,
+      dataset: { ...config.dataset, values: [values[index]] },
+      chartSettings: { ...config.chartSettings, valueAxisLabel: "" },
+    } as ExplorationConfig,
+    exploration: exploration && {
+      ...exploration,
+      result: {
+        ...exploration.result,
+        rows: exploration.result.rows.map((row) =>
+          row.values ? { ...row, values: [row.values[index]] } : row,
+        ),
+      },
+    },
+  };
+}

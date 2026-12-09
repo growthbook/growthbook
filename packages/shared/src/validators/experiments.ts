@@ -1241,8 +1241,22 @@ export const apiExperimentWithEnhancedStatus = namedSchema(
 const apiExperimentSnapshotShape = z.object({
   id: z.string(),
   experiment: z.string(),
-  status: z.string(),
+  status: z
+    .enum(["queued", "running", "success", "error"])
+    .describe(
+      '"queued" until the update starts, "running" while it is in progress, then "success" or "error"',
+    ),
+  error: z
+    .string()
+    .describe('Why the update failed. Present only when "status" is "error"')
+    .optional(),
+  updateScope: z
+    .enum(["all_metrics", "new_metrics"])
+    .describe(
+      '"new_metrics" when the update computed only the metrics added since the latest results, otherwise "all_metrics".',
+    ),
 });
+
 export const apiExperimentSnapshotValidator = namedSchema(
   "ExperimentSnapshot",
   apiExperimentSnapshotShape.strict(),
@@ -2392,12 +2406,9 @@ export const listExperimentsValidator = {
           "Filter by comma-separated metric ids. Matches experiments that use a metric as a goal, secondary, or guardrail metric",
         )
         .optional(),
-      bandits: z
-        .enum(["true", "false"])
-        .describe(
-          "When true, return only multi-armed bandits; when false, exclude them",
-        )
-        .optional(),
+      bandits: booleanQueryField.describe(
+        "When true, return only multi-armed bandits; when false, exclude them",
+      ),
       archived: booleanQueryField.describe(
         "Filter by archived status. Set to `true` to return only archived experiments, `false` to exclude them. If omitted, both archived and non-archived experiments are returned.",
       ),
@@ -2507,7 +2518,7 @@ export const postExperimentArchiveValidator = {
 };
 
 export const postExperimentUnarchiveValidator = {
-  bodySchema: z.object({}).strict(),
+  bodySchema: z.never(),
   querySchema: z.never(),
   paramsSchema: idParams,
   responseSchema: z
@@ -2942,6 +2953,24 @@ export const putExperimentScheduleValidator = {
   possibleErrors: ["invalid_status"] as const,
 };
 
+export const snapshotUpdateScopes = [
+  "auto",
+  "new_metrics",
+  "all_metrics",
+] as const;
+export type SnapshotUpdateScope = (typeof snapshotUpdateScopes)[number];
+
+// The app's POST /experiment/:id/snapshot body. The app asks for a scope
+// itself, so "auto" isn't one; the update that runs can differ.
+export const postExperimentSnapshotBody = z.object({
+  phase: z.number(),
+  dimension: z.string().optional(),
+  updateScope: z.enum(["all_metrics", "new_metrics"]).optional(),
+});
+export type PostExperimentSnapshotBody = z.infer<
+  typeof postExperimentSnapshotBody
+>;
+
 export const postExperimentSnapshotValidator = {
   bodySchema: z
     .object({
@@ -2963,6 +2992,12 @@ export const postExperimentSnapshotValidator = {
         .nonnegative()
         .describe(
           "Zero-based phase index to snapshot, where 0 is the first experiment phase. Defaults to the latest phase.",
+        )
+        .optional(),
+      updateScope: z
+        .enum(snapshotUpdateScopes)
+        .describe(
+          'Which metrics the update computes. "auto" (default) computes only the metrics added since the latest results when nothing else changed and those results are recent, otherwise all metrics. "new_metrics" computes only the added metrics and returns a 409 when it cannot. "all_metrics" computes every metric.',
         )
         .optional(),
       ignoreWarnings: ignoreWarningsBodyField,
@@ -2990,6 +3025,9 @@ export const postExperimentSnapshotValidator = {
   possibleErrors: [
     "requires_full_refresh",
     "dimension_already_up_to_date",
+    "metrics_already_up_to_date",
+    "snapshot_in_progress",
+    "new_metrics_update_unavailable",
   ] as const,
 };
 
@@ -3060,6 +3098,44 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
+export const MAX_API_ADVISORIES = 10;
+
+export const advisoryKinds = ["caution", "insight"] as const;
+
+export const apiAdvisoryValidator = namedSchema(
+  "Advisory",
+  z
+    .object({
+      type: z
+        .string()
+        .describe(
+          "Identifies the finding. The shape of `subject` and `evidence` depends on it.",
+        ),
+      kind: z
+        .enum(advisoryKinds)
+        .describe(
+          "How to read the finding: `caution` is something to keep in mind when reading a result, and `insight` is something worth knowing. More kinds may be added, so handle values that are not listed here.",
+        ),
+      message: z.string().describe("A readable summary of the finding."),
+      subject: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("What the finding relates to. Its shape depends on `type`."),
+      evidence: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "The data that supports the message. Its shape depends on `type`.",
+        ),
+    })
+    .describe(
+      "An interesting finding about the results, with supporting data.",
+    ),
+);
+
+export type ApiAdvisory = z.infer<typeof apiAdvisoryValidator>;
+export type AdvisoryKind = ApiAdvisory["kind"];
+
 export const getExperimentResultsValidator = {
   bodySchema: z.never(),
   querySchema: z
@@ -3077,6 +3153,12 @@ export const getExperimentResultsValidator = {
   responseSchema: z
     .object({
       experiment: apiExperimentWithEnhancedStatus,
+      advisories: z
+        .array(apiAdvisoryValidator)
+        .optional()
+        .describe(
+          `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
+        ),
       result: apiExperimentResultsValidator,
     })
     .strict(),

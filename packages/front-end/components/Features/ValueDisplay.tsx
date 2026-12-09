@@ -12,7 +12,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { IconButton } from "@radix-ui/themes";
 import { PiCheck, PiCopy } from "react-icons/pi";
 import { parsePlainJSONObject } from "shared/util";
 import InlineCode, {
@@ -25,32 +24,39 @@ import VirtualizedCode, {
 import { useConstantLinkify } from "@/components/Constants/useConstantLinkify";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import UITooltip from "@/ui/Tooltip";
 import { parseFeatureResult } from "@/hooks/useArchetype";
 import Modal from "@/components/Modal";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
-import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
-import CornerActions, { ActionsOverlay } from "./CornerActions";
+import CornerActions, {
+  ActionsOverlay,
+  CopyCornerButton,
+  FullscreenCornerButton,
+} from "./CornerActions";
 import { useValueDiff } from "./ValueDiffContext";
-import { formatJsonValue, getFieldLineNumbers } from "./jsonFieldLines";
+import { getDifferingPaths, getRestatedKeys } from "./jsonDiffPaths";
+import { formatJsonValue, getJsonPathsLines } from "./jsonFieldLines";
 
 // For sparse JSON rules, the stored `value` is only the patch. We display the
-// fully expanded value (default merged with the patch) and bold the keys that
-// the rule actually overrides. Returns null when the value isn't a plain object
+// fully expanded value (default merged with the patch) and mark what the rule
+// sets in it. Returns null when the value isn't a plain object
 // (sparse is then a no-op and the value renders normally).
 function getSparseMerge(
   value: string,
   defaultValue: string | undefined,
-): { merged: Record<string, unknown>; patchKeys: Set<string> } | null {
+): { merged: Record<string, unknown>; patchPaths: string[][] } | null {
   const patch = parsePlainJSONObject(value);
   if (!patch) return null;
   const defaultObj = parsePlainJSONObject(defaultValue ?? "") ?? {};
+  const merged = { ...defaultObj, ...patch };
   return {
-    merged: { ...defaultObj, ...patch },
-    patchKeys: new Set(Object.keys(patch)),
+    merged,
+    patchPaths: [
+      ...getDifferingPaths([defaultObj, merged]),
+      ...getRestatedKeys(defaultObj, patch),
+    ],
   };
 }
 
@@ -114,6 +120,7 @@ export default function ValueDisplay({
   monochrome,
   split = false,
   extraActions,
+  multiline = false,
 }: {
   value: string;
   type: FeatureValueType;
@@ -146,6 +153,8 @@ export default function ValueDisplay({
   split?: boolean;
   // More buttons in the same row as copy and fullscreen, after them.
   extraActions?: ReactNode;
+  // Every object and array on its own lines, however short.
+  multiline?: boolean;
 }) {
   // Link `@const:` references to their constant by default on every surface that
   // renders a value, unless the caller supplies its own linkify config.
@@ -170,22 +179,23 @@ export default function ValueDisplay({
         : null,
     [type, sparseMerge, value],
   );
-  const differingKeys = useValueDiff(isFullscreen ? null : shown);
-  // Bolded or tinted keys each keep their own lines.
-  const keysOnOwnLines = !!sparseMerge || !!differingKeys?.size;
+  const differingPaths = useValueDiff(isFullscreen ? null : shown);
+  // Marked or tinted keys each keep their own lines.
+  const keysOnOwnLines = !!sparseMerge || !!differingPaths?.length;
   const formatted = useMemo(() => {
     if (type === "boolean") return value;
     if (type === "number") return value || "null";
     if (type === "string") return '"' + value + '"';
     try {
       // Sparse rules display the expanded (merged) value, not the raw patch.
-      return formatJsonValue(sparseMerge?.merged ?? JSON.parse(value), {
-        keysOnOwnLines,
-      });
+      const json = sparseMerge?.merged ?? JSON.parse(value);
+      return multiline
+        ? JSON.stringify(json, null, 2)
+        : formatJsonValue(json, { keysOnOwnLines });
     } catch (e) {
       return value;
     }
-  }, [value, type, sparseMerge, keysOnOwnLines]);
+  }, [value, type, sparseMerge, keysOnOwnLines, multiline]);
 
   // Long values highlight only the visible lines, inside a box that scrolls
   // even when the caller set no height limit
@@ -201,18 +211,16 @@ export default function ValueDisplay({
       ? { ...fullStyle, maxHeight: "70vh", overflowY: "auto" as const }
       : fullStyle;
 
-  // 1-based line numbers of the overridden keys, bolded in the expanded value.
-  const boldLines = useMemo(
-    () =>
-      sparseMerge ? getFieldLineNumbers(formatted, sparseMerge.patchKeys) : [],
-    [sparseMerge, formatted],
-  );
-
+  // 1-based line numbers that differ: what a sparse value changes in the
+  // default, and where the values beside it part from it.
   const highlightLines = useMemo(
-    () => (differingKeys ? getFieldLineNumbers(formatted, differingKeys) : []),
-    [differingKeys, formatted],
+    () =>
+      getJsonPathsLines(formatted, [
+        ...(sparseMerge?.patchPaths ?? []),
+        ...(differingPaths ?? []),
+      ]),
+    [sparseMerge, differingPaths, formatted],
   );
-  const emphasizedLines = differingKeys ? highlightLines : boldLines;
 
   // The first emphasized line can sit far down a tall object that's clipped by
   // the fixed-height scroll box. When it's out of view, scroll it near the top
@@ -222,18 +230,18 @@ export default function ValueDisplay({
   // doesn't poll forever).
   const scrollBoxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!emphasizedLines.length) return;
+    if (!highlightLines.length) return;
     const el = scrollBoxRef.current;
     if (!el) return;
-    const firstEmphasized = Math.min(...emphasizedLines);
+    const firstHighlighted = Math.min(...highlightLines);
     const totalLines = formatted.split("\n").length;
     let raf = 0;
     let attempts = 0;
     const tryScroll = () => {
       if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
         const rowHeight = el.scrollHeight / totalLines;
-        if (firstEmphasized * rowHeight <= el.clientHeight) return;
-        const targetLine = Math.max(0, firstEmphasized - 2); // 0-based, minus a line of padding
+        if (firstHighlighted * rowHeight <= el.clientHeight) return;
+        const targetLine = Math.max(0, firstHighlighted - 2); // 0-based, minus a line of padding
         el.scrollTop = targetLine * rowHeight;
         return;
       }
@@ -241,7 +249,7 @@ export default function ValueDisplay({
     };
     raf = requestAnimationFrame(tryScroll);
     return () => cancelAnimationFrame(raf);
-  }, [emphasizedLines, formatted]);
+  }, [highlightLines, formatted]);
 
   const showFullscreenButton = _showFullscreenButton && type === "json";
 
@@ -304,41 +312,14 @@ export default function ValueDisplay({
           isFullscreen ? null : (
             <>
               {showCopyButton && (type === "json" || type === "string") ? (
-                <UITooltip
-                  content={copySuccess ? "Copied" : "Copy to clipboard"}
-                >
-                  <IconButton
-                    type="button"
-                    radius="full"
-                    variant="ghost"
-                    className={copyButtonClassName}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (!copySuccess) {
-                        performCopy(sparseMerge ? formatted : value);
-                      }
-                    }}
-                  >
-                    <CopyIcon copied={copySuccess} size="sm" />
-                  </IconButton>
-                </UITooltip>
+                <CopyCornerButton
+                  copied={copySuccess}
+                  onCopy={() => performCopy(sparseMerge ? formatted : value)}
+                  className={copyButtonClassName}
+                />
               ) : null}
               {showFullscreenButton && (
-                <UITooltip content="View in full screen">
-                  <IconButton
-                    type="button"
-                    radius="full"
-                    variant="ghost"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setModalOpen(true);
-                    }}
-                  >
-                    <FullscreenIcon size="sm" />
-                  </IconButton>
-                </UITooltip>
+                <FullscreenCornerButton onClick={() => setModalOpen(true)} />
               )}
               {extraActions}
             </>
@@ -363,7 +344,6 @@ export default function ValueDisplay({
               scrollRef={scrollBoxRef}
               language="json"
               code={formatted}
-              boldLines={sparseMerge && !differingKeys ? boldLines : undefined}
               highlightLines={highlightLines}
               linkify={resolvedLinkify}
               lineHeight={lineHeight}
@@ -373,7 +353,6 @@ export default function ValueDisplay({
             <InlineCode
               language="json"
               code={formatted}
-              boldLines={sparseMerge && !differingKeys ? boldLines : undefined}
               highlightLines={highlightLines}
               linkify={resolvedLinkify}
               lineHeight={lineHeight}
@@ -420,6 +399,7 @@ export default function ValueDisplay({
             defaultValue={defaultValue}
             linkify={resolvedLinkify}
             lineHeight={lineHeight}
+            multiline={multiline}
           />
         </Modal>
       )}

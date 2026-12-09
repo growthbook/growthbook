@@ -1,10 +1,14 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import { omit } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import type { FactMetricInterface } from "shared/types/fact-table";
 import type { MetricValue } from "shared/validators";
-import { getMetricIdentifierTypes } from "shared/enterprise";
+import { getSinglePopulationStep } from "shared/populations";
+import {
+  configHasPopulation,
+  getMetricIdentifierTypes,
+} from "shared/enterprise";
 import SelectField, {
   GroupedValue,
   SingleValue,
@@ -16,25 +20,25 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   generateUniqueValueName,
   getShowAsChoice,
-  MetricMixClass,
 } from "@/enterprise/components/ProductAnalytics/util";
 import {
-  getAddMetricConflict,
-  getLockedMixClass,
   getMetricValuesUnitState,
-  getMixClassConflict,
+  getPopulationConflict,
   getReadOnlyUnit,
   getUnitConflict,
   getUnitPicker,
+  orderEnabledOptionsFirst,
   setMetricValuesUnit,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { useUser } from "@/services/UserContext";
+import { usePopulations } from "@/hooks/usePopulations";
+import styles from "./ValueCard.module.scss";
+import PopulationPicker from "./PopulationPicker";
 import ShowAsInput from "./ShowAsInput";
 import ValueCard from "./ValueCard";
-import styles from "./ValueCard.module.scss";
 
 export default function MetricTabContent() {
   const {
@@ -51,15 +55,37 @@ export default function MetricTabContent() {
     draftExploreState.dataset?.type === "metric"
       ? draftExploreState.dataset.values
       : [];
+  const hasPopulation = configHasPopulation(draftExploreState);
+  // The applied Population's Fact Table, which every metric must read from.
+  // Shares PopulationPicker's request; null until the Population loads.
+  const populationId =
+    draftExploreState.dataset?.type === "metric"
+      ? (draftExploreState.dataset.population?.populationId ?? null)
+      : null;
+  const { populations } = usePopulations(undefined, {
+    enabled: populationId !== null,
+  });
+  const appliedPopulation =
+    populations.find((p) => p.id === populationId) ?? null;
+  const populationFactTableId = appliedPopulation
+    ? (getSinglePopulationStep(appliedPopulation)?.source.factTableId ?? null)
+    : null;
+  const populationFactTable = useMemo(
+    () =>
+      populationFactTableId !== null
+        ? {
+            id: populationFactTableId,
+            name: getFactTableById(populationFactTableId)?.name ?? null,
+          }
+        : null,
+    [getFactTableById, populationFactTableId],
+  );
   const unitState = getMetricValuesUnitState(
     values,
     getFactMetricById,
     getFactTableById,
   );
   const unitPicker = getUnitPicker(values, unitState, getFactMetricById);
-  const addMetricConflict = getAddMetricConflict(
-    values.map((v) => getFactMetricById(v.metricId ?? "")?.metricType),
-  );
 
   // Build the base grouped options list for this datasource. All metrics are
   // always shown; compat is enforced per-slot via isOptionDisabled so users
@@ -91,17 +117,6 @@ export default function MetricTabContent() {
         : [];
   }, [factMetrics, draftExploreState.datasource]);
 
-  /** The class any metric in `slotIdx` must match to be compatible with the
-   *  rest of the chart (or null if no restriction applies). */
-  const getLockedClassForSlot = (
-    slotIdx: number,
-  ): Exclude<MetricMixClass, "unknown"> | null => {
-    const otherTypes = values
-      .filter((_, i) => i !== slotIdx)
-      .map((v) => getFactMetricById(v.metricId ?? "")?.metricType);
-    return getLockedMixClass(otherTypes);
-  };
-
   /** The unit a metric in `slotIdx` must offer to keep the chart on one unit
    *  (or null when the other metrics have none, or already mix units). */
   const getLockedUnitForSlot = (slotIdx: number): string | null => {
@@ -114,30 +129,55 @@ export default function MetricTabContent() {
   };
 
   /** Why `metric` can't go in a slot with these locks, or null if it can. */
-  const getDisabledReason = (
-    metric: FactMetricInterface,
-    lockedClass: Exclude<MetricMixClass, "unknown"> | null,
-    lockedUnit: string | null,
-  ): string | null =>
-    getMixClassConflict(metric.metricType, lockedClass) ??
-    getUnitConflict(metric, lockedUnit, getFactTableById);
+  const getDisabledReason = useCallback(
+    (metric: FactMetricInterface, lockedUnit: string | null): string | null => {
+      if (populationFactTable !== null) {
+        const conflict = getPopulationConflict(
+          metric,
+          populationFactTable,
+          getFactTableById,
+        );
+        if (conflict !== null) return conflict;
+      }
+      return getUnitConflict(metric, lockedUnit, getFactTableById);
+    },
+    [getFactTableById, populationFactTable],
+  );
+
+  // Each slot lists its enabled metrics first. Slots with the same locks share
+  // one list, and lists are kept between renders so SelectField doesn't
+  // re-clone every metric option on each edit.
+  const getOrderedOptions = useMemo(() => {
+    const orderedByLocks = new Map<string, (SingleValue | GroupedValue)[]>();
+    return (lockedUnit: string | null) => {
+      const key = lockedUnit ?? "";
+      let ordered = orderedByLocks.get(key);
+      if (!ordered) {
+        ordered = orderEnabledOptionsFirst(groupedOptions, (metricId) => {
+          const metric = getFactMetricById(metricId);
+          return !!metric && getDisabledReason(metric, lockedUnit) !== null;
+        });
+        orderedByLocks.set(key, ordered);
+      }
+      return ordered;
+    };
+  }, [groupedOptions, getFactMetricById, getDisabledReason]);
 
   const handleUnitChange = (unit: string) =>
-    setDraftExploreState((prev) =>
-      prev.type === "metric"
-        ? {
-            ...prev,
-            dataset: {
-              ...prev.dataset,
-              values: setMetricValuesUnit(
-                prev.dataset.values,
-                unit,
-                getFactMetricById,
-              ),
-            },
-          }
-        : prev,
-    );
+    setDraftExploreState((prev) => {
+      if (prev.type !== "metric") return prev;
+      const nextValues = setMetricValuesUnit(
+        prev.dataset.values,
+        unit,
+        getFactMetricById,
+      );
+      // The Population counts members by the chart's identifier type.
+      const nextDataset = { ...prev.dataset, values: nextValues };
+      if (prev.dataset.population) {
+        nextDataset.population = { ...prev.dataset.population, unit };
+      }
+      return { ...prev, dataset: nextDataset };
+    });
 
   return (
     <Flex direction="column" gap="4">
@@ -148,18 +188,16 @@ export default function MetricTabContent() {
       )}
 
       {values.map((v, idx) => {
-        const lockedClass = getLockedClassForSlot(idx);
         const lockedUnit = getLockedUnitForSlot(idx);
         const disabledReasonFor = (metricId: string) => {
           const metric = getFactMetricById(metricId);
-          return metric
-            ? getDisabledReason(metric, lockedClass, lockedUnit)
-            : null;
+          return metric ? getDisabledReason(metric, lockedUnit) : null;
         };
         const { options: showAsOptions, showAs } = getShowAsChoice(
           v,
           draftExploreState.showAs,
           getFactMetricById,
+          hasPopulation,
         );
         return (
           <ValueCard
@@ -171,17 +209,16 @@ export default function MetricTabContent() {
               getFactMetricById,
             )}
             filterActions={
-              showAsOptions.length > 0 && (
-                <ShowAsInput
-                  options={showAsOptions}
-                  value={showAs}
-                  setValue={(next) =>
-                    updateValueInDataset(idx, { ...v, showAs: next })
-                  }
-                  unit={v.unit}
-                  metricName={v.name.trim() || `Metric ${idx + 1}`}
-                />
-              )
+              <ShowAsInput
+                options={showAsOptions}
+                value={showAs}
+                setValue={(next) =>
+                  updateValueInDataset(idx, { ...v, showAs: next })
+                }
+                unit={v.unit}
+                metricName={v.name.trim() || `Metric ${idx + 1}`}
+                metricType={getFactMetricById(v.metricId)?.metricType}
+              />
             }
           >
             <Flex direction="column">
@@ -222,7 +259,7 @@ export default function MetricTabContent() {
 
                   updateValueInDataset(idx, updates as MetricValue);
                 }}
-                options={groupedOptions}
+                options={getOrderedOptions(lockedUnit)}
                 isOptionDisabled={(option) =>
                   "value" in option && disabledReasonFor(option.value) !== null
                 }
@@ -255,23 +292,16 @@ export default function MetricTabContent() {
           </ValueCard>
         );
       })}
-      <Tooltip
-        enabled={addMetricConflict !== null}
-        content={addMetricConflict ?? ""}
+      <Button
+        size="md"
+        variant="outline"
+        icon={<PiPlus size={14} />}
+        onClick={() => addValueToDataset("metric")}
       >
-        <Button
-          size="md"
-          variant="outline"
-          disabled={addMetricConflict !== null}
-          onClick={() => addValueToDataset("metric")}
-        >
-          <Flex align="center" gap="2">
-            <PiPlus size={14} />
-            Add metric
-          </Flex>
-        </Button>
-      </Tooltip>
-      {unitPicker && (
+        Add metric
+      </Button>
+      {/* An applied Population stays clearable with no metric selected. */}
+      {(unitPicker || hasPopulation) && (
         <Flex
           direction="column"
           gap="2"
@@ -282,22 +312,25 @@ export default function MetricTabContent() {
             backgroundColor: "var(--color-panel-translucent)",
           }}
         >
-          <Select
-            label="Identifier type"
-            labelWeight="medium"
-            value={unitPicker.value ?? undefined}
-            placeholder={unitPicker.placeholder}
-            disabled={unitPicker.disabledReason !== null}
-            error={unitPicker.disabledReason ?? undefined}
-            errorLevel="warning"
-            setValue={handleUnitChange}
-          >
-            {unitPicker.options.map((unit) => (
-              <SelectItem key={unit} value={unit}>
-                {unit}
-              </SelectItem>
-            ))}
-          </Select>
+          <PopulationPicker unit={unitPicker?.value ?? null} />
+          {unitPicker && (
+            <Select
+              label="Identifier type"
+              labelWeight="medium"
+              value={unitPicker.value ?? undefined}
+              placeholder={unitPicker.placeholder}
+              disabled={unitPicker.disabledReason !== null}
+              error={unitPicker.disabledReason ?? undefined}
+              errorLevel="warning"
+              setValue={handleUnitChange}
+            >
+              {unitPicker.options.map((unit) => (
+                <SelectItem key={unit} value={unit}>
+                  {unit}
+                </SelectItem>
+              ))}
+            </Select>
+          )}
         </Flex>
       )}
     </Flex>

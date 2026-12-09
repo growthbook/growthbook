@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Flex } from "@radix-ui/themes";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
@@ -37,6 +37,7 @@ import RadioCardsStories from "@/ui/RadioCards.stories";
 import RadioGroupStories from "@/ui/RadioGroup.stories";
 import ScrollAreaStories from "@/ui/ScrollArea.stories";
 import MultiSelectFieldStories from "@/ui/MultiSelectField.stories";
+import StringArrayFieldStories from "@/ui/StringArrayField.stories";
 import SegmentedControlStories from "@/ui/SegmentedControl.stories";
 import SelectStories from "@/ui/Select.stories";
 import SelectFieldStories from "@/ui/SelectField.stories";
@@ -66,6 +67,12 @@ const SIDEBAR_TOP_OFFSET =
 const SIDEBAR_MAX_HEIGHT = `calc(100vh - var(--header-height) - var(--page-top-padding) - ${PAGE_BOTTOM_PADDING}px)`;
 
 export default function DesignSystemPage() {
+  // The browser looks for a linked story before the app has drawn the page.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   const components = [
     {
       name: "AnalysisResultSummary",
@@ -140,6 +147,7 @@ export default function DesignSystemPage() {
     },
     { name: "SelectField (legacy)", Stories: SelectFieldStories },
     { name: "MultiSelectField", Stories: MultiSelectFieldStories },
+    { name: "StringArrayField", Stories: StringArrayFieldStories },
     { name: "Slider", Stories: SliderStories },
     { name: "Stepper", Stories: StepperStories },
     { name: "Switch", Stories: SwitchStories },
