@@ -2563,6 +2563,7 @@ export default function RampScheduleSection({
                       direction="column"
                       gap="1"
                       mt="2"
+                      className={styles.conditions}
                       style={{
                         paddingLeft: COL.num + 16 + COL.coverage + 16,
                       }}
@@ -3611,7 +3612,7 @@ export default function RampScheduleSection({
 
   const templateDropdown =
     templates.length > 0 && hasRampSchedulesFeature && !hideTemplateSave ? (
-      <Box mb="4">
+      <Box style={{ minWidth: 0 }}>
         <DropdownMenu
           variant="soft"
           open={presetOpen}
@@ -3691,7 +3692,6 @@ export default function RampScheduleSection({
               </React.Fragment>
             ))}
         </DropdownMenu>
-        <Separator size="4" mt="5" />
       </Box>
     ) : null;
 
@@ -4160,27 +4160,21 @@ export default function RampScheduleSection({
   const createContent = (
     <>
       {hasRampSchedulesFeature && !hideTemplateSave && (
-        <>
+        <Box mb="4">
           <Text as="div" weight="semibold" mb="1">
             Template
           </Text>
-          {!isReadOnlyView && (
-            <div
-              style={{
-                float: "right",
-                position: "sticky",
-                top: 0,
-                zIndex: 1,
-                background: "var(--color-panel-solid)",
-                borderRadius: "var(--radius-3)",
-              }}
-            >
-              {saveTemplateButton}
-            </div>
-          )}
-        </>
+          <Flex align="center" gap="3">
+            {templateDropdown}
+            {!isReadOnlyView && (
+              <Box ml="auto" flexShrink="0">
+                {saveTemplateButton}
+              </Box>
+            )}
+          </Flex>
+          {templateDropdown && <Separator size="4" mt="5" />}
+        </Box>
       )}
-      {templateDropdown}
 
       <Flex direction="column" gap="1" mb="4">
         {startInput}
