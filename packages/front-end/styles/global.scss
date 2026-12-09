@@ -881,6 +881,9 @@ pre {
       grid-area: 2 / 2;
       align-self: end;
     }
+    &[data-menu-alone] > .details-title-menu {
+      grid-area: 3 / 2;
+    }
   }
   // The buttons at either end put their icons on the content's edges, as the
   // menu button does, their boxes reaching past them.

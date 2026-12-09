@@ -95,6 +95,9 @@ export function DetailsPageTitleBar({
         gap="4"
         mt={{ initial: "-2", sm: "0" }}
         className="details-title-bar"
+        // The menu's row is the buttons', never the badges'; without buttons
+        // it has one of its own (global.scss).
+        data-menu-alone={lineBadges && !actions && menu ? "" : undefined}
         ref={titleBarRef}
       >
         {/* Narrow, the actions take a row of their own: the title sits
