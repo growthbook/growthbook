@@ -26,8 +26,10 @@
   :global(td.graph-cell) {
     position: relative;
 
+    // Outweighs the `position-relative` utility on a graph that is the cell's
+    // own child, which would leave it at its drawn height in a taller row.
     > * {
-      position: absolute;
+      position: absolute !important;
       inset: 0;
     }
 
@@ -132,20 +134,29 @@
     }
 
     tr > td {
-      border-top: 1px solid var(--slate-a2);
+      --rule-width: 1px;
+      border-top: var(--rule-width) solid var(--slate-a2);
     }
 
     tr:first-child > td {
-      border-top: 2px solid var(--slate-a3);
+      --rule-width: 2px;
+      border-top-color: var(--slate-a3);
     }
 
     tr.variationStart > td {
       border-top-color: var(--slate-a4);
     }
+
+    // The rule lies outside the cell's graph, which reaches up over it so the
+    // zero line crosses unbroken.
+    tr > td:global(.graph-cell) > * {
+      top: calc(-1 * var(--rule-width));
+      height: auto;
+    }
   }
 
   tbody:first-of-type tr:first-child > td {
-    border-top: none;
+    --rule-width: 0px;
   }
 
   // A metric's first slice or funnel step follows it as its next row would.
@@ -153,7 +164,8 @@
     + tbody:global(.child-row)
     tr:first-child
     > td {
-    border-top: 1px solid var(--slate-a2);
+    --rule-width: 1px;
+    border-top-color: var(--slate-a2);
   }
 }
 
