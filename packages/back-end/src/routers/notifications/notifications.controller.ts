@@ -21,8 +21,11 @@ import {
 import { settleLazily } from "back-end/src/notifications/readSettle";
 import { plainDetail } from "back-end/src/notifications/mentions";
 import {
+  BADGE_CAP,
   BADGE_LIMIT,
+  BADGE_WALK,
   badgeCount,
+  collapseRepeats,
   getCachedBadge,
   hideMentionedComments,
   invalidateBadge,
@@ -71,16 +74,30 @@ function withActors<T extends NotificationInterface>(
   });
 }
 
+const relevantTo = (userId: string) => ({
+  userId,
+  askTypes: typesOfKind("action"),
+});
+
 export async function getNotifications(
-  req: AuthRequest<unknown, unknown, { cursor?: string; limit?: string }>,
+  req: AuthRequest<
+    unknown,
+    unknown,
+    { cursor?: string; limit?: string; view?: "relevant" | "all" }
+  >,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const model = context.models.notifications;
   const limit = Math.min(Math.max(Number(req.query.limit) || PAGE, 1), PAGE);
   const cursor = parseCursor(req.query.cursor);
+  const all = req.query.view === "all";
   const [recent, openAsks] = await Promise.all([
-    model.getPage({ cursor, limit }),
+    model.getPage({
+      cursor,
+      limit,
+      relevantTo: all ? null : relevantTo(context.userId),
+    }),
     model.getOpenRows(typesOfKind("action"), BADGE_LIMIT),
   ]);
   const page = withOpenAsks(openAsks, recent, cursor === null);
@@ -89,16 +106,23 @@ export async function getNotifications(
     model.myRowsLike(unpairedTeamRows(page)),
     model.myMentionedCommentIds(teamCommentIds(page)),
   ]);
-  const items = hideMentionedComments(
+  const shown = hideMentionedComments(
     visibleRows(withActors(page, events), context.userId, pairTokens(paired)),
     mentioned,
   );
-  const rows = items.map((i) => i.row);
   const hydrated = await hydrateRefs(
     context,
-    items.flatMap((i) => rowRefs(i.row, i.event)),
+    shown.flatMap((i) => rowRefs(i.row, i.event)),
   );
-  const settled = settleLazily(context, rows, hydrated);
+  const settled = settleLazily(
+    context,
+    shown.map((i) => i.row),
+    hydrated,
+  );
+  if (settled.size) invalidateBadge(context.org.id, context.userId);
+  const items = collapseRepeats(
+    all ? shown : shown.filter((i) => !settled.has(i.row.id)),
+  );
 
   const last = recent[recent.length - 1];
   res.status(200).json({
@@ -141,6 +165,24 @@ export async function getNotifications(
   });
 }
 
+async function countShown(
+  context: ReturnType<typeof getContextFromReq>,
+  rows: NotificationInterface[],
+) {
+  const model = context.models.notifications;
+  const [events, paired, mentioned] = await Promise.all([
+    loadRowEvents(context, rows),
+    model.myRowsLike(unpairedTeamRows(rows)),
+    model.myMentionedCommentIds(teamCommentIds(rows)),
+  ]);
+  return badgeCount(
+    withActors(rows, events),
+    context.userId,
+    pairTokens(paired),
+    mentioned,
+  );
+}
+
 export async function getBadge(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
   const cached = getCachedBadge(context.org.id, context.userId);
@@ -148,22 +190,22 @@ export async function getBadge(req: AuthRequest, res: Response) {
     return res.status(200).json({
       status: 200,
       count: cached,
-      capped: cached >= BADGE_LIMIT,
+      capped: cached >= BADGE_CAP,
     });
   }
   const model = context.models.notifications;
-  const rows = await model.getOpenRows(typesOfKind("action"), BADGE_LIMIT);
-  const [events, paired] = await Promise.all([
-    loadRowEvents(context, rows),
-    model.myRowsLike(unpairedTeamRows(rows)),
-  ]);
-  const count = badgeCount(
-    withActors(rows, events),
-    context.userId,
-    pairTokens(paired),
+  const rows = await model.getRelevantRows(
+    relevantTo(context.userId),
+    BADGE_WALK,
   );
+  // A full walk shows as the cap without joining anything: past it, the
+  // filters below rarely drop enough to matter, and the list has the rest.
+  const count =
+    rows.length === BADGE_WALK
+      ? BADGE_CAP
+      : Math.min(BADGE_CAP, await countShown(context, rows));
   setCachedBadge(context.org.id, context.userId, count);
-  res.status(200).json({ status: 200, count, capped: count >= BADGE_LIMIT });
+  res.status(200).json({ status: 200, count, capped: count >= BADGE_CAP });
 }
 
 export async function postRead(

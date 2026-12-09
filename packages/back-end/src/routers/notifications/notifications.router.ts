@@ -19,6 +19,8 @@ router.get(
       .object({
         cursor: z.string().max(100).optional(),
         limit: z.string().regex(/^\d+$/).optional(),
+        // "all" includes read and settled rows.
+        view: z.enum(["relevant", "all"]).optional(),
       })
       .strict(),
   }),

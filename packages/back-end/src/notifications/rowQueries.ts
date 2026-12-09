@@ -340,25 +340,54 @@ export function readWrites({
   };
 }
 
+// What the bell shows by default: rows still about something live, that I
+// haven't read or that are asks still waiting on me.
+export type RelevantTo = { userId: string; askTypes: string[] };
+
+function relevantParts({ userId, askTypes }: RelevantTo) {
+  return {
+    open: true as const,
+    or: [{ readBy: { $ne: userId } }, { type: { $in: askTypes } }],
+  };
+}
+
 export function pageQuery(
   organization: string,
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
+  relevantTo: RelevantTo | null = null,
 ) {
+  const relevant = relevantTo ? relevantParts(relevantTo) : null;
+  const ors = [
+    relevant?.or,
+    cursor
+      ? [
+          { dateCreated: { $lt: cursor.dateCreated } },
+          { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
+        ]
+      : undefined,
+  ].flatMap((or) => (or ? [{ $or: or }] : []));
   return {
     filter: {
       organization,
       recipient: { $in: mine },
-      ...(cursor
-        ? {
-            $or: [
-              { dateCreated: { $lt: cursor.dateCreated } },
-              { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
-            ],
-          }
-        : {}),
+      ...(relevant ? { open: relevant.open } : {}),
+      ...(ors.length === 1 ? ors[0] : ors.length ? { $and: ors } : {}),
     },
     sort: { dateCreated: -1, id: -1 } as const,
+  };
+}
+
+// The badge's walk: the rows the bell shows by default.
+export function relevantRowsQuery(
+  organization: string,
+  mine: NotificationRecipient[],
+  relevantTo: RelevantTo,
+) {
+  const { open, or } = relevantParts(relevantTo);
+  return {
+    filter: { organization, recipient: { $in: mine }, open, $or: or },
+    sort: { dateCreated: -1 } as const,
   };
 }
 

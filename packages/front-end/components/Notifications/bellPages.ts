@@ -51,14 +51,17 @@ export function withOlderPage(
   };
 }
 
-// The first page's copy of a row wins.
+// The first page's copy of a row wins, and a repeat of one kind of news about
+// one subject shows once, as the server collapses them within a page.
 export function bellRows(pages: BellPages): NotificationRow[] {
-  const byId = new Map<string, NotificationRow>();
-  for (const n of [
+  const seen = new Set<string>();
+  return [
     ...(pages.first?.notifications ?? []),
     ...(pages.older?.rows ?? []),
-  ]) {
-    if (!byId.has(n.id)) byId.set(n.id, n);
-  }
-  return [...byId.values()];
+  ].filter((n) => {
+    const keys = [n.id, `${n.type}|${JSON.stringify(n.target)}`];
+    if (keys.some((k) => seen.has(k))) return false;
+    keys.forEach((k) => seen.add(k));
+    return true;
+  });
 }

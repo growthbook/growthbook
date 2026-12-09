@@ -1,8 +1,16 @@
 import type { NotificationInterface } from "shared/validators";
-import { foldKey, type FoldFields } from "back-end/src/notifications/entities";
+import {
+  foldKey,
+  refKey,
+  type FoldFields,
+} from "back-end/src/notifications/entities";
 import { kindOf } from "back-end/src/notifications/registry";
 
 export const BADGE_LIMIT = 100;
+// The badge reads exactly up to here and shows "10+" past it. Its walk stops
+// soon after, so each poll reads a few rows however full the inbox is.
+export const BADGE_CAP = 10;
+export const BADGE_WALK = 25;
 export const BADGE_TTL_MS = 30_000;
 
 type PairRow = Pick<
@@ -124,14 +132,34 @@ export function withOpenAsks<T extends { id: string }>(
   return firstPage ? [...openAsks, ...rest] : rest;
 }
 
-// Reading a row never lowers the count; answering the ask (or the draft
-// closing) does.
+// Repeats of one kind of news about one subject show once, as the first row
+// (the newest, or an open ask, which leads the page).
+export function collapseRepeats<
+  T extends Pick<NotificationInterface, "type" | "entity">,
+>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = `${r.type}|${refKey(r.entity)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// What the bell shows by default, so the two always agree. `rows` are my
+// relevant rows (relevantRowsQuery).
 export function badgeCount(
   rows: VisibleRow[],
   userId: string,
   pairedDirect: Iterable<string> = [],
+  mentionedCommentIds: Iterable<string> = [],
 ): number {
-  return visibleRows(rows, userId, pairedDirect).filter(liveAsk).length;
+  return collapseRepeats(
+    hideMentionedComments(
+      visibleRows(rows, userId, pairedDirect),
+      mentionedCommentIds,
+    ),
+  ).length;
 }
 
 type CacheEntry = { at: number; count: number };

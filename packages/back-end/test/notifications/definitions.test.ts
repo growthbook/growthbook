@@ -213,13 +213,13 @@ describe.each<{
   rules: string[];
 }>([
   {
-    name: "reviewRequested asks every requested member and team",
+    name: "reviewRequested asks every requested member and team, and ends the recall news",
     event: () => ev("reviewRequested"),
     rows: [
       "reviews.requested team:team_platform",
       "reviews.requested user:u_guy",
     ],
-    rules: [],
+    rules: ["close reviews.recalled by entity"],
   },
   {
     name: "reviewersChanged asks the added and re-requested, closes the removed",
@@ -337,7 +337,10 @@ describe.each<{
     ],
     rules: [
       "close mentions.created by entity",
+      "close reviews.commented by entity",
+      ...(verb === "recalled" ? [] : ["close reviews.recalled by entity"]),
       "close reviews.requested by entity",
+      "close reviews.retracted by entity",
       "close reviews.verdict by entity",
     ],
   })),
@@ -763,15 +766,19 @@ describe("center read helpers", () => {
     expect(rowsToLazySettle(rows, map, noTeams)).toEqual(["ntf_t"]);
   });
 
-  it("lazily settles open asks whose entity is finished", () => {
-    const rows = [mine, row({ id: "ntf_b", type: "reviews.commented" })];
+  it("lazily settles open rows whose entity is finished, but not the news of its end", () => {
+    const rows = [
+      mine,
+      row({ id: "ntf_b", type: "reviews.commented" }),
+      row({ id: "ntf_p", type: "reviews.published" }),
+    ];
     expect(
       rowsToLazySettle(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "published" })]]),
         noTeams,
       ),
-    ).toEqual(["ntf_u"]);
+    ).toEqual(["ntf_u", "ntf_b"]);
     expect(
       rowsToLazySettle(
         rows,

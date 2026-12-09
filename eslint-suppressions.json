@@ -1823,11 +1823,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Notifications/NotificationBell.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/OutdatedBadge.tsx": {
     "no-restricted-imports": {
       "count": 1

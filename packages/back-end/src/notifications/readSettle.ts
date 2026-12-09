@@ -6,11 +6,7 @@ import type {
 import type { Context } from "back-end/src/models/BaseModel";
 import { logger } from "back-end/src/util/logger";
 import { refKey } from "back-end/src/notifications/entities";
-import {
-  getDefinition,
-  kindOf,
-  typesOfKind,
-} from "back-end/src/notifications/registry";
+import { getDefinition, kindOf } from "back-end/src/notifications/registry";
 import type {
   Hydrated,
   NotificationDefinition,
@@ -59,15 +55,16 @@ export function rowsToLazySettle(
   membersOf: (teamId: string) => string[],
 ): string[] {
   return rows
-    .filter(
-      (r) => kindOf(r.type) === "action" && r.open && r.resolvedAt === null,
-    )
+    .filter((r) => r.open && r.resolvedAt === null)
     .filter((r) => {
       const entity = hydrated.get(refKey(r.entity));
       if (!entity || entity.failed) return false;
-      if (!entity.exists) return true;
-      if (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status))
-        return true;
+      const def = getDefinition(r.type);
+      const ended =
+        !entity.exists ||
+        (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status));
+      if (ended) return !def?.reportsEnd;
+      if (kindOf(r.type) !== "action") return false;
       // A team's ask is answered once any member's verdict fulfills it.
       if (
         r.recipient.type === "team" &&
@@ -76,13 +73,7 @@ export function rowsToLazySettle(
       ) {
         return true;
       }
-      return settledSince(
-        getDefinition(r.type),
-        r.recipient,
-        rowStateDate(r),
-        entity,
-        membersOf,
-      );
+      return settledSince(def, r.recipient, rowStateDate(r), entity, membersOf);
     })
     .map((r) => r.id);
 }
@@ -98,7 +89,7 @@ export function settleLazily(
   const ids = rowsToLazySettle(rows, hydrated, teamMembersLookup(ctx.org));
   if (ids.length) {
     ctx.models.notifications
-      .dangerousSettleByIds(ids, typesOfKind("action"), new Date())
+      .dangerousSettleByIds(ids, new Date())
       .catch((e) => logger.error(e, "notifications: lazy settle failed"));
   }
   return new Set(ids);

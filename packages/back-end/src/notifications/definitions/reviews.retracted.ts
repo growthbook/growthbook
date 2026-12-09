@@ -2,7 +2,12 @@ import {
   defineNotification,
   revisionEvents,
 } from "back-end/src/notifications/define";
-import { actorName, participants, said } from "./reviews.shared";
+import {
+  actorName,
+  closesWithDraft,
+  participants,
+  said,
+} from "./reviews.shared";
 
 // A reviewer withdrew their verdict. Their ask is reopened by reviews.requested.
 export const reviewRetracted = defineNotification({
@@ -10,6 +15,7 @@ export const reviewRetracted = defineNotification({
   kind: "info",
   on: revisionEvents(["reviewRetracted"]),
   recipients: (e) => participants(e, { includeReviewers: false }),
+  closesOn: [closesWithDraft],
   render: (e, entity, { actor }) =>
     said({
       actor: actorName(actor),

@@ -1,4 +1,5 @@
 import {
+  collapseRepeats,
   getCachedBadge,
   invalidateOrgBadges,
   setCachedBadge,
@@ -25,6 +26,25 @@ describe("withOpenAsks", () => {
     expect(
       ids(withOpenAsks([row("a"), row("b")], [row("b"), row("e")], false)),
     ).toEqual(["e"]);
+  });
+});
+
+describe("collapseRepeats", () => {
+  it("shows one row per kind of news and subject, the first one", () => {
+    const row = (id: string, type: string, version: number) => ({
+      id,
+      type,
+      entity: { type: "feature" as const, id: "feat_x", version },
+    });
+    expect(
+      collapseRepeats([
+        row("ask", "reviews.requested", 3),
+        row("c2", "reviews.commented", 3),
+        row("c1", "reviews.commented", 3),
+        row("older", "reviews.requested", 3),
+        row("v2", "reviews.commented", 2),
+      ]).map((r) => r.id),
+    ).toEqual(["ask", "c2", "v2"]);
   });
 });
 

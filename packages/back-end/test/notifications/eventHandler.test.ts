@@ -546,7 +546,6 @@ test("a retry after the bell closed a row still queues its push", async () => {
   const mention = await find("u_ana", "mentions.created");
   await context.models.notifications.dangerousSettleByIds(
     [String(mention?.id)],
-    typesOfKind("action"),
     new Date(),
   );
   const told = await find("u_priya", "reviews.verdict");
@@ -1685,7 +1684,6 @@ describe("send jobs", () => {
       ).toEqual([data.rowId]);
       await context.models.notifications.dangerousSettleByIds(
         [data.rowId],
-        typesOfKind("action"),
         new Date(),
       );
       expect(await outcome()).toBe(pushed);

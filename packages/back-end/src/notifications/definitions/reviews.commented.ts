@@ -6,6 +6,7 @@ import {
 } from "back-end/src/notifications/define";
 import {
   actorName,
+  closesWithDraft,
   commentExcerpt,
   followsComment,
   newlyMentioned,
@@ -27,6 +28,7 @@ export const reviewCommented = defineNotification({
     );
   },
   ...followsComment,
+  closesOn: [closesWithDraft],
   // Mentioned by an edit: the mention supersedes this row, as on first posting.
   removesOn: [
     ...followsComment.removesOn,

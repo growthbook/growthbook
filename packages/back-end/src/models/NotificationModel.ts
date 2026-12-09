@@ -20,6 +20,8 @@ import {
   myMentionsFilter,
   myRowsLikeFilter,
   openRowsQuery,
+  relevantRowsQuery,
+  type RelevantTo,
   pageQuery,
   pointAtWrite,
   readWrites,
@@ -94,13 +96,21 @@ export class NotificationModel extends BaseClass {
   public async getPage({
     cursor,
     limit,
+    relevantTo = null,
   }: {
     cursor: NotificationCursor | null;
     limit: number;
+    // Only what the bell shows by default; null for everything.
+    relevantTo?: RelevantTo | null;
   }): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length) return [];
-    const { filter, sort } = pageQuery(this.context.org.id, mine, cursor);
+    const { filter, sort } = pageQuery(
+      this.context.org.id,
+      mine,
+      cursor,
+      relevantTo,
+    );
     const docs = await this._dangerousGetCollection()
       .find(filter)
       .sort(sort)
@@ -162,7 +172,27 @@ export class NotificationModel extends BaseClass {
     );
   }
 
-  // Bounded walk for the badge: my open rows of these (ask) types.
+  // Bounded walk for the badge: what the bell shows by default.
+  public async getRelevantRows(
+    relevantTo: RelevantTo,
+    limit: number,
+  ): Promise<NotificationInterface[]> {
+    const mine = this.myRecipients();
+    if (!mine.length) return [];
+    const { filter, sort } = relevantRowsQuery(
+      this.context.org.id,
+      mine,
+      relevantTo,
+    );
+    const docs = await this._dangerousGetCollection()
+      .find(filter)
+      .sort(sort)
+      .limit(limit)
+      .toArray();
+    return this.toRows(docs).filter((r) => this.isMine(r.recipient));
+  }
+
+  // My open rows of these (ask) types, which lead the bell's first page.
   public async getOpenRows(
     types: string[],
     limit: number,
@@ -255,9 +285,9 @@ export class NotificationModel extends BaseClass {
   }
 
   // The read-time settle: open rows of these types whose reason has ended.
-  public async dangerousSettleByIds(ids: string[], types: string[], now: Date) {
+  public async dangerousSettleByIds(ids: string[], now: Date) {
     if (!ids.length) return 0;
-    return this.dangerousClose({ id: { $in: ids }, type: { $in: types } }, now);
+    return this.dangerousClose({ id: { $in: ids } }, now);
   }
 
   public async dangerousPointAt(

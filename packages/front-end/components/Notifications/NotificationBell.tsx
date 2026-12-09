@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import router from "next/router";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiBell } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -9,8 +9,14 @@ import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@/ui/DropdownMenu";
 import Text from "@/ui/Text";
 import { compactAge } from "@/components/ReviewRequests/utils";
+import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import type {
   BadgeResponse,
   NotificationRow,
@@ -65,10 +71,12 @@ function Row({
   onOpen: (n: NotificationRow) => void;
 }) {
   const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
+  // Only "Show read" lists these: what is still news shows at full strength.
+  const past = isSettled(n) || (!n.unread && !isOpenAsk(n));
   return (
     <button
       type="button"
-      className={clsx(styles.row, isSettled(n) && styles.settled)}
+      className={clsx(styles.row, past && styles.settled)}
       onClick={() => onOpen(n)}
     >
       <span
@@ -83,11 +91,6 @@ function Row({
         <Sentence n={n} />
       </span>
       <span className={styles.when}>{compactAge(n.dateCreated)}</span>
-      <span
-        className={styles.unread}
-        style={{ visibility: n.unread ? "visible" : "hidden" }}
-      />
-      {n.unread && <VisuallyHidden>Unread</VisuallyHidden>}
     </button>
   );
 }
@@ -102,8 +105,19 @@ function Panel({
   panelRef: RefObject<HTMLDivElement>;
 }) {
   const { apiCall } = useAuth();
-  const { data, error, mutate } =
-    useApi<NotificationsResponse>("/notifications");
+  // Unread: what's still news, and asks still waiting on me. All: history.
+  const [showRead, setShowRead] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const view = showRead ? "all" : "relevant";
+  const pickView = (all: boolean) => {
+    setFilterOpen(false);
+    if (all === showRead) return;
+    setPages({ first: null, older: null });
+    setShowRead(all);
+  };
+  const { data, error, mutate } = useApi<NotificationsResponse>(
+    `/notifications?view=${view}`,
+  );
 
   // Pages after the first, loaded on request, kept while the first one's end
   // stays.
@@ -119,7 +133,7 @@ function Panel({
   const loadMore = async () => {
     if (!nextCursor) return;
     const page = await apiCall<NotificationsResponse>(
-      `/notifications?cursor=${encodeURIComponent(nextCursor)}`,
+      `/notifications?view=${view}&cursor=${encodeURIComponent(nextCursor)}`,
     );
     setPages((p) => withOlderPage(p, nextCursor, page));
   };
@@ -158,6 +172,24 @@ function Panel({
           Notifications
         </Heading>
         <Box flexGrow="1" />
+        <DropdownMenu
+          trigger={FilterHeading({
+            heading: showRead ? "All" : "Unread",
+            open: filterOpen,
+          })}
+          variant="soft"
+          open={filterOpen}
+          onOpenChange={setFilterOpen}
+          menuPlacement="end"
+        >
+          <DropdownMenuLabel>Show</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => pickView(false)}>
+            <FilterItem item="Unread" exists={!showRead} />
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => pickView(true)}>
+            <FilterItem item="All" exists={showRead} />
+          </DropdownMenuItem>
+        </DropdownMenu>
         <Link
           size="sm"
           onClick={async () => {
