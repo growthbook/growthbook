@@ -1,6 +1,5 @@
 import { FC, Fragment, useMemo, useState } from "react";
-import { Flex, IconButton } from "@radix-ui/themes";
-import { PiCaretCircleRight, PiCaretCircleDown } from "react-icons/pi";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
   ExperimentReportResultDimension,
   ExperimentReportVariation,
@@ -32,13 +31,19 @@ import {
 import { NULL_DIMENSION_VALUE } from "shared/constants";
 import { CustomMetricSlice } from "shared/validators";
 import { FaCaretRight } from "react-icons/fa";
+import { PiChartBar } from "react-icons/pi";
 import Collapsible from "react-collapsible";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
 import { ExperimentTableRow } from "@/services/experiments";
 import ResultsTable, {
   RESULTS_TABLE_COLUMNS,
+  REDESIGN_CHILD_INDENT,
+  REDESIGN_DIMENSION_CHEVRON_INDENT,
+  REDESIGN_DIMENSION_VALUE_INDENT,
+  REDESIGN_SLICE_INDENT,
 } from "@/components/Experiment/ResultsTable";
+import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import { getRenderLabelColumn } from "@/components/Experiment/CompactResults";
 import FunnelStepLabel from "@/components/Experiment/FunnelStepLabel";
@@ -47,7 +52,11 @@ import FunnelStepSliceLink, {
 } from "@/components/Experiment/FunnelStepSliceLink";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
-import { useExperimentDimensionRows } from "@/hooks/useExperimentDimensionRows";
+import {
+  DEFAULT_VISIBLE_DIMENSION_VALUES,
+  limitDimensionValueRows,
+  useExperimentDimensionRows,
+} from "@/hooks/useExperimentDimensionRows";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
   DrilldownOptions,
@@ -57,9 +66,11 @@ import StatsAdjustmentBadge, {
   useLargeAdjustmentImpacts,
 } from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import Link from "@/ui/Link";
+import EmptyStateMessage from "@/components/EmptyStateMessage";
 import Callout from "@/ui/Callout";
 import TruncatedText from "@/ui/TruncatedText";
 import UsersTable from "./UsersTable";
+import styles from "./ResultsTable.module.scss";
 
 export const includeVariation = (
   d: ExperimentReportResultDimension,
@@ -71,6 +82,12 @@ export const includeVariation = (
     dimensionValuesFilter.includes(d.name)
   );
 };
+
+const RESULT_GROUP_LABELS = {
+  goal: "Goal Metrics",
+  secondary: "Secondary Metrics",
+  guardrail: "Guardrail Metrics",
+} as const;
 
 function getRowDimensionValue(row: ExperimentTableRow): string {
   return row.dimensionValue ?? (typeof row.label === "string" ? row.label : "");
@@ -96,6 +113,7 @@ const BreakDownResults: FC<{
   idPrefix?: string;
   dimensionId: string;
   dimensionValuesFilter?: string[];
+  setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
   isLatestPhase: boolean;
   phase: number;
   startDate: string;
@@ -134,11 +152,14 @@ const BreakDownResults: FC<{
   mutate?: () => Promise<unknown>;
   setDifferenceType?: (differenceType: DifferenceType) => void;
   customMetricSlices?: CustomMetricSlice[];
+  redesign?: { showValue: boolean };
+  editMetrics?: () => void;
 }> = ({
   experimentId,
   significanceThresholds,
   dimensionId,
   dimensionValuesFilter,
+  setDimensionValuesFilter,
   results,
   queryStatusData,
   variations,
@@ -183,6 +204,8 @@ const BreakDownResults: FC<{
   mutate,
   setDifferenceType,
   customMetricSlices,
+  redesign,
+  editMetrics,
 }) => {
   const {
     getDimensionById,
@@ -204,6 +227,10 @@ const BreakDownResults: FC<{
   const toggleExpandedRow = (parentRowId: string) => {
     setExpandedRows((prev) => ({ ...prev, [parentRowId]: !prev[parentRowId] }));
   };
+
+  const [showAllValues, setShowAllValues] = useState<Record<string, boolean>>(
+    {},
+  );
 
   // Resolved per metric rather than per row: a step row only links to the
   // drilldown when the funnel actually has slices to show there.
@@ -228,6 +255,8 @@ const BreakDownResults: FC<{
         getDimensionById(id)?.name ||
         undefined,
     ) || "Dimension";
+
+  const dimensionValues = useMemo(() => results.map((r) => r.name), [results]);
 
   const { tables } = useExperimentDimensionRows({
     results,
@@ -271,6 +300,54 @@ const BreakDownResults: FC<{
       }
     : undefined;
 
+  // The redesign shows one table per section, with each metric's rows under a
+  // label row for its name, and holds back all but the first few dimension
+  // values behind "Show all values".
+  const displayTables = redesign
+    ? (["goal", "secondary", "guardrail"] as const).flatMap((resultGroup) => {
+        const sectionTables = tables.filter(
+          (t) => t.rows[0]?.resultGroup === resultGroup,
+        );
+        if (!sectionTables.length) return [];
+        return [
+          {
+            resultGroup,
+            metric: sectionTables[0].metric,
+            rows: sectionTables.flatMap((t) => {
+              const labelRow: ExperimentTableRow = {
+                label: t.metric.name,
+                metric: t.metric,
+                metricOverrideFields: [],
+                variations: [],
+                resultGroup,
+                labelOnly: true,
+              };
+              const { rows: valueRows, hiddenCount } = showAllValues[
+                t.metric.id
+              ]
+                ? { rows: t.rows, hiddenCount: 0 }
+                : limitDimensionValueRows(
+                    t.rows,
+                    DEFAULT_VISIBLE_DIMENSION_VALUES,
+                  );
+              return [
+                {
+                  ...labelRow,
+                  replacedByMetricName: t.rows[0]?.replacedByMetricName,
+                },
+                ...valueRows,
+                ...(hiddenCount
+                  ? [{ ...labelRow, label: "", showAllValues: hiddenCount }]
+                  : []),
+              ];
+            }),
+          },
+        ];
+      })
+    : tables.map((t) => ({ ...t, resultGroup: t.rows[0]?.resultGroup }));
+
+  // Built from every row, not the displayed ones: the cut held back by
+  // "Show all values" must not change a metric's adjustment impacts.
   const tableRows = useMemo(
     () => tables.flatMap((table) => table.rows),
     [tables],
@@ -288,16 +365,16 @@ const BreakDownResults: FC<{
 
   return (
     <div className="mb-3">
-      <div className="mb-4">
+      <div className={redesign ? undefined : "mb-4"}>
         {dimensionId === "pre:activation" && activationMetricObj && (
-          <Callout status="info" mt="1" mx="3">
+          <Callout status="info" mt="1" mx="3" mb={redesign ? "3" : undefined}>
             Your experiment has an Activation Metric (
             <strong>{activationMetricObj?.name}</strong>
             ). This report lets you compare activated users with those who
             entered into the experiment, but were not activated.
           </Callout>
         )}
-        {!isBandit && (
+        {!isBandit && !redesign && (
           <div className="users">
             <Collapsible
               trigger={
@@ -320,7 +397,7 @@ const BreakDownResults: FC<{
         )}
       </div>
 
-      {tables.map((table, i) => {
+      {displayTables.map((table, i) => {
         // Hide child rows (funnel steps, metric slices) whose dimension-value
         // parent is collapsed.
         const visibleRows = table.rows.filter(
@@ -331,20 +408,23 @@ const BreakDownResults: FC<{
         );
         return (
           <Fragment key={table.metric.id + "_" + i}>
-            <h4
-              className="mt-2 mb-1 d-flex position-relative ml-2"
-              style={{ gap: 4 }}
-            >
-              {table.rows[0]?.resultGroup === "goal"
-                ? "Goal Metric"
-                : table.rows[0]?.resultGroup === "secondary"
-                  ? "Secondary Metric"
-                  : table.rows[0]?.resultGroup === "guardrail"
-                    ? "Guardrail Metric"
-                    : null}
-            </h4>
+            {redesign ? null : (
+              <h4
+                className="mt-2 mb-1 d-flex position-relative ml-2"
+                style={{ gap: 4 }}
+              >
+                {table.rows[0]?.resultGroup === "goal"
+                  ? "Goal Metric"
+                  : table.rows[0]?.resultGroup === "secondary"
+                    ? "Secondary Metric"
+                    : table.rows[0]?.resultGroup === "guardrail"
+                      ? "Guardrail Metric"
+                      : null}
+              </h4>
+            )}
             <ResultsTable
               key={i}
+              redesign={redesign}
               experimentId={experimentId}
               significanceThresholds={significanceThresholds}
               dateCreated={reportDate}
@@ -357,15 +437,25 @@ const BreakDownResults: FC<{
               variations={variations}
               variationFilter={variationFilter}
               setVariationFilter={setVariationFilter}
+              dimensionValues={dimensionValues}
+              dimensionValuesFilter={dimensionValuesFilter}
+              setDimensionValuesFilter={setDimensionValuesFilter}
               baselineRow={baselineRow}
               columnsFilter={columnsFilter}
               rows={visibleRows}
               onRowClick={openDimensionDrilldown}
               dimension={dimension}
-              id={(idPrefix ? `${idPrefix}_` : "") + table.metric.id}
+              id={
+                (idPrefix ? `${idPrefix}_` : "") +
+                (redesign && table.resultGroup
+                  ? table.resultGroup
+                  : table.metric.id)
+              }
               tableRowAxis="dimension" // todo: dynamic grouping?
               labelHeader={
-                renderMetricName ? (
+                redesign && table.resultGroup ? (
+                  RESULT_GROUP_LABELS[table.resultGroup]
+                ) : renderMetricName ? (
                   renderMetricName(table.metric)
                 ) : (
                   <div style={{ marginBottom: 2 }}>
@@ -377,20 +467,43 @@ const BreakDownResults: FC<{
                   </div>
                 )
               }
-              editMetrics={undefined}
+              editMetrics={redesign ? editMetrics : undefined}
               statsEngine={statsEngine}
               sequentialTestingEnabled={sequentialTestingEnabled}
               pValueCorrection={pValueCorrection}
               differenceType={differenceType}
               setDifferenceType={setDifferenceType}
-              renderLabelColumn={({ label, row }) => {
+              renderLabelColumn={({ label, row, maxRows }) => {
+                if (row?.showAllValues) {
+                  return (
+                    <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
+                      <Link
+                        onClick={() =>
+                          setShowAllValues((prev) => ({
+                            ...prev,
+                            [row.metric.id]: true,
+                          }))
+                        }
+                      >
+                        Show all values ({row.showAllValues})
+                      </Link>
+                    </Box>
+                  );
+                }
                 if (row?.childRowType === "funnelStep") {
                   const rawValue =
                     row.dimensionValue ??
                     (typeof row.label === "string" ? row.label : "");
                   return (
                     <Flex justify="between" align="start" width="100%">
-                      <FunnelStepLabel label={label} row={row} />
+                      <FunnelStepLabel
+                        label={label}
+                        row={row}
+                        redesign={!!redesign}
+                        // What expands under a dimension value sits a step
+                        // further in than the value itself.
+                        indent={redesign ? REDESIGN_CHILD_INDENT : undefined}
+                      />
                       {hasFunnelSlices(row.metric) && (
                         <FunnelStepSliceLink
                           row={row}
@@ -405,18 +518,33 @@ const BreakDownResults: FC<{
                     </Flex>
                   );
                 }
-                if (row?.isSliceRow) {
-                  return getRenderLabelColumn({})({
-                    label,
-                    metric: row.metric,
-                    row,
-                  });
+                if (row?.isSliceRow || row?.labelOnly) {
+                  return (
+                    <div
+                      style={{
+                        // A slice's own label already indents this far in.
+                        paddingLeft:
+                          row.isSliceRow && redesign
+                            ? REDESIGN_CHILD_INDENT - REDESIGN_SLICE_INDENT
+                            : undefined,
+                      }}
+                    >
+                      {getRenderLabelColumn({ redesign: !!redesign })({
+                        label,
+                        metric: row.metric,
+                        row,
+                        maxRows: redesign ? maxRows : undefined,
+                      })}
+                    </div>
+                  );
                 }
 
                 const hasSteps = !!row?.numChildren;
                 const parentRowId = `${row?.metric?.id}:${row?.label ?? ""}`;
                 const isExpanded = !!expandedRows[parentRowId];
-                const childLabel = isFactFunnelMetric(table.metric)
+                const childLabel = isFactFunnelMetric(
+                  row?.metric ?? table.metric,
+                )
                   ? "funnel steps"
                   : "metric slices";
                 const statsAdjustmentImpacts = row
@@ -430,14 +558,22 @@ const BreakDownResults: FC<{
                   <Flex
                     align="center"
                     gap="1"
-                    className="pl-3 font-weight-bold"
-                    style={{ color: "var(--color-text-mid)" }}
+                    // Bootstrap's padding would override the indent below.
+                    className={redesign ? undefined : "pl-3 font-weight-bold"}
+                    style={{
+                      color: redesign ? undefined : "var(--color-text-mid)",
+                      paddingLeft: redesign
+                        ? REDESIGN_DIMENSION_VALUE_INDENT
+                        : undefined,
+                    }}
                   >
                     {hasSteps ? (
                       <span
                         style={{
                           position: "absolute",
-                          left: 7,
+                          left: redesign
+                            ? REDESIGN_DIMENSION_CHEVRON_INDENT
+                            : 7,
                           top: 0,
                           bottom: 0,
                           display: "flex",
@@ -462,25 +598,31 @@ const BreakDownResults: FC<{
                                 : `Expand ${childLabel} for ${rowName}`
                             }
                             onClick={() => toggleExpandedRow(parentRowId)}
+                            className={
+                              redesign ? styles.expandButton : undefined
+                            }
                           >
-                            {isExpanded ? (
-                              <PiCaretCircleDown size={16} />
-                            ) : (
-                              <PiCaretCircleRight size={16} />
-                            )}
+                            <ResultsRowCaret
+                              open={isExpanded}
+                              redesign={!!redesign}
+                            />
                           </IconButton>
                         </RadixTooltip>
                       </span>
                     ) : null}
                     <span
-                      className={hasSteps ? "ml-2" : undefined}
+                      className={hasSteps && !redesign ? "ml-2" : undefined}
                       style={{ minWidth: 0 }}
                     >
                       {label ? (
                         label === NULL_DIMENSION_VALUE ? (
                           <em>{formatDimensionValueForDisplay(label)}</em>
                         ) : typeof label === "string" ? (
-                          <TruncatedText text={label} weight="semibold" />
+                          <TruncatedText
+                            text={label}
+                            weight="semibold"
+                            color={redesign ? "text-high" : undefined}
+                          />
                         ) : (
                           label
                         )
@@ -519,10 +661,28 @@ const BreakDownResults: FC<{
               setAnalysisSettings={setAnalysisSettings}
               mutate={mutate}
             />
-            <div className="mb-5" />
+            {/* The redesign's section card carries its own bottom margin. */}
+            {redesign ? null : <div className="mb-5" />}
           </Fragment>
         );
       })}
+      {redesign && !displayTables.length ? (
+        <Box py="6">
+          {metricTagFilter?.length || metricsFilter?.length ? (
+            <EmptyStateMessage
+              icon={<PiChartBar />}
+              title="No metrics match your filters"
+              description="Every metric is hidden by the filters in View Options. Clear them to see this dimension's results."
+            />
+          ) : (
+            <EmptyStateMessage
+              icon={<PiChartBar />}
+              title="No results for this dimension"
+              description="This dimension has no values with data in the latest analysis. Try another dimension, or update the results."
+            />
+          )}
+        </Box>
+      ) : null}
     </div>
   );
 };
