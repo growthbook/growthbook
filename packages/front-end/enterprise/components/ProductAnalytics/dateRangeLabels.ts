@@ -1,4 +1,5 @@
 import {
+  getComparisonShiftDays,
   getInclusiveUtcCalendarDayCount,
   getPrimaryUtcDayBounds,
 } from "shared/enterprise";
@@ -151,7 +152,7 @@ export function getBigNumberComparisonText(
 
   // Matching day of week shifts back by whole weeks, so only a whole-week
   // window still compares with the window right before it.
-  if (mode === "previousPeriodMatchDayOfWeek" && days % 7 !== 0) {
+  if (getComparisonShiftDays(mode, days) !== days) {
     if (days === 1) return same("vs same day last week");
     if (days < 7) return same("vs same period last week");
     return fallback;
