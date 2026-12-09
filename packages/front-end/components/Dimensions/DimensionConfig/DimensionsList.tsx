@@ -27,6 +27,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import LinkButton from "@/ui/LinkButton";
 import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -169,19 +170,23 @@ export default function DimensionsList() {
         <Heading as="h1" size="xl">
           Dimensions
         </Heading>
-        <Callout status="info" mt="3">
+        <Box mt="3">
           {datasources.length ? (
-            <>
+            <Callout status="info">
               None of your Data Sources support dimensions.{" "}
               <DocLink docSection="dimensions">View docs</DocLink>
-            </>
+            </Callout>
           ) : (
-            <>
-              <Link href="/datasources">Add a Data Source</Link> to create
-              dimensions.
-            </>
+            <EmptyState
+              title="Add your first dimension"
+              description="Dimensions break down experiment results by properties like country or browser. Connect a Data Source to add them."
+              leftButton={null}
+              rightButton={
+                <LinkButton href="/datasources">Connect Data Source</LinkButton>
+              }
+            />
           )}
-        </Callout>
+        </Box>
       </Box>
     );
   }
@@ -325,7 +330,26 @@ export default function DimensionsList() {
           <EmptyState
             title="Add your first dimension"
             description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
-            leftButton={null}
+            leftButton={
+              isManagedWarehouse ? null : permissionsUtil.canUpdateDataSourceSettings(
+                  datasource,
+                ) ? (
+                <LinkButton
+                  variant="outline"
+                  href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
+                >
+                  Edit assignment queries
+                </LinkButton>
+              ) : (
+                <Tooltip content="You don't have permission to edit this Data Source's assignment queries.">
+                  <Flex display="inline-flex" tabIndex={0}>
+                    <Button variant="outline" disabled>
+                      Edit assignment queries
+                    </Button>
+                  </Flex>
+                </Tooltip>
+              )
+            }
             rightButton={addButton}
           />
         ) : (
