@@ -140,19 +140,23 @@ export default function DimensionsList() {
         <Heading as="h1" size="xl">
           Dimensions
         </Heading>
-        <Callout status="info" mt="3">
+        <Box mt="3">
           {datasources.length ? (
-            <>
+            <Callout status="info">
               None of your Data Sources support dimensions.{" "}
               <DocLink docSection="dimensions">View docs</DocLink>
-            </>
+            </Callout>
           ) : (
-            <>
-              <Link href="/datasources">Add a Data Source</Link> to create
-              dimensions.
-            </>
+            <EmptyState
+              title="Add your first dimension"
+              description="Dimensions break down experiment results by properties like country or browser. Connect a Data Source to add them."
+              leftButton={null}
+              rightButton={
+                <LinkButton href="/datasources">Connect Data Source</LinkButton>
+              }
+            />
           )}
-        </Callout>
+        </Box>
       </Box>
     );
   }
