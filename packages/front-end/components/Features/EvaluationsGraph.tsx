@@ -252,6 +252,7 @@ export default function EvaluationsGraph() {
                     focusable={false}
                   />
                   <Text size="sm" color="text-low">
+                    {compactNumber.format(s.total)} ·{" "}
                     {percent(s.total, seriesTotal)}
                   </Text>
                 </Flex>

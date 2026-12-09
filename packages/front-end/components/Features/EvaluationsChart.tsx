@@ -102,6 +102,13 @@ export default function EvaluationsChart({
     return `<div style="display:flex;flex-direction:column;gap:8px">
       <div style="color:${muted}">${escape(formatBucket(buckets[index], false))} (UTC)</div>
       ${rows}
+      <div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid ${themeVar("--gray-a5")};padding-top:8px">
+        <span>Total</span>
+        <span style="display:flex;gap:8px;white-space:nowrap">
+          <span style="font-weight:600">${bucketTotal.toLocaleString()}</span>
+          <span style="width:36px"></span>
+        </span>
+      </div>
     </div>`;
   };
 
