@@ -20,6 +20,7 @@ import {
   PiCheckBold,
   PiCheckFatFill,
   PiChatsCircle,
+  PiListChecks,
   PiPlus,
   PiTrash,
 } from "react-icons/pi";
@@ -42,6 +43,7 @@ import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Heading from "@/ui/Heading";
+import BottomSheet from "@/ui/BottomSheet";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -106,6 +108,8 @@ export type RibbonTools = {
   startPublish: (bypass: boolean) => void;
   // The same controls in a popover on the trigger.
   publishPopover: (trigger: ReactNode, bypass: boolean) => ReactNode;
+  // Opens them where you are, after an approval that asked to publish.
+  continueToPublish: () => void;
 };
 export type ReviewPopover = (
   trigger: ReactNode,
@@ -881,23 +885,24 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   const foldMet = !showMet && counts.met > 0 && owed > 0;
   return (
     <div ref={ref} className={clsx(styles.card, foldMet && styles.foldMet)}>
-      <Flex align="center" gap="2" wrap="wrap" className={styles.cardHead}>
+      <Flex align="center" gap="3" wrap="wrap" className={styles.cardHead}>
         <Heading as="h4" size="sm" mb="0">
-          {!counts.total
-            ? "Publish"
-            : owed
-              ? "Before this can publish"
-              : "Ready to publish"}
+          <Flex as="span" align="center" gap="2">
+            <PiListChecks aria-hidden />
+            {counts.total ? "Pre-publish checks" : "Publish"}
+          </Flex>
         </Heading>
         {counts.total > 0 && (
-          <Text size="sm" color="text-low">
-            {counts.met} of {counts.total} met
-          </Text>
-        )}
-        {counts.met > 0 && owed > 0 && (
-          <Link size="sm" onClick={() => setShowMet(!showMet)}>
-            {showMet ? "Hide met" : "Show met"}
-          </Link>
+          <Flex align="center" gap="3" ml="auto">
+            {counts.met > 0 && owed > 0 && (
+              <Link size="sm" onClick={() => setShowMet(!showMet)}>
+                {showMet ? "Hide met" : "Show met"}
+              </Link>
+            )}
+            <Text size="md" color="text-low">
+              {counts.met} of {counts.total} met
+            </Text>
+          </Flex>
         )}
       </Flex>
       {children}
@@ -1249,8 +1254,12 @@ export default function ReviewScroll({
     if (bypass) setBypassAsked((n) => n + 1);
     go(SUMMARY);
   };
+  // After an approval that asked to publish, the publish controls open from
+  // the bar, or as a sheet on a phone.
+  const [publishStep, setPublishStep] = useState(false);
+  const continueToPublish = () => setPublishStep(true);
   const publishingPopover: ReviewPopover = (trigger, opts) =>
-    reviewPopover(trigger, { ...opts, onPublish: () => startPublish(false) });
+    reviewPopover(trigger, { ...opts, onPublish: continueToPublish });
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
   const publishPopover = (trigger: ReactNode, bypass: boolean) => (
@@ -1884,6 +1893,17 @@ export default function ReviewScroll({
       />
     ));
 
+  const publishSteps = (
+    <PublishChecklist>
+      <ReviewPublishPanel
+        view={view}
+        refreshView={refresh}
+        reviewTodo={reviewTodoSummary(view)}
+        publishBlockedReason={publishBlockedReason}
+      />
+    </PublishChecklist>
+  );
+
   // On a phone, comments open in a sheet above the bar.
   const commentSheet = inline && (
     <div className={clsx(styles.sheetSlot, sheetShown && styles.sheetSlotOpen)}>
@@ -1964,12 +1984,42 @@ export default function ReviewScroll({
     >
       <div ref={pinProbe} className={styles.pinProbe} aria-hidden />
       <div ref={ribbonRef} className={styles.ribbon}>
-        <div className={styles.ribbonActions}>
-          <Slot
-            render={ribbonActions}
-            with={{ startPublish, publishPopover }}
-          />
-        </div>
+        <Popover
+          open={publishStep && active && !inline}
+          onOpenChange={setPublishStep}
+          anchorOnly
+          side="bottom"
+          align="end"
+          showArrow={false}
+          maxHeight="70vh"
+          contentClassName={styles.publishPopover}
+          trigger={
+            <div className={styles.ribbonActions}>
+              <Slot
+                render={ribbonActions}
+                with={{ startPublish, publishPopover, continueToPublish }}
+              />
+            </div>
+          }
+          content={publishSteps}
+        />
+        {inline && (
+          <BottomSheet
+            open={publishStep && active}
+            onOpenChange={setPublishStep}
+            title="Publish"
+          >
+            <Flex align="center" gap="3" mb="3">
+              <Box flexGrow="1">
+                <Heading as="h5" size="sm" mb="0">
+                  Publish
+                </Heading>
+              </Box>
+              <Button onClick={() => setPublishStep(false)}>Done</Button>
+            </Flex>
+            {publishSteps}
+          </BottomSheet>
+        )}
         {/* Wide, over the comment column; narrow, after the actions. */}
         {(inline || railBox) && (
           <div

@@ -628,10 +628,10 @@ function ReviewContent({
       canReviewerPublish={view.permissions.canPublish && !!opts?.onPublish}
       publishBlocked={view.divergence || !!publishBlockedReason}
       publishHasMoreSteps
-      onSuccess={(result) => {
+      onSuccess={async (result) => {
+        await refresh();
         if (result?.publish && !view.schedule.autoPublishOnApproval)
           opts?.onPublish?.();
-        return refresh();
       }}
       decisionOnOpen={opts?.decisionOnOpen}
       side={opts?.side}
@@ -727,7 +727,7 @@ function ReviewContent({
         (p.canApprove && !myVerdict
           ? reviewPopover(approveButton(), {
               decisionOnOpen: "approve",
-              onPublish: () => tools.startPublish(false),
+              onPublish: tools.continueToPublish,
             })
           : reviewPopover(
               <Button
@@ -737,7 +737,7 @@ function ReviewContent({
               >
                 Review
               </Button>,
-              { onPublish: () => tools.startPublish(false) },
+              { onPublish: tools.continueToPublish },
             ))}
       {quickAction(tools)}
     </>
