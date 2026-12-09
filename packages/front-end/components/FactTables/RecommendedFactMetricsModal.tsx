@@ -1,9 +1,7 @@
 import {
-  ColumnInterface,
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { canInlineFilterColumn } from "shared/experiments";
 import { useState } from "react";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { useAuth } from "@/services/auth";
@@ -12,115 +10,16 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Modal from "@/components/Modal";
 import Field from "@/components/Forms/Field";
-import {
-  CreateStandardFactMetricProps,
-  getDefaultFactMetricProps,
-} from "@/services/metrics";
+import { getDefaultFactMetricProps } from "@/services/metrics";
 import { GBInfo } from "@/components/Icons";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-
-type RecommendedMetric = Pick<
-  CreateStandardFactMetricProps,
-  "description" | "metricType" | "numerator"
-> & {
-  column: string;
-  value: string;
-};
-
-export function getRecommendedFactMetrics(
-  factTable: FactTableInterface,
-  metrics: FactMetricInterface[],
-): RecommendedMetric[] {
-  const recommendedMetrics: RecommendedMetric[] = [];
-
-  function addMetric(
-    type: "proportion" | "mean",
-    column?: ColumnInterface,
-    value?: string,
-  ) {
-    let description =
-      type === "proportion"
-        ? "Proportion of experiment users with at least one row in this table"
-        : "Average number of rows per experiment user";
-
-    if (column && value) {
-      description += ` matching (${column.name} = ${value})`;
-    }
-
-    recommendedMetrics.push({
-      numerator: {
-        factTableId: factTable.id,
-        column: type === "proportion" ? "$$distinctUsers" : "$$count",
-        rowFilters: column
-          ? [
-              {
-                column: column.column,
-                operator: "=",
-                values: [value || ""],
-              },
-            ]
-          : [],
-      },
-      metricType: type,
-      description: description,
-      column: column?.column || "",
-      value: value || "",
-    });
-  }
-
-  const columnsWithTopValues = factTable.columns.filter(
-    (column) =>
-      column.alwaysInlineFilter &&
-      canInlineFilterColumn(factTable, column.column) &&
-      column.datatype === "string" &&
-      column.topValues?.length,
-  );
-
-  // If there's no top-level proportion metric yet
-  if (
-    !metrics.some(
-      (m) => m.metricType === "proportion" && !m.numerator.rowFilters?.length,
-    )
-  ) {
-    addMetric("proportion");
-  }
-
-  // If there's no top-level count metric yet
-  if (
-    !metrics.some(
-      (m) =>
-        m.metricType === "mean" &&
-        m.numerator.column === "$$count" &&
-        !m.numerator.rowFilters?.length,
-    )
-  ) {
-    addMetric("mean");
-  }
-
-  if (columnsWithTopValues.length === 1) {
-    const column = columnsWithTopValues[0];
-    column.topValues?.forEach((value) => {
-      // Skip if there's already a metric filtering on this value
-      if (
-        metrics.some((m) =>
-          m.numerator?.rowFilters?.some(
-            (f) => f.column === column.column && f.values?.includes(value),
-          ),
-        )
-      ) {
-        return;
-      }
-
-      addMetric("proportion", column, value);
-      addMetric("mean", column, value);
-    });
-  }
-
-  return recommendedMetrics;
-}
+import {
+  getRecommendedFactMetrics,
+  RecommendedMetric,
+} from "./recommendedFactMetrics";
 
 export default function RecommendedFactMetricsModal({
   factTable,
@@ -147,23 +46,8 @@ export default function RecommendedFactMetricsModal({
     setChecked(new Set(metrics.map((_, i) => i)));
   }
 
-  const columns = [...new Set(metrics.map((m) => m.column).filter(Boolean))];
-
   function getName(metric: RecommendedMetric) {
-    let prefix = namePrefix ? namePrefix.trim() + " " : "";
-
-    if (metric.value) {
-      prefix += metric.value.trim() + " - ";
-    }
-
-    if (metric.metricType === "mean") {
-      return `${prefix}Count per User`;
-    }
-    if (metric.metricType === "proportion") {
-      return `${prefix}Proportion of Users`;
-    }
-
-    return `${namePrefix}${metric.metricType}`;
+    return (namePrefix ? namePrefix.trim() + " " : "") + metric.name;
   }
 
   return (
@@ -189,7 +73,9 @@ export default function RecommendedFactMetricsModal({
             project,
             settings,
             existing: {
-              ...metrics[i],
+              metricType: metrics[i].metricType,
+              numerator: metrics[i].numerator,
+              description: metrics[i].description,
               datasource: factTable.datasource,
               projects: factTable.projects,
               name: getName(metrics[i]),
@@ -266,9 +152,6 @@ export default function RecommendedFactMetricsModal({
         <thead>
           <tr>
             <th style={{ width: 30 }} />
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
             <th>Type</th>
             <th>Name</th>
           </tr>
@@ -291,15 +174,6 @@ export default function RecommendedFactMetricsModal({
                   }}
                 />
               </td>
-              {columns.map((column) => (
-                <td key={column}>
-                  {metric.column === column && metric.value ? (
-                    metric.value
-                  ) : (
-                    <em className="text-muted">any</em>
-                  )}
-                </td>
-              ))}
               <td>
                 <Tooltip body={metric.description}>
                   <FactMetricTypeDisplayName type={metric.metricType} />
