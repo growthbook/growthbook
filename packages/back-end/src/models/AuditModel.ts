@@ -183,24 +183,43 @@ export async function insertAudit(
   return toInterface(auditDoc);
 }
 
-// A member's recent actions, made directly or by a key that named them.
+// The items a member acted on most recently, directly or through a key that
+// named them: each item once, at its latest action, so repeated edits to one
+// item don't crowd out the rest.
 export async function findRecentAuditByUserIdAndOrganization(
   userId: string,
   organization: string,
 ): Promise<Omit<AuditInterface, "details">[]> {
-  // `organization` in each branch, so each can use its own index.
-  const userAudits = await AuditModel.find({
-    $or: [
-      { organization, "user.id": userId },
-      { organization, "user.requestedBy.id": userId, "user.assumedRole": true },
-    ],
-  })
-    .select("-details")
-    // Callers dedupe by entity, so repeated edits to one item need headroom.
-    .limit(100)
-    .sort({ dateCreated: -1 });
-  const transformed = userAudits.map((doc) => toInterface(doc));
-  return transformed;
+  const latest = await AuditModel.aggregate<Omit<AuditInterface, "details">>([
+    {
+      // `organization` in each branch, so each can use its own index.
+      $match: {
+        $or: [
+          { organization, "user.id": userId },
+          {
+            organization,
+            "user.requestedBy.id": userId,
+            "user.assumedRole": true,
+          },
+        ],
+      },
+    },
+    { $sort: { dateCreated: -1 } },
+    // shortcut: groups only the newest 1,000 actions, so an item last touched
+    // before them is left out; page by date if a caller needs older items.
+    { $limit: 1000 },
+    { $project: { details: 0 } },
+    {
+      $group: {
+        _id: { object: "$entity.object", id: "$entity.id" },
+        latest: { $first: "$$ROOT" },
+      },
+    },
+    { $replaceRoot: { newRoot: "$latest" } },
+    { $sort: { dateCreated: -1 } },
+    { $limit: 50 },
+  ]);
+  return latest.map((doc) => toInterface(doc));
 }
 
 export async function findAuditByOrganization(
