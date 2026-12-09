@@ -45,12 +45,12 @@ function getMaxBatches(): number {
   return Number.isInteger(value) && value >= 0 ? value : MAX_BATCHES_PER_RUN;
 }
 
-// Kept on the Agenda job between runs. The audit sweep is a one-off backfill:
-// entries written since this change never hold rows, so once it reaches the
-// end of the collection it is done for good.
+// Kept on the Agenda job between runs. Audit entries written since this change
+// never hold rows, so each org's stored entries need one pass, run after it
+// opts in. Orgs that opt in during a pass wait for the next one.
 export type RetentionJobData = {
-  auditCursor?: string | null;
-  auditDone?: boolean;
+  auditSweptOrgs?: string[];
+  auditSweep?: { orgs: string[]; cursor: string | null } | null;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -200,7 +200,7 @@ function recordMetrics(result: StepResult) {
 }
 
 function getSteps(
-  // Only these orgs opted in; nothing else is touched, except legacy audit rows
+  // Only these orgs opted in; nothing else is touched
   orgs: string[],
   cutoff: Date,
   data: RetentionJobData,
@@ -270,21 +270,29 @@ function getSteps(
     },
   ];
 
-  // Every org: new entries never hold rows and reads already hide old ones, so
-  // this only drops rows no one can see
-  if (!data.auditDone) {
+  const swept = new Set(data.auditSweptOrgs ?? []);
+  const unswept = orgs.filter((o) => !swept.has(o));
+  if (!data.auditSweep && unswept.length) {
+    data.auditSweep = { orgs: unswept, cursor: null };
+  }
+  const sweep = data.auditSweep;
+  if (sweep) {
     steps.push({
       name: "savedQueryAudits",
       deletedKey: "auditsScrubbed",
       runBatch: async () => {
+        // An org that opted out mid-pass keeps its entries
+        const sweepOrgs = sweep.orgs.filter((o) => orgs.includes(o));
         const res = await dangerousScrubStoredSavedQueryAuditResults(
+          sweepOrgs,
           BATCH_SIZE,
-          data.auditCursor
-            ? new mongoose.Types.ObjectId(data.auditCursor)
-            : null,
+          sweep.cursor ? new mongoose.Types.ObjectId(sweep.cursor) : null,
         );
-        data.auditCursor = res.lastId ? res.lastId.toHexString() : null;
-        if (res.scanned < BATCH_SIZE) data.auditDone = true;
+        sweep.cursor = res.lastId ? res.lastId.toHexString() : null;
+        if (res.scanned < BATCH_SIZE) {
+          data.auditSweptOrgs = [...(data.auditSweptOrgs ?? []), ...sweepOrgs];
+          data.auditSweep = null;
+        }
         await persist();
         return {
           seen: res.scanned,

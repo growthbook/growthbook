@@ -153,11 +153,13 @@ const toInterface: ToInterface<AuditInterface> = (doc) => {
 // so their details are read a few at a time
 const SCRUB_DETAILS_GROUP_SIZE = 10;
 
-// Rewrites saved query entries stored before their results were left out.
-// Pages by _id over the whole collection with no other filter, reading only
-// _id and type, so each batch examines at most `limit` entries and holds at
-// most SCRUB_DETAILS_GROUP_SIZE details in memory. The caller keeps the cursor.
+// Rewrites the given orgs' saved query entries stored before their results
+// were left out. Pages by _id over the whole collection with no other filter,
+// reading only _id, org and type, so each batch examines at most `limit`
+// entries and holds at most SCRUB_DETAILS_GROUP_SIZE details in memory. The
+// caller keeps the cursor.
 export async function dangerousScrubStoredSavedQueryAuditResults(
+  organizations: string[],
   limit: number,
   afterId: mongoose.Types.ObjectId | null,
 ): Promise<{
@@ -167,13 +169,17 @@ export async function dangerousScrubStoredSavedQueryAuditResults(
 }> {
   const page = await AuditModel.collection
     .find(afterId ? { _id: { $gt: afterId } } : {}, {
-      projection: { _id: 1, "entity.object": 1 },
+      projection: { _id: 1, organization: 1, "entity.object": 1 },
       sort: { _id: 1 },
       limit,
     })
     .toArray();
+  const orgSet = new Set(organizations);
   const savedQueryIds = page
-    .filter((doc) => doc.entity?.object === "savedQuery")
+    .filter(
+      (doc) =>
+        doc.entity?.object === "savedQuery" && orgSet.has(doc.organization),
+    )
     .map((doc) => doc._id);
 
   let scrubbed = 0;

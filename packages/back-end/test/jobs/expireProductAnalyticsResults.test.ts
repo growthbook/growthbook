@@ -507,8 +507,8 @@ describe("expireProductAnalyticsResults", () => {
 
     await run(job);
 
-    expect(job.attrs.data.auditDone).toBe(true);
-    expect(job.attrs.data.auditCursor).toEqual(expect.any(String));
+    expect(job.attrs.data.auditSweptOrgs).toEqual([org.id]);
+    expect(job.attrs.data.auditSweep).toBeNull();
     expect(job.save).toHaveBeenCalled();
     const stored = await collection("audits").findOne({
       id: "aud_legacy_once",
@@ -517,6 +517,52 @@ describe("expireProductAnalyticsResults", () => {
 
     const second = await run(job);
     expect(second.map((r) => r.name)).not.toContain("savedQueryAudits");
+  });
+
+  it("cleans an org's stored audit entries only once it opts in", async () => {
+    const legacyEntry = (id: string, organization: string) => ({
+      id,
+      organization,
+      event: "savedQuery.update",
+      entity: { object: "savedQuery", id: `sq_${id}` },
+      details: JSON.stringify({
+        post: { results: { results: [{ email: "person@example.com" }] } },
+      }),
+      dateCreated: OLD(),
+    });
+    await collection("audits").insertMany([
+      legacyEntry("aud_opted_in", org.id),
+      legacyEntry("aud_not_opted_in", otherOrg.id),
+    ]);
+    const job = {
+      attrs: { data: {} as RetentionJobData },
+      save: jest.fn(),
+    } as unknown as Job<RetentionJobData>;
+    const details = async (id: string) =>
+      (await collection("audits").findOne({ id }))?.details;
+
+    await run(job);
+
+    expect(await details("aud_opted_in")).not.toContain("person@example.com");
+    expect(await details("aud_not_opted_in")).toContain("person@example.com");
+
+    await collection("organizations").updateOne(
+      { id: otherOrg.id },
+      { $set: { "settings.productAnalyticsResultRetentionEnabled": true } },
+    );
+    try {
+      await run(job);
+    } finally {
+      await collection("organizations").updateOne(
+        { id: otherOrg.id },
+        { $set: { settings: {} } },
+      );
+    }
+
+    expect(await details("aud_not_opted_in")).not.toContain(
+      "person@example.com",
+    );
+    expect(job.attrs.data.auditSweptOrgs).toEqual([org.id, otherOrg.id]);
   });
 
   it("removes result rows from saved query audit entries stored before the change", async () => {
