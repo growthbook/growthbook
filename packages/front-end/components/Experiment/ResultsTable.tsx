@@ -480,8 +480,12 @@ export default function ResultsTable({
   const filteredVariations = orderedVariations.filter(
     (v) => !variationFilter?.includes(v.index),
   );
-  const compactResults = filteredVariations.length <= 2;
-  // The redesign showing 3+ variations: a row per compared variation, named in
+  // The redesign lays out by how many variations the experiment has, so
+  // filtering them never changes the table's shape.
+  const compactResults = redesign
+    ? variations.length <= 2
+    : filteredVariations.length <= 2;
+  // The redesign with 3+ variations: a row per compared variation, named in
   // its own column beside the metric's.
   const rowsLayout = !!redesign && !compactResults;
   const dimensionColumn = !!redesign && tableRowAxis === "dimension";
@@ -498,13 +502,12 @@ export default function ResultsTable({
       : ROW_HEIGHT;
   const headerHeight = redesign ? REDESIGN_HEADER_HEIGHT : 45;
   // Every column a layout adds narrows the ones beside it, unless the table
-  // fits them at full width (520 together) beside a comfortable graph. Without
-  // the variation column (460) they narrow only to keep the graph's minimum.
+  // fits them at full width (520 together) beside a comfortable graph.
   const crowded =
+    rowsLayout &&
     dimensionColumn &&
     showValue &&
-    leadAndGraphWidth <
-      (rowsLayout ? 520 + COMFORTABLE_GRAPH_WIDTH : 460 + 200);
+    leadAndGraphWidth < 520 + COMFORTABLE_GRAPH_WIDTH;
   // What a lead column may take from the graph: its width beyond `graphKeeps`.
   const graphSpare = (leadWidth: number, graphKeeps: number, most: number) =>
     Math.min(Math.max(leadAndGraphWidth - leadWidth - graphKeeps, 0), most);
@@ -720,9 +723,12 @@ export default function ResultsTable({
       })}
       rowSpan={rowSpan > 1 ? rowSpan : undefined}
     >
-      <div className={rowSpan > 1 ? styles.stickyName : undefined}>
-        <VariationLabel number={v.index} name={v.name} size="md" />
-      </div>
+      {/* A lone compared variation is named by its column's header. */}
+      {filteredVariations.length > 2 && (
+        <div className={rowSpan > 1 ? styles.stickyName : undefined}>
+          <VariationLabel number={v.index} name={v.name} size="md" />
+        </div>
+      )}
     </td>
   );
 
