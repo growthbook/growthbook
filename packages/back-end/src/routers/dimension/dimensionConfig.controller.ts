@@ -21,6 +21,7 @@ import {
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import {
   createDimensionSlices,
+  getDimensionSlicesById,
   getLatestDimensionSlicesByQuery,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
@@ -28,6 +29,8 @@ import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionS
 import { usingFileConfig } from "back-end/src/init/config";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { ReqContext } from "back-end/types/request";
+
+const DIMENSION_VALUES_CANCELLED = "Cancelled";
 
 // Values runs from the Dimensions page look back 14 days, like Auto Slices
 const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
@@ -146,10 +149,20 @@ export const postDimensionValuesRefresh = async (
     queryId: query.id,
   });
   const runner = new DimensionSlicesQueryRunner(context, model, integration);
-  const run = await runner.startAnalysis({
+  let run = await runner.startAnalysis({
     exposureQueryId: query.id,
     lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
   });
+  // A cancel that came in while the run was starting had no queries to stop
+  // yet, and starting overwrote it, so stop them now
+  const latestState = await getDimensionSlicesById(context.org.id, run.id);
+  if (latestState?.error === DIMENSION_VALUES_CANCELLED) {
+    await runner.cancelQueries();
+    run = await updateDimensionSlices(run, {
+      queries: [],
+      error: DIMENSION_VALUES_CANCELLED,
+    });
+  }
   res.status(200).json({ status: 200, run });
 };
 
@@ -189,7 +202,10 @@ export const postDimensionValuesCancel = async (
     await runner.cancelQueries();
     // A cancelled run keeps no queries, like one that just started, so the
     // error is what marks it as stopped
-    await updateDimensionSlices(latest, { queries: [], error: "Cancelled" });
+    await updateDimensionSlices(latest, {
+      queries: [],
+      error: DIMENSION_VALUES_CANCELLED,
+    });
   }
   res.status(200).json({ status: 200 });
 };
