@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Flex, Grid, Text } from "@radix-ui/themes";
 import SelectField from "@/components/Forms/SelectField";
 import Switch from "./Switch";
+import Tooltip from "./Tooltip";
 
 export default function SwitchStories() {
   const [switchDisabled, setSwitchDisabled] = useState(false);
@@ -86,6 +87,19 @@ export default function SwitchStories() {
               disabled={switchDisabled}
               ariaLabel="Enable in production"
             />
+          </Flex>
+        </Flex>
+        <Flex direction="column" gap="2">
+          &rarr; Help in a tooltip (hover the row or focus the switch)
+          <Flex direction="column" gap="4">
+            <Tooltip content="The tooltip describes the switch to screen readers.">
+              <Switch
+                defaultValue={true}
+                state={switchState}
+                disabled={switchDisabled}
+                label="Label"
+              />
+            </Tooltip>
           </Flex>
         </Flex>
       </Grid>
