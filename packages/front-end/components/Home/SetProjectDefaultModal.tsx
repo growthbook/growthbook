@@ -1,5 +1,6 @@
 import { ReactElement, useState } from "react";
 import { Flex } from "@radix-ui/themes";
+import type { ProjectInterface } from "shared/types/project";
 import {
   findProjectDefaultDashboard,
   isDashboardEligibleAsProjectDefault,
@@ -9,11 +10,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
-import {
-  type HomeDashboardItem,
-  type HomeProject,
-  compareDashboardTitles,
-} from "./dashboard";
+import { type HomeDashboardItem, compareDashboardTitles } from "./dashboard";
 
 export default function SetProjectDefaultModal({
   initialProjectId,
@@ -23,7 +20,7 @@ export default function SetProjectDefaultModal({
   onSaved,
 }: {
   initialProjectId: string | null;
-  editable: readonly (HomeProject & { name: string })[];
+  editable: Pick<ProjectInterface, "id" | "name" | "defaultDashboardId">[];
   dashboards: readonly HomeDashboardItem[];
   onClose: () => void;
   onSaved: (projectId: string) => void;
