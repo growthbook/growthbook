@@ -45,16 +45,17 @@ function PickedDashboard({
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
   const failed = !!error && !dashboards.length;
-  if (loading || failed) {
-    const expectsCard =
-      pickId || currentProject?.defaultDashboardId || (error && onSetDefault);
-    if (!expectsCard) return null;
-  }
-  const shown =
-    loading || failed
-      ? null
-      : resolveHomeDashboard({ dashboards, project: currentProject, pickId });
-  if (!loading && !failed && !shown && !onSetDefault) return null;
+  const settled = !loading && !failed;
+  const shown = settled
+    ? resolveHomeDashboard({ dashboards, project: currentProject, pickId })
+    : null;
+  // The card shows a dashboard that resolves, or a header for Project
+  // editors. Until dashboards load, a pick or a Project default stands in for
+  // "resolves".
+  const mayShowDashboard = settled
+    ? shown !== null
+    : !!(pickId || currentProject?.defaultDashboardId);
+  if (!mayShowDashboard && !onSetDefault) return null;
 
   const isProjectDefault =
     !!shown &&
