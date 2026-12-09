@@ -1,5 +1,5 @@
 import { FactMetricType } from "shared/types/fact-table";
-import { EntityEvents } from "shared/types/audit";
+import { EntityEvents, EventTypes } from "shared/types/audit";
 import {
   ApprovalFlowConfigurations,
   LearningStatus,
@@ -384,6 +384,21 @@ export const entityEvents = {
 } as const;
 
 export const entityTypes = Object.keys(entityEvents) as [keyof EntityEvents];
+
+// Audit events GET /activity returns for the experiments and features a user watches.
+export const watchedExperimentEvents = [
+  "experiment.start",
+  "experiment.stop",
+  "experiment.phase",
+  "experiment.results",
+] as const satisfies readonly EventTypes<"experiment">[];
+export const watchedFeatureEvents = [
+  "feature.publish",
+  "feature.update",
+  "feature.toggle",
+  "feature.create",
+  "feature.delete",
+] as const satisfies readonly EventTypes<"feature">[];
 
 export const WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD = 10;
 // Default for MAX_WEBHOOK_TIMEOUT_SECONDS; Cloud uses it as is
