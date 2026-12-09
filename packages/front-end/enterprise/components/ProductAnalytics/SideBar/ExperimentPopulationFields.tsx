@@ -68,6 +68,7 @@ export default function ExperimentPopulationFields({
   onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
   const experimentSelectId = useId();
+  const variationSelectId = useId();
   // Opened from the link; a filter with variations chosen shows without it.
   const [addingVariationFilter, setAddingVariationFilter] = useState(false);
   const { getDatasourceById } = useDefinitions();
@@ -218,7 +219,9 @@ export default function ExperimentPopulationFields({
       {selected && showVariationFilter && (
         <Flex direction="column">
           <Flex align="center" justify="between">
-            <Text weight="medium">Variations</Text>
+            <Text as="label" weight="medium" htmlFor={variationSelectId}>
+              Variations
+            </Text>
             <Button
               size="sm"
               variant="ghost"
@@ -234,7 +237,8 @@ export default function ExperimentPopulationFields({
             </Button>
           </Flex>
           <MultiSelectField
-            aria-label="Variations"
+            id={variationSelectId}
+            size="md"
             autoFocus={addingVariationFilter && !variationIds.length}
             value={variationIds}
             placeholder="All variations"
