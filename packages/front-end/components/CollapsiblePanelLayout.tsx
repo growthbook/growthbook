@@ -531,7 +531,12 @@ export function SheetCloseButton() {
         variant="ghost"
         color="gray"
         size="2"
-        style={{ color: "var(--slate-12)", margin: 0 }}
+        // Past the row's end, as the details toggle.
+        style={{
+          color: "var(--slate-12)",
+          margin: 0,
+          marginRight: -DETAILS_TOGGLE_OVERHANG_PX,
+        }}
         onClick={close}
         aria-label="Close panel"
       >
