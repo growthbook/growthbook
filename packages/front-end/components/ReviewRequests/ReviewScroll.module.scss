@@ -238,6 +238,18 @@ button.decisionBox {
   transition: opacity 0.2s ease;
 }
 
+// A phone's buttons and segments give up some padding to stay on one line.
+.ribbonActionsTight {
+  :global(.rt-Button) {
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  :global(.rt-SegmentedControlItemLabel) {
+    padding-inline: var(--space-2);
+  }
+}
+
 // The outline holds its place while the page scrolls; the revision and its
 // reviewers head it however long the list of changes runs.
 .outline {
