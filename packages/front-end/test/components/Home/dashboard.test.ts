@@ -1,4 +1,5 @@
 import {
+  dashboardDetail,
   filterDashboards,
   moveActive,
   resolveHomeDashboard,
@@ -103,16 +104,20 @@ describe("filterDashboards", () => {
     title: "Activation",
     userId: "u_ana",
   });
-  const project = { id: "prj_a", defaultDashboardId: "dash_kpis" };
+  const project = {
+    id: "prj_a",
+    name: "Growth",
+    defaultDashboardId: "dash_kpis",
+  };
 
   const projects = [
-    { id: "prj_a", name: "Growth", defaultDashboardId: "dash_kpis" },
+    project,
     { id: "prj_b", name: "Billing", defaultDashboardId: "dash_funnel" },
   ];
-  const list = (
+  const groups = (
     overrides: Partial<Parameters<typeof filterDashboards>[0]> = {},
-  ) =>
-    filterDashboards({
+  ) => {
+    const { defaults, all } = filterDashboards({
       dashboards: [kpis, funnel, activation],
       project,
       projects,
@@ -120,34 +125,96 @@ describe("filterDashboards", () => {
       query: "",
       ownerName,
       ...overrides,
-    }).map((o) => [o.dashboard.id, o.defaultLabel]);
+    });
+    return {
+      defaults: defaults.map((o) => [o.dashboard.id, o.label, o.projectName]),
+      all: all.map((d) => d.id),
+    };
+  };
 
-  it("puts the Project default first, labeled, then the rest A-Z", () => {
-    expect(list()).toEqual([
-      ["dash_kpis", "Project default"],
-      ["dash_activation", null],
-      ["dash_funnel", null],
+  it("lists only the Project's default under Defaults, and the rest A-Z", () => {
+    expect(groups()).toEqual({
+      defaults: [["dash_kpis", "Project default", "Growth"]],
+      all: ["dash_activation", "dash_funnel"],
+    });
+  });
+
+  it("lists the selected dashboard first in All dashboards", () => {
+    expect(groups({ selectedId: "dash_funnel" }).all).toEqual([
+      "dash_funnel",
+      "dash_activation",
     ]);
   });
 
-  it("puts the selected dashboard above the Project default", () => {
-    expect(list({ selectedId: "dash_funnel" })).toEqual([
-      ["dash_funnel", null],
-      ["dash_kpis", "Project default"],
-      ["dash_activation", null],
-    ]);
+  it("keeps a selected Project default in Defaults only", () => {
+    expect(groups({ selectedId: "dash_kpis" })).toEqual({
+      defaults: [["dash_kpis", "Project default", "Growth"]],
+      all: ["dash_activation", "dash_funnel"],
+    });
   });
 
-  it("matches the owner's name as well as the title", () => {
-    expect(list({ query: " raj " })).toEqual([["dash_funnel", null]]);
+  it("lists each Project's default by name for All Projects", () => {
+    expect(groups({ project: null, selectedId: "dash_activation" })).toEqual({
+      defaults: [
+        ["dash_kpis", "Growth default", "Growth"],
+        ["dash_funnel", "Billing default", "Billing"],
+      ],
+      all: ["dash_activation"],
+    });
   });
 
-  it("labels each Project's default by name for All Projects", () => {
-    expect(list({ project: null, selectedId: "dash_activation" })).toEqual([
-      ["dash_activation", null],
-      ["dash_funnel", "Billing default"],
-      ["dash_kpis", "Growth default"],
-    ]);
+  it("filters both groups by title or owner", () => {
+    expect(groups({ query: " raj " })).toEqual({
+      defaults: [],
+      all: ["dash_funnel"],
+    });
+    expect(groups({ project: null, query: "ana" })).toEqual({
+      defaults: [["dash_kpis", "Growth default", "Growth"]],
+      all: ["dash_activation"],
+    });
+  });
+});
+
+describe("dashboardDetail", () => {
+  it("says who sees a Project default and who owns it", () => {
+    expect(
+      dashboardDetail({
+        shareLevel: "published",
+        owner: "Ana Lima",
+        defaultFor: "Growth",
+        projectName: "Growth",
+      }),
+    ).toBe("Everyone in Growth · Ana Lima");
+  });
+
+  it("names the owner and first Project for other dashboards", () => {
+    expect(
+      dashboardDetail({
+        shareLevel: "published",
+        owner: "Ana Lima",
+        defaultFor: null,
+        projectName: "Billing",
+      }),
+    ).toBe("Ana Lima · Billing");
+    expect(
+      dashboardDetail({
+        shareLevel: "published",
+        owner: "Ana Lima",
+        defaultFor: null,
+        projectName: null,
+      }),
+    ).toBe("Ana Lima");
+  });
+
+  it("says a private dashboard is only visible to you", () => {
+    expect(
+      dashboardDetail({
+        shareLevel: "private",
+        owner: "Ana Lima",
+        defaultFor: null,
+        projectName: "Billing",
+      }),
+    ).toBe("Only you see this · Billing");
   });
 });
 

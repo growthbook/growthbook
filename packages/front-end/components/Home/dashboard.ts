@@ -40,24 +40,28 @@ export function compareDashboardTitles(
   return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
 }
 
-export type DashboardOption<D> = {
+export type DefaultOption<D> = {
   dashboard: D;
   // "Project default", or "<Project> default" when no Project is selected.
-  defaultLabel: string | null;
+  label: string;
+  projectName: string;
 };
 
+type NamedProject = HomeProject & { name: string };
+
 /**
- * The picker's list: the selected dashboard first, then the Project default,
- * then the rest A-Z. Defaults carry a label.
+ * The picker's two groups. Defaults holds the current Project's default, or
+ * each Project's default for All Projects. All dashboards holds the other
+ * matches: the selected one first, then A-Z.
  */
 export function filterDashboards<D extends HomeDashboardItem>(input: {
   dashboards: readonly D[];
-  project: HomeProject | null;
-  projects: readonly (HomeProject & { name: string })[];
+  project: NamedProject | null;
+  projects: readonly NamedProject[];
   selectedId: string | null;
   query: string;
   ownerName: (userId: string) => string;
-}): DashboardOption<D>[] {
+}): { defaults: DefaultOption<D>[]; all: D[] } {
   const { dashboards, project, projects, selectedId, ownerName } = input;
   const q = input.query.trim().toLowerCase();
   const matches = dashboards.filter(
@@ -66,22 +70,43 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
       ownerName(d.userId).toLowerCase().includes(q),
   );
 
-  const labels = new Map<string, string>();
-  if (project) {
-    const own = findProjectDefaultDashboard(project, dashboards);
-    if (own) labels.set(own.id, "Project default");
-  } else {
-    for (const p of projects) {
-      const d = findProjectDefaultDashboard(p, dashboards);
-      if (d && !labels.has(d.id)) labels.set(d.id, `${p.name} default`);
+  const defaults: DefaultOption<D>[] = [];
+  for (const p of project ? [project] : projects) {
+    const d = findProjectDefaultDashboard(p, matches);
+    if (d && !defaults.some((o) => o.dashboard.id === d.id)) {
+      defaults.push({
+        dashboard: d,
+        label: project ? "Project default" : `${p.name} default`,
+        projectName: p.name,
+      });
     }
   }
 
-  const rank = (d: D) =>
-    d.id === selectedId ? 0 : project && labels.has(d.id) ? 1 : 2;
-  return [...matches]
-    .sort((a, b) => rank(a) - rank(b) || compareDashboardTitles(a, b))
-    .map((d) => ({ dashboard: d, defaultLabel: labels.get(d.id) ?? null }));
+  const rank = (d: D) => (d.id === selectedId ? 0 : 1);
+  const all = matches
+    .filter((d) => !defaults.some((o) => o.dashboard.id === d.id))
+    .sort((a, b) => rank(a) - rank(b) || compareDashboardTitles(a, b));
+  return { defaults, all };
+}
+
+// A picker row's sub-line. `defaultFor` names the Project of a Defaults row.
+export function dashboardDetail(input: {
+  shareLevel: HomeDashboardItem["shareLevel"];
+  owner: string;
+  defaultFor: string | null;
+  projectName: string | null;
+}): string {
+  const { shareLevel, owner, defaultFor, projectName } = input;
+  const visibility =
+    shareLevel === "private"
+      ? "Only you see this"
+      : defaultFor
+        ? `Everyone in ${defaultFor}`
+        : null;
+  const parts = defaultFor
+    ? [visibility, owner]
+    : [visibility ?? owner, projectName];
+  return parts.filter(Boolean).join(" · ");
 }
 
 export function moveActive(index: number, count: number, dir: 1 | -1): number {
