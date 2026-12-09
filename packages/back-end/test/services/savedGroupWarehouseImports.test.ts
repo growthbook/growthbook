@@ -5,7 +5,7 @@ import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
 import {
-  countLiveImports,
+  expireDeadImportsAndCount,
   getWarehouseImport,
   runWarehouseImport,
   startWarehouseImport,
@@ -175,7 +175,7 @@ const insertImport = (
   });
 };
 
-describe("countLiveImports", () => {
+describe("expireDeadImportsAndCount", () => {
   it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {
     const now = new Date();
     // Its process died mid-run
@@ -196,7 +196,7 @@ describe("countLiveImports", () => {
     await insertImport("sgwimp_3", "grp_3", now, 0);
     const context = makeContext();
 
-    expect(await countLiveImports(context)).toBe(1);
+    expect(await expireDeadImportsAndCount(context)).toBe(1);
 
     const statuses = await getCollection("savedgroupwarehouseimports")
       .find({}, { sort: { id: 1 } })

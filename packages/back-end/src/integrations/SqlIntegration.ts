@@ -387,6 +387,8 @@ export default abstract class SqlIntegration
   // Chunks of rows as they arrive, then returns the query's statistics if the
   // warehouse reports them. The caller stopping this iterator ends the query.
   // No external id is registered, so another request cannot cancel it.
+  // Rows are raw: unlike runQuery, nothing normalizes their values (such as
+  // Managed Warehouse datetimes).
   streamQuery?(
     sql: string,
     metadata: RunQueryMetadata,

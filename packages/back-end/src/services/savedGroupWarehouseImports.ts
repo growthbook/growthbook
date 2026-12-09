@@ -70,7 +70,8 @@ export async function startWarehouseImport(
   // shortcut: counted before the insert, so two requests at once can both
   // pass; fine for a fairness limit.
   if (
-    (await countLiveImports(context)) >= MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
+    (await expireDeadImportsAndCount(context)) >=
+    MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
   ) {
     logImportRefused(context, group.id, datasource.type);
     throw new TooManyRequestsError(
@@ -80,7 +81,7 @@ export async function startWarehouseImport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  // countLiveImports has just expired the organization's dead imports, so a
+  // The count above has just expired the organization's dead imports, so a
   // running import found now is a live one.
   const record = await imports.createIfNoneRunning({
     savedGroupId: group.id,
@@ -278,11 +279,13 @@ async function loadImportInputs(
 }
 
 /**
- * The organization's running imports, after failing those whose process
- * died. Nothing else expires an import nobody polls, so without this dead
- * imports would hold the org's slots for good.
+ * Fails the organization's running imports whose process died, and counts
+ * the rest. Nothing else expires an import nobody polls, so without this dead
+ * imports would hold the org's slots for good. Exported for tests.
  */
-export async function countLiveImports(context: ReqContext): Promise<number> {
+export async function expireDeadImportsAndCount(
+  context: ReqContext,
+): Promise<number> {
   let live = 0;
   for (const running of await context.models.savedGroupWarehouseImports.getAllRunning()) {
     if (!(await expireIfDead(context, running.id))) live++;

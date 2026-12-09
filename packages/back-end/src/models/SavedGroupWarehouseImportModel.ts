@@ -104,19 +104,20 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     return this.updateWithCas(
       id,
       ["status", "heartbeat", "runStarted"],
-      (existing) =>
-        existing.status === "running" &&
-        existing.heartbeat.getTime() <
-          Date.now() -
-            (existing.runStarted
-              ? WAREHOUSE_IMPORT_STALE_MS
-              : QUEUED_WAREHOUSE_IMPORT_STALE_MS)
-          ? {
-              status: "error",
-              error:
-                "The warehouse import stopped before it finished. Start a new one.",
-            }
-          : null,
+      (existing) => {
+        if (existing.status !== "running") return null;
+        const staleAfterMs = existing.runStarted
+          ? WAREHOUSE_IMPORT_STALE_MS
+          : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
+        if (existing.heartbeat.getTime() >= Date.now() - staleAfterMs) {
+          return null;
+        }
+        return {
+          status: "error",
+          error:
+            "The warehouse import stopped before it finished. Start a new one.",
+        };
+      },
     );
   }
 

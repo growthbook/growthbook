@@ -8,6 +8,10 @@ const JOB_NAME = "runSavedGroupWarehouseImport";
 // one thread, so few run at once; the rest wait in the queue.
 const MAX_IMPORTS_PER_PROCESS = 2;
 
+// Longer than the longest import, so Agenda doesn't hand a running import's
+// job to another process, which would stop counting it against the limit above.
+const LOCK_LIFETIME_MS = 60 * 60 * 1000;
+
 type RunSavedGroupWarehouseImportJob = Job<{
   organization: string;
   importId: string;
@@ -29,6 +33,7 @@ export default function (ag: Agenda) {
     {
       concurrency: MAX_IMPORTS_PER_PROCESS,
       lockLimit: MAX_IMPORTS_PER_PROCESS,
+      lockLifetime: LOCK_LIFETIME_MS,
     },
     async (job: RunSavedGroupWarehouseImportJob) => {
       const { organization, importId } = job.attrs.data;
