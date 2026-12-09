@@ -178,6 +178,23 @@ export function omitUnconfirmedExposureDimensionSettings(
   };
 }
 
+// Post-stratification keeps columns while they fit the cell budget, so the
+// query's column order is their priority.
+export function orderByExposureQueryColumns(
+  exposureQuery: Pick<ExposureQuery, "dimensions">,
+  dimensions: string[],
+): string[] {
+  const position = new Map(
+    (exposureQuery.dimensions ?? []).map((column, i) => [
+      getExperimentDimensionKey(column),
+      i,
+    ]),
+  );
+  return [...dimensions].sort(
+    (a, b) => (position.get(a) ?? Infinity) - (position.get(b) ?? Infinity),
+  );
+}
+
 function getColumnsWithValues(exposureQuery: ExposureQuery): Set<string> {
   return new Set(
     (exposureQuery.dimensionMetadata ?? [])
@@ -224,7 +241,13 @@ export function syncExposureDimensionSettingsWithSavedValues({
         postStratificationDimensions.push(dimension);
       }
     });
-  return { exposureDimensionSettings, postStratificationDimensions };
+  return {
+    exposureDimensionSettings,
+    postStratificationDimensions: orderByExposureQueryColumns(
+      updated,
+      postStratificationDimensions,
+    ),
+  };
 }
 
 // Experiments saved before the override could be turned off override when

@@ -18,6 +18,7 @@ import { usingFileConfig } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { upgradeDatasourceObject } from "back-end/src/util/migrations";
+import { planExposureDimensionSettings } from "back-end/src/services/dimensions";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -766,5 +767,62 @@ describe("storing dimension settings", () => {
     expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(
       [],
     );
+  });
+
+  it("post-stratifies by the query's column order", async () => {
+    const values = (column: string) => ({
+      dimension: column,
+      specifiedSlices: Array.from({ length: 30 }, (_, i) => `${column}_${i}`),
+    });
+    const settings: DataSourceSettings = {
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: true },
+        { dimension: "exp:device", precompute: true },
+      ],
+      queries: {
+        exposure: [
+          {
+            ...query,
+            dimensions: ["country", "device"],
+            dimensionMetadata: [values("country"), values("device")],
+            postStratificationDimensions: ["exp:country", "exp:device"],
+          },
+        ],
+      },
+    };
+    await datasources().insertOne(stored(cloneDeep(settings)));
+    const datasource = upgradeDatasourceObject(
+      stored(cloneDeep(settings)) as DataSourceInterface,
+    );
+    const [readQuery] = datasource.settings.queries?.exposure ?? [];
+    await updateDataSource(
+      context,
+      datasource,
+      {
+        settings: {
+          ...datasource.settings,
+          queries: {
+            exposure: [{ ...readQuery, dimensions: ["device", "country"] }],
+          },
+        },
+      },
+      { skipExposureQueryValidation: true },
+    );
+    const saved = (await datasources().findOne({ id: "ds_dims" }))?.settings;
+    const savedQuery: ExposureQuery = saved.queries.exposure[0];
+
+    // 31 x 31 cells x 2 variations is over the budget, so only one fits
+    const { postStratification } = planExposureDimensionSettings({
+      settings: saved,
+      exposureQuery: savedQuery,
+      dimensionsWithSlices: savedQuery.dimensionMetadata!.map((m) => ({
+        type: "experiment",
+        id: m.dimension,
+        specifiedSlices: m.specifiedSlices,
+      })),
+      nVariations: 2,
+    });
+    expect(postStratification.map((d) => d.id)).toEqual(["device"]);
   });
 });
