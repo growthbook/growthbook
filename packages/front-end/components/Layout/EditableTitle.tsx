@@ -25,6 +25,26 @@ export const titleInline: CSSProperties = {
   lineHeight: 0,
 };
 
+// A title's badges, as children: after the name's last word, centred on its
+// line, wrapping as one. A space rather than a margin, so a wrapped group
+// starts at the title's edge.
+export function TitleBadges({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {" "}
+      <Flex
+        as="span"
+        display="inline-flex"
+        align="center"
+        gap="2"
+        style={titleInline}
+      >
+        {children}
+      </Flex>
+    </>
+  );
+}
+
 // A page's title, renamed in place from its hover pencil: Enter saves, Escape
 // puts it back, and clicking away closes it unchanged.
 export default function EditableTitle({

@@ -16,7 +16,7 @@ import {
 import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
-import EditableTitle from "@/components/Layout/EditableTitle";
+import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
 import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
@@ -43,7 +43,8 @@ export function DetailsPageTitleBar({
   nameChanged = false,
   onRenamingChange,
   badges,
-  actions,
+  newDraft,
+  menu,
   children,
 }: {
   title: ReactNode;
@@ -61,7 +62,10 @@ export function DetailsPageTitleBar({
   onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
-  actions?: ReactNode;
+  // After the title, or under it when they don't fit side by side.
+  newDraft?: ReactNode;
+  // At the row's top-right end, wherever the title and new draft wrap.
+  menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
 }) {
@@ -77,67 +81,65 @@ export function DetailsPageTitleBar({
         paddingBottom: "var(--space-2)",
       }}
     >
-      {/* Narrow, the buttons take a row of their own: the title sits nearer
-          the header, and further from them. */}
-      <Flex
-        direction="row"
-        align="start"
-        justify="between"
-        gapX="5"
-        gapY={{ initial: "3", sm: "2" }}
-        mt={{ initial: "-2", sm: "0" }}
-        className="details-title-row"
-      >
-        {/* Raised so the name's x-height centres on the buttons' text. */}
+      <Flex align="start" gap="4" mt={{ initial: "-2", sm: "0" }}>
+        {/* Narrow, the new draft takes a row of its own: the title sits
+            nearer the header, and further from it. */}
         <Flex
-          align="center"
-          gap="3"
-          mt="-3px"
+          direction="row"
+          align="start"
+          justify="between"
+          gapX="5"
+          gapY={{ initial: "3", sm: "2" }}
           flexGrow="1"
           minWidth="0"
-          className={clsx(
-            "details-title",
-            onRename ? revealsQuickEdit : undefined,
-          )}
+          className="details-title-row"
         >
-          <EditableTitle
-            key={renameTarget}
-            title={title}
-            name={name}
-            onRename={onRename}
-            renameBlockedReason={renameBlockedReason}
-            stagesRename={stagesRename}
-            changed={nameChanged}
-            onRenamingChange={onRenamingChange}
-          />
-          {badges}
+          {/* Raised so the name's x-height centres on the buttons' text. */}
+          <Flex
+            align="center"
+            gap="3"
+            mt="-3px"
+            flexGrow="1"
+            minWidth="0"
+            className={clsx(
+              "details-title",
+              onRename ? revealsQuickEdit : undefined,
+            )}
+          >
+            <EditableTitle
+              key={renameTarget}
+              title={title}
+              name={name}
+              onRename={onRename}
+              renameBlockedReason={renameBlockedReason}
+              stagesRename={stagesRename}
+              changed={nameChanged}
+              onRenamingChange={onRenamingChange}
+            >
+              {badges ? <TitleBadges>{badges}</TitleBadges> : null}
+            </EditableTitle>
+          </Flex>
+          {newDraft ? (
+            // Ends over the revision picker: into the menu button's gap, then
+            // back by a border as wide as a card's, which zoom rounds the same way.
+            <Flex
+              align="center"
+              height="var(--space-6)"
+              flexShrink="0"
+              style={{ marginRight: -9, borderRight: "1px solid transparent" }}
+            >
+              {newDraft}
+            </Flex>
+          ) : null}
         </Flex>
-        <Box flexShrink="0">{actions}</Box>
+        {menu ? (
+          <Flex align="center" height="var(--space-6)" flexShrink="0">
+            {menu}
+          </Flex>
+        ) : null}
       </Flex>
       {children}
     </PageBleed>
-  );
-}
-
-// The title row's buttons: a new-draft button, then the page's menu.
-export function DetailsPageActions({
-  newDraft,
-  menu,
-}: {
-  newDraft?: ReactNode;
-  menu?: ReactNode;
-}) {
-  return (
-    <Flex align="center" gap="4" height="var(--space-6)">
-      {newDraft ? (
-        // Ends over the revision picker: into the menu button's gap, then
-        // back by a border as wide as a card's, which zoom rounds the same way.
-        <Box style={{ marginRight: -9, borderRight: "1px solid transparent" }}>
-          {newDraft}
-        </Box>
-      ) : null}
-      {menu}
-    </Flex>
   );
 }
 

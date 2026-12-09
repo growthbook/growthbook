@@ -82,7 +82,7 @@ import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import EditableTitle, {
   editableTitleSlot,
-  titleInline,
+  TitleBadges,
 } from "@/components/Layout/EditableTitle";
 import ExperimentActionButtons from "./ExperimentActionButtons";
 import { revealsQuickEdit } from "./QuickEditButton";
@@ -1047,26 +1047,17 @@ export default function ExperimentHeader({
               }
               renameBlockedReason={editsBlocked}
             >
-              <Flex
-                as="span"
-                display="inline-flex"
-                align="center"
-                style={titleInline}
-              >
-                <Box as="span" ml="2" style={{ userSelect: "none" }}>
+              <TitleBadges>
+                <Box as="span" style={{ userSelect: "none" }}>
                   <ExperimentStatusIndicator experimentData={experiment} />
                 </Box>
                 {!isHoldout ? (
-                  <Box as="span" ml="2">
-                    <QaActiveChip
-                      experiment={experiment}
-                      onClick={() =>
-                        setTab("overview", QA_OVERRIDES_SECTION_ID)
-                      }
-                    />
-                  </Box>
+                  <QaActiveChip
+                    experiment={experiment}
+                    onClick={() => setTab("overview", QA_OVERRIDES_SECTION_ID)}
+                  />
                 ) : null}
-              </Flex>
+              </TitleBadges>
             </EditableTitle>
           </Box>
 

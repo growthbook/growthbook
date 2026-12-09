@@ -78,7 +78,6 @@ import { PayloadSizeCallout } from "@/components/Features/SDKConnections/Payload
 import { capitalizeFirstLetter } from "@/services/utils";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
@@ -637,21 +636,17 @@ export default function SDKConnectionPage() {
             ) : null}
           </>
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs,
-            // and staged edits have their own way to a draft. Only the tabs
-            // that edit a revision offer one.
-            newDraft={
-              (tab === "overview" || tab === "webhooks") &&
-              !viewingDraft &&
-              !hasUnsavedEdits
-                ? newDraft
-                : null
-            }
-            menu={menu}
-          />
+        // A draft's way to review is on the status bar under the tabs,
+        // and staged edits have their own way to a draft. Only the tabs
+        // that edit a revision offer one.
+        newDraft={
+          (tab === "overview" || tab === "webhooks") &&
+          !viewingDraft &&
+          !hasUnsavedEdits
+            ? newDraft
+            : null
         }
+        menu={menu}
       >
         {connection.archived ? (
           <Callout status="info" mt="3">
