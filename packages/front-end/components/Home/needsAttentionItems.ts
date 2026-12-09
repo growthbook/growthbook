@@ -230,29 +230,51 @@ function safeRolloutDaysLeft(sr: SafeRolloutInterface, now: number): number {
   return (end - now) / DAY_MS;
 }
 
-const SAFE_ROLLOUT_COPY: Partial<
-  Record<NeedsAttentionStatus, { reason: string; summary: string }>
-> = {
+type SafeRolloutOutcome =
+  | "no-data"
+  | "unhealthy"
+  | "rollback-now"
+  | "past-duration";
+
+const SAFE_ROLLOUT_OUTCOMES: Record<SafeRolloutOutcome, ItemStatus> = {
+  "no-data": {
+    status: "unhealthy",
+    reason: "No data collected",
+    summary:
+      "This Safe Rollout hasn't collected any users. Check its Data Source and Experiment Assignment Table.",
+  },
   unhealthy: {
+    status: "unhealthy",
     reason: "Safe Rollout health check failed",
     summary: NEEDS_ATTENTION_STATUS.unhealthy.description,
   },
   "rollback-now": {
+    status: "rollback-now",
     reason: "A guardrail metric is failing",
     summary: "A guardrail metric is failing. Roll this Safe Rollout back.",
   },
-  "needs-decision": {
+  "past-duration": {
+    status: "needs-decision",
     reason: "Reached its planned duration",
     summary:
       "This Safe Rollout reached its planned duration. Ship it or roll it back.",
   },
 };
 
-const SAFE_ROLLOUT_NO_DATA = {
-  reason: "No data collected",
-  summary:
-    "This Safe Rollout hasn't collected any users. Check its Data Source and Experiment Assignment Table.",
-};
+function safeRolloutOutcome(
+  sr: SafeRolloutInterface,
+  healthSettings: ExperimentHealthSettings,
+  daysLeft: number,
+): SafeRolloutOutcome | null {
+  const result = getSafeRolloutResultStatus({
+    safeRollout: sr,
+    healthSettings,
+    daysLeft,
+  })?.status;
+  if (result === "no-data" || result === "unhealthy") return result;
+  if (result === "rollback-now" && !sr.rampScheduleId) return result;
+  return daysLeft <= 0 ? "past-duration" : null;
+}
 
 export function fromSafeRollout(
   sr: SafeRolloutInterface,
@@ -267,35 +289,19 @@ export function fromSafeRollout(
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
   if (predatesCurrentFlag(meta, sr.dateCreated)) return null;
-  const daysLeft = safeRolloutDaysLeft(sr, now);
-  const result = getSafeRolloutResultStatus({
-    safeRollout: sr,
+  const outcome = safeRolloutOutcome(
+    sr,
     healthSettings,
-    daysLeft,
-  })?.status;
-  const status: NeedsAttentionStatus | null =
-    result === "no-data"
-      ? "unhealthy"
-      : result === "unhealthy" ||
-          (result === "rollback-now" && !sr.rampScheduleId)
-        ? result
-        : daysLeft <= 0
-          ? "needs-decision"
-          : null;
-  const copy =
-    result === "no-data"
-      ? SAFE_ROLLOUT_NO_DATA
-      : status && SAFE_ROLLOUT_COPY[status];
-  if (!status || !copy) return null;
+    safeRolloutDaysLeft(sr, now),
+  );
+  if (!outcome) return null;
 
   return {
     key: `sr:${sr.id}`,
     type: "feature-flag",
     name: sr.featureId,
     href: `/features/${sr.featureId}?v=${meta.version}`,
-    status,
-    reason: copy.reason,
-    summary: copy.summary,
+    ...SAFE_ROLLOUT_OUTCOMES[outcome],
     ownerId: meta.owner,
     projectId: meta.project || null,
     updated: new Date(sr.dateUpdated).getTime(),
