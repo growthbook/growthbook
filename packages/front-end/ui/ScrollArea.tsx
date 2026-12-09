@@ -84,12 +84,19 @@ const ScrollArea = forwardRef<
   const sidewaysGutter = gutter && sideways;
   const [more, setMore] = useState<Edge[]>([]);
   const [overflowsSideways, setOverflowsSideways] = useState(false);
+  const [pinnedLeftWidth, setPinnedLeftWidth] = useState(0);
   useEffect(() => {
     const el = viewport.current;
     if ((!edgeCue && !sidewaysGutter && !pinScrollbar) || !el) return;
     const update = () => {
       // Radix's own test for showing the sideways bar.
       setOverflowsSideways(el.offsetWidth < el.scrollWidth);
+      if (sidewaysGutter) {
+        const pinnedLeft = el.querySelector(
+          `.${styles.pinnedLeft}:not(.${styles.gutter})`,
+        );
+        setPinnedLeftWidth(pinnedLeft?.getBoundingClientRect().width ?? 0);
+      }
       if (!edgeCue) return;
       const past: Record<Edge, boolean> = {
         top: vertical && el.scrollTop > 0,
@@ -231,12 +238,6 @@ const ScrollArea = forwardRef<
         style={{
           width: "100%",
           ...(gutter && vertical && { paddingRight: "var(--space-3)" }),
-          // A pinned scrollbar takes its own room.
-          ...(sidewaysGutter &&
-            !pinScrollbar &&
-            overflowsSideways && {
-              paddingBottom: `calc(var(--space-${radixSize(size)}) + var(--space-1))`,
-            }),
           ...(fill && {
             display: "flex",
             flexDirection: "column",
@@ -246,6 +247,18 @@ const ScrollArea = forwardRef<
         }}
       >
         {children}
+        {/* A pinned scrollbar takes its own room. Under a pinned column, the
+            gutter carries on its edge's shadow. */}
+        {sidewaysGutter && !pinScrollbar && overflowsSideways ? (
+          <div
+            aria-hidden
+            className={clsx(styles.gutter, styles.pinnedLeft)}
+            style={{
+              width: pinnedLeftWidth,
+              height: `calc(var(--space-${radixSize(size)}) + var(--space-1))`,
+            }}
+          />
+        ) : null}
       </div>
     </RadixScrollArea>
   );
