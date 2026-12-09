@@ -3050,12 +3050,13 @@ export default function ReviewAndPublish({
                 ? continueEnabled
                 : publishEnabled;
 
-              // A chosen date saves on its own, so this always publishes now.
               const primaryFooterLabel = continueToPublish
                 ? continueLabel
-                : onlyScheduledSelected && !scheduledPending
-                  ? scheduleToStartLabel(scheduledStartDay)
-                  : "Publish now";
+                : scheduledPending
+                  ? "Publish now and cancel schedule"
+                  : onlyScheduledSelected
+                    ? scheduleToStartLabel(scheduledStartDay)
+                    : "Publish now";
 
               {
                 /* Unified auto-publish arming: one checkbox + a mode selector
@@ -3435,14 +3436,6 @@ export default function ReviewAndPublish({
                     messages. Stacked in priority order: ramps, errors, and
                     finally the "no approval necessary" note. */}
                       <Flex direction="column" gap="2" mt="3">
-                        {scheduledPending &&
-                          publishEnabled &&
-                          !scheduling &&
-                          !continueToPublish && (
-                            <Text size="sm" color="text-mid">
-                              Publishes immediately and cancels the schedule
-                            </Text>
-                          )}
                         {/* First in the stack: a disabled CTA with no reason
                           reads as a bug. */}
                         {!hasPublishPermission && (
