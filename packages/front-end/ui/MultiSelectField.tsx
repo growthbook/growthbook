@@ -37,6 +37,7 @@ import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { CopyFieldIndicator } from "@/ui/FieldIndicator";
 import Tooltip from "@/ui/Tooltip";
+import { OPTION_HOVER_DELAY_MS } from "@/ui/Popover";
 import Badge from "@/ui/Badge";
 import {
   ReactSelectProps,
@@ -47,6 +48,7 @@ import {
 } from "@/components/Forms/SelectField";
 import Field, { FieldProps } from "@/components/Forms/Field";
 import HelperText from "@/ui/HelperText";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import { Size } from "@/ui/sizes";
 import { ColorOption } from "@/components/Tags/TagsInput";
 
@@ -94,7 +96,13 @@ const SortableMultiValueLabel = (
       <components.MultiValueLabel {...props} />
     </span>
   );
-  return tooltip ? <Tooltip content={tooltip}>{label}</Tooltip> : label;
+  return tooltip ? (
+    <Tooltip content={tooltip} delayDuration={OPTION_HOVER_DELAY_MS}>
+      {label}
+    </Tooltip>
+  ) : (
+    label
+  );
 };
 
 // Whether a menu row reads as selected, when that isn't just its value being picked.
@@ -115,7 +123,11 @@ const OptionWithTooltip = (
   // the text and stays out of the way while moving down the list.
   return (
     <components.Option {...props} innerProps={innerProps}>
-      <Tooltip content={tooltip} side="right">
+      <Tooltip
+        content={tooltip}
+        side="right"
+        delayDuration={OPTION_HOVER_DELAY_MS}
+      >
         <span style={{ display: "inline-block" }}>{props.children}</span>
       </Tooltip>
     </components.Option>
@@ -139,6 +151,7 @@ const Input = (props: InputProps) => {
 // Hide heading only for the first *visible* group when its label is empty.
 // If the first group has all options selected (group hidden), the second group
 // becomes the first visible one and should not show an empty heading either.
+// A menu that keeps selected options shows every group.
 function GroupHeading(
   props: React.ComponentProps<typeof components.GroupHeading>,
 ) {
@@ -147,13 +160,17 @@ function GroupHeading(
   const selectProps = props.selectProps as {
     options?: GroupedValue[];
     value?: SingleValue[];
+    hideSelectedOptions?: boolean;
   };
+  const hidesSelected = selectProps?.hideSelectedOptions !== false;
   const options = selectProps?.options ?? [];
   const selectedSet = new Set(
     (selectProps?.value ?? []).map((v) => v?.value).filter(Boolean),
   );
   const firstVisibleGroup = options.find((g) =>
-    (g?.options ?? []).some((opt) => opt.value && !selectedSet.has(opt.value)),
+    (g?.options ?? []).some(
+      (opt) => opt.value && !(hidesSelected && selectedSet.has(opt.value)),
+    ),
   );
   const isFirstVisibleGroup = firstVisibleGroup === group;
   const hasLabel = label && label !== "";
@@ -299,12 +316,16 @@ export type MultiSelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Names the control when its visible label isn't the `label` prop. */
   "aria-label"?: string;
+  /** Off for a short list picked only from the menu: no typing to search. */
+  isSearchable?: boolean;
   /** Hover text on each chosen value: its option's tooltip. */
   valueTooltips?: boolean;
   labelSize?: TextSizes;
   labelWeight?: TextWeights;
   errorLevel?: "error" | "warning";
   legacyLabelFormatting?: boolean;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
 };
 
 const MultiSelectField: FC<MultiSelectFieldProps> = ({
@@ -339,12 +360,15 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
   maxMenuHeight,
   "aria-label": ariaLabel,
   valueTooltips = true,
+  isSearchable = true,
   labelSize,
   labelWeight = "semibold",
   errorLevel = "error",
   legacyLabelFormatting = true,
+  patternMessage,
   ...otherProps
 }) => {
+  const patternHint = usePatternHint(pattern, patternMessage);
   const resolvedSize = size ?? "md";
   const usesLegacyHeight = legacyHeight ?? size === undefined;
   const styleSize = usesLegacyHeight ? "legacy" : resolvedSize;
@@ -405,13 +429,8 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
       }
 
       if (Array.isArray(parsed)) {
-        const known = parsed
-          .map((v) => String(v))
-          .filter(Boolean)
-          .filter((v) => {
-            if (!pattern) return true;
-            return new RegExp(pattern).test(v);
-          })
+        const known = patternHint
+          .keep(parsed.map((v) => String(v)).filter(Boolean))
           .filter((v) => creatable || map.has(v));
         // Values it knows are taken as values, even any it can't add, rather
         // than left as search text.
@@ -570,14 +589,21 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     options={sorted}
                     isMulti={true}
                     onChange={(selected, meta) => {
+                      patternHint.clear();
                       onChange(
                         selected?.map((s) => s.value) ?? [],
                         meta.action,
                       );
                     }}
-                    isValidNewOption={(value) => {
-                      if (!pattern) return !!value;
-                      return new RegExp(pattern).test(value);
+                    isValidNewOption={(value) =>
+                      !!value && patternHint.fits(value)
+                    }
+                    onInputChange={(text, meta) => {
+                      if (meta.action === "input-change") {
+                        patternHint.typed(text);
+                      } else if (meta.action === "input-blur") {
+                        patternHint.keep([meta.prevInputValue]);
+                      }
                     }}
                     components={{
                       MultiValue: SortableMultiValue,
@@ -626,20 +652,22 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                               MenuList: VirtualizedMenuList,
                             }),
                     }}
-                    {...(creatable && noMenu
-                      ? {
-                          // Prevent multi-select from submitting if you type the same value twice
-                          onKeyDown: (e) => {
-                            const v = (e.target as HTMLInputElement).value;
-                            if (
-                              e.code === "Enter" &&
-                              (!v || value.includes(v))
-                            ) {
-                              e.preventDefault();
-                            }
-                          },
-                        }
-                      : {})}
+                    onKeyDown={(e) => {
+                      const v = (e.target as HTMLInputElement).value;
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        patternHint.keep([v]);
+                      }
+                      if (onKeyDown) return onKeyDown(e);
+                      // Prevent multi-select from submitting if you type the same value twice
+                      if (
+                        creatable &&
+                        noMenu &&
+                        e.code === "Enter" &&
+                        (!v || value.includes(v))
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
                     closeMenuOnSelect={closeMenuOnSelect}
                     maxMenuHeight={maxMenuHeight}
                     autoFocus={autoFocus}
@@ -667,8 +695,8 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     isOptionDisabled={isOptionDisabled}
                     hideSelectedOptions={hideSelectedOptions}
                     filterOption={filterOption}
-                    {...(onKeyDown ? { onKeyDown } : {})}
                     {...{ ...ReactSelectProps, ...mergeStyles }}
+                    isSearchable={isSearchable}
                   />
                   {required && (
                     <input
@@ -692,11 +720,15 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     />
                   )}
                 </div>
-                {error && (
+                {error ? (
                   <HelperText status={errorLevel} mt="1">
                     {error}
                   </HelperText>
-                )}
+                ) : patternHint.hint ? (
+                  <HelperText status="error" mt="1">
+                    {patternHint.hint}
+                  </HelperText>
+                ) : null}
               </>
             );
           }}

@@ -27,6 +27,8 @@ import { DraftConflict } from "shared/types/draft-conflict";
 import {
   paginationQueryFields,
   type ApiSavedGroupUpload,
+  type SavedGroupWarehouseImportResponse,
+  type SavedGroupWarehouseImportSource,
   type SavedGroupUploadDetails,
 } from "shared/validators";
 import { findAllReferencedSavedGroupIds } from "shared/sdk-versioning";
@@ -43,9 +45,15 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { validatePagination } from "back-end/src/util/handler";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import {
+  getWarehouseImport,
+  startWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
+import { toSavedGroupWarehouseImportResponse } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
   createRemoteSavedGroupUpload,
   deleteRemoteSavedGroupUpload,
   getRemoteSavedGroupUploadDetails,
@@ -565,6 +573,7 @@ export const putSavedGroup = async (
     values,
     condition,
     currentUploadVersion,
+    environmentOverrides,
     description,
     projects,
     archived,
@@ -674,10 +683,15 @@ export const putSavedGroup = async (
       values,
       condition,
       currentUploadVersion,
+      environmentOverrides,
       description,
       projects,
     };
-    const base = comparisonBase as unknown as Record<string, unknown>;
+    const base: Record<string, unknown> = {
+      ...comparisonBase,
+      // The form sends no overrides as `{}`; older groups have no field
+      environmentOverrides: comparisonBase.environmentOverrides ?? {},
+    };
     const contested = Object.keys(baseline).filter((k) => {
       const loaded = (baseline as Record<string, unknown>)[k];
       if (draftValuesEqual(loaded, base[k])) return false;
@@ -799,6 +813,27 @@ export const putSavedGroup = async (
       currentUploadVersion,
     );
     fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (
+    savedGroup.type === "remote" &&
+    environmentOverrides !== undefined &&
+    !isEqual(environmentOverrides, comparisonBase.environmentOverrides ?? {})
+  ) {
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (
+        !isEqual(override, comparisonBase.environmentOverrides?.[environment])
+      ) {
+        await assertValidEnvironmentOverride(
+          context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+    }
+    fieldsToUpdate.environmentOverrides = environmentOverrides;
   }
   if (hasChanged(description, comparisonBase.description)) {
     if (
@@ -1322,6 +1357,44 @@ export const getSavedGroupsMetadata = async (
 
 // region remote saved group uploads
 
+export const postSavedGroupWarehouseImport = async (
+  req: AuthRequest<{ source: SavedGroupWarehouseImportSource }, { id: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const started = await startWarehouseImport(
+    context,
+    req.params.id,
+    req.body.source,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(started),
+  });
+};
+
+export const getSavedGroupWarehouseImport = async (
+  req: AuthRequest<never, { id: string; importId: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const found = await getWarehouseImport(
+    context,
+    req.params.id,
+    req.params.importId,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(found),
+  });
+};
+
 export const getSavedGroupUploads = async (
   req: AuthRequest<
     never,
@@ -1334,15 +1407,15 @@ export const getSavedGroupUploads = async (
   const { limit, offset } = validatePagination(
     z.object(paginationQueryFields).parse(omit(req.query, "versions")),
   );
+  // Checked by the router as comma-separated numbers
+  const versions = req.query.versions?.split(",").map(Number);
   const { uploads, total } = await listRemoteSavedGroupUploads(
     context,
     req.params.id,
-    {
-      limit,
-      offset,
-      // Checked by the router as comma-separated numbers
-      versions: req.query.versions?.split(",").map(Number),
-    },
+    // Asking for specific versions returns all of them, not one page
+    versions
+      ? { limit: versions.length, offset: 0, versions }
+      : { limit, offset },
   );
   return res.status(200).json({ status: 200, uploads, total });
 };

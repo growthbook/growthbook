@@ -1,11 +1,15 @@
 import { Flex } from "@radix-ui/themes";
 import { useEffect, useState } from "react";
+import { isEqual } from "lodash";
 import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
-import { isTimelessSqlExploration } from "@/enterprise/components/ProductAnalytics/util";
+import {
+  ExplorerDraftConfig,
+  isTimelessSqlExploration,
+} from "@/enterprise/components/ProductAnalytics/util";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import type { DateRangeCompareValue } from "@/enterprise/components/ProductAnalytics/DateRangeComparePanel";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
@@ -19,6 +23,9 @@ export default function Toolbar() {
   const {
     draftExploreState,
     setDraftExploreState,
+    handleSubmit,
+    isStale,
+    isSubmittable,
     compareEnabled,
     comparisonMode,
     managedWarehouseUnavailable,
@@ -78,38 +85,43 @@ export default function Toolbar() {
     comparison,
     granularity,
   }: DateRangeCompareValue) => {
-    setDraftExploreState((prev) => {
-      const next = {
-        ...prev,
+    const withRange: ExplorerDraftConfig = {
+      ...draftExploreState,
+      dateRange,
+      ...(granularity
+        ? {
+            dimensions: draftExploreState.dimensions.map((d) =>
+              d.dimensionType === "date"
+                ? { ...d, dateGranularity: granularity }
+                : d,
+            ),
+          }
+        : {}),
+    };
+    const next: ExplorerDraftConfig = { ...withRange };
+    if (comparison?.enabled) {
+      next.comparisonMode = resolveComparisonMode(comparison);
+      next.previousTimeFrame = resolveComparisonPreviousTimeFrame(
         dateRange,
-        ...(granularity
-          ? {
-              dimensions: prev.dimensions.map((d) =>
-                d.dimensionType === "date"
-                  ? { ...d, dateGranularity: granularity }
-                  : d,
-              ),
-            }
-          : {}),
-      };
-      if (!comparison?.enabled) {
-        const {
-          previousTimeFrame: _,
-          comparisonMode: __,
-          ...withoutCompare
-        } = next;
-        return withoutCompare;
-      }
-      const mode = resolveComparisonMode(comparison);
-      return {
-        ...next,
-        comparisonMode: mode,
-        previousTimeFrame: resolveComparisonPreviousTimeFrame(
-          dateRange,
-          comparison,
-        ),
-      };
-    });
+        comparison,
+      );
+    } else {
+      delete next.previousTimeFrame;
+      delete next.comparisonMode;
+    }
+
+    // Same gate as Update: an empty required inline filter is stripped on submit.
+    if (!isSubmittable) {
+      setDraftExploreState(next);
+      return;
+    }
+    if (isEqual(next, draftExploreState)) {
+      // `setDraft` skips the next auto-submit, which an unchanged draft never
+      // fires, so it would swallow a later one.
+      if (isStale) void handleSubmit();
+      return;
+    }
+    void handleSubmit({ setDraft: true, config: next });
   };
 
   const dateRangeDropdown = (

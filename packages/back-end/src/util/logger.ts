@@ -59,8 +59,13 @@ export function getCustomLogProps(req: Request) {
   if (typedReq.apiKey) {
     data.apiKey = typedReq.apiKey;
   }
-  if (typedReq.userId) {
-    data.userId = typedReq.userId;
+  // REST API requests set `user` (personal access tokens), not `userId`.
+  // A super admin token's `user` is a stand-in whose id is the token's id.
+  const userId =
+    typedReq.userId ||
+    (typedReq.isSuperAdminToken ? undefined : typedReq.user?.id);
+  if (userId) {
+    data.userId = userId;
   }
   if (hasSuperAdminPermission(typedReq.superAdmin, "view")) {
     data.superAdmin = true;

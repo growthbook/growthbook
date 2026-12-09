@@ -36,6 +36,9 @@ import useApi from "@/hooks/useApi";
 
 export const SAMPLE_ROW_LIMIT = 20;
 
+// Fills a max-size dialog (95vh) below its header and above its footer.
+export const SQL_BODY_HEIGHT = "calc(95vh - 175px)";
+
 // Warehouses that skip partitions a WHERE rules out, so a filter saves cost
 const PARTITION_PRUNING_TYPES = ["bigquery", "athena", "databricks", "presto"];
 
@@ -433,11 +436,15 @@ export function useSourceTable({
     hasFreshResults,
     columnError,
     getColumnMappingError,
-    // Table mode needs the columns loaded and complete filters; SQL mode is
-    // validated when the step is submitted
-    canContinue:
+    // Why the step can't continue, if it can't. Table mode needs the columns
+    // loaded and complete filters; SQL mode is validated when it's submitted.
+    continueBlocked:
       !columnError &&
-      (mode === "sql" || (!!pickerColumns && rowFilterWhere !== null)),
+      (mode === "sql" || (!!pickerColumns && rowFilterWhere !== null))
+        ? false
+        : loadingColumns
+          ? "Loading columns..."
+          : true,
     backToTableMode:
       mode === "sql" && tableModeAvailable ? () => setMode("table") : undefined,
     mode,

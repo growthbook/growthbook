@@ -164,6 +164,12 @@ export interface ExperimentDimensionMetadata {
   customSlices?: boolean;
 }
 
+export interface ExposureDimensionSetting {
+  /** Full dimension key, e.g. `exp:country` */
+  dimension: string;
+  precompute: boolean;
+}
+
 export interface ExposureQuery {
   id: string;
   name: string;
@@ -179,6 +185,8 @@ export interface ExposureQuery {
   dimensions: string[];
   dimensionSlicesId?: string;
   dimensionMetadata?: ExperimentDimensionMetadata[];
+  /** Ordered dimension keys (`exp:country`). Derived from saved values until the data source's `exposureDimensionSettingsConfirmed` is set. */
+  postStratificationDimensions?: string[];
   error?: string;
   /** Set to "api" for queries auto-created by Event Forwarder. */
   managedBy?: "" | "api";
@@ -366,6 +374,14 @@ export type DataSourceSettings = {
     userIdColumn?: string;
   };
   pipelineSettings?: DataSourcePipelineSettings;
+  /** Derived from saved values until `exposureDimensionSettingsConfirmed` is set. */
+  exposureDimensionSettings?: ExposureDimensionSetting[];
+  /**
+   * Set when someone saves the dimension settings explicitly. Until then
+   * `exposureDimensionSettings` and each query's `postStratificationDimensions` are
+   * re-derived on every read and experiment queries don't read them.
+   */
+  exposureDimensionSettingsConfirmed?: boolean;
   maxConcurrentQueries?: string;
   queryCacheTTLMins?: string;
 };
@@ -416,10 +432,17 @@ export interface GrowthbookClickhouseSettings extends DataSourceSettings {
    * Identifiers follow the attribute schema: `user_id` / `device_id` only when
    * a hash attribute folds into them (or they're preserved in
    * `migratedIdentifiers`), and an `id` hash attribute is its own `id`
-   * identifier, not folded into a built-in. Set at creation; unset warehouses
-   * always list both built-ins.
+   * identifier, not folded into a built-in. Set at creation and by migration
+   * v1; unset warehouses always list both built-ins.
    */
   identifiersFromAttributes?: boolean;
+  /**
+   * Last managed warehouse migration applied (see the migrateManagedWarehouse
+   * job). New warehouses start on the latest version.
+   */
+  appliedMigrationVersion?: number;
+  /** Version the migration sweep should bring this warehouse to. Set by super admins. */
+  desiredMigrationVersion?: number;
 }
 
 interface DataSourceBase {

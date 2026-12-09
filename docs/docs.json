@@ -430,7 +430,17 @@
                   "guides-for-agents/free-ab-test-javascript",
                   "guides-for-agents/migrate-diy-feature-flags",
                   "guides-for-agents/test-llm-prompt-model-change",
-                  "guides-for-agents/self-host-growthbook-kubernetes"
+                  "guides-for-agents/self-host-growthbook-kubernetes",
+                  "guides-for-agents/roll-out-a-fastapi-change",
+                  "guides-for-agents/measure-signups-with-ga4",
+                  "guides-for-agents/compare-search-rankers-with-interleaving",
+                  "guides-for-agents/test-onboarding-in-react-native",
+                  "guides-for-agents/fix-landing-page-test-flicker",
+                  "guides-for-agents/experiment-by-workspace",
+                  "guides-for-agents/assess-launchdarkly-migration",
+                  "guides-for-agents/remove-a-release-flag",
+                  "guides-for-agents/trace-an-experiment-with-zero-users",
+                  "guides-for-agents/investigate-sample-ratio-mismatch"
                 ]
               }
             ]

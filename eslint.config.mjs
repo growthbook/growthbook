@@ -279,6 +279,11 @@ export default defineConfig([
               group: ["..*"],
             },
             {
+              group: ["@/ui/**/internal/*"],
+              message:
+                "Internal to the design system. Use the component in @/ui/ that wraps it, such as ModalStandard or ModalPaged.",
+            },
+            {
               group: ["*back-end*", "**/sdk-{js,react}*"],
               message: "front-end can only import from shared or itself.",
             },

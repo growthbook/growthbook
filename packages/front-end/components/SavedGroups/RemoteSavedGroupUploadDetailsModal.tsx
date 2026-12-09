@@ -56,6 +56,11 @@ export function UploadStatusBadge({
   }
 }
 
+/** Marks the group's default upload, the same way in every table. */
+export function DefaultUploadBadge() {
+  return <Badge label="Default" color="gray" variant="soft" radius="full" />;
+}
+
 function describeLoad(status: Load["status"]): string {
   switch (status.type) {
     case "loading":
@@ -374,6 +379,7 @@ export default function RemoteSavedGroupUploadDetailsModal({
                 <TableHeader>
                   <TableRow>
                     <TableColumnHeader>Store</TableColumnHeader>
+                    <TableColumnHeader>Environment</TableColumnHeader>
                     <TableColumnHeader>Status</TableColumnHeader>
                     <TableColumnHeader>Updated</TableColumnHeader>
                   </TableRow>
@@ -383,6 +389,11 @@ export default function RemoteSavedGroupUploadDetailsModal({
                     <TableRow key={load.storeId}>
                       <TableCell>
                         <CopyableValue value={load.storeId} />
+                      </TableCell>
+                      <TableCell>
+                        {load.environment ?? (
+                          <Text color="text-low">Not set</Text>
+                        )}
                       </TableCell>
                       <TableCell>
                         <LoadStatusCell

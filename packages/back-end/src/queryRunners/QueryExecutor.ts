@@ -545,7 +545,10 @@ export class QueryExecutor {
       .initialDelayMs,
   ): Promise<void> {
     // If too many queries are running against the datastore, use capped exponential backoff to wait until they've finished
-    const concurrencyLimitReached = await this.concurrencyLimitReached();
+    // This query is waiting on a slot, so pick up a limit raised meanwhile.
+    const concurrencyLimitReached = await this.concurrencyLimitReached({
+      rereadLimit: true,
+    });
     if (concurrencyLimitReached) {
       const nextTimeout = Math.min(
         currentTimeout * 2,
@@ -689,10 +692,15 @@ export class QueryExecutor {
   }
 
   // Limit number of currently running queries
-  private async concurrencyLimitReached(): Promise<boolean> {
+  private async concurrencyLimitReached(
+    options: { rereadLimit?: boolean } = {},
+  ): Promise<boolean> {
+    const datasource = this.integration.datasource;
     const numericConcurrencyLimit = getMaxConcurrentQueriesLimit(
-      this.integration.datasource.type,
-      this.integration.datasource.settings.maxConcurrentQueries,
+      datasource.type,
+      options.rereadLimit
+        ? await this.latestMaxConcurrentQueries()
+        : datasource.settings.maxConcurrentQueries,
     );
     // 0 means no limit.
     if (numericConcurrencyLimit === 0) return false;
@@ -702,6 +710,18 @@ export class QueryExecutor {
       this.integration.datasource.id,
     );
     return numRunningQueries >= numericConcurrencyLimit;
+  }
+
+  // A runner can live for a long time, and the limit it loaded at the start
+  // may have been raised since. Imported lazily: a static import of
+  // DataSourceModel creates an import cycle (through services/experiments).
+  private async latestMaxConcurrentQueries(): Promise<string | undefined> {
+    const { getDataSourceById } = await import(
+      "back-end/src/models/DataSourceModel"
+    );
+    const loaded = this.integration.datasource;
+    const latest = await getDataSourceById(this.context, loaded.id);
+    return (latest ?? loaded).settings.maxConcurrentQueries;
   }
 
   private setTimer(id: string, timer: NodeJS.Timeout): void {

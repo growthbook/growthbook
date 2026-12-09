@@ -18,6 +18,7 @@ import {
   PiX,
 } from "react-icons/pi";
 import { DetectedColumn } from "shared/types/fact-table";
+import SelectField from "@/components/Forms/SelectField";
 import Button from "@/ui/Button";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
@@ -133,6 +134,7 @@ export default function ColumnMappingRow({
   customValue,
   error,
   markRequired,
+  createable = false,
 }: {
   label: string;
   kind: keyof typeof KIND_ICONS;
@@ -150,6 +152,8 @@ export default function ColumnMappingRow({
   error?: string | null;
   /** Visual required indicator on the label, like TextField's. */
   markRequired?: boolean;
+  /** Lets a column be typed in, for one that hasn't been detected yet. */
+  createable?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -157,7 +161,7 @@ export default function ColumnMappingRow({
   const [backToPicker, setBackToPicker] = useState(false);
   // A value being typed is only flagged once the user leaves the field
   const [touched, setTouched] = useState(false);
-  const selected = validColumn(options, value);
+  const selected = createable ? value : validColumn(options, value);
   // A saved JSON field path was typed in; a plain column the query no longer
   // returns stays in the picker so another can be selected
   const custom =
@@ -200,7 +204,24 @@ export default function ColumnMappingRow({
           <TableCell>
             <Flex align="center" gap="2">
               <Box flexGrow="1" minWidth="0">
-                {custom ? (
+                {createable ? (
+                  <SelectField
+                    size="sm"
+                    aria-label={label}
+                    autoFocus={adding}
+                    value={selected}
+                    onChange={setValue}
+                    placeholder="Select or type a column..."
+                    createable
+                    keepCreatableWhenEmpty
+                    formatCreateLabel={(column) => `Use "${column}"`}
+                    sort={false}
+                    options={options.map((c) => ({
+                      label: c.column,
+                      value: c.column,
+                    }))}
+                  />
+                ) : custom ? (
                   <TextField
                     size="sm"
                     aria-label={label}

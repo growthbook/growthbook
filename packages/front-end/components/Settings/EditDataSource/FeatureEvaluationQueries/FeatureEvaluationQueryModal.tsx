@@ -28,7 +28,10 @@ import {
 import { DetectedColumn } from "shared/types/fact-table";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
-import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import {
+  SQL_BODY_HEIGHT,
+  useSourceTable,
+} from "@/components/SchemaBrowser/useSourceTable";
 import ColumnMappingRow, {
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
@@ -46,8 +49,7 @@ import {
   SourceTableTemplate,
 } from "@/services/factTables";
 import { useAttributeSchema } from "@/services/features";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { DocLink } from "@/components/DocLink";
 import Callout from "@/ui/Callout";
@@ -55,7 +57,6 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { IDENTIFIER_TYPES_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
 import { DataSourceEnvironmentsLine } from "@/components/Settings/EditDataSource/DataSourceEnvironments";
-import styles from "@/components/Settings/EditDataSource/QueryModal.module.scss";
 
 // Text columns with these names usually hold the SDK's attributes as JSON
 const ATTRIBUTE_COLUMN_NAMES = [
@@ -289,7 +290,7 @@ export const FeatureEvaluationQueryModal = ({
   const savedUserIdTypes = featureUsageQuery?.userIdTypes ?? [];
 
   // Editing starts on the mapping, since most edits don't touch the SQL.
-  const [step, setStep] = useState(featureUsageQuery ? 1 : 0);
+  const [page, setPage] = useState(featureUsageQuery ? "configure" : "sql");
   const [sql, setSql] = useState(
     () => featureUsageQuery?.query ?? DEFAULT_QUERY,
   );
@@ -668,7 +669,8 @@ export const FeatureEvaluationQueryModal = ({
   }
 
   return (
-    <PagedModal
+    <ModalPaged
+      open={true}
       trackingEventModalType={
         featureUsageQuery
           ? "edit-feature-usage-query"
@@ -679,185 +681,189 @@ export const FeatureEvaluationQueryModal = ({
           ? "Edit Feature Usage Query"
           : "Add Feature Usage Query"
       }
-      step={step}
-      setStep={setStep}
+      page={page}
+      setPage={setPage}
       submit={submit}
       close={onCancel}
       cta={featureUsageQuery ? "Save" : "Add"}
-      size={step === 0 && mode === "sql" ? "max" : "lg"}
-      disabledMessage={
-        step === 0 && source.loadingColumns ? "Loading columns..." : undefined
-      }
-      ctaEnabled={step > 0 || source.canContinue}
-      overflowAuto={false}
-      autoFocusSelector=""
-      hideNav
-      bodyClassName="p-0"
-      backButton
-      onBackFirstStep={source.backToTableMode}
-    >
-      <Page
-        display="Write SQL"
-        validate={async () => {
-          await validateSql.current?.();
-        }}
-      >
-        <Box
-          p="2"
-          className={mode === "sql" ? styles.sqlBody : styles.scrollBody}
-        >
-          <SourceStep
-            key={mode}
-            source={source}
-            validateRef={validateSql}
-            placeholder={DEFAULT_QUERY}
-            tableHint={
-              <>
-                {isStandardTable ? (
-                  <Callout status="info" size="sm">
-                    GrowthBook standard feature usage table detected. Its
-                    columns are mapped for you.
-                  </Callout>
-                ) : (
-                  <Text size="sm" color="text-mid">
-                    Setting up a new table? Create it with GrowthBook&apos;s
-                    standard columns and you can skip the mapping.{" "}
-                    <DocLink docSection="featureUsageStandardTable">
-                      View the standard table
-                    </DocLink>
-                  </Text>
-                )}
-                {getIdentifierTypesCallout(true)}
-                {environmentsLine}
-              </>
-            }
-          />
-        </Box>
-      </Page>
-
-      <Page display="Configure" enabled={!isStandardTable}>
-        <Box px="4" py="2" className={styles.scrollBody}>
-          <Flex direction="column" gap="3">
-            <SourceSummary
-              table={mode === "table" ? (selectedTable?.path ?? null) : null}
-              sql={querySql}
-              onEdit={() => setStep(0)}
-            />
-
-            {getIdentifierTypesCallout(false)}
-            {environmentsLine}
-
-            <ColumnMappingSection
-              source={source}
-              canRefresh={!!featureUsageQuery}
-              canRunQueries={canRunQueries}
-              columnsDetected={columnsDetected}
-              missingColumns={missingColumns}
-              messages={
-                columnsNeedingQuotes.length ? (
-                  <Callout status="warning" size="sm" mb="2">
-                    {getColumnsNeedingQuotesMessage(columnsNeedingQuotes)}
-                  </Callout>
-                ) : null
-              }
+      size="lg"
+      showSteps={false}
+      onBack={source.backToTableMode}
+      pages={[
+        {
+          id: "sql",
+          label: "Write SQL",
+          size: mode === "sql" ? "max" : undefined,
+          blocked: source.continueBlocked,
+          onNext: () => validateSql.current?.(),
+          content: (
+            <Box
+              style={mode === "sql" ? { height: SQL_BODY_HEIGHT } : undefined}
             >
-              <ColumnMappingRow
-                label="Timestamp"
-                kind="timestamp"
-                tooltip="When the Feature Flag was evaluated."
-                markRequired
-                value={timestampColumn}
-                options={timestampOptions}
-                setValue={setTimestampColumn}
-              />
-              <ColumnMappingRow
-                label="Feature key"
-                kind="feature"
-                tooltip="Which Feature Flag was evaluated."
-                markRequired
-                value={featureKeyColumn}
-                options={featureKeyOptions}
-                setValue={setFeatureKeyColumn}
-              />
-              {OPTIONAL_ROLES.slice(0, 3).map(
-                ({ key, kind, label, tooltip }) => (
-                  <ColumnMappingRow
-                    key={key}
-                    label={label}
-                    kind={kind}
-                    tooltip={tooltip}
-                    value={optionalColumns[key] || ""}
-                    options={getRoleOptions(
-                      key,
-                      columns,
-                      savedRoleColumns[key],
+              <SourceStep
+                key={mode}
+                source={source}
+                validateRef={validateSql}
+                placeholder={DEFAULT_QUERY}
+                tableHint={
+                  <>
+                    {isStandardTable ? (
+                      <Callout status="info" size="sm">
+                        GrowthBook standard feature usage table detected. Its
+                        columns are mapped for you.
+                      </Callout>
+                    ) : (
+                      <Text size="sm" color="text-mid">
+                        Setting up a new table? Create it with GrowthBook&apos;s
+                        standard columns and you can skip the mapping.{" "}
+                        <DocLink docSection="featureUsageStandardTable">
+                          View the standard table
+                        </DocLink>
+                      </Text>
                     )}
+                    {getIdentifierTypesCallout(true)}
+                    {environmentsLine}
+                  </>
+                }
+              />
+            </Box>
+          ),
+        },
+        {
+          id: "configure",
+          label: "Configure",
+          hidden: isStandardTable,
+          content: (
+            <Flex direction="column" gap="3">
+              <SourceSummary
+                table={mode === "table" ? (selectedTable?.path ?? null) : null}
+                sql={querySql}
+                onEdit={() => setPage("sql")}
+              />
+
+              {getIdentifierTypesCallout(false)}
+              {environmentsLine}
+
+              <ColumnMappingSection
+                source={source}
+                canRefresh={!!featureUsageQuery}
+                canRunQueries={canRunQueries}
+                columnsDetected={columnsDetected}
+                missingColumns={missingColumns}
+                messages={
+                  columnsNeedingQuotes.length ? (
+                    <Callout status="warning" size="sm" mb="2">
+                      {getColumnsNeedingQuotesMessage(columnsNeedingQuotes)}
+                    </Callout>
+                  ) : null
+                }
+              >
+                <ColumnMappingRow
+                  label="Timestamp"
+                  kind="timestamp"
+                  tooltip="When the Feature Flag was evaluated."
+                  markRequired
+                  value={timestampColumn}
+                  options={timestampOptions}
+                  setValue={setTimestampColumn}
+                />
+                <ColumnMappingRow
+                  label="Feature key"
+                  kind="feature"
+                  tooltip="Which Feature Flag was evaluated."
+                  markRequired
+                  value={featureKeyColumn}
+                  options={featureKeyOptions}
+                  setValue={setFeatureKeyColumn}
+                />
+                {OPTIONAL_ROLES.slice(0, 3).map(
+                  ({ key, kind, label, tooltip }) => (
+                    <ColumnMappingRow
+                      key={key}
+                      label={label}
+                      kind={kind}
+                      tooltip={tooltip}
+                      value={optionalColumns[key] || ""}
+                      options={getRoleOptions(
+                        key,
+                        columns,
+                        savedRoleColumns[key],
+                      )}
+                      setValue={(v) =>
+                        setOptionalColumns((prev) => ({ ...prev, [key]: v }))
+                      }
+                      onRemove={() =>
+                        setOptionalColumns((prev) => omit(prev, key))
+                      }
+                    />
+                  ),
+                )}
+                {identifierTypes.map((idType) => (
+                  <ColumnMappingRow
+                    key={idType}
+                    label={idType}
+                    kind="identifier"
+                    tooltip="A user-specific or custom identifier."
+                    value={userIdColumns[idType] || ""}
+                    options={identifierOptions}
                     setValue={(v) =>
-                      setOptionalColumns((prev) => ({ ...prev, [key]: v }))
+                      setUserIdColumns((prev) => ({ ...prev, [idType]: v }))
                     }
                     onRemove={() =>
-                      setOptionalColumns((prev) => omit(prev, key))
+                      setUserIdColumns((prev) => omit(prev, idType))
+                    }
+                    error={identifierErrors[idType]}
+                    customValue={
+                      jsonRootNames.length
+                        ? {
+                            label: "Other JSON field...",
+                            placeholder: suggestedRoots.length
+                              ? `${suggestedRoots[0]}.field_name`
+                              : "column.field",
+                          }
+                        : undefined
                     }
                   />
-                ),
-              )}
-              {identifierTypes.map((idType) => (
-                <ColumnMappingRow
-                  key={idType}
-                  label={idType}
-                  kind="identifier"
-                  tooltip="A user-specific or custom identifier."
-                  value={userIdColumns[idType] || ""}
-                  options={identifierOptions}
-                  setValue={(v) =>
-                    setUserIdColumns((prev) => ({ ...prev, [idType]: v }))
-                  }
-                  onRemove={() =>
-                    setUserIdColumns((prev) => omit(prev, idType))
-                  }
-                  error={identifierErrors[idType]}
-                  customValue={
-                    jsonRootNames.length
-                      ? {
-                          label: "Other JSON field...",
-                          placeholder: suggestedRoots.length
-                            ? `${suggestedRoots[0]}.field_name`
-                            : "column.field",
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-              {OPTIONAL_ROLES.slice(3).map(({ key, kind, label, tooltip }) => (
-                <ColumnMappingRow
-                  key={key}
-                  label={label}
-                  kind={kind}
-                  tooltip={tooltip}
-                  value={optionalColumns[key] || ""}
-                  options={getRoleOptions(key, columns, savedRoleColumns[key])}
-                  setValue={(v) =>
-                    setOptionalColumns((prev) => ({ ...prev, [key]: v }))
-                  }
-                  onRemove={() => setOptionalColumns((prev) => omit(prev, key))}
-                />
-              ))}
-              {mode === "table" ? (
-                <PartitionMappingRow
-                  partition={partition}
-                  tooltip="Only reads recent partitions, to limit data scanned"
-                />
+                ))}
+                {OPTIONAL_ROLES.slice(3).map(
+                  ({ key, kind, label, tooltip }) => (
+                    <ColumnMappingRow
+                      key={key}
+                      label={label}
+                      kind={kind}
+                      tooltip={tooltip}
+                      value={optionalColumns[key] || ""}
+                      options={getRoleOptions(
+                        key,
+                        columns,
+                        savedRoleColumns[key],
+                      )}
+                      setValue={(v) =>
+                        setOptionalColumns((prev) => ({ ...prev, [key]: v }))
+                      }
+                      onRemove={() =>
+                        setOptionalColumns((prev) => omit(prev, key))
+                      }
+                    />
+                  ),
+                )}
+                {mode === "table" ? (
+                  <PartitionMappingRow
+                    partition={partition}
+                    tooltip="Only reads recent partitions, to limit data scanned"
+                  />
+                ) : null}
+              </ColumnMappingSection>
+              {identifierTypes.length ? (
+                <Text size="sm" color="text-mid">
+                  If apps send an ID in different attributes, combine them in
+                  the SQL, for example with COALESCE.
+                </Text>
               ) : null}
-            </ColumnMappingSection>
-            {identifierTypes.length ? (
-              <Text size="sm" color="text-mid">
-                If apps send an ID in different attributes, combine them in the
-                SQL, for example with COALESCE.
-              </Text>
-            ) : null}
-          </Flex>
-        </Box>
-      </Page>
-    </PagedModal>
+            </Flex>
+          ),
+        },
+      ]}
+    />
   );
 };

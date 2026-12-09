@@ -70,8 +70,11 @@ export function RowFilterInput({
   setValue,
   factTable,
   hideSampleRows = false,
+  hideLabel = false,
 }: {
   hideSampleRows?: boolean;
+  // For a labelled card row; sample rows then sit beside the add actions.
+  hideLabel?: boolean;
   value: RowFilter[];
   setValue: (value: RowFilter[]) => void;
   factTable: Pick<
@@ -84,18 +87,18 @@ export function RowFilterInput({
     [factTable],
   );
 
+  const sampleRows = hideSampleRows ? null : (
+    <SampleRowsButton factTable={factTable} value={value} setValue={setValue} />
+  );
+
   return (
     <Flex direction="column" gap="2">
-      <Flex align="center" justify="between" gap="2">
-        <Text weight="semibold">Row filter</Text>
-        {!hideSampleRows && (
-          <SampleRowsButton
-            factTable={factTable}
-            value={value}
-            setValue={setValue}
-          />
-        )}
-      </Flex>
+      {hideLabel ? null : (
+        <Flex align="center" justify="between" gap="2">
+          <Text weight="semibold">Row filter</Text>
+          {sampleRows}
+        </Flex>
+      )}
       <RowFilterEditorRows
         key={factTable.id}
         value={value}
@@ -103,7 +106,11 @@ export function RowFilterInput({
         columnSource={columnSource}
         dateInputWidth={260}
       />
-      <RowFilterActions onAdd={(filter) => setValue([...value, filter])} />
+      {/* Right after the add actions, not across a wide row from them. */}
+      <Flex align="center" gap="4" wrap="wrap">
+        <RowFilterActions onAdd={(filter) => setValue([...value, filter])} />
+        {hideLabel ? sampleRows : null}
+      </Flex>
     </Flex>
   );
 }

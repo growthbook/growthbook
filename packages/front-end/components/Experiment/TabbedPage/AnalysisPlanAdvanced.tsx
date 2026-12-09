@@ -1,7 +1,10 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { getExposureQueryIdentifierTypes } from "shared/util";
-import { expandMetricGroups } from "shared/experiments";
+import {
+  expandMetricGroups,
+  isDimensionOfferedForProject,
+} from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
   getUnsetAnalysisSettings,
@@ -152,6 +155,7 @@ export default function AnalysisPlanAdvanced({
   manageOverrides,
   manageOverridesBlockedReason = null,
   canEdit,
+  savedUnitDimensionIds,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -171,6 +175,8 @@ export default function AnalysisPlanAdvanced({
   /** Why the override editor couldn't change anything here. */
   manageOverridesBlockedReason?: string | null;
   canEdit: boolean;
+  /** The saved experiment's ids, kept offered so an unsaved removal can be undone. */
+  savedUnitDimensionIds: string[];
 }) {
   const {
     getDatasourceById,
@@ -274,7 +280,11 @@ export default function AnalysisPlanAdvanced({
             .filter(
               (d) =>
                 d.datasource === datasourceId &&
-                (!identifierType || d.userIdType === identifierType),
+                (!identifierType || d.userIdType === identifierType) &&
+                isDimensionOfferedForProject(d, experiment.project, [
+                  ...savedUnitDimensionIds,
+                  ...(experiment.precomputedUnitDimensionIds ?? []),
+                ]),
             )
             .map((d) => ({ label: d.name, value: d.id }))
         : [],
@@ -284,6 +294,9 @@ export default function AnalysisPlanAdvanced({
       dimensions,
       identifierType,
       hasCommercialFeature,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+      savedUnitDimensionIds,
     ],
   );
   const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];

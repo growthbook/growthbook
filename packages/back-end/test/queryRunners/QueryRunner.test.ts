@@ -32,6 +32,10 @@ import {
 } from "./queryMocks";
 
 jest.mock("back-end/src/models/QueryModel");
+// A query waiting on a slot re-reads its data source's concurrency limit.
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  getDataSourceById: async () => null,
+}));
 
 // The automocked heartbeat resolves nowhere by default, and the runner calls
 // `.catch` on it inside a timer callback.
