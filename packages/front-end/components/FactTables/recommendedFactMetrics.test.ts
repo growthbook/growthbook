@@ -156,6 +156,29 @@ it("skips id-like, identifier and deleted numeric columns", () => {
   ).toEqual(["amount per User"]);
 });
 
+it("treats a column as id-like only when id is a standalone word or suffix", () => {
+  const idLike = ["id", "user_id", "orderId", "order-id", "USER_ID"];
+  const notIdLike = ["amount_paid", "prepaid", "bid", "paid", "valid"];
+  const result = getRecommendedFactMetrics(
+    table(
+      [...idLike, ...notIdLike].map((name) =>
+        column(name, "number", {
+          numberFormat: name === "amount_paid" ? "currency" : "",
+        }),
+      ),
+    ),
+    [],
+    noOrg,
+  );
+  expect(
+    result
+      .filter(
+        (m) => m.reason.kind === "currency" || m.reason.kind === "numeric",
+      )
+      .map((m) => m.numerator.column),
+  ).toEqual(notIdLike);
+});
+
 it("keeps a suggestion when the existing Fact Metric aggregates differently", () => {
   const result = names(table([column("revenue", "number")]), [
     metric("ft_target", "mean", { column: "revenue", aggregation: "max" }),
