@@ -77,7 +77,6 @@ import { FeatureChangeSections } from "./ChangeCards";
 import ReviewerList, { AskReviewers, PersonAvatar } from "./ReviewerList";
 import { canRequestReviewNow } from "./reviewerAsks";
 import ReviewScroll, {
-  approveButton,
   PHONE_QUERY,
   type ReviewPopover,
   type RibbonTools,
@@ -460,9 +459,6 @@ function ReviewContent({
   const changesFrom = reviewVersions(view);
 
   const p = view.permissions;
-  const myVerdict =
-    IN_REVIEW.includes(view.status) &&
-    view.verdicts.some((v) => v.userId === userId && !v.stale);
   const canRecall = p.canRecall && IN_REVIEW.includes(view.status);
   const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of, by name or through a team; for
@@ -725,21 +721,16 @@ function ReviewContent({
       </Box>
       {canReview &&
         (tools.verdictMenu ??
-          (p.canApprove && !myVerdict
-            ? reviewPopover(approveButton(), {
-                decisionOnOpen: "approve",
-                onPublish: tools.continueToPublish,
-              })
-            : reviewPopover(
-                <Button
-                  variant={reviewAskedOfMe ? "solid" : "outline"}
-                  icon={<PiCaretDown />}
-                  iconPosition="right"
-                >
-                  Review
-                </Button>,
-                { onPublish: tools.continueToPublish },
-              )))}
+          reviewPopover(
+            <Button
+              variant={reviewAskedOfMe ? "solid" : "outline"}
+              icon={<PiCaretDown />}
+              iconPosition="right"
+            >
+              Review
+            </Button>,
+            { onPublish: tools.continueToPublish },
+          ))}
       {quickAction(tools)}
     </>
   );
