@@ -28,17 +28,30 @@ const xsStyle: CSSProperties = {
   minWidth: "16px",
 };
 
+// Each size's height: a round badge is at least as wide, so a short label such
+// as a count sits in a circle rather than a squeezed pill.
+const ROUND_MIN_WIDTH: Record<Size, string> = {
+  xs: "16px",
+  sm: "20px",
+  md: "24px",
+  lg: "28px",
+};
+
 export default forwardRef<HTMLDivElement, Props>(function Badge(
   { label, title, size = "sm", style, ...props }: Props,
   ref,
 ) {
   const resolvedSize = size === "xs" ? "1" : radixSize(size);
+  const round: CSSProperties =
+    props.radius === "full"
+      ? { minWidth: ROUND_MIN_WIDTH[size], justifyContent: "center" }
+      : {};
   // Center the badge against adjacent text when rendered inline (e.g. next to a
   // tab label). No-op for flex/grid children, which ignore vertical-align.
   const resolvedStyle: CSSProperties =
     size === "xs"
-      ? { verticalAlign: "middle", ...xsStyle, ...style }
-      : { verticalAlign: "middle", ...style };
+      ? { verticalAlign: "middle", ...xsStyle, ...round, ...style }
+      : { verticalAlign: "middle", ...round, ...style };
 
   return (
     <RadixBadge

@@ -88,7 +88,13 @@ export default function RuleCard({
 }: Props) {
   // Its values' copy and fullscreen buttons show while it's hovered.
   return (
-    <Card className={clsx(cornerStyles.hoverActions, styles.card)}>
+    <Card
+      className={clsx(
+        cornerStyles.hoverActions,
+        styles.card,
+        index === undefined && styles.noIndex,
+      )}
+    >
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
         <Flex align="start" gap="2" mb="2">
