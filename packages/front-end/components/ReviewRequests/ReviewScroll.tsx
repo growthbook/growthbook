@@ -1886,7 +1886,7 @@ export default function ReviewScroll({
 
   // On a phone, comments open in a sheet above the bar.
   const commentSheet = inline && (
-    <div className={clsx(styles.reveal, sheetShown && styles.revealOpen)}>
+    <div className={clsx(styles.sheetSlot, sheetShown && styles.sheetSlotOpen)}>
       <div>
         <div className={styles.sheet}>
           <Flex align="center" mb="2">

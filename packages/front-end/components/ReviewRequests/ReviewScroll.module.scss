@@ -487,8 +487,35 @@ button.decisionBox {
   gap: var(--space-2);
 }
 
+// The comment sheet slides up from behind the bar, as a bottom sheet rises.
+.sheetSlot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  transform: translateY(calc(100% + var(--space-2)));
+  visibility: hidden;
+  transition:
+    transform 0.18s ease-in,
+    visibility 0s 0.18s;
+
+  &.sheetSlotOpen {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &.sheetSlotOpen {
+      transition: none;
+    }
+  }
+}
+
 .dock {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
