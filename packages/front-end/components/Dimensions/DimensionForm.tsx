@@ -49,7 +49,8 @@ const TIMING_HELP: Record<DimensionTiming, string> = {
 const DimensionForm: FC<{
   close: () => void;
   current: Partial<DimensionInterface>;
-}> = ({ close, current }) => {
+  noun?: string;
+}> = ({ close, current, noun = "Dimension" }) => {
   const { apiCall } = useAuth();
   const { userId } = useUser();
   const { getDatasourceById, datasources, mutateDefinitions, project } =
@@ -116,7 +117,7 @@ const DimensionForm: FC<{
       <ModalStandard
         open
         trackingEventModalType=""
-        header={current.id ? "Edit Dimension" : "Add Dimension"}
+        header={`${current.id ? "Edit" : "Add"} ${noun}`}
         size="md"
         close={close}
         submit={validatedSubmit(form, async (value) => {

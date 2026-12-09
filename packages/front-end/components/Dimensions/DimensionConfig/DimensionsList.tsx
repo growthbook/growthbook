@@ -223,6 +223,7 @@ export default function DimensionsList() {
         <DimensionForm
           close={() => setDimensionForm(null)}
           current={dimensionForm}
+          noun="SQL Dimension"
         />
       )}
       {editingPrecompute && (
@@ -547,7 +548,7 @@ function QueryCoverage({
         display="inline-flex"
       >
         {unused.length ? (
-          <Text color="text-low">{`${used.length} of ${all.length} queries`}</Text>
+          <Text color="text-low">{`${used.length} of ${all.length} ${all.length === 1 ? "query" : "queries"}`}</Text>
         ) : (
           <PiCheck />
         )}
