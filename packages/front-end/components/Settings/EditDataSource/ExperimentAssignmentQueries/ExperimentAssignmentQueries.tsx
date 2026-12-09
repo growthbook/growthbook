@@ -31,7 +31,6 @@ import ProjectBadges from "@/components/ProjectBadges";
 import UITooltip from "@/ui/Tooltip";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
 
 type ExperimentAssignmentQueriesProps = DataSourceQueryEditingModalBaseProps;
 type UIMode = "view" | "edit" | "add" | "dimension";
@@ -167,20 +166,21 @@ export const ExperimentAssignmentQueries: FC<
         Queries that return a list of experiment variation assignment events.
         Returns a record of which experiment variation was assigned to each
         user.
-      </p>
-      {dimensionsPage && experimentExposureQueries.length > 0 && (
-        <Box mb="3">
-          <Text color="text-mid">
-            Add dimension columns by editing an assignment query. Set
-            pre-computing and values on the Dimensions page.{" "}
+        {dimensionsPage && experimentExposureQueries.length > 0 && (
+          <>
+            {" "}
+            Queries can also return dimension columns, which can be pre-computed
+            and used for post-stratification. To pre-compute them and set their
+            values, go to the{" "}
             <Link
               href={`/dimensions?datasource=${encodeURIComponent(dataSource.id)}`}
             >
-              Manage Dimensions
+              Dimensions page
             </Link>
-          </Text>
-        </Box>
-      )}
+            .
+          </>
+        )}
+      </p>
 
       {/* region Empty state */}
       {experimentExposureQueries.length === 0 ? (
