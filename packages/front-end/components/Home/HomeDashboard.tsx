@@ -71,6 +71,7 @@ function PickedDashboard({
     !!shown &&
     currentProject !== null &&
     isProjectDefaultDashboard(currentProject, shown);
+  const pickActive = !!pickId && shown?.id === pickId;
   const dateRange = shown?.globalControls?.dateRange;
   const state: Loadable<null> = loading
     ? { status: "loading" }
@@ -91,7 +92,7 @@ function PickedDashboard({
               project={currentProject}
               projects={projects}
               selected={shown}
-              pickActive={!!pickId && shown?.id === pickId}
+              pickActive={pickActive}
               onPick={setPickId}
               onClearPick={() => setPickId(null)}
               onSetDefault={onSetDefault}
@@ -101,7 +102,12 @@ function PickedDashboard({
               <Tooltip
                 content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
               >
-                <Badge label="Project default" color="violet" tabIndex={0} />
+                <Badge
+                  label="Project default"
+                  color="violet"
+                  radius="full"
+                  tabIndex={0}
+                />
               </Tooltip>
             ) : null}
             {dateRange ? (
