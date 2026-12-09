@@ -25,6 +25,7 @@ import {
   assertClusterExperimentMetricsSupported,
   assertValidBucketVersions,
   assertValidReleasedVariationId,
+  assertValidSwitchbackExperimentConfig,
   createMetric,
   getExperimentMetricById,
   normalizeStatusUpdateScheduleChanges,
@@ -2504,5 +2505,71 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
     expect(() => run("ft_subunit")).toThrow(
       /Activation metrics aren't supported for cluster experiments/,
     );
+  });
+});
+
+describe("assertValidSwitchbackExperimentConfig schedule", () => {
+  // metricMap/metricGroups are passed, so context is never dereferenced.
+  const context = {} as unknown as Parameters<
+    typeof assertValidSwitchbackExperimentConfig
+  >[0]["context"];
+
+  const run = (
+    schedule: Parameters<
+      typeof assertValidSwitchbackExperimentConfig
+    >[0]["schedule"],
+  ) =>
+    assertValidSwitchbackExperimentConfig({
+      context,
+      isSwitchback: true,
+      variationCount: 2,
+      phases: [],
+      schedule,
+      metricMap: new Map(),
+      metricGroups: [],
+    });
+
+  it("accepts a valid effective schedule", async () => {
+    await expect(
+      run({ switchbackScheduleValue: 24, switchbackScheduleUnit: "hours" }),
+    ).resolves.toBeUndefined();
+  });
+
+  // Regression: a partial update that clears/leaves an invalid schedule used to
+  // pass (the body-only Zod check only ran when isSwitchback was resent), then
+  // getSwitchbackScheduleHours returned null and analysis silently fell back to
+  // an ordinary experiment. The merged schedule must now be rejected here.
+  it("rejects a non-positive period from the merged schedule", async () => {
+    await expect(
+      run({ switchbackScheduleValue: 0, switchbackScheduleUnit: "hours" }),
+    ).rejects.toThrow(/positive duration/);
+  });
+
+  it("rejects a burn-in that exceeds the allowed fraction of the period", async () => {
+    await expect(
+      run({
+        switchbackScheduleValue: 24,
+        switchbackScheduleUnit: "hours",
+        switchbackBurnInValue: 48,
+        switchbackBurnInUnit: "hours",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("does not run schedule checks when the experiment is not a switchback", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig({
+        context,
+        isSwitchback: false,
+        variationCount: 1,
+        phases: [],
+        schedule: {
+          switchbackScheduleValue: 0,
+          switchbackScheduleUnit: "hours",
+        },
+        metricMap: new Map(),
+        metricGroups: [],
+      }),
+    ).resolves.toBeUndefined();
   });
 });

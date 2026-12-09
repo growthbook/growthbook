@@ -2434,15 +2434,6 @@ const updateExperimentBody = z
         path: ["isSwitchback"],
       });
     }
-    if (body.isSwitchback) {
-      for (const message of getSwitchbackScheduleErrors(body)) {
-        ctx.addIssue({
-          code: "custom",
-          message,
-          path: ["switchbackScheduleValue"],
-        });
-      }
-    }
   });
 
 const postExperimentStartBody = z

@@ -408,6 +408,20 @@ export const updateExperiment = createApiRequestHandler(
     isSwitchback: effectiveIsSwitchback,
     variationCount: (payload.variations ?? experiment.variations).length,
     phases: payload.phases ?? experiment.phases,
+    schedule: {
+      switchbackScheduleValue:
+        payload.switchbackScheduleValue ?? experiment.switchbackScheduleValue,
+      switchbackScheduleUnit:
+        payload.switchbackScheduleUnit ?? experiment.switchbackScheduleUnit,
+      switchbackBurnInValue:
+        payload.switchbackBurnInValue ?? experiment.switchbackBurnInValue,
+      switchbackBurnInUnit:
+        payload.switchbackBurnInUnit ?? experiment.switchbackBurnInUnit,
+      switchbackBurnOutValue:
+        payload.switchbackBurnOutValue ?? experiment.switchbackBurnOutValue,
+      switchbackBurnOutUnit:
+        payload.switchbackBurnOutUnit ?? experiment.switchbackBurnOutUnit,
+    },
     goalMetrics:
       payload.metrics ?? datasourceDrops.goalMetrics ?? experiment.goalMetrics,
     secondaryMetrics:

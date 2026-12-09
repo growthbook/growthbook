@@ -134,6 +134,7 @@ import {
   ScheduledStopPlan,
   resolveSavedGroupsInput,
   DagNode,
+  getSwitchbackScheduleErrors,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -674,6 +675,7 @@ export function getSnapshotMetricEligibility({
   datasource,
   exposureQueryIdentifierType,
   clusterSubUnitIdentifier,
+  isSwitchback,
 }: {
   metricId: string;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -681,18 +683,35 @@ export function getSnapshotMetricEligibility({
   datasource?: DataSourceInterface;
   exposureQueryIdentifierType?: string;
   clusterSubUnitIdentifier?: string | null;
+  isSwitchback?: boolean;
 }): SnapshotMetricEligibility {
   if (!clusterSubUnitIdentifier) {
-    return {
-      allowed: isJoinableMetric({
+    if (
+      !isJoinableMetric({
         metricId,
         metricMap,
         factTableMap,
         identifierType: exposureQueryIdentifierType,
         datasource,
-      }),
-      clusterLevel: null,
-    };
+      })
+    ) {
+      return { allowed: false, clusterLevel: null };
+    }
+    if (isSwitchback) {
+      const metric = metricMap.get(metricId);
+      // Be lenient with unknown metrics; the query builder surfaces them.
+      if (metric) {
+        const eligibility = getSwitchbackMetricEligibility(metric);
+        if (!eligibility.allowed) {
+          return {
+            allowed: false,
+            reason: eligibility.reason,
+            clusterLevel: null,
+          };
+        }
+      }
+    }
+    return { allowed: true, clusterLevel: null };
   }
 
   const metric = metricMap.get(metricId);
@@ -720,6 +739,7 @@ export function createMetricEligibilityResolver(params: {
   datasource?: DataSourceInterface;
   exposureQueryIdentifierType?: string;
   clusterSubUnitIdentifier?: string | null;
+  isSwitchback?: boolean;
 }): {
   getMetricEligibility: (metricId: string) => SnapshotMetricEligibility;
   isEligible: (metricId: string) => boolean;
@@ -803,6 +823,20 @@ export function getSnapshotSettings({
     ? experiment.clusterSubUnitIdentifier
     : undefined;
 
+  const switchbackSchedule = experiment.isSwitchback
+    ? getSwitchbackScheduleHours(experiment)
+    : null;
+  const switchbackSettings: SnapshotSwitchbackSettings | undefined =
+    switchbackSchedule
+      ? {
+          periodHours: switchbackSchedule.periodHours,
+          burnInHours: switchbackSchedule.burnInHours,
+          burnOutHours: switchbackSchedule.burnOutHours,
+          randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+          periodAnchorDate: phase.dateStarted,
+        }
+      : undefined;
+
   if (experiment.isSwitchback && dimension) {
     const isUserRandomized = !clusterSubUnitIdentifier;
     if (!isUserRandomized) {
@@ -825,6 +859,7 @@ export function getSnapshotSettings({
     datasource,
     exposureQueryIdentifierType,
     clusterSubUnitIdentifier,
+    isSwitchback: !!switchbackSettings,
   });
 
   // expand metric groups and scrub metrics that can't be analyzed
@@ -998,19 +1033,6 @@ export function getSnapshotSettings({
                   windowUnit: experiment.banditConversionWindowUnit,
                 }
               : undefined,
-        }
-      : undefined;
-
-  const switchbackSchedule = experiment.isSwitchback
-    ? getSwitchbackScheduleHours(experiment)
-    : null;
-  const switchbackSettings: SnapshotSwitchbackSettings | undefined =
-    switchbackSchedule
-      ? {
-          periodHours: switchbackSchedule.periodHours,
-          burnInHours: switchbackSchedule.burnInHours,
-          burnOutHours: switchbackSchedule.burnOutHours,
-          randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
         }
       : undefined;
 
@@ -5705,6 +5727,7 @@ export async function assertValidSwitchbackExperimentConfig({
   isSwitchback,
   variationCount,
   phases,
+  schedule,
   goalMetrics,
   secondaryMetrics,
   guardrailMetrics,
@@ -5716,6 +5739,14 @@ export async function assertValidSwitchbackExperimentConfig({
   isSwitchback?: boolean | null;
   variationCount: number;
   phases: SwitchbackPhaseWeights[];
+  schedule?: {
+    switchbackScheduleValue?: number | null;
+    switchbackScheduleUnit?: "hours" | "days" | null;
+    switchbackBurnInValue?: number | null;
+    switchbackBurnInUnit?: "hours" | "days" | null;
+    switchbackBurnOutValue?: number | null;
+    switchbackBurnOutUnit?: "hours" | "days" | null;
+  };
   goalMetrics?: string[];
   secondaryMetrics?: string[];
   guardrailMetrics?: string[];
@@ -5727,6 +5758,13 @@ export async function assertValidSwitchbackExperimentConfig({
 
   if (variationCount !== 2) {
     throw new Error("Switchback experiments must have exactly 2 variations.");
+  }
+
+  if (schedule) {
+    const scheduleError = getSwitchbackScheduleErrors(schedule)[0];
+    if (scheduleError) {
+      throw new Error(scheduleError);
+    }
   }
 
   for (const phase of phases) {
