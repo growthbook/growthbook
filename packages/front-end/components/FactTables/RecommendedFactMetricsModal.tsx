@@ -72,7 +72,7 @@ export default function RecommendedFactMetricsModal({
   return (
     <ModalStandard
       open
-      header="Review suggested Fact Metrics"
+      header="Review Suggested Fact Metrics"
       cta={`Create ${selected.length} Fact Metric${selected.length === 1 ? "" : "s"}`}
       ctaEnabled={selected.length > 0}
       ctaDisabledReason="Select at least one Fact Metric"
