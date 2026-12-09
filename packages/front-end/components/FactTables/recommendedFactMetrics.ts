@@ -250,21 +250,18 @@ export function getRecommendedFactMetrics(
   const idColumns = factTable.userIdTypes.map((t) =>
     getFactTableIdColumn(factTable, t),
   );
-  factTable.columns
-    .filter(
-      (c) =>
-        c.datatype === "number" &&
-        !c.deleted &&
-        !/id$/i.test(c.column) &&
-        !idColumns.includes(c.column),
-    )
-    .forEach((column) => {
-      add(
-        "mean",
-        { kind: column.numberFormat === "currency" ? "currency" : "numeric" },
-        { column },
-      );
-    });
+  const isSummable = (c: ColumnInterface) =>
+    c.datatype === "number" &&
+    !c.deleted &&
+    !/id$/i.test(c.column) &&
+    !idColumns.includes(c.column);
+  factTable.columns.filter(isSummable).forEach((column) => {
+    add(
+      "mean",
+      { kind: column.numberFormat === "currency" ? "currency" : "numeric" },
+      { column },
+    );
+  });
 
   factTable.columns
     .filter(
@@ -296,7 +293,10 @@ export function getRecommendedFactMetrics(
   getOrgPatterns(factTable, org).forEach((pattern) => {
     const column = pattern.numerator ? targetColumn(pattern.numerator) : null;
     const filterColumn = pattern.filter ? targetColumn(pattern.filter) : null;
-    if ((pattern.numerator && !column) || (pattern.filter && !filterColumn)) {
+    if (
+      (pattern.numerator && !(column && isSummable(column))) ||
+      (pattern.filter && !filterColumn)
+    ) {
       return;
     }
     add(
