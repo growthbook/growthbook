@@ -1,4 +1,5 @@
 import { DEFAULT_TARGET_MDE } from "shared/constants";
+import type { SnapshotPriorSelection } from "shared/validators";
 import type { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 
 export type BusinessMetricLists = Pick<
@@ -18,11 +19,13 @@ export function getMetricStatsEngineInputs(
     properPrior: boolean;
     properPriorMean: number;
     properPriorStdDev: number;
+    customPrior?: SnapshotPriorSelection;
     targetMDE?: number;
   },
   settings: BusinessMetricLists,
 ) {
   return {
+    ...(priors.customPrior ? { customPrior: priors.customPrior } : {}),
     properPrior: priors.properPrior,
     properPriorMean: priors.properPriorMean,
     properPriorStdDev: priors.properPriorStdDev,

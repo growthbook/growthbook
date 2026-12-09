@@ -408,6 +408,15 @@ export class SnapshotInProgressError extends ApiError<"snapshot_in_progress"> {
   }
 }
 
+export class SnapshotPriorConflictError extends Error {
+  constructor() {
+    super(
+      "The phase or its fitted prior changed while planning this snapshot. Refresh again.",
+    );
+    this.name = "SnapshotPriorConflictError";
+  }
+}
+
 export type NewMetricsUpdateUnavailableReason =
   ApiErrorDetails<"new_metrics_update_unavailable">["reason"];
 

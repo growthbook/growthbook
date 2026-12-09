@@ -354,6 +354,39 @@ Additionally, you can use experiment metric overrides to further customize these
 
 You can read more about Bayesian priors on [our statistical details page](/statistics/details).
 
+#### Fitted mixture priors
+
+If you fit a mixture of normal distributions to past experiments, you can use it as the prior for a Fact Metric. Set `customPrior` when you [update the metric through the REST API](/api/fact-metrics/operation/updateFactMetric).
+
+For example, suppose most experiments have very small effects on a metric, but a few have larger effects. The prior below puts 80% of its weight on a normal distribution with a standard deviation of 0.1% relative lift and 20% on a wider one with a standard deviation of 1%. Both are centered at zero.
+
+```json
+{
+  "customPrior": {
+    "type": "normalMixture",
+    "versions": [
+      {
+        "effectiveFrom": "2026-11-02",
+        "fitCutoff": "2026-11-01",
+        "appliesTo": { "exposureQueryIds": ["assignment"] },
+        "components": [
+          { "mean": 0, "stddev": 0.001, "weight": 0.8 },
+          { "mean": 0, "stddev": 0.01, "weight": 0.2 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For overall Bayesian results, GrowthBook uses the latest version in effect when the phase started. In this example, the phase must start on or after November 2 (UTC) and use the `assignment` exposure query. An experiment-level prior override takes precedence. If the standard error of relative lift exceeds `maxStandardError`, GrowthBook skips the fitted prior in both the relative and absolute views.
+
+When GrowthBook uses the fitted prior, you'll see **Adjusted estimate** in the results table. Click the metric and open **Stats Adjustments** to compare it with **Observed lift (flat prior)**.
+
+To publish a new fit, keep the existing versions and add one with a later `effectiveFrom`. Its `fitCutoff` must be before that date. To withdraw a fit for new phases, add a version with `withdrawn: true`. A metric can have up to 120 versions plus a final withdrawal.
+
+Each phase keeps its prior when you refresh results or reorder phases. If you correct a phase's start date, GrowthBook uses the new date on the next refresh. Earlier snapshots keep their results. If the metric already had a successful comparison in that phase before you published its first fit, it keeps its original analysis.
+
 ## Metric Slices
 
 <CommercialFeature feature="metric-slices" />

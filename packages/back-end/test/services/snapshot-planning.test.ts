@@ -629,6 +629,113 @@ describe("snapshot planning", () => {
     });
   });
 
+  it("freezes the fit on the overall metric and carries it into a report on the same population", () => {
+    const fixture = makeJoinabilityFixture();
+    const { metricMap, datasource } = fixture;
+    const id = "m_joinable";
+    const customPrior = {
+      type: "normalMixture" as const,
+      versions: [
+        {
+          effectiveFrom: "2024-12-01",
+          fitCutoff: "2024-11-30",
+          components: [{ mean: 0, stddev: 0.01, weight: 1 }],
+        },
+      ],
+    };
+    const original = metricMap.get(id)!;
+    metricMap.set(id, {
+      ...original,
+      customPrior,
+    } as ExperimentMetricInterface);
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: [id],
+      metricOverrides: [],
+    });
+    const args = {
+      ...fixture,
+      experiment,
+      dimension: null,
+      phaseIndex: 0,
+      metricGroups: [],
+      orgPriorSettings: undefined,
+      regressionAdjustmentEnabled: false,
+    };
+    const sourceSettings = getSnapshotSettings(args);
+    const selected = sourceSettings.metricSettings.find((m) => m.id === id)
+      ?.computedSettings?.customPrior;
+    expect(selected).toMatchObject({
+      prior: {
+        version: "2024-12-01",
+        components: customPrior.versions[0].components,
+      },
+    });
+    expect(
+      sourceSettings.metricSettings
+        .filter((m) => m.id !== id)
+        .every((m) => !m.computedSettings?.customPrior),
+    ).toBe(true);
+    metricMap.set(id, original);
+    const refresh = (
+      overrides: Partial<
+        ExperimentSnapshotReportInterface["experimentAnalysisSettings"]
+      > = {},
+      previous = sourceSettings,
+    ) =>
+      getReportSnapshotSettings({
+        ...args,
+        sourceSettings: previous,
+        analysisSettings: makeAnalysisSettings(),
+        report: {
+          experimentAnalysisSettings: {
+            datasource: datasource.id,
+            exposureQueryId: "exposure_user",
+            goalMetrics: [id],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+            trackingKey: sourceSettings.experimentId,
+            ...overrides,
+          },
+          experimentMetadata: {
+            phases: experiment.phases,
+            variations: experiment.variations,
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+      });
+    const selection = (settings: typeof sourceSettings) =>
+      settings.metricSettings.find((m) => m.id === id)?.computedSettings
+        ?.customPrior;
+    expect(selection(refresh())).toEqual(selected);
+    const overrides: Partial<
+      ExperimentSnapshotReportInterface["experimentAnalysisSettings"]
+    > = {
+      metricOverrides: [
+        { id, properPriorOverride: true, properPriorEnabled: true },
+      ],
+    };
+    for (const [changes, reason] of [
+      [{ segment: "new_segment" }, "population"],
+      [{ trackingKey: "another_experiment" }, "population"],
+      [{ activationMetric: "activation" }, "population"],
+      [{ dateStarted: new Date("2024-11-30T23:59:59Z") }, "noVersion"],
+      [overrides, "experimentOverride"],
+    ] as const) {
+      const changed = refresh(changes);
+      expect(selection(changed)).toEqual({ skipped: reason });
+      const stillChanged = refresh(changes, changed);
+      expect(selection(stillChanged)).toEqual({ skipped: reason });
+      expect(selection(refresh({}, stillChanged))).toEqual(selected);
+    }
+    const removed = refresh({ goalMetrics: [] });
+    expect(selection(removed)).toBeUndefined();
+    expect(selection(refresh({}, removed))).toEqual(selected);
+    expect(
+      selection(refresh({ dateStarted: new Date("2024-12-01T00:00:00Z") })),
+    ).toEqual(selected);
+  });
+
   it("sizes a holdout's analysis window from a lagged end date", () => {
     const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
       makeJoinabilityFixture();

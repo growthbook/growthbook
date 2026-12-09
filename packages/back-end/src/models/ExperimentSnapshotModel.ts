@@ -49,7 +49,7 @@ import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { queriesSchema } from "./QueryModel";
 import { Context } from "./BaseModel";
-import { getExperimentById } from "./ExperimentModel";
+import { getExperimentById, pinSnapshotPriors } from "./ExperimentModel";
 
 const experimentSnapshotTrafficObject = {
   _id: false,
@@ -1819,6 +1819,25 @@ export async function createExperimentSnapshotModel({
   );
   if (data.hasChunkedAnalyses && !hasPopulatedAnalysisResults) {
     throw new Error("Snapshot already has chunked analyses.");
+  }
+
+  if (data.type === "standard" && !data.dimension) {
+    const selections = data.settings.metricSettings.flatMap(
+      ({ id, computedSettings }) =>
+        computedSettings?.customPrior
+          ? [{ metric: id, selection: computedSettings.customPrior }]
+          : [],
+    );
+    if (selections.length) {
+      await pinSnapshotPriors(
+        context.org.id,
+        data.experiment,
+        data.phase,
+        data.settings.startDate,
+        selections,
+        data.settings.priorPhaseKey,
+      );
+    }
   }
 
   const snapshotData = omit(data, [

@@ -123,6 +123,7 @@ export type PhaseVariation = z.infer<typeof phaseVariation>;
 
 export const experimentPhase = z
   .object({
+    priorPhaseKey: z.string().optional(),
     dateStarted: z.date(),
     dateEnded: z.date().optional(),
     name: z.string().min(1),

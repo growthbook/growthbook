@@ -946,6 +946,7 @@ const PHASE_FIELD_ACTIONS: Record<keyof ExperimentPhase, ConfirmAction | null> =
     lookbackStartDate: "experiment.phases",
     // A log of past reweights; the weights themselves are variationWeights.
     banditEvents: null,
+    priorPhaseKey: null,
   };
 const PHASE_ACTIONS = Object.entries(PHASE_FIELD_ACTIONS).flatMap(
   ([field, action]) =>

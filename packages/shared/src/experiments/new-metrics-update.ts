@@ -327,6 +327,7 @@ type PlannedMetricSettings = {
     NonNullable<MetricForSnapshot["computedSettings"]>,
     | "regressionAdjustmentEnabled"
     | "properPrior"
+    | "customPrior"
     | "properPriorMean"
     | "properPriorStdDev"
     | "targetMDE"
@@ -491,7 +492,7 @@ export function getPlannedCopiedMetricSettings({
   organizationSettings,
   getMetricById,
 }: {
-  parentSettings: Pick<ExperimentSnapshotSettings, "metricSettings">;
+  parentSettings: Pick<ParentMetricSettings, "metricSettings">;
   experiment: Pick<
     ExperimentInterface,
     | "goalMetrics"
@@ -526,11 +527,20 @@ export function getPlannedCopiedMetricSettings({
     getAllMetricIdsFromExperiment(experiment, false, metricGroups),
   );
   const metricSettings: PlannedMetricSettings[] = [];
-  for (const { id } of parentSettings.metricSettings) {
+  for (const { id, computedSettings } of parentSettings.metricSettings) {
     const definitionMetricId = getDefinitionMetricId(id);
     if (!experimentMetricIds.has(definitionMetricId)) continue;
     const metric = getMetricById(definitionMetricId);
-    if (!metric) {
+    const customPrior = computedSettings?.customPrior;
+    // An override can change which prior applies even when the Gaussian parameters match.
+    const overrideChanged =
+      customPrior &&
+      ("prior" in customPrior || customPrior.version !== undefined) &&
+      ("skipped" in customPrior &&
+        customPrior.skipped === "experimentOverride") !==
+        !!experiment.metricOverrides?.find((o) => o.id === id)
+          ?.properPriorOverride;
+    if (!metric || overrideChanged) {
       metricSettings.push({ id });
       continue;
     }
@@ -560,6 +570,7 @@ export function getPlannedCopiedMetricSettings({
     metricSettings.push({
       id,
       computedSettings: {
+        ...(customPrior ? { customPrior } : {}),
         regressionAdjustmentEnabled:
           metricSnapshotSettings.regressionAdjustmentEnabled,
         properPrior: metricSnapshotSettings.properPrior,

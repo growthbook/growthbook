@@ -121,7 +121,7 @@ const AlignedGraph: FC<Props> = ({
     [sigBarColorNeg, sigBarColorPos] = [sigBarColorPos, sigBarColorNeg];
   }
 
-  if (barType == "violin" && !uplift) {
+  if (barType === "violin" && (!uplift || uplift.dist === "normal_mixture")) {
     barType = "pill";
   }
 

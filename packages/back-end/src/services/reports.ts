@@ -1,3 +1,4 @@
+import type { SnapshotPriorSelection } from "shared/validators";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_METRIC_WINDOW,
@@ -49,6 +50,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  ReportPriorSource,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -312,6 +314,7 @@ function generateWindowSettings(
 
 export function getMetricForSnapshot({
   id,
+  getCustomPrior,
   metricMap,
   settingsForSnapshotMetrics,
   metricOverrides,
@@ -321,6 +324,9 @@ export function getMetricForSnapshot({
   banditConversionWindowUnit,
 }: {
   id: string | null | undefined;
+  getCustomPrior?: (
+    metric: ExperimentMetricInterface,
+  ) => SnapshotPriorSelection | undefined;
   metricMap: Map<string, ExperimentMetricInterface>;
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   metricOverrides?: MetricOverride[];
@@ -332,6 +338,7 @@ export function getMetricForSnapshot({
   if (!id) return null;
   const metric = metricMap.get(id);
   if (!metric) return null;
+  const customPrior = getCustomPrior?.(metric);
 
   // For slice metrics, use the base metric ID for lookups
   const { baseMetricId } = parseSliceMetricId(id);
@@ -357,6 +364,7 @@ export function getMetricForSnapshot({
       userIdTypes: (!isFactMetric(metric) && metric.userIdTypes) || undefined,
     },
     computedSettings: {
+      ...(customPrior ? { customPrior } : {}),
       windowSettings: generateWindowSettings(
         metric,
         overrides,
@@ -523,6 +531,7 @@ export async function createReportSnapshot({
 
   const snapshotSettings = getReportSnapshotSettings({
     report,
+    sourceSettings: snapshotData.settings,
     analysisSettings,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
@@ -601,8 +610,35 @@ export async function createReportSnapshot({
   return snapshot;
 }
 
+function getReportPriorSource(
+  settings?: ExperimentSnapshotSettings,
+): ReportPriorSource | undefined {
+  if (!settings || settings.reportPriorSource)
+    return settings?.reportPriorSource;
+  const metricPriors = settings.metricSettings.flatMap(
+    ({ id, computedSettings }) =>
+      computedSettings?.customPrior
+        ? [{ id, selection: computedSettings.customPrior }]
+        : [],
+  );
+  if (!metricPriors.length) return undefined;
+  return {
+    ...pick(settings, [
+      "experimentId",
+      "activationMetric",
+      "datasourceId",
+      "exposureQueryId",
+      "exposureQueryIdentifierType",
+      "segment",
+      "queryFilter",
+    ]),
+    metricPriors,
+  };
+}
+
 export function getReportSnapshotSettings({
   report,
+  sourceSettings,
   analysisSettings,
   phaseIndex,
   orgPriorSettings,
@@ -614,6 +650,7 @@ export function getReportSnapshotSettings({
   experiment,
 }: {
   report: ExperimentSnapshotReportInterface;
+  sourceSettings?: ExperimentSnapshotSettings;
   analysisSettings: ExperimentSnapshotAnalysisSettings;
   phaseIndex: number;
   orgPriorSettings: MetricPriorSettings | undefined;
@@ -688,6 +725,11 @@ export function getReportSnapshotSettings({
     metricGroups,
   ).filter(isEligible);
 
+  const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const startDate =
+    report.experimentAnalysisSettings.dateStarted ||
+    phase?.dateStarted ||
+    report.dateCreated;
   const endDate = report.experimentAnalysisSettings.dateEnded || new Date();
   const lookbackOverride = getEffectiveLookbackOverride(
     report.experimentAnalysisSettings.attributionModel,
@@ -712,6 +754,21 @@ export function getReportSnapshotSettings({
           }
         : undefined;
 
+  const reportPriorSource = getReportPriorSource(sourceSettings);
+  const reportSettings = report.experimentAnalysisSettings;
+  const sameExposurePopulation =
+    reportPriorSource &&
+    reportPriorSource.experimentId === reportSettings.trackingKey &&
+    (reportPriorSource.activationMetric || null) ===
+      (reportSettings.activationMetric || null) &&
+    reportPriorSource.datasourceId === (reportSettings.datasource || "") &&
+    reportPriorSource.exposureQueryId === reportSettings.exposureQueryId &&
+    reportPriorSource.exposureQueryIdentifierType ===
+      exposureQueryIdentifierType &&
+    (reportPriorSource.segment || "") === (reportSettings.segment || "") &&
+    (reportPriorSource.queryFilter || "") ===
+      (reportSettings.queryFilter || "");
+
   // Use the scrubbed lists so metricSettings lines up with the goal/secondary/
   // guardrail lists returned below (a scrubbed metric must not be queried).
   const metricSettings = getAllExpandedMetricIdsFromExperiment({
@@ -729,6 +786,25 @@ export function getReportSnapshotSettings({
       getMetricForSnapshot({
         id: m,
         metricMap,
+        getCustomPrior: (metric) => {
+          const source = reportPriorSource?.metricPriors.find(
+            (m) => m.id === metric.id,
+          )?.selection;
+          if (!source) return undefined;
+          if (!sameExposurePopulation) return { skipped: "population" };
+          if (
+            "prior" in source &&
+            new Date(startDate).getTime() < Date.parse(source.prior.version)
+          ) {
+            return { skipped: "noVersion" };
+          }
+          if (
+            reportSettings.metricOverrides?.find((o) => o.id === metric.id)
+              ?.properPriorOverride
+          )
+            return { skipped: "experimentOverride" };
+          return source;
+        },
         settingsForSnapshotMetrics,
         metricOverrides: report.experimentAnalysisSettings.metricOverrides,
         decisionFrameworkSettings:
@@ -752,8 +828,8 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
-  const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
+    ...(reportPriorSource ? { reportPriorSource } : {}),
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
     attributionModel:
@@ -764,10 +840,7 @@ export function getReportSnapshotSettings({
     queryFilter: report.experimentAnalysisSettings.queryFilter || "",
     datasourceId: report.experimentAnalysisSettings.datasource || "",
     dimensions: analysisSettings.dimensions.map((id) => ({ id })),
-    startDate:
-      report.experimentAnalysisSettings.dateStarted ||
-      phase?.dateStarted ||
-      report?.dateCreated,
+    startDate,
     endDate: report.experimentAnalysisSettings.dateEnded || new Date(),
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {
