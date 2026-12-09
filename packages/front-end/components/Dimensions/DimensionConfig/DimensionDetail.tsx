@@ -170,6 +170,7 @@ function DimensionDetailContent({
             !runTurnsOnPrecompute ||
             permissionsUtil.canUpdateDataSourceSettings(datasource)
           }
+          canRefresh={permissionsUtil.canRunHealthQueries(datasource)}
           mutate={mutate}
           close={() => setEditingQueryId(null)}
         />

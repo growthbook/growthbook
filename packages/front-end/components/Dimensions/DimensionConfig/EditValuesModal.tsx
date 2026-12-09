@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { PiArrowClockwise, PiClock, PiListBullets, PiX } from "react-icons/pi";
 import { ago, datetime } from "shared/dates";
@@ -49,6 +49,7 @@ export default function EditValuesModal({
   query,
   entry,
   canSaveRun,
+  canRefresh,
   mutate,
   close,
 }: {
@@ -57,12 +58,27 @@ export default function EditValuesModal({
   entry: DimensionValuesEntry;
   // False when saving the latest refresh needs permissions the user lacks
   canSaveRun: boolean;
+  // Refreshing runs queries on the Data Source
+  canRefresh: boolean;
   // Resolves once the values are read again
   mutate: () => Promise<unknown>;
   close: () => void;
 }) {
   const { apiCall } = useAuth();
   const { mutateDefinitions } = useDefinitions();
+  const refreshDisabledReason = canRefresh
+    ? null
+    : "You don’t have permission to run queries on this Data Source.";
+  const withRefreshReason = (control: ReactNode) => (
+    <Tooltip content={refreshDisabledReason} enabled={!!refreshDisabledReason}>
+      <Flex
+        display="inline-flex"
+        tabIndex={refreshDisabledReason ? 0 : undefined}
+      >
+        {control}
+      </Flex>
+    </Tooltip>
+  );
 
   // Null until edited, so a finished refresh shows its values
   const [draft, setDraft] = useState<{
@@ -303,18 +319,27 @@ export default function EditValuesModal({
               }
             />
             <Flex align="center" gap="4">
-              <Button
-                size="sm"
-                icon={<PiArrowClockwise />}
-                disabled={refreshing}
-                onClick={startRefresh}
-              >
-                {refreshing ? "Getting top values…" : "Get Top Values"}
-              </Button>
+              {withRefreshReason(
+                <Button
+                  size="sm"
+                  icon={<PiArrowClockwise />}
+                  disabled={refreshing || !canRefresh}
+                  onClick={startRefresh}
+                >
+                  {refreshing ? "Getting top values…" : "Get Top Values"}
+                </Button>,
+              )}
               {refreshing ? (
-                <Button variant="ghost" size="sm" onClick={cancelRefresh}>
-                  Cancel refresh
-                </Button>
+                withRefreshReason(
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!canRefresh}
+                    onClick={cancelRefresh}
+                  >
+                    Cancel refresh
+                  </Button>,
+                )
               ) : (
                 <Link
                   onClick={() => {
@@ -379,24 +404,32 @@ export default function EditValuesModal({
                       </Flex>
                     </Tooltip>
                   )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<PiArrowClockwise />}
-                    disabled={refreshing}
-                    onClick={startRefresh}
-                  >
-                    {refreshing
-                      ? "Refreshing…"
-                      : noTopValues
-                        ? "Get Top Values"
-                        : "Refresh"}
-                  </Button>
-                  {refreshing && (
-                    <Button variant="ghost" size="sm" onClick={cancelRefresh}>
-                      Cancel refresh
-                    </Button>
+                  {withRefreshReason(
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<PiArrowClockwise />}
+                      disabled={refreshing || !canRefresh}
+                      onClick={startRefresh}
+                    >
+                      {refreshing
+                        ? "Refreshing…"
+                        : noTopValues
+                          ? "Get Top Values"
+                          : "Refresh"}
+                    </Button>,
                   )}
+                  {refreshing &&
+                    withRefreshReason(
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!canRefresh}
+                        onClick={cancelRefresh}
+                      >
+                        Cancel refresh
+                      </Button>,
+                    )}
                 </Flex>
               </Flex>
 
