@@ -1262,7 +1262,6 @@ export default function EditSingleBlock({
                               }
                               prompt="Type to search..."
                               closeMenuOnSelect={false}
-                              autoFocus={false}
                               creatable={false}
                               customClassName="multiselect-unfixed"
                               tagOptions={metricTagOptions.map((tag) => ({

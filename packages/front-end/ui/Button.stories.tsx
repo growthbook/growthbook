@@ -21,6 +21,7 @@ export default function ButtonStories() {
           size="legacy"
           value={size}
           options={[
+            { label: "extra small", value: "xs" },
             { label: "small", value: "sm" },
             { label: "medium", value: "md" },
             { label: "large", value: "lg" },
