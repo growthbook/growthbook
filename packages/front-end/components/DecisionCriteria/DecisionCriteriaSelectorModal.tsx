@@ -1,5 +1,5 @@
 import { FC, useState } from "react";
-import { Flex, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import { DecisionCriteriaData } from "shared/types/experiment";
 import { PRESET_DECISION_CRITERIAS } from "shared/enterprise";
 import { useForm } from "react-hook-form";
@@ -68,9 +68,8 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
           label="Select Decision Criteria"
           legacyLabelFormatting={false}
           size="md"
-          // Long descriptions wrap instead of truncating.
-          useMultilineLabels
           sort={false}
+          isSearchable={false}
           value={selectedCriteria?.id || ""}
           onChange={(value) => {
             setSelectedCriteria(decisionCriterias.find((c) => c.id === value));
@@ -80,15 +79,24 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             label: c.name,
             value: c.id,
           }))}
-          formatOptionLabel={({ value }) => {
+          formatOptionLabel={({ value }, { context }) => {
             const criteria = decisionCriterias.find((c) => c.id === value);
+            // In the field, a line each, cut short; in the menu, in full.
+            const inField = context === "value";
+            const line = inField
+              ? { overflow: "hidden", textOverflow: "ellipsis" }
+              : undefined;
             return (
-              <>
-                <Text weight="bold">{criteria?.name}</Text>
+              <Box py={inField ? "2" : undefined}>
+                <Text as="div" weight="bold" style={line}>
+                  {`${criteria?.name}:`}
+                </Text>
                 {criteria?.description ? (
-                  <Text color="gray">{`: ${criteria.description}`}</Text>
+                  <Text as="div" color="gray" style={line}>
+                    {criteria.description}
+                  </Text>
                 ) : null}
-              </>
+              </Box>
             );
           }}
         />
