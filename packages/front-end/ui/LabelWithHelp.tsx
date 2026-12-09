@@ -1,4 +1,4 @@
-import { MouseEventHandler, ReactNode } from "react";
+import { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
 import Tooltip from "@/ui/Tooltip";
@@ -10,7 +10,7 @@ const guardClick: MouseEventHandler<HTMLSpanElement> = (e) => {
   e.stopPropagation();
 };
 
-const noWrapStyle = { whiteSpace: "nowrap" };
+const noWrapStyle: CSSProperties = { whiteSpace: "nowrap" };
 const inlineStyle = { verticalAlign: "middle" };
 
 export default function LabelWithHelp({
