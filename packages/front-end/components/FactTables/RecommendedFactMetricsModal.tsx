@@ -3,7 +3,7 @@ import {
   FactTableInterface,
 } from "shared/types/fact-table";
 import { useState } from "react";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -25,7 +25,6 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import Tooltip from "@/ui/Tooltip";
 import {
   getReasonLabel,
   getRecommendedFactMetrics,
@@ -156,17 +155,30 @@ export default function RecommendedFactMetricsModal({
         <TableHeader>
           <TableRow>
             <TableColumnHeader>
-              <Checkbox
-                label={allChecked ? "Clear selection" : "Select all"}
-                value={
-                  allChecked ? true : selected.length ? "indeterminate" : false
-                }
-                setValue={() =>
-                  setChecked(
-                    allChecked ? new Set() : new Set(metrics.map((m) => m.key)),
-                  )
-                }
-              />
+              <Flex align="center" gap="2">
+                <Checkbox
+                  label={
+                    <VisuallyHidden>
+                      {allChecked ? "Clear selection" : "Select all"}
+                    </VisuallyHidden>
+                  }
+                  value={
+                    allChecked
+                      ? true
+                      : selected.length
+                        ? "indeterminate"
+                        : false
+                  }
+                  setValue={() =>
+                    setChecked(
+                      allChecked
+                        ? new Set()
+                        : new Set(metrics.map((m) => m.key)),
+                    )
+                  }
+                />
+                Name
+              </Flex>
             </TableColumnHeader>
             <TableColumnHeader>Type</TableColumnHeader>
             <TableColumnHeader>Why suggested</TableColumnHeader>
@@ -178,6 +190,7 @@ export default function RecommendedFactMetricsModal({
               <TableCell>
                 <Checkbox
                   label={getName(metric)}
+                  description={metric.description}
                   weight="regular"
                   value={checked.has(metric.key)}
                   setValue={(value) => {
@@ -192,11 +205,7 @@ export default function RecommendedFactMetricsModal({
                 />
               </TableCell>
               <TableCell>
-                <Tooltip content={metric.description}>
-                  <span tabIndex={0}>
-                    <FactMetricTypeDisplayName type={metric.metricType} />
-                  </span>
-                </Tooltip>
+                <FactMetricTypeDisplayName type={metric.metricType} />
               </TableCell>
               <TableCell>{getReasonLabel(metric.reason)}</TableCell>
             </TableRow>
