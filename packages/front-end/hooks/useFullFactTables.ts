@@ -36,5 +36,10 @@ export default function useFullFactTables(ids: string[]) {
     [byId],
   );
 
-  return { getById, isLoadedFor, error };
+  // True once the request for the current ids has answered, even if it left
+  // some out or failed
+  const settled =
+    unique.length === 0 || data !== undefined || error !== undefined;
+
+  return { getById, isLoadedFor, settled, error };
 }

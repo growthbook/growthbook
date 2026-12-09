@@ -149,11 +149,10 @@ export default function PopulationImportModal({
     .filter((id) => getFactTableById(id))
     .slice(0, 50);
   const fullFactTables = useFullFactTables(recheckIds);
-  // Waits for the full tables, but a failed request keeps the first verdict
-  // rather than blocking every import
-  const loading =
-    populationsLoading ||
-    (!fullFactTables.error && !fullFactTables.isLoadedFor(recheckIds));
+  // Waits for the full tables to answer. A failed request, or a table it left
+  // out (deleted or unreadable since the definitions loaded), keeps the first
+  // verdict rather than blocking every import.
+  const loading = populationsLoading || !fullFactTables.settled;
   const getFullRuleFactTable = (id: string) => {
     const definition = getFactTableById(id);
     const full = fullFactTables.getById(id);
