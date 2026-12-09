@@ -10,6 +10,9 @@ const guardClick: MouseEventHandler<HTMLSpanElement> = (e) => {
   e.stopPropagation();
 };
 
+const noWrapStyle = { whiteSpace: "nowrap" };
+const inlineStyle = { verticalAlign: "middle" };
+
 export default function LabelWithHelp({
   label,
   help,
@@ -20,14 +23,21 @@ export default function LabelWithHelp({
   adornment?: ReactNode;
 }) {
   if (!help && !adornment) return <>{label}</>;
+  // Inline, so the icon follows the last word of a label that wraps. That word
+  // shares a no-wrap span with the icon, which would otherwise wrap alone.
+  const lastSpace = typeof label === "string" ? label.lastIndexOf(" ") : -1;
+  const head = typeof label === "string" ? label.slice(0, lastSpace + 1) : null;
+  const tail = typeof label === "string" ? label.slice(lastSpace + 1) : label;
   return (
-    <Flex align="center" gap="1" asChild>
-      <span>
-        {label}
+    <span>
+      {head}
+      <span style={typeof label === "string" ? noWrapStyle : undefined}>
+        {tail}
         {help ? (
           <Tooltip content={help}>
-            <Flex display="inline-flex" asChild>
+            <Flex display="inline-flex" ml="1" asChild>
               <span
+                style={inlineStyle}
                 tabIndex={0}
                 onClick={guardClick}
                 aria-label={
@@ -42,11 +52,13 @@ export default function LabelWithHelp({
           </Tooltip>
         ) : null}
         {adornment ? (
-          <Flex display="inline-flex" asChild>
-            <span onClick={guardClick}>{adornment}</span>
+          <Flex display="inline-flex" ml="1" asChild>
+            <span style={inlineStyle} onClick={guardClick}>
+              {adornment}
+            </span>
           </Flex>
         ) : null}
       </span>
-    </Flex>
+    </span>
   );
 }
