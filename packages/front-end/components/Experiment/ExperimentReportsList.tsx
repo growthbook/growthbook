@@ -10,6 +10,7 @@ import { useUser } from "@/services/UserContext";
 import { useSearch } from "@/services/search";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ShareStatusBadge from "@/components/Report/ShareStatusBadge";
+import { getReportPhaseName } from "@/components/Experiment/getReportPhaseName";
 import Link from "@/ui/Link";
 import Pagination from "@/ui/Pagination";
 import TextField from "@/ui/TextField";
@@ -35,6 +36,7 @@ type ReportRow = {
   title: string;
   description: string;
   status: "public" | "organization" | "private";
+  phase: string;
   dateUpdated: Date;
   owner: string;
   report: ReportInterface;
@@ -83,6 +85,7 @@ export default function ExperimentReportsList({
             title: report.title,
             description: report.description ?? "",
             status,
+            phase: getReportPhaseName(report, experiment),
             dateUpdated: report.dateUpdated,
             owner: (report.userId && users.get(report.userId)?.name) || "",
             report,
@@ -92,12 +95,12 @@ export default function ExperimentReportsList({
           },
         ];
       }),
-    [data, userId, users, isAdmin],
+    [data, userId, users, isAdmin, experiment],
   );
 
   const { items, searchInputProps, SortableTableColumnHeader } = useSearch({
     items: rows,
-    searchFields: ["title^3", "description", "owner"],
+    searchFields: ["title^3", "description", "owner", "phase"],
     localStorageKey: "experiment-reports",
     defaultSortField: "dateUpdated",
     defaultSortDir: -1,
@@ -131,6 +134,9 @@ export default function ExperimentReportsList({
             <TableColumnHeader>Description</TableColumnHeader>
             <SortableTableColumnHeader field="status">
               Status
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="phase">
+              Phase
             </SortableTableColumnHeader>
             <SortableTableColumnHeader field="dateUpdated">
               Last updated
@@ -181,6 +187,7 @@ export default function ExperimentReportsList({
                   isOwner={row.isOwner}
                 />
               </TableCell>
+              <TableCell>{row.phase}</TableCell>
               <TableCell>
                 <Tooltip content={datetime(row.dateUpdated)}>
                   <span>{date(row.dateUpdated)}</span>
@@ -201,7 +208,7 @@ export default function ExperimentReportsList({
           ))}
           {!items.length ? (
             <TableRow>
-              <TableCell colSpan={6} style={{ textAlign: "center" }}>
+              <TableCell colSpan={7} style={{ textAlign: "center" }}>
                 No custom reports match
               </TableCell>
             </TableRow>
