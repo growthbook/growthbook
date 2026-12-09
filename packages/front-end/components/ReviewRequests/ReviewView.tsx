@@ -686,28 +686,30 @@ function ReviewContent({
   const ribbonActions = (tools: RibbonTools) => (
     <>
       <Box mr="auto">
-        <Box className={styles.formatSegments}>
-          <SegmentedControl
-            aria-label="Show changes as"
-            borderless
-            value={diffFormat === "formatted" ? "formatted" : "json"}
-            setValue={setDiffFormat}
-            options={[
-              {
-                value: "formatted",
-                ariaLabel: "Changes",
-                label: "Changes",
-              },
-              {
-                value: "json",
-                ariaLabel: "Raw diff",
-                label: "Raw diff",
-              },
-            ]}
-          />
-        </Box>
-        {/* Short of room, the same choice as icons. */}
-        <Box className={styles.formatNarrow}>
+        {!phone && (
+          <Box className={styles.formatSegments}>
+            <SegmentedControl
+              aria-label="Show changes as"
+              borderless
+              value={diffFormat === "formatted" ? "formatted" : "json"}
+              setValue={setDiffFormat}
+              options={[
+                {
+                  value: "formatted",
+                  ariaLabel: "Changes",
+                  label: "Changes",
+                },
+                {
+                  value: "json",
+                  ariaLabel: "Raw diff",
+                  label: "Raw diff",
+                },
+              ]}
+            />
+          </Box>
+        )}
+        {/* On a phone, or short of room, the same choice as icons. */}
+        <Box className={phone ? undefined : styles.formatNarrow}>
           <SegmentedControl
             aria-label="Show changes as"
             borderless

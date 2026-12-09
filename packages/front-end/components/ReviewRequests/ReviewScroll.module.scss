@@ -241,11 +241,20 @@ button.decisionBox {
   container: ribbon / inline-size;
 }
 
-// Short of room, its buttons give up some padding to stay on one line.
+// On a phone, or short of room, its buttons give up some padding to stay on
+// one line.
+@mixin tight-buttons {
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
+}
+
+.ribbonActionsTight :global(.rt-Button) {
+  @include tight-buttons;
+}
+
 @container ribbon (max-width: 460px) {
   .ribbonActions :global(.rt-Button) {
-    padding-inline: var(--space-2);
-    gap: var(--space-1);
+    @include tight-buttons;
   }
 }
 
