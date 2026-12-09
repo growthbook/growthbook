@@ -354,4 +354,28 @@ describe("applyDimensionConfigChanges", () => {
       ]),
     ).toThrow("Unknown dimension: exp:missing");
   });
+
+  it("post-stratifies a column turned on in the query's column order", () => {
+    const { settings } = applyDimensionConfigChanges(
+      {
+        exposureDimensionSettings: [{ dimension: "exp:b", precompute: true }],
+        queries: {
+          exposure: [
+            makeQuery(
+              "q1",
+              [
+                ["a", 2],
+                ["b", 2],
+              ],
+              { postStratificationDimensions: ["exp:b"] },
+            ),
+          ],
+        },
+      },
+      [{ dimension: "exp:a", precompute: true }],
+    );
+    expect(
+      settings.queries?.exposure?.[0].postStratificationDimensions,
+    ).toEqual(["exp:a", "exp:b"]);
+  });
 });

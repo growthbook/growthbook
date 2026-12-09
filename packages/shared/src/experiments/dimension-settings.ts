@@ -174,6 +174,23 @@ export function omitUnconfirmedExposureDimensionSettings(
   };
 }
 
+// Post-stratification keeps columns while they fit the cell budget, so the
+// query's column order is their priority.
+export function orderByExposureQueryColumns(
+  exposureQuery: Pick<ExposureQuery, "dimensions">,
+  dimensions: string[],
+): string[] {
+  const position = new Map(
+    (exposureQuery.dimensions ?? []).map((column, i) => [
+      getExperimentDimensionKey(column),
+      i,
+    ]),
+  );
+  return [...dimensions].sort(
+    (a, b) => (position.get(a) ?? Infinity) - (position.get(b) ?? Infinity),
+  );
+}
+
 export function getColumnsWithValues(
   exposureQuery: ExposureQuery,
 ): Set<string> {
@@ -281,7 +298,10 @@ export function applyDimensionConfigChanges(
           // chosen apart, so the list follows the flag.
           if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
             return [];
-          q.postStratificationDimensions = [...list, dimension];
+          q.postStratificationDimensions = orderByExposureQueryColumns(q, [
+            ...list,
+            dimension,
+          ]);
           return [q.id];
         },
       );
