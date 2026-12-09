@@ -16,8 +16,15 @@ import {
   DEFAULT_MIN_SAMPLE_SIZE,
   DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
 } from "./constants";
+import { getDataSourceSqlDialect } from "./dialects";
 import { MAX_FUNNEL_FACT_TABLES, MAX_FUNNEL_STEPS } from "./funnels";
-import { parseSelectSQL, SqlParseError } from "./sql-parser";
+import { getSqlStringRules, stripTrailingSemicolon } from "./sql";
+import {
+  isNumericLiteral,
+  parseSelectSQL,
+  SelectAggregation,
+  SqlParseError,
+} from "./sql-parser";
 
 // Groups legacy metrics into fact tables, keyed on what must live in the table SQL
 
@@ -59,6 +66,10 @@ export interface LegacyMetricConversionOptions {
 interface TypedFilter {
   rowFilter: RowFilter;
   sql: string;
+  // The same for one predicate however it was written
+  key: string;
+  // For a comparison kept as SQL: the SQL either side of its column
+  around?: [string, string];
 }
 
 interface SqlShape {
@@ -69,6 +80,8 @@ interface SqlShape {
   sqlExprs: string[];
   columns: Map<string, string>;
   filters: TypedFilter[];
+  // WHERE conditions on a runtime date variable
+  dateRange: string[];
   dedupe: boolean;
   tableSuffix?: string;
   // Aggregation over a GROUP BY; the fact metric re-aggregates the raw rows
@@ -94,19 +107,48 @@ interface Group {
   columns: Map<string, string>;
   renames: Map<string, Map<string, string>>;
   filterAliases: Map<string, string>;
-  // Shared by every member, so moved into the fact table WHERE
-  elevated: Set<string>;
+  // Shared by every member, so moved into the fact table WHERE; key -> SQL
+  elevated: Map<string, string>;
 }
 
 // `t.event_name` -> event_name; null when not a plain column reference
 function bareColumnName(expr: string): string | null {
-  const bare = (expr.split(".").pop() || expr).replace(/^["`](.*)["`]$/, "$1");
+  const segments = expr.split(".");
+  if (!segments.every((s) => /^(\w+|"[^"]*"|`[^`]*`|\[[^\]]*\])$/.test(s))) {
+    return null;
+  }
+  const bare = segments[segments.length - 1].replace(/^["`[](.*)["`\]]$/, "$1");
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(bare) ? bare : null;
 }
 
-function isNumericLiteral(expr: string): boolean {
-  return /^-?\d+(\.\d+)?$/.test(expr);
+function typedFilter(rowFilter: RowFilter, sql: string): TypedFilter {
+  const { operator, column, values } = rowFilter;
+  const unordered = operator === "in" || operator === "not_in";
+  return {
+    rowFilter,
+    sql,
+    key: JSON.stringify([
+      operator,
+      column,
+      unordered && values ? [...values].sort() : values,
+    ]),
+  };
 }
+
+// Called in a SELECT list, these return several rows per input row, which
+// multiplies the table for every other metric sharing it
+const ROW_MULTIPLYING_CALL =
+  /\b(unnest|arrayjoin|(pos)?explode(_outer)?|inline(_outer)?|stack|generate_series|jsonb?_(array_elements|each)(_text)?|regexp_split_to_table)\(/i;
+
+function rowMultipliers(columns: Map<string, string>): string {
+  return [...columns.values()]
+    .filter((expr) => ROW_MULTIPLYING_CALL.test(expr))
+    .sort()
+    .join("\n");
+}
+
+// The window GrowthBook queries, as compileSqlTemplate fills it in
+const DATE_VARIABLE = /\{\{[^}]*\b(start|end)(Date|Year|Month|Day)/;
 
 class ConversionError extends Error {}
 
@@ -132,26 +174,29 @@ function parseSqlShape(
   datasourceType: DataSourceType,
   timestampAlias = "timestamp",
   allowAggregates = false,
+  // Other aliases the caller looks up by name
+  aliases: string[] = [],
 ): SqlShape {
-  const parsed = parseSelectSQL(sql, datasourceType, { allowAggregates });
-  if (parsed.select[0].expr === "*") {
-    return {
-      from: parsed.from,
-      sqlOverride: sql.trim(),
-      sqlExprs: [],
-      columns: new Map(),
-      filters: [],
-      dedupe: false,
-      aggregatedAliases: [],
-    };
-  }
+  const parsed = parseSelectSQL(sql, datasourceType, {
+    allowAggregates,
+    aliases: [timestampAlias, ...aliases],
+  });
+  const wildcard = parsed.select[0].expr === "*";
   const columns = new Map<string, string>();
   const filters: TypedFilter[] = [];
   const aggregatedAliases: string[] = [];
-  let aggregatedValue: SqlShape["aggregatedValue"];
-  for (const { expr, alias, aggregation } of parsed.select) {
-    const key = alias === timestampAlias ? "timestamp" : alias;
-    if (columns.has(key)) fail(`Duplicate column alias: ${alias}`);
+  const unnamed = new Set<string>();
+  let aggregated: { expr: string; aggregation: SelectAggregation } | undefined;
+  for (const [i, { expr, alias, aggregation }] of (wildcard
+    ? []
+    : parsed.select
+  ).entries()) {
+    // An unnamed expression still shapes DISTINCT rows, so it is kept under a
+    // made-up name
+    const key =
+      alias === timestampAlias ? "timestamp" : (alias ?? `expr_${i + 1}`);
+    if (columns.has(key)) fail(`Duplicate column alias: ${key}`);
+    if (alias === undefined) unnamed.add(key);
     if (!aggregation) {
       columns.set(key, expr);
       continue;
@@ -162,50 +207,84 @@ function parseSqlShape(
     aggregatedAliases.push(key);
     // Re-aggregating raw rows gives the same total; other aliases are unused
     if (key !== "value") continue;
-    if (aggregation === "count") {
-      aggregatedValue = { column: "$$count" };
-      // COUNT(x) skips NULLs where $$count does not
-      if (expr !== "*" && !isNumericLiteral(expr)) {
-        filters.push({
-          rowFilter: { operator: "not_null", column: expr },
-          sql: `${expr} IS NOT NULL`,
-        });
-      }
-    } else {
-      columns.set("value", expr);
-      aggregatedValue = { column: "value", aggregation };
-    }
+    columns.set("value", expr);
+    aggregated = { expr, aggregation };
   }
-  // SUM of group maxima/distinct counts is not MAX/COUNT DISTINCT of raw rows.
+  // Kept as written: a wildcard has no column list to rebuild, a LIMIT has to
+  // stay inside the query, and SUM of group maxima/distinct counts is not
+  // MAX/COUNT DISTINCT of raw rows
   if (
-    aggregatedValue?.aggregation === "max" ||
-    aggregatedValue?.aggregation === "count distinct"
+    wildcard ||
+    parsed.limit ||
+    aggregated?.aggregation === "max" ||
+    aggregated?.aggregation === "count distinct"
   ) {
+    const dialect = getDataSourceSqlDialect(datasourceType);
     return {
       from: parsed.from,
-      sqlOverride: sql.trim(),
+      sqlOverride: dialect
+        ? stripTrailingSemicolon(sql, getSqlStringRules(dialect))
+        : sql.trim(),
       sqlExprs: [],
-      columns: new Map([...columns.keys()].map((alias) => [alias, alias])),
+      dateRange: [],
+      // Only what the query itself names can be read back out of it
+      columns: new Map(
+        [...columns.keys()]
+          .filter((alias) => !unnamed.has(alias))
+          .map((alias) => [alias, alias]),
+      ),
       filters: [],
       dedupe: false,
       aggregatedAliases,
-      aggregatedValue: { column: "value", aggregation: "sum" },
+      ...(aggregated
+        ? { aggregatedValue: { column: "value", aggregation: "sum" } }
+        : {}),
     };
   }
-  const sqlExprs: string[] = [];
-  (parsed.where || []).forEach((rowFilter, i) => {
-    if (rowFilter.operator === "sql_expr") {
-      sqlExprs.push(rowFilter.values?.[0] || "");
-    } else {
-      filters.push({ rowFilter, sql: parsed.whereSql?.[i] || "" });
+  let aggregatedValue: SqlShape["aggregatedValue"];
+  if (aggregated?.aggregation === "count") {
+    columns.delete("value");
+    aggregatedValue = { column: "$$count" };
+    // COUNT(x) skips NULLs where $$count does not
+    if (aggregated.expr !== "*" && !isNumericLiteral(aggregated.expr)) {
+      filters.push(
+        typedFilter(
+          { operator: "not_null", column: aggregated.expr },
+          `${aggregated.expr} IS NOT NULL`,
+        ),
+      );
     }
-  });
+  } else if (aggregated) {
+    aggregatedValue = { column: "value", aggregation: aggregated.aggregation };
+  }
+  const sqlExprs: string[] = [];
+  const dateRange: string[] = [];
+  for (const { sql, filter, comparison } of parsed.where ?? []) {
+    if (DATE_VARIABLE.test(sql)) {
+      dateRange.push(sql);
+    } else if (sql.includes("{{")) {
+      // Fact table SQL is where a template variable is sure to be filled in
+      sqlExprs.push(sql);
+    } else if (filter) {
+      filters.push(typedFilter(filter, sql));
+    } else if (comparison) {
+      // Still one metric's condition on one column, so it stays a row filter
+      const { column, before, after } = comparison;
+      filters.push({
+        ...typedFilter({ operator: "sql_expr", column, values: [sql] }, sql),
+        around: [before, after],
+      });
+    } else {
+      sqlExprs.push(sql);
+    }
+  }
   return {
     from: parsed.from,
     ...(parsed.cte ? { cte: parsed.cte } : {}),
     sqlExprs: sqlExprs.sort(),
     columns,
     filters,
+    dateRange: dateRange.sort(),
     dedupe: !!parsed.dedupe,
     tableSuffix: parsed.tableSuffix,
     aggregatedAliases,
@@ -317,6 +396,7 @@ function parseLegacyMetric(
     options.datasourceType,
     "timestamp",
     true,
+    metric.userIdTypes,
   );
   let { columns } = shape;
 
@@ -387,10 +467,12 @@ function parseLegacyMetric(
   }
 
   if (requireNonNullValue && valueExpr && !isNumericLiteral(valueExpr)) {
-    shape.filters.push({
-      rowFilter: { operator: "not_null", column: valueExpr },
-      sql: `${valueExpr} IS NOT NULL`,
-    });
+    shape.filters.push(
+      typedFilter(
+        { operator: "not_null", column: valueExpr },
+        `${valueExpr} IS NOT NULL`,
+      ),
+    );
   }
 
   const groupKey = JSON.stringify([
@@ -399,6 +481,7 @@ function parseLegacyMetric(
     shape.cte ?? null,
     shape.sqlExprs,
     columns.get("timestamp"),
+    rowMultipliers(columns),
   ]);
 
   return {
@@ -436,27 +519,51 @@ function addSelectColumns(group: Group, member: ParsedLegacyMetric) {
   group.renames.set(member.metric.id, renames);
 }
 
+// What a member puts in the table: what it selects and what it filters on
+function tableExprs(member: SqlShape): string[] {
+  return [
+    ...member.columns.values(),
+    ...member.filters.flatMap((f) => f.rowFilter.column ?? []),
+  ];
+}
+
+// DISTINCT compares every column in the table. A metric that counts or sums
+// its DISTINCT rows only gets the rows it asked for when the table holds no
+// column it did not ask for
+function keepsDistinct(member: ParsedLegacyMetric, exprs: Iterable<string>) {
+  if (!member.dedupe || member.metricType === "proportion") return true;
+  const own = new Set(tableExprs(member));
+  return [...exprs].every((expr) => own.has(expr));
+}
+
 // What stays a row filter needs its source column in the SELECT
 function finalizeFilters(group: Group) {
   const [first, ...rest] = group.members;
   // Verbatim SQL has no outer SELECT to hold an elevated filter
-  group.elevated = first.sqlOverride
-    ? new Set()
-    : new Set(
-        first.filters
+  group.elevated = new Map(
+    first.sqlOverride
+      ? []
+      : first.filters
           .filter((f) =>
-            rest.every((m) => m.filters.some((g) => g.sql === f.sql)),
+            rest.every((m) => m.filters.some((g) => g.key === f.key)),
           )
-          .map((f) => f.sql),
-      );
+          .map((f) => [f.key, f.sql]),
+  );
   for (const member of group.members) {
-    for (const { rowFilter, sql } of member.filters) {
+    for (const { rowFilter, key } of member.filters) {
       const expr = rowFilter.column;
-      if (group.elevated.has(sql) || !expr || group.filterAliases.has(expr)) {
+      if (group.elevated.has(key) || !expr || group.filterAliases.has(expr)) {
         continue;
       }
-      const alias = bareColumnName(expr) ?? "filter_col";
-      group.filterAliases.set(expr, addColumn(group, alias, expr));
+      const alias = bareColumnName(expr);
+      // An expression already selected is read from that column, not repeated
+      const selected = alias
+        ? undefined
+        : [...group.columns].find(([, e]) => e === expr)?.[0];
+      group.filterAliases.set(
+        expr,
+        selected ?? addColumn(group, alias ?? "filter_col", expr),
+      );
     }
   }
 }
@@ -475,11 +582,19 @@ function findExistingFactTable(
       (e.cte ?? null) === (first.cte ?? null) &&
       (e.sqlOverride ?? null) === (first.sqlOverride ?? null) &&
       JSON.stringify(e.sqlExprs) === JSON.stringify(first.sqlExprs) &&
+      rowMultipliers(e.columns) === rowMultipliers(first.columns) &&
+      // A member written without a date range takes the table's
+      group.members.every(
+        (m) =>
+          !m.dateRange.length ||
+          JSON.stringify(m.dateRange) === JSON.stringify(e.dateRange),
+      ) &&
       // Elevated filters are omitted from metric row filters, so the table
       // must apply exactly those predicates.
-      new Set(e.filters.map((f) => f.sql)).size === group.elevated.size &&
-      e.filters.every((f) => group.elevated.has(f.sql)) &&
+      new Set(e.filters.map((f) => f.key)).size === group.elevated.size &&
+      e.filters.every((f) => group.elevated.has(f.key)) &&
       (e.dedupe || !needsDedupe) &&
+      group.members.every((m) => keepsDistinct(m, e.columns.values())) &&
       [...userIdTypes].every((t) => e.table.userIdTypes.includes(t)) &&
       [...group.columns].every(
         ([alias, expr]) => e.columns.get(alias) === expr,
@@ -495,9 +610,26 @@ function buildFactTableSql(group: Group): string {
     bareColumnName(expr) === alias ? expr : `${expr} AS ${alias}`,
   );
   const where = [
-    ...group.elevated,
+    ...group.elevated.values(),
     ...new Set(group.members.flatMap((m) => m.sqlExprs)),
   ];
+  // A runtime date range only limits the scan to the window GrowthBook filters
+  // on anyway, so it applies to every member, written with one or not.
+  // Variants are ORed so that none loses rows
+  const ranges = [
+    ...new Set(
+      group.members
+        .filter((m) => m.dateRange.length)
+        .map((m) => m.dateRange.map((c) => `(${c})`).join(" AND ")),
+    ),
+  ];
+  if (ranges.length > 1) {
+    where.push(ranges.map((r) => `(${r})`).join(" OR "));
+  } else {
+    where.push(
+      ...(group.members.find((m) => m.dateRange.length)?.dateRange ?? []),
+    );
+  }
   // Every variant is the same date range, so keep the most permissive
   const suffix = group.members
     .flatMap((m) => m.tableSuffix ?? [])
@@ -528,12 +660,12 @@ function buildFactTableSql(group: Group): string {
 function buildFactTableName(group: Group): string {
   const { from, metric, filters } = group.members[0];
   const table = from.split(/\s/)[0];
-  const bare = table.replace(/^["`](.*)["`]$/, "$1");
+  const bare = table.replace(/^["`[](.*)["`\]]$/, "$1");
   let name = table.startsWith("(")
     ? metric.name
     : bare.split(".").pop() || bare;
   const values = filters
-    .filter((f) => group.elevated.has(f.sql))
+    .filter((f) => group.elevated.has(f.key))
     .flatMap((f) =>
       f.rowFilter.operator === "=" || f.rowFilter.operator === "in"
         ? (f.rowFilter.values ?? [])
@@ -645,13 +777,16 @@ function buildColumnRef({ member, group }: Placed): ColumnRef {
       ? { aggregation: member.numerator.aggregation }
       : {}),
     rowFilters: member.filters
-      .filter((f) => !group.elevated.has(f.sql))
-      .map(({ rowFilter }) => ({
-        ...rowFilter,
-        ...(rowFilter.column
-          ? { column: group.filterAliases.get(rowFilter.column) }
-          : {}),
-      })),
+      .filter((f) => !group.elevated.has(f.key))
+      .map(({ rowFilter, around }): RowFilter => {
+        const column =
+          rowFilter.column && group.filterAliases.get(rowFilter.column);
+        if (!around) return { ...rowFilter, ...(column ? { column } : {}) };
+        return {
+          operator: "sql_expr",
+          values: [[around[0], column, around[1]].filter(Boolean).join(" ")],
+        };
+      }),
   };
 }
 
@@ -901,6 +1036,8 @@ export function groupLegacyMetricsIntoFactTables(
             table.sql,
             options.datasourceType,
             table.timestampColumn || "timestamp",
+            false,
+            table.userIdTypes,
           ),
         },
       ];
@@ -911,6 +1048,7 @@ export function groupLegacyMetricsIntoFactTables(
   });
 
   // One key can hold several groups when metrics disagree on an id expression
+  // or a counted DISTINCT metric cannot take in another's columns
   const groupsByKey = new Map<string, Group[]>();
   const lookup = new Map<string, Placed>();
   for (const metric of metrics) {
@@ -918,12 +1056,18 @@ export function groupLegacyMetricsIntoFactTables(
       const member = parseLegacyMetric(metric, options);
       const candidates = groupsByKey.get(member.groupKey) ?? [];
       groupsByKey.set(member.groupKey, candidates);
-      let group = candidates.find((g) =>
-        member.userIdTypes.every(
-          (t) =>
-            !g.userIdExprs.has(t) ||
-            g.userIdExprs.get(t) === member.columns.get(t),
-        ),
+      let group = candidates.find(
+        (g) =>
+          member.userIdTypes.every(
+            (t) =>
+              !g.userIdExprs.has(t) ||
+              g.userIdExprs.get(t) === member.columns.get(t),
+          ) &&
+          g.members.every(
+            (m) =>
+              keepsDistinct(m, tableExprs(member)) &&
+              keepsDistinct(member, tableExprs(m)),
+          ),
       );
       if (!group) {
         group = {
@@ -934,7 +1078,7 @@ export function groupLegacyMetricsIntoFactTables(
           columns: new Map(),
           renames: new Map(),
           filterAliases: new Map(),
-          elevated: new Set(),
+          elevated: new Map(),
         };
         candidates.push(group);
       }

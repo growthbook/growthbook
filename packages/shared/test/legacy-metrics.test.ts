@@ -1,4 +1,5 @@
 import { FactMetricInterface, FunnelStep } from "../types/fact-table";
+import { DataSourceType } from "../types/datasource";
 import { MetricInterface } from "../types/metric";
 import { groupLegacyMetricsIntoFactTables } from "../src/legacy-metrics";
 
@@ -1464,5 +1465,319 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       "user_id",
       "timestamp",
     ]);
+  });
+});
+
+describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
+  const convert = (
+    metrics: MetricInterface[],
+    datasourceType: DataSourceType = "postgres",
+  ) =>
+    groupLegacyMetricsIntoFactTables(metrics, { ...options(), datasourceType });
+
+  it("gives every fact table column a usable name", () => {
+    const { groups, errors } = convert([
+      legacy(
+        "m1",
+        "SELECT user_id, timestamp, price * o.qty AS value, LOWER(email), 1 FROM orders o",
+        { type: "revenue" },
+      ),
+    ]);
+    expect(errors).toEqual([]);
+    expect(groups[0].factTable.sql).toBe(
+      "SELECT \n  user_id,\n  timestamp,\n  price * o.qty AS value,\n  lower(email) AS expr_4,\n  1 AS expr_5\nFROM orders o",
+    );
+    expect(groups[0].metrics[0].numerator).toMatchObject({
+      column: "value",
+      aggregation: "sum",
+    });
+  });
+
+  it("keeps a query with LIMIT as written, in a table of its own", () => {
+    const limited =
+      "SELECT user_id, ts AS timestamp, amount AS value, LOWER(x) FROM t WHERE a = 1 ORDER BY ts LIMIT 100";
+    const { groups, errors } = convert([
+      legacy("m1", `${limited}; -- sample`, { type: "revenue" }),
+      legacy("m2", "SELECT user_id, ts AS timestamp FROM t", {
+        type: "binomial",
+      }),
+    ]);
+    expect(errors).toEqual([]);
+    expect(groups.map((g) => g.factTable.sql)).toEqual([
+      limited,
+      "SELECT \n  user_id,\n  ts AS timestamp\nFROM t",
+    ]);
+    expect(groups[0].factTable.columns?.map((c) => c.column)).toEqual([
+      "user_id",
+      "timestamp",
+      "value",
+    ]);
+    // The filter stays inside the SQL
+    expect(groups[0].metrics[0].numerator).toMatchObject({
+      column: "value",
+      aggregation: "sum",
+      rowFilters: [],
+    });
+  });
+
+  it("matches identifier types the way the warehouse matches columns", () => {
+    const camel = legacy("m1", "SELECT userId, ts AS timestamp FROM t", {
+      type: "binomial",
+      userIdTypes: ["userId"],
+    });
+    const { groups, errors } = convert([camel]);
+    expect(errors).toEqual([]);
+    expect(groups[0].factTable.userIdTypes).toEqual(["userId"]);
+    expect(groups[0].factTable.sql).toBe(
+      "SELECT \n  userid AS userId,\n  ts AS timestamp\nFROM t",
+    );
+    // ClickHouse columns are case-sensitive, so only the exact name counts
+    expect(
+      convert(
+        [{ ...camel, sql: "SELECT userid, ts AS timestamp FROM t" }],
+        "clickhouse",
+      ).errors,
+    ).toHaveLength(1);
+  });
+
+  it("elevates a shared filter however each metric spells it", () => {
+    const { groups } = convert([
+      legacy("a", "SELECT user_id, timestamp FROM t WHERE event = 'x'", {
+        type: "binomial",
+      }),
+      legacy("b", "SELECT user_id, timestamp FROM t WHERE 'x' = event", {
+        type: "binomial",
+      }),
+      legacy("c", "SELECT user_id, timestamp FROM t WHERE event IN ('x')", {
+        type: "binomial",
+      }),
+    ]);
+    expect(groups.map((g) => g.factTable.sql)).toEqual([
+      "SELECT \n  user_id,\n  timestamp\nFROM t\nWHERE (event = 'x')",
+    ]);
+    expect(groups[0].metrics.map((m) => m.numerator?.rowFilters)).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it("gives a metric that multiplies rows a table of its own", () => {
+    const { groups, errors } = convert(
+      [
+        legacy(
+          "items",
+          "SELECT user_id, timestamp, arrayJoin(item_prices) AS value FROM orders",
+          { type: "revenue" },
+        ),
+        legacy(
+          "item_count",
+          "SELECT user_id, timestamp, arrayJoin(item_prices) AS value FROM orders",
+          { aggregation: "COUNT(value)" },
+        ),
+        legacy(
+          "revenue",
+          "SELECT user_id, timestamp, total AS value FROM orders",
+          { type: "revenue" },
+        ),
+      ],
+      "clickhouse",
+    );
+    expect(errors).toEqual([]);
+    // Sharing would count each order's total once per item
+    expect(
+      groups.map((g) => [g.factTable.sql, g.metrics.map((m) => m.id)]),
+    ).toEqual([
+      [
+        "SELECT \n  user_id,\n  timestamp,\n  arrayJoin(item_prices) AS value\nFROM orders",
+        ["fact__items", "fact__item_count"],
+      ],
+      [
+        "SELECT \n  user_id,\n  timestamp,\n  total\nFROM orders",
+        ["fact__revenue"],
+      ],
+    ]);
+    // COUNT(value) reads the one arrayJoin instead of calling it again
+    expect(groups[0].metrics[1].numerator.rowFilters).toEqual([
+      { operator: "not_null", column: "value" },
+    ]);
+  });
+
+  it("applies a runtime date range to every metric in the table", () => {
+    const select =
+      "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
+    const range = "ts >= '{{startDate}}' AND ts <= '{{endDate}}'";
+    const { groups, errors } = convert([
+      legacy("ranged", `${select} WHERE ${range} AND status = 'paid'`),
+      legacy("forgot", select),
+    ]);
+    expect(errors).toEqual([]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].factTable.sql).toBe(
+      "SELECT \n  user_id,\n  ts AS timestamp,\n  amount,\n  status\nFROM orders\nWHERE (ts <= '{{endDate}}')\n  AND (ts >= '{{startDate}}')",
+    );
+    // No typed filter carries the variable into a date comparison
+    expect(groups[0].metrics.map((m) => m.numerator.rowFilters)).toEqual([
+      [{ operator: "=", column: "status", values: ["paid"] }],
+      [],
+    ]);
+
+    // Differently written ranges still share, and none is narrowed
+    const mixed = convert([
+      legacy("ranged", `${select} WHERE ${range}`),
+      legacy("open", `${select} WHERE dt >= '{{startYear}}{{startMonth}}'`),
+    ]);
+    expect(mixed.groups.map((g) => g.factTable.sql)).toEqual([
+      "SELECT \n  user_id,\n  ts AS timestamp,\n  amount\nFROM orders\nWHERE (((ts <= '{{endDate}}') AND (ts >= '{{startDate}}')) OR ((dt >= '{{startYear}}{{startMonth}}')))",
+    ]);
+  });
+
+  it("keeps a comparison no typed filter repeats exactly as a SQL row filter", () => {
+    const select =
+      "SELECT user_id, ts AS timestamp, amount AS value FROM orders o";
+    const { groups, errors } = convert([
+      legacy("early", `${select} WHERE o.created <= '2024-01-15'`),
+      legacy("late", `${select} WHERE '2024-01-15' < o.created`),
+      legacy("sku", `${select} WHERE sku NOT LIKE 'test_%'`),
+      legacy("all", select),
+    ]);
+    expect(errors).toEqual([]);
+    // One table: each condition is still that metric's own
+    expect(groups.map((g) => g.factTable.sql)).toEqual([
+      "SELECT \n  user_id,\n  ts AS timestamp,\n  amount,\n  o.created,\n  sku\nFROM orders o",
+    ]);
+    expect(groups[0].metrics.map((m) => m.numerator.rowFilters)).toEqual([
+      [{ operator: "sql_expr", values: ["created <= '2024-01-15'"] }],
+      [{ operator: "sql_expr", values: ["'2024-01-15' < created"] }],
+      [{ operator: "sql_expr", values: ["sku NOT LIKE 'test_%'"] }],
+      [],
+    ]);
+
+    // Shared by every metric, it moves into the table like any other filter
+    const shared = convert([
+      legacy("a", `${select} WHERE o.created <= '2024-01-15'`),
+      legacy("b", `${select} WHERE o.created <= '2024-01-15'`),
+    ]);
+    expect(shared.groups[0].factTable.sql.split("\n").pop()).toBe(
+      "WHERE (o.created <= '2024-01-15')",
+    );
+    expect(shared.groups[0].metrics.map((m) => m.numerator.rowFilters)).toEqual(
+      [[], []],
+    );
+  });
+
+  it("keeps a counted DISTINCT metric apart from columns it did not select", () => {
+    const { groups, errors } = convert([
+      legacy(
+        "orders",
+        "SELECT DISTINCT user_id, ts AS timestamp, 1 AS value FROM order_items",
+      ),
+      legacy(
+        "revenue",
+        "SELECT user_id, ts AS timestamp, price AS value FROM order_items",
+        { type: "revenue" },
+      ),
+      legacy("buyers", "SELECT user_id, ts AS timestamp FROM order_items", {
+        type: "binomial",
+      }),
+    ]);
+    expect(errors).toEqual([]);
+    // With `price` in its table, "orders" would count once per distinct price
+    expect(
+      groups.map((g) => [g.factTable.sql, g.metrics.map((m) => m.id)]),
+    ).toEqual([
+      [
+        "SELECT DISTINCT \n  user_id,\n  ts AS timestamp\nFROM order_items",
+        ["fact__orders", "fact__buyers"],
+      ],
+      [
+        "SELECT \n  user_id,\n  ts AS timestamp,\n  price\nFROM order_items",
+        ["fact__revenue"],
+      ],
+    ]);
+
+    // A proportion is the same however many rows a user has, so it shares
+    const proportion = convert([
+      legacy(
+        "buyers",
+        "SELECT DISTINCT user_id, ts AS timestamp FROM order_items",
+        { type: "binomial" },
+      ),
+      legacy(
+        "revenue",
+        "SELECT user_id, ts AS timestamp, price AS value FROM order_items",
+        { type: "revenue" },
+      ),
+    ]);
+    expect(proportion.groups).toHaveLength(1);
+
+    // The same goes for a fact table that already exists
+    const reused = (sql: string) =>
+      groupLegacyMetricsIntoFactTables(
+        [
+          legacy(
+            "orders",
+            "SELECT DISTINCT user_id, ts AS timestamp, 1 AS value FROM order_items",
+          ),
+        ],
+        {
+          ...options(),
+          existingFactTables: [
+            { id: "ft_existing", sql, userIdTypes: ["user_id"] },
+          ],
+        },
+      ).groups.map((g) => g.existing);
+    const table = "SELECT DISTINCT user_id, ts AS timestamp";
+    expect(reused(`${table} FROM order_items`)).toEqual([true]);
+    expect(reused(`${table}, price FROM order_items`)).toEqual([false]);
+  });
+
+  it("gives a predicate on any other variable a table of its own", () => {
+    const select =
+      "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
+    const { groups, errors } = convert([
+      legacy("tagged", `${select} WHERE exp = '{{experimentId}}'`),
+      legacy("all", select),
+    ]);
+    expect(errors).toEqual([]);
+    // Sharing would limit every order metric to the experiment's rows
+    expect(
+      groups.map((g) => [
+        g.factTable.sql.split("\n").pop(),
+        g.metrics.map((m) => [m.id, m.numerator.rowFilters]),
+      ]),
+    ).toEqual([
+      ["WHERE (exp = '{{experimentId}}')", [["fact__tagged", []]]],
+      ["FROM orders", [["fact__all", []]]],
+    ]);
+  });
+
+  it("reuses an existing fact table only when it has the metric's date range", () => {
+    const select =
+      "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
+    const table = "SELECT user_id, ts AS timestamp, amount FROM orders";
+    const existing = (sql: string) =>
+      groupLegacyMetricsIntoFactTables(
+        [
+          legacy("ranged", `${select} WHERE ts >= '{{startDate}}'`),
+          legacy("forgot", select),
+        ],
+        {
+          ...options(),
+          existingFactTables: [
+            { id: "ft_existing", sql, userIdTypes: ["user_id"] },
+          ],
+        },
+      ).groups.map((g) => g.existing);
+    expect(existing(`${table} WHERE ts >= '{{startDate}}'`)).toEqual([true]);
+    // Reusing this one would scan the whole table for "ranged"
+    expect(existing(table)).toEqual([false]);
+  });
+
+  it("drops the statement terminator from SQL kept verbatim", () => {
+    const { groups } = convert([
+      legacy("m1", "SELECT * FROM t WHERE a = ';';\n", { type: "binomial" }),
+    ]);
+    expect(groups[0].factTable.sql).toBe("SELECT * FROM t WHERE a = ';'");
   });
 });

@@ -1,5 +1,12 @@
 import { DataSourceType } from "../types/datasource";
 import { RowFilter } from "../types/fact-table";
+import { SqlStringRules } from "../types/sql";
+import { getDataSourceSqlDialect } from "./dialects";
+import {
+  isDateOnlyRowFilterValue,
+  isValidRowFilterDateValue,
+} from "./experiments/experiments";
+import { getSqlStringRules } from "./sql";
 
 // Conservative parser for simple non-aggregated SELECT statements; never guesses
 
@@ -7,7 +14,8 @@ export type SelectAggregation = "sum" | "count" | "count distinct" | "max";
 
 export interface SelectExpr {
   expr: string;
-  alias: string;
+  // Output column name; unset when the engine would have to make one up
+  alias?: string;
   // Set for `AGG(expr)` over a GROUP BY; `expr` is the argument
   aggregation?: SelectAggregation;
 }
@@ -15,14 +23,26 @@ export interface SelectExpr {
 export interface ParseSelectOptions {
   // Accept SUM/COUNT/COUNT DISTINCT/MAX select items alongside a GROUP BY
   allowAggregates?: boolean;
+  // Aliases the caller looks up. Where the dialect ignores case, a match comes
+  // back in this spelling instead of lowercased
+  aliases?: string[];
+}
+
+export interface WhereCondition {
+  // Normalized SQL of the predicate
+  sql: string;
+  // Set when the predicate is exactly this typed row filter
+  filter?: RowFilter;
+  // Set when it compares one column with literals in a way no typed filter
+  // repeats exactly: the column, and the SQL either side of it
+  comparison?: { column: string; before: string; after: string };
 }
 
 export interface ParsedSelectSQL {
   select: SelectExpr[];
   from: string;
-  where?: RowFilter[];
-  // Normalized SQL of each `where` entry, index-aligned
-  whereSql?: string[];
+  // AND-ed together
+  where?: WhereCondition[];
   orderBy?: string;
   // e.g. "10", "10 OFFSET 5", "5, 10"
   limit?: string;
@@ -41,56 +61,61 @@ export class SqlParseError extends Error {
   }
 }
 
-interface DialectRules {
+// What the shared dialect definitions don't say about reading user SQL
+interface ParserRules {
   identifierQuotes: string[];
   doubleQuoteIsString: boolean;
-  backslashEscapes: boolean;
   hashComments: boolean;
-  // Supports r'...' raw string literals (BigQuery)
-  rawStrings?: boolean;
-  // Supports `col:path.to.field` semi-structured access (Snowflake)
+  // r'...' and '''...''' strings, dashed project names
+  bigQuery?: boolean;
+  // `col:path.to.field` semi-structured access
   colonPath?: boolean;
   foldColumns: boolean;
   foldFrom: boolean;
 }
+type DialectRules = ParserRules & SqlStringRules;
 
-const STANDARD: DialectRules = {
+const STANDARD: ParserRules = {
   identifierQuotes: ['"'],
   doubleQuoteIsString: false,
-  backslashEscapes: false,
   hashComments: false,
   foldColumns: true,
   foldFrom: true,
 };
-const BACKTICK: DialectRules = {
+const BACKTICK: ParserRules = {
   identifierQuotes: ["`"],
   doubleQuoteIsString: true,
-  backslashEscapes: true,
   hashComments: true,
   foldColumns: true,
   // Table names are case-sensitive (BigQuery always, MySQL on Linux)
   foldFrom: false,
 };
-const CLICKHOUSE: DialectRules = {
+const CLICKHOUSE: ParserRules = {
   identifierQuotes: ['"', "`"],
   doubleQuoteIsString: false,
-  backslashEscapes: true,
   hashComments: true,
   // ClickHouse identifiers are case-sensitive
   foldColumns: false,
   foldFrom: false,
 };
 
-const DIALECTS: Partial<Record<DataSourceType, DialectRules>> = {
+const DIALECTS: Partial<Record<DataSourceType, ParserRules>> = {
   postgres: STANDARD,
   vertica: STANDARD,
   presto: STANDARD,
   athena: STANDARD,
-  redshift: { ...STANDARD, backslashEscapes: true },
-  snowflake: { ...STANDARD, backslashEscapes: true, colonPath: true },
-  databricks: { ...BACKTICK, hashComments: false, foldFrom: true },
+  redshift: STANDARD,
+  snowflake: { ...STANDARD, colonPath: true },
+  // The collation decides case sensitivity, so nothing is folded
+  mssql: { ...STANDARD, foldColumns: false, foldFrom: false },
+  databricks: {
+    ...BACKTICK,
+    hashComments: false,
+    foldFrom: true,
+    colonPath: true,
+  },
   mysql: BACKTICK,
-  bigquery: { ...BACKTICK, rawStrings: true },
+  bigquery: { ...BACKTICK, bigQuery: true },
   clickhouse: CLICKHOUSE,
   growthbook_clickhouse: CLICKHOUSE,
 };
@@ -108,6 +133,12 @@ interface Token {
   text: string;
   // Unescaped value; undefined when an escape sequence isn't understood
   value?: string;
+  // Nesting level inside parens, brackets, and CASE...END. An opener and its
+  // closer carry the level outside them, so a balanced run of tokens starts at
+  // its own top level
+  depth: number;
+  // An identifier whatever it spells: after a `.`, or an END closing no CASE
+  name?: boolean;
 }
 
 const KEYWORDS = new Set([
@@ -174,7 +205,7 @@ const CLAUSE_KEYWORDS = new Set([
 ]);
 const CLAUSE_ORDER = ["SELECT", "FROM", "WHERE", "GROUP", "ORDER", "LIMIT"];
 
-// Rejected at depth 0 everywhere, and at any depth outside the FROM clause
+// Rejected at the top level everywhere, and at any depth outside the FROM clause
 const FORBIDDEN = new Set([
   "SELECT",
   "UNION",
@@ -251,19 +282,25 @@ const AGGREGATE_PREFIXES = [
 ];
 
 const COMPARISON_OPS = new Set(["=", "!=", "<>", "<", ">", "<=", ">="]);
+// Longest first
 const OPERATORS = [
   "!~*",
   "->>",
+  "<=>",
   "!~",
   "~*",
-  "~",
   "<>",
   "!=",
   "<=",
   ">=",
+  "==",
+  "=>",
+  "<<",
+  ">>",
   "||",
   "::",
   "->",
+  "~",
   "=",
   "<",
   ">",
@@ -272,6 +309,9 @@ const OPERATORS = [
   "*",
   "/",
   "%",
+  "&",
+  "|",
+  "^",
   ",",
   ".",
   "(",
@@ -279,13 +319,22 @@ const OPERATORS = [
   "[",
   "]",
 ];
+// Two of these glued together are one operator this parser doesn't know, and
+// re-spacing it as two would change the SQL
+const SYMBOLIC = /^[<>=!~|&^]+$/;
+
+const NESTING = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["CASE", "END"],
+]);
 
 function fail(message: string): never {
   throw new SqlParseError(message);
 }
 
 function upper(t: Token | undefined): string | null {
-  return t?.type === "ident" ? t.text.toUpperCase() : null;
+  return t?.type === "ident" && !t.name ? t.text.toUpperCase() : null;
 }
 function isKw(t: Token | undefined, ...words: string[]): boolean {
   const u = upper(t);
@@ -297,12 +346,18 @@ function isOp(t: Token | undefined, ...ops: string[]): boolean {
 function isName(t: Token | undefined): boolean {
   if (!t) return false;
   if (t.type === "quotedIdent") return true;
-  return t.type === "ident" && !KEYWORDS.has(t.text.toUpperCase());
+  return (
+    t.type === "ident" && (!!t.name || !KEYWORDS.has(t.text.toUpperCase()))
+  );
 }
-function depthDelta(t: Token): number {
-  if (isOp(t, "(", "[")) return 1;
-  if (isOp(t, ")", "]")) return -1;
-  return 0;
+// Index of the token closing the opener at `i`: the next one at its depth
+function closerIndex(tokens: Token[], i: number): number {
+  return tokens.findIndex((t, j) => j > i && t.depth === tokens[i].depth);
+}
+
+// As normalized here: unsigned, since `-1` comes out as `- 1`
+export function isNumericLiteral(expr: string): boolean {
+  return /^\d+(\.\d+)?$/.test(expr);
 }
 
 function readQuoted(
@@ -343,12 +398,37 @@ function readQuoted(
 
 function tokenize(sql: string, rules: DialectRules): Token[] {
   const tokens: Token[] = [];
+  // Closers still owed, innermost last
+  const open: string[] = [];
   const n = sql.length;
   let i = 0;
   let lastEnd = -1;
+  let ended = false;
 
-  const push = (t: Token, end: number) => {
-    tokens.push(t);
+  const push = (type: TokenType, end: number, extra: Partial<Token> = {}) => {
+    if (ended) fail("Multiple statements");
+    const prev = tokens[tokens.length - 1];
+    const token: Token = { type, text: sql.slice(i, end), depth: 0, ...extra };
+    if (type === "string" && prev?.type === "string") {
+      // Concatenated by some engines and a syntax error in others
+      fail("Adjacent string literals are not supported");
+    }
+    const word =
+      type === "ident" && !isOp(prev, ".") ? token.text.toUpperCase() : null;
+    const key = type === "op" ? token.text : word;
+    if (
+      key === ")" ||
+      key === "]" ||
+      (key === "END" && open[open.length - 1] === "END")
+    ) {
+      if (open.pop() !== key) fail("Unbalanced parentheses");
+    } else if (type === "ident" && (word === null || word === "END")) {
+      token.name = true;
+    }
+    token.depth = open.length;
+    const closer = key === null ? undefined : NESTING.get(key);
+    if (closer) open.push(closer);
+    tokens.push(token);
     lastEnd = end;
     i = end;
   };
@@ -368,46 +448,62 @@ function tokenize(sql: string, rules: DialectRules): Token[] {
     if (c === "/" && next === "*") {
       const end = sql.indexOf("*/", i + 2);
       if (end < 0) fail("Unterminated block comment");
+      // Whether the comment ends here or nests depends on the engine
+      if (sql.slice(i + 2, end).includes("/*")) {
+        fail("Nested block comments are not supported");
+      }
       i = end + 2;
       continue;
     }
     if (c === "{" && next === "{") {
       const close = sql.indexOf("}}", i + 2);
       if (close < 0) fail("Unterminated {{ template expression");
-      const end = sql[close + 2] === "}" ? close + 3 : close + 2;
-      push({ type: "template", text: sql.slice(i, end) }, end);
+      push("template", sql[close + 2] === "}" ? close + 3 : close + 2);
       continue;
     }
     if (c === ";") {
-      if (sql.slice(i + 1).trim() !== "") fail("Multiple statements");
-      break;
+      // Only comments and whitespace may follow
+      ended = true;
+      i++;
+      continue;
     }
 
     const prev = tokens[tokens.length - 1];
+    if (c === "[" && rules.bracketIdentifiers) {
+      const { end, value } = readQuoted(sql, i, "]", false);
+      push("quotedIdent", end, { value });
+      continue;
+    }
     const isQuote =
       c === "'" || c === '"' || rules.identifierQuotes.includes(c);
     if (isQuote) {
+      if (rules.bigQuery && sql.startsWith(c.repeat(3), i)) {
+        fail("Triple-quoted strings are not supported");
+      }
       // A short identifier glued to a quote is a literal prefix, not `like'x'`
       const isPrefix =
         prev?.type === "ident" &&
         lastEnd === i &&
         /^[rbxenu]{1,2}$/i.test(prev.text);
       if (isPrefix) {
-        // Raw string: no escape processing, but `\'` still doesn't terminate
-        if (
-          rules.rawStrings &&
-          c === "'" &&
-          prev.type === "ident" &&
-          /^r$/i.test(prev.text)
-        ) {
+        const prefix = prev.text.toLowerCase();
+        let end: number | undefined;
+        if (prefix === "r" && rules.bigQuery && c !== "`") {
+          // Raw string: no escape processing, but `\'` still doesn't terminate
           let j = i + 1;
-          while (j < sql.length && sql[j] !== "'") j += sql[j] === "\\" ? 2 : 1;
-          if (j >= sql.length) fail("Unterminated ' quote");
-          tokens.pop();
-          push({ type: "string", text: sql.slice(i - 1, j + 1) }, j + 1);
-          continue;
+          while (j < n && sql[j] !== c) j += sql[j] === "\\" ? 2 : 1;
+          if (j >= n) fail(`Unterminated ${c} quote`);
+          end = j + 1;
+        } else if (prefix === "e" && rules.eStrings && c === "'") {
+          end = readQuoted(sql, i, c, true).end;
         }
-        fail(`Unsupported prefix before quoted text: ${prev.text}`);
+        if (end === undefined) {
+          fail(`Unsupported prefix before quoted text: ${prev.text}`);
+        }
+        // Kept as written, with no value to lift into a typed filter
+        tokens.pop();
+        push("string", end, { text: sql.slice(i - 1, end) });
+        continue;
       }
       if (
         prev &&
@@ -418,66 +514,91 @@ function tokenize(sql: string, rules: DialectRules): Token[] {
         fail(`Unexpected quote after ${prev.text}`);
       }
       const { end, value } = readQuoted(sql, i, c, rules.backslashEscapes);
-      const text = sql.slice(i, end);
       if (c === "'" || (c === '"' && rules.doubleQuoteIsString)) {
-        push({ type: "string", text, value }, end);
+        push("string", end, { value });
       } else if (rules.identifierQuotes.includes(c)) {
-        if (value === undefined) fail(`Unsupported escape in ${text}`);
-        push({ type: "quotedIdent", text, value }, end);
+        if (value === undefined) {
+          fail(`Unsupported escape in ${sql.slice(i, end)}`);
+        }
+        push("quotedIdent", end, { value });
       } else {
         fail(`Unsupported quote character ${c}`);
       }
       continue;
     }
 
-    const numberMatch = /^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/.exec(
-      sql.slice(i),
-    );
+    const rest = sql.slice(i);
+    const numberMatch =
+      /^(0[xX][0-9A-Fa-f]+|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)/.exec(rest);
     if (
       numberMatch &&
       // `.5` is a number, but `t.5` is not
       (c !== "." || !prev || (prev.type === "op" && !isOp(prev, ")", "]")))
     ) {
-      push({ type: "number", text: numberMatch[0] }, i + numberMatch[0].length);
+      const end = i + numberMatch[0].length;
+      // `1abc`, or a typed suffix such as Databricks `1L`
+      if (/[A-Za-z_$]/.test(sql[end] ?? "")) {
+        fail(`Unsupported number format: ${sql.slice(i, end + 1)}`);
+      }
+      push("number", end);
       continue;
     }
 
-    const identMatch = /^[A-Za-z_][A-Za-z0-9_$]*/.exec(sql.slice(i));
+    const identMatch =
+      // ponytail: BigQuery's unquoted `my-project.dataset.table` is read only
+      // right after FROM/JOIN; a comma join still needs backticks
+      (rules.bigQuery &&
+        isKw(prev, "FROM", "JOIN") &&
+        /^[A-Za-z_][\w$]*(-[\w$]+)+(?=\.)/.exec(rest)) ||
+      /^[A-Za-z_][A-Za-z0-9_$]*/.exec(rest);
     if (identMatch) {
-      push({ type: "ident", text: identMatch[0] }, i + identMatch[0].length);
+      push("ident", i + identMatch[0].length);
       continue;
     }
 
     let op = OPERATORS.find((o) => sql.startsWith(o, i));
     if (!op && c === ":" && rules.colonPath) op = ":";
     if (op) {
-      push({ type: "op", text: op }, i + op.length);
+      if (
+        lastEnd === i &&
+        prev?.type === "op" &&
+        SYMBOLIC.test(prev.text) &&
+        SYMBOLIC.test(op)
+      ) {
+        fail(`Unsupported operator ${prev.text}${op}`);
+      }
+      push("op", i + op.length);
       continue;
     }
 
     return fail(`Unexpected character "${c}"`);
   }
 
+  if (open.length) {
+    fail(open.pop() === "END" ? "CASE without END" : "Unbalanced parentheses");
+  }
   return tokens;
 }
 
 function normalize(tokens: Token[], fold: boolean): string {
+  // A semi-structured path is case-sensitive, and where it ends is not ours
+  // to guess
+  if (tokens.some((t) => isOp(t, ":"))) fold = false;
   let out = "";
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     let text = t.text;
     if (t.type === "ident") {
-      const u = t.text.toUpperCase();
-      text = KEYWORDS.has(u) ? u : fold ? t.text.toLowerCase() : t.text;
+      const u = upper(t);
+      text =
+        u !== null && KEYWORDS.has(u) ? u : fold ? text.toLowerCase() : text;
     }
     const prev = tokens[i - 1];
     // Calls and subscripts: `lower(x)`, `CAST(x AS int)`, `arr[OFFSET(0)]`
     const isCall =
       isOp(t, "(", "[") &&
-      (prev?.type === "quotedIdent" ||
-        (prev?.type === "ident" &&
-          (!KEYWORDS.has(prev.text.toUpperCase()) ||
-            isKw(prev, "CAST", "UNNEST", "OFFSET"))) ||
+      (isName(prev) ||
+        isKw(prev, "CAST", "UNNEST", "OFFSET") ||
         (isOp(t, "[") && isOp(prev, ")", "]")));
     const noSpace =
       !prev ||
@@ -489,23 +610,24 @@ function normalize(tokens: Token[], fold: boolean): string {
   return out;
 }
 
+// Splits a balanced run of tokens on separators at its own top level
 function splitTopLevel(
   tokens: Token[],
   isSeparator: (t: Token, prevTokens: Token[]) => boolean,
 ): Token[][] {
   const parts: Token[][] = [[]];
-  let depth = 0;
   for (const t of tokens) {
-    if (depth === 0 && isSeparator(t, parts[parts.length - 1])) {
-      parts.push([]);
-      continue;
-    }
-    depth += depthDelta(t);
-    if (depth < 0) fail("Unbalanced parentheses");
-    parts[parts.length - 1].push(t);
+    const current = parts[parts.length - 1];
+    if (t.depth === tokens[0].depth && isSeparator(t, current)) parts.push([]);
+    else current.push(t);
   }
-  if (depth !== 0) fail("Unbalanced parentheses");
   return parts;
+}
+
+// `x IS [NOT] DISTINCT FROM y` is a comparison; neither word starts a clause
+function isDistinctFrom(tokens: Token[], i: number): boolean {
+  const at = isKw(tokens[i], "FROM") ? i - 1 : i;
+  return isKw(tokens[at], "DISTINCT") && isKw(tokens[at - 1], "IS", "NOT");
 }
 
 // A `(SELECT ...)` is a per-row scalar expression, so its contents are opaque
@@ -513,19 +635,25 @@ function assertSimpleExpression(tokens: Token[], clause: string) {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (isOp(t, "(") && isKw(tokens[i + 1], "SELECT")) {
-      let depth = 0;
-      do {
-        depth += depthDelta(tokens[i]);
-        i++;
-      } while (depth > 0 && i < tokens.length);
-      i--;
+      i = closerIndex(tokens, i);
       continue;
     }
     const u = upper(t);
     if (u !== null) {
-      if (FORBIDDEN.has(u)) fail(`Unsupported ${u} in ${clause}`);
+      const allowed =
+        isDistinctFrom(tokens, i) ||
+        // `SUBSTRING(x FROM 1 FOR 3)`
+        (u === "FOR" && t.depth > tokens[0].depth);
+      if (FORBIDDEN.has(u) && !allowed) fail(`Unsupported ${u} in ${clause}`);
+      // `x = ANY(...)` quantifies a comparison; a bare `any(x)` aggregates
+      const before = tokens[i - 1];
+      const isQuantifier =
+        u === "ANY" &&
+        (isKw(before, "LIKE", "ILIKE") ||
+          (before?.type === "op" && COMPARISON_OPS.has(before.text)));
       if (
         isOp(tokens[i + 1], "(") &&
+        !isQuantifier &&
         (AGGREGATES.has(u) || AGGREGATE_PREFIXES.some((p) => u.startsWith(p)))
       ) {
         fail(`Aggregate function ${t.text}() is not supported in ${clause}`);
@@ -541,26 +669,23 @@ function splitAlias(tokens: Token[]): {
   exprTokens: Token[];
   aliasToken?: Token;
 } {
-  let depth = 0;
-  let asIdx = -1;
-  for (let i = 0; i < tokens.length; i++) {
-    depth += depthDelta(tokens[i]);
-    if (depth === 0 && isKw(tokens[i], "AS")) {
-      if (asIdx >= 0) fail("Multiple AS in select expression");
-      asIdx = i;
-    }
-  }
+  if (!tokens.length) fail("Empty select expression");
+  const asIdx = tokens.findIndex(
+    (t) => t.depth === tokens[0].depth && isKw(t, "AS"),
+  );
 
   let exprTokens = tokens;
   let aliasToken: Token | undefined;
   if (asIdx >= 0) {
     exprTokens = tokens.slice(0, asIdx);
+    // One name and nothing after it, which also rules out a second AS
     if (tokens.length !== asIdx + 2) fail("Invalid alias in select expression");
     aliasToken = tokens[asIdx + 1];
     if (!isName(aliasToken)) fail(`Invalid alias ${aliasToken.text}`);
   } else if (tokens.length >= 2) {
     const last = tokens[tokens.length - 1];
     const prev = tokens[tokens.length - 2];
+    const rest = tokens.slice(0, -1);
     // Guards against reading `NOT x` or `a - b` as aliased
     const prevEndsExpr =
       isName(prev) ||
@@ -569,7 +694,16 @@ function splitAlias(tokens: Token[]): {
       isOp(prev, ")", "]") ||
       isKw(prev, "END", "NULL", "TRUE", "FALSE");
     if (isName(last) && prevEndsExpr) {
-      exprTokens = tokens.slice(0, -1);
+      // A word after a word can also be the rest of a type (`double
+      // precision`) or an operand (`a DIV b`), and one after an interval's
+      // amount can be its unit
+      const ambiguous = isName(prev)
+        ? !isColumn(rest)
+        : isKw(tokens[tokens.length - 3], "INTERVAL");
+      if (ambiguous) {
+        fail(`Cannot tell whether ${last.text} is an alias; use AS`);
+      }
+      exprTokens = rest;
       aliasToken = last;
     }
   }
@@ -583,12 +717,14 @@ function parseSelectItem(tokens: Token[], fold: boolean): SelectExpr {
   if (isOp(exprTokens[0], "*") && exprTokens.length === 1) {
     fail("Wildcard * must be the only select expression");
   }
-  const expr = normalize(exprTokens, fold);
   // Every engine names a bare column after its last segment
   const nameToken =
     aliasToken ??
     (isColumn(exprTokens) ? exprTokens[exprTokens.length - 1] : undefined);
-  return { expr, alias: nameToken ? aliasName(nameToken, fold) : expr };
+  return {
+    expr: normalize(exprTokens, fold),
+    ...(nameToken ? { alias: aliasName(nameToken, fold) } : {}),
+  };
 }
 
 const SELECT_AGGREGATES: Record<string, SelectAggregation> = {
@@ -604,15 +740,10 @@ function parseAggregateItem(tokens: Token[], fold: boolean): SelectExpr | null {
     fn === null ||
     !(fn in SELECT_AGGREGATES) ||
     !isOp(exprTokens[1], "(") ||
-    !isOp(exprTokens[exprTokens.length - 1], ")")
+    // The paren must close at the very end; `SUM(x) + 1` is not an aggregate
+    closerIndex(exprTokens, 1) !== exprTokens.length - 1
   ) {
     return null;
-  }
-  // The paren must close at the very end; `SUM(x) + 1` is not an aggregate
-  let depth = 0;
-  for (let i = 1; i < exprTokens.length - 1; i++) {
-    depth += depthDelta(exprTokens[i]);
-    if (depth === 0) return null;
   }
   let inner = exprTokens.slice(2, -1);
   let aggregation = SELECT_AGGREGATES[fn];
@@ -623,12 +754,9 @@ function parseAggregateItem(tokens: Token[], fold: boolean): SelectExpr | null {
   }
   if (!inner.length) fail(`Empty ${fn}() in SELECT`);
   assertSimpleExpression(inner, "SELECT");
-  const expr = normalize(inner, fold);
   return {
-    expr,
-    alias: aliasToken
-      ? aliasName(aliasToken, fold)
-      : `${fn.toLowerCase()}(${expr})`,
+    expr: normalize(inner, fold),
+    ...(aliasToken ? { alias: aliasName(aliasToken, fold) } : {}),
     aggregation,
   };
 }
@@ -644,18 +772,20 @@ function aliasName(token: Token, fold: boolean): string {
   return normalize([token], fold);
 }
 
+// Only what a row filter value compiles back to unchanged: hex and exponent
+// forms would be quoted as strings
+function isPlainNumber(t: Token | undefined): t is Token {
+  return t?.type === "number" && /^(\d+|\d*\.\d+)$/.test(t.text);
+}
+
 function literalValue(tokens: Token[]): string | undefined {
+  const [first, second] = tokens;
   if (tokens.length === 1) {
-    const t = tokens[0];
-    if (t.type === "number") return t.text;
-    if (t.type === "string") return t.value;
+    if (first.type === "string") return first.value;
+    if (isPlainNumber(first)) return first.text;
   }
-  if (
-    tokens.length === 2 &&
-    isOp(tokens[0], "-") &&
-    tokens[1].type === "number"
-  ) {
-    return "-" + tokens[1].text;
+  if (tokens.length === 2 && isOp(first, "-") && isPlainNumber(second)) {
+    return "-" + second.text;
   }
   return undefined;
 }
@@ -666,16 +796,7 @@ function isColumn(tokens: Token[]): boolean {
 }
 
 function stripParens(tokens: Token[]): Token[] {
-  while (
-    tokens.length >= 2 &&
-    isOp(tokens[0], "(") &&
-    isOp(tokens[tokens.length - 1], ")")
-  ) {
-    let depth = 0;
-    for (let i = 0; i < tokens.length - 1; i++) {
-      depth += depthDelta(tokens[i]);
-      if (depth === 0) return tokens;
-    }
+  while (isOp(tokens[0], "(") && closerIndex(tokens, 0) === tokens.length - 1) {
     tokens = tokens.slice(1, -1);
   }
   return tokens;
@@ -693,27 +814,58 @@ function isTautology(tokens: Token[]): boolean {
   );
 }
 
-function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
-  tokens = stripParens(tokens);
-  const sqlExpr = (): RowFilter => ({
-    operator: "sql_expr",
-    values: [normalize(tokens, fold)],
+// A string compared by order is a date. On a date column the typed filter reads
+// a bare day as the whole day and matches nothing on a value it cannot parse,
+// so only a comparison it reads the way the warehouse does becomes one
+function readsLikeSql(operator: RowFilter["operator"], values: string[]) {
+  if (!/^([<>]=?|(not_)?between)$/.test(operator)) return true;
+  return values.every((v, i) => {
+    if (/^-?(\d+|\d*\.\d+)$/.test(v)) return true;
+    if (!isValidRowFilterDateValue(v)) return false;
+    // Both read these as the start of the day
+    return (
+      !isDateOnlyRowFilterValue(v) ||
+      operator === "<" ||
+      operator === ">=" ||
+      (i === 0 && operator.endsWith("between"))
+    );
   });
+}
+
+type Predicate = Pick<WhereCondition, "filter" | "comparison">;
+
+// Null when the predicate is anything but one column compared with literals
+function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
+  const asWritten = (columnTokens: Token[]): Predicate => {
+    const at = tokens.indexOf(columnTokens[0]);
+    return {
+      comparison: {
+        column: normalize(columnTokens, fold),
+        before: normalize(tokens.slice(0, at), fold),
+        after: normalize(tokens.slice(at + columnTokens.length), fold),
+      },
+    };
+  };
   const filter = (
     operator: RowFilter["operator"],
     columnTokens: Token[],
     values?: string[],
-  ): RowFilter => ({
-    operator,
-    column: normalize(columnTokens, fold),
-    ...(values ? { values } : {}),
-  });
+  ): Predicate =>
+    values && !readsLikeSql(operator, values)
+      ? asWritten(columnTokens)
+      : {
+          filter: {
+            operator,
+            column: normalize(columnTokens, fold),
+            ...(values ? { values } : {}),
+          },
+        };
 
   const disjuncts = splitTopLevel(tokens, (t) => isKw(t, "OR"));
   if (disjuncts.length > 1) {
     if (disjuncts.some((d) => !d.length))
       fail("Empty condition in WHERE clause");
-    return sqlExpr();
+    return null;
   }
 
   if (isColumn(tokens)) return filter("is_true", tokens);
@@ -721,21 +873,13 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
     return filter("is_false", tokens.slice(1));
   }
 
-  let depth = 0;
-  let opIdx = -1;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (
-      depth === 0 &&
+  const opIdx = tokens.findIndex(
+    (t) =>
+      t.depth === tokens[0].depth &&
       ((t.type === "op" && COMPARISON_OPS.has(t.text)) ||
-        isKw(t, "IS", "IN", "NOT", "BETWEEN", "LIKE"))
-    ) {
-      opIdx = i;
-      break;
-    }
-    depth += depthDelta(t);
-  }
-  if (opIdx < 0) return sqlExpr();
+        isKw(t, "IS", "IN", "NOT", "BETWEEN", "LIKE")),
+  );
+  if (opIdx < 0) return null;
 
   const left = tokens.slice(0, opIdx);
   if (!isColumn(left)) {
@@ -759,7 +903,7 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
       };
       return filter(mirrored[op.text], right, [value]);
     }
-    return sqlExpr();
+    return null;
   }
 
   let i = opIdx;
@@ -779,7 +923,7 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
       return filter("is_false", left);
     }
     const value = literalValue(right);
-    if (value === undefined) return sqlExpr();
+    if (value === undefined) return null;
     const operator = op.text === "<>" ? "!=" : op.text;
     return filter(operator as RowFilter["operator"], left, [value]);
   }
@@ -797,27 +941,28 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
     if (right.length === 2 && isKw(right[0], "NOT") && isKw(right[1], "NULL")) {
       return filter("not_null", left);
     }
-    return sqlExpr();
+    return null;
   }
 
   if (isKw(op, "IN")) {
-    if (!isOp(right[0], "(") || !isOp(right[right.length - 1], ")")) {
-      return sqlExpr();
+    if (!isOp(right[0], "(") || closerIndex(right, 0) !== right.length - 1) {
+      return null;
     }
-    const items = splitTopLevel(right.slice(1, -1), (t) => isOp(t, ","));
-    const values = items.map(literalValue);
-    if (!values.length || values.some((v) => v === undefined)) {
-      return sqlExpr();
-    }
-    return filter(negated ? "not_in" : "in", left, values as string[]);
+    const values = splitTopLevel(right.slice(1, -1), (t) => isOp(t, ",")).map(
+      literalValue,
+    );
+    if (!values.every((v): v is string => v !== undefined)) return null;
+    // One value is an equality, however it was written
+    if (values.length === 1) return filter(negated ? "!=" : "=", left, values);
+    return filter(negated ? "not_in" : "in", left, values);
   }
 
   if (isKw(op, "BETWEEN")) {
     const bounds = splitTopLevel(right, (t) => isKw(t, "AND"));
-    if (bounds.length !== 2) return sqlExpr();
+    if (bounds.length !== 2) return null;
     const lower = literalValue(bounds[0]);
     const upperBound = literalValue(bounds[1]);
-    if (lower === undefined || upperBound === undefined) return sqlExpr();
+    if (lower === undefined || upperBound === undefined) return null;
     return filter(negated ? "not_between" : "between", left, [
       lower,
       upperBound,
@@ -825,26 +970,27 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): RowFilter {
   }
 
   if (isKw(op, "LIKE")) {
-    if (right.length !== 1 || right[0].type !== "string") return sqlExpr();
+    if (right.length !== 1 || right[0].type !== "string") return null;
     const pattern = right[0].value;
-    if (pattern === undefined) return sqlExpr();
+    if (pattern === undefined) return null;
     const leading = pattern.startsWith("%");
     const trailing = pattern.endsWith("%") && pattern.length > 1;
     const inner = pattern.slice(leading ? 1 : 0, trailing ? -1 : undefined);
     if (!inner || /[%_\\]/.test(inner) || (!leading && !trailing)) {
-      return sqlExpr();
+      return asWritten(left);
     }
     if (leading && trailing) {
       return filter(negated ? "not_contains" : "contains", left, [inner]);
     }
-    if (negated) return sqlExpr();
+    if (negated) return asWritten(left);
     return filter(trailing ? "starts_with" : "ends_with", left, [inner]);
   }
 
-  return sqlExpr();
+  return null;
 }
 
-// Ignores BETWEEN's own AND and recurses into parens
+// Ignores BETWEEN's own AND and recurses into parens, so no part comes back
+// wrapped in them
 function splitConjuncts(tokens: Token[]): Token[][] {
   // OR has lower precedence than AND; keep the whole disjunction intact.
   if (splitTopLevel(tokens, (t) => isKw(t, "OR")).length > 1) {
@@ -852,14 +998,11 @@ function splitConjuncts(tokens: Token[]): Token[][] {
   }
   const parts = splitTopLevel(tokens, (t, prev) => {
     if (!isKw(t, "AND")) return false;
-    let depth = 0;
-    let pendingBetween = false;
-    for (const p of prev) {
-      depth += depthDelta(p);
-      if (depth === 0 && isKw(p, "BETWEEN")) pendingBetween = true;
-      else if (depth === 0 && isKw(p, "AND")) pendingBetween = false;
-    }
-    return !pendingBetween;
+    // Any AND already in this part closed a BETWEEN
+    const last = prev
+      .filter((p) => p.depth === t.depth && isKw(p, "BETWEEN", "AND"))
+      .pop();
+    return !isKw(last, "BETWEEN");
   });
   return parts.flatMap((part) => {
     if (!part.length) fail("Empty condition in WHERE clause");
@@ -891,52 +1034,40 @@ function isTableSuffixRange(tokens: Token[]): boolean {
 function parseWhere(
   tokens: Token[],
   fold: boolean,
-): Pick<ParsedSelectSQL, "where" | "whereSql" | "tableSuffix"> {
+): Pick<ParsedSelectSQL, "where" | "tableSuffix"> {
   if (!tokens.length) fail("Empty WHERE clause");
-  const filters: RowFilter[] = [];
-  const whereSql: string[] = [];
+  const where: WhereCondition[] = [];
   let tableSuffix: string | undefined;
   for (const conjunct of splitConjuncts(tokens)) {
     if (isTautology(conjunct)) continue;
+    const sql = normalize(conjunct, fold);
     if (isTableSuffixRange(conjunct)) {
       if (tableSuffix !== undefined) fail("Multiple _TABLE_SUFFIX clauses");
-      tableSuffix = normalize(stripParens(conjunct), fold);
+      tableSuffix = sql;
       continue;
     }
-    filters.push(conjunctToRowFilter(conjunct, fold));
-    whereSql.push(normalize(stripParens(conjunct), fold));
+    where.push({ sql, ...conjunctToRowFilter(conjunct, fold) });
   }
   return {
-    ...(filters.length ? { where: filters, whereSql } : {}),
+    ...(where.length ? { where } : {}),
     ...(tableSuffix !== undefined ? { tableSuffix } : {}),
   };
 }
 
-// CTE bodies are opaque; only the parens are balanced and the shape checked
+// CTE bodies are opaque; only the shape around them is checked
 function splitCtePrefix(tokens: Token[]): { cte: Token[]; rest: Token[] } {
   let i = 1;
   if (isKw(tokens[i], "RECURSIVE")) i++;
-  const consumeGroup = () => {
-    let depth = 0;
-    for (; i < tokens.length; i++) {
-      depth += depthDelta(tokens[i]);
-      if (depth === 0) {
-        i++;
-        return;
-      }
-    }
-    fail("Unbalanced parentheses in CTE");
-  };
   for (;;) {
     if (!isName(tokens[i])) fail("Invalid CTE name");
     i++;
     // Optional column list: `name (a, b) AS (...)`
-    if (isOp(tokens[i], "(")) consumeGroup();
+    if (isOp(tokens[i], "(")) i = closerIndex(tokens, i) + 1;
     if (!isKw(tokens[i], "AS")) fail("Expected AS in CTE");
     i++;
     while (isKw(tokens[i], "NOT", "MATERIALIZED")) i++;
     if (!isOp(tokens[i], "(")) fail("Expected ( after AS in CTE");
-    consumeGroup();
+    i = closerIndex(tokens, i) + 1;
     if (!isOp(tokens[i], ",")) break;
     i++;
   }
@@ -951,19 +1082,41 @@ function parseSingleSelect(
   const tokens = [...input];
   if (!isKw(tokens[0], "SELECT")) fail("Statement must start with SELECT");
 
-  const clauses: { keyword: string; tokens: Token[] }[] = [
-    { keyword: "SELECT", tokens: [] },
-  ];
   let dedupe = false;
   if (isKw(tokens[1], "DISTINCT")) {
     dedupe = true;
     tokens.splice(1, 1);
+    if (isKw(tokens[1], "ON")) fail("DISTINCT ON is not supported");
   }
-  let depth = 0;
-  for (const t of tokens.slice(1)) {
+  // A T-SQL row limit, which would otherwise read as a column named TOP
+  if (
+    isKw(tokens[1], "TOP") &&
+    (tokens[2]?.type === "number" || isOp(tokens[2], "("))
+  ) {
+    fail("TOP is not supported");
+  }
+
+  const clauses: { keyword: string; tokens: Token[] }[] = [
+    { keyword: "SELECT", tokens: [] },
+  ];
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
     const u = upper(t);
+    const next = tokens[i + 1];
     const current = clauses[clauses.length - 1];
-    if (depth === 0 && u !== null) {
+    // Parts of the opaque FROM clause rather than clauses of their own
+    const inFrom =
+      current.keyword === "FROM" &&
+      (u === "LATERAL" ||
+        (u === "WITH" && (isKw(next, "OFFSET") || isOp(next, "("))) ||
+        (u === "OFFSET" && isKw(tokens[i - 1], "WITH")) ||
+        (u === "FOR" && isKw(next, "SYSTEM_TIME")));
+    if (
+      t.depth === tokens[0].depth &&
+      u !== null &&
+      !inFrom &&
+      !isDistinctFrom(tokens, i)
+    ) {
       if (FORBIDDEN.has(u) && !CLAUSE_KEYWORDS.has(u)) {
         fail(`Unsupported ${u} clause`);
       }
@@ -981,11 +1134,8 @@ function parseSingleSelect(
         }
       }
     }
-    depth += depthDelta(t);
-    if (depth < 0) fail("Unbalanced parentheses");
     current.tokens.push(t);
   }
-  if (depth !== 0) fail("Unbalanced parentheses");
 
   const clause = (kw: string) => clauses.find((c) => c.keyword === kw)?.tokens;
   const selectTokens = clause("SELECT") || [];
@@ -1003,7 +1153,7 @@ function parseSingleSelect(
   if (items.length > 1 && items[items.length - 1].length === 0) items.pop();
   let select: SelectExpr[];
   if (items.length === 1 && items[0].length === 1 && isOp(items[0][0], "*")) {
-    select = [{ expr: "*", alias: "*" }];
+    select = [{ expr: "*" }];
   } else {
     select = items.map((item) => {
       const aggregate =
@@ -1027,6 +1177,10 @@ function parseSingleSelect(
       if (select[0].expr === "*")
         fail("GROUP BY with SELECT * is not supported");
       assertSimpleExpression(body, "GROUP BY");
+      // These add subtotal rows, which re-aggregating would count again
+      if (body.some((t) => isKw(t, "ROLLUP", "CUBE", "GROUPING"))) {
+        fail("GROUP BY ROLLUP, CUBE and GROUPING SETS are not supported");
+      }
       const covered = new Set<number>();
       for (const item of splitTopLevel(body, (t) => isOp(t, ","))) {
         const position =
@@ -1047,7 +1201,7 @@ function parseSingleSelect(
       }
       // Constant literals (`1 AS value`) don't need grouping
       const isConstant = (expr: string) =>
-        /^-?\d+(\.\d+)?$/.test(expr) || /^'([^']|'')*'$/.test(expr);
+        isNumericLiteral(expr) || /^'([^']|'')*'$/.test(expr);
       select.forEach((c, i) => {
         if (!covered.has(i) && !isConstant(c.expr) && !c.aggregation) {
           fail(`GROUP BY does not cover select expression: ${c.expr}`);
@@ -1055,6 +1209,17 @@ function parseSingleSelect(
       });
     }
     if (!aggregated) dedupe = true;
+  }
+
+  if (rules.foldColumns && options.aliases) {
+    const spelling = new Map(
+      options.aliases.map((a) => [a.toLowerCase(), a] as const),
+    );
+    select = select.map((c) =>
+      c.alias === undefined
+        ? c
+        : { ...c, alias: spelling.get(c.alias) ?? c.alias },
+    );
   }
 
   const result: ParsedSelectSQL = {
@@ -1094,24 +1259,16 @@ const SET_OPERATORS = new Set(["UNION", "EXCEPT", "INTERSECT", "MINUS"]);
 
 // Branches of a set operation, or null when there is no top-level operator
 function splitSetOperation(tokens: Token[]): Token[][] | null {
-  const branches: Token[][] = [[]];
-  let depth = 0;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    const u = upper(t);
-    if (depth === 0 && u !== null && SET_OPERATORS.has(u)) {
-      branches.push([]);
-      if (isKw(tokens[i + 1], "ALL", "DISTINCT")) i++;
-      continue;
-    }
-    depth += depthDelta(t);
-    if (depth < 0) fail("Unbalanced parentheses");
-    branches[branches.length - 1].push(t);
-  }
-  if (branches.length < 2) return null;
-  const stripped = branches.map(stripParens);
+  const parts = splitTopLevel(tokens, (t) => SET_OPERATORS.has(upper(t) ?? ""));
+  if (parts.length < 2) return null;
+  const branches = parts.map((part, i) =>
+    // The operator's own modifier
+    stripParens(
+      i > 0 && isKw(part[0], "ALL", "DISTINCT") ? part.slice(1) : part,
+    ),
+  );
   // `SELECT * EXCEPT (col)` is a BigQuery column filter, not a set operation
-  return stripped.every((b) => isKw(b[0], "SELECT")) ? stripped : null;
+  return branches.every((b) => isKw(b[0], "SELECT")) ? branches : null;
 }
 
 // A set operation is an opaque row source: the branches keep their own WHERE
@@ -1123,18 +1280,20 @@ function parseSetOperation(
   options: ParseSelectOptions,
 ): ParsedSelectSQL {
   const parsed = branches.map((b) => parseSingleSelect(b, rules, options));
-  const aliases = parsed[0].select.map((c) => c.alias);
-  if (aliases.includes("*")) {
+  if (parsed.some((p) => p.select[0].expr === "*")) {
     fail("SELECT * in a set operation has an unknown column list");
   }
-  parsed.forEach((p) => {
-    const branch = p.select.map((c) => c.alias);
-    if (branch.join(",") !== aliases.join(",")) {
+  // The first branch names the columns and the rest line up by position
+  const aliases = parsed[0].select.map(
+    (c) =>
+      c.alias ??
       fail(
-        `Set operation branches select different columns (${aliases.join(", ")} vs ${branch.join(", ")})`,
-      );
-    }
-  });
+        `Set operation column needs an alias in its first branch: ${c.expr}`,
+      ),
+  );
+  if (parsed.some((p) => p.select.length !== aliases.length)) {
+    fail("Set operation branches select different numbers of columns");
+  }
   return {
     select: aliases.map((alias) => ({ expr: alias, alias })),
     from: `(${normalize(all, rules.foldFrom)}) u`,
@@ -1146,10 +1305,13 @@ export function parseSelectSQL(
   type: DataSourceType,
   options: ParseSelectOptions = {},
 ): ParsedSelectSQL {
-  const rules = DIALECTS[type];
-  if (!rules) fail(`Unsupported dialect: ${type}`);
+  const parserRules = DIALECTS[type];
+  const dialect = getDataSourceSqlDialect(type);
+  if (!parserRules || !dialect) fail(`Unsupported dialect: ${type}`);
+  // Quoting and escapes come from the one definition every SQL scanner shares
+  const rules = { ...parserRules, ...getSqlStringRules(dialect) };
 
-  let tokens = tokenize(sql, rules);
+  let tokens = stripParens(tokenize(sql, rules));
   let cte: Token[] = [];
   if (isKw(tokens[0], "WITH")) {
     const split = splitCtePrefix(tokens);

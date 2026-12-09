@@ -1,6 +1,9 @@
 import { parseSelectSQL, SqlParseError } from "../src/sql-parser";
 
 const pg = (sql: string) => parseSelectSQL(sql, "postgres");
+// Each WHERE condition as its typed filter, or as opaque SQL when it has none
+const conditions = (r: ReturnType<typeof parseSelectSQL>) =>
+  r.where?.map((c) => c.filter ?? { operator: "sql_expr", values: [c.sql] });
 
 describe("parseSelectSQL", () => {
   describe("select list", () => {
@@ -12,7 +15,7 @@ describe("parseSelectSQL", () => {
         { expr: "user_id", alias: "uid" },
         { expr: "ts", alias: "timestamp" },
         { expr: "amount", alias: "amount" },
-        { expr: "lower(email)", alias: "lower(email)" },
+        { expr: "lower(email)" },
       ]);
     });
     it("names bare column references after their last segment", () => {
@@ -24,7 +27,7 @@ describe("parseSelectSQL", () => {
         { expr: '"anonymous_id"', alias: "anonymous_id" },
         { expr: '"MixedCase"', alias: '"MixedCase"' },
         { expr: "e.a.b", alias: "b" },
-        { expr: "f(x)", alias: "f(x)" },
+        { expr: "f(x)" },
       ]);
       expect(
         parseSelectSQL(
@@ -37,20 +40,36 @@ describe("parseSelectSQL", () => {
       ]);
     });
     it("supports SELECT *", () => {
-      expect(pg("SELECT * FROM t").select).toEqual([{ expr: "*", alias: "*" }]);
+      expect(pg("SELECT * FROM t").select).toEqual([{ expr: "*" }]);
     });
     it("handles expressions that look like they end in an alias", () => {
       const r = pg(
-        "SELECT NOT flag, a - b, CASE WHEN a THEN 1 ELSE 0 END c, x IS NULL, ts::date d FROM t",
+        "SELECT NOT flag, a - b, CASE WHEN a THEN 1 ELSE 0 END c, x IS NULL, ts::date AS d FROM t",
       );
       expect(r.select).toEqual([
-        { expr: "NOT flag", alias: "NOT flag" },
-        { expr: "a - b", alias: "a - b" },
+        { expr: "NOT flag" },
+        { expr: "a - b" },
         { expr: "CASE WHEN a THEN 1 ELSE 0 END", alias: "c" },
-        { expr: "x IS NULL", alias: "x IS NULL" },
+        { expr: "x IS NULL" },
         { expr: "ts::date", alias: "d" },
       ]);
     });
+    it.each([
+      // The last word may be an alias or the rest of the type
+      ["SELECT amount::double precision FROM t", "postgres"],
+      ["SELECT ts::date d FROM t", "postgres"],
+      // ... or an operand
+      ["SELECT a DIV b FROM t", "mysql"],
+      ["SELECT name COLLATE utf8mb4_bin FROM t", "mysql"],
+      // ... or the unit
+      ["SELECT ts + INTERVAL 1 DAY FROM t", "mysql"],
+      ["SELECT a b c FROM t", "postgres"],
+    ] as const)(
+      "asks for AS when a bare alias is ambiguous: %s",
+      (sql, type) => {
+        expect(() => parseSelectSQL(sql, type)).toThrow(/use AS/);
+      },
+    );
     it("keeps CAST(x AS type) intact", () => {
       expect(pg("SELECT CAST(x AS INT) AS y FROM t").select).toEqual([
         { expr: "CAST(x AS int)", alias: "y" },
@@ -106,7 +125,7 @@ describe("parseSelectSQL", () => {
       );
       expect(r.select).toEqual([{ expr: "toDate(Ts)", alias: "d" }]);
       expect(r.from).toBe("Events");
-      expect(r.where).toEqual([
+      expect(conditions(r)).toEqual([
         { operator: "=", column: "UserId", values: ["a"] },
       ]);
     });
@@ -119,7 +138,7 @@ describe("parseSelectSQL", () => {
     const where = (
       w: string,
       type: Parameters<typeof parseSelectSQL>[1] = "postgres",
-    ) => parseSelectSQL(`SELECT x FROM t WHERE ${w}`, type).where;
+    ) => conditions(parseSelectSQL(`SELECT x FROM t WHERE ${w}`, type));
 
     it("is optional", () => {
       expect(pg("SELECT x FROM t").where).toBeUndefined();
@@ -221,7 +240,7 @@ describe("parseSelectSQL", () => {
           (_TABLE_SUFFIX BETWEEN 'intraday_20240101' AND 'intraday_20240131'))`,
         "bigquery",
       );
-      expect(r.where).toEqual([
+      expect(conditions(r)).toEqual([
         { operator: "=", column: "e.event_name", values: ["a"] },
       ]);
       expect(r.tableSuffix).toBe(
@@ -235,10 +254,12 @@ describe("parseSelectSQL", () => {
       expect(single.tableSuffix).toBe("e._table_suffix BETWEEN '1' AND '2'");
       // Anything fancier stays a row filter
       expect(
-        parseSelectSQL(
-          "SELECT x FROM t WHERE _TABLE_SUFFIX BETWEEN '1' AND format_date('%Y', current_date())",
-          "bigquery",
-        ).where,
+        conditions(
+          parseSelectSQL(
+            "SELECT x FROM t WHERE _TABLE_SUFFIX BETWEEN '1' AND format_date('%Y', current_date())",
+            "bigquery",
+          ),
+        ),
       ).toEqual([
         {
           operator: "sql_expr",
@@ -256,10 +277,16 @@ describe("parseSelectSQL", () => {
     });
     it("maps BETWEEN without splitting on its AND", () => {
       expect(
-        where("a BETWEEN 1 AND 5 AND b NOT BETWEEN 'a' AND 'z' AND c = 1"),
+        where(
+          "a BETWEEN 1 AND 5 AND b NOT BETWEEN '2024-01-01' AND '2024-02-01 00:00:00' AND c = 1",
+        ),
       ).toEqual([
         { operator: "between", column: "a", values: ["1", "5"] },
-        { operator: "not_between", column: "b", values: ["a", "z"] },
+        {
+          operator: "not_between",
+          column: "b",
+          values: ["2024-01-01", "2024-02-01 00:00:00"],
+        },
         { operator: "=", column: "c", values: ["1"] },
       ]);
     });
@@ -317,7 +344,7 @@ describe("parseSelectSQL", () => {
         '"A"',
       );
       expect(
-        parseSelectSQL('SELECT x FROM t WHERE a = "A"', "mysql").where,
+        conditions(parseSelectSQL('SELECT x FROM t WHERE a = "A"', "mysql")),
       ).toEqual([{ operator: "=", column: "a", values: ["A"] }]);
     });
     it("accepts both quote styles in clickhouse", () => {
@@ -328,7 +355,7 @@ describe("parseSelectSQL", () => {
       expect(() => pg("SELECT `a` FROM t")).toThrow(SqlParseError);
     });
     it("does not treat backslashes as escapes in postgres", () => {
-      expect(pg("SELECT x FROM t WHERE a = 'x\\'").where).toEqual([
+      expect(conditions(pg("SELECT x FROM t WHERE a = 'x\\'"))).toEqual([
         { operator: "=", column: "a", values: ["x\\"] },
       ]);
     });
@@ -366,7 +393,7 @@ describe("parseSelectSQL", () => {
       ["SELECT x AS FROM t", "postgres"],
       ["SELECT x AS a b FROM t", "postgres"],
       ["SELECT (x FROM t", "postgres"],
-      ["SELECT x FROM t", "mssql"],
+      ["SELECT x FROM t", "mixpanel"],
       ["SELECT x FROM t WHERE a = ?", "postgres"],
     ];
     it.each(bad)("throws for %s (%s)", (sql, type) => {
@@ -384,7 +411,7 @@ describe("parseSelectSQL template expressions", () => {
       { expr: "a", alias: "a" },
       { expr: "ts", alias: "timestamp" },
     ]);
-    expect(r.where).toEqual([
+    expect(conditions(r)).toEqual([
       { operator: "sql_expr", values: ["ts > {{startDate}}"] },
       { operator: "=", column: "b", values: ["c"] },
     ]);
@@ -403,10 +430,10 @@ describe("parseSelectSQL template expressions", () => {
     );
     expect(r.cte).toBe("WITH a AS (SELECT x FROM b WHERE ts > {{startDate}})");
   });
-  it("still reads a quoted one as a string literal", () => {
-    expect(pg("SELECT a FROM t WHERE ts > '{{startDate}}'").where).toEqual([
-      { operator: ">", column: "ts", values: ["{{startDate}}"] },
-    ]);
+  it("leaves a quoted one compared by order as SQL", () => {
+    expect(
+      conditions(pg("SELECT a FROM t WHERE ts > '{{startDate}}'")),
+    ).toEqual([{ operator: "sql_expr", values: ["ts > '{{startDate}}'"] }]);
   });
   it("throws when the braces never close", () => {
     expect(() => pg("SELECT a FROM t WHERE ts > {{startDate")).toThrow(
@@ -445,10 +472,23 @@ describe("parseSelectSQL set operations", () => {
     expect(r.cte).toBe("WITH z AS (SELECT 1)");
     expect(r.from).toContain("UNION");
   });
+  it("names the columns after the first branch, as the engine does", () => {
+    expect(
+      pg("SELECT a AS user_id, ts FROM t UNION ALL SELECT b, LOWER(c) FROM v")
+        .select,
+    ).toEqual([
+      { expr: "user_id", alias: "user_id" },
+      { expr: "ts", alias: "ts" },
+    ]);
+  });
   it("rejects branches that do not line up", () => {
     expect(() =>
-      pg("SELECT a AS user_id FROM t UNION SELECT b AS other FROM v"),
-    ).toThrow(SqlParseError);
+      pg("SELECT a AS user_id FROM t UNION SELECT b AS user_id, c FROM v"),
+    ).toThrow(/different numbers of columns/);
+    // Nothing to refer to the column by
+    expect(() =>
+      pg("SELECT LOWER(a) FROM t UNION SELECT b AS user_id FROM v"),
+    ).toThrow(/needs an alias/);
     expect(() => pg("SELECT * FROM t UNION SELECT * FROM v")).toThrow(
       SqlParseError,
     );
@@ -471,7 +511,9 @@ describe("parseSelectSQL CTEs", () => {
       { expr: "x", alias: "x" },
       { expr: "y", alias: "timestamp" },
     ]);
-    expect(r.where).toEqual([{ operator: "=", column: "x", values: ["c"] }]);
+    expect(r.where).toEqual([
+      { sql: "x = 'c'", filter: { operator: "=", column: "x", values: ["c"] } },
+    ]);
   });
   it("does not look inside the bodies", () => {
     const r = pg(
@@ -541,7 +583,7 @@ describe("parseSelectSQL dedupe", () => {
       pg("SELECT a FROM t WHERE a = 1 GROUP BY a ORDER BY a LIMIT 5"),
     ).toMatchObject({
       dedupe: true,
-      where: [{ operator: "=", column: "a", values: ["1"] }],
+      where: [{ filter: { operator: "=", column: "a", values: ["1"] } }],
       orderBy: "a",
       limit: "5",
     });
@@ -586,7 +628,7 @@ describe("parseSelectSQL scalar subqueries", () => {
         AND EXISTS (SELECT 1 FROM u WHERE u.id = t.id) AND z IN (SELECT id FROM w)`,
       "bigquery",
     );
-    expect(r.where).toEqual([
+    expect(conditions(r)).toEqual([
       {
         operator: "sql_expr",
         values: ["(SELECT v FROM UNNEST(params) WHERE key = 'k') = 'y'"],
@@ -620,8 +662,8 @@ describe("parseSelectSQL allowAggregates", () => {
       { expr: "amt", alias: "value", aggregation: "sum" },
       { expr: "*", alias: "n", aggregation: "count" },
       { expr: "s.id", alias: "c", aggregation: "count distinct" },
-      { expr: "x", alias: "max(x)", aggregation: "max" },
-      { expr: "y", alias: "count(y)", aggregation: "count" },
+      { expr: "x", aggregation: "max" },
+      { expr: "y", aggregation: "count" },
     ]);
     expect(r.dedupe).toBeUndefined();
     // Grouping by an unselected column is fine once aggregates are re-aggregated
@@ -673,7 +715,7 @@ describe("parseSelectSQL edge cases", () => {
       "SELECT a FROM t WHERE REGEXP_CONTAINS(b, r'\\d+\\'x')",
       "bigquery",
     );
-    expect(r.where).toEqual([
+    expect(conditions(r)).toEqual([
       { operator: "sql_expr", values: ["regexp_contains(b, r'\\d+\\'x')"] },
     ]);
     expect(() =>
@@ -684,16 +726,20 @@ describe("parseSelectSQL edge cases", () => {
     const r = pg(
       "SELECT a FROM t WHERE b like'x%' and c in('y','z') and d > now() - interval'1 day'",
     );
-    expect(r.where).toEqual([
+    expect(conditions(r)).toEqual([
       { operator: "starts_with", column: "b", values: ["x"] },
       { operator: "in", column: "c", values: ["y", "z"] },
       { operator: "sql_expr", values: ["d > now() - INTERVAL '1 day'"] },
     ]);
-    expect(() => pg("SELECT a FROM t WHERE b = E'x'")).toThrow(SqlParseError);
     expect(() => pg("SELECT a FROM t WHERE b = x'ff'")).toThrow(SqlParseError);
+    expect(() =>
+      parseSelectSQL("SELECT a FROM t WHERE b = E'x'", "snowflake"),
+    ).toThrow(SqlParseError);
   });
   it("tokenizes regex operators", () => {
-    expect(pg("SELECT a FROM t WHERE b ~ 'x' AND c !~* 'y'").where).toEqual([
+    expect(
+      conditions(pg("SELECT a FROM t WHERE b ~ 'x' AND c !~* 'y'")),
+    ).toEqual([
       { operator: "sql_expr", values: ["b ~ 'x'"] },
       { operator: "sql_expr", values: ["c !~* 'y'"] },
     ]);
@@ -704,7 +750,7 @@ describe("parseSelectSQL edge cases", () => {
       "snowflake",
     );
     expect(r.select).toEqual([{ expr: "a:b.c::string", alias: "x" }]);
-    expect(r.where).toEqual([{ operator: "sql_expr", values: ["a:b = 'y'"] }]);
+    expect(r.where).toEqual([{ sql: "a:b = 'y'" }]);
     expect(() => pg("SELECT a:b FROM t")).toThrow(SqlParseError);
   });
   it("normalizes array subscripts without spaces", () => {
@@ -716,5 +762,296 @@ describe("parseSelectSQL edge cases", () => {
       "arr[OFFSET(0)].key",
       "f(x)[1]",
     ]);
+  });
+});
+
+describe("parseSelectSQL never re-spaces SQL into something else", () => {
+  const whereSql = (
+    w: string,
+    type: Parameters<typeof parseSelectSQL>[1] = "postgres",
+  ) =>
+    parseSelectSQL(`SELECT x FROM t WHERE ${w}`, type).where?.map((c) => c.sql);
+
+  it("keeps multi-character operators whole", () => {
+    expect(whereSql("a == 1 AND b <=> c AND d >> 2 = 1", "mysql")).toEqual([
+      "a == 1",
+      "b <=> c",
+      "d >> 2 = 1",
+    ]);
+    expect(
+      parseSelectSQL(
+        "SELECT f.value AS v FROM e, LATERAL FLATTEN(input => e.items) f",
+        "snowflake",
+      ).from,
+    ).toBe("e, lateral flatten(input => e.items) f");
+  });
+  it("rejects operators it does not know instead of splitting them", () => {
+    expect(() => whereSql("a ~~ 'x%'")).toThrow(/Unsupported operator ~~/);
+    expect(() => whereSql("a && b")).toThrow(SqlParseError);
+    // Glued signs are still two tokens
+    expect(whereSql("a>-1 AND b=-c")).toEqual(["a > - 1", "b = - c"]);
+  });
+  it("reads hex numbers and rejects other number suffixes", () => {
+    expect(whereSql("flags & 0x1F = 1")).toEqual(["flags & 0x1F = 1"]);
+    expect(() => pg("SELECT 1abc FROM t")).toThrow(/number format/);
+    expect(() =>
+      parseSelectSQL("SELECT x FROM t WHERE a = 1L", "databricks"),
+    ).toThrow(/number format/);
+  });
+  it("only lifts numbers a row filter writes back unchanged", () => {
+    expect(
+      parseSelectSQL("SELECT x FROM t WHERE a > 1e5 AND b = 0x10", "mysql")
+        .where,
+    ).toEqual([{ sql: "a > 1e5" }, { sql: "b = 0x10" }]);
+  });
+  it("treats CASE ... END as nested", () => {
+    const r = pg(
+      "SELECT CASE WHEN a = 1 THEN x AS y END AS v FROM t WHERE CASE WHEN a = 1 AND b = 2 THEN 1 ELSE 0 END = 1 AND c = 3",
+    );
+    expect(r.select).toEqual([
+      { expr: "CASE WHEN a = 1 THEN x AS y END", alias: "v" },
+    ]);
+    expect(r.where).toEqual([
+      { sql: "CASE WHEN a = 1 AND b = 2 THEN 1 ELSE 0 END = 1" },
+      { sql: "c = 3", filter: { operator: "=", column: "c", values: ["3"] } },
+    ]);
+    expect(() => pg("SELECT CASE WHEN a THEN 1 FROM t")).toThrow(
+      /CASE without END/,
+    );
+  });
+  it("reads a word after a dot as a name, never a keyword", () => {
+    const r = parseSelectSQL(
+      "SELECT t.end, e.offset AS o, end FROM t WHERE t.from = 1",
+      "clickhouse",
+    );
+    expect(r.select).toEqual([
+      { expr: "t.end", alias: "end" },
+      { expr: "e.offset", alias: "o" },
+      { expr: "end", alias: "end" },
+    ]);
+    expect(conditions(r)).toEqual([
+      { operator: "=", column: "t.from", values: ["1"] },
+    ]);
+  });
+  it("matches each closer to its own opener", () => {
+    expect(() => pg("SELECT f(a] FROM t")).toThrow(/Unbalanced/);
+    expect(() => pg("SELECT (CASE WHEN a THEN 1) FROM t")).toThrow(
+      /Unbalanced/,
+    );
+  });
+  it("rejects comments and strings whose end depends on the engine", () => {
+    expect(() => pg("SELECT x /* a /* b */ c */ FROM t")).toThrow(
+      /Nested block comments/,
+    );
+    expect(() => pg("SELECT x FROM t WHERE a = 'b'\n'c'")).toThrow(
+      /Adjacent string literals/,
+    );
+    expect(() =>
+      parseSelectSQL("SELECT x FROM t WHERE a = '''b'''", "bigquery"),
+    ).toThrow(/Triple-quoted/);
+    // Elsewhere the same text is an escaped quote
+    expect(conditions(pg("SELECT x FROM t WHERE a = '''b'''"))).toEqual([
+      { operator: "=", column: "a", values: ["'b'"] },
+    ]);
+  });
+  it("rejects select prefixes that would read as columns", () => {
+    expect(() => pg("SELECT DISTINCT ON (user_id) user_id, ts FROM t")).toThrow(
+      /DISTINCT ON/,
+    );
+    expect(() => parseSelectSQL("SELECT TOP 10 x FROM t", "mssql")).toThrow(
+      /TOP/,
+    );
+  });
+  it("keeps the case of semi-structured paths", () => {
+    const r = parseSelectSQL(
+      "SELECT Payload:eventType::string AS Kind FROM Events WHERE Payload:Items[0].productId = 'x'",
+      "snowflake",
+    );
+    expect(r.select).toEqual([
+      { expr: "Payload:eventType::string", alias: "kind" },
+    ]);
+    expect(r.where).toEqual([{ sql: "Payload:Items[0].productId = 'x'" }]);
+    expect(
+      parseSelectSQL("SELECT raw:owner.Name AS n FROM t", "databricks")
+        .select[0].expr,
+    ).toBe("raw:owner.Name");
+  });
+  it("keeps a dashed BigQuery project name together", () => {
+    expect(
+      parseSelectSQL(
+        "SELECT x FROM my-project-1.ds.events e JOIN other-proj.ds.users u ON u.id = e.id WHERE a - b.c > 0",
+        "bigquery",
+      ),
+    ).toMatchObject({
+      from: "my-project-1.ds.events e JOIN other-proj.ds.users u ON u.id = e.id",
+      where: [{ sql: "a - b.c > 0" }],
+    });
+  });
+  it("rejects GROUP BY extensions that add subtotal rows", () => {
+    for (const groupBy of ["ROLLUP(1)", "1, CUBE(region)"]) {
+      expect(() =>
+        parseSelectSQL(
+          `SELECT user_id, SUM(x) AS value FROM t GROUP BY ${groupBy}`,
+          "postgres",
+          { allowAggregates: true },
+        ),
+      ).toThrow(/ROLLUP/);
+    }
+  });
+});
+
+describe("parseSelectSQL accepts", () => {
+  it("a trailing comment after the semicolon and a parenthesized statement", () => {
+    expect(pg("SELECT x FROM t; -- done\n /* really */ ;").from).toBe("t");
+    expect(pg("(SELECT x FROM t)").from).toBe("t");
+    expect(
+      pg("(WITH a AS (SELECT 1 AS x) SELECT x FROM a WHERE x = 1)").cte,
+    ).toBe("WITH a AS (SELECT 1 AS x)");
+  });
+  it("table functions and time travel in FROM", () => {
+    expect(
+      parseSelectSQL(
+        "SELECT x FROM t, UNNEST(t.items) AS item WITH OFFSET AS pos WHERE pos = 0",
+        "bigquery",
+      ).from,
+    ).toBe("t, UNNEST(t.items) AS item WITH OFFSET AS pos");
+    expect(
+      parseSelectSQL(
+        "SELECT x FROM t FOR SYSTEM_TIME AS OF '2024-01-01' WHERE a = 1",
+        "bigquery",
+      ).from,
+    ).toBe("t FOR SYSTEM_TIME AS OF '2024-01-01'");
+    expect(() => pg("SELECT x FROM t FOR UPDATE")).toThrow(SqlParseError);
+  });
+  it("operators spelled with clause words", () => {
+    expect(
+      conditions(
+        pg(
+          "SELECT x FROM t WHERE a = ANY(ARRAY[1, 2]) AND b IS DISTINCT FROM c AND d IS NOT DISTINCT FROM 1 AND SUBSTRING(e FROM 1 FOR 3) = 'abc'",
+        ),
+      ),
+    ).toEqual([
+      { operator: "sql_expr", values: ["a = any(array[1, 2])"] },
+      { operator: "sql_expr", values: ["b IS DISTINCT FROM c"] },
+      { operator: "sql_expr", values: ["d IS NOT DISTINCT FROM 1"] },
+      { operator: "sql_expr", values: ["substring(e FROM 1 for 3) = 'abc'"] },
+    ]);
+    // A bare any() still aggregates
+    expect(() => parseSelectSQL("SELECT any(x) FROM t", "clickhouse")).toThrow(
+      /Aggregate/,
+    );
+  });
+  it("escape and raw string prefixes as opaque text", () => {
+    expect(pg("SELECT x FROM t WHERE a = E'it\\'s' AND b = 1").where).toEqual([
+      { sql: "a = E'it\\'s'" },
+      { sql: "b = 1", filter: { operator: "=", column: "b", values: ["1"] } },
+    ]);
+    expect(
+      parseSelectSQL(
+        'SELECT x FROM t WHERE REGEXP_CONTAINS(a, r"\\d+")',
+        "bigquery",
+      ).where,
+    ).toEqual([{ sql: 'regexp_contains(a, r"\\d+")' }]);
+  });
+  it("SQL Server bracket identifiers, without folding case", () => {
+    const r = parseSelectSQL(
+      "SELECT e.[User Id] AS user_id, [timestamp], Amount FROM [dbo].[Events] e WITH (NOLOCK) WHERE [Type] = 'x'",
+      "mssql",
+    );
+    expect(r.select).toEqual([
+      { expr: "e.[User Id]", alias: "user_id" },
+      { expr: "[timestamp]", alias: "timestamp" },
+      { expr: "Amount", alias: "Amount" },
+    ]);
+    expect(r.from).toBe("[dbo].[Events] e WITH (NOLOCK)");
+    expect(conditions(r)).toEqual([
+      { operator: "=", column: "[Type]", values: ["x"] },
+    ]);
+  });
+});
+
+describe("parseSelectSQL filters and aliases", () => {
+  const where = (w: string) => conditions(pg(`SELECT x FROM t WHERE ${w}`));
+
+  it.each([
+    ["ts >= '2024-01-15'", ">=", ["2024-01-15"]],
+    ["ts < '2024-01-15'", "<", ["2024-01-15"]],
+    ["ts <= '2024-01-15 10:00:00'", "<=", ["2024-01-15 10:00:00"]],
+    ["ts > '2024-01-15T10:00:00+02:00'", ">", ["2024-01-15T10:00:00+02:00"]],
+    ["'2024-01-15' <= ts", ">=", ["2024-01-15"]],
+    ["amount > 5", ">", ["5"]],
+    [
+      "ts BETWEEN '2024-01-01' AND '2024-01-31 23:59:59'",
+      "between",
+      ["2024-01-01", "2024-01-31 23:59:59"],
+    ],
+  ])(
+    "types %s, which a date filter reads the same way",
+    (sql, operator, values) => {
+      expect(where(sql)).toEqual([
+        {
+          operator,
+          column: sql.startsWith("amount") ? "amount" : "ts",
+          values,
+        },
+      ]);
+    },
+  );
+
+  // On a date column the typed filter would run to the end of the day, or
+  // match no rows at all
+  it.each([
+    "ts <= '2024-01-15'",
+    "ts > '2024-01-15'",
+    "'2024-01-15' >= ts",
+    "ts BETWEEN '2024-01-01' AND '2024-01-31'",
+    "ts >= '2024/01/15'",
+    "ts >= '2024-01-15 10:00:00.500'",
+    "b NOT BETWEEN 'a' AND 'z'",
+  ])("leaves %s as SQL", (sql) => {
+    expect(where(sql)).toEqual([{ operator: "sql_expr", values: [sql] }]);
+  });
+
+  it("gives the parts of a comparison it leaves as SQL", () => {
+    const parts = (w: string) =>
+      pg(`SELECT x FROM t WHERE ${w}`).where?.map((c) => c.comparison);
+    expect(
+      parts(
+        "o.ts <= '2024-01-15' AND '2024-01-15' < o.ts AND a NOT LIKE 'x%' AND a LIKE 'x_y%' AND LOWER(a) = 'x'",
+      ),
+    ).toEqual([
+      { column: "o.ts", before: "", after: "<= '2024-01-15'" },
+      { column: "o.ts", before: "'2024-01-15' <", after: "" },
+      { column: "a", before: "", after: "NOT LIKE 'x%'" },
+      { column: "a", before: "", after: "LIKE 'x_y%'" },
+      undefined,
+    ]);
+  });
+
+  it("reads a one-value IN as an equality", () => {
+    expect(
+      conditions(pg("SELECT x FROM t WHERE a IN ('x') AND b NOT IN (1)")),
+    ).toEqual([
+      { operator: "=", column: "a", values: ["x"] },
+      { operator: "!=", column: "b", values: ["1"] },
+    ]);
+  });
+  it("returns looked-up aliases in the caller's spelling where case is ignored", () => {
+    const opt = { aliases: ["userId", "eventTime"] };
+    expect(
+      parseSelectSQL(
+        "SELECT UserId, ts AS EVENTTIME, Other FROM t",
+        "postgres",
+        opt,
+      ).select,
+    ).toEqual([
+      { expr: "userid", alias: "userId" },
+      { expr: "ts", alias: "eventTime" },
+      { expr: "other", alias: "other" },
+    ]);
+    // Case-sensitive, so a different spelling is a different column
+    expect(
+      parseSelectSQL("SELECT userid FROM t", "clickhouse", opt).select,
+    ).toEqual([{ expr: "userid", alias: "userid" }]);
   });
 });
