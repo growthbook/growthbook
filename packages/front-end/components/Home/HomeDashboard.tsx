@@ -72,6 +72,13 @@ function PickedDashboard({
     currentProject !== null &&
     isProjectDefaultDashboard(currentProject, shown);
   const pickActive = !!pickId && shown?.id === pickId;
+  const projectNames = !shown
+    ? []
+    : shown.projects?.length
+      ? shown.projects
+          .map((id) => getProjectById(id)?.name ?? "")
+          .filter(Boolean)
+      : ["All Projects"];
   const dateRange = shown?.globalControls?.dateRange;
   const state: Loadable<null> = loading
     ? { status: "loading" }
@@ -98,16 +105,11 @@ function PickedDashboard({
               onSetDefault={onSetDefault}
               onSetAsDefault={onSetAsDefault}
             />
-            {shown ? (
-              <Flex align="center" gap="2">
-                {(shown.projects?.length
-                  ? shown.projects.map((id) => getProjectById(id)?.name ?? "")
-                  : ["All Projects"]
-                )
-                  .filter(Boolean)
-                  .map((name) => (
-                    <Badge key={name} label={name} color="gray" radius="full" />
-                  ))}
+            {projectNames.length ? (
+              <Flex align="center" gap="2" wrap="wrap">
+                {projectNames.map((name) => (
+                  <Badge key={name} label={name} color="gray" radius="full" />
+                ))}
               </Flex>
             ) : null}
             {isProjectDefault && currentProject ? (
