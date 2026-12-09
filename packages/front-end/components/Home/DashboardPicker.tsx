@@ -20,6 +20,7 @@ import TruncatedText from "@/ui/TruncatedText";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
+  HomeDashboardSource,
   DashboardRow,
   NamedProject,
   filterDashboards,
@@ -34,7 +35,7 @@ export default function DashboardPicker({
   project,
   projects,
   selected,
-  pickActive,
+  source,
   onPick,
   onClearPick,
   onSetDefault,
@@ -44,7 +45,7 @@ export default function DashboardPicker({
   project: NamedProject | null;
   projects: readonly NamedProject[];
   selected: HomeDashboardItem | null;
-  pickActive: boolean;
+  source: HomeDashboardSource | null;
   onPick: (dashboardId: string) => void;
   onClearPick: () => void;
   // Opens the Set Project default dialog.
@@ -197,7 +198,7 @@ export default function DashboardPicker({
     ) : null;
 
   const status =
-    !pickActive && selected && project ? "Showing: Project default" : null;
+    source === "project-default" ? "Showing: Project default" : null;
 
   return (
     <Box maxWidth="320px" minWidth="0">
@@ -295,7 +296,7 @@ export default function DashboardPicker({
                 {status}
               </Text>
               <Flex align="center" gap="3">
-                {pickActive ? (
+                {source === "pick" ? (
                   <Link
                     size="sm"
                     onClick={() => {

@@ -17,16 +17,21 @@ export type HomeDashboardItem = Pick<
 
 export type HomeProject = Pick<ProjectInterface, "id" | "defaultDashboardId">;
 
+// Where the shown dashboard comes from. A pick wins, even of the default.
+export type HomeDashboardSource = "pick" | "project-default";
+
 export function resolveHomeDashboard<D extends HomeDashboardItem>(input: {
   dashboards: readonly D[];
   project: HomeProject | null;
   pickId: string | null;
-}): D | null {
+}): { dashboard: D; source: HomeDashboardSource } | null {
   const { dashboards, project, pickId } = input;
   const pick = pickId ? dashboards.find((d) => d.id === pickId) : undefined;
-  if (pick) return pick;
-  if (!project) return null;
-  return findProjectDefaultDashboard(project, dashboards);
+  if (pick) return { dashboard: pick, source: "pick" };
+  const dashboard = project
+    ? findProjectDefaultDashboard(project, dashboards)
+    : null;
+  return dashboard ? { dashboard, source: "project-default" } : null;
 }
 
 export function dashboardPickKey(orgId: string, project: string): string {

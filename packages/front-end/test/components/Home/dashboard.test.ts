@@ -31,7 +31,17 @@ describe("resolveHomeDashboard", () => {
         project: { id: "prj_a", defaultDashboardId: "dash_revenue" },
         pickId: "dash_growth",
       }),
-    ).toBe(growth);
+    ).toEqual({ dashboard: growth, source: "pick" });
+  });
+
+  it("keeps a pick of the Project default as a pick, so it can be cleared", () => {
+    expect(
+      resolveHomeDashboard({
+        dashboards: [revenue, growth],
+        project: { id: "prj_a", defaultDashboardId: "dash_revenue" },
+        pickId: "dash_revenue",
+      }),
+    ).toEqual({ dashboard: revenue, source: "pick" });
   });
 
   it("falls back to the Project default when the pick was deleted", () => {
@@ -41,7 +51,7 @@ describe("resolveHomeDashboard", () => {
         project: { id: "prj_a", defaultDashboardId: "dash_revenue" },
         pickId: "dash_deleted",
       }),
-    ).toBe(revenue);
+    ).toEqual({ dashboard: revenue, source: "project-default" });
   });
 
   it("shows nothing when the Project default is no longer eligible", () => {
@@ -71,7 +81,7 @@ describe("resolveHomeDashboard", () => {
         project: null,
         pickId: "dash_revenue",
       }),
-    ).toBe(revenue);
+    ).toEqual({ dashboard: revenue, source: "pick" });
   });
 
   it("shows nothing when the Project has no default", () => {
