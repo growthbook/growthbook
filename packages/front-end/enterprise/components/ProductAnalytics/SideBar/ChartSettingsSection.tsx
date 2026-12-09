@@ -12,6 +12,7 @@ import {
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -106,8 +107,12 @@ export default function ChartSettingsSection() {
         <Flex direction="column" gap="2" mt="2">
           {canSeparateValueCharts(draftExploreState) && (
             <Switch
-              label={`Separate chart per ${valueNoun}`}
-              description={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
+              label={
+                <LabelWithHelp
+                  label={`Separate chart per ${valueNoun}`}
+                  help={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
+                />
+              }
               value={separateCharts}
               onChange={(separateValueCharts) =>
                 setDraftExploreState((prev) => ({
