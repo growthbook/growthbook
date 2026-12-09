@@ -45,7 +45,7 @@ export type DefaultOption<D> = {
   projectName: string;
 };
 
-type NamedProject = HomeProject & { name: string };
+export type NamedProject = HomeProject & { name: string };
 
 /**
  * The picker's two groups. Defaults holds the current Project's default, or
