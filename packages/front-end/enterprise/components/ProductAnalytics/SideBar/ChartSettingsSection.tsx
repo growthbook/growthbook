@@ -104,27 +104,6 @@ export default function ChartSettingsSection() {
         overflowWhenOpen="visible"
       >
         <Flex direction="column" gap="2" mt="2">
-          {/* Each separate chart labels its own value axis */}
-          {!(separateCharts && xAxisKey === "valueAxisLabel") && (
-            <TextField
-              label="X-axis label"
-              value={
-                labels?.[xAxisKey] ??
-                (isHorizontalBar ? defaultValueAxisLabel : "")
-              }
-              onChange={(e) => updateAxisLabel(xAxisKey, e.target.value)}
-            />
-          )}
-          {!(separateCharts && yAxisKey === "valueAxisLabel") && (
-            <TextField
-              label="Y-axis label"
-              value={
-                labels?.[yAxisKey] ??
-                (isHorizontalBar ? "" : defaultValueAxisLabel)
-              }
-              onChange={(e) => updateAxisLabel(yAxisKey, e.target.value)}
-            />
-          )}
           {isLineChart && (
             <Switch
               label="Anchor y-axis to zero"
@@ -153,6 +132,27 @@ export default function ChartSettingsSection() {
                   },
                 }))
               }
+            />
+          )}
+          {/* Each separate chart labels its own value axis */}
+          {!(separateCharts && xAxisKey === "valueAxisLabel") && (
+            <TextField
+              label="X-axis label"
+              value={
+                labels?.[xAxisKey] ??
+                (isHorizontalBar ? defaultValueAxisLabel : "")
+              }
+              onChange={(e) => updateAxisLabel(xAxisKey, e.target.value)}
+            />
+          )}
+          {!(separateCharts && yAxisKey === "valueAxisLabel") && (
+            <TextField
+              label="Y-axis label"
+              value={
+                labels?.[yAxisKey] ??
+                (isHorizontalBar ? "" : defaultValueAxisLabel)
+              }
+              onChange={(e) => updateAxisLabel(yAxisKey, e.target.value)}
             />
           )}
         </Flex>
