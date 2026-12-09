@@ -551,8 +551,10 @@ function ReviewContent({
     ...(canRecall
       ? [
           {
-            label: "Return to draft",
+            // Its approvals go stale; they're asked again on resubmitting.
+            label: "Withdraw from review",
             onSelect: post(`${endpoints.base}/recall-review`),
+            color: "red" as const,
           },
         ]
       : []),
