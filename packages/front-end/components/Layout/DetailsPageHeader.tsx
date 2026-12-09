@@ -4,7 +4,6 @@ import { Box, Flex } from "@radix-ui/themes";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -76,7 +75,7 @@ export function DetailsPageTitleBar({
   children?: ReactNode;
 }) {
   const titleBarRef = useStackedTitleBar();
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const narrow = useMediaQuery("(max-width: 767px)");
   const lineBadges = narrow && badges ? badges : null;
   return (
     <PageBleed

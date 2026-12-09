@@ -17,7 +17,6 @@ import { SingleValue } from "@/components/Forms/SelectField";
 import { Popover } from "@/ui/Popover";
 import BottomSheet from "@/ui/BottomSheet";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import Button from "@/ui/Button";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
@@ -412,7 +411,7 @@ export default function ResultsFilter({
     }));
   }, [availableMetricTags, metricTagFilter]);
 
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const narrow = useMediaQuery("(max-width: 767px)");
   const trigger = (
     <Button color="violet" variant="ghost" size="md" icon={<PiPlus />}>
       <Flex align="center" gap="1">

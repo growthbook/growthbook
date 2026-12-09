@@ -100,7 +100,8 @@ export default function CollapsiblePanelLayout({
   const narrowWindow = useMediaQuery(
     `(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`,
   );
-  const touchOnly = useMediaQuery("(hover: none)");
+  // A sheet on a phone or phablet; a tablet keeps the overlaid panel.
+  const sheet = useMediaQuery("(max-width: 767px) and (hover: none)");
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
@@ -187,7 +188,6 @@ export default function CollapsiblePanelLayout({
   }, [measured, overlay, onFloatChange]);
   // On a phone, a sheet the full height of the screen over the dimmed page;
   // tapping the page closes it. A narrow window elsewhere floats the panel.
-  const sheet = narrowWindow && touchOnly;
   // Floating, the panel ends where the footer starts, so the footer stays whole.
   const footerClearance = overlay && !sheet ? footerHeight : 0;
 

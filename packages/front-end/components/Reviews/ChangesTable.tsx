@@ -9,7 +9,6 @@ import Table, {
 } from "@/ui/Table";
 import Text from "@/ui/Text";
 import { LABEL_WIDTH } from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 
 // A diff's before and after halves, as the feature diff colours them.
@@ -104,7 +103,7 @@ export default function ChangesTable({
   const shown = groups.filter((group) => group.rows.length || group.footer);
   // Narrow, each label takes a line of its own over its two sides, so the
   // sides get the full width.
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const narrow = useMediaQuery("(max-width: 767px)");
   const side = (row: ChangesTableRow, which: keyof typeof DIFF_TINT) => (
     <DiffInset tint={row.changed ? DIFF_TINT[which] : undefined}>
       {row[which]}
