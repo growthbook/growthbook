@@ -89,6 +89,16 @@ describe("getDagActions", () => {
     expect(actions({ main: success, b: success })).toEqual([{ type: "done" }]);
   });
 
+  it("keeps the DAG open for the siblings of a missing node", () => {
+    expect(actions({ main: success, b: queued })).toEqual([
+      { type: "start", nodeId: "b" },
+    ]);
+    expect(actions({ main: success, b: running })).toEqual([]);
+    expect(actions({ main: success, b: error() })).toEqual([
+      { type: "retry", nodeId: "b" },
+    ]);
+  });
+
   it("fails a stalled run, whether its creator or the DAG started it", () => {
     const stalled: DagNodeState = { status: "running", stalled: true };
     expect(actions({ main: stalled, a: queued, b: queued })).toEqual([

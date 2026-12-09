@@ -8,8 +8,14 @@ import {
   parseRemoteGroupCsv,
   RemoteGroupCsvOptions,
 } from "@growthbook/remote-saved-groups-csv-parser";
-import { REMOTE_SAVED_GROUP_SAMPLE_BYTES } from "shared/util";
-import type { SavedGroupInterface } from "shared/types/saved-group";
+import {
+  getUsedUploadVersions,
+  REMOTE_SAVED_GROUP_SAMPLE_BYTES,
+} from "shared/util";
+import type {
+  SavedGroupEnvironmentOverrides,
+  SavedGroupInterface,
+} from "shared/types/saved-group";
 import type {
   ApiSavedGroup,
   ApiSavedGroupUpload,
@@ -44,6 +50,7 @@ import {
 } from "back-end/src/services/savedGroups";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import {
   gateOr5xx,
   makeBlockingGate,
@@ -94,8 +101,18 @@ function storagePrefix(context: Context, savedGroupId: string) {
   return `${context.org.id}/remote-saved-groups/${savedGroupId}`;
 }
 
+// New files wait here until createRemoteSavedGroupUpload makes them an upload.
+function stagingPrefix(context: Context, savedGroupId: string) {
+  return `${storagePrefix(context, savedGroupId)}/staging/`;
+}
+
+/** A new, unused location to stage a CSV for one of the group's uploads. */
+export function newStagingKey(context: Context, savedGroupId: string) {
+  return `${stagingPrefix(context, savedGroupId)}${uuidv4()}.csv`;
+}
+
 /** Also checks the flag is on and the group is remote; 404 if it can't be read. */
-async function getRemoteSavedGroup(
+export async function getRemoteSavedGroup(
   context: Context,
   id: string,
 ): Promise<SavedGroupInterface> {
@@ -125,7 +142,10 @@ function assertCanPublish(context: Context, group: SavedGroupInterface) {
   }
 }
 
-async function getRemoteSavedGroupForUpload(context: Context, id: string) {
+export async function getRemoteSavedGroupForUpload(
+  context: Context,
+  id: string,
+) {
   const group = await getRemoteSavedGroup(context, id);
   assertCanPublish(context, group);
   assertRemoteSavedGroupsLicensed(context);
@@ -162,7 +182,7 @@ export async function getRemoteSavedGroupUploadUrl(
   id: string,
 ) {
   const group = await getRemoteSavedGroupForUpload(context, id);
-  const fileKey = `${storagePrefix(context, group.id)}/staging/${uuidv4()}.csv`;
+  const fileKey = newStagingKey(context, group.id);
   const expiresInMinutes = 15;
   const { signedUrl, fields } = await getSignedUploadUrl(
     fileKey,
@@ -272,19 +292,22 @@ export async function createRemoteSavedGroupUpload(
   id: string,
   sourceKey: string,
   fileName?: string,
+  source?: SavedGroupUploadInterface["source"],
 ): Promise<ApiSavedGroupUpload> {
   const group = await getRemoteSavedGroupForUpload(context, id);
 
   // Only this group's uploads, so the key can't point at other files.
-  const prefix = storagePrefix(context, group.id);
-  if (!sourceKey.startsWith(`${prefix}/staging/`) || sourceKey.includes("..")) {
+  if (
+    !sourceKey.startsWith(stagingPrefix(context, group.id)) ||
+    sourceKey.includes("..")
+  ) {
     throw new BadRequestError("Invalid fileKey");
   }
   const existing =
     await context.models.savedGroupUploads.getBySourceKey(sourceKey);
   if (existing) return finishUpload(context, existing);
 
-  const fileKey = `${prefix}/uploads/${uuidv4()}.csv`;
+  const fileKey = `${storagePrefix(context, group.id)}/uploads/${uuidv4()}.csv`;
   try {
     await copyFile(sourceKey, fileKey);
   } catch {
@@ -319,6 +342,7 @@ export async function createRemoteSavedGroupUpload(
       fileKey,
       fileName,
       size,
+      source,
     });
   } catch (e) {
     // A failed insert may still have been saved, e.g. when its
@@ -339,7 +363,7 @@ export async function createRemoteSavedGroupUpload(
   return finishUpload(context, upload);
 }
 
-async function deleteStagedFile(sourceKey: string): Promise<void> {
+export async function deleteStagedFile(sourceKey: string): Promise<void> {
   await deleteFile(sourceKey).catch((err) =>
     logger.warn({ err }, "Could not delete a staged Saved Group upload"),
   );
@@ -398,11 +422,13 @@ async function recordUpload(
     fileKey,
     fileName,
     size,
+    source,
   }: {
     sourceKey: string;
     fileKey: string;
     fileName: string | undefined;
     size: number;
+    source: SavedGroupUploadInterface["source"];
   },
 ): Promise<SavedGroupUploadInterface> {
   for (let attempt = 0; ; attempt++) {
@@ -414,6 +440,7 @@ async function recordUpload(
         sourceKey,
         fileKey,
         ...(fileName ? { fileName } : {}),
+        ...(source ? { source } : {}),
         size,
         numeric: getCsvOptions(context, group).numeric,
         createdBy: context.actorId,
@@ -506,8 +533,8 @@ export async function listRemoteSavedGroupUploads(
 }
 
 /**
- * The REST shape of saved groups, with `currentUpload` on remote groups: the
- * upload the group points to, which loaders load.
+ * The REST shape of saved groups, with the uploads remote groups use:
+ * `currentUpload` by default, and each environment override's `upload`.
  */
 export async function toApiSavedGroupsWithUploads(
   context: Context & {
@@ -521,22 +548,47 @@ export async function toApiSavedGroupsWithUploads(
     savedGroups.map(async (g) => {
       const api = context.models.savedGroups.toApiInterface(g);
       if (g.type !== "remote") return api;
-      const upload =
-        g.currentUploadVersion === undefined
-          ? null
-          : await context.models.savedGroupUploads.getVersion(
-              g.id,
-              g.currentUploadVersion,
-            );
-      return {
-        ...api,
-        currentUpload: upload
+      const uploads = new Map(
+        await Promise.all(
+          getUsedUploadVersions(g).map(
+            async (version) =>
+              [
+                version,
+                await context.models.savedGroupUploads.getVersion(
+                  g.id,
+                  version,
+                ),
+              ] as const,
+          ),
+        ),
+      );
+      const uploadRef = (version: number | null | undefined) => {
+        const upload =
+          version === null || version === undefined
+            ? null
+            : uploads.get(version);
+        return upload
           ? {
               version: upload.version,
               dateCreated: upload.dateCreated.toISOString(),
               numeric: getCsvOptions(context, g, upload).numeric,
             }
-          : null,
+          : null;
+      };
+      return {
+        ...api,
+        currentUpload: uploadRef(g.currentUploadVersion),
+        environmentOverrides: Object.fromEntries(
+          Object.entries(g.environmentOverrides ?? {}).map(
+            ([environment, override]) => [
+              environment,
+              {
+                uploadVersion: override.uploadVersion,
+                upload: uploadRef(override.uploadVersion),
+              },
+            ],
+          ),
+        ),
       };
     }),
   );
@@ -607,6 +659,52 @@ export async function assertValidRemoteSavedGroupWrite(
     !isCompensation
   ) {
     await assertUsableUploadVersion(context, doc.id, doc.currentUploadVersion);
+  }
+  if (!isCompensation) {
+    await assertValidEnvironmentOverrides(context, doc, previousDoc);
+  }
+}
+
+/**
+ * Checks the environment overrides a write adds or changes. Unchanged ones
+ * aren't checked, so deleting an environment doesn't block other edits.
+ */
+async function assertValidEnvironmentOverrides(
+  context: Context,
+  doc: SavedGroupInterface,
+  previousDoc?: SavedGroupInterface,
+): Promise<void> {
+  for (const [environment, override] of Object.entries(
+    doc.environmentOverrides ?? {},
+  )) {
+    if (isEqual(override, previousDoc?.environmentOverrides?.[environment])) {
+      continue;
+    }
+    await assertValidEnvironmentOverride(
+      context,
+      doc.id,
+      environment,
+      override,
+    );
+  }
+}
+
+/** The environment exists, and the override uses no IDs or a usable upload. */
+export async function assertValidEnvironmentOverride(
+  context: Context,
+  savedGroupId: string,
+  environment: string,
+  override: SavedGroupEnvironmentOverrides[string],
+): Promise<void> {
+  if (!getEnvironmentIdsFromOrg(context.org).includes(environment)) {
+    throw new BadRequestError(`Unknown environment "${environment}"`);
+  }
+  if (override.uploadVersion !== null) {
+    await assertUsableUploadVersion(
+      context,
+      savedGroupId,
+      override.uploadVersion,
+    );
   }
 }
 
@@ -722,6 +820,14 @@ export async function deleteRemoteSavedGroupUpload(
         "This is the group's current version, so it can't be deleted.",
       );
     }
+    // Overrides left on deleted environments don't block the delete, since
+    // nothing in the app can clear them
+    const environments = getEnvironmentIdsFromOrg(context.org);
+    if (getUsedUploadVersions(group, environments).includes(version)) {
+      throw new BadRequestError(
+        "An environment uses this version, so it can't be deleted.",
+      );
+    }
     const drafts = await context.models.revisions.getOpenByTarget(
       "saved-group",
       group.id,
@@ -731,10 +837,10 @@ export async function deleteRemoteSavedGroupUpload(
         r.target.snapshot,
         r.target.proposedChanges,
       );
-      return (
-        "currentUploadVersion" in proposed &&
-        proposed.currentUploadVersion === version
-      );
+      return getUsedUploadVersions(
+        proposed as Partial<SavedGroupInterface>,
+        environments,
+      ).includes(version);
     });
     if (inDraft) {
       throw new BadRequestError(

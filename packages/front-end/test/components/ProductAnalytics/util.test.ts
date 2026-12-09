@@ -13,6 +13,7 @@ import {
   applyTimestampColumn,
   createEmptyFunnelStep,
   getAvailableDimensionColumns,
+  getQueryTimeoutErrorMessage,
   getColumnTopValues,
   normalizeFunnelStepOrder,
   normalizeTimelessSqlConfig,
@@ -714,6 +715,20 @@ describe("resolveSqlPreviewTimestamp", () => {
   });
 });
 
+describe("getQueryTimeoutErrorMessage", () => {
+  it("suggests fewer steps for funnels", () => {
+    expect(getQueryTimeoutErrorMessage("funnel")).toBe(
+      "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+    );
+  });
+
+  it("suggests only a shorter date range otherwise", () => {
+    expect(getQueryTimeoutErrorMessage("metric")).toBe(
+      "This query is taking longer than expected. Try a shorter date range, then run again.",
+    );
+  });
+});
+
 describe("normalizeFunnelStepOrder", () => {
   const step = (name: string) => createEmptyFunnelStep({ name });
 
@@ -899,5 +914,22 @@ describe("buildExplorationTableColumnFormats", () => {
     );
     expect(formats.curr).toEqual({ type: "number", fractionDigits: 2 });
     expect(formats.prev).toEqual({ type: "number", fractionDigits: 2 });
+  });
+
+  it("gives a group its value format, keeping the shared decimal count", () => {
+    const formats = buildExplorationTableColumnFormats(
+      rows,
+      [],
+      [["count"], ["curr", "prev"]],
+      { groupValueFormats: ["", "currency"], currency: "USD" },
+    );
+    expect(formats.count).toEqual({ type: "number", fractionDigits: 0 });
+    expect(formats.prev).toEqual({
+      type: "value",
+      format: "currency",
+      currency: "USD",
+      fractionDigits: 2,
+    });
+    expect(formatExplorationTableCell(4, formats.curr)).toBe("$4.00");
   });
 });

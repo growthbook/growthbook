@@ -10,7 +10,7 @@ import Callout from "@/ui/Callout";
 import LoadingOverlay from "./LoadingOverlay";
 import CreateOrJoinOrganization from "./Auth/CreateOrJoinOrganization";
 import SelectInitialPlan from "./Auth/SelectInitialPlan";
-import InAppHelp from "./Auth/InAppHelp";
+import { AppShellHelp, AppShellProvider } from "./Layout/AppShell";
 import TopNavLite from "./Layout/TopNavLite";
 
 const LoggedInPageGuard = ({
@@ -20,7 +20,8 @@ const LoggedInPageGuard = ({
   children: ReactNode;
   organizationRequired: boolean;
 }) => {
-  const { error, requiredSSOConnectionId, ready, organization } = useUser();
+  const { error, requiredSSOConnectionId, userSuspended, ready, organization } =
+    useUser();
   const { organizations } = useAuth();
 
   if (error) {
@@ -36,13 +37,19 @@ const LoggedInPageGuard = ({
               <h3 className="mb-3">
                 {requiredSSOConnectionId
                   ? "Enterprise SSO Required"
-                  : "Something Went Wrong"}
+                  : userSuspended
+                    ? "Account Suspended"
+                    : "Something Went Wrong"}
               </h3>
               <Callout status={requiredSSOConnectionId ? "info" : "error"}>
                 {error}
               </Callout>
               <Flex justify="end" align="center" gap="3" mt="3">
-                {requiredSSOConnectionId ? (
+                {userSuspended ? (
+                  <Button color="red" onClick={safeLogout}>
+                    Log out
+                  </Button>
+                ) : requiredSSOConnectionId ? (
                   <>
                     <Button variant="ghost" onClick={safeLogout}>
                       Log out
@@ -119,18 +126,23 @@ const ProtectedPage: React.FC<{
 
   return (
     <UserContextProvider key={orgId}>
-      <LoggedInPageGuard organizationRequired={organizationRequired}>
-        <InAppHelp />
-        {!organizationRequired ? (
-          <>{children}</>
-        ) : orgId ? (
-          <InitialPlanGate>
-            <WatchProvider>{children}</WatchProvider>
-          </InitialPlanGate>
-        ) : (
-          <CreateOrJoinOrganization />
-        )}
-      </LoggedInPageGuard>
+      <AppShellProvider
+        key={String(organizationRequired)}
+        organizationRequired={organizationRequired}
+      >
+        <LoggedInPageGuard organizationRequired={organizationRequired}>
+          <AppShellHelp />
+          {!organizationRequired ? (
+            <>{children}</>
+          ) : orgId ? (
+            <InitialPlanGate>
+              <WatchProvider>{children}</WatchProvider>
+            </InitialPlanGate>
+          ) : (
+            <CreateOrJoinOrganization />
+          )}
+        </LoggedInPageGuard>
+      </AppShellProvider>
     </UserContextProvider>
   );
 };

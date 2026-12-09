@@ -234,9 +234,20 @@ export async function createOrganization({
       ],
       killswitchConfirmation: true,
       runHealthTrafficQuery: true,
+      autoExperiments: {
+        visualEditor: false,
+        urlRedirects: false,
+        customJs: false,
+        crossOriginRedirects: false,
+      },
       // Default to the same attributes as the auto-wrapper for the Javascript SDK
       attributeSchema: [
-        { property: "id", datatype: "string", hashAttribute: true },
+        {
+          property: "id",
+          datatype: "string",
+          hashAttribute: true,
+          description: "Anonymous device ID",
+        },
         { property: "url", datatype: "string" },
         { property: "path", datatype: "string" },
         { property: "host", datatype: "string" },
@@ -569,6 +580,7 @@ export async function findOrganizationByInviteKey(key: string) {
   const doc = await OrganizationModel.findOne({
     "invites.key": key,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return doc ? toInterface(doc) : null;
 }
@@ -598,6 +610,7 @@ export async function findOrganizationsByDomain(domain: string) {
   const docs = await OrganizationModel.find({
     verifiedDomain: domain,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return docs.map(toInterface);
 }

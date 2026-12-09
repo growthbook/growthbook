@@ -18,9 +18,10 @@ type LinkedFeatureForStatus = Pick<
   "feature" | "state" | "environmentStates" | "draftRevisionVersion"
 >;
 
-// QA exposures are tracked under `<trackingKey>::qa` so they never mix with
-// the experiment's real results.
-export const QA_TRACKING_KEY_SUFFIX = "::qa";
+// QA exposures are tracked under `<trackingKey>::gb-qa` so they never mix with
+// the experiment's real results. The suffix is reserved: no experiment's own
+// tracking key may end with it, so any key that does is QA traffic.
+export const QA_TRACKING_KEY_SUFFIX = "::gb-qa";
 
 export function getQaTrackingKey(trackingKey: string): string {
   return `${trackingKey}${QA_TRACKING_KEY_SUFFIX}`;
@@ -188,7 +189,10 @@ export function getQaOverrideStatus(
     linkedFeatures,
     connections,
   }: {
-    experiment: Pick<ExperimentInterface, "variations" | "phases">;
+    experiment: Pick<ExperimentInterface, "variations" | "phases"> &
+      Partial<
+        Pick<ExperimentInterface, "hasVisualChangesets" | "hasURLRedirects">
+      >;
     linkedFeatures: LinkedFeatureForStatus[];
     connections: SdkConnectionForStatus[];
   },
@@ -210,13 +214,22 @@ export function getQaOverrideStatus(
   }
 
   const waitingOn = getQaOverrideWaitingFeatures(override, linkedFeatures);
+  // Each linked flag serves its own rule, so one that's ready serves the
+  // override while another waits. Visual changes and redirects need no flag.
+  const servedByFlag = waitingOn.length < linkedFeatures.length;
+  const served =
+    servedByFlag ||
+    !!experiment.hasVisualChangesets ||
+    !!experiment.hasURLRedirects;
 
   return {
     status: invalidReasons.length
       ? "invalid"
-      : waitingOn.length
-        ? "waiting"
-        : "active",
+      : !waitingOn.length
+        ? "active"
+        : served
+          ? "partial"
+          : "waiting",
     waitingOn,
     invalidReasons,
     staleSdkConnections,

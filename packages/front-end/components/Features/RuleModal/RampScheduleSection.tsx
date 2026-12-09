@@ -972,7 +972,6 @@ export default function RampScheduleSection({
     number | null
   >(null);
   const [noTrafficGraceOpen, setNoTrafficGraceOpen] = useState(false);
-  const skipNextEnvSelectionUpdateRef = useRef(false);
 
   useEffect(() => {
     if (!ruleRampSchedule && state.mode === "off") {
@@ -1085,7 +1084,7 @@ export default function RampScheduleSection({
       lastSyncedMonitored.current = stateMonitored;
       const matchId = findMatchingTemplate(state, templates);
       // Only auto-APPLY a preset's steps when the ramp is still the pristine
-      // simple default. PagedModal unmounts inactive pages, so returning to the
+      // simple default. ModalPaged unmounts inactive pages, so returning to the
       // ramp page remounts this and re-runs auto-select against the persisted —
       // possibly customized — state; applying then would clobber those edits.
       // A non-pristine state just reflects the matching selection (if any).
@@ -1391,7 +1390,7 @@ export default function RampScheduleSection({
       { field: "savedGroups", label: "Saved group targeting" },
       { field: "condition", label: "Attribute targeting" },
       { field: "prerequisites", label: "Prerequisite targeting" },
-      { field: "force", label: "Default value" },
+      { field: "force", label: "Value" },
       { field: "allEnvironments", label: "Environments" },
     ];
     const hasRuleEffectField = (patch: UIStepPatch, field: StepField) => {
@@ -1541,7 +1540,7 @@ export default function RampScheduleSection({
             <Flex align="center" justify="between" mb="1">
               <Flex align="center" gap="2">
                 <Text as="div" weight="semibold">
-                  Default value
+                  Value
                 </Text>
                 {sparse &&
                   feature.valueType === "json" &&
@@ -1557,7 +1556,6 @@ export default function RampScheduleSection({
               value={String(patch.force ?? "")}
               setValue={(v) => setPatchFn("force", v)}
               feature={feature}
-              useDropdown={feature.valueType === "boolean"}
               sparse={sparse}
               condensed
             />
@@ -1582,22 +1580,23 @@ export default function RampScheduleSection({
             <RuleEnvironmentScopeField
               environments={environments.map((id) => ({ id, description: "" }))}
               allEnvironments={patch.allEnvironments ?? false}
-              setAllEnvironments={(v) => {
-                if (v) skipNextEnvSelectionUpdateRef.current = true;
+              setAllEnvironments={(v) =>
                 setPatchObjectFn({
                   ...patch,
                   allEnvironments: v,
                   environments: v ? [] : (patch.environments ?? []),
-                });
-              }}
+                })
+              }
               selectedEnvironments={patch.environments ?? []}
-              setSelectedEnvironments={(v) => {
-                if (skipNextEnvSelectionUpdateRef.current) {
-                  skipNextEnvSelectionUpdateRef.current = false;
-                  return;
-                }
-                setPatchFn("environments", v);
-              }}
+              // Both values at once: it follows setAllEnvironments(false) in
+              // the same click, from the same patch.
+              setSelectedEnvironments={(v) =>
+                setPatchObjectFn({
+                  ...patch,
+                  allEnvironments: false,
+                  environments: v,
+                })
+              }
               label=""
             />
           </Box>,
@@ -1675,7 +1674,7 @@ export default function RampScheduleSection({
 
       if ("force" in patch && !hideTemplateSave) {
         rows.push(
-          <ReadOnlyEffectRow label="Default value">
+          <ReadOnlyEffectRow label="Value">
             <span style={{ fontFamily: "var(--code-font-family)" }}>
               {patch.force ?? "null"}
             </span>

@@ -61,6 +61,7 @@ import {
   METRIC_DEFAULTS,
 } from "@/hooks/useOrganizationMetricDefaults";
 import { isSettingsRoute } from "@/components/Layout/sidebarNav";
+import { useSettingsNav } from "@/components/Layout/SettingsNavContext";
 import {
   interceptRouteChanges,
   runConfirmedNavigation,
@@ -135,7 +136,7 @@ export function useSettingsForm() {
   return ctx;
 }
 
-// Mounted on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
+// Wraps the page on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
 export function SettingsFormProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const {
@@ -195,9 +196,15 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
   // Product defaults only; the reload effect lays the saved values over them.
   const form = useForm<OrganizationSettingsWithMetricDefaults>({
     defaultValues: {
-      visualEditorEnabled: false,
       pastExperimentsMinLength: 6,
       metricAnalysisDays: 90,
+      // An organization with none saved predates the opt-in and has them all.
+      autoExperiments: {
+        visualEditor: true,
+        urlRedirects: true,
+        customJs: true,
+        crossOriginRedirects: true,
+      },
       northStar: {
         //enabled: false,
         title: "",
@@ -347,6 +354,11 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       ...(dirtyPromptFields.length ? ["ai"] : []),
     ]),
   ].filter((id): id is string => !!id);
+  const { setDirtySectionIds } = useSettingsNav();
+  useEffect(() => {
+    setDirtySectionIds(dirtySectionIds);
+  }, [dirtySectionIds, setDirtySectionIds]);
+  useEffect(() => () => setDirtySectionIds([]), [setDirtySectionIds]);
   const isFieldDirty = (path: string) => {
     if (path.startsWith("org.")) {
       const k = path.slice(4) as keyof OrgDetailsForm;
@@ -524,6 +536,14 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
         clusterIssueMinPercent:
           (value.clusterIssueMinPercent ??
             toPercent(DEFAULT_CLUSTER_ISSUE_THRESHOLD)) / 100,
+        // Only sent when changed, so saving something else never writes the
+        // defaults above onto an organization that has none saved yet.
+        autoExperiments: sameSetting(
+          value.autoExperiments,
+          originalValue.autoExperiments,
+        )
+          ? undefined
+          : value.autoExperiments,
         preferredEnvironment: value.preferredEnvironment || null,
         // A cleared number input yields NaN — normalize to 0 (cap disabled)
         maxConcurrentDrafts: value.maxConcurrentDrafts || 0,

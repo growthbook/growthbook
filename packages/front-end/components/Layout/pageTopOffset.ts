@@ -1,7 +1,10 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
-
-/** Keep in sync with --header-height in global.scss. */
-const HEADER_HEIGHT_PX = 56;
+import { useHeaderHeight } from "./headerHeight";
+import {
+  removeRootProperty,
+  ROOT_PROPERTY,
+  setRootProperty,
+} from "./rootState";
 
 /** A pinned tab row's height. Keep in sync with --tabs-bar-height in global.scss. */
 const TABS_BAR_HEIGHT_PX = 45;
@@ -19,11 +22,10 @@ function update() {
   const next = Math.max(0, ...barHeights.values());
   if (next === barHeight) return;
   barHeight = next;
-  const root = document.documentElement.style;
   if (next === 0) {
-    root.removeProperty("--pinned-bar-height");
+    removeRootProperty(ROOT_PROPERTY.pinnedBarHeight);
   } else {
-    root.setProperty("--pinned-bar-height", `${next}px`);
+    setRootProperty(ROOT_PROPERTY.pinnedBarHeight, `${next}px`);
   }
   listeners.forEach((listener) => listener());
 }
@@ -74,14 +76,14 @@ export function usePageTopOffset(): number {
     () => barHeight,
     () => 0,
   );
-  return HEADER_HEIGHT_PX + pinnedBarHeight;
+  return useHeaderHeight() + pinnedBarHeight;
 }
 
 /**
  * 1px under the header and any bar under it, so pinned tabs cover its edge.
  * Keep in sync with --tabs-top in global.scss.
  */
-export function useTabsTop(): number {
+function useTabsTop(): number {
   return usePageTopOffset() - 1;
 }
 

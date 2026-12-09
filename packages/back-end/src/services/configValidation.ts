@@ -12,6 +12,7 @@ import {
   getConfigBackingKey,
   getConfigBackingPatch,
   selectScopedOverride,
+  isSparseRule,
 } from "shared/util";
 import {
   FeatureInterface,
@@ -26,8 +27,10 @@ import {
   resolveConstantRefs,
 } from "shared/sdk-versioning";
 import {
+  ArmableRevision,
   Revision,
   getRevisionUpdatableFields,
+  isArmedToPublish,
   normalizeProposedChanges,
 } from "shared/enterprise";
 import type { FeatureValues } from "back-end/src/util/featureValues";
@@ -48,6 +51,7 @@ import {
 } from "back-end/src/revisions/publishGates";
 import {
   BadRequestError,
+  SchemaValidationError,
   SoftWarningError,
   TerminalPublishError,
 } from "back-end/src/util/errors";
@@ -181,12 +185,27 @@ export async function assertConfigValueValid(
   context: Context,
   leaf: ConfigLeaf,
   values: ConfigValues,
+  // The draft the write stays in, null for one it opens. Unless armed to publish,
+  // it may keep a value its schema rejects once the writer sends ignoreWarnings.
+  opts?: { draft: ArmableRevision | null },
 ): Promise<void> {
   if (context.canSkipSchemaValidationFor("config")) return;
   // Warn-only mode: never block a write; the editor + REST surface the issue.
   if (context.org.settings?.blockPublishOnSchemaError === false) return;
   const errors = await collectConfigValueErrors(context, leaf, values);
-  if (errors.length) throw new BadRequestError(errors.join("; "));
+  if (!errors.length) return;
+  if (!opts || (opts.draft && isArmedToPublish(opts.draft))) {
+    throw new BadRequestError(errors.join("; "));
+  }
+  if (context.ignoreWarnings) return;
+  throw new SoftWarningError(
+    "This draft's value doesn't match its schema, so it can't be published as it is:\n" +
+      errors.join("\n"),
+    [
+      "This draft can't be published until its value matches its schema.",
+      ...errors,
+    ],
+  );
 }
 
 // The config's own value keys that no longer conform to its effective
@@ -462,7 +481,7 @@ export async function assertConfigValueValidForPublish(
   if (opts?.deferred) {
     throw new TerminalPublishError(errors.join("; "));
   }
-  throw new BadRequestError(errors.join("; "));
+  throw new SchemaValidationError(errors.join("; "));
 }
 
 // Cross-field invariants, enforced from the revision adapter's applyChanges so
@@ -595,18 +614,17 @@ export function collectFeatureConfigBackedValues(
   return backed;
 }
 
-// The value strings the config net reads from a rule, by type — the fields
-// whose change makes a rule worth re-validating.
-export function configCheckedRuleValues(
-  rule: FeatureRule,
-): (string | undefined)[] {
+// What makes a rule worth re-validating once it changes: its value strings, by
+// type, and whether they're sparse patches.
+export function configCheckedRuleValues(rule: FeatureRule): unknown[] {
+  const sparse = isSparseRule(rule);
   switch (rule.type) {
     case "force":
     case "rollout":
-      return [rule.value];
+      return [sparse, rule.value];
     case "experiment-ref":
     case "contextual-bandit-ref":
-      return (rule.variations ?? []).map((v) => v.value);
+      return [sparse, ...(rule.variations ?? []).map((v) => v.value)];
     case "experiment":
       return (rule.values ?? []).map((v) => v.value);
     case "safe-rollout":

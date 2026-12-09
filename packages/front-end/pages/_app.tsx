@@ -7,7 +7,7 @@ import "@/styles/global.scss";
 import { AppProps } from "next/app";
 import Head from "next/head";
 import clsx from "clsx";
-import React, { Fragment, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GrowthBookProvider } from "@growthbook/growthbook-react";
 import { growthbookTrackingPlugin } from "@growthbook/growthbook/plugins";
 import { Inter } from "next/font/google";
@@ -31,14 +31,12 @@ import {
   isTelemetryEnabled,
 } from "@/services/env";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import "diff2html/bundles/css/diff2html.min.css";
 import "react-grid-layout/css/styles.css";
-import Layout from "@/components/Layout/Layout";
+import { AppShellGate, AppShellLayout } from "@/components/Layout/AppShell";
 import { AppearanceUIThemeProvider } from "@/services/AppearanceUIThemeProvider";
 import TopNavLite from "@/components/Layout/TopNavLite";
 import GetStartedProvider from "@/services/GetStartedProvider";
 import GuidedGetStartedBar from "@/components/Layout/GuidedGetStartedBar";
-import LayoutLite from "@/components/Layout/LayoutLite";
 import { growthbook } from "@/services/utils";
 import { UserContextProvider, useUser } from "@/services/UserContext";
 import { SidebarOpenProvider } from "@/components/Layout/SidebarOpenProvider";
@@ -136,8 +134,6 @@ function App({
   const liteLayout = Component.liteLayout || false;
   const noLoadingOverlay = Component.noLoadingOverlay || false;
   const inSettings = isSettingsRoute(router.route);
-  // The Settings draft only exists while inside Settings; leaving unmounts it.
-  const SettingsForm = inSettings ? SettingsFormProvider : Fragment;
 
   const { orgId } = useAuth();
 
@@ -218,6 +214,12 @@ function App({
   };
 
   const page = <Component {...{ ...pageProps, envReady: ready }} />;
+  const framedPage =
+    Component.noPageWrapper || liteLayout ? (
+      page
+    ) : (
+      <PageFrame settings={inSettings}>{page}</PageFrame>
+    );
 
   return (
     <>
@@ -248,12 +250,8 @@ function App({
                                   <FeatureHealthStatesProvider>
                                     <AgentPanelProvider>
                                       <SettingsNavProvider>
-                                        <SettingsForm>
-                                          {liteLayout ? (
-                                            <LayoutLite />
-                                          ) : (
-                                            <Layout />
-                                          )}
+                                        <AppShellGate inSettings={inSettings}>
+                                          <AppShellLayout lite={liteLayout} />
                                           <CommandPaletteLauncher />
                                           <AgentLauncher />
                                           <main
@@ -268,20 +266,17 @@ function App({
                                             <OrgPageContent>
                                               <GuidedGetStartedBar />
                                               <DefinitionsGuard>
-                                                {Component.noPageWrapper ||
-                                                liteLayout ? (
-                                                  page
+                                                {inSettings ? (
+                                                  <SettingsFormProvider>
+                                                    {framedPage}
+                                                  </SettingsFormProvider>
                                                 ) : (
-                                                  <PageFrame
-                                                    settings={inSettings}
-                                                  >
-                                                    {page}
-                                                  </PageFrame>
+                                                  framedPage
                                                 )}
                                               </DefinitionsGuard>
                                             </OrgPageContent>
                                           </main>
-                                        </SettingsForm>
+                                        </AppShellGate>
                                       </SettingsNavProvider>
                                     </AgentPanelProvider>
                                   </FeatureHealthStatesProvider>

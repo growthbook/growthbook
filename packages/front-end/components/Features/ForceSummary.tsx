@@ -108,7 +108,7 @@ export default function ForceSummary({
       ) : (
         valueBox
       )}
-      <ValidateValue value={value} feature={feature} />
+      <ValidateValue value={value} feature={feature} sparse={sparse} />
     </>
   );
 }

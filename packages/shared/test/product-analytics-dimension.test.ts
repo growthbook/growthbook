@@ -70,7 +70,7 @@ function makeFactTableGroup(
       timestampColumn,
       quoteTimestampColumn,
     },
-    metrics: [],
+    series: [],
     units: [],
   };
 }

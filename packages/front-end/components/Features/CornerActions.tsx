@@ -1,6 +1,8 @@
 import { CSSProperties, ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
+import UITooltip from "@/ui/Tooltip";
+import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
 import styles from "./CornerActions.module.scss";
 
 /** Where a value's action buttons (copy, fullscreen) sit over it. */
@@ -61,5 +63,63 @@ export default function CornerActions({
         </Flex>
       ) : null}
     </Box>
+  );
+}
+
+// Rendered in place, not as a component, so the tooltip can reach its button.
+const cornerButton = (
+  label: string,
+  onClick: () => void,
+  icon: ReactNode,
+  className?: string,
+) => (
+  <IconButton
+    type="button"
+    radius="full"
+    variant="ghost"
+    aria-label={label}
+    className={className}
+    onClick={(e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    }}
+  >
+    {icon}
+  </IconButton>
+);
+
+export function CopyCornerButton({
+  copied,
+  onCopy,
+  className,
+}: {
+  copied: boolean;
+  onCopy: () => void;
+  className?: string;
+}) {
+  return (
+    <UITooltip content={copied ? "Copied" : "Copy to clipboard"}>
+      {cornerButton(
+        "Copy to clipboard",
+        () => {
+          if (!copied) onCopy();
+        },
+        <CopyIcon copied={copied} size="sm" />,
+        className,
+      )}
+    </UITooltip>
+  );
+}
+
+export function FullscreenCornerButton({ onClick }: { onClick: () => void }) {
+  return (
+    <UITooltip content="View in full screen">
+      {cornerButton(
+        "View in full screen",
+        onClick,
+        <FullscreenIcon size="sm" />,
+      )}
+    </UITooltip>
   );
 }

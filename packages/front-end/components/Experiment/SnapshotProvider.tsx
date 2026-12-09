@@ -15,6 +15,10 @@ import { getSnapshotAnalysis } from "shared/util";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import {
+  getQueryStatus,
+  QueryStatusData,
+} from "@/components/Queries/RunQueriesButton";
+import {
   useCoherentLatest,
   useRefetchHeavyOnStatusSuccess,
 } from "@/hooks/useCoherentSnapshotStatus";
@@ -73,6 +77,34 @@ const snapshotContext = React.createContext<{
   },
   mutate: () => Promise.resolve(),
 });
+
+export const SNAPSHOT_QUEUED_MESSAGE =
+  "Queued: this analysis will update when the Overall Results update finishes.";
+
+type SnapshotRunState = Pick<
+  SnapshotStatusSummary,
+  "status" | "queries" | "error"
+>;
+
+// A snapshot with no queries to follow yet: still queued, or started but has
+// not saved them.
+export function isAwaitingQueries(
+  latest: SnapshotRunState | null | undefined,
+): boolean {
+  return (
+    latest?.status === "queued" ||
+    (latest?.status === "running" && !latest.queries.length)
+  );
+}
+
+// The status the results page shows for a snapshot.
+export function getSnapshotQueryStatus(
+  latest: SnapshotRunState | null | undefined,
+): QueryStatusData {
+  if (latest?.status === "queued") return { status: "queued" };
+  if (isAwaitingQueries(latest)) return { status: "running" };
+  return getQueryStatus(latest?.queries || [], latest?.error);
+}
 
 export function getSnapshotSummaryPath({
   experimentId,
@@ -195,6 +227,10 @@ export default function SnapshotProvider({
       dimension,
       snapshotType,
     }),
+    // The Update button polls while queries are running. A snapshot with none
+    // yet has nothing for it to poll on. Kept inline: SWR reads it again only
+    // on a render, which is what starts the polling once a snapshot is queued.
+    { refreshInterval: (d) => (isAwaitingQueries(d?.latest) ? 10000 : 0) },
   );
 
   const mutate = useCallback(

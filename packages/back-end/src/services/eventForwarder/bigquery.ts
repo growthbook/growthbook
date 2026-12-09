@@ -82,7 +82,7 @@ async function ensureTable(
 }
 
 /**
- * Resolves the BigQuery table prefix for the Confluent sink. Existing tables are reused.
+ * Resolves the BigQuery table prefix for the event forwarder sink. Existing tables are reused.
  */
 export async function resolveBigQueryEventForwarderTablePrefix(
   eventForwarderConfig: EventForwarderConfigInterface,
@@ -117,6 +117,7 @@ export type EnsureEventForwarderBigQueryTablesParams = {
   dataset: string;
   tablePrefix: string;
   serviceAccountKey?: string;
+  serviceAccountKeyEndpoint?: string;
 };
 
 /**
@@ -128,17 +129,13 @@ export type EnsureEventForwarderBigQueryTablesParams = {
  * All three are DAY-partitioned on `received_at`. `attributes` and `properties`
  * are stored as native BigQuery JSON columns. Existing tables are left as they are.
  *
- * Called during provisioning: neither the Confluent connector
- * (`auto.create.tables=false`) nor the Storage Write API consumer creates tables.
+ * Called during provisioning: the Storage Write API consumer doesn't create tables.
  */
 export async function ensureEventForwarderBigQueryTables(
   params: EnsureEventForwarderBigQueryTablesParams,
 ): Promise<void> {
   const client = createBigQueryClient(
-    getEventForwarderBigQueryConnectionParams(
-      params.datasourceParams,
-      params.serviceAccountKey,
-    ),
+    getEventForwarderBigQueryConnectionParams(params.datasourceParams, params),
   );
   const ds = client.dataset(params.dataset, { projectId: params.projectId });
   const tableNames = resolveBigQueryEventForwarderTableNames(

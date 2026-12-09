@@ -84,13 +84,12 @@ import {
 } from "@/services/features";
 import { getFutureScheduledStartDate } from "@/services/experiments";
 import Frame from "@/ui/Frame";
+import QaOverridesStartNote from "@/components/Experiment/QaOverrides/QaOverridesStartNote";
 import {
   SummaryGrid,
   SummaryRow,
 } from "@/components/Experiment/TabbedPage/StartSections";
 import { scheduledTime } from "@/components/Experiment/TabbedPage/statusSchedule";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
 import LinkButton from "@/components/Button";
 import Revisionlog, {
   MutateLog,
@@ -109,6 +108,7 @@ import {
   FeatureRevisionDiff,
 } from "@/hooks/useFeatureRevisionDiff";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import DiscardDraftModal from "@/components/Reviews/DiscardDraftModal";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
@@ -516,7 +516,6 @@ export default function ReviewAndPublish({
   const [strategies, setStrategies] = useState<Record<string, MergeStrategy>>(
     {},
   );
-  const [conflictStep, setConflictStep] = useState(0);
   const [resolveConflicts, setResolveConflicts] = useState(false);
   // Revision notes, sent along with request-review/publish submissions.
   // Derived (not state): notes are edited via the inline Notes composer which
@@ -641,7 +640,6 @@ export default function ReviewAndPublish({
   useEffect(() => {
     setAdminPublish(false);
     setStrategies({});
-    setConflictStep(0);
     setResolveConflicts(false);
     setExperimentsStep(false);
     setAfterApproval(null);
@@ -2337,11 +2335,10 @@ export default function ReviewAndPublish({
   // ── Focused sub-flow modals (launched from the page) ──
   const conflictModal =
     resolveConflicts && !mergeResult.success ? (
-      <PagedModal
+      <ModalPaged
+        open={true}
         trackingEventModalType="resolve-conflicts"
-        header={"Resolve Conflicts"}
-        step={conflictStep}
-        setStep={setConflictStep}
+        header="Resolve Conflicts"
         submit={async () => {
           try {
             await apiCall(`/feature/${feature.id}/${revision.version}/rebase`, {
@@ -2362,86 +2359,88 @@ export default function ReviewAndPublish({
           // on the same key.
           setStrategies({});
         }}
-        cta={conflictStep === 1 ? "Update Draft" : "Next"}
-        ctaEnabled={!!resolvedMergeResult?.success}
-        close={() => {
-          setResolveConflicts(false);
-          setConflictStep(0);
-        }}
-        closeCta="Cancel"
+        cta="Update Draft"
+        close={() => setResolveConflicts(false)}
         size="max"
-      >
-        <Page
-          display="Fix Conflicts"
-          enabled
-          validate={async () => {
-            if (!resolvedMergeResult?.success) {
-              throw new Error("Please resolve all conflicts first");
-            }
-          }}
-        >
-          <Box
-            mb="4"
-            style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
-          >
-            <Callout status="info" icon={<PiGitMergeBold size={18} />}>
-              Your draft is based on an older version, and the live version has
-              since been published with conflicting changes. Resolve each
-              conflict below, then click{" "}
-              <Text as="span" weight="medium">
-                Update Draft
-              </Text>{" "}
-              to rebase your draft onto the current live version.
-            </Callout>
-          </Box>
-          {mergeResult.conflicts.map((conflict) => (
-            <ExpandableConflict
-              conflict={conflict}
-              key={conflict.name}
-              strategy={strategies[conflict.key] || ""}
-              setStrategy={(strategy) => {
-                setStrategies({ ...strategies, [conflict.key]: strategy });
-              }}
-              liveRevision={liveRevision}
-              draftRevision={revision}
-            />
-          ))}
-        </Page>
-        <Page display="Review Changes">
-          {hasChanges ? (
-            <Flex direction="column" gap="4">
-              {resolvedResultDiffs
-                .filter((d) => d.a !== d.b)
-                .map((diff) => (
-                  <ExpandableDiff
-                    key={diff.title}
-                    {...diff}
-                    defaultOpen
-                    styles={COMPACT_DIFF_STYLES}
-                    leftTitle={
-                      <RevisionLabel
-                        version={liveRevision?.version ?? 0}
-                        title={liveRevision?.title}
-                        minWidth={0}
-                      />
-                    }
-                    rightTitle={
-                      <RevisionLabel
-                        version={revision.version}
-                        title={revision.title}
-                        minWidth={0}
-                      />
-                    }
+        pages={[
+          {
+            id: "fix-conflicts",
+            label: "Fix Conflicts",
+            blocked: resolvedMergeResult?.success
+              ? false
+              : "Resolve all conflicts first",
+            content: (
+              <>
+                <Box
+                  mb="4"
+                  style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
+                >
+                  <Callout status="info" icon={<PiGitMergeBold size={18} />}>
+                    Your draft is based on an older version, and the live
+                    version has since been published with conflicting changes.
+                    Resolve each conflict below, then click{" "}
+                    <Text as="span" weight="medium">
+                      Update Draft
+                    </Text>{" "}
+                    to rebase your draft onto the current live version.
+                  </Callout>
+                </Box>
+                {mergeResult.conflicts.map((conflict) => (
+                  <ExpandableConflict
+                    conflict={conflict}
+                    key={conflict.name}
+                    strategy={strategies[conflict.key] || ""}
+                    setStrategy={(strategy) => {
+                      setStrategies({
+                        ...strategies,
+                        [conflict.key]: strategy,
+                      });
+                    }}
+                    liveRevision={liveRevision}
+                    draftRevision={revision}
                   />
                 ))}
-            </Flex>
-          ) : (
-            <Text as="p" color="text-low">
-              Your draft and the live version are identical.
-            </Text>
-          )}
-        </Page>
-      </PagedModal>
+              </>
+            ),
+          },
+          {
+            id: "review-changes",
+            label: "Review Changes",
+            content: hasChanges ? (
+              <Flex direction="column" gap="4">
+                {resolvedResultDiffs
+                  .filter((d) => d.a !== d.b)
+                  .map((diff) => (
+                    <ExpandableDiff
+                      key={diff.title}
+                      {...diff}
+                      defaultOpen
+                      styles={COMPACT_DIFF_STYLES}
+                      leftTitle={
+                        <RevisionLabel
+                          version={liveRevision?.version ?? 0}
+                          title={liveRevision?.title}
+                          minWidth={0}
+                        />
+                      }
+                      rightTitle={
+                        <RevisionLabel
+                          version={revision.version}
+                          title={revision.title}
+                          minWidth={0}
+                        />
+                      }
+                    />
+                  ))}
+              </Flex>
+            ) : (
+              <Text as="p" color="text-low">
+                Your draft and the live version are identical.
+              </Text>
+            ),
+          },
+        ]}
+      />
     ) : null;
 
   const canDoPrimary =
@@ -2665,6 +2664,7 @@ export default function ReviewAndPublish({
                 </SummaryGrid>
               }
             />
+            <QaOverridesStartNote experiment={experiment} mt="3" />
           </Frame>
         );
       })}

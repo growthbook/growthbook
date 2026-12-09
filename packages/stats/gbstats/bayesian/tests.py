@@ -75,6 +75,7 @@ class BayesianABTest(BaseABTest):
             risk=[0, 0],
             errorMessage=error_message,
             riskType="relative" if self.relative else "absolute",
+            effectMoments=None,
         )
 
     def chance_to_win(self, mean_diff: float, std_diff: float) -> float:
@@ -108,6 +109,7 @@ class BayesianABTest(BaseABTest):
             risk=result.risk,
             riskType=result.riskType,
             errorMessage=None,
+            effectMoments=self.effect_moments_response(daily_traffic),
         )
 
 
@@ -189,6 +191,7 @@ class EffectBayesianABTest(BayesianABTest):
             risk=risk,
             riskType="relative" if self.relative else "absolute",
             errorMessage=None,
+            effectMoments=self.effect_moments_response(),
         )
         if self.scaled:
             result = self.scale_result(result)

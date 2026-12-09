@@ -19,6 +19,7 @@ import type {
   JourneyStepGroup,
   ExplorationDateRange,
   ProductAnalyticsChartSettings,
+  ProductAnalyticsExploration,
 } from "shared/validators";
 import {
   explorationConfigValidator,
@@ -54,6 +55,9 @@ import {
   getRelevantFactTableIds,
   normalizeShowAs,
   fillMissingUnits,
+  getAnnotatedName,
+  getExplorationRenderOpts,
+  getValueName,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -65,6 +69,21 @@ import {
   isRowFilterComplete,
 } from "@/components/FactTables/rowFilterUtils";
 import { renumberStepNames } from "@/components/FactTables/funnelStepUpdates";
+import {
+  formatExplorerValue,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+
+export const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
+  metric: "Metric",
+  fact_table: "Fact Table",
+  data_source: "Data Source",
+  sql: "SQL",
+  funnel: "Funnel",
+  journey: "User Journey",
+  population: "Population",
+};
+
 export {
   getAvailableDimensionColumns,
   getRelevantFactTableIds,
@@ -179,6 +198,13 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   if (elapsedSec < 300) return 10000;
   if (elapsedSec < 600) return 20000;
   return 0;
+}
+
+export function getQueryTimeoutErrorMessage(
+  datasetType: ExplorationConfig["dataset"]["type"],
+): string {
+  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
+  return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 
 export const VALUE_TYPE_OPTIONS: {
@@ -895,6 +921,10 @@ function cleanChartSettings(
   if (chartSettings.anchorYAxisToZero === false) {
     next.anchorYAxisToZero = false;
   }
+  // Only persist the non-default: one shared chart is the default.
+  if (chartSettings.separateValueCharts) {
+    next.separateValueCharts = true;
+  }
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -1550,7 +1580,14 @@ export function formatDateByGranularity(
  */
 export type ExplorationTableColumnFormat =
   | { type: "text" }
-  | { type: "number"; fractionDigits: number };
+  | { type: "number"; fractionDigits: number }
+  | {
+      type: "value";
+      format: Exclude<ExplorerValueFormat, "">;
+      currency: string;
+      /** The column's shared decimal count, for currency and percentages. */
+      fractionDigits: number;
+    };
 
 /**
  * The single place result-table cells become display strings. Rows hold
@@ -1562,6 +1599,16 @@ export function formatExplorationTableCell(
   format: ExplorationTableColumnFormat | undefined,
 ): string {
   if (value == null) return "";
+  if (
+    format?.type === "value" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return formatExplorerValue(value, format.format, {
+      currency: format.currency,
+      fractionDigits: format.fractionDigits,
+    });
+  }
   if (
     format?.type === "number" &&
     typeof value === "number" &&
@@ -1579,16 +1626,18 @@ export function formatExplorationTableCell(
  * Column formats for a result table. `textKeys` are label columns. Each group
  * in `numberKeyGroups` shares one decimal count (two when any of its values
  * has a fraction, otherwise none) so a column, or a current/previous pair,
- * reads consistently.
+ * reads consistently. `valueFormats.groupValueFormats` is index-aligned with
+ * `numberKeyGroups`: a group with a format shows it instead of plain numbers.
  */
 export function buildExplorationTableColumnFormats(
   rowData: Record<string, unknown>[],
   textKeys: string[],
   numberKeyGroups: string[][],
+  valueFormats?: { groupValueFormats: ExplorerValueFormat[]; currency: string },
 ): Record<string, ExplorationTableColumnFormat> {
   const formats: Record<string, ExplorationTableColumnFormat> = {};
   for (const key of textKeys) formats[key] = { type: "text" };
-  for (const group of numberKeyGroups) {
+  numberKeyGroups.forEach((group, groupIndex) => {
     const hasFraction = rowData.some((row) =>
       group.some((key) => {
         const v = row[key];
@@ -1597,10 +1646,20 @@ export function buildExplorationTableColumnFormats(
         );
       }),
     );
+    const fractionDigits = hasFraction ? 2 : 0;
+    const format = valueFormats?.groupValueFormats[groupIndex] ?? "";
     for (const key of group) {
-      formats[key] = { type: "number", fractionDigits: hasFraction ? 2 : 0 };
+      formats[key] =
+        valueFormats && format !== ""
+          ? {
+              type: "value",
+              format,
+              currency: valueFormats.currency,
+              fractionDigits,
+            }
+          : { type: "number", fractionDigits };
     }
-  }
+  });
   return formats;
 }
 
@@ -1872,3 +1931,79 @@ export const comparisonModeQueryParser = createParser<ComparisonMode | null>({
   },
   serialize: (value) => value ?? "",
 });
+
+export const CHART_TYPES_WITH_AXES = new Set<ExplorationConfig["chartType"]>([
+  "line",
+  "area",
+  "bar",
+  "stackedBar",
+  "horizontalBar",
+  "stackedHorizontalBar",
+]);
+
+export function canSeparateValueCharts(config: ExplorationConfig): boolean {
+  return (
+    CHART_TYPES_WITH_AXES.has(config.chartType) &&
+    datasetHasValues(config.dataset) &&
+    config.dataset.values.length > 1
+  );
+}
+
+export function showsSeparateValueCharts(config: ExplorationConfig): boolean {
+  return (
+    canSeparateValueCharts(config) &&
+    !!config.chartSettings?.separateValueCharts
+  );
+}
+
+/**
+ * A separate chart's heading: the value's name with how it's calculated, e.g.
+ * "Revenue (per user_id)", since the chart has no axis title or legend to say so.
+ * Ratios and quantiles have no calculation mode, so they keep the plain name.
+ */
+export function getSeparateChartTitle(
+  config: ExplorationConfig,
+  index: number,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): string {
+  if (!datasetHasValues(config.dataset)) return "";
+  const value = config.dataset.values[0];
+  const { primaryAxisShowAs, sharedUnit } = getExplorationRenderOpts(
+    config,
+    getFactMetricById,
+  );
+  return primaryAxisShowAs === null
+    ? getValueName(value, index)
+    : getAnnotatedName(value, index, primaryAxisShowAs, sharedUnit);
+}
+
+/**
+ * The config and results narrowed to one value, for drawing it as its own
+ * chart. Its heading names the value, so its value axis has no title.
+ */
+export function sliceExplorationToValue(
+  config: ExplorationConfig,
+  exploration: ProductAnalyticsExploration | null,
+  index: number,
+): {
+  config: ExplorationConfig;
+  exploration: ProductAnalyticsExploration | null;
+} {
+  const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
+  return {
+    config: {
+      ...config,
+      dataset: { ...config.dataset, values: [values[index]] },
+      chartSettings: { ...config.chartSettings, valueAxisLabel: "" },
+    } as ExplorationConfig,
+    exploration: exploration && {
+      ...exploration,
+      result: {
+        ...exploration.result,
+        rows: exploration.result.rows.map((row) =>
+          row.values ? { ...row, values: [row.values[index]] } : row,
+        ),
+      },
+    },
+  };
+}

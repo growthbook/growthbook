@@ -1175,10 +1175,22 @@ def combine_core_and_supplemental_results(
                     and len(supplemental_result[dim_i].variations) > variation_i
                     and supplemental_result[dim_i].variations[variation_i] is not None
                 ):
+                    supplemental_variation = supplemental_result[dim_i].variations[
+                        variation_i
+                    ]
+                    if isinstance(
+                        supplemental_variation,
+                        (
+                            BayesianVariationResponseIndividual,
+                            FrequentistVariationResponseIndividual,
+                        ),
+                    ):
+                        # Omitted for space as this is unused
+                        supplemental_variation.effectMoments = None
                     setattr(
                         variation_response.supplementalResults,
                         attribute_name,
-                        supplemental_result[dim_i].variations[variation_i],
+                        supplemental_variation,
                     )
 
             variations.append(variation_response)

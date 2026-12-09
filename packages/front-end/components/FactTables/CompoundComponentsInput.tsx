@@ -1,44 +1,50 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus, PiX } from "react-icons/pi";
-import {
-  CompoundComponent,
-  CompoundSettings,
-  RowFilter,
-} from "shared/types/fact-table";
-import { reconcileInlineFilterPrompts } from "shared/experiments";
+import { CompoundComponent, CompoundSettings } from "shared/types/fact-table";
 import { MAX_COMPOUND_COMPONENTS } from "shared/validators";
 import { isProjectListValidForProject } from "shared/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import { getInitialInlineFilters } from "@/services/metrics";
-import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
-import Frame from "@/ui/Frame";
+import Text from "@/ui/Text";
 import { Select, SelectItem } from "@/ui/Select";
-import {
-  RowFilterInput,
-  SampleRowsButton,
-} from "@/components/FactTables/RowFilterInput";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
+import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
+import {
+  FIELD_WIDTH,
+  PART_CARD_INSET,
+  PartCard,
+  PartDivider,
+  PartGap,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 
-// Components are joined by AND, in any order: the layout says so, so there
+// Components are joined by "and", in any order: the layout says so, so there
 // are no step numbers, arrows or drag handles.
-export function CompoundAndConnector() {
+export function CompoundAndGap() {
   return (
-    <Flex justify="center">
-      <Badge label="AND" color="violet" variant="soft" radius="full" />
-    </Flex>
+    <PartGap>
+      <PartDivider label="and">
+        <Text size="sm" weight="medium" textTransform="uppercase">
+          and
+        </Text>
+      </PartDivider>
+    </PartGap>
   );
 }
 
 function CompoundComponentInput({
+  index,
   component,
   factTableOptions,
   canRemove,
   update,
   remove,
 }: {
+  index: number;
   component: CompoundComponent;
   factTableOptions: { label: string; value: string }[];
   canRemove: boolean;
@@ -47,57 +53,44 @@ function CompoundComponentInput({
 }) {
   const { getFactTableById } = useDefinitions();
   const { factTable } = useFullFactTable(component.factTableId || null);
-
-  const setRowFilters = (rowFilters: RowFilter[]) =>
-    update({
-      rowFilters: factTable
-        ? reconcileInlineFilterPrompts(
-            factTable,
-            component.rowFilters,
-            rowFilters,
-          )
-        : rowFilters,
-    });
+  const changed = useUnsavedChanges();
+  const path = `compoundSettings.components.${index}`;
 
   return (
-    <Frame mb="0" px="3" py="3" style={{ backgroundColor: "var(--gray-a2)" }}>
-      <Flex align="end" gap="3" mb={factTable ? "3" : "0"}>
-        <Box flexGrow="1">
-          <Select
-            label="Fact table"
-            size="sm"
-            value={component.factTableId}
-            placeholder="Select a fact table"
-            setValue={(factTableId) => {
-              const newFactTable = getFactTableById(factTableId);
-              if (!newFactTable) return;
-              // Filters reference the old table's columns.
-              update({
-                factTableId,
-                rowFilters: getInitialInlineFilters(newFactTable, []),
-              });
-            }}
-          >
-            {factTableOptions.map(({ value: id, label }) => (
-              <SelectItem key={id} value={id}>
-                {label}
-                <OfficialBadge
-                  managedBy={getFactTableById(id)?.managedBy}
-                  type="fact table"
-                  usePortal
-                />
-              </SelectItem>
-            ))}
-          </Select>
-        </Box>
-        <Flex align="center" gap="3" flexShrink="0" pb="1">
-          {factTable && (
-            <SampleRowsButton
-              factTable={factTable}
-              value={component.rowFilters}
-              setValue={setRowFilters}
-            />
-          )}
+    <PartCard label={index === 0 ? "Components" : null}>
+      <SetupFieldRow
+        label="Fact table"
+        labelAlign="center"
+        changed={changed(`${path}.factTableId`)}
+      >
+        <Flex align="center" gap="3">
+          <Box width={FIELD_WIDTH}>
+            <Select
+              aria-label="Fact table"
+              value={component.factTableId}
+              placeholder="Select a fact table"
+              setValue={(factTableId) => {
+                const newFactTable = getFactTableById(factTableId);
+                if (!newFactTable) return;
+                // Filters reference the old table's columns.
+                update({
+                  factTableId,
+                  rowFilters: getInitialInlineFilters(newFactTable, []),
+                });
+              }}
+            >
+              {factTableOptions.map(({ value: id, label }) => (
+                <SelectItem key={id} value={id}>
+                  {label}
+                  <OfficialBadge
+                    managedBy={getFactTableById(id)?.managedBy}
+                    type="fact table"
+                    usePortal
+                  />
+                </SelectItem>
+              ))}
+            </Select>
+          </Box>
           <Button
             variant="ghost"
             color="gray"
@@ -108,16 +101,15 @@ function CompoundComponentInput({
             <PiX />
           </Button>
         </Flex>
-      </Flex>
-      {factTable && (
-        <RowFilterInput
-          hideSampleRows
-          factTable={factTable}
-          value={component.rowFilters}
-          setValue={setRowFilters}
-        />
-      )}
-    </Frame>
+      </SetupFieldRow>
+      <RowFilterRow
+        value={component.rowFilters}
+        onChange={(rowFilters) => update({ rowFilters })}
+        factTable={factTable}
+        canEdit
+        changed={changed(`${path}.rowFilters`)}
+      />
+    </PartCard>
   );
 }
 
@@ -186,11 +178,12 @@ export default function CompoundComponentsInput({
   };
 
   return (
-    <Flex direction="column" gap="2">
+    <>
       {value.components.map((component, i) => (
         <Fragment key={i}>
-          {i > 0 && <CompoundAndConnector />}
+          {i > 0 && <CompoundAndGap />}
           <CompoundComponentInput
+            index={i}
             component={component}
             factTableOptions={factTableOptions}
             canRemove={value.components.length > 2}
@@ -199,7 +192,7 @@ export default function CompoundComponentsInput({
           />
         </Fragment>
       ))}
-      <Box>
+      <Box pb="2" style={{ paddingLeft: PART_CARD_INSET }}>
         <Button
           variant="ghost"
           disabled={value.components.length >= MAX_COMPOUND_COMPONENTS}
@@ -208,6 +201,6 @@ export default function CompoundComponentsInput({
           <PiPlus /> Add component
         </Button>
       </Box>
-    </Flex>
+    </>
   );
 }

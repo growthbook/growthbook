@@ -7,6 +7,7 @@ export * from "./entitlements";
 export * from "./sso";
 export * from "./pipeline";
 export * from "./power";
+export * from "./dimension-findings";
 export * from "./decision-criteria";
 export * from "./dashboards";
 export * from "./product-analytics/sql";
@@ -17,8 +18,10 @@ export * from "./product-analytics/comparison";
 export * from "./product-analytics/utils";
 export * from "../validators/revisions";
 export * from "./validators/decision-criteria";
+export * from "./validators/dimension-findings";
 export * from "./validators/dashboard";
 export * from "./validators/dashboard-block";
 export * from "./validators/dashboard-template";
+export * from "./validators/dashboard-version";
 
 export * from "./product-analytics/populations";

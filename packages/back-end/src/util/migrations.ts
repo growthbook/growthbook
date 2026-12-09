@@ -8,7 +8,7 @@ import {
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
 import { stringifyFeatureValue, withIsProduction } from "shared/util";
-import { v4 as uuidv4 } from "uuid";
+import { applyDerivedExposureDimensionSettings } from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
 import {
   LegacyExperimentReportArgs,
@@ -294,6 +294,7 @@ export function upgradeDatasourceObject(
   }
 
   settings.queries?.exposure?.forEach(upgradeExposureQuery);
+  applyDerivedExposureDimensionSettings(settings);
 
   // mode field was added later -- default to ephemeral if missing
   if (
@@ -577,12 +578,7 @@ export function upgradeOrganizationDoc(
     org.settings.environments = org.settings.environments.map(withIsProduction);
   }
 
-  // Change old `implementationTypes` field to new `visualEditorEnabled` field
   if (org.settings.implementationTypes) {
-    if (!("visualEditorEnabled" in org.settings)) {
-      org.settings.visualEditorEnabled =
-        org.settings.implementationTypes.includes("visual");
-    }
     delete org.settings.implementationTypes;
   }
 
@@ -862,9 +858,6 @@ export function upgradeExperimentDoc(
 
   if (!("shareLevel" in experiment)) {
     experiment.shareLevel = "organization";
-  }
-  if (!("uid" in experiment)) {
-    experiment.uid = uuidv4().replace(/-/g, "");
   }
 
   return experiment as ExperimentInterface;

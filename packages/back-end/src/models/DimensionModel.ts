@@ -24,6 +24,8 @@ const dimensionSchema = new mongoose.Schema({
   sql: String,
   timing: String,
   nullLabel: String,
+  precompute: Boolean,
+  projects: { type: [String], default: undefined },
   dateCreated: Date,
   dateUpdated: Date,
 });
@@ -114,14 +116,29 @@ export async function findDimensionById(id: string, organization: string) {
   return doc ? toInterface(doc) : null;
 }
 
-// A dimension inherits project access from its datasource, so access is granted
-// only when that datasource is readable. A dimension whose datasource is
-// inaccessible or no longer exists is treated as not found.
-export async function hasDimensionDatasourceAccess(
+// A dimension inherits project access from its datasource, and its own
+// `projects` narrow it further. One whose datasource is inaccessible or no
+// longer exists is treated as not found.
+export function canReadDimension(
+  context: ReqContext | ApiReqContext,
+  dimension: DimensionInterface,
+  readableDatasourceIds: Set<string>,
+): boolean {
+  return (
+    readableDatasourceIds.has(dimension.datasource) &&
+    context.permissions.canReadMultiProjectResource(dimension.projects)
+  );
+}
+
+export async function hasDimensionReadAccess(
   context: ReqContext | ApiReqContext,
   dimension: DimensionInterface,
 ): Promise<boolean> {
-  return !!(await getDataSourceById(context, dimension.datasource));
+  const datasource = await getDataSourceById(context, dimension.datasource);
+  return (
+    !!datasource &&
+    canReadDimension(context, dimension, new Set([datasource.id]))
+  );
 }
 
 export async function findDimensionsByDataSource(
@@ -201,4 +218,15 @@ export function toDimensionApiInterface(
     dateUpdated: dimension.dateUpdated?.toISOString() || "",
     managedBy: dimension.managedBy || "",
   };
+}
+
+export async function removeProjectFromDimensions(
+  project: string,
+  organization: string,
+) {
+  await DimensionModel.updateMany(
+    { organization, projects: project },
+    { $pull: { projects: project }, $set: { dateUpdated: new Date() } },
+  );
+  await touchDefinitionsVersion(organization);
 }

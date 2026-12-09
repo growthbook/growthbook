@@ -74,6 +74,8 @@ export const jsonColumnFieldsValidator = z.record(
   z.string(),
   z.object({
     datatype: factTableColumnTypeValidator,
+    // Written only by updateColumnsTopValues
+    topValues: z.array(z.string()).optional(),
   }),
 );
 
@@ -193,7 +195,7 @@ export const isExternallyManaged = (managedBy?: string | null): boolean =>
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
-  resource: "fact table" | "fact metric",
+  resource: "fact table" | "fact metric" | "fact filter",
   managedBy?: string | null,
 ): string =>
   managedBy === "dbt"
@@ -263,6 +265,13 @@ export const updateFactTablePropsValidator = z
     columnRefreshPending: z.boolean().optional(),
   })
   .strict();
+
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
 
 export const columnAggregationValidator = z.enum([
   "sum",

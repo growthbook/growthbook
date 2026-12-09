@@ -49,13 +49,13 @@ import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { assertIncrementalRefreshPrerequisites } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentIncrementalPipelineRequiresFullRefreshError } from "back-end/src/util/errors";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
 
 export type ExperimentIncrementalRefreshExploratoryQueryParams = {
@@ -483,25 +483,21 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     );
   }
 
-  override async startAnalysis(
-    params: ExperimentIncrementalRefreshExploratoryQueryParams,
-  ): Promise<ExperimentSnapshotInterface> {
-    const model = await super.startAnalysis(params);
-    // A writer that cleared this run's reader entry while its queries were
-    // starting saw an empty query list and cancelled none of them so we
-    // have to finish that cancel here.
+  // A writer that cleared this run's reader entry while its queries were
+  // starting saw an empty query list and cancelled none of them, so finish
+  // that cancel here, before a refresh pass can conclude the run itself.
+  protected override async beforeFirstRefresh(): Promise<void> {
     if (
-      model.status === "running" &&
+      this.model.status === "running" &&
       !(await this.context.models.incrementalRefresh.isLockedBySnapshotId(
-        model.experiment,
-        model.id,
+        this.model.experiment,
+        this.model.id,
       ))
     ) {
-      await cancelExperimentSnapshot(this.context, model, {
+      await cancelExperimentSnapshot(this.context, this.model, {
         interruptedByWriter: true,
       });
     }
-    return model;
   }
 
   // largely copied from ExperimentResultsQueryRunner
@@ -626,7 +622,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     }
 
     // Release the incremental refresh lock on any terminal status. This runner
-    // acquires the lock (see createSnapshotFromPlan) so that it does not read
+    // acquires the lock (see startPlannedResultsUpdate) so that it does not read
     // the shared pipeline tables while an incremental refresh is mutating them.
     if (updates.status !== "running") {
       await this.context.models.incrementalRefresh

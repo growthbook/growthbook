@@ -85,6 +85,8 @@ export type AppFeatures = {
   "metric-dimensions": boolean;
   "metric-slices": boolean;
   "my-feature": boolean;
+  "new-app-shell": boolean;
+  "new-dashboard-builder": boolean;
   "new-exec-reports": boolean;
   "new-experiment": boolean;
   "new-experiment-modal": boolean;
@@ -100,6 +102,7 @@ export type AppFeatures = {
   "nps-survey": Record<string, unknown>;
   "october16-ff": boolean;
   "oe-general-agent-gate": boolean;
+  "optimizely-importer": boolean;
   "papercups-config": Record<string, unknown>;
   populations: boolean;
   "pre-computed-dimensions": boolean;

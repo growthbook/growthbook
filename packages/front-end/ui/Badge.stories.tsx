@@ -1,5 +1,6 @@
 import { Flex, Text } from "@radix-ui/themes";
 import Badge from "./Badge";
+import Tooltip from "./Tooltip";
 
 export default function BadgeStories() {
   return (
@@ -33,6 +34,21 @@ export default function BadgeStories() {
               <Badge variant={variant} size="lg" label="lg" />
             </Flex>
           ))}
+        </Flex>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
+          Tooltip trigger
+        </Text>
+        <Text size="1" style={{ color: "var(--gray-9)" }}>
+          Set tabIndex=0 only when the tooltip holds text that isn&apos;t on
+          screen, so keyboard users can open it.
+        </Text>
+        <Flex gap="2" align="center">
+          <Tooltip content="Default dashboard for Checkout, Search">
+            <Badge label="Default for 2 Projects" tabIndex={0} />
+          </Tooltip>
         </Flex>
       </Flex>
     </Flex>
