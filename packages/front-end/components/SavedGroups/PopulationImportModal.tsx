@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { getUserIdTypesForAttribute } from "shared/util";
+import {
+  getUserIdTypesForAttribute,
+  getWarehouseImportMemberLimit,
+} from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -11,7 +14,7 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
-import { DATE_RANGE_PREDEFINED_LABELS } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import {
   CHECK_INTERVAL_MS,
   UploadProgress,
@@ -25,18 +28,6 @@ import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-
-// Custom ranges need date inputs; the fixed ranges cover v1
-const DATE_RANGES = [
-  "today",
-  "yesterday",
-  "last7Days",
-  "last30Days",
-  "last90Days",
-  "last12Months",
-  "lastCalendarYear",
-] as const satisfies readonly ExplorationDateRange["predefined"][];
-type DateRangeOption = (typeof DATE_RANGES)[number];
 
 function SubmitButton({ disabled }: { disabled: boolean }) {
   const { loading } = useModalForm();
@@ -99,19 +90,20 @@ export default function PopulationImportModal({
       attributeKey,
     );
     const units = population.userIdTypes.filter((u) => linked.includes(u));
-    return units.length ? [{ population, units }] : [];
+    const memberLimit = getWarehouseImportMemberLimit(datasource.type);
+    return units.length ? [{ population, units, memberLimit }] : [];
   });
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<DateRangeOption>("last30Days");
+  const [dateRange, setDateRange] = useState<ExplorationDateRange>({
+    predefined: "last30Days",
+  });
   const selected =
     options.find((o) => o.population.id === populationId) ?? options[0];
   const selectedUnit =
     unit !== null && selected?.units.includes(unit) ? unit : selected?.units[0];
-  const resolvedDates = calculateProductAnalyticsDateRange({
-    predefined: dateRange,
-  });
+  const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
 
   const [stage, setStage] = useState<UploadStage | null>(null);
   // An import that started but hasn't finished. Retrying after a failed poll
@@ -140,7 +132,18 @@ export default function PopulationImportModal({
         warehouseImport: SavedGroupWarehouseImportResponse;
       }>(`/saved-groups/${savedGroup.id}/warehouse-imports/${importId}`);
       if (closed.current) return null;
-      if (warehouseImport.status !== "running") return warehouseImport;
+      // Every import ends in one of these: the server fails one that dies or
+      // runs too long
+      if (
+        warehouseImport.status === "success" ||
+        warehouseImport.status === "error"
+      ) {
+        return warehouseImport;
+      }
+      // A queued import is running but has no start time yet
+      setStage({
+        type: warehouseImport.runStarted === null ? "queued" : "importing",
+      });
     }
   };
 
@@ -157,7 +160,7 @@ export default function PopulationImportModal({
             type: "population",
             populationId: selected.population.id,
             unit: selectedUnit,
-            dateRange: { predefined: dateRange },
+            dateRange,
           },
         }),
       });
@@ -277,21 +280,17 @@ export default function PopulationImportModal({
                 </Text>
               </Flex>
               <Flex direction="column" gap="1">
-                <Select
-                  label="Date range"
-                  value={dateRange}
-                  setValue={(v) => setDateRange(v as DateRangeOption)}
+                <Text weight="semibold">Date range</Text>
+                <DateRangeCompareDropdown
+                  fullWidth
+                  value={{ dateRange, comparison: null }}
+                  onChange={(next) => setDateRange(next.dateRange)}
                   disabled={formDisabled}
-                >
-                  {DATE_RANGES.map((range) => (
-                    <SelectItem key={range} value={range}>
-                      {DATE_RANGE_PREDEFINED_LABELS[range]}
-                    </SelectItem>
-                  ))}
-                </Select>
+                />
                 <Text size="sm" color="text-low">
                   {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC)
+                  {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
+                  {selected.memberLimit.toLocaleString("en-US")} members.
                 </Text>
               </Flex>
             </Flex>

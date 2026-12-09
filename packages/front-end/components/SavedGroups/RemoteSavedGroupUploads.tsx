@@ -14,6 +14,7 @@ import {
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
 import {
+  PiCaretDown,
   PiDatabase,
   PiDownloadSimple,
   PiTrash,
@@ -50,6 +51,7 @@ import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
 import Pagination from "@/ui/Pagination";
+import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
   TableCell,
@@ -546,29 +548,40 @@ export default function RemoteSavedGroupUploads({
         <Heading size="md" as="h2" mb="0">
           Uploads
         </Heading>
-        <Flex gap="2">
-          {populationsEnabled && (
-            <Tooltip
-              content={uploadDisabledReason ?? ""}
-              enabled={!!uploadDisabledReason}
-            >
-              <span>
-                <Button
-                  variant="outline"
-                  icon={<PiDatabase />}
-                  disabled={!!uploadDisabledReason}
-                  onClick={() => setImportModal(true)}
-                >
-                  Import from Population
-                </Button>
-              </span>
-            </Tooltip>
-          )}
-          <Tooltip
-            content={uploadDisabledReason ?? ""}
-            enabled={!!uploadDisabledReason}
-          >
-            <span>
+        <Tooltip
+          content={uploadDisabledReason ?? ""}
+          enabled={!!uploadDisabledReason}
+        >
+          <span>
+            {populationsEnabled ? (
+              <DropdownMenu
+                menuPlacement="end"
+                disabled={!!uploadDisabledReason}
+                trigger={
+                  <Button
+                    variant="outline"
+                    icon={<PiCaretDown />}
+                    iconPosition="right"
+                    disabled={!!uploadDisabledReason}
+                  >
+                    Add version
+                  </Button>
+                }
+              >
+                <DropdownMenuItem onClick={() => setUploadModal(true)}>
+                  <Flex align="center" gap="2">
+                    <PiUploadSimple />
+                    Upload CSV
+                  </Flex>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setImportModal(true)}>
+                  <Flex align="center" gap="2">
+                    <PiDatabase />
+                    Import from Population
+                  </Flex>
+                </DropdownMenuItem>
+              </DropdownMenu>
+            ) : (
               <Button
                 variant="outline"
                 icon={<PiUploadSimple />}
@@ -577,9 +590,9 @@ export default function RemoteSavedGroupUploads({
               >
                 Upload CSV
               </Button>
-            </span>
-          </Tooltip>
-        </Flex>
+            )}
+          </span>
+        </Tooltip>
       </Flex>
       {downloadError && (
         <Callout status="error" size="sm" mb="3">

@@ -1,5 +1,6 @@
 import Agenda, { Job } from "agenda";
 import { runWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
+import { MAX_WAREHOUSE_IMPORT_RUN_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { logger } from "back-end/src/util/logger";
 
 const JOB_NAME = "runSavedGroupWarehouseImport";
@@ -8,9 +9,10 @@ const JOB_NAME = "runSavedGroupWarehouseImport";
 // one thread, so few run at once; the rest wait in the queue.
 const MAX_IMPORTS_PER_PROCESS = 2;
 
-// Longer than the longest import, so Agenda doesn't hand a running import's
-// job to another process, which would stop counting it against the limit above.
-const LOCK_LIFETIME_MS = 60 * 60 * 1000;
+// As long as an import may run, so Agenda doesn't hand a running import's job
+// to another process, which would stop counting it against the limit above.
+// A job run again after that finds the import over its limit and fails it.
+const LOCK_LIFETIME_MS = MAX_WAREHOUSE_IMPORT_RUN_MS;
 
 type RunSavedGroupWarehouseImportJob = Job<{
   organization: string;

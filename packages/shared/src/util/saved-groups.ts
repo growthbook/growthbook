@@ -12,6 +12,7 @@ import {
   SavedGroupInterface,
   SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
+import { DataSourceType } from "shared/types/datasource";
 
 function getTimestamp(date: Date | string): number {
   if (typeof date === "string") {
@@ -355,6 +356,28 @@ export function savedGroupMergeResultHasChanges(
 
 /** How much of each end of an uploaded CSV is checked. */
 export const REMOTE_SAVED_GROUP_SAMPLE_BYTES = 64 * 1024;
+
+// Warehouses that can't stream hold the whole result in memory, so their
+// imports are capped low.
+export const MAX_IN_MEMORY_IMPORT_MEMBERS = 10_000;
+// Imports streamed to storage also stop at the export's byte limit.
+export const MAX_STREAMED_IMPORT_MEMBERS = 10_000_000;
+
+// The Data Source types whose integration streams query results (ClickHouse's
+// streamQuery). The back end only uses the streamed limit for these.
+const STREAMED_IMPORT_DATASOURCE_TYPES: DataSourceType[] = [
+  "clickhouse",
+  "growthbook_clickhouse",
+];
+
+/** The most members a Population on this Data Source type can import. */
+export function getWarehouseImportMemberLimit(
+  datasourceType: DataSourceType,
+): number {
+  return STREAMED_IMPORT_DATASOURCE_TYPES.includes(datasourceType)
+    ? MAX_STREAMED_IMPORT_MEMBERS
+    : MAX_IN_MEMORY_IMPORT_MEMBERS;
+}
 
 type RemoteGroupUploads = Pick<
   SavedGroupInterface,

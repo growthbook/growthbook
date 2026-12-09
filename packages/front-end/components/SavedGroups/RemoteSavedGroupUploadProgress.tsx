@@ -9,6 +9,7 @@ export const CHECK_INTERVAL_MS = 2000;
 /** Where a new version is, from making its file to its check passing. */
 export type UploadStage =
   | { type: "uploading"; progress: number }
+  | { type: "queued" }
   | { type: "importing" }
   | { type: "saving" }
   | { type: "validating" }
@@ -47,19 +48,21 @@ export function UploadProgress({ stage }: { stage: UploadStage }) {
   const percent =
     stage.type === "uploading"
       ? Math.round(stage.progress * 100)
-      : stage.type === "importing"
+      : stage.type === "queued" || stage.type === "importing"
         ? 0
         : 100;
   const label =
     stage.type === "uploading"
       ? "Uploading..."
-      : stage.type === "importing"
-        ? "Importing from the warehouse..."
-        : stage.type === "saving"
-          ? "Saving the upload..."
-          : stage.type === "validating"
-            ? "Validating the file..."
-            : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
+      : stage.type === "queued"
+        ? "Waiting to start..."
+        : stage.type === "importing"
+          ? "Importing from the warehouse..."
+          : stage.type === "saving"
+            ? "Saving the upload..."
+            : stage.type === "validating"
+              ? "Validating the file..."
+              : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
   const color = stage.type === "valid" ? "green" : "violet";
   return (
     <Box mt="3">
