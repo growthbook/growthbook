@@ -15,17 +15,14 @@ import { ITEM_TYPES } from "./itemTypes";
 import {
   ActivityEvent,
   HistoryEvent,
-  LastChange,
-  lastChange,
+  JumpBackInItem,
   lastChangeText,
   RECENT_ITEMS_MAX,
-  RecentItem,
   recentItems,
   soleProject,
+  withLastChange,
 } from "./recentItems";
 import styles from "./Home.module.scss";
-
-type JumpBackInItem = RecentItem & { change: LastChange };
 
 function useJumpBackIn(): Loadable<JumpBackInItem[]> {
   const { getMetricById, getFactMetricById, getSavedGroupById } =
@@ -41,7 +38,7 @@ function useJumpBackIn(): Loadable<JumpBackInItem[]> {
     if (!history.data) return null;
     const experimentsById = experiments.experimentsMap;
     const featuresById = new Map(featureMeta.features.map((f) => [f.id, f]));
-    return recentItems(history.data.events, {
+    const recent = recentItems(history.data.events, {
       experiment: (id) => {
         const e = experimentsById.get(id);
         return e && { name: e.name, projectId: e.project || null };
@@ -62,13 +59,8 @@ function useJumpBackIn(): Loadable<JumpBackInItem[]> {
           ? { name: g.groupName, projectId: soleProject(g.projects) }
           : undefined;
       },
-    }).map((item) => ({
-      ...item,
-      // Without the user's id, their own entries can't be told apart.
-      change: userId
-        ? lastChange(item, activity.data?.events ?? [], userId)
-        : { at: item.at, by: null },
-    }));
+    });
+    return withLastChange(recent, activity.data?.events ?? [], userId);
   }, [
     history.data,
     activity.data,

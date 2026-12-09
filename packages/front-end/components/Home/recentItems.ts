@@ -115,6 +115,25 @@ export function lastChange(
   return change;
 }
 
+export type JumpBackInItem = RecentItem & { change: LastChange };
+
+// Rows show change.at, so they sort on it too, not on the user's own edit time.
+export function withLastChange<T extends Pick<RecentItem, "key" | "at">>(
+  items: readonly T[],
+  activity: readonly ActivityEvent[],
+  userId: string | undefined,
+): (T & { change: LastChange })[] {
+  return items
+    .map((item) => ({
+      ...item,
+      // Without the user's id, their own entries can't be told apart.
+      change: userId
+        ? lastChange(item, activity, userId)
+        : { at: item.at, by: null },
+    }))
+    .sort((a, b) => b.change.at - a.change.at);
+}
+
 export function lastChangeText({ by }: LastChange, time: string): string {
   return by ? `${by} · ${time}` : `You edited ${time}`;
 }

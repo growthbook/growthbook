@@ -6,6 +6,7 @@ import {
   lastChangeText,
   recentItems,
   soleProject,
+  withLastChange,
 } from "@/components/Home/recentItems";
 
 function known(items: Record<string, { name: string; projectId?: string }>) {
@@ -269,5 +270,51 @@ describe("lastChange", () => {
         ),
       ]),
     ).toBe("Updated by Ana Diaz · 1 hour ago");
+  });
+});
+
+describe("withLastChange", () => {
+  const ana = { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" };
+  const items = [
+    { key: "feature:checkout-v2", at: Date.parse("2026-12-03T10:00:00.000Z") },
+    { key: "experiment:exp_1", at: Date.parse("2026-12-03T09:00:00.000Z") },
+  ];
+
+  it("orders items by the time each one shows, newest first", () => {
+    const rows = withLastChange(
+      items,
+      [
+        {
+          event: "experiment.start",
+          user: ana,
+          entity: { object: "experiment", id: "exp_1" },
+          dateCreated: new Date("2026-12-03T11:00:00.000Z"),
+        },
+      ],
+      "u_me",
+    );
+    expect(rows.map((r) => [r.key, r.change.at])).toEqual([
+      ["experiment:exp_1", Date.parse("2026-12-03T11:00:00.000Z")],
+      ["feature:checkout-v2", Date.parse("2026-12-03T10:00:00.000Z")],
+    ]);
+  });
+
+  it("keeps the user's own times when it can't tell who the user is", () => {
+    const rows = withLastChange(
+      items,
+      [
+        {
+          event: "experiment.start",
+          user: ana,
+          entity: { object: "experiment", id: "exp_1" },
+          dateCreated: new Date("2026-12-03T11:00:00.000Z"),
+        },
+      ],
+      undefined,
+    );
+    expect(rows.map((r) => [r.key, r.change.at])).toEqual([
+      ["feature:checkout-v2", Date.parse("2026-12-03T10:00:00.000Z")],
+      ["experiment:exp_1", Date.parse("2026-12-03T09:00:00.000Z")],
+    ]);
   });
 });
