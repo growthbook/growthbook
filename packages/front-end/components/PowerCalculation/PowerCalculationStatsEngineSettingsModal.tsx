@@ -137,7 +137,7 @@ export default function PowerCalculationStatsEngineSettingsModal({
                   : false,
               alpha: unsetThreshold
                 ? defaultAlphaFor(type === "sequential" ? "frequentist" : type)
-                : params.alpha,
+                : currentParams.alpha,
             });
           }}
           mt="3"
