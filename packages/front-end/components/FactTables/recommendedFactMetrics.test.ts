@@ -312,3 +312,20 @@ it("skips an Org Pattern whose column is id-like on the target Fact Table", () =
     "Count per User",
   ]);
 });
+
+it("merges an Org Pattern into the matching numeric or base row", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("quantity", "number"), column("amount", "number")]),
+    [],
+    merge(
+      sources(2, "mean", { column: "amount" }),
+      sources(3, "mean", { column: "$$count" }),
+    ),
+  );
+  expect(result.map((m) => [m.name, m.reason])).toEqual([
+    ["Proportion of Users", { kind: "base" }],
+    ["Count per User", { kind: "orgPattern", count: 3 }],
+    ["amount per User", { kind: "orgPattern", count: 2 }],
+    ["quantity per User", { kind: "numeric" }],
+  ]);
+});
