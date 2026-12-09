@@ -470,7 +470,7 @@ export default function ReviewAndPublish({
 
   // Whoever most recently submitted a "Review Requested" entry. Drives the
   // header attribution and (together with author/contributor status) gates
-  // "Withdraw from review".
+  // "Revert to draft".
   const reviewRequest = useMemo(() => {
     const log = logData?.log;
     if (!log) return undefined;
@@ -2589,7 +2589,7 @@ export default function ReviewAndPublish({
       revision.status === "approved" ||
       revision.status === "changes-requested");
   // Attribute the request to whoever actually clicked "Submit for review" (from
-  // the review log — the same source that feeds the "Withdraw from review" gate).
+  // the review log — the same source that feeds the "Revert to draft" gate).
   // The revision author is only a fallback while the log loads, since the
   // requester is often a different person than the author.
   const requesterId = reviewRequesterId || draftAuthorId || undefined;
@@ -2743,7 +2743,7 @@ export default function ReviewAndPublish({
                         doRecallReview();
                       }}
                     >
-                      Withdraw from review
+                      Revert to draft
                     </DropdownMenuItem>
                   )}
                   {state.canUndoReview && (

@@ -293,7 +293,7 @@ export default function ApprovalStatusBand({
                   }
             }
           >
-            Withdraw from review
+            Revert to draft
           </Link>
         </Flex>
       )}

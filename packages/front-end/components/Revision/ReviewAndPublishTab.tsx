@@ -1331,7 +1331,7 @@ function ReviewAndPublishRevision<T>({
                       doRecallReview();
                     }}
                   >
-                    Withdraw from review
+                    Revert to draft
                   </DropdownMenuItem>
                 )}
                 {state.canUndoReview && (

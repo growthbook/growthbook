@@ -551,8 +551,10 @@ function ReviewContent({
     ...(canRecall
       ? [
           {
-            // Its approvals go stale; they're asked again on resubmitting.
-            label: "Withdraw from review",
+            // Standing verdicts go stale; they're asked again on resubmitting.
+            label: view.verdicts.some((v) => !v.stale)
+              ? "Discard reviews and revert to draft"
+              : "Revert to draft",
             onSelect: post(`${endpoints.base}/recall-review`),
             color: "red" as const,
           },
