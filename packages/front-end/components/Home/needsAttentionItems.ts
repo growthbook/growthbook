@@ -89,21 +89,33 @@ type IndicatorInput = Pick<
   "needsAttention" | "decisionCategory" | "detailedStatus" | "tooltip"
 > & { resultStatus?: Pick<ExperimentResultStatusData, "status"> };
 
+type ItemStatus = Pick<NeedsAttentionItem, "status" | "reason" | "summary">;
+
 function experimentStatus(
   e: ExperimentInput,
   indicatorFor: () => IndicatorInput,
   userId: string | null,
-): { status: NeedsAttentionStatus; indicator: IndicatorInput } | null {
+): ItemStatus | null {
   if (e.archived) return null;
   if (e.status === "draft") {
     return userId !== null && e.owner === userId
-      ? { status: "draft", indicator: {} }
+      ? {
+          status: "draft",
+          reason: "Not started",
+          summary: NEEDS_ATTENTION_STATUS.draft.description,
+        }
       : null;
   }
   if (e.status !== "running") return null;
   const indicator = indicatorFor();
   const status = runningStatus(indicator);
-  return status ? { status, indicator } : null;
+  if (!status) return null;
+  const { label, description } = NEEDS_ATTENTION_STATUS[status];
+  return {
+    status,
+    reason: indicator.detailedStatus ?? label,
+    summary: indicator.tooltip || description,
+  };
 }
 
 function runningStatus(indicator: IndicatorInput): NeedsAttentionStatus | null {
@@ -130,17 +142,12 @@ export function fromExperiment(
 ): NeedsAttentionItem | null {
   const found = experimentStatus(e, indicatorFor, userId);
   if (!found) return null;
-  const { status, indicator } = found;
-  const { label, description } = NEEDS_ATTENTION_STATUS[status];
   return {
     key: `exp:${e.id}`,
     type: "experiment",
     name: e.name,
     href: `/experiment/${e.id}`,
-    status,
-    reason:
-      status === "draft" ? "Not started" : (indicator.detailedStatus ?? label),
-    summary: (status !== "draft" && indicator.tooltip) || description,
+    ...found,
     ownerId: e.owner,
     projectId: e.project || null,
     updated: new Date(e.dateUpdated).getTime(),
