@@ -87,7 +87,8 @@ $row-height: 46px;
   color: var(--green-11);
 }
 
-$whats-new-navy: #1f2d5c;
+// Indigo 4 in the dark theme What's New sits in, the closest step to the brand navy.
+$whats-new-navy: var(--indigo-4);
 $slide-duration: 500ms;
 
 .whatsNew {
