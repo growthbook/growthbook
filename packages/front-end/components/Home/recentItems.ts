@@ -99,15 +99,21 @@ function activityVerb(event: EventType): string {
     : "Updated";
 }
 
-// by is null when the user's own edit is the latest change.
-export type LastChange = { at: number; by: string | null };
+// actor is null when someone else made the change but has no name or email.
+export type LastChange =
+  | { at: number; actor: "you" }
+  | { at: number; verb: string; actor: { name: string } | null };
+
+function yours(at: number): LastChange {
+  return { at, actor: "you" };
+}
 
 export function lastChange(
   item: Pick<RecentItem, "key" | "at">,
   activity: readonly ActivityEvent[],
   userId: string,
 ): LastChange {
-  let change: LastChange = { at: item.at, by: null };
+  let change = yours(item.at);
   for (const { entity, event, user, dateCreated } of activity) {
     const at = new Date(dateCreated).getTime();
     if (`${entity.object}:${entity.id}` !== item.key || at <= change.at) {
@@ -116,12 +122,7 @@ export function lastChange(
     if ("id" in user && user.id === userId) continue;
     const name =
       ("name" in user && user.name) || ("email" in user && user.email);
-    change = {
-      at,
-      by: name
-        ? `${activityVerb(event)} by ${name}`
-        : "Updated by someone else",
-    };
+    change = { at, verb: activityVerb(event), actor: name ? { name } : null };
   }
   return change;
 }
@@ -138,13 +139,12 @@ export function withLastChange<T extends Pick<RecentItem, "key" | "at">>(
     .map((item) => ({
       ...item,
       // Without the user's id, their own entries can't be told apart.
-      change: userId
-        ? lastChange(item, activity, userId)
-        : { at: item.at, by: null },
+      change: userId ? lastChange(item, activity, userId) : yours(item.at),
     }))
     .sort((a, b) => b.change.at - a.change.at);
 }
 
-export function lastChangeText({ by }: LastChange, time: string): string {
-  return by ? `${by} · ${time}` : `You edited ${time}`;
+export function lastChangeText(change: LastChange, time: string): string {
+  if (change.actor === "you") return `You edited ${time}`;
+  return `${change.verb} by ${change.actor?.name ?? "someone else"} · ${time}`;
 }

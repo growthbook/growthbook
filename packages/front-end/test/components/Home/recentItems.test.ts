@@ -216,7 +216,7 @@ describe("lastChange", () => {
     );
   });
 
-  it("falls back to the email, then to someone else, but never an id", () => {
+  it("falls back to the email, then to someone else with the verb kept, but never an id", () => {
     expect(
       label([
         activity(
@@ -234,7 +234,7 @@ describe("lastChange", () => {
           "2026-12-03T11:00:00.000Z",
         ),
       ]),
-    ).toBe("Updated by someone else · 1 hour ago");
+    ).toBe("Phase started by someone else · 1 hour ago");
   });
 
   it("ignores older changes, the user's own, and other items", () => {
