@@ -38,14 +38,14 @@ export default function DataRetentionSettings() {
     <SettingsGroup
       id="retention-policies"
       title="Retention Policies"
-      description="Each policy is off by default and applies to your whole organization. Removed data can't be recovered."
+      description="Off by default. Applies to your whole organization."
       keywords="data retention product analytics results delete personal data pii explorer dashboards custom sql reports"
     >
       <UnsavedMark name="productAnalyticsResultRetentionEnabled">
         <Checkbox
           id="toggle-productAnalyticsResultRetentionEnabled"
-          label={`Remove product analytics query results after ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days`}
-          description="Explorer results, results stored for dashboard blocks, and Custom SQL Report rows. Your queries, charts, and dashboards are kept; run a query again to get fresh results."
+          label={`Delete product analytics results after ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days`}
+          description="Explorer, dashboard, and Custom SQL Report results. Queries and charts are kept."
           disabled={!canEdit}
           value={!!watch("productAnalyticsResultRetentionEnabled")}
           setValue={(value) => {
@@ -56,8 +56,8 @@ export default function DataRetentionSettings() {
       </UnsavedMark>
       {confirming && (
         <ConfirmDialog
-          title="Remove Old Query Results?"
-          content={`Once you save, results older than ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days are hidden across your organization right away, and the next daily run deletes them for good. Dashboard blocks and Custom SQL Reports show a notice until someone runs them again.`}
+          title="Delete Old Results?"
+          content={`Results older than ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days are hidden when you save, then permanently deleted. Run a query again to get fresh results.`}
           yesText="Turn on"
           color="red"
           onConfirm={() => {

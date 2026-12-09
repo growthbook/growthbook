@@ -35,8 +35,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
   {
     id: "data-retention",
     title: "Data Retention",
-    description:
-      "How long GrowthBook keeps data that can contain personal information.",
+    description: "Delete data that can contain personal information.",
   },
   {
     id: "features",
