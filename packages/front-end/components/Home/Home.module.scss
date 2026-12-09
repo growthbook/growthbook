@@ -176,6 +176,17 @@ $slide-duration: 500ms;
   }
 }
 
+.pickerGroupLabel {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--font-size-1);
+  letter-spacing: 0.04em;
+}
+
+.pickerIcon {
+  flex-shrink: 0;
+  color: var(--color-text-low);
+}
+
 .pickerCheck {
   flex-shrink: 0;
   color: var(--violet-11);

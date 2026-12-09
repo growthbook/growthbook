@@ -12,6 +12,7 @@ import { formatExplorationDateRange } from "@/enterprise/components/ProductAnaly
 import { useDashboards } from "@/hooks/useDashboards";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
+import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
@@ -44,6 +45,14 @@ function PickedDashboard({
     permissionsUtil.canUpdateProject(p.id),
   );
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
+  const setProjectDefaultDashboard = useSetProjectDefaultDashboard();
+  const onSetAsDefault =
+    currentProject && permissionsUtil.canUpdateProject(currentProject.id)
+      ? async (dashboardId: string) => {
+          await setProjectDefaultDashboard(currentProject.id, dashboardId);
+          setPickId(null);
+        }
+      : null;
 
   const failed = !!error && !dashboards.length;
   const settled = !loading && !failed;
@@ -82,8 +91,11 @@ function PickedDashboard({
               project={currentProject}
               projects={projects}
               selected={shown}
+              pickActive={!!pickId && shown?.id === pickId}
               onPick={setPickId}
+              onClearPick={() => setPickId(null)}
               onSetDefault={onSetDefault}
+              onSetAsDefault={onSetAsDefault}
             />
             {isProjectDefault && currentProject ? (
               <Tooltip
