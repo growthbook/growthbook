@@ -13,7 +13,7 @@ import {
   toggleNotificationEvents,
   matchesNotificationEvent,
   hasNotificationWildcard,
-} from "shared/notifications";
+} from "shared/events";
 import TagsInput from "@/components/Tags/TagsInput";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";

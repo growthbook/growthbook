@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { Popover } from "@/ui/Popover";
-import Button from "@/ui/Button";
+import BottomSheet from "@/ui/BottomSheet";
+import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
+import Button, { type Color as ButtonColor } from "@/ui/Button";
 import RadioGroup from "@/ui/RadioGroup";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import RichTextEditor, { RichTextEditorHandle } from "@/ui/RichTextEditor";
 import { useAuth } from "@/services/auth";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 
 type ReviewDecision = "Comment" | "Requested Changes" | "Approved";
 
@@ -15,6 +18,25 @@ const REVIEW_DECISIONS: ReviewDecision[] = [
   "Requested Changes",
   "Approved",
 ];
+
+const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
+
+const SUBMIT: Record<
+  ReviewDecision,
+  { label: string; color: ButtonColor; icon?: React.ReactNode }
+> = {
+  Comment: { label: "Comment", color: "violet" },
+  "Requested Changes": {
+    label: "Request changes",
+    color: "red",
+    icon: revisionStatusIcon("changes-requested"),
+  },
+  Approved: {
+    label: "Approve",
+    color: "green",
+    icon: revisionStatusIcon("approved"),
+  },
+};
 
 // Wire-format decisions for the generic revision system
 // (POST /revision/:id/review).
@@ -67,21 +89,21 @@ interface Props {
     decision: GenericReviewDecision,
     comment: string,
   ) => Promise<void>;
-  // When true, a "Submit and Publish" option appears when "Approve" is
-  // selected. If `autoPublishArmed` is also true the primary CTA becomes
-  // "Submit and Publish"; otherwise a secondary outline button appears.
+  // When true, a "Publish" option appears when "Approve" is selected. If
+  // `autoPublishArmed` is also true the primary CTA becomes "Approve and
+  // publish"; otherwise a secondary outline button appears.
   allowPublishOnApprove?: boolean;
   // Whether the auto-publish checkbox is checked on the revision.
   autoPublishArmed?: boolean;
   // Armed publish is deferred to a date, so approving doesn't publish now — the
-  // CTA stays "Submit" instead of "Submit and Publish".
+  // CTA names the decision instead of "Approve and publish".
   autoPublishScheduled?: boolean;
   // Whether the current reviewer can publish under their own authority. Gates
-  // the non-armed "Submit and Publish" option, which publishes as the reviewer.
+  // the non-armed "Publish" option, which publishes as the reviewer.
   // Irrelevant to armed drafts (those publish under the arming user's authority).
   canReviewerPublish?: boolean;
   // Publishing is currently blocked (merge conflict, required rebase, ramp
-  // lockdown, etc.). Suppresses every "Submit and Publish" affordance so a
+  // lockdown, etc.). Suppresses every "Approve and publish" affordance so a
   // reviewer isn't offered a publish that can't go through.
   publishBlocked?: boolean;
   // When true, publish CTAs use a trailing arrow to signal a follow-on step
@@ -92,14 +114,22 @@ interface Props {
   trigger: React.ReactNode | ((state: { open: boolean }) => React.ReactNode);
   /** Prevents self-approval when blockSelfApproval is set. */
   isBlockedContributor?: boolean;
+  // What the endpoint accepts from this viewer, one choice at a time.
+  canComment?: boolean;
+  canRequestChanges?: boolean;
+  canApprove?: boolean;
   // sessionStorage key for persisting the in-progress draft (comment +
   // decision). When omitted, the draft isn't persisted across popover closes.
   storageKey?: string;
   // Called after a successful submit-review. `publish` is true when the user
-  // chose "Submit and Publish" so the parent can proceed with its publish flow.
+  // chose "Approve and publish" so the parent can proceed with its publish flow.
   onSuccess: (opts?: { publish?: boolean }) => void;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
+  // Opening selects this verdict, for a trigger that names one.
+  decisionOnOpen?: "approve" | "request-changes";
+  // On a phone: a bottom sheet rather than a popover.
+  sheet?: boolean;
 }
 
 export default function ReviewCommentPopover({
@@ -114,22 +144,34 @@ export default function ReviewCommentPopover({
   publishNote = null,
   trigger,
   isBlockedContributor = false,
+  canComment = true,
+  canRequestChanges = true,
+  canApprove = true,
   onSuccess,
   side = "bottom",
   align = "end",
   storageKey,
+  decisionOnOpen,
+  sheet = false,
 }: Props) {
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
   const [open, setOpen] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
+  const allowed: Record<ReviewDecision, boolean> = {
+    Comment: canComment,
+    "Requested Changes": canRequestChanges,
+    Approved: canApprove && !isBlockedContributor,
+  };
+  const firstAllowed = REVIEW_DECISIONS.find((d) => allowed[d]) ?? "Comment";
   const [comment, setComment] = useState<string>(
     () => (storageKey ? readReviewDraft(storageKey)?.comment : "") ?? "",
   );
-  const [decision, setDecision] = useState<ReviewDecision>(
-    () =>
-      (storageKey ? readReviewDraft(storageKey)?.decision : "Comment") ??
-      "Comment",
-  );
+  const [decision, setDecision] = useState<ReviewDecision>(() => {
+    const saved = storageKey ? readReviewDraft(storageKey)?.decision : null;
+    // A draft saved before this viewer's rights changed.
+    return saved && allowed[saved] ? saved : firstAllowed;
+  });
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +197,7 @@ export default function ReviewCommentPopover({
   // Reset everything and drop the persisted draft (submit / cancel).
   const clearDraft = () => {
     setComment("");
-    setDecision("Comment");
+    setDecision(firstAllowed);
     setError(null);
     if (storageKey) clearReviewDraft(storageKey);
   };
@@ -163,7 +205,9 @@ export default function ReviewCommentPopover({
   // Verdicts (Approve / Request changes) may stand alone, but a plain
   // "Comment" decision with no text would create an empty log entry.
   const canSubmit =
-    !uploading && (decision !== "Comment" || comment.trim().length > 0);
+    !uploading &&
+    allowed[decision] &&
+    (decision !== "Comment" || comment.trim().length > 0);
 
   const isApproval = decision === "Approved";
   // A future-dated schedule fires later, so approving it isn't an immediate publish.
@@ -185,8 +229,8 @@ export default function ReviewCommentPopover({
     !publishBlocked;
 
   const publishCtaLabel = publishHasMoreSteps
-    ? "Submit and Publish →"
-    : "Submit and Publish";
+    ? "Approve and publish…"
+    : "Approve and publish";
 
   const doSubmit = async (publish: boolean) => {
     setLoading(true);
@@ -202,6 +246,7 @@ export default function ReviewCommentPopover({
       }
       clearDraft();
       setOpen(false);
+      void refreshNotifications();
       onSuccess({ publish });
     } catch (e) {
       setError((e as Error).message || "Something went wrong");
@@ -210,11 +255,64 @@ export default function ReviewCommentPopover({
     }
   };
 
+  const cancelButton = (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        clearDraft();
+        setOpen(false);
+      }}
+    >
+      Cancel
+    </Button>
+  );
+  // Beside Approve, it approves too, then publishes.
+  const publishButton = showPublishOption && (
+    <Button
+      variant="outline"
+      color="green"
+      icon={SUBMIT.Approved.icon}
+      onClick={() => doSubmit(true)}
+      loading={loading}
+      disabled={!canSubmit}
+    >
+      {publishHasMoreSteps ? "Publish…" : "Publish"}
+    </Button>
+  );
+  const submitButton = (
+    <Button
+      color={SUBMIT[decision].color}
+      icon={SUBMIT[decision].icon}
+      onClick={() => doSubmit(willPublish)}
+      loading={loading}
+      disabled={!canSubmit}
+    >
+      {willPublish ? publishCtaLabel : SUBMIT[decision].label}
+    </Button>
+  );
+
   const content = (
     <Box>
-      <Heading as="h5" size="sm" mb="3">
-        Submit review
-      </Heading>
+      {sheet ? (
+        // Actions in the header: away from the bar's button that opened the
+        // sheet, and above the keyboard. Out of room, they wrap under it.
+        <Flex align="center" gap="3" mb="3" wrap="wrap">
+          <Box flexGrow="1">
+            <Heading as="h5" size="sm" mb="0">
+              Submit review
+            </Heading>
+          </Box>
+          <Flex gap="2" ml="auto">
+            {cancelButton}
+            {publishButton}
+            {submitButton}
+          </Flex>
+        </Flex>
+      ) : (
+        <Heading as="h5" size="sm" mb="3">
+          Submit review
+        </Heading>
+      )}
 
       <RichTextEditor
         ref={editorRef}
@@ -228,6 +326,7 @@ export default function ReviewCommentPopover({
         simpleToolbar
         collapsibleToolbar
         onUploadingChange={setUploading}
+        mentions
       />
 
       <Box mt="5">
@@ -238,20 +337,28 @@ export default function ReviewCommentPopover({
             {
               value: "Comment",
               label: "Comment",
-              description: "General feedback, no decision.",
+              description: canComment
+                ? "General feedback, no decision."
+                : "You don't have permission to comment on this draft.",
+              disabled: !canComment,
             },
             {
               value: "Requested Changes",
               label: "Request changes",
-              description: "Must be addressed before publishing.",
+              description: canRequestChanges
+                ? "Must be addressed before publishing."
+                : NO_REVIEW_PERMISSION,
+              disabled: !canRequestChanges,
             },
             {
               value: "Approved",
               label: "Approve",
               description: isBlockedContributor
                 ? "You contributed to this draft and cannot approve it."
-                : "Approve for publishing.",
-              disabled: isBlockedContributor,
+                : canApprove
+                  ? "Approve for publishing."
+                  : NO_REVIEW_PERMISSION,
+              disabled: !allowed.Approved,
             },
           ]}
         />
@@ -269,59 +376,72 @@ export default function ReviewCommentPopover({
         </HelperText>
       ) : null}
 
-      <Flex gap="2" mt="3" justify="end">
-        <Button
-          variant="ghost"
-          onClick={() => {
-            clearDraft();
-            setOpen(false);
-          }}
-        >
-          Cancel
-        </Button>
-        {showPublishOption && (
-          <Button
-            variant="outline"
-            onClick={() => doSubmit(true)}
-            loading={loading}
-            disabled={!canSubmit}
-          >
-            {publishCtaLabel}
-          </Button>
-        )}
-        <Button
-          onClick={() => doSubmit(willPublish)}
-          loading={loading}
-          disabled={!canSubmit}
-        >
-          {willPublish ? publishCtaLabel : "Submit"}
-        </Button>
-      </Flex>
+      {!sheet && (
+        <Flex gap="2" mt="3" justify="end">
+          {cancelButton}
+          {publishButton}
+          {submitButton}
+        </Flex>
+      )}
     </Box>
   );
 
   const resolvedTrigger =
     typeof trigger === "function" ? trigger({ open }) : trigger;
 
+  const onOpenChange = (o: boolean) => {
+    // Closing keeps the in-progress draft (persisted in sessionStorage); only
+    // clear the transient error.
+    if (!o) setError(null);
+    // Every way into this review shares one draft; take up where the last
+    // one left it, not where this one was when the page loaded.
+    if (o && storageKey) {
+      const saved = readReviewDraft(storageKey);
+      setComment(saved?.comment ?? "");
+      setDecision(
+        saved && allowed[saved.decision] ? saved.decision : firstAllowed,
+      );
+    }
+    if (o && decisionOnOpen) {
+      const preset =
+        decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
+      if (allowed[preset]) setDecision(preset);
+    }
+    setOpen(o);
+  };
+
+  // Into the text, not a formatting button (whose tooltip would open). Once
+  // placed: focused where it's first drawn, it scrolls the page.
+  const focusEditor = (e: Event) => {
+    e.preventDefault();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => editorRef.current?.focus()),
+    );
+  };
+
+  if (sheet) {
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Submit review"
+        trigger={resolvedTrigger}
+      >
+        {content}
+      </BottomSheet>
+    );
+  }
+
   return (
     <Popover
       open={open}
-      onOpenChange={(o) => {
-        // Closing the popover keeps the in-progress draft (persisted in
-        // sessionStorage); only clear the transient error.
-        if (!o) setError(null);
-        setOpen(o);
-      }}
+      onOpenChange={onOpenChange}
       trigger={resolvedTrigger}
       content={content}
       side={side}
       align={align}
       showArrow={false}
-      // Into the text, not a formatting button (whose tooltip would open).
-      onOpenAutoFocus={(e) => {
-        e.preventDefault();
-        editorRef.current?.focus();
-      }}
+      onOpenAutoFocus={focusEditor}
       contentStyle={{ padding: 16, width: 560, maxWidth: "calc(100vw - 32px)" }}
     />
   );

@@ -1,0 +1,766 @@
+// Each change as its own card: what it is, its fields, and what it was.
+
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+.section {
+  --review-page-top: var(--space-6);
+  position: relative;
+  padding-top: var(--review-page-top);
+  padding-bottom: var(--review-dock-room);
+}
+
+// Spans its page; the bar rests at the bottom, or sticks to the window's
+// bottom while the page runs past it.
+.dockSlot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: var(--space-5);
+  pointer-events: none;
+}
+
+.sech {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.stamp {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--green-11);
+  animation: fadeUp 0.25s $ease;
+}
+
+.stampChanges {
+  color: var(--red-11);
+}
+
+// At the header's end, after the stamp when there is one.
+.changeOf {
+  margin-left: auto;
+
+  .stamp + & {
+    margin-left: 0;
+  }
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  overflow: hidden;
+  animation: fadeUp 0.3s $ease;
+}
+
+.cardNew {
+  border-color: var(--green-7);
+  box-shadow: inset 3px 0 0 var(--green-9);
+}
+
+.cardRemoved {
+  border-color: var(--red-6);
+  box-shadow: inset 3px 0 0 var(--red-9);
+}
+
+.cardUnchanged {
+  background: var(--gray-a2);
+  border-style: dashed;
+
+  .ch {
+    padding: 0;
+    font-size: var(--font-size-1);
+    color: var(--gray-11);
+    border-bottom: none;
+  }
+}
+
+// The whole head opens a context rule's settings.
+.unchangedToggle {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 7px var(--space-3);
+  border-radius: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: -2px;
+  }
+
+  .headAside {
+    gap: var(--space-1);
+  }
+}
+
+.unchangedBody {
+  padding: 0 var(--space-3) var(--space-2)
+    calc(var(--space-3) + 22px + var(--space-2));
+}
+
+.ch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-2);
+  border-bottom: 1px solid var(--gray-a4);
+
+  b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  svg {
+    flex: none;
+    color: var(--gray-10);
+  }
+}
+
+// The header's icons are gray; a comment icon keeps its own color.
+.ch .bub svg {
+  color: inherit;
+}
+
+.headAside {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cb {
+  display: flex;
+  flex-direction: column;
+}
+
+.cf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-1);
+  color: var(--gray-11);
+  background: var(--gray-a2);
+  border-top: 1px solid var(--gray-a4);
+}
+
+.num {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--gray-a4);
+  color: var(--gray-12);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--gray-a3);
+  color: var(--gray-11);
+}
+
+.bd_changed {
+  background: var(--amber-a3);
+  color: var(--amber-11);
+}
+
+.bd_new {
+  background: var(--green-a3);
+  color: var(--green-11);
+}
+
+.bd_removed {
+  background: var(--red-a3);
+  color: var(--red-11);
+}
+
+.fld {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-2);
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+// A row for each variation, one divider above them all.
+.serveRows {
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  > .fld {
+    border-top: none;
+  }
+
+  > .fld + .fld {
+    padding-top: 0;
+  }
+}
+
+// A setting inside a served value, under it.
+.valueKey {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+}
+
+.fldMuted {
+  color: var(--gray-10);
+}
+
+.k {
+  min-width: 0;
+  font-size: var(--font-size-1);
+  color: var(--gray-11);
+}
+
+.v {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aside {
+  align-self: center;
+}
+
+// On a tall row, at its first line: centered on it, not on the row.
+.fld > .aside {
+  align-self: start;
+  margin-top: calc((var(--line-height-2) - 28px) / 2);
+}
+
+.envRow {
+  display: grid;
+  grid-template-columns: 112px auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-2);
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+.mutedText {
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  > svg {
+    color: var(--gray-10);
+  }
+}
+
+.variations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+// A long value read whole, the link to fold it under it.
+.valOpen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  width: 100%;
+
+  .pre {
+    width: 100%;
+  }
+}
+
+.val {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  font-family: var(--code-font-family);
+  font-size: 12px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.mono {
+  font-family: var(--code-font-family);
+  font-size: 12px;
+}
+
+.was {
+  color: var(--gray-10);
+  text-decoration: line-through;
+}
+
+.struck {
+  text-decoration: line-through;
+  text-decoration-color: var(--red-9);
+}
+
+.env {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  > span {
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--gray-a5);
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--gray-10);
+  }
+}
+
+.envOn {
+  background: var(--violet-a3);
+  border-color: var(--violet-a6) !important;
+  color: var(--violet-11) !important;
+}
+
+.envAdded {
+  background: var(--green-a3);
+  border-color: var(--green-a6) !important;
+  color: var(--green-11) !important;
+}
+
+.envRemoved,
+.envDropped {
+  background: var(--red-a2);
+  border-color: var(--red-a5) !important;
+  color: var(--red-11) !important;
+  text-decoration: line-through;
+}
+
+.baWrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  // Level with the first line inside the live box.
+  > .aside {
+    align-self: start;
+    padding-top: var(--space-2);
+  }
+}
+
+// Named in the same column as the field rows around it.
+.baRow {
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+
+  > .k {
+    padding-top: var(--space-2);
+  }
+}
+
+// Live above draft at any width, so long values keep their room.
+.ba {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.box {
+  min-height: 36px;
+  padding: var(--space-2);
+  border-radius: var(--radius-3);
+  border: 1px solid var(--gray-a4);
+  background: var(--gray-a2);
+  font-size: var(--font-size-2);
+  overflow-wrap: anywhere;
+}
+
+// A comparison reads as a diff: what goes in red, what comes in green.
+.boxBefore {
+  border-color: var(--red-a5);
+  background: var(--red-a2);
+}
+
+.boxAfter {
+  border-color: var(--green-a6);
+  background: var(--green-a2);
+}
+
+.boxBefore,
+.boxAfter {
+  display: grid;
+  grid-template-columns: 1ch minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+.mark {
+  font-family: var(--code-font-family);
+  font-weight: 600;
+  line-height: inherit;
+}
+
+.boxBefore > .mark {
+  color: var(--red-11);
+}
+
+.boxAfter > .mark {
+  color: var(--green-11);
+}
+
+.markBody {
+  min-width: 0;
+}
+
+.pre {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--code-font-family);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.del {
+  background: var(--red-a4);
+  color: var(--red-12);
+  text-decoration: line-through;
+  border-radius: 2px;
+}
+
+.ins {
+  background: var(--green-a4);
+  color: var(--green-12);
+  text-decoration: none;
+  border-radius: 2px;
+}
+
+.gap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-3);
+  font-size: var(--font-size-1);
+  color: var(--gray-10);
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed var(--gray-a6);
+  }
+
+  > :first-child {
+    margin-left: 0;
+  }
+}
+
+.gapPlain {
+  padding: 0;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+// Just under the value it adds to.
+.overridesTitle {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+// Under the value it expands.
+.gapInField {
+  margin: var(--space-1) 0 var(--space-3);
+  padding: 0;
+}
+
+.orderRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-2);
+  border-top: 1px solid var(--gray-a3);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+// Compared: a stretch of the stack as live has it, then as the draft will.
+.orderStack {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: 1px solid var(--gray-a4);
+}
+
+.stackLabel {
+  margin-bottom: var(--space-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stackLabelBefore {
+  color: var(--red-11);
+}
+
+.stackLabelAfter {
+  color: var(--green-11);
+}
+
+.stackRule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+  font-size: var(--font-size-2);
+  color: var(--gray-11);
+
+  & + & {
+    margin-top: var(--space-1);
+  }
+}
+
+// The rules that moved, in the diff's colors: as live has them, as the draft will.
+.stackBefore {
+  border-color: var(--red-a5);
+  background: var(--red-a2);
+}
+
+.stackAfter {
+  border-color: var(--green-a6);
+  background: var(--green-a2);
+}
+
+.stackBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stackDetail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  font-size: var(--font-size-1);
+}
+
+.stackKey {
+  color: var(--gray-10);
+}
+
+.bub {
+  all: unset;
+  box-sizing: border-box;
+  // Partway into the row's padding, toward the card's edge.
+  margin-right: calc(-1 * var(--space-2));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--gray-10);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--violet-8);
+    border-radius: var(--radius-2);
+  }
+}
+
+.bubIcon {
+  position: relative;
+  display: inline-flex;
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+// How many, as a status at the bubble's top right.
+.bubCount {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  box-sizing: border-box;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1.5px solid var(--color-panel-solid);
+  background: var(--gray-4);
+  color: var(--gray-11);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bubShown {
+  opacity: 1;
+}
+
+.bubOn {
+  opacity: 1;
+  color: var(--violet-11);
+}
+
+.bubOn .bubCount {
+  background: var(--violet-4);
+  color: var(--violet-11);
+}
+
+// On a raw diff's line, at the diff box's right edge (see ExpandableDiff's
+// lineCell), centred on the line.
+.lineSpot {
+  position: absolute;
+  right: var(--space-1);
+  margin-top: -1px;
+
+  .bub {
+    margin-right: 0;
+  }
+}
+
+// Inside the line, past the box's padding.
+:global(td.gb-diff-line-cell) .lineSpot {
+  right: calc(var(--space-3) + var(--space-1));
+}
+
+// Shown once there are comments, or while pointing at its own row.
+.ch:hover .bub,
+.fld:hover .bub,
+.envRow:hover .bub,
+.baWrap:hover .bub {
+  opacity: 1;
+}
+
+// Touch screens have no hover, so they would never show.
+@media (hover: none) {
+  .bub {
+    opacity: 1;
+  }
+}
+
+// Narrow: labels keep a slimmer column.
+@container review (max-width: 560px) {
+  .fld,
+  .baRow {
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+  }
+
+  .envRow {
+    grid-template-columns: 88px auto minmax(0, 1fr) auto;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .stamp {
+    animation: none;
+  }
+
+  .bub {
+    transition: none;
+  }
+}

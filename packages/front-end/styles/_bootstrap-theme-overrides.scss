@@ -514,6 +514,66 @@ pre {
   position: relative;
 }
 
+// Per-line content laid out by its caller over the diff's box: the cell
+// takes no room and isn't positioned, so content placed absolutely keeps its
+// line's height and is placed against the box. Each line's last cell keeps
+// room for it on the right.
+.gb-diff-line-cells {
+  position: relative;
+
+  tr > td[class*="-content"]:last-child,
+  [data-diff-row] > :last-child {
+    padding-right: 36px !important;
+  }
+}
+// A fold row has cells past a line's last one, which would add empty columns.
+.gb-diff-line-cells:not(.gb-diff-split) tr > td:nth-child(n + 6),
+.gb-diff-line-cells.gb-diff-split tr > td:nth-child(n + 9) {
+  display: none;
+}
+.diff-wrapper td.gb-diff-line-cell {
+  width: 0;
+  padding: 0 !important;
+  border: none;
+}
+
+// A line you can comment on shades, gutter included, while pointed at or while
+// its comment is open; its comment button shows. In two columns each side is
+// its own line: four cells a side in the table, three in a long diff's grid.
+@mixin gb-diff-line-shade($row, $cells, $spot) {
+  #{$row}:has(> #{$spot} [data-line-comment]):has(> #{$cells}:hover)
+    > #{$cells} {
+    cursor: pointer;
+    background-image: linear-gradient(var(--gray-a4), var(--gray-a4));
+
+    [data-line-comment] {
+      opacity: 1;
+    }
+  }
+  #{$row}:has(> #{$spot} [data-line-comment="on"]) > #{$cells} {
+    background-image: linear-gradient(var(--accent-a3), var(--accent-a3));
+  }
+}
+.gb-diff-line-cells:not(.gb-diff-split) {
+  @include gb-diff-line-shade(tr, td, td);
+}
+.gb-diff-line-cells.gb-diff-split {
+  @include gb-diff-line-shade(tr, "td:nth-child(-n + 4)", "td:nth-child(2)");
+  @include gb-diff-line-shade(tr, "td:nth-child(n + 5)", "td:nth-child(6)");
+}
+.gb-diff-line-cells {
+  @include gb-diff-line-shade(
+    "[data-diff-row]",
+    "div:nth-child(-n + 3)",
+    "div:nth-child(2)"
+  );
+  @include gb-diff-line-shade(
+    "[data-diff-row]",
+    "div:nth-child(n + 4)",
+    "div:nth-child(5)"
+  );
+}
+
 // Match the adjacent line-number gutter's diff tint so the icon column reads
 // as part of the same band; context rows are intentionally unshaded so the
 // column visually disappears between changes. The preceding sibling is

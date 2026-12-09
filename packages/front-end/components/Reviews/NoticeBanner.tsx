@@ -1,6 +1,7 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { ReactNode } from "react";
 import Text from "@/ui/Text";
+import styles from "./NoticeBanner.module.scss";
 
 // Shared status banner for the publish flow (divergence/rebase/conflict notices
 // and the scheduled-publish card) so they all read identically.
@@ -11,6 +12,7 @@ export default function NoticeBanner({
   body,
   footer,
   action,
+  todo = false,
 }: {
   icon: ReactNode;
   // Radix color scale name (e.g. "red", "amber", "violet").
@@ -20,7 +22,53 @@ export default function NoticeBanner({
   // Rendered below the body, unwrapped, for self-styled content (e.g. HelperText).
   footer?: ReactNode;
   action?: ReactNode;
+  // A row of the publish checklist, with its own icon kept.
+  todo?: boolean;
 }) {
+  if (todo) {
+    // A green row is something already done rather than still owed.
+    const met = iconColor === "green";
+    return (
+      <Flex
+        gap="3"
+        align="start"
+        className={styles.todo}
+        data-publish-todo=""
+        data-met={met ? "1" : "0"}
+      >
+        <Flex
+          align="center"
+          justify="center"
+          flexShrink="0"
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: "50%",
+            background: `var(--${iconColor}-a3)`,
+            color: `var(--${iconColor}-11)`,
+            fontSize: 18,
+          }}
+        >
+          {icon}
+        </Flex>
+        <Box flexGrow="1" minWidth="0">
+          {/* As tall as the icon, so the title sits level with it. */}
+          <Flex align="center" minHeight="28px">
+            <Text as="div" size="md" weight="semibold" color="text-high">
+              {title}
+            </Text>
+          </Flex>
+          {body && (
+            <Text as="div" size="sm" color="text-low">
+              {body}
+            </Text>
+          )}
+          {footer}
+        </Box>
+        {action && <Box flexShrink="0">{action}</Box>}
+      </Flex>
+    );
+  }
   return (
     <Flex
       gap="3"

@@ -6,6 +6,7 @@ import {
   revisionCreateValidator,
   jsonPatchOperationValidator,
 } from "shared/enterprise";
+import { reviewAnchorSchema, reviewerInputListSchema } from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawRevisionController from "./revision.controller";
@@ -143,6 +144,8 @@ export const submitBodySchema = z
     scheduledPublishAt: z.string().nullable().optional(),
     scheduledPublishLockEdits: z.boolean().optional(),
     scheduledPublishLockOthers: z.boolean().optional(),
+    reviewers: reviewerInputListSchema.optional(),
+    allowNonApprovers: z.boolean().optional(),
   })
   .strict();
 
@@ -173,6 +176,7 @@ router.post(
         decision: z.enum(["approve", "request-changes", "comment"]),
         comment: z.string(),
         skipAutoPublish: z.boolean().optional(),
+        anchor: reviewAnchorSchema.nullable().optional(),
       })
       .strict(),
   }),
@@ -348,14 +352,37 @@ router.post(
   revisionController.postUndoReview,
 );
 
+// Answer your own open review asks without a verdict
+router.post(
+  "/:id/dismiss-ask",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+  }),
+  revisionController.postDismissAsk,
+);
+
 // Edit a comment you authored
 router.put(
   "/:id/comment/:reviewId",
   validateRequestMiddleware({
     params: z.object({ id: z.string(), reviewId: z.string() }).strict(),
-    body: z.object({ comment: z.string() }).strict(),
+    body: z
+      .object({
+        comment: z.string(),
+        anchor: reviewAnchorSchema.nullable().optional(),
+      })
+      .strict(),
   }),
   revisionController.putComment,
+);
+
+// Resolve a change request you made
+router.post(
+  "/:id/comment/:reviewId/resolve",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), reviewId: z.string() }).strict(),
+  }),
+  revisionController.postResolveChangeRequest,
 );
 
 // Delete a comment you authored

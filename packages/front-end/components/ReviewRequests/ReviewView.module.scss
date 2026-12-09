@@ -1,0 +1,165 @@
+// The revision's title: Heading xl, lg on a phone.
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+
+  > .title {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+// Centred on the title's first line; the pill's rounded end reads as inset,
+// so it sits a touch past the edge to line up.
+.titleBadge {
+  flex-shrink: 0;
+  margin-right: -3px;
+  display: flex;
+  align-items: center;
+  height: var(--heading-line-height-6);
+
+  @media (max-width: 767px) {
+    height: var(--heading-line-height-5);
+  }
+}
+
+.title {
+  --title-size: var(--font-size-6);
+  --title-line: var(--heading-line-height-6);
+  --title-tracking: var(--letter-spacing-6);
+
+  @media (max-width: 767px) {
+    --title-size: var(--font-size-5);
+    --title-line: var(--heading-line-height-5);
+    --title-tracking: var(--letter-spacing-5);
+  }
+}
+
+// The state badge's actions half: the badge's own colours, its right end
+// rounded as the badge is.
+.stateSplit {
+  display: inline-flex;
+  align-items: stretch;
+
+  > :first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
+.stateCaret {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2) 0 6px;
+  border-left: 1px solid var(--accent-a5);
+  border-radius: 0 9999px 9999px 0;
+  background: var(--accent-a3);
+  color: var(--accent-a11);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--accent-a4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 1px;
+  }
+
+  &[data-variant="solid"] {
+    border-left-color: var(--accent-a8);
+    background: var(--accent-9);
+    color: var(--accent-contrast);
+
+    &:hover {
+      background: var(--accent-10);
+    }
+  }
+}
+
+// Beside the title, centred on its last line, then down and right a touch.
+.pencil {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+  height: var(--title-line);
+  line-height: 0;
+  position: relative;
+  top: 2px;
+  left: 2px;
+  margin-left: var(--space-1);
+}
+
+// Its text where the title's was, as wide as its text up to the row.
+.titleField {
+  --title-field-inset: 2px;
+  --title-field-padding: 6px;
+  position: relative;
+  min-width: min(6rem, 100%);
+  max-width: 100%;
+  width: calc(
+    var(--title-text-width) + 2 *
+      (var(--title-field-padding) + var(--text-field-border-width, 1px)) + 2px
+  );
+  margin-inline-start: calc(
+    -1 * (var(--title-field-padding) + var(--text-field-border-width, 1px))
+  );
+}
+
+.sizer {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.sizer,
+.field textarea {
+  font-family: var(--heading-font-family);
+  font-size: var(--title-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--title-line);
+  letter-spacing: calc(var(--title-tracking) + var(--heading-letter-spacing));
+}
+
+.field:global(.rt-TextFieldRoot) {
+  --text-field-padding: var(--title-field-padding);
+  --text-field-height: calc(
+    var(--title-line) + 2 * var(--title-field-inset) + 2 *
+      var(--text-field-border-width)
+  );
+  margin-block: calc(
+    -1 * (var(--title-field-inset) + var(--text-field-border-width))
+  );
+
+  textarea {
+    color: var(--color-text-high, var(--gray-12));
+    overflow-wrap: anywhere;
+  }
+}
+
+// Paragraphs spaced as the editor spaces them, so it reads the same saved.
+div.prose :is(p, ul, ol) {
+  margin-bottom: var(--space-2);
+}
+
+// The change cards' "Full value" divider, just under the lines it opens.
+.more {
+  margin-top: var(--space-2);
+  padding: 0;
+}
+
+.formatNarrow {
+  display: none;
+}
+
+@container ribbon (max-width: 460px) {
+  .formatNarrow {
+    display: block;
+  }
+
+  .formatSegments {
+    display: none;
+  }
+}

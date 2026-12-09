@@ -34,6 +34,16 @@ export default function VariationLabelStories() {
 
       <Flex direction="column" gap="2">
         <Text size="2" weight="bold">
+          Weight: a name that shouldn&apos;t stand out from its row
+        </Text>
+        <Flex direction="column" gap="2">
+          <VariationLabel number={1} name="Variation 1" />
+          <VariationLabel number={1} name="Variation 1" weight="regular" />
+        </Flex>
+      </Flex>
+
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
           Truncation (ellipsis; fadeOverflow)
         </Text>
         <Flex direction="column" gap="2">

@@ -52,7 +52,7 @@ describe("getReviewAndPublishState", () => {
       );
       expect(s.mode).toBe("fix-conflicts");
       expect(s.submitAction).toBe("request-review");
-      expect(s.ctaLabel).toBe("Request Review");
+      expect(s.ctaLabel).toBe("Submit for review");
       expect(s.ctaEnabled).toBe(true);
     });
 
@@ -171,7 +171,7 @@ describe("getReviewAndPublishState", () => {
       const s = getReviewAndPublishState(
         base({ requireReviews: true, status: "draft" }),
       );
-      expect(s.ctaLabel).toBe("Request Review");
+      expect(s.ctaLabel).toBe("Submit for review");
       expect(s.submitAction).toBe("request-review");
       expect(s.hasSubmit).toBe(true);
     });
@@ -525,7 +525,7 @@ describe("changes-requested depends on whether edits reset the status", () => {
     }).toEqual({
       hasSubmit: true,
       submitAction: "request-review",
-      ctaLabel: "Re-request Review",
+      ctaLabel: "Re-request review",
     });
   });
 

@@ -1919,8 +1919,26 @@ export default function RampScheduleSection({
       </Box>
     );
 
+    // At the end of a condition's row, centered under the step's ⋮ button,
+    // which is 4px wider and pulled 6px past its row's 12px inset.
+    const removeConditionButton = (onClick: () => void) => (
+      <Tooltip body="Remove condition" tipMinWidth="50px">
+        <IconButton
+          type="button"
+          variant="ghost"
+          color="red"
+          size="2"
+          radius="full"
+          style={{ marginRight: 8 }}
+          onClick={onClick}
+        >
+          <PiTrash />
+        </IconButton>
+      </Tooltip>
+    );
+
     return (
-      <Box>
+      <Box className={styles.steps}>
         <Flex
           align="center"
           gap="4"
@@ -1932,7 +1950,9 @@ export default function RampScheduleSection({
           {activeFields.has("coverage") && (
             <ColHeader width={COL.coverage}>Rollout %</ColHeader>
           )}
-          <ColHeader width={COL.trigger}>Action</ColHeader>
+          <Box className={styles.actionHeader}>
+            <ColHeader width={COL.trigger}>Action</ColHeader>
+          </Box>
           <Box flexGrow="1" />
         </Flex>
 
@@ -1963,7 +1983,7 @@ export default function RampScheduleSection({
                 }}
               />
               <Flex direction="column" pl="2">
-                <Flex align="center" gap="4">
+                <Flex align="center" gap="4" className={styles.stepRow}>
                   <Box
                     style={{
                       width: COL.num,
@@ -2061,6 +2081,7 @@ export default function RampScheduleSection({
                     align="center"
                     gap="2"
                     flexGrow="1"
+                    className={styles.stepAction}
                     style={
                       step.triggerType === "approval"
                         ? { flex: 1, minWidth: COL.trigger }
@@ -2076,7 +2097,10 @@ export default function RampScheduleSection({
                       </Text>
                     ) : (
                       <>
-                        <Box style={{ width: COL.trigger, flexShrink: 0 }}>
+                        <Box
+                          className={styles.triggerSelect}
+                          style={{ width: COL.trigger, flexShrink: 0 }}
+                        >
                           <SelectField
                             value={step.triggerType}
                             options={[
@@ -2270,7 +2294,13 @@ export default function RampScheduleSection({
                     )}
                   </Flex>
 
-                  <Flex align="center" gap="2" pr="3" style={{ flexShrink: 0 }}>
+                  <Flex
+                    align="center"
+                    gap="2"
+                    pr="3"
+                    className={styles.stepButtons}
+                    style={{ flexShrink: 0 }}
+                  >
                     {isReadOnlyView && (
                       <Tooltip
                         body={
@@ -2551,6 +2581,7 @@ export default function RampScheduleSection({
                       direction="column"
                       gap="1"
                       mt="2"
+                      className={styles.conditions}
                       style={{
                         paddingLeft: COL.num + 16 + COL.coverage + 16,
                       }}
@@ -2605,28 +2636,16 @@ export default function RampScheduleSection({
                                 </Box>
                               )}
                             </Flex>
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 11, marginTop: -2 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      requiresApproval: false,
-                                    },
-                                    notesOpen: false,
-                                    approvalNotes: "",
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  requiresApproval: false,
+                                },
+                                notesOpen: false,
+                                approvalNotes: "",
+                              }),
+                            )}
                           </Flex>
                         )}
 
@@ -2650,26 +2669,14 @@ export default function RampScheduleSection({
                               {step.holdConditions!.minSampleSize!.toLocaleString()}
                             </Link>
                             <Box flexGrow="1" />
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 4 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      minSampleSize: undefined,
-                                    },
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  minSampleSize: undefined,
+                                },
+                              }),
+                            )}
                           </Flex>
                         )}
                     </Flex>
@@ -2808,7 +2815,7 @@ export default function RampScheduleSection({
       align="center"
       justify="between"
       gap="2"
-      style={{ width: 430, overflow: "hidden" }}
+      style={{ width: 430, maxWidth: "100%", overflow: "hidden" }}
     >
       <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0 }}>
         {selectedTemplate?.official && (
@@ -3599,14 +3606,14 @@ export default function RampScheduleSection({
 
   const templateDropdown =
     templates.length > 0 && hasRampSchedulesFeature && !hideTemplateSave ? (
-      <Box mb="4">
+      <Box style={{ minWidth: 0 }}>
         <DropdownMenu
           variant="soft"
           open={presetOpen}
           onOpenChange={setPresetOpen}
           trigger={presetTrigger}
           triggerClassName="dropdown-trigger-select-style dropdown-trigger-header"
-          triggerStyle={{ paddingTop: 4, paddingBottom: 4 }}
+          triggerStyle={{ paddingTop: 4, paddingBottom: 4, maxWidth: "100%" }}
           menuWidth="full"
           menuPlacement="end"
         >
@@ -3679,7 +3686,6 @@ export default function RampScheduleSection({
               </React.Fragment>
             ))}
         </DropdownMenu>
-        <Separator size="4" mt="5" />
       </Box>
     ) : null;
 
@@ -4148,27 +4154,21 @@ export default function RampScheduleSection({
   const createContent = (
     <>
       {hasRampSchedulesFeature && !hideTemplateSave && (
-        <>
+        <Box mb="4">
           <Text as="div" weight="semibold" mb="1">
             Template
           </Text>
-          {!isReadOnlyView && (
-            <div
-              style={{
-                float: "right",
-                position: "sticky",
-                top: 0,
-                zIndex: 1,
-                background: "var(--color-panel-solid)",
-                borderRadius: "var(--radius-3)",
-              }}
-            >
-              {saveTemplateButton}
-            </div>
-          )}
-        </>
+          <Flex align="center" gap="3">
+            {templateDropdown}
+            {!isReadOnlyView && (
+              <Box ml="auto" flexShrink="0">
+                {saveTemplateButton}
+              </Box>
+            )}
+          </Flex>
+          {templateDropdown && <Separator size="4" mt="5" />}
+        </Box>
       )}
-      {templateDropdown}
 
       <Flex direction="column" gap="1" mb="4">
         {startInput}

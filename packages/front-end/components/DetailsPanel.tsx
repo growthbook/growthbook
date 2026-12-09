@@ -271,18 +271,26 @@ export function PanelSection({
   title,
   badge = null,
   action = null,
+  dense = false,
   children,
 }: {
   title: string;
   // Beside the title, in its own case.
   badge?: ReactNode;
   action?: ReactNode;
+  // Tighter, for a narrow column.
+  dense?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(true);
   return (
     <Box className={action ? revealsQuickEdit : undefined}>
-      <CollapseTrigger open={open} onOpenChange={setOpen} action={action}>
+      <CollapseTrigger
+        open={open}
+        onOpenChange={setOpen}
+        action={action}
+        caret="after"
+      >
         <Flex align="center" gap="2">
           <Text
             size="sm"
@@ -296,7 +304,7 @@ export function PanelSection({
         </Flex>
       </CollapseTrigger>
       <Collapse open={open}>
-        <Flex pt="4" direction="column" gap="3">
+        <Flex pt={dense ? "2" : "4"} direction="column" gap={dense ? "2" : "3"}>
           {children}
         </Flex>
       </Collapse>

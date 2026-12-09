@@ -135,7 +135,7 @@ const STATUS_DOT_COLOR: Partial<Record<RevisionStatus, string>> = {
 };
 
 const STATUS_LABEL: Record<RevisionStatus, string> = {
-  "pending-review": "Pending review",
+  "pending-review": "Ready for review",
   "changes-requested": "Changes requested",
   approved: "Approved",
   merged: "Published",
@@ -528,7 +528,7 @@ const ApprovalRequests: FC = () => {
 
   const statusFilterItems = [
     {
-      name: "Pending review",
+      name: "Ready for review",
       id: "pending-review",
       searchValue: "pending-review",
     },

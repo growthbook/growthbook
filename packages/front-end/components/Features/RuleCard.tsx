@@ -56,6 +56,44 @@ export function RuleIdLine({ id }: { id: string }) {
   );
 }
 
+export function RuleHeader({
+  title,
+  below,
+  actions,
+  gap = "8",
+}: {
+  title: React.ReactNode;
+  below?: React.ReactNode;
+  actions?: React.ReactNode;
+  // Room kept between the title and the actions, which on the rule list
+  // includes its hover-only Edit and menu.
+  gap?: "3" | "8";
+}) {
+  return (
+    <Flex
+      justify="between"
+      align="start"
+      gap={gap}
+      style={{ maxWidth: "100%" }}
+    >
+      <Box style={{ flex: "0 1 auto", minWidth: 0 }}>
+        <Flex align="center" gap="2" wrap="wrap" className={ruleHeaderRowClass}>
+          {title}
+        </Flex>
+        {below}
+      </Box>
+      <Flex
+        align="center"
+        gap="3"
+        flexShrink="0"
+        className={ruleHeaderRowClass}
+      >
+        {actions}
+      </Flex>
+    </Flex>
+  );
+}
+
 export type RuleCardSideColor =
   | "active"
   | "skipped"
@@ -72,6 +110,8 @@ interface Props {
   // listeners). When omitted, the column stays reserved but empty so
   // rule cards align in the same column whether draggable or not.
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
+  // A copy nothing can reorder (a review's): the column stays, the grip goes.
+  readOnly?: boolean;
   header: React.ReactNode;
   // Callouts shown as a full-width strip under the header.
   ribbon?: React.ReactNode;
@@ -82,13 +122,20 @@ export default function RuleCard({
   index,
   sideColor,
   dragHandleProps,
+  readOnly = false,
   header,
   ribbon,
   children,
 }: Props) {
   // Its values' copy and fullscreen buttons show while it's hovered.
   return (
-    <Card className={clsx(cornerStyles.hoverActions, styles.card)}>
+    <Card
+      className={clsx(
+        cornerStyles.hoverActions,
+        styles.card,
+        index === undefined && styles.noIndex,
+      )}
+    >
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
         <Flex align="start" gap="2" mb="2">
@@ -104,7 +151,11 @@ export default function RuleCard({
                   </div>
                 </Tooltip>
               ) : index !== undefined ? (
-                <Box aria-hidden className={styles.idleHandle}>
+                <Box
+                  aria-hidden
+                  className={styles.idleHandle}
+                  style={readOnly ? { visibility: "hidden" } : undefined}
+                >
                   <PiDotsSixVertical size={16} />
                 </Box>
               ) : null}

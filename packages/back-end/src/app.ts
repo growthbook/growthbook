@@ -148,6 +148,9 @@ import { vercelRouter } from "./routers/vercel-native-integration/vercel-native-
 import { factTableRouter } from "./routers/fact-table/fact-table.router";
 import { datasourcesRouter } from "./routers/datasources/datasources.router";
 import { slackIntegrationRouter } from "./routers/slack-integration/slack-integration.router";
+import { reviewsRouter } from "./routers/reviews/reviews.router";
+import { notificationsRouter } from "./routers/notifications/notifications.router";
+import { workRouter } from "./routers/work/work.router";
 import { slackActionsRouter } from "./routers/slack-actions/slack-actions.router";
 import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
@@ -180,6 +183,8 @@ import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/a
 import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
 import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
+// Registers notification definitions, factories and channels.
+import "./notifications";
 
 const app = express();
 
@@ -1018,10 +1023,18 @@ app.post(
   "/feature/:id/:version/undo-review",
   featuresController.postFeatureUndoReview,
 );
+app.post(
+  "/feature/:id/:version/dismiss-ask",
+  featuresController.postFeatureDismissAsk,
+);
 app.get("/feature/:id/:version/log", featuresController.getRevisionLog);
 app.put(
   "/feature/:id/:version/log/:logId",
   featuresController.putFeatureRevisionLogComment,
+);
+app.post(
+  "/feature/:id/:version/log/:logId/resolve",
+  featuresController.postFeatureResolveChangeRequest,
 );
 app.delete(
   "/feature/:id/:version/log/:logId",
@@ -1206,6 +1219,9 @@ app.use(eventWebHooksRouter);
 // Slack integration settings (session-authed). /events and /interactions on
 // this prefix belong to slackActionsRouter, mounted before the JSON parser.
 app.use("/integrations/slack", slackIntegrationRouter);
+app.use("/reviews", reviewsRouter);
+app.use("/notifications", notificationsRouter);
+app.use("/work", workRouter);
 
 // Data Export
 app.use("/data-export", dataExportRouter);

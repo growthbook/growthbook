@@ -2017,7 +2017,7 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 6
+      "count": 5
     }
   },
   "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
@@ -2054,11 +2054,6 @@
     }
   },
   "packages/front-end/components/Revision/RevertModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Revision/ReviewAndPublishTab.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -3127,6 +3122,11 @@
       "count": 1
     }
   },
+  "packages/front-end/pages/account/notifications.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/approval-requests.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -3297,6 +3297,11 @@
     }
   },
   "packages/front-end/pages/integrations/slack/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/integrations/slack/notifications.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

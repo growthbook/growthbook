@@ -40,6 +40,7 @@ import {
   FALLBACK_ATTRIBUTE_DESCRIPTION,
 } from "./api-field-descriptions";
 import { PUBLISH_OVERRIDE_ACTIONS } from "./confirmations";
+import { reviewerInputListSchema } from "./review-requests";
 
 // ---- Shared param schemas ----
 
@@ -762,6 +763,17 @@ export const postFeatureRevisionRequestReviewV2Validator = {
         .optional(),
       scheduledPublishLockEdits: z.boolean().optional(),
       scheduledPublishLockOthers: z.boolean().optional(),
+      reviewers: reviewerInputListSchema
+        .describe(
+          'Members (`type: "user"`) or teams (`type: "team"`) to ask for a review. Required Approver teams from the review policy are added automatically. Asking someone does not give them approval rights.',
+        )
+        .optional(),
+      allowNonApprovers: z
+        .boolean()
+        .describe(
+          "Ask members who cannot approve this draft anyway. Without it, naming one responds with `400`.",
+        )
+        .optional(),
     })
     .strict(),
   querySchema: z.never(),
@@ -878,6 +890,12 @@ const apiRevisionLogEntry = z
     value: z.string().describe("JSON-encoded payload for the entry"),
     timestamp: z.string().meta({ format: "date-time" }),
     user: apiEventUser.nullable(),
+    deleted: z
+      .boolean()
+      .optional()
+      .describe(
+        "True for a `Comment` deleted while it had replies. Its text and author are removed; it stays so the replies keep their thread.",
+      ),
   })
   .strict();
 

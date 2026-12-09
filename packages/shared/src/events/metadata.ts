@@ -1,6 +1,6 @@
-import type { NotificationEventName } from "../types/events/base-types";
+import type { EventName } from "../../types/events/base-types";
 
-export interface NotificationEventMetadata {
+export interface EventMetadata {
   label: string;
   // Full sentence for the generated webhook docs. The UI never shows it.
   description: string;
@@ -12,7 +12,7 @@ export interface NotificationEventMetadata {
   supportsCard?: true;
 }
 
-export const notificationEventMetadata = {
+export const eventMetadata = {
   "feature.created": {
     label: "Created",
     description: "Triggered when a feature is created",
@@ -222,6 +222,18 @@ export const notificationEventMetadata = {
       "Triggered when a deferred publish (scheduled publish or auto-publish-on-approval) is given up on after failing — terminally, or after exhausting retries. The draft is left open for a human to resolve.",
     subtitle:
       "A scheduled or automatic publish failed and won't retry. The draft stays open.",
+  },
+  "feature.revision.reviewersChanged": {
+    label: "Reviewers changed",
+    description: "Reviewers were added, removed or asked to review again",
+  },
+  "feature.revision.commentEdited": {
+    label: "Comment edited",
+    description: "A review comment was edited",
+  },
+  "feature.revision.commentDeleted": {
+    label: "Comment deleted",
+    description: "A review comment was deleted",
   },
   "experiment.created": {
     label: "New experiment (draft)",
@@ -522,6 +534,18 @@ export const notificationEventMetadata = {
     subtitle:
       "A scheduled or automatic publish failed and won't retry. The draft stays open.",
   },
+  "savedGroup.revision.reviewersChanged": {
+    label: "Reviewers changed",
+    description: "Reviewers were added, removed or asked to review again",
+  },
+  "savedGroup.revision.commentEdited": {
+    label: "Comment edited",
+    description: "A review comment was edited",
+  },
+  "savedGroup.revision.commentDeleted": {
+    label: "Comment deleted",
+    description: "A review comment was deleted",
+  },
   "constant.created": {
     label: "Created",
     description: "Triggered when a constant is created",
@@ -613,6 +637,18 @@ export const notificationEventMetadata = {
     subtitle:
       "A scheduled or automatic publish failed and won't retry. The draft stays open.",
   },
+  "constant.revision.reviewersChanged": {
+    label: "Reviewers changed",
+    description: "Reviewers were added, removed or asked to review again",
+  },
+  "constant.revision.commentEdited": {
+    label: "Comment edited",
+    description: "A review comment was edited",
+  },
+  "constant.revision.commentDeleted": {
+    label: "Comment deleted",
+    description: "A review comment was deleted",
+  },
   "config.created": {
     label: "Created",
     description: "Triggered when a config is created",
@@ -703,6 +739,18 @@ export const notificationEventMetadata = {
     subtitle:
       "A scheduled or automatic publish failed and won't retry. The draft stays open.",
   },
+  "config.revision.reviewersChanged": {
+    label: "Reviewers changed",
+    description: "Reviewers were added, removed or asked to review again",
+  },
+  "config.revision.commentEdited": {
+    label: "Comment edited",
+    description: "A review comment was edited",
+  },
+  "config.revision.commentDeleted": {
+    label: "Comment deleted",
+    description: "A review comment was deleted",
+  },
   "user.login": {
     label: "User logged in",
     description: "Triggered when a user logs in",
@@ -722,38 +770,33 @@ export const notificationEventMetadata = {
     description: "Triggered when a webhook is being tested",
     internal: true,
   },
-} satisfies Record<NotificationEventName, NotificationEventMetadata>;
+} satisfies Record<EventName, EventMetadata>;
 
-export type PreviewNotificationEventName = {
-  [Name in NotificationEventName]: (typeof notificationEventMetadata)[Name] extends {
+export type PreviewEventName = {
+  [Name in EventName]: (typeof eventMetadata)[Name] extends {
     preview: true;
   }
     ? Name
     : never;
-}[NotificationEventName];
-export type CardNotificationEventName = {
-  [Name in NotificationEventName]: (typeof notificationEventMetadata)[Name] extends {
+}[EventName];
+export type CardEventName = {
+  [Name in EventName]: (typeof eventMetadata)[Name] extends {
     supportsCard: true;
   }
     ? Name
     : never;
-}[NotificationEventName];
+}[EventName];
 
-const eventNames = Object.keys(
-  notificationEventMetadata,
-) as NotificationEventName[];
-export const publicNotificationEventNames = eventNames.filter((name) => {
-  const metadata: NotificationEventMetadata = notificationEventMetadata[name];
+const eventNames = Object.keys(eventMetadata) as EventName[];
+export const publicEventNames = eventNames.filter((name) => {
+  const metadata: EventMetadata = eventMetadata[name];
   return !metadata.internal;
 });
-export const previewNotificationEventNames =
-  publicNotificationEventNames.filter(
-    (name): name is PreviewNotificationEventName =>
-      "preview" in notificationEventMetadata[name],
-  );
-export const cardNotificationEventNames = publicNotificationEventNames.filter(
-  (name): name is CardNotificationEventName =>
-    "supportsCard" in notificationEventMetadata[name],
+export const previewEventNames = publicEventNames.filter(
+  (name): name is PreviewEventName => "preview" in eventMetadata[name],
+);
+export const cardEventNames = publicEventNames.filter(
+  (name): name is CardEventName => "supportsCard" in eventMetadata[name],
 );
 
 export const notificationCategories = {
@@ -770,12 +813,12 @@ export type NotificationEventCategory = keyof typeof notificationCategories;
 interface NotificationEventGroup {
   label: string;
   options: (
-    | NotificationEventName
+    | EventName
     | {
         id: string;
         label: string;
         subtitle?: string;
-        events: NotificationEventName[];
+        events: EventName[];
       }
   )[];
 }
@@ -913,6 +956,9 @@ export const notificationCategoryGroups: Record<
         "feature.revision.reopened",
         "feature.revision.recalled",
         "feature.revision.reviewRetracted",
+        "feature.revision.reviewersChanged",
+        "feature.revision.commentEdited",
+        "feature.revision.commentDeleted",
         "feature.revision.publishScheduleChanged",
         "feature.revision.rebased",
         "feature.revision.publishFailed",
@@ -972,6 +1018,9 @@ export const notificationCategoryGroups: Record<
         "savedGroup.revision.reopened",
         "savedGroup.revision.recalled",
         "savedGroup.revision.reviewRetracted",
+        "savedGroup.revision.reviewersChanged",
+        "savedGroup.revision.commentEdited",
+        "savedGroup.revision.commentDeleted",
         "savedGroup.revision.publishScheduleChanged",
         "savedGroup.revision.rebased",
         "savedGroup.revision.publishFailed",
@@ -1002,6 +1051,9 @@ export const notificationCategoryGroups: Record<
         "constant.revision.reopened",
         "constant.revision.recalled",
         "constant.revision.reviewRetracted",
+        "constant.revision.reviewersChanged",
+        "constant.revision.commentEdited",
+        "constant.revision.commentDeleted",
         "constant.revision.publishScheduleChanged",
         "constant.revision.rebased",
         "constant.revision.publishFailed",
@@ -1032,6 +1084,9 @@ export const notificationCategoryGroups: Record<
         "config.revision.reopened",
         "config.revision.recalled",
         "config.revision.reviewRetracted",
+        "config.revision.reviewersChanged",
+        "config.revision.commentEdited",
+        "config.revision.commentDeleted",
         "config.revision.publishScheduleChanged",
         "config.revision.rebased",
         "config.revision.publishFailed",
@@ -1047,7 +1102,7 @@ export interface NotificationEventOption {
   category: NotificationEventCategory;
   group: string;
   // All controlled events must be selected for the option to read as on.
-  events: NotificationEventName[];
+  events: EventName[];
 }
 
 export const notificationEventOptions: NotificationEventOption[] = (
@@ -1057,14 +1112,13 @@ export const notificationEventOptions: NotificationEventOption[] = (
     group.options.flatMap((option): NotificationEventOption[] => {
       const controlled = typeof option === "string" ? [option] : option.events;
       const events = controlled.filter((event) =>
-        publicNotificationEventNames.includes(event),
+        publicEventNames.includes(event),
       );
       if (!events.length) return [];
       if (typeof option !== "string") {
         return [{ ...option, category, group: group.label, events }];
       }
-      const metadata: NotificationEventMetadata =
-        notificationEventMetadata[option];
+      const metadata: EventMetadata = eventMetadata[option];
       return [
         {
           id: option,
@@ -1087,7 +1141,7 @@ const eventsInCategory = (category: NotificationEventCategory) =>
 
 export const notificationCategoryPresets: Record<
   NotificationEventCategory,
-  Record<Exclude<NotificationLevel, "custom">, NotificationEventName[]>
+  Record<Exclude<NotificationLevel, "custom">, EventName[]>
 > = {
   experiment: {
     default: [
@@ -1154,7 +1208,7 @@ export const defaultSlackNotificationEvents =
 export function notificationEventsForLevel(
   category: NotificationEventCategory,
   level: Exclude<NotificationLevel, "custom">,
-): NotificationEventName[] {
+): EventName[] {
   return [...notificationCategoryPresets[category][level]];
 }
 
@@ -1224,7 +1278,7 @@ export function toggleNotificationEvents(
         )
           return [subscription];
         if (!subscription.endsWith(".*")) return [];
-        return publicNotificationEventNames.filter(
+        return publicEventNames.filter(
           (event) =>
             matchesNotificationEvent(subscription, event) &&
             !removed.has(event),

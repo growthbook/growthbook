@@ -99,10 +99,6 @@ html.app-sidebar-collapsed {
   html.app-sidebar-collapsed {
     --sidebar-width: 240px;
   }
-  // Two rows on pages with the sidebar (TopNav.module.scss).
-  html.app-shell-new:has(#main-menu-toggle) {
-    --header-height: 80px;
-  }
 }
 // The narrow Settings layout: the nav is a jump menu at the page's top
 // (SettingsPageTop), in a row pinned under the header, so the page starts at
@@ -145,6 +141,9 @@ main {
 
 body {
   -webkit-font-smoothing: antialiased;
+  // No browser box flashed over what's tapped, as Radix does for its own
+  // controls: a control shows its own pressed state.
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--background-color);
   color: var(--text-color-main);
   &.no-scroll {
@@ -695,6 +694,13 @@ pre {
 }
 
 .radix-themes {
+  // A page title's line, a step shorter on a phone, where the title is a size
+  // smaller (EditableTitle). Here, not on :root, where Radix's heading tokens
+  // aren't defined.
+  --page-title-line-height: var(--heading-line-height-7);
+  @media (max-width: 767px) {
+    --page-title-line-height: var(--heading-line-height-6);
+  }
   // The whole page's background, which the page and anything pinned over it
   // read.
   --page-bg: var(--color-background);
@@ -794,6 +800,103 @@ pre {
   box-shadow: inset 0 -1px 0 0 var(--gray-a5);
   .rt-BaseTabList {
     box-shadow: none;
+  }
+}
+// The viewed revision's status bar pins under the tab row. On a phone it
+// scrolls with the page, leaving the screen to the content.
+.details-status-bar {
+  position: sticky;
+  top: var(--tabs-bottom);
+  z-index: 929;
+  @media (max-width: 767px) {
+    position: static;
+  }
+}
+// Narrow, the revision picker takes a row of its own under the tabs, so the
+// tabs keep the width their names need.
+@media (max-width: 767px) {
+  // A step shorter, with the tabs a step smaller.
+  :root {
+    --tabs-bar-height: 40px;
+  }
+  // Content pinned under the tabs clears the picker's row too.
+  :root:has(.details-tabs .header-tabs-picker) {
+    --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height) + 46px);
+  }
+  .details-tabs .header-tabs {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  // A step smaller, as the title is: lg to md, and md to sm.
+  .header-tabs .rt-BaseTabList.rt-r-size-3 {
+    font-size: var(--font-size-2);
+    letter-spacing: var(--letter-spacing-2);
+    --tab-padding-x: var(--space-1);
+  }
+  .feature-rules-tabs.rt-BaseTabList {
+    font-size: var(--font-size-1);
+    line-height: var(--line-height-1);
+    letter-spacing: var(--letter-spacing-1);
+    --tab-height: var(--space-6);
+    --tab-padding-x: var(--space-1);
+    --tab-inner-padding-x: var(--space-1);
+    --tab-inner-padding-y: calc(var(--space-1) * 0.5);
+    --tab-inner-border-radius: var(--radius-1);
+  }
+  // The title's buttons take a row of their own, at its end, once the name
+  // and its badges don't fit beside them.
+  .details-title-row {
+    flex-wrap: wrap;
+    > .details-title {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    > :not(.details-title) {
+      margin-left: auto;
+    }
+  }
+  // The menu stays beside the name; the buttons go under both, ending on
+  // the content's edge.
+  .details-title-bar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-3) !important;
+    > .details-title-row {
+      display: contents;
+    }
+    .details-title {
+      grid-area: 1 / 1;
+    }
+    .details-title-row > :not(.details-title) {
+      grid-area: 2 / 1 / 3 / -1;
+      margin-right: 0 !important;
+      border-right: none !important;
+    }
+    > .details-title-menu {
+      grid-area: 1 / 2;
+    }
+  }
+  // The buttons at either end put their icons on the content's edges, as the
+  // menu button does, their boxes reaching past them.
+  .details-page-menu,
+  .header-tabs-toggle {
+    margin-right: calc(-1 * var(--space-2)) !important;
+  }
+  .header-tabs-toggle-left {
+    margin-left: calc(-1 * var(--space-2)) !important;
+  }
+  .no-details-toggle .header-tabs-compare {
+    margin-right: -7px !important;
+  }
+  // A hair wider than the row, so it never shares the tabs' line (they grow
+  // from zero, so they'd get none), then shrunk to fit its own.
+  .details-tabs .header-tabs-picker {
+    order: 1;
+    flex: 1 1 calc(100% + 1px);
+    margin: var(--space-2) 0 !important;
+    > * {
+      width: 100% !important;
+    }
   }
 }
 .analysis-settings-bar {
@@ -1144,6 +1247,11 @@ main.main {
       transition: all 0.3s cubic-bezier(0.685, 0.0473, 0.346, 1);
     }
     opacity: 0;
+
+    // Touch screens have no hover, so it would never show.
+    @media (hover: none) {
+      opacity: 1;
+    }
   }
   &:hover {
     .show-target {
@@ -2242,7 +2350,8 @@ main.main {
   }
 }
 
-@media (min-width: 992px) {
+// Only where something can hover; touch screens would never show them.
+@media (min-width: 992px) and (hover: hover) {
   .tr-hover {
     visibility: hidden;
   }
@@ -3866,6 +3975,11 @@ input:disabled {
 }
 .ace_editor .ace_gutter {
   background: var(--color-panel-solid) !important;
+}
+// Ace's "…" edit menu for touch screens, over the code beside the cursor.
+// Important over the display Ace sets inline.
+.ace_mobile-menu {
+  display: none !important;
 }
 .ace_editor.ace_autocomplete {
   width: 500px !important;

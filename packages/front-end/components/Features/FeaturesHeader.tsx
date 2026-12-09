@@ -38,12 +38,10 @@ import {
 } from "@/ui/DropdownMenu";
 import { useFeatureHealthStates } from "@/hooks/useFeatureHealthStates";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import FeatureArchiveModal from "./FeatureArchiveModal";
 import FeatureDeleteModal from "./FeatureDeleteModal";
@@ -63,6 +61,7 @@ export default function FeaturesHeader({
   onCompareRevisions,
   detailsOpen,
   setDetailsOpen,
+  detailsToggle = true,
   statusBar,
 }: {
   feature: FeatureInterface;
@@ -81,6 +80,7 @@ export default function FeaturesHeader({
   onCompareRevisions?: () => void;
   detailsOpen: boolean;
   setDetailsOpen: (open: boolean) => void;
+  detailsToggle?: boolean;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
@@ -200,189 +200,6 @@ export default function FeaturesHeader({
   // Judged on the live flag, like the server.
   const canEditDrafts = permissionsUtil.canEditFeatureDrafts(baseFeature);
 
-  const headerActions = (
-    <DetailsPageActions
-      // A draft's way to review is on the status bar under the tabs.
-      newDraft={
-        !viewingDraft && canEditDrafts ? (
-          <NewDraftButton
-            feature={baseFeature}
-            revisionList={revisions}
-            mutate={mutate}
-            setVersion={setVersion}
-          />
-        ) : null
-      }
-      menu={
-        <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() => {
-                setShowImplementation(true);
-                setDropdownOpen(false);
-              }}
-            >
-              Show implementation
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                setAuditModal(true);
-                setDropdownOpen(false);
-              }}
-            >
-              Audit history
-            </DropdownMenuItem>
-            {onCompareRevisions && (
-              <DropdownMenuItem
-                onClick={() => {
-                  onCompareRevisions();
-                  setDropdownOpen(false);
-                }}
-              >
-                Compare revisions
-              </DropdownMenuItem>
-            )}
-            <DropdownSubMenu
-              trigger={
-                <Flex
-                  align="center"
-                  style={isWatching ? { fontWeight: "bold" } : undefined}
-                >
-                  <PiEye style={{ marginRight: "5px" }} size={18} />
-                  <Box as="span" pr="8">
-                    {isWatching ? "Watching" : "Not watching"}
-                  </Box>
-                </Flex>
-              }
-            >
-              <DropdownMenuItem
-                onClick={async () => {
-                  await handleWatchUpdates(!isWatching);
-                }}
-              >
-                {isWatching ? "Stop watching" : "Start watching"}
-              </DropdownMenuItem>
-            </DropdownSubMenu>
-            <DropdownMenuItem
-              onClick={() => {
-                setWatchersModal(true);
-                setDropdownOpen(false);
-              }}
-              disabled={!usersWatching.length}
-            >
-              <Flex as="div" align="center">
-                <IconButton
-                  style={{
-                    marginRight: "5px",
-                    backgroundColor:
-                      usersWatching.length > 0
-                        ? "var(--violet-9)"
-                        : "var(--slate-9)",
-                  }}
-                  radius="full"
-                  size="1"
-                >
-                  {usersWatching.length || 0}
-                </IconButton>
-                {usersWatching.length > 0 ? "View watchers" : "No watchers"}
-              </Flex>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          {canEdit &&
-            canPublish &&
-            holdoutsEnabled &&
-            holdouts.length > 0 &&
-            !holdout?.id &&
-            !isReadOnly && (
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setAddToHoldoutModal(true);
-                    setDropdownOpen(false);
-                  }}
-                >
-                  Add to holdout
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            )}
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() => {
-                setStaleStatusOpen(true);
-                setDropdownOpen(false);
-              }}
-            >
-              Check stale status
-            </DropdownMenuItem>
-            {canEdit && canPublish && !isReadOnly && (
-              <DropdownMenuItem
-                onClick={() => {
-                  setStaleFFModal(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                {feature.neverStale
-                  ? "Enable stale detection"
-                  : "Disable stale detection"}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuGroup>
-          {/* `canDuplicate` belongs in this predicate, not only on its own item: a
-            create-only user holds none of the other three, so the whole group was
-            hidden and Duplicate never rendered even though its own check passed. */}
-          {(canDuplicate ||
-            (canEdit && canPublish) ||
-            canToggleArchive ||
-            (isArchived && canDelete)) &&
-            !isReadOnly && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  {canDuplicate && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setDuplicateModal(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      Duplicate
-                    </DropdownMenuItem>
-                  )}
-                  {canToggleArchive && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setArchiveModal(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      {isArchived ? "Unarchive" : "Archive"}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuGroup>
-                {isArchived && canDelete && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem
-                        color="red"
-                        onClick={() => {
-                          setDeleteModal(true);
-                          setDropdownOpen(false);
-                        }}
-                      >
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </>
-                )}
-              </>
-            )}
-        </DetailsPageMenu>
-      }
-    />
-  );
-
   return (
     <>
       <DetailsPageTitleBar
@@ -398,7 +215,186 @@ export default function FeaturesHeader({
             onOpenChange={setStaleStatusOpen}
           />
         }
-        actions={headerActions}
+        // A draft's way to review is on the status bar under the tabs; other
+        // tabs aren't about a revision.
+        newDraft={
+          tab === "overview" && !viewingDraft && canEditDrafts ? (
+            <NewDraftButton
+              feature={baseFeature}
+              revisionList={revisions}
+              mutate={mutate}
+              setVersion={setVersion}
+            />
+          ) : null
+        }
+        menu={
+          <DetailsPageMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => {
+                  setShowImplementation(true);
+                  setDropdownOpen(false);
+                }}
+              >
+                Show implementation
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  setAuditModal(true);
+                  setDropdownOpen(false);
+                }}
+              >
+                Audit history
+              </DropdownMenuItem>
+              {onCompareRevisions && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    onCompareRevisions();
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Compare revisions
+                </DropdownMenuItem>
+              )}
+              <DropdownSubMenu
+                trigger={
+                  <Flex
+                    align="center"
+                    style={isWatching ? { fontWeight: "bold" } : undefined}
+                  >
+                    <PiEye style={{ marginRight: "5px" }} size={18} />
+                    <Box as="span" pr="8">
+                      {isWatching ? "Watching" : "Not watching"}
+                    </Box>
+                  </Flex>
+                }
+              >
+                <DropdownMenuItem
+                  onClick={async () => {
+                    await handleWatchUpdates(!isWatching);
+                  }}
+                >
+                  {isWatching ? "Stop watching" : "Start watching"}
+                </DropdownMenuItem>
+              </DropdownSubMenu>
+              <DropdownMenuItem
+                onClick={() => {
+                  setWatchersModal(true);
+                  setDropdownOpen(false);
+                }}
+                disabled={!usersWatching.length}
+              >
+                <Flex as="div" align="center">
+                  <IconButton
+                    style={{
+                      marginRight: "5px",
+                      backgroundColor:
+                        usersWatching.length > 0
+                          ? "var(--violet-9)"
+                          : "var(--slate-9)",
+                    }}
+                    radius="full"
+                    size="1"
+                  >
+                    {usersWatching.length || 0}
+                  </IconButton>
+                  {usersWatching.length > 0 ? "View watchers" : "No watchers"}
+                </Flex>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            {canEdit &&
+              canPublish &&
+              holdoutsEnabled &&
+              holdouts.length > 0 &&
+              !holdout?.id &&
+              !isReadOnly && (
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setAddToHoldoutModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Add to holdout
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              )}
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => {
+                  setStaleStatusOpen(true);
+                  setDropdownOpen(false);
+                }}
+              >
+                Check stale status
+              </DropdownMenuItem>
+              {canEdit && canPublish && !isReadOnly && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setStaleFFModal(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  {feature.neverStale
+                    ? "Enable stale detection"
+                    : "Disable stale detection"}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+            {/* `canDuplicate` belongs in this predicate, not only on its own
+                item: a create-only user holds none of the other three, so the
+                whole group was hidden and Duplicate never rendered even though
+                its own check passed. */}
+            {(canDuplicate ||
+              (canEdit && canPublish) ||
+              canToggleArchive ||
+              (isArchived && canDelete)) &&
+              !isReadOnly && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    {canDuplicate && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setDuplicateModal(true);
+                          setDropdownOpen(false);
+                        }}
+                      >
+                        Duplicate
+                      </DropdownMenuItem>
+                    )}
+                    {canToggleArchive && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setArchiveModal(true);
+                          setDropdownOpen(false);
+                        }}
+                      >
+                        {isArchived ? "Unarchive" : "Archive"}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                  {isArchived && canDelete && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          color="red"
+                          onClick={() => {
+                            setDeleteModal(true);
+                            setDropdownOpen(false);
+                          }}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </>
+                  )}
+                </>
+              )}
+          </DetailsPageMenu>
+        }
       >
         {isArchived ? (
           <Callout status="info" mt="3">
@@ -421,7 +417,13 @@ export default function FeaturesHeader({
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={revisions.map((r) => r.status)} />
+              <ReviewTabDot
+                status={
+                  revisions.find(
+                    (r) => r.version === (version ?? feature.version),
+                  )?.status ?? null
+                }
+              />
             </TabsTrigger>
             <TabsTrigger value="test">Simulate</TabsTrigger>
             <TabsTrigger value="stats">Code Refs</TabsTrigger>
@@ -432,6 +434,7 @@ export default function FeaturesHeader({
             )}
           </>
         }
+        onCompareRevisions={onCompareRevisions}
         revisionPicker={
           <RevisionDropdown
             feature={feature}
@@ -439,11 +442,11 @@ export default function FeaturesHeader({
             version={version ?? feature.version}
             setVersion={setVersion}
             context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
           />
         }
         detailsOpen={detailsOpen}
         setDetailsOpen={setDetailsOpen}
+        detailsToggle={detailsToggle}
         statusBar={statusBar}
       />
       {auditModal && (

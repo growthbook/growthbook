@@ -56,8 +56,26 @@
   }
 }
 
+// Too narrow to spare that strip (a review's half-width rule cards): the
+// buttons, shown on hover, cover the line's end instead.
+.noRoom .room,
+.noRoom .room:has(> .actions > :nth-child(2)),
+.noRoom .room:has(> .actions > :nth-child(3)) {
+  padding-right: 0;
+}
+
 // A long value's lines stop short of its scrollbar, so its buttons, just
 // inside that, rarely meet a line's end.
 .lines :global(.rt-ScrollAreaViewport) > * {
   padding-right: var(--space-3);
+}
+
+// Touch screens have no hover, so they would never show.
+@media (hover: none) {
+  .hoverActions .actions,
+  .hoverActions
+    .value:not(:hover):not(:has(:focus-visible)):not(:has([data-state="open"]))
+    > .actions {
+    opacity: 1;
+  }
 }

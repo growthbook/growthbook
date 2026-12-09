@@ -12,15 +12,24 @@ import {
   getApprovalFlowSettings,
   entityProjects,
   isRevisionEditLockedBySchedule,
+  isInReviewCycle,
   REVIEW_CYCLE_STATUSES,
   reviewCycleOf,
   reviewCycleSupersededMessage,
   standingReviews,
   statusFromStandingVerdicts,
+  withReviewerKeys,
 } from "shared/enterprise";
 import uniqid from "uniqid";
-import { ACTIVE_DRAFT_STATUSES, ActiveDraftStatus } from "shared/validators";
+import {
+  ACTIVE_DRAFT_STATUSES,
+  ActiveDraftStatus,
+  RequestedReviewer,
+  ReviewAnchor,
+  ReviewerInput,
+} from "shared/validators";
 import type { CreateProps, UpdateProps } from "shared/types/base-model";
+import { buildRequestedReviewers } from "back-end/src/reviews/requestedReviewers";
 import {
   DISARMED_BY_EDIT,
   editDisarmsDraft,
@@ -31,6 +40,13 @@ import {
   type CasAuthority,
 } from "back-end/src/models/casLoop";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
+import type { MergePin } from "back-end/src/revisions/mergePin";
+import { withoutRecoveryLeases } from "back-end/src/revisions/recoveryLease";
+import { migrateRevision } from "back-end/src/revisions/migrateRevision";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
   ArmAcknowledgments,
@@ -38,7 +54,9 @@ import {
 } from "back-end/src/services/armGuards";
 import { getAdapter } from "back-end/src/revisions/index";
 import { ConflictError } from "back-end/src/util/errors";
+import { logger } from "back-end/src/util/logger";
 import { revisionAuditDetails } from "back-end/src/models/AuditModel";
+import { deleteRevisionThreadEntry } from "back-end/src/reviews/commentRemoval";
 import {
   canCommentOnRevision,
   canTouchRevision,
@@ -212,6 +230,16 @@ const BaseClass = MakeModelClass({
       },
       unique: true,
     },
+    // Review inbox: "me or my teams" across open revisions. Mirrors
+    // FeatureRevisionModel.
+    {
+      fields: {
+        organization: 1,
+        reviewerKeys: 1,
+        status: 1,
+      },
+    },
+    { fields: { organization: 1, status: 1, reviewRequestedAt: 1 } },
     // Sparse: only scheduled revisions carry scheduledPublishAt, so the
     // cross-org due-poller scans a tiny set. Mirrors FeatureRevisionModel.
     {
@@ -415,43 +443,7 @@ export class RevisionModel extends BaseClass {
   }
 
   protected migrate(legacyDoc: unknown): Revision {
-    let doc = legacyDoc as Revision;
-    // Clear the legacy synthetic `Revision N` title so it's treated as
-    // uncustomized (the UI falls back to "Revision N" on its own).
-    if (doc.title && doc.title === `Revision ${doc.version}`) {
-      doc = { ...doc, title: undefined };
-    }
-    // Backfill verdict staleness for revisions written before the `stale` flag.
-    // Only genuine multi-cycle legacy docs need it: a verdict predating the
-    // latest cycle-start entry (review-requested / reopened) belongs to an
-    // earlier cycle. New docs already carry the flag on demoted verdicts, and a
-    // single-cycle doc has no prior cycle — both are skipped, so this never runs
-    // on the normal read path.
-    const reviews = doc.reviews ?? [];
-    const cycleStarts = (doc.activityLog ?? [])
-      .filter(
-        (e) =>
-          e.action === "review-requested" ||
-          e.action === "reopened" ||
-          e.action === "recalled",
-      )
-      .map((e) => e.dateCreated);
-    const isLegacyMultiCycle =
-      cycleStarts.length > 1 &&
-      reviews.some((r) => r.decision !== "comment") &&
-      reviews.every((r) => r.stale === undefined);
-    if (isLegacyMultiCycle) {
-      const cs = cycleStarts.reduce((a, b) => (b > a ? b : a));
-      doc = {
-        ...doc,
-        reviews: reviews.map((r) =>
-          r.decision !== "comment" && r.dateCreated < cs
-            ? { ...r, stale: true }
-            : r,
-        ),
-      };
-    }
-    return doc;
+    return migrateRevision(legacyDoc);
   }
 
   protected async beforeCreate(doc: Revision) {
@@ -1009,6 +1001,7 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt,
       lockEdits,
       lockOthers,
+      reviewers = [],
     }: {
       autoPublishOnApproval?: boolean;
       armAcknowledgments?: ArmAcknowledgments;
@@ -1021,6 +1014,8 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt?: Date | null;
       lockEdits?: boolean;
       lockOthers?: boolean;
+      // Manual asks; policy teams are expanded from the row on every attempt.
+      reviewers?: ReviewerInput[];
     } = {},
   ) {
     const dated = (scheduledPublishAt ?? null) !== null;
@@ -1057,6 +1052,7 @@ export class RevisionModel extends BaseClass {
           "reviewCycle",
           // Read by the full advance proof's pure-revert arm.
           "revertedFrom",
+          "requestedReviewers",
         ],
         async (existing) => {
           await assertCasAuthority(authority, existing);
@@ -1072,9 +1068,26 @@ export class RevisionModel extends BaseClass {
               "Only draft or changes-requested revisions can be submitted for review",
             );
           }
+          const reviewCycle = this.nextReviewCycle(existing);
+          const now = new Date();
           return {
             status: "pending-review",
-            reviewCycle: this.nextReviewCycle(existing),
+            reviewCycle,
+            ...withReviewerKeys(
+              buildRequestedReviewers({
+                context: this.context,
+                previous: existing.requestedReviewers,
+                policyRules:
+                  getAdapter(
+                    existing.target.type,
+                  ).reviewRequirementForRevision?.(this.context, existing)
+                    ?.rules ?? [],
+                manual: reviewers,
+                now,
+              }),
+            ),
+            reviewRequestedAt: now,
+            lastActivityAt: now,
             // Submitting (or re-submitting from changes-requested) starts a fresh
             // review cycle — demote any prior verdicts.
             reviews: this.staleVerdicts(existing.reviews),
@@ -1203,6 +1216,7 @@ export class RevisionModel extends BaseClass {
     authority: CasAuthority<Revision>,
     // Review cycle the caller formed this verdict against.
     expectedReviewCycle?: number,
+    anchor?: ReviewAnchor | null,
   ) {
     const actionMap: Record<
       ReviewDecision,
@@ -1220,6 +1234,7 @@ export class RevisionModel extends BaseClass {
       userId,
       decision,
       ...(comment ? { comment } : {}),
+      ...(anchor ? { anchor } : {}),
       dateCreated: new Date(),
     };
     const activityEntry: ActivityLogEntry = {
@@ -1249,6 +1264,8 @@ export class RevisionModel extends BaseClass {
         "reviewCycle",
       ],
       async (existing) => {
+        assertAnchorFor(anchor, existing.target.type);
+        assertReaction(anchor, isComment, comment);
         if (isComment) this.assertCanWriteCommentOn(existing);
         else await assertCasAuthority(authority, existing);
         // Pin verdicts to the caller's cycle; comments are cycle-independent.
@@ -1279,8 +1296,11 @@ export class RevisionModel extends BaseClass {
           );
         }
         // Re-checked under CAS: a verdict must not resurrect a revision that was
-        // merged or discarded concurrently with this review.
-        if (existing.status === "merged" || existing.status === "discarded") {
+        // merged or discarded concurrently with this review. Comments stay open.
+        if (
+          !isComment &&
+          (existing.status === "merged" || existing.status === "discarded")
+        ) {
           throw new Error(`Cannot review a ${existing.status} revision`);
         }
         // ...nor one that left the review cycle. Refusing only TERMINAL statuses
@@ -1327,7 +1347,82 @@ export class RevisionModel extends BaseClass {
     );
     if (!updated) throw new Error("Revision not found");
 
+    this.touchActivity(updated.id).catch((e) =>
+      logger.error(e, "Error recording review activity"),
+    );
     return updated;
+  }
+
+  // Hydration only: existence regardless of read access, which the caller
+  // decides from the live entity.
+  async dangerousGetByIdsForHydration(ids: string[]): Promise<Revision[]> {
+    if (!ids.length) return [];
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  // Revisions in review that ask any of these reviewers ("user:<id>",
+  // "team:<id>"), most recently active first. Read access is the caller's to
+  // decide from each target.
+  async dangerousGetAskingReviewers(
+    reviewerKeys: string[],
+    limit: number,
+  ): Promise<
+    { id: string; target: { type: RevisionTargetType; id: string } }[]
+  > {
+    if (!reviewerKeys.length) return [];
+    const docs = await this._dangerousGetCollection()
+      .find({
+        organization: this.context.org.id,
+        reviewerKeys: { $in: reviewerKeys },
+        status: { $in: [...REVIEW_CYCLE_STATUSES] },
+      })
+      .project({ _id: 0, id: 1, "target.type": 1, "target.id": 1 })
+      .sort({ dateUpdated: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({
+      id: String(d.id),
+      target: { type: d.target.type, id: String(d.target.id) },
+    }));
+  }
+
+  // Bookkeeping only: no audit entry and no dateUpdated, so no CAS guard moves.
+  async touchActivity(id: string): Promise<void> {
+    await this._dangerousGetCollection().updateOne(
+      { organization: this.context.org.id, id },
+      { $set: { lastActivityAt: new Date() } },
+    );
+  }
+
+  // Guarded on the list it read, so concurrent edits cannot drop each other.
+  async setRequestedReviewers(
+    id: string,
+    compute: (existing: Revision) => RequestedReviewer[] | null,
+    authority: CasAuthority<Revision>,
+  ) {
+    return this.updateWithCas(
+      id,
+      ["requestedReviewers", "status", "target"],
+      async (existing) => {
+        await assertCasAuthority(authority, existing);
+        if (
+          !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
+            existing.status,
+          )
+        ) {
+          throw new Error("Reviewers can only change on an open revision");
+        }
+        const next = compute(existing);
+        if (next === null) return null;
+        return {
+          ...withReviewerKeys(next),
+          lastActivityAt: new Date(),
+        } as UpdateProps<Revision>;
+      },
+    );
   }
 
   // Recall / undo / comment-edit (review lifecycle)
@@ -1364,8 +1459,10 @@ export class RevisionModel extends BaseClass {
         }
         return {
           status: "draft",
-          reviews: [],
+          reviews: this.staleVerdicts(existing.reviews),
           reviewCycle: this.nextReviewCycle(existing),
+          reviewRequestedAt: null,
+          lastActivityAt: new Date(),
           // Recall restarts the lifecycle, so the whole schedule goes with it — in
           // THIS write, not a follow-up that could erase a concurrent re-arm.
           ...CLEARED_SCHEDULE,
@@ -1429,18 +1526,23 @@ export class RevisionModel extends BaseClass {
           throw new Error("No active review verdict to retract");
         }
 
+        // A resolved change request no longer counts; it stays as a comment.
         const isCallerVerdict = (r: Revision["reviews"][number]) =>
-          r.userId === userId && r.decision !== "comment" && !r.stale;
+          r.userId === userId &&
+          r.decision !== "comment" &&
+          !r.stale &&
+          !r.resolved;
 
-        if (!existing.reviews.some(isCallerVerdict)) {
-          throw new Error("You have no active review verdict to retract");
-        }
-
-        // The verdict(s) being retracted — kept only to record their decision
-        // in the activity entry below (the timeline reconstructs a muted
+        // The verdict being retracted — kept only to record its decision in
+        // the activity entry below (the timeline reconstructs a muted
         // "Retracted" verdict card from it, mirroring how features soft-retain
         // the verdict log entry).
-        const retracted = existing.reviews.filter(isCallerVerdict);
+        const retractedVerdict = standingReviews(existing.reviews).find(
+          (r) => r.userId === userId,
+        );
+        if (!retractedVerdict) {
+          throw new Error("You have no active review verdict to retract");
+        }
 
         // Drop the caller's active verdict(s); keep comments and other
         // reviewers' verdicts.
@@ -1451,19 +1553,20 @@ export class RevisionModel extends BaseClass {
         // decision + original timestamp are encoded so the timeline can render
         // the original verdict card with a "Retracted" badge even though the
         // verdict is no longer in reviews[].
-        const retractedVerdict = retracted[retracted.length - 1];
         const activityEntry: ActivityLogEntry = {
           id: uniqid("act_"),
           user: this.context.auditUser,
           userId,
           action: "review-retracted",
           description: JSON.stringify({
-            decision: retractedVerdict?.decision,
-            verdictDate: retractedVerdict?.dateCreated.toISOString(),
-            ...(retractedVerdict?.comment
+            // The card's id, so its replies keep their thread.
+            reviewId: retractedVerdict.id,
+            decision: retractedVerdict.decision,
+            verdictDate: retractedVerdict.dateCreated.toISOString(),
+            ...(retractedVerdict.comment
               ? { comment: retractedVerdict.comment }
               : {}),
-            ...(retractedVerdict?.user ? { user: retractedVerdict.user } : {}),
+            ...(retractedVerdict.user ? { user: retractedVerdict.user } : {}),
           }),
           dateCreated: new Date(),
         };
@@ -1484,6 +1587,56 @@ export class RevisionModel extends BaseClass {
       },
       // `authority` decides, rechecked above on every attempt: a reviewer may
       // withdraw their own verdict without the update backstop's authority.
+      { dangerouslyBypassCanUpdate: true },
+    );
+    if (!updated) throw new Error("Revision not found");
+    return updated;
+  }
+
+  // A reviewer marks their own change request resolved. Their verdict then
+  // follows the shared rule: another change request left open still stands,
+  // otherwise none does, and the status follows.
+  async resolveChangeRequest(
+    id: string,
+    reviewId: string,
+    userId: string,
+    authority: CasAuthority<Revision>,
+    expectedReviewCycle: number,
+  ) {
+    const updated = await this.updateWithCas(
+      id,
+      ["reviews", "status", "target", "reviewCycle"],
+      async (existing) => {
+        await assertCasAuthority(authority, existing);
+        if (reviewCycleOf(existing) !== expectedReviewCycle) {
+          throw new Error(reviewCycleSupersededMessage("resolution"));
+        }
+        if (!isInReviewCycle(existing.status)) {
+          throw new Error(
+            `Can only resolve a change request while the revision is in review (status is "${existing.status}")`,
+          );
+        }
+        const idx = existing.reviews.findIndex((r) => r.id === reviewId);
+        if (idx < 0) throw new Error("Comment not found");
+        const entry = existing.reviews[idx];
+        if (entry.userId !== userId) {
+          throw new Error("You can only resolve your own change request");
+        }
+        if (entry.decision !== "request-changes") {
+          throw new Error("Only a change request can be resolved");
+        }
+        const reviews = [...existing.reviews];
+        reviews[idx] = { ...entry, resolved: true };
+        return {
+          reviews,
+          status: statusFromStandingVerdicts(
+            standingVerdicts(reviews),
+            "pending-review",
+          ),
+        } as UpdateProps<Revision>;
+      },
+      // `authority` decides, rechecked above: as with withdrawing a verdict, a
+      // reviewer may resolve their own change request.
       { dangerouslyBypassCanUpdate: true },
     );
     if (!updated) throw new Error("Revision not found");
@@ -1526,6 +1679,7 @@ export class RevisionModel extends BaseClass {
     userId: string,
     comment: string,
     authority: CasAuthority<Revision>,
+    anchor?: ReviewAnchor | null,
   ) {
     const updated = await this.updateWithCas(
       id,
@@ -1533,13 +1687,11 @@ export class RevisionModel extends BaseClass {
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        if (existing.status === "merged" || existing.status === "discarded") {
-          throw new Error(
-            "Cannot edit a comment on a merged or discarded revision",
-          );
-        }
+        assertAnchorFor(anchor, existing.target.type);
         const idx = existing.reviews.findIndex((r) => r.id === reviewId);
-        if (idx < 0) throw new Error("Comment not found");
+        if (idx < 0 || existing.reviews[idx].deleted) {
+          throw new Error("Comment not found");
+        }
         const entry = existing.reviews[idx];
         // A reviewer may rewrite the text on their own verdict; the decision
         // itself stays immutable (only `comment` is reassigned below). Matches
@@ -1549,7 +1701,15 @@ export class RevisionModel extends BaseClass {
           throw new Error("You can only edit your own comment");
         }
         const newReviews = [...existing.reviews];
-        newReviews[idx] = { ...entry, comment };
+        // undefined keeps the anchor, null clears it.
+        const { anchor: prior, ...rest } = entry;
+        const nextAnchor = anchor === undefined ? prior : (anchor ?? undefined);
+        assertReaction(nextAnchor, true, comment);
+        newReviews[idx] = {
+          ...rest,
+          comment,
+          ...(nextAnchor ? { anchor: nextAnchor } : {}),
+        };
         return { reviews: newReviews } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },
@@ -1558,7 +1718,10 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  /** Delete a comment the calling user authored. Only "comment" reviews. */
+  /**
+   * Delete a comment the calling user authored, or the card of their verdict
+   * once it no longer counts (see `deleteRevisionThreadEntry`).
+   */
   async deleteComment(
     id: string,
     reviewId: string,
@@ -1567,25 +1730,20 @@ export class RevisionModel extends BaseClass {
   ) {
     const updated = await this.updateWithCas(
       id,
-      ["reviews", "status", "target"],
+      ["reviews", "status", "target", "activityLog"],
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        if (existing.status === "merged" || existing.status === "discarded") {
-          throw new Error(
-            "Cannot delete a comment on a merged or discarded revision",
-          );
-        }
-        const entry = existing.reviews.find((r) => r.id === reviewId);
-        if (!entry) throw new Error("Comment not found");
-        if (entry.decision !== "comment") {
-          throw new Error("Only comments can be deleted");
-        }
-        if (entry.userId !== userId) {
-          throw new Error("You can only delete your own comment");
-        }
+        const { reviews, activityLog } = deleteRevisionThreadEntry(
+          existing,
+          reviewId,
+          userId,
+        );
         return {
-          reviews: existing.reviews.filter((r) => r.id !== reviewId),
+          reviews,
+          ...(activityLog !== existing.activityLog
+            ? { activityLog: this.cleanActivityLog(activityLog) }
+            : {}),
         } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },
@@ -1909,8 +2067,12 @@ export class RevisionModel extends BaseClass {
             userId,
             dateCreated: mergeStamp,
           },
+          // A recovery lease belongs to an earlier merge, which ended when this
+          // revision reopened; left here, it would block this merge's rollback.
           activityLog: [
-            ...this.cleanActivityLog(existing.activityLog),
+            ...withoutRecoveryLeases(
+              this.cleanActivityLog(existing.activityLog),
+            ),
             {
               id: uniqid("act_"),
               user: this.context.auditUser,
@@ -1995,13 +2157,14 @@ export class RevisionModel extends BaseClass {
   // failure kills it instead of retrying), and restores the guard acknowledgment.
   //
   // Guarded raw write: applies only while the doc is still "merged" from this
-  // failed publish. `expectedDateUpdated` pins it to that exact merge, so a
-  // concurrent reopen-and-republish is not clobbered.
+  // failed publish. `pin` holds it to that exact merge, so a concurrent
+  // reopen-and-republish is not clobbered, while a comment on the merged
+  // revision does not block the rollback.
   async reopenAfterFailedApply(
     id: string,
     userId: string,
     prior: Revision,
-    expectedDateUpdated?: Date | null,
+    pin: MergePin | null,
   ): Promise<Revision | null> {
     const now = new Date();
     const buildSet = (lockOthers: boolean): Record<string, unknown> => ({
@@ -2050,7 +2213,20 @@ export class RevisionModel extends BaseClass {
       organization: this.context.org.id,
       id,
       status: "merged" as const,
-      ...(expectedDateUpdated ? { dateUpdated: expectedDateUpdated } : {}),
+      ...(pin
+        ? {
+            $or: [
+              { "resolution.dateCreated": pin.mergedAt },
+              {
+                "resolution.dateCreated": { $exists: false },
+                dateUpdated: pin.mergedAt,
+              },
+            ],
+          }
+        : {}),
+      // A recovery that claimed this merge is landing it: reopening would leave
+      // a draft whose changes are live.
+      "activityLog.action": { $ne: "merge-recovered" },
     };
     const update = (lockOthers: boolean) => ({
       $set: buildSet(lockOthers),
@@ -2179,9 +2355,7 @@ export class RevisionModel extends BaseClass {
       }
       // Status-guarded like the arm below: a revision published or discarded
       // since the read above is no longer ours to touch. Cancelling it anyway
-      // rewrites terminal history and bumps `dateUpdated` — the stamp a failed
-      // landing's recovery compares — so a stray cancel could make that
-      // recovery disown its own merge.
+      // would rewrite terminal history.
       await coll.updateOne(
         { ...filter, status: { $in: [...ACTIVE_DRAFT_STATUSES] } },
         {

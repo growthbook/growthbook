@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { Responsive } from "@radix-ui/themes/props";
 import { Size } from "@/ui/sizes";
-import Text from "@/ui/Text";
+import Text, { TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import VariationNumber from "@/ui/VariationNumber";
 import styles from "./VariationLabel.module.scss";
@@ -18,6 +18,8 @@ export interface VariationLabelProps {
   disableTooltip?: boolean;
   // A truncated name fades out instead of ending in an ellipsis.
   fadeOverflow?: boolean;
+  // The name's weight; by default it stands out from what's beside it.
+  weight?: TextWeights;
 }
 
 // Hide truncated names below this width, but keep shorter names that fully fit.
@@ -32,6 +34,7 @@ export default function VariationLabel({
   maxWidth,
   disableTooltip = false,
   fadeOverflow = false,
+  weight,
 }: VariationLabelProps) {
   // Root always fills the available width so the ResizeObserver re-measures on grow.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -83,7 +86,7 @@ export default function VariationLabel({
           ref={textRef}
           as="div"
           size={size}
-          weight={size === "lg" ? "medium" : "semibold"}
+          weight={weight ?? (size === "lg" ? "medium" : "semibold")}
           color="text-mid"
           truncate
         >

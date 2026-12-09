@@ -1,8 +1,10 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
+import clsx from "clsx";
 import { Box, BoxProps, Flex } from "@radix-ui/themes";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import styles from "./SectionFrame.module.scss";
 
 /**
  * A page section in a card, under a header: its title and actions, then any
@@ -17,6 +19,7 @@ export default function SectionFrame({
   stickyTop,
   footnote,
   className,
+  bareOnPhone = false,
   children,
   mt,
   mb,
@@ -34,6 +37,8 @@ export default function SectionFrame({
   // A small note at the card's foot, right-aligned under its content.
   footnote?: ReactNode;
   className?: string;
+  // On a phone, no card: its content takes the page's width.
+  bareOnPhone?: boolean;
   children: ReactNode;
 } & Pick<BoxProps, "mt" | "mb">) {
   const sticky = stickyTop !== undefined;
@@ -54,9 +59,16 @@ export default function SectionFrame({
   }, [stickyTop]);
 
   return (
-    <Frame px="0" py="0" mt={mt} mb={mb} className={className}>
+    <Frame
+      px="0"
+      py="0"
+      mt={mt}
+      mb={mb}
+      className={clsx(className, bareOnPhone && styles.bare)}
+    >
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box
+        className={clsx(sticky && styles.stickyHead)}
         style={{
           // Its rule stays when stuck, as the page's tabs keep theirs.
           boxShadow: "inset 0 -1px 0 0 var(--gray-a5)",
@@ -64,7 +76,6 @@ export default function SectionFrame({
             position: "sticky",
             top: stickyTop,
             zIndex: 10,
-            background: "var(--color-panel-solid)",
             // Square once stuck, a bar across the top.
             borderTopLeftRadius: stuck ? 0 : "inherit",
             borderTopRightRadius: stuck ? 0 : "inherit",
@@ -78,6 +89,7 @@ export default function SectionFrame({
           gapX="4"
           gapY="2"
           px="5"
+          className={styles.pad}
           // Over tabs, roomier on top and tighter below, where the tabs bring
           // their own height.
           pt={tabs ? "3" : "2"}
@@ -105,19 +117,23 @@ export default function SectionFrame({
           ) : null}
         </Flex>
         {description ? (
-          <Box px="5" pb={tabs ? "1" : "3"}>
+          <Box px="5" pb={tabs ? "1" : "3"} className={styles.pad}>
             <Text as="p" color="text-low" mb="0">
               {description}
             </Text>
           </Box>
         ) : null}
-        {tabs ? <Box px="5">{tabs}</Box> : null}
+        {tabs ? (
+          <Box px="5" className={styles.pad}>
+            {tabs}
+          </Box>
+        ) : null}
       </Box>
-      <Box px="5" pt="4" pb={footnote ? "0" : "4"}>
+      <Box px="5" pt="4" pb={footnote ? "0" : "4"} className={styles.pad}>
         {children}
       </Box>
       {footnote ? (
-        <Box px="5" pt="3" pb="3">
+        <Box px="5" pt="3" pb="3" className={styles.pad}>
           <Text as="p" size="sm" color="text-low" align="right" mb="0">
             {footnote}
           </Text>

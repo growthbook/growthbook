@@ -72,7 +72,7 @@ import {
   RevisionModel,
 } from "./revisionPermissions";
 
-type NotificationEvent = {
+type EventEnvelope = {
   containsSecrets: boolean;
   projects: string[];
 };
@@ -211,7 +211,7 @@ export class Permissions {
     return this.checkGlobalPermission("manageNorthStarMetric");
   };
 
-  public canViewEvent = (event: NotificationEvent): boolean => {
+  public canViewEvent = (event: EventEnvelope): boolean => {
     // Contains secrets (or is an old event where we weren't tracking this field yet)
     if (event.containsSecrets !== false) {
       return this.canViewAuditLogs();

@@ -13,6 +13,8 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 import FeatureTest from "@/components/Features/FeatureTest";
 import ReviewAndPublish from "@/components/Reviews/Feature/ReviewAndPublish";
+import FeatureReviewTab from "@/components/ReviewRequests/FeatureReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import { useUser } from "@/services/UserContext";
 import FeatureDiagnostics from "@/components/Features/FeatureDiagnostics";
 import FeatureValidationTab from "@/components/Features/FeatureValidationTab";
@@ -126,6 +128,10 @@ export default function FeaturePage() {
     "overview",
   );
 
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
+  const hostsReview = reviewsEnabled && tab === "review";
+
   const setTabAndScroll = (tab: FeatureTab) => {
     setTab(tab);
     void router.push(
@@ -216,8 +222,9 @@ export default function FeaturePage() {
           holdout={holdout}
           isReadOnly={isReadOnly}
           onCompareRevisions={compareRevisions}
-          detailsOpen={details.open}
+          detailsOpen={hostsReview || details.open}
           setDetailsOpen={details.toggle}
+          detailsToggle={!hostsReview}
           statusBar={
             showsStatusBar ? (
               <div ref={setStatusBarEl}>
@@ -237,29 +244,32 @@ export default function FeaturePage() {
           details={details}
           stickyTop={stickyTop}
           panel={
-            <FeatureDetailsPanel
-              feature={feature}
-              baseFeature={baseFeature}
-              revision={revision}
-              revisionList={data.revisionList || []}
-              holdout={holdout}
-              dependents={dependentsData}
-              canEdit={
-                permissionsUtil.canEditFeatureDrafts(baseFeature) && !isReadOnly
-              }
-              canEditRevision={permissionsUtil.canEditFeatureDrafts(
-                baseFeature,
-              )}
-              blockedReason={
-                viewingDraft && isRevisionEditLockedBySchedule(revision)
-                  ? SCHEDULE_EDIT_LOCK_REASON
-                  : null
-              }
-              mutate={refreshData}
-              setVersion={setVersion}
-              tab={details.panelTab}
-              setTab={details.setPanelTab}
-            />
+            hostsReview ? null : (
+              <FeatureDetailsPanel
+                feature={feature}
+                baseFeature={baseFeature}
+                revision={revision}
+                revisionList={data.revisionList || []}
+                holdout={holdout}
+                dependents={dependentsData}
+                canEdit={
+                  permissionsUtil.canEditFeatureDrafts(baseFeature) &&
+                  !isReadOnly
+                }
+                canEditRevision={permissionsUtil.canEditFeatureDrafts(
+                  baseFeature,
+                )}
+                blockedReason={
+                  viewingDraft && isRevisionEditLockedBySchedule(revision)
+                    ? SCHEDULE_EDIT_LOCK_REASON
+                    : null
+                }
+                mutate={refreshData}
+                setVersion={setVersion}
+                tab={details.panelTab}
+                setTab={details.setPanelTab}
+              />
+            )
           }
         >
           <div className="details-column">
@@ -281,7 +291,18 @@ export default function FeaturePage() {
               />
             )}
 
-            {tab === "review" && (
+            {hostsReview && (
+              <FeatureReviewTab
+                feature={baseFeature}
+                revision={revision}
+                revisionList={data.revisionList || []}
+                rampSchedules={rampSchedules ?? []}
+                mutate={refreshData}
+                setVersion={setVersion}
+                stickyTop={stickyTop}
+              />
+            )}
+            {tab === "review" && !hostsReview && (
               <ReviewAndPublish
                 feature={baseFeature}
                 revisions={data.revisions}

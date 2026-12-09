@@ -1,5 +1,7 @@
 import { ComponentProps, ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import clsx from "clsx";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
@@ -7,18 +9,27 @@ import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
 import { Tabs, TabsList } from "@/ui/Tabs";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import {
+  DETAILS_TOGGLE_OVERHANG_PX,
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
-import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
+import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
+import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
-import EditableTitle from "@/components/Layout/EditableTitle";
+import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
+import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
 
-// From the details panel's default edge to where the cards' content ends: the
-// page padding at desktop widths, a card's padding and border (57px).
-export const REVISION_SELECTOR_WIDTH_PX = PANEL_WIDTH_PX - 57;
+// The details toggle's room at the row's end: its gap, and the part of its
+// 34px box short of the overhang.
+const DETAILS_TOGGLE_ROOM = `(var(--space-2) + ${34 - DETAILS_TOGGLE_OVERHANG_PX}px)`;
+
+// The revision picker starts at the details panel's default edge.
+function revisionPickerWidth(detailsToggle: boolean) {
+  const toggle = detailsToggle ? ` - ${DETAILS_TOGGLE_ROOM}` : "";
+  return `max(240px, calc(${PANEL_WIDTH_PX}px - var(--page-padding)${toggle}))`;
+}
 
 // White over the page's violet, which only the content column below shows,
 // from the side nav to the window, its content on the page's edges.
@@ -32,7 +43,8 @@ export function DetailsPageTitleBar({
   nameChanged = false,
   onRenamingChange,
   badges,
-  actions,
+  newDraft,
+  menu,
   children,
 }: {
   title: ReactNode;
@@ -50,7 +62,10 @@ export function DetailsPageTitleBar({
   onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
-  actions?: ReactNode;
+  // After the title, or under it when they don't fit side by side.
+  newDraft?: ReactNode;
+  // At the row's top-right end, wherever the title and new draft wrap.
+  menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
 }) {
@@ -66,54 +81,74 @@ export function DetailsPageTitleBar({
         paddingBottom: "var(--space-2)",
       }}
     >
-      <Flex direction="row" align="start" justify="between" gap="5">
-        {/* Raised so the name's x-height centres on the buttons' text. */}
+      <Flex
+        align="start"
+        gap="4"
+        mt={{ initial: "-2", sm: "0" }}
+        className="details-title-bar"
+      >
+        {/* Narrow, the new draft takes a row of its own: the title sits
+            nearer the header, and further from it. */}
         <Flex
-          align="center"
-          gap="3"
-          mt="-3px"
+          direction="row"
+          align="start"
+          justify="between"
+          gapX="5"
+          gapY={{ initial: "3", sm: "2" }}
           flexGrow="1"
           minWidth="0"
-          className={onRename ? revealsQuickEdit : undefined}
+          className="details-title-row"
         >
-          <EditableTitle
-            key={renameTarget}
-            title={title}
-            name={name}
-            onRename={onRename}
-            renameBlockedReason={renameBlockedReason}
-            stagesRename={stagesRename}
-            changed={nameChanged}
-            onRenamingChange={onRenamingChange}
-          />
-          {badges}
+          {/* Raised so the name's x-height centres on the buttons' text. */}
+          <Flex
+            align="center"
+            mt="-3px"
+            flexGrow="1"
+            minWidth="0"
+            className={clsx(
+              "details-title",
+              onRename ? revealsQuickEdit : undefined,
+            )}
+          >
+            <EditableTitle
+              key={renameTarget}
+              title={title}
+              name={name}
+              onRename={onRename}
+              renameBlockedReason={renameBlockedReason}
+              stagesRename={stagesRename}
+              changed={nameChanged}
+              onRenamingChange={onRenamingChange}
+            >
+              {badges ? <TitleBadges>{badges}</TitleBadges> : null}
+            </EditableTitle>
+          </Flex>
+          {newDraft ? (
+            // Ends over the revision picker: into the menu button's gap, then
+            // back by a border as wide as a card's, which zoom rounds the same way.
+            <Flex
+              align="center"
+              height="var(--space-6)"
+              flexShrink="0"
+              style={{ marginRight: -9, borderRight: "1px solid transparent" }}
+            >
+              {newDraft}
+            </Flex>
+          ) : null}
         </Flex>
-        <Box flexShrink="0">{actions}</Box>
+        {menu ? (
+          <Flex
+            align="center"
+            height="var(--space-6)"
+            flexShrink="0"
+            className="details-title-menu"
+          >
+            {menu}
+          </Flex>
+        ) : null}
       </Flex>
       {children}
     </PageBleed>
-  );
-}
-
-// The title row's buttons: a new-draft button, then the page's menu.
-export function DetailsPageActions({
-  newDraft,
-  menu,
-}: {
-  newDraft?: ReactNode;
-  menu?: ReactNode;
-}) {
-  return (
-    <Flex align="center" gap="4" height="var(--space-6)">
-      {newDraft ? (
-        // Ends over the revision picker: into the menu button's gap, then
-        // back by a border as wide as a card's, which zoom rounds the same way.
-        <Box style={{ marginRight: -9, borderRight: "1px solid transparent" }}>
-          {newDraft}
-        </Box>
-      ) : null}
-      {menu}
-    </Flex>
   );
 }
 
@@ -137,9 +172,10 @@ export function DetailsPageMenu({
           label="More actions"
           size="lg"
           disabled={disabled}
+          className="details-page-menu"
           // Above the details toggle, past the row's end. Inline, not
           // margin props: a ghost button adds its own offset to those.
-          style={{ marginLeft: 0, marginRight: -16 }}
+          style={{ marginLeft: 0, marginRight: -DETAILS_TOGGLE_OVERHANG_PX }}
         />
       }
       open={open && !disabled}
@@ -159,21 +195,14 @@ export function DetailsPageMenu({
   );
 }
 
-// A tab's count, as a circle beside its name: gray for how many there are,
-// red for what needs attention.
-export function TabCount({
-  count,
-  attention = false,
-}: {
-  count: number;
-  attention?: boolean;
-}) {
+// A tab's count, as a gray circle beside its name.
+export function TabCount({ count }: { count: number }) {
   if (!count) return null;
   return (
     <Badge
       label={String(count)}
-      color={attention ? "red" : "gray"}
-      variant={attention ? "solid" : "soft"}
+      color="gray"
+      variant="soft"
       radius="full"
       ml="2"
       style={{ minWidth: 18, height: 18 }}
@@ -181,26 +210,29 @@ export function TabCount({
   );
 }
 
-// The Review tab's count of revisions waiting on reviewers or publishers;
-// drafts still being edited don't need their attention.
-export function ReviewTabCount({ statuses }: { statuses: string[] }) {
-  const counts: Partial<Record<string, number>> = {};
-  statuses.forEach((status) => {
-    if ((REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)) {
-      counts[status] = (counts[status] ?? 0) + 1;
-    }
-  });
-  const total = Object.values(counts).reduce<number>(
-    (sum, n) => sum + (n ?? 0),
-    0,
-  );
-  if (!total) return null;
+// A dot on the Review tab's name while the selected revision waits on
+// reviewers or publishers; a draft still being edited doesn't need them.
+export function ReviewTabDot({
+  status,
+}: {
+  status: Parameters<typeof revisionStatusLabel>[0] | null;
+}) {
+  if (
+    status === null ||
+    !(REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)
+  ) {
+    return null;
+  }
   return (
-    <Tooltip content={draftStatusTooltip(counts)}>
-      <span>
-        <TabCount count={total} attention />
-      </span>
-    </Tooltip>
+    <span className={styles.dotAnchor}>
+      <Tooltip content={revisionStatusLabel(status)}>
+        <span
+          className={styles.reviewDot}
+          role="img"
+          aria-label="Waiting on review"
+        />
+      </Tooltip>
+    </span>
   );
 }
 
@@ -209,9 +241,11 @@ export function DetailsPageTabs({
   onValueChange,
   triggers,
   revisionPicker,
+  onCompareRevisions = null,
   detailsOpen = false,
   setDetailsOpen = null,
   panelName,
+  detailsToggle = true,
   leftPanel = null,
   statusBar,
 }: {
@@ -219,11 +253,14 @@ export function DetailsPageTabs({
   onValueChange: (value: string) => void;
   triggers: ReactNode;
   revisionPicker?: ReactNode;
+  onCompareRevisions?: (() => void) | null;
   // The details panel's toggle; none without a panel.
   detailsOpen?: boolean;
   setDetailsOpen?: ((open: boolean) => void) | null;
   // What the panel holds, for its toggle's label; details unless given.
   panelName?: string;
+  // Off where the page's details can't be shown, e.g. while it hosts a review.
+  detailsToggle?: boolean;
   // A left panel's name and toggle, before the tabs.
   leftPanel?: Pick<
     ComponentProps<typeof DetailsPanelToggle>,
@@ -232,44 +269,82 @@ export function DetailsPageTabs({
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
+  const tabsRowRef = useTabsRow<HTMLDivElement>();
+  const showsToggle = detailsToggle && setDetailsOpen !== null;
   return (
-    <PageBleed className="details-tabs d-print-none">
-      <Box position="relative">
-        <Flex align="center" className="header-tabs">
-          {leftPanel ? <DetailsPanelToggle side="left" {...leftPanel} /> : null}
-          <Tabs
-            value={value}
-            onValueChange={onValueChange}
-            style={{ flex: 1, minWidth: 0 }}
+    <>
+      <PageBleed className="details-tabs d-print-none">
+        <Box position="relative">
+          <Flex
+            align="center"
+            className={clsx("header-tabs", {
+              "no-details-toggle": !showsToggle,
+            })}
+            ref={tabsRowRef}
           >
-            <TabsList size="lg" style={{ width: "100%" }}>
-              {triggers}
-            </TabsList>
-          </Tabs>
-          {/* Beside the tab list, not in it: the list folds tabs that
-              don't fit into its More menu. Ends where the cards' content
-              does below: into the toggle's margin, then back by a border
-              as wide as a card's, which zoom rounds the same way. */}
-          {revisionPicker ? (
-            <Box
-              flexShrink="0"
-              ml="4"
-              mr="-3"
-              style={{ borderRight: "1px solid transparent" }}
+            {leftPanel ? (
+              <DetailsPanelToggle
+                side="left"
+                className="header-tabs-toggle-left"
+                {...leftPanel}
+              />
+            ) : null}
+            <Tabs
+              value={value}
+              onValueChange={onValueChange}
+              style={{ flex: 1, minWidth: 0 }}
             >
-              {revisionPicker}
-            </Box>
-          ) : null}
-          {setDetailsOpen ? (
-            <DetailsPanelToggle
-              open={detailsOpen}
-              setOpen={setDetailsOpen}
-              name={panelName}
-            />
-          ) : null}
-        </Flex>
-      </Box>
-      {statusBar}
-    </PageBleed>
+              <TabsList size="lg" style={{ width: "100%" }}>
+                {triggers}
+              </TabsList>
+            </Tabs>
+            {/* Beside the tab list, not in it: the list folds tabs that
+                don't fit into its More menu. */}
+            {onCompareRevisions ? (
+              <Tooltip content="Compare revisions">
+                <IconButton
+                  type="button"
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  aria-label="Compare revisions"
+                  className="header-tabs-compare"
+                  onClick={onCompareRevisions}
+                  style={{
+                    flexShrink: 0,
+                    margin: "0 0 0 var(--space-4)",
+                    width: "var(--space-5)",
+                    height: "var(--space-5)",
+                  }}
+                >
+                  <PiClockCounterClockwise size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            {revisionPicker ? (
+              <Box
+                flexShrink="0"
+                ml={onCompareRevisions ? "2" : "4"}
+                className="header-tabs-picker"
+                style={{ width: revisionPickerWidth(showsToggle) }}
+              >
+                {revisionPicker}
+              </Box>
+            ) : null}
+            {showsToggle ? (
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                name={panelName}
+                className="header-tabs-toggle"
+              />
+            ) : null}
+          </Flex>
+        </Box>
+      </PageBleed>
+      {statusBar ? (
+        <div className="details-status-bar d-print-none">{statusBar}</div>
+      ) : null}
+    </>
   );
 }

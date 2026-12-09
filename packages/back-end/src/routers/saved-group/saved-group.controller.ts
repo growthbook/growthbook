@@ -40,6 +40,7 @@ import {
   compensateFailedLanding,
   runGuardedWrite,
 } from "back-end/src/revisions/landingSequence";
+import { mergePinOf } from "back-end/src/revisions/mergePin";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { validatePagination } from "back-end/src/util/handler";
@@ -466,7 +467,7 @@ const mutateSavedGroupItems =
                 revision.id,
                 context.userId,
                 priorRevision,
-                revision.dateUpdated,
+                mergePinOf(revision),
               ),
           });
         } catch {
@@ -1096,7 +1097,7 @@ export const putSavedGroup = async (
                 revision.id,
                 context.userId,
                 priorRevision,
-                revision.dateUpdated,
+                mergePinOf(revision),
               ),
           });
         } catch {

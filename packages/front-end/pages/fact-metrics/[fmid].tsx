@@ -33,7 +33,6 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
@@ -417,7 +416,8 @@ export default function FactMetricPage() {
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={<DetailsPageActions newDraft={headerButtons} menu={menu} />}
+        newDraft={headerButtons}
+        menu={menu}
       >
         {factMetric.archived && (
           <Callout status="info" mt="3">

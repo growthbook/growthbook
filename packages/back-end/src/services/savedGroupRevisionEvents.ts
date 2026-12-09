@@ -1,7 +1,7 @@
 import { Revision, JsonPatchOperation } from "shared/enterprise";
 import {
   ResourceEvents,
-  NotificationEventPayloadSchemaType,
+  EventPayloadSchemaType,
 } from "shared/types/events/base-types";
 import { revisionEventRouting } from "back-end/src/services/revisionEventRouting";
 import {
@@ -13,6 +13,16 @@ import { ApiReqContext } from "back-end/types/api";
 import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { toApiSavedGroupRevision } from "back-end/src/api/saved-groups/toApiSavedGroupRevision";
 import type { RevisionLifecycleAction } from "back-end/src/events/revisionWebhookAdapters";
+import {
+  commentDeletedFields,
+  commentEditedFields,
+  commentFields,
+  latestReviewComment,
+  requestedReviewerRefs,
+  retractedFields,
+  reviewersChangedFields,
+  verdictFields,
+} from "back-end/src/events/reviewSnapshots";
 import { bulkPublishFields } from "back-end/src/events/bulkPublishCorrelation";
 import { logger } from "back-end/src/util/logger";
 
@@ -65,6 +75,7 @@ export async function dispatchSavedGroupRevisionEvent(
     } = await toApiSavedGroupRevision(revision, context as ApiReqContext);
     const payload = {
       ...(await revisionReference(context, revision)),
+      requestedReviewers: requestedReviewerRefs(revision.requestedReviewers),
       savedGroup: {
         id: revision.target.id,
         name: revision.target.snapshot.groupName,
@@ -90,7 +101,7 @@ export async function dispatchSavedGroupRevisionEvent(
 
     const emit = async <T extends SavedGroupRevisionEvent>(
       event: T,
-      object: NotificationEventPayloadSchemaType<"savedGroup", T>,
+      object: EventPayloadSchemaType<"savedGroup", T>,
     ): Promise<void> => {
       await createEvent<"savedGroup", T>({
         context,
@@ -129,17 +140,20 @@ export async function dispatchSavedGroupRevisionEvent(
         break;
       case "reviewed": {
         const reviewer = webhookActor(context.auditUser);
+        const comment = latestReviewComment(revision, action.comment);
         if (action.decision === "approve") {
           await emit("revision.approved", {
             ...payload,
             reviewer,
             reviewComment: action.comment ?? null,
+            ...verdictFields(context, revision.requestedReviewers, comment),
           });
         } else if (action.decision === "request-changes") {
           await emit("revision.changesRequested", {
             ...payload,
             reviewer,
             reviewComment: action.comment ?? null,
+            ...verdictFields(context, revision.requestedReviewers, comment),
           });
         } else {
           // Empty comments are no-ops — don't emit an empty event.
@@ -148,6 +162,7 @@ export async function dispatchSavedGroupRevisionEvent(
             ...payload,
             reviewer,
             reviewComment: action.comment,
+            ...(comment ? commentFields(context, comment) : {}),
           });
         }
         break;
@@ -180,7 +195,32 @@ export async function dispatchSavedGroupRevisionEvent(
         await emit("revision.recalled", payload);
         break;
       case "reviewRetracted":
-        await emit("revision.reviewRetracted", payload);
+        await emit("revision.reviewRetracted", {
+          ...payload,
+          ...retractedFields(
+            context,
+            revision.requestedReviewers,
+            action.previousDecision ?? null,
+          ),
+        });
+        break;
+      case "reviewersChanged":
+        await emit("revision.reviewersChanged", {
+          ...payload,
+          ...reviewersChangedFields(action),
+        });
+        break;
+      case "commentEdited":
+        await emit("revision.commentEdited", {
+          ...payload,
+          ...commentEditedFields(context, action.before, action.after),
+        });
+        break;
+      case "commentDeleted":
+        await emit("revision.commentDeleted", {
+          ...payload,
+          ...commentDeletedFields(context, action.comment),
+        });
         break;
       case "publishScheduleChanged":
         await emit("revision.publishScheduleChanged", payload);

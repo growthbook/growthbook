@@ -5,6 +5,7 @@ import { SavedGroupInterface } from "shared/types/saved-group";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 
 export function useSavedGroupRevision(
   savedGroupId: string | undefined,
@@ -47,9 +48,9 @@ export function useSavedGroupRevision(
 
   // The "live" version is the version of the most-recently-merged revision —
   // i.e., the merge that actually produced the current on-disk state. This
-  // intentionally tracks merge order (`dateUpdated` for merged revisions,
-  // which is frozen at merge time since `canUpdate` rejects merged docs)
-  // rather than version number, because drafts can be merged out of creation
+  // intentionally tracks merge order (the saved merge date; `dateUpdated`
+  // moves when a merged revision takes a comment) rather than version
+  // number, because drafts can be merged out of creation
   // order (an older draft left open while newer ones are merged, then
   // merged later). In that case the highest-numbered merged revision is
   // *not* what's on disk, and using it caused the header dropdown — which
@@ -57,16 +58,10 @@ export function useSavedGroupRevision(
   // revision — to silently snap the user back to a different revision when
   // they tried to select a higher-numbered, locked/merged revision.
   const liveVersion = useMemo<number | null>(() => {
-    let latest: { version: number; dateUpdated: number } | null = null;
-    for (const r of data?.revisions ?? []) {
-      if (r.status !== "merged") continue;
-      if (r.version == null) continue;
-      const t = new Date(r.dateUpdated).getTime();
-      if (latest == null || t > latest.dateUpdated) {
-        latest = { version: r.version, dateUpdated: t };
-      }
-    }
-    if (latest != null) return latest.version;
+    const latest = mergedNewestFirst(data?.revisions ?? []).find(
+      (r) => (r.version ?? null) !== null,
+    )?.version;
+    if (latest !== undefined) return latest;
     // No real merged revisions yet: the synthetic "Revision 1" stands in as live.
     if (savedGroup && (data?.revisions?.length ?? 0) === 0) return 1;
     return null;

@@ -79,7 +79,7 @@ describe("draftReviewState", () => {
       "still needs approval",
       pending({ pendingApproval: true, approval: { satisfied: false } }),
       "needs-approval",
-      "Request review",
+      "Submit for review",
     ],
     [
       "is waiting on a reviewer",

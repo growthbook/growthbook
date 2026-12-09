@@ -1,0 +1,32 @@
+// Lexical positions the anchor; useClampedMenu sets top and left.
+.menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  width: 260px;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-5);
+}
+
+.item {
+  padding: 0 8px;
+  border-radius: var(--radius-2);
+  cursor: pointer;
+}
+
+.selected {
+  background: var(--violet-3);
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--gray-a4);
+}

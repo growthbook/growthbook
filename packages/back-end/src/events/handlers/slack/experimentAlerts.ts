@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import { EXPERIMENT_EVENT_LABELS } from "back-end/src/services/experimentChanges/experimentEventLabels";
 import { getExperimentStartedFields } from "back-end/src/services/experimentChanges/experimentStartedSummary";
 import {
@@ -21,7 +21,7 @@ type AlertName =
   | "experiment.guardrailFailed"
   | "experiment.bandit.weightsChanged";
 
-type AlertEvent = Extract<NotificationEvent, { event: AlertName }>;
+type AlertEvent = Extract<EventEnvelope, { event: AlertName }>;
 
 const percent = (w: number) => `${(w * 100).toFixed(1)}%`;
 

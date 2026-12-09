@@ -1,0 +1,87 @@
+@import "../../styles/hover-highlight";
+
+.row {
+  @include hover-highlight;
+  position: relative;
+}
+
+// In a narrow column, room at the row's end for its verdict.
+.compact {
+  padding-right: 4px;
+}
+
+// As tall as its list, up to what fits below the search field, then it scrolls.
+.pickerScroll {
+  height: auto;
+  max-height: min(
+    480px,
+    calc(var(--radix-popover-content-available-height) - 64px)
+  );
+}
+
+// A team's row opens its members below it, from anywhere but its buttons.
+.teamRow {
+  @include click-row;
+  cursor: pointer;
+
+  .teamToggle {
+    @include click-row-target;
+  }
+}
+
+.teamToggle {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+    color: var(--gray-11);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+    border-radius: var(--radius-1);
+  }
+}
+
+// Asks someone else: a row like a reviewer's, its avatar a plus.
+.inviteRow {
+  all: unset;
+  @include hover-highlight;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  color: var(--violet-11);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+  }
+}
+
+.inviteIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px dashed var(--violet-a7);
+}
+
+// In a sheet, the list scrolls under its heading and search, above the
+// keyboard.
+.sheetScroll {
+  height: auto;
+  max-height: calc(var(--sheet-viewport-height, 100dvh) * 0.85 - 140px);
+}

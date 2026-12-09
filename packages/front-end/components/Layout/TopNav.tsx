@@ -8,6 +8,7 @@ import NoticeStack from "@/components/Notices/NoticeStack";
 import useAccountPlanNotices from "@/components/Notices/useAccountPlanNotices";
 import useKeyExpiryNotices from "@/components/Notices/useKeyExpiryNotices";
 import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/PayloadSizeNotices";
+import NotificationBell from "@/components/Notifications/NotificationBell";
 import styles from "./TopNav.module.scss";
 import { usePageHead } from "./PageHead";
 import HeaderBreadcrumb from "./HeaderBreadcrumb";
@@ -63,7 +64,7 @@ const TopNav: FC<{
           left: toggleLeftMenu ? undefined : 0,
         }}
       >
-        <div className={clsx(styles.navbar, toggleLeftMenu && styles.withMenu)}>
+        <div className={styles.navbar}>
           {toggleLeftMenu ? (
             <IconButton
               variant="ghost"
@@ -87,6 +88,7 @@ const TopNav: FC<{
               </div>
             )}
             <AiAssistantButton className={styles.aiAssistantButton} />
+            <NotificationBell />
           </div>
           {/* With the sidebar, Help and the profile menu are in it. */}
           {toggleLeftMenu ? null : (

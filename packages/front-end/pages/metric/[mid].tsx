@@ -79,7 +79,6 @@ import {
   TagsField,
 } from "@/components/DetailsPanelFields";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
@@ -1034,23 +1033,16 @@ function MetricPageContent() {
             <Badge label="Archived" color="gray" />
           ) : null
         }
-        actions={
-          <DetailsPageActions
-            newDraft={
-              canEditMetric && !isEditing ? (
-                <Tooltip content={editsBlocked} enabled={renaming}>
-                  <Button
-                    disabled={renaming}
-                    onClick={() => startEditing("full")}
-                  >
-                    Edit metric
-                  </Button>
-                </Tooltip>
-              ) : null
-            }
-            menu={menu}
-          />
+        newDraft={
+          canEditMetric && !isEditing ? (
+            <Tooltip content={editsBlocked} enabled={renaming}>
+              <Button disabled={renaming} onClick={() => startEditing("full")}>
+                Edit metric
+              </Button>
+            </Tooltip>
+          ) : null
         }
+        menu={menu}
       >
         {metric.status === "archived" && (
           <Callout status="info" mt="3">

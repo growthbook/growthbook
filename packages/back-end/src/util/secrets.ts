@@ -237,6 +237,11 @@ export const SITE_MANAGER_EMAIL = process.env.SITE_MANAGER_EMAIL;
 export const SLACK_SIGNING_SECRET = process.env.SLACK_SIGNING_SECRET || "";
 export const SLACK_CLIENT_ID = process.env.SLACK_CLIENT_ID || "";
 export const SLACK_CLIENT_SECRET = process.env.SLACK_CLIENT_SECRET || "";
+// The separate "GrowthBook Notifications" Slack app (DMs only).
+export const SLACK_NOTIFICATIONS_CLIENT_ID =
+  process.env.SLACK_NOTIFICATIONS_CLIENT_ID || "";
+export const SLACK_NOTIFICATIONS_CLIENT_SECRET =
+  process.env.SLACK_NOTIFICATIONS_CLIENT_SECRET || "";
 
 // Internal-only: incoming webhook URL for forwarding NPS survey responses to
 // GrowthBook's own Slack. Only set on GrowthBook Cloud — self-hosted and Cloud
@@ -577,6 +582,21 @@ export const DISABLE_API_ROOT_PATH = stringToBoolean(
 );
 
 export const GB_SDK_ID = prod ? GB_SDK_ID_PROD : GB_SDK_ID_DEV;
+
+// Dev-only: force back-end AppFeatures flags locally, e.g.
+// GB_DEV_FORCED_FEATURES={"notification-center":true}. Ignored in production.
+function parseDevForcedFeatures(raw: string | undefined): Map<string, unknown> {
+  if (prod || !raw) return new Map();
+  try {
+    const parsed = z.record(z.string(), z.unknown()).parse(JSON.parse(raw));
+    return new Map(Object.entries(parsed));
+  } catch {
+    throw new Error("GB_DEV_FORCED_FEATURES must be a JSON object");
+  }
+}
+export const GB_DEV_FORCED_FEATURES = parseDevForcedFeatures(
+  process.env.GB_DEV_FORCED_FEATURES,
+);
 
 export type SecretsReplacer = (<T extends string | Record<string, string>>(
   s: T,
