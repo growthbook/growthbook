@@ -5,10 +5,8 @@ import {
   RegisterOptions,
   UseFormReturn,
 } from "react-hook-form";
-import { Flex } from "@radix-ui/themes";
 import Field from "@/components/Forms/Field";
-import Tooltip from "@/ui/Tooltip";
-import { GBInfo } from "@/components/Icons";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 
 export const CHANCE_TO_WIN_THRESHOLD_TOOLTIP =
   "A variation is called a winner when its chance to win is above this threshold. Under a flat prior, use 97.5% to match the frequentist engine's default P-value threshold of 0.05.";
@@ -100,18 +98,7 @@ export default function ChanceToWinThresholdField<
     <Field
       size="legacy"
       label={
-        <>
-          {label}
-          <Tooltip content={CHANCE_TO_WIN_THRESHOLD_TOOLTIP}>
-            <Flex
-              ml="2"
-              display="inline-flex"
-              style={{ verticalAlign: "middle" }}
-            >
-              <GBInfo />
-            </Flex>
-          </Tooltip>
-        </>
+        <LabelWithHelp label={label} help={CHANCE_TO_WIN_THRESHOLD_TOOLTIP} />
       }
       type="number"
       step="any"
