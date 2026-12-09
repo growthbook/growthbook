@@ -31,6 +31,7 @@ import { TextField } from "@/ui/TextField";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
@@ -202,11 +203,14 @@ export function AskReviewers({
   view,
   mutate,
   trigger,
+  title = null,
   onOpenChange,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<unknown>;
   trigger: ReactNode;
+  // Where the trigger alone doesn't say what the picker is for.
+  title?: string | null;
   onOpenChange?: (open: boolean) => void;
 }) {
   const { apiCall } = useAuth();
@@ -350,6 +354,13 @@ export function AskReviewers({
           </Flex>
         ) : (
           <Box>
+            {title && (
+              <Box px="3" pt="3">
+                <Heading as="h4" size="sm" mb="0">
+                  {title}
+                </Heading>
+              </Box>
+            )}
             <Box p="2">
               <TextField
                 ref={search}

@@ -661,15 +661,16 @@ function ReviewContent({
         <AskReviewers
           view={view}
           mutate={refresh}
+          title="Invite reviewers"
           onOpenChange={(open) => {
             setInviting(open);
             if (open && canRequestNow) requestNow();
           }}
           trigger={
-            // Requested the moment it's clicked, while you pick who to ask.
+            // Submitted the moment it's clicked, while you pick who to ask.
             inviting ? (
               <Button variant="outline" disabled>
-                Submit for review
+                Submitted for review
               </Button>
             ) : (
               <Button>Submit for review</Button>
