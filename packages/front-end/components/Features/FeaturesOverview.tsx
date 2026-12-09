@@ -1028,12 +1028,13 @@ export default function FeaturesOverview({
     </RuleCard>
   );
 
-  // Evaluations are live traffic, so rules are named as the live revision has them
+  // Evaluations are live traffic, so rules are named as the live revision
+  // and the live holdout have them
   const liveRevision =
-    revisions.find((r) => r.version === feature.version) ?? revision;
+    revisions.find((r) => r.version === baseFeature.version) ?? revision;
 
   return (
-    <FeatureUsageGraphProvider feature={feature} revision={liveRevision}>
+    <FeatureUsageGraphProvider feature={baseFeature} revision={liveRevision}>
       <Box className="contents container-fluid pagecontents">
         {invalidPrereqs.length > 0 && (
           <Callout status="error" mt="2" mb="3">

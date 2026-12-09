@@ -24,6 +24,7 @@ import Switch from "@/ui/Switch";
 import HelperText from "@/ui/HelperText";
 import AdvancedSection from "@/components/AdvancedSection";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { hasFileConfig } from "@/services/env";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { FeatureEvaluationQueryModal } from "./FeatureEvaluationQueryModal";
 
@@ -256,7 +257,9 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
                 <HelperText status="info" size="sm" mt="2">
                   {isManaged
                     ? EVENT_FORWARDER_MANAGED_TOOLTIP
-                    : "You don't have permission to edit this Data Source."}
+                    : hasFileConfig()
+                      ? "This Data Source is managed in a config.yml file."
+                      : "You don't have permission to edit this Data Source."}
                 </HelperText>
               ) : null}
             </AdvancedSection>
