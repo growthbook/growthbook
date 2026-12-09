@@ -480,9 +480,11 @@ const AnalysisForm: FC<{
     form.watch("goalMetrics").length > 0 ||
     form.watch("guardrailMetrics").length > 0 ||
     form.watch("secondaryMetrics").length > 0;
+  // Under the Incremental Pipeline each one runs as its own breakdown
   const hasEligiblePrecomputedUnitDimensions =
     precomputedUnitDimensionOptions.length > 0 &&
-    datasourceHasWritableEphemeralPipelineEnabled;
+    (datasourceHasWritableEphemeralPipelineEnabled ||
+      isExperimentIncludedInIncrementalRefresh);
   const hasAdvancedSettings = !isBandit && !isHoldout;
   const showSegments =
     !!datasourceProperties?.experimentSegments && filteredSegments.length > 0;

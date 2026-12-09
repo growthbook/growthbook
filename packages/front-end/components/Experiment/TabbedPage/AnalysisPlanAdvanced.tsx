@@ -275,10 +275,11 @@ export default function AnalysisPlanAdvanced({
 
   const unitDimensionOptions = useMemo(
     () =>
+      // Under the Incremental Pipeline each one runs as its own breakdown
       datasourceHasWritableEphemeralPipeline(
         datasource,
         hasCommercialFeature("pipeline-mode"),
-      )
+      ) || incrementalRefresh
         ? dimensions
             .filter(
               (d) =>
@@ -300,6 +301,7 @@ export default function AnalysisPlanAdvanced({
       experiment.project,
       experiment.precomputedUnitDimensionIds,
       savedUnitDimensionIds,
+      incrementalRefresh,
     ],
   );
   const datasourceUnitDimensions = identifierType
