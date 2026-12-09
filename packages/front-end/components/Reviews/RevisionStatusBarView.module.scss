@@ -85,6 +85,31 @@
   }
 }
 
+// Narrower still, the actions don't fit beside the status, so they take the
+// last line.
+@container (max-width: 480px) {
+  .row:not(.bareIcon) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "status"
+      "message"
+      "actions";
+
+    &.withError {
+      grid-template-areas:
+        "status"
+        "message"
+        "actions"
+        "error";
+    }
+
+    .actions {
+      padding-left: 0;
+      margin-top: var(--space-1);
+    }
+  }
+}
+
 // On a phone the revision picker, on its own row just above, already shows
 // the badge, and the content starts where the title's does.
 @media (max-width: 767px) {
