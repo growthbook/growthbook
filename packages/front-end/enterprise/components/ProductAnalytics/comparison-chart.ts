@@ -7,6 +7,7 @@ import {
   computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
+  getValueName,
   hasNoValueWhenEmpty,
 } from "shared/enterprise";
 import type { ComparisonAlignmentStrategy, ValueAxis } from "shared/enterprise";
@@ -17,6 +18,7 @@ import type {
   ProductAnalyticsResultRow,
   ShowAs,
 } from "shared/validators";
+import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import {
   formatDateByGranularity,
   getExplorationRenderOpts,
@@ -25,7 +27,10 @@ import {
   type RenderOpts,
   type ResolvedGranularity,
 } from "@/enterprise/components/ProductAnalytics/util";
-import type { ExplorerValueFormat } from "@/enterprise/components/ProductAnalytics/valueFormat";
+import type {
+  ExplorerValueFormat,
+  ExplorerValueFormats,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 type BigNumberComparisonTrend = {
   currentValue: number;
@@ -1852,4 +1857,70 @@ export function getBigNumberDelta({
     tone: up !== inverse ? "good" : "bad",
     text,
   };
+}
+
+/**
+ * The Big Numbers tiles for a result, or null when the chart isn't Tiles:
+ * each value's label, formatted value and change from the previous period.
+ */
+export function buildBigNumberTiles({
+  config,
+  cards,
+  renderOpts,
+  valueFormats,
+  formatValue,
+  compareEnabled,
+  comparisonExploration,
+  getFactMetricById,
+}: {
+  config: ExplorationConfig;
+  cards: { value: number | null; label: string }[] | null;
+  renderOpts: RenderOpts;
+  valueFormats: ExplorerValueFormats[];
+  formatValue: (value: number, format: ExplorerValueFormat) => string;
+  compareEnabled: boolean;
+  comparisonExploration: ProductAnalyticsExploration | null;
+  getFactMetricById: (id: string) => FactMetricInterface | null;
+}) {
+  if (!isBigNumberTiles(config) || !cards) return null;
+  const values = datasetHasValues(config.dataset) ? config.dataset.values : [];
+  // Tiles show bare names, keeping the show-as note only where two would
+  // otherwise read the same.
+  const bareNames = values.map((value, i) => getValueName(value, i));
+  return cards.map((card, metricIndex) => {
+    const bareName = bareNames[metricIndex];
+    const format = valueFormats[metricIndex]?.value ?? "";
+    const kind = getBigNumberValueKind(
+      format,
+      renderOpts.values[metricIndex]?.showAs ?? null,
+    );
+    const value = values[metricIndex];
+    const inverse =
+      value?.type === "metric"
+        ? (getFactMetricById(value.metricId)?.inverse ?? false)
+        : false;
+    return {
+      label:
+        bareName !== undefined &&
+        bareNames.indexOf(bareName) === bareNames.lastIndexOf(bareName)
+          ? bareName
+          : card.label,
+      value:
+        card.value === null
+          ? null
+          : formatValue(card.value, format) +
+            (kind === "population-percent" ? "%" : ""),
+      delta: getBigNumberDelta({
+        compareEnabled,
+        current: card.value,
+        previous: getComparisonPeriodValue(
+          comparisonExploration,
+          renderOpts,
+          metricIndex,
+        ),
+        kind,
+        inverse,
+      }),
+    };
+  });
 }

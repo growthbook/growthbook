@@ -29,6 +29,7 @@ import {
   getComparisonPeriodValue,
   getBigNumberDelta,
   getBigNumberValueKind,
+  buildBigNumberTiles,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import { getExplorationRenderOpts } from "@/enterprise/components/ProductAnalytics/util";
 
@@ -1519,5 +1520,46 @@ describe("getBigNumberDelta", () => {
         previous: 5,
       }),
     ).toEqual({ state: "off" });
+  });
+});
+
+describe("buildBigNumberTiles", () => {
+  const values =
+    submittedExploreStateFixture.dataset?.type === "fact_table"
+      ? submittedExploreStateFixture.dataset.values
+      : [];
+  const tilesConfig = (names: string[]) =>
+    ({
+      ...submittedExploreStateFixture,
+      chartSettings: { bigNumberStyle: "tiles" },
+      dataset: {
+        ...submittedExploreStateFixture.dataset,
+        values: names.map((name, i) => ({ ...values[i % 2], name })),
+      },
+    }) as ExplorationConfig;
+  const build = (config: ExplorationConfig, labels: string[]) =>
+    buildBigNumberTiles({
+      config,
+      cards: labels.map((label) => ({ label, value: 1 })),
+      renderOpts: getExplorationRenderOpts(config, getFactMetricById),
+      valueFormats: [],
+      formatValue: String,
+      compareEnabled: false,
+      comparisonExploration: null,
+      getFactMetricById,
+    });
+
+  it("shows bare names, keeping the show-as note only on names that repeat", () => {
+    expect(
+      build(tilesConfig(["Revenue", "Revenue", "Orders"]), [
+        "Revenue (total)",
+        "Revenue (per user)",
+        "Orders (total)",
+      ])?.map((tile) => tile.label),
+    ).toEqual(["Revenue (total)", "Revenue (per user)", "Orders"]);
+  });
+
+  it("is null unless the chart is Big Numbers tiles", () => {
+    expect(build(submittedExploreStateFixture, ["M0", "M1"])).toBeNull();
   });
 });
