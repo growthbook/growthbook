@@ -405,6 +405,7 @@ export default function PopulationImportModal({
                   <Text weight="semibold">Date range</Text>
                   <DateRangeCompareDropdown
                     fullWidth
+                    fieldLabel="Date range"
                     value={{ dateRange, comparison: null }}
                     onChange={(next) => setDateRange(next.dateRange)}
                     disabled={formDisabled}
