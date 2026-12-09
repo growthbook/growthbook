@@ -97,7 +97,6 @@ export function DetailsPageTitleBar({
           {/* Raised so the name's x-height centres on the buttons' text. */}
           <Flex
             align="center"
-            gap="3"
             mt="-3px"
             flexGrow="1"
             minWidth="0"

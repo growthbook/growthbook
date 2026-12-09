@@ -342,9 +342,10 @@ export default function FeaturesHeader({
                 </DropdownMenuItem>
               )}
             </DropdownMenuGroup>
-            {/* `canDuplicate` belongs in this predicate, not only on its own item: a
-            create-only user holds none of the other three, so the whole group was
-            hidden and Duplicate never rendered even though its own check passed. */}
+            {/* `canDuplicate` belongs in this predicate, not only on its own
+                item: a create-only user holds none of the other three, so the
+                whole group was hidden and Duplicate never rendered even though
+                its own check passed. */}
             {(canDuplicate ||
               (canEdit && canPublish) ||
               canToggleArchive ||
