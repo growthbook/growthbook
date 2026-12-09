@@ -213,9 +213,13 @@ export function RecommendedFactMetricsCallout({
 }) {
   const [open, setOpen] = useState(false);
   const permissionsUtil = usePermissionsUtil();
+  const { factTables, factMetrics } = useDefinitions();
   if (!permissionsUtil.canCreateFactMetric({ projects: factTable.projects }))
     return null;
-  const recommended = getRecommendedFactMetrics(factTable, metrics);
+  const recommended = getRecommendedFactMetrics(factTable, metrics, {
+    factTables,
+    factMetrics,
+  });
   if (!recommended.length) return null;
   return (
     <>

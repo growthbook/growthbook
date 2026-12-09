@@ -3,7 +3,10 @@ import {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { getRecommendedFactMetrics } from "./recommendedFactMetrics";
+import {
+  getReasonLabel,
+  getRecommendedFactMetrics,
+} from "./recommendedFactMetrics";
 
 function column(
   name: string,
@@ -48,11 +51,15 @@ function metric(
   } as FactMetricInterface;
 }
 
+const noOrg = { factTables: [], factMetrics: [] };
+
 function names(
   factTable: FactTableInterface,
   existing: FactMetricInterface[] = [],
 ) {
-  return getRecommendedFactMetrics(factTable, existing).map((m) => m.name);
+  return getRecommendedFactMetrics(factTable, existing, noOrg).map(
+    (m) => m.name,
+  );
 }
 
 it("suggests top values from every inline filter column, at most 5 each", () => {
@@ -115,6 +122,7 @@ it("suggests a Sum per User for numeric columns, currency columns first", () => 
       }),
     ]),
     [],
+    noOrg,
   );
   const revenue = result.findIndex((m) => m.name === "Revenue per User");
   const quantity = result.findIndex((m) => m.name === "Quantity per User");
@@ -141,6 +149,7 @@ it("skips id-like, identifier and deleted numeric columns", () => {
       { userIdTypes: ["anonymous"], userIdColumns: { anonymous: "visitor" } },
     ),
     [],
+    noOrg,
   );
   expect(
     result.filter((m) => m.reason.kind === "numeric").map((m) => m.name),
@@ -154,4 +163,133 @@ it("skips a numeric column that already has a Sum per User", () => {
   );
   expect(result).toContain("price per User");
   expect(result).not.toContain("revenue per User");
+});
+
+const sourceColumns = [
+  column("amount", "number"),
+  column("plan", "string"),
+  column("country", "string"),
+];
+
+function sources(
+  count: number,
+  metricType: FactMetricInterface["metricType"],
+  numerator: Partial<NonNullable<FactMetricInterface["numerator"]>>,
+  extra: Partial<FactMetricInterface> = {},
+) {
+  const factTables = Array.from({ length: count }, (_, i) =>
+    table(sourceColumns, { id: `ft_source_${i}` }),
+  );
+  const factMetrics = factTables.map((t) =>
+    metric(t.id, metricType, numerator, extra),
+  );
+  return { factTables, factMetrics };
+}
+
+function merge(...orgs: ReturnType<typeof sources>[]) {
+  return {
+    factTables: orgs.flatMap((o) => o.factTables),
+    factMetrics: orgs.flatMap((o) => o.factMetrics),
+  };
+}
+
+const usFilter = {
+  rowFilters: [{ column: "country", operator: "=" as const, values: ["US"] }],
+};
+
+it("suggests a pattern used by 2 Fact Metrics on other Fact Tables", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("amount", "number")]),
+    [],
+    sources(2, "mean", { column: "amount" }),
+  );
+  const amount = result.filter((m) => m.name === "amount per User");
+  expect(amount).toHaveLength(1);
+  expect(amount[0].reason).toEqual({ kind: "orgPattern", count: 2 });
+  expect(getReasonLabel(amount[0].reason)).toBe(
+    "Used by 2 Fact Metrics on other Fact Tables",
+  );
+});
+
+it("ignores patterns used once or from another data source", () => {
+  const target = table([column("amount", "number")]);
+  for (const org of [
+    sources(1, "mean", { column: "amount" }),
+    sources(2, "mean", { column: "amount" }, { datasource: "ds_2" }),
+  ]) {
+    const amount = getRecommendedFactMetrics(target, [], org).find(
+      (m) => m.name === "amount per User",
+    );
+    expect(amount?.reason.kind).toBe("numeric");
+  }
+});
+
+it("matches pattern columns by name and datatype", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("AMOUNT", "string"), column("Country", "string")]),
+    [],
+    merge(
+      sources(2, "mean", { column: "amount" }),
+      sources(2, "mean", { column: "$$count", ...usFilter }),
+    ),
+  );
+  expect(
+    result.filter((m) => m.reason.kind === "orgPattern").map((m) => m.name),
+  ).toEqual(["US - Count per User"]);
+  expect(
+    result.find((m) => m.name === "US - Count per User")?.numerator.rowFilters,
+  ).toEqual([{ column: "Country", operator: "=", values: ["US"] }]);
+});
+
+it("ignores archived and ratio Fact Metrics when counting patterns", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("amount", "number"), column("country", "string")]),
+    [],
+    merge(
+      sources(2, "mean", { column: "amount" }, { archived: true }),
+      sources(
+        2,
+        "ratio",
+        { column: "amount" },
+        {
+          denominator: { factTableId: "ft_source_0", column: "$$count" },
+        },
+      ),
+      sources(2, "proportion", { column: "$$distinctUsers", ...usFilter }),
+    ),
+  );
+  expect(
+    result.filter((m) => m.reason.kind === "orgPattern").map((m) => m.name),
+  ).toEqual(["US - Proportion of Users"]);
+});
+
+it("ranks base, Org Patterns by count, currency, numeric, then top values", () => {
+  const result = getRecommendedFactMetrics(
+    table([
+      column("quantity", "number"),
+      column("revenue", "number", { numberFormat: "currency" }),
+      inlineColumn("country", ["CA"]),
+      column("plan", "string"),
+    ]),
+    [],
+    merge(
+      sources(2, "mean", {
+        rowFilters: [{ column: "plan", operator: "=", values: ["free"] }],
+      }),
+      sources(3, "proportion", {
+        column: "$$distinctUsers",
+        rowFilters: [{ column: "plan", operator: "=", values: ["pro"] }],
+      }),
+    ),
+  );
+  expect(result.map((m) => [m.name, m.reason.kind])).toEqual([
+    ["Proportion of Users", "base"],
+    ["Count per User", "base"],
+    ["pro - Proportion of Users", "orgPattern"],
+    ["free - Count per User", "orgPattern"],
+    ["revenue per User", "currency"],
+    ["quantity per User", "numeric"],
+    ["CA - Proportion of Users", "topValue"],
+    ["CA - Count per User", "topValue"],
+  ]);
 });
