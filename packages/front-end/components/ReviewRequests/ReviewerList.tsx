@@ -220,6 +220,7 @@ export function AskReviewers({
   const { apiCall } = useAuth();
   const { users, teams } = useUser();
   const search = useRef<HTMLInputElement>(null);
+  const done = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
@@ -352,7 +353,6 @@ export function AskReviewers({
       <Box p={sheet ? "0" : "2"} pb="2">
         <TextField
           ref={search}
-          // A sheet focuses it once it's in place; see onOpenAutoFocus.
           autoFocus={!sheet}
           placeholder="Request a person or team…"
           prepend={<PiMagnifyingGlassBold size={14} />}
@@ -450,11 +450,11 @@ export function AskReviewers({
         onOpenChange={change}
         title={heading}
         trigger={trigger}
-        // Focused while it slides in, the field would scroll the sheet into
-        // view from above.
+        // Not the search, whose keyboard would cover the list. Focused while
+        // it slides in, anything would scroll the sheet in from above.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          search.current?.focus({ preventScroll: true });
+          done.current?.focus({ preventScroll: true });
         }}
       >
         <Flex align="center" gap="3" mb="3">
@@ -463,7 +463,9 @@ export function AskReviewers({
               {heading}
             </Heading>
           </Box>
-          <Button onClick={() => change(false)}>Done</Button>
+          <Button ref={done} onClick={() => change(false)}>
+            Done
+          </Button>
         </Flex>
         {content}
       </BottomSheet>
