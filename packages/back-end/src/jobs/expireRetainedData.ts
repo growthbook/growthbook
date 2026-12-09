@@ -89,7 +89,7 @@ async function measure<T>(
   } catch (e) {
     logger.warn(
       { err: e, step: step.name, what },
-      "Could not measure product analytics retention backlog",
+      "Could not measure data retention backlog",
     );
     return null;
   }
@@ -124,10 +124,7 @@ async function runStep(
     }
   } catch (e) {
     outcome = "error";
-    logger.error(
-      { err: e, step: step.name },
-      "Product analytics result retention step failed",
-    );
+    logger.error({ err: e, step: step.name }, "Data retention step failed");
   }
   const durationMs = Date.now() - start;
   const oldest = await measure(step, "oldest", step.getOldest);
@@ -141,10 +138,7 @@ async function runStep(
     durationMs,
     oldestAgeDays: oldest ? (Date.now() - oldest.getTime()) / DAY_MS : null,
   };
-  logger.info(
-    { ...result, job: JOB_NAME },
-    "Product analytics result retention step finished",
-  );
+  logger.info({ ...result, job: JOB_NAME }, "Data retention step finished");
   recordMetrics(result);
   return result;
 }
