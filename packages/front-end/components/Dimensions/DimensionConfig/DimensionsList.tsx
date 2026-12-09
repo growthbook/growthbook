@@ -294,7 +294,7 @@ export default function DimensionsList() {
                         router.push(`/datasources/${datasource.id}#settings`);
                       }}
                     >
-                      Change Pipeline
+                      Edit Data Pipeline Settings
                     </DropdownMenuItem>
                   )}
                 </DropdownMenu>
