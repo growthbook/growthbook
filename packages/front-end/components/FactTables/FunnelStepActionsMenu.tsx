@@ -48,6 +48,7 @@ export default function FunnelStepActionsMenu({
   onInsertBelow,
   onDelete,
   triggerStyle,
+  menuVariant,
 }: {
   rowFilters: RowFilter[];
   canInsertAbove: boolean;
@@ -57,6 +58,7 @@ export default function FunnelStepActionsMenu({
   onInsertBelow: () => void;
   onDelete: () => void;
   triggerStyle?: React.CSSProperties;
+  menuVariant?: "soft";
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // "Delete step" unmounts on confirm; keep keyboard focus on Cancel.
@@ -72,6 +74,7 @@ export default function FunnelStepActionsMenu({
   return (
     <DropdownMenu
       menuPlacement="end"
+      variant={menuVariant}
       onOpenChange={(open) => {
         if (!open) setConfirmingDelete(false);
       }}

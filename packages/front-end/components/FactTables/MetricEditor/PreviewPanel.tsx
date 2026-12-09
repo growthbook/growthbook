@@ -1,18 +1,17 @@
-import { useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import clsx from "clsx";
+import { ReactNode, useMemo, useState } from "react";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import Callout from "@/ui/Callout";
+import ScrollArea from "@/ui/ScrollArea";
+import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
+import HelperText from "@/ui/HelperText";
 import Code from "@/components/SyntaxHighlighting/Code";
-import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import { MetricPreviewSql } from "@/components/FactTables/MetricEditor/previewSql";
 import MetricPerformance from "@/enterprise/components/ProductAnalytics/MetricPerformance";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import styles from "./PreviewPanel.module.scss";
 import { getPreviewDraftMetric } from "./metricPreview";
 import {
@@ -21,28 +20,50 @@ import {
   getMetricPreviewCaveat,
 } from "./draftMetricPreview";
 
+// The metric pages' preview rail opens this wide.
+export const PREVIEW_RAIL_WIDTH = 420;
+
+const RAIL_FILL = {
+  display: "flex",
+  flexDirection: "column",
+  flex: 1,
+  minHeight: 0,
+} as const;
+
+// Only the query-relevant fields count as a change.
+const previewKey = (metric: FactMetricInterface | null) =>
+  metric ? JSON.stringify(getPreviewDraftMetric(metric)) : "";
+
+// The metric's preview and SQL, as the page's right rail.
 export default function PreviewPanel({
   draft,
   previewSql,
   metric,
+  baseline = null,
+  details = null,
 }: {
   metric?: FactMetricInterface | null;
+  baseline?: CreateFactMetricFormProps | null;
+  // Under the preview, on its tab.
+  details?: ReactNode;
   draft: CreateFactMetricFormProps | null;
   previewSql: MetricPreviewSql | null;
 }) {
-  const panelBesidePage = useAgentPanelBesidePage();
   const [view, setView] = useState<"preview" | "sql">("preview");
   const liveDraftMetric = draft ? getDraftMetricPreview(draft) : null;
-  // Only the query-relevant fields count as a change.
-  const debouncedDraftMetric = useDebouncedValue(
-    liveDraftMetric
-      ? JSON.stringify(getPreviewDraftMetric(liveDraftMetric))
-      : "",
-    liveDraftMetric,
+  const draftKey = previewKey(liveDraftMetric);
+  const debouncedDraftMetric = useDebouncedValue(draftKey, liveDraftMetric);
+  // The values editing began from, when they still matched the saved metric.
+  const baselineKey = useMemo(
+    () => (baseline ? previewKey(getDraftMetricPreview(baseline)) : null),
+    [baseline],
   );
+  // An unchanged draft previews the saved metric, so its results stay current.
+  const draftChanged =
+    !!draft && (!metric || (baselineKey !== null && draftKey !== baselineKey));
   // An incomplete draft disables the preview at once instead of after the
   // delay, so a half-filled filter can't run the query from before the edit.
-  const previewMetric = draft
+  const previewMetric = draftChanged
     ? liveDraftMetric && debouncedDraftMetric
     : (metric ?? null);
   const currentMetric = draft ?? metric;
@@ -53,39 +74,42 @@ export default function PreviewPanel({
     : null;
 
   return (
-    <Frame
-      className={clsx(styles.panel, panelBesidePage && styles.panelBesidePage)}
-      px="0"
-      py="0"
-      mb="0"
-      data-metric-preview
+    <Tabs
+      value={view}
+      onValueChange={(value) => setView(value === "sql" ? "sql" : "preview")}
+      style={RAIL_FILL}
     >
-      <Tabs
-        className={styles.tabRoot}
-        value={view}
-        onValueChange={(v) => setView(v as "preview" | "sql")}
+      {/* As the details rail's tabs: above the scroll area, ruled across. */}
+      <Flex
+        px="5"
+        pt="2"
+        align="center"
+        flexShrink="0"
+        style={{ boxShadow: "inset 0 -1px 0 0 var(--gray-a5)" }}
       >
-        <Flex justify="between" align="center" className={styles.header}>
-          <Heading as="h4" size="sm" mb="0">
-            Preview
-          </Heading>
-          <TabsList className={styles.tabs}>
-            <TabsTrigger value="preview">Preview</TabsTrigger>
-            <TabsTrigger value="sql">SQL</TabsTrigger>
-          </TabsList>
-        </Flex>
-
-        <Box className={styles.content} width="100%">
-          <TabsContent value="sql" className={styles.sqlPreview}>
+        <TabsList
+          size="sm"
+          alignText
+          style={{ flex: 1, minWidth: 0, boxShadow: "none" }}
+        >
+          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="sql">SQL</TabsTrigger>
+        </TabsList>
+      </Flex>
+      <ScrollArea fill style={{ flex: 1, minHeight: 0 }}>
+        {view === "sql" ? (
+          <Box className={styles.sqlPreview}>
             {previewSql?.sql ? (
               <Flex direction="column" gap="4">
-                <Text size="sm" color="text-mid" as="div">
-                  Illustrative SQL showing how experiments calculate this
-                  metric. The Preview tab runs a simpler daily query without
-                  exposure, metric windows, or per-unit capping.
-                </Text>
+                <Flex direction="column" gap="2">
+                  <Text as="div">How experiments calculate this metric</Text>
+                  <HelperText status="info" size="sm">
+                    The preview runs a lighter daily query, without exposure,
+                    metric windows or capping
+                  </HelperText>
+                </Flex>
                 <div>
-                  <Text weight="semibold" as="div" mb="1">
+                  <Text size="sm" weight="medium" as="div" mb="1">
                     Metric value (per user)
                   </Text>
                   <Code
@@ -96,7 +120,7 @@ export default function PreviewPanel({
                 </div>
                 {previewSql.denominatorSQL && (
                   <div>
-                    <Text weight="semibold" as="div" mb="1">
+                    <Text size="sm" weight="medium" as="div" mb="1">
                       Denominator
                     </Text>
                     <Code
@@ -107,7 +131,7 @@ export default function PreviewPanel({
                   </div>
                 )}
                 <div>
-                  <Text weight="semibold" as="div" mb="1">
+                  <Text size="sm" weight="medium" as="div" mb="1">
                     Experiment results
                   </Text>
                   <Code
@@ -122,44 +146,53 @@ export default function PreviewPanel({
                 Configure a metric definition to see the illustrative SQL.
               </Text>
             )}
-          </TabsContent>
-          <TabsContent
-            value="preview"
-            forceMount
-            className={styles.previewContent}
-            style={{
-              display: view === "preview" ? undefined : "none",
-            }}
-          >
-            {unavailableReason ? (
-              <Flex direction="column" gap="3">
-                <Text weight="semibold">
-                  Preview not available for this metric
-                </Text>
-                <Text size="sm" color="text-mid">
-                  {unavailableReason}
-                </Text>
-              </Flex>
-            ) : (
-              <Flex direction="column" gap="3" minHeight="0">
-                {caveat && (
+          </Box>
+        ) : null}
+        {/* Stays mounted while hidden, so its query survives a look at the SQL. */}
+        <Box
+          className={styles.previewContent}
+          style={{
+            display: view === "preview" ? undefined : "none",
+            // A wider rail is for the SQL; the preview stays this wide.
+            maxWidth: PREVIEW_RAIL_WIDTH,
+          }}
+        >
+          {unavailableReason ? (
+            <PreviewEmptyState
+              title="Preview not available"
+              description={unavailableReason}
+              placeholder={false}
+            />
+          ) : (
+            <MetricPerformance
+              // A different metric type is a different query shape: start
+              // over from the empty state instead of flagging stale results.
+              key={currentMetric?.metricType}
+              metric={previewMetric}
+              datasourceId={currentMetric?.datasource ?? ""}
+              draft={draftChanged}
+              note={
+                caveat ? (
                   <Callout status="info" size="sm">
                     {caveat}
                   </Callout>
-                )}
-                <MetricPerformance
-                  // A different metric type is a different query shape: start
-                  // over from the empty state instead of flagging stale results.
-                  key={currentMetric?.metricType}
-                  metric={previewMetric}
-                  datasourceId={currentMetric?.datasource ?? ""}
-                  draft={!!draft}
-                />
-              </Flex>
-            )}
-          </TabsContent>
+                ) : null
+              }
+            />
+          )}
         </Box>
-      </Tabs>
-    </Frame>
+        {details && view === "preview" ? (
+          <>
+            <Separator size="4" />
+            <Box
+              className={styles.previewContent}
+              style={{ maxWidth: PREVIEW_RAIL_WIDTH }}
+            >
+              {details}
+            </Box>
+          </>
+        ) : null}
+      </ScrollArea>
+    </Tabs>
   );
 }

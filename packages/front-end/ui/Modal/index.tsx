@@ -25,6 +25,7 @@ import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
 import ErrorDisplay from "../ErrorDisplay";
 import styles from "./Modal.module.scss";
+import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale; both fill the viewport
 // ("fill" with no chrome at all).
@@ -124,6 +125,8 @@ type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: Size;
+  /** Changing it, or size, eases the dialog to its new size; null never animates. */
+  resizeKey?: string | null;
   padding?: Padding;
   dismissible?: boolean;
   /** Radix's corner close, for a composition with no other way out. */
@@ -138,6 +141,7 @@ function Root({
   open,
   onOpenChange,
   size = "md",
+  resizeKey = null,
   padding = "gutter",
   dismissible = false,
   showCloseButton = false,
@@ -148,12 +152,22 @@ function Root({
   allowlistedTrackingEventProps = {},
   children,
 }: RootProps) {
-  const [modalUuid] = useState(uuidv4());
+  // A new tracking type while open is tracked as a new modal.
+  const [tracked, setTracked] = useState(() => ({
+    type: trackingEventModalType,
+    uuid: uuidv4(),
+  }));
+  if (tracked.type !== trackingEventModalType) {
+    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
+  }
+  const modalUuid = tracked.uuid;
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useResizeAnimation<HTMLDivElement>(
+    resizeKey === null ? null : `${size}:${resizeKey}`,
+  );
 
   const setError = useCallback(
     (message: string | null, details: string | null = null) => {
@@ -193,17 +207,20 @@ function Root({
   );
 
   const prevOpenRef = useRef(false);
+  const prevTypeRef = useRef(trackingEventModalType);
   useEffect(() => {
     const prevOpen = prevOpenRef.current;
+    const prevType = prevTypeRef.current;
     prevOpenRef.current = open;
+    prevTypeRef.current = trackingEventModalType;
 
-    if (open && !prevOpen) {
+    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
       sendTrackingEvent("modal-open");
     } else if (!open && prevOpen) {
       setError(null);
       setLoading(false);
     }
-  }, [open, sendTrackingEvent, setError]);
+  }, [open, trackingEventModalType, sendTrackingEvent, setError]);
 
   const ctx = useMemo<ModalContextValue>(
     () => ({

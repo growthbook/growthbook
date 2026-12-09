@@ -5,7 +5,14 @@ import {
   FeatureRule,
   ScheduleRule,
 } from "shared/types/feature";
-import { useCallback, useMemo, useState, useEffect, useRef } from "react";
+import {
+  ReactNode,
+  useCallback,
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+} from "react";
 import uniqId from "uniqid";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -70,7 +77,6 @@ import { useLocalAttributeScopePicker } from "@/components/Experiment/useAttribu
 import useSDKConnections from "@/hooks/useSDKConnections";
 import useApi from "@/hooks/useApi";
 import { allConnectionsSupportBucketingV2 } from "@/components/Experiment/HashVersionSelector";
-import Modal from "@/components/Modal";
 import {
   CompactInlineDiff,
   stringifyForRawDiff,
@@ -89,7 +95,8 @@ import Callout from "@/ui/Callout";
 import ModalWarningBanner from "@/components/Modal/ModalWarningBanner";
 import Tooltip from "@/ui/Tooltip";
 import HelperText from "@/ui/HelperText";
-import PagedModal from "@/components/Modal/PagedModal";
+import ModalPaged, { ModalPage } from "@/ui/Modal/Patterns/ModalPaged";
+import { DocHeaderIcon } from "@/components/DocLink";
 import useUnscopedRuleGate from "@/components/Features/useUnscopedRuleGate";
 import {
   ConflictCalloutRow,
@@ -111,7 +118,6 @@ import StandardRuleFields, {
 import { scheduleAutoName } from "@/components/Features/RuleModal/ScheduleInputs";
 import ExperimentRefFields from "@/components/Features/RuleModal/ExperimentRefFields";
 import ExperimentRefNewFields from "@/components/Features/RuleModal/ExperimentRefNewFields";
-import Page from "@/components/Modal/Page";
 import BanditRefNewFields from "@/components/Features/RuleModal/BanditRefNewFields";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
@@ -743,18 +749,13 @@ export default function RuleModal({
         } as typeof baseDefaultValues)
       : baseDefaultValues;
 
-  // Overview Page
-  const [newRuleOverviewPage, setNewRuleOverviewPage] = useState<boolean>(
-    mode === "create",
-  );
   const [overviewRadioSelectorRuleType, setOverviewRadioSelectorRuleType] =
     useState<RadioSelectorRuleType | "">("");
   const [overviewRuleType, setOverviewRuleType] = useState<
     OverviewRuleType | ""
   >("");
 
-  // Paged modal
-  const [step, setStep] = useState(0);
+  const [page, setPage] = useState(mode === "create" ? "rule-type" : "");
 
   const form = useForm<
     | Exclude<FeatureRule, SafeRolloutRule>
@@ -867,7 +868,7 @@ export default function RuleModal({
         : null;
 
   // Compute header text and tracking event type - must be before conditional returns
-  const headerText = useMemo(() => {
+  const ruleTitle = useMemo(() => {
     let text =
       mode === "duplicate"
         ? rampToNewValue
@@ -896,6 +897,11 @@ export default function RuleModal({
               : ruleType === "safe-rollout"
                 ? "Safe Rollout Rule"
                 : "Rule";
+    return text;
+  }, [ruleType, experimentType, mode, rampToNewValue]);
+
+  const headerText = useMemo(() => {
+    let text = ruleTitle;
     if (ruleType === "safe-rollout") {
       if (environment) text += ` in ${environment}`;
     } else if (scopeAllEnvs) {
@@ -910,19 +916,12 @@ export default function RuleModal({
       }`;
     }
     return text;
-  }, [
-    ruleType,
-    experimentType,
-    mode,
-    rampToNewValue,
-    environment,
-    scopeAllEnvs,
-    selectedEnvironments,
-  ]);
+  }, [ruleTitle, ruleType, environment, scopeAllEnvs, selectedEnvironments]);
 
+  // Without the environments, so changing them doesn't track a new modal.
   const trackingEventModalType = useMemo(
-    () => kebabCase(headerText),
-    [headerText],
+    () => kebabCase(ruleTitle),
+    [ruleTitle],
   );
 
   const availableTemplates = currentProject
@@ -978,11 +977,9 @@ export default function RuleModal({
     newDraftAvoidsConflict ||
     contestedKeys.every((k) => conflictResolutions.has(k));
 
+  const isStandardRule = ruleType === "force" || ruleType === "rollout";
   const isRampType = scheduleType === "ramp";
-  const hasRampPage =
-    isRampType && (ruleType === "force" || ruleType === "rollout");
-  const onRampPage = hasRampPage && step === 1;
-  const onSavePage = !hasRampPage || step === 1;
+  const hasRampPage = isRampType && isStandardRule;
   const rampIsEditable =
     !ruleRampSchedule || ruleRampSchedule.status !== "running";
 
@@ -1037,18 +1034,6 @@ export default function RuleModal({
             ramp: rampSectionState,
           })
       : undefined;
-
-  // Reset to page 1 when the ramp page disappears (user switched away from ramp).
-  // Only applies to rollout/force rules — experiment rules have their own valid pages.
-  useEffect(() => {
-    if (
-      !hasRampPage &&
-      step > 0 &&
-      (ruleType === "force" || ruleType === "rollout")
-    ) {
-      setStep(0);
-    }
-  }, [hasRampPage, step, ruleType]);
 
   const [conditionKey, forceConditionRender] = useIncrementer();
 
@@ -1210,19 +1195,31 @@ export default function RuleModal({
     }
   }
 
-  const submitOverview = () => {
-    setNewRuleOverviewPage(false);
-    changeRuleType(overviewRuleType);
-    // set experiment type:
-    if (overviewRuleType === "experiment-ref-new") {
-      if (overviewRadioSelectorRuleType === "experiment") {
+  // "Create New" from an empty existing list opens the new one's first page.
+  const startNewFromExisting = (v: string) => {
+    changeRuleType(v);
+    if (v === "experiment-ref-new") {
+      setOverviewRuleType("experiment-ref-new");
+      setPage("new-0");
+    }
+  };
+
+  const applyOverview = (
+    radioType: RadioSelectorRuleType,
+    nextRuleType: OverviewRuleType,
+  ) => {
+    setOverviewRadioSelectorRuleType(radioType);
+    setOverviewRuleType(nextRuleType);
+    changeRuleType(nextRuleType);
+    if (nextRuleType === "experiment-ref-new") {
+      if (radioType === "experiment") {
         form.setValue("experimentType", "standard");
         form.setValue("regressionAdjustmentEnabled", undefined);
         form.setValue("banditScheduleValue", undefined);
         form.setValue("banditScheduleUnit", undefined);
         form.setValue("banditBurnInValue", undefined);
         form.setValue("banditBurnInUnit", undefined);
-      } else if (overviewRadioSelectorRuleType === "bandit") {
+      } else if (radioType === "bandit") {
         form.setValue("experimentType", "multi-armed-bandit");
         form.setValue(
           "regressionAdjustmentEnabled",
@@ -1329,7 +1326,7 @@ export default function RuleModal({
       if (values.type === "experiment-ref-new") {
         // Make sure there's an experiment name
         if ((values.name?.length ?? 0) < 1) {
-          setStep(0);
+          setPage("new-0");
           throw new Error("Name must not be empty");
         }
 
@@ -1358,7 +1355,7 @@ export default function RuleModal({
         }
 
         if (!values.templateId && templateRequired) {
-          setStep(0);
+          setPage("new-0");
           throw new Error("You must select a template");
         }
 
@@ -2282,144 +2279,116 @@ export default function RuleModal({
     </>
   ) : null;
 
-  if (newRuleOverviewPage) {
-    const newOrExisting = (noun: string) => (
+  const newOrExisting = (noun: string) => (
+    <RadioCards
+      columns="2"
+      width="100%"
+      labelSize="md"
+      labelWeight="medium"
+      options={[
+        { value: "experiment-ref-new", label: `Create new ${noun}` },
+        { value: "experiment-ref", label: `Add existing ${noun}` },
+      ]}
+      value={overviewRuleType}
+      setValue={(v) =>
+        applyOverview(
+          overviewRadioSelectorRuleType || "experiment",
+          v as OverviewRuleType,
+        )
+      }
+    />
+  );
+  const overviewContent = (
+    <>
+      <Text size="xl" weight="semibold" as="div" mb="4">
+        Rule Type
+      </Text>
       <RadioCards
-        columns="2"
+        mt="4"
+        mb="2"
         width="100%"
-        labelSize="md"
-        labelWeight="medium"
         options={[
-          { value: "experiment-ref-new", label: `Create new ${noun}` },
-          { value: "experiment-ref", label: `Add existing ${noun}` },
-        ]}
-        value={overviewRuleType}
-        setValue={(v) => setOverviewRuleType(v as OverviewRuleType)}
-      />
-    );
-    return (
-      <Modal
-        trackingEventModalType="feature-rule-overview"
-        open={true}
-        close={close}
-        size="lg"
-        cta={
-          <>
-            Next{" "}
-            <PiCaretRight className="position-relative" style={{ top: -1 }} />
-          </>
-        }
-        ctaEnabled={!!overviewRuleType}
-        header="New Rule"
-        submit={submitOverview}
-        autoCloseOnSubmit={false}
-      >
-        <DraftSelectorForChanges
-          feature={feature}
-          revisionList={revisionList}
-          mode={draftMode}
-          setMode={setDraftMode}
-          selectedDraft={selectedDraft}
-          setSelectedDraft={setSelectedDraft}
-          canAutoPublish={false}
-          gatedEnvSet={gatedEnvSet}
-        />
-        <Text size="xl" weight="semibold" as="div" mb="4">
-          Rule Type
-        </Text>
-        <RadioCards
-          mt="4"
-          mb="2"
-          width="100%"
-          options={[
-            {
-              value: "force",
-              label: "Targeting rule",
-              description:
-                "Release a feature value with optional targeting, schedule, ramp-up, and monitoring",
-            },
-            {
-              value: "experiment",
-              label: "Experiment",
-              description:
-                "Measure the impact of this feature on your key metrics",
-              selectedContent: newOrExisting("Experiment"),
-            },
-            {
-              value: "bandit",
-              disabled: !hasMultiArmedBanditFeature,
-              label: (
-                <PremiumTooltip
-                  commercialFeature="multi-armed-bandits"
-                  usePortal={true}
-                >
-                  Bandit
-                </PremiumTooltip>
-              ),
-              description:
-                "Find a winner among many variations on one goal metric",
-              selectedContent: newOrExisting("Bandit"),
-            },
-          ]}
-          value={overviewRadioSelectorRuleType}
-          setValue={(v: "force" | "rollout" | "experiment" | "bandit") => {
-            setOverviewRadioSelectorRuleType(v);
-            if (v === "force") {
-              setOverviewRuleType("force");
-            } else if (v === "rollout") {
-              setOverviewRuleType("rollout");
-            } else {
-              setOverviewRuleType("experiment-ref-new");
-            }
-          }}
-        />
-
-        <Callout status="wizard" mt="6" size="sm">
-          <Flex align="center" gap="2">
-            <Box flexGrow="1">
-              <Text as="div">
-                Looking for <strong>Safe Rollouts</strong>?
-              </Text>
-              <Text as="div" size="sm" mt="1">
-                Guardrail monitoring can now be added to a Targeting Rule&apos;s{" "}
-                <strong>Ramp-up</strong> schedule
-              </Text>
-            </Box>
-            {hasCommercialFeature("safe-rollout") ? (
-              <Button
-                color="inherit"
-                variant="soft"
-                size="sm"
-                onClick={() => {
-                  setOverviewRadioSelectorRuleType("rollout");
-                  setOverviewRuleType("rollout");
-                  setNewRuleOverviewPage(false);
-                  changeRuleType("rollout");
-                  setScheduleType("ramp");
-                  setRampSectionState((prev) => ({
-                    ...prev,
-                    mode: prev.mode === "off" ? "create" : prev.mode,
-                    steps: prev.steps.map((s) => ({
-                      ...s,
-                      monitored: true,
-                    })),
-                  }));
-                }}
+          {
+            value: "force",
+            label: "Targeting rule",
+            description:
+              "Release a feature value with optional targeting, schedule, ramp-up, and monitoring",
+          },
+          {
+            value: "experiment",
+            label: "Experiment",
+            description:
+              "Measure the impact of this feature on your key metrics",
+            selectedContent: newOrExisting("Experiment"),
+          },
+          {
+            value: "bandit",
+            disabled: !hasMultiArmedBanditFeature,
+            label: (
+              <PremiumTooltip
+                commercialFeature="multi-armed-bandits"
+                usePortal={true}
               >
+                Bandit
+              </PremiumTooltip>
+            ),
+            description:
+              "Find a winner among many variations on one goal metric",
+            selectedContent: newOrExisting("Bandit"),
+          },
+        ]}
+        value={overviewRadioSelectorRuleType}
+        setValue={(v: "force" | "rollout" | "experiment" | "bandit") =>
+          applyOverview(
+            v,
+            v === "force" || v === "rollout" ? v : "experiment-ref-new",
+          )
+        }
+      />
+
+      <Callout status="wizard" mt="6" size="sm">
+        <Flex align="center" gap="2">
+          <Box flexGrow="1">
+            <Text as="div">
+              Looking for <strong>Safe Rollouts</strong>?
+            </Text>
+            <Text as="div" size="sm" mt="1">
+              Guardrail monitoring can now be added to a Targeting Rule&apos;s{" "}
+              <strong>Ramp-up</strong> schedule
+            </Text>
+          </Box>
+          {hasCommercialFeature("safe-rollout") ? (
+            <Button
+              color="inherit"
+              variant="soft"
+              size="sm"
+              onClick={() => {
+                applyOverview("rollout", "rollout");
+                setPage("config");
+                setScheduleType("ramp");
+                setRampSectionState((prev) => ({
+                  ...prev,
+                  mode: prev.mode === "off" ? "create" : prev.mode,
+                  steps: prev.steps.map((s) => ({
+                    ...s,
+                    monitored: true,
+                  })),
+                }));
+              }}
+            >
+              Show me
+            </Button>
+          ) : (
+            <PremiumTooltip commercialFeature="safe-rollout" usePortal={true}>
+              <Button color="inherit" variant="soft" size="sm" disabled>
                 Show me
               </Button>
-            ) : (
-              <PremiumTooltip commercialFeature="safe-rollout" usePortal={true}>
-                <Button color="inherit" variant="soft" size="sm" disabled>
-                  Show me
-                </Button>
-              </PremiumTooltip>
-            )}
-          </Flex>
-        </Callout>
-      </Modal>
-    );
-  }
+            </PremiumTooltip>
+          )}
+        </Flex>
+      </Callout>
+    </>
+  );
 
   const envScopeProps = {
     environments,
@@ -2471,105 +2440,69 @@ export default function RuleModal({
       )
     : undefined;
 
-  const modalContent = (
-    <FormProvider {...form}>
-      <PagedModal
-        trackingEventModalType={trackingEventModalType}
-        close={close}
-        size="lg"
-        cta={
-          hasRampPage && step === 0 ? (
-            <>
-              Next: Ramp-up{" "}
-              <PiCaretRight className="position-relative" style={{ top: -1 }} />
-            </>
-          ) : (
-            "Save to Draft"
-          )
-        }
-        forceCtaText={hasRampPage && step === 0}
-        ctaEnabled={
-          newRuleOverviewPage
-            ? ruleType !== undefined
-            : hasRampPage && step === 0
-              ? !isCyclic && !prerequisiteTargetingSdkIssues
-              : canSubmit &&
-                conflictResolved &&
-                !rampImpactBlocksSubmit &&
-                !unscopedRuleBlocksSubmit &&
-                !targetRevisions.loading
-        }
-        disabledMessage={
-          hasRampPage && step === 0
-            ? undefined
-            : !conflictResolved
-              ? "Resolve the conflicting edits above, or save to a new draft."
-              : !canSubmit
-                ? (monitoringError ?? undefined)
-                : rampImpactBlocksSubmit
-                  ? "Acknowledge the traffic warning to save"
-                  : unscopedRuleBlocksSubmit
-                    ? "Acknowledge the warning to save"
-                    : undefined
-        }
-        aboveFooterContent={
-          (onRampPage && rampStartImpact) ||
-          (onSavePage && unscopedRuleBanner) ? (
-            <>
-              {onRampPage && rampStartImpact ? (
-                <RampImpactBanner
-                  impact={rampStartImpact}
-                  fallthroughPhrase={rampFallthroughPhrase}
-                  acknowledged={rampImpactAcknowledged}
-                  setAcknowledged={(v) =>
-                    setRampAcknowledgedKey(v ? rampImpactKey : "")
-                  }
-                  onRampToNewValue={switchToRampToNewValue}
-                />
-              ) : null}
-              {onSavePage ? unscopedRuleBanner : null}
-            </>
-          ) : undefined
-        }
-        header={headerText}
-        docSection={
-          ruleType === "experiment-ref-new"
-            ? "experimentConfiguration"
-            : undefined
-        }
-        step={step}
-        setStep={setStep}
-        hideNav={
-          !hasRampPage &&
-          ruleType !== "experiment-ref-new" &&
-          ruleType !== "experiment"
-        }
-        backButton={true}
-        onBackFirstStep={
-          mode === "create" ? () => setNewRuleOverviewPage(true) : undefined
-        }
-        submit={submit}
-        bodyPrefix={
-          <>
-            <DraftSelectorForChanges
-              feature={feature}
-              revisionList={revisionList}
-              mode={draftMode}
-              setMode={setDraftMode}
-              selectedDraft={selectedDraft}
-              setSelectedDraft={setSelectedDraft}
-              canAutoPublish={false}
-              gatedEnvSet={gatedEnvSet}
-              alert={conflictAlert}
-              alertActive={!conflictResolved}
-            />
-            {!newDraftAvoidsConflict && conflictDetails}
-            {!newDraftAvoidsConflict && conflictCallouts}
-          </>
-        }
-      >
-        {(ruleType === "force" || ruleType === "rollout") && (
-          <Page display="Rule Configuration">
+  const showNewExperiment =
+    (ruleType === "experiment-ref-new" && experimentType === "experiment") ||
+    ruleType === "experiment";
+  const showNewBandit =
+    ruleType === "experiment-ref-new" && experimentType === "bandit";
+  const saveBlocked = !conflictResolved
+    ? "Resolve the conflicting edits above, or save to a new draft"
+    : !canSubmit
+      ? monitoringError || true
+      : rampImpactBlocksSubmit
+        ? "Acknowledge the traffic warning to save"
+        : unscopedRuleBlocksSubmit
+          ? "Acknowledge the warning to save"
+          : targetRevisions.loading;
+  const rampBanner = rampStartImpact ? (
+    <RampImpactBanner
+      impact={rampStartImpact}
+      fallthroughPhrase={rampFallthroughPhrase}
+      acknowledged={rampImpactAcknowledged}
+      setAcknowledged={(v) => setRampAcknowledgedKey(v ? rampImpactKey : "")}
+      onRampToNewValue={switchToRampToNewValue}
+    />
+  ) : null;
+  const ruleBanner = hasRampPage ? null : unscopedRuleBanner;
+  const withPrefix = (content: ReactNode) => (
+    <>
+      <DraftSelectorForChanges
+        feature={feature}
+        revisionList={revisionList}
+        mode={draftMode}
+        setMode={setDraftMode}
+        selectedDraft={selectedDraft}
+        setSelectedDraft={setSelectedDraft}
+        canAutoPublish={false}
+        gatedEnvSet={gatedEnvSet}
+        alert={conflictAlert}
+        alertActive={!conflictResolved}
+      />
+      {!newDraftAvoidsConflict && conflictDetails}
+      {!newDraftAvoidsConflict && conflictCallouts}
+      {content}
+    </>
+  );
+
+  const pages: ModalPage[] = [
+    {
+      id: "rule-type",
+      label: "Rule Type",
+      hidden: mode !== "create",
+      blocked: !overviewRuleType && "Select a rule type",
+      trackNext: true,
+      content: withPrefix(overviewContent),
+    },
+    {
+      id: "config",
+      label: "Rule Configuration",
+      hidden: !isStandardRule,
+      blocked: hasRampPage
+        ? isCyclic || prerequisiteTargetingSdkIssues
+        : saveBlocked,
+      aboveFooterContent: ruleBanner,
+      content: isStandardRule
+        ? withPrefix(
             <StandardRuleFields
               ruleType={ruleType}
               feature={feature}
@@ -2596,238 +2529,296 @@ export default function RuleModal({
               isLiveRule={isLiveRule}
               isNew={mode === "create"}
               onRuleCyclicChange={onRuleCyclicChange}
-            />
-          </Page>
-        )}
-
-        {hasRampPage && (
-          <Page display="Ramp-up Schedule">
-            <RampScheduleSection
-              ruleRampSchedule={ruleRampSchedule}
-              state={rampSectionState}
-              setState={setRampSectionState}
-              pendingDetach={hasPendingDetach}
-              preloadedTemplates={rampTemplatesData?.rampScheduleTemplates}
-              embedded
-              readOnly={!!ruleRampSchedule && !rampIsEditable}
-              hideNameField={true}
+            />,
+          )
+        : null,
+    },
+    {
+      id: "ramp",
+      label: "Ramp-up Schedule",
+      hidden: !hasRampPage,
+      blocked: saveBlocked,
+      aboveFooterContent:
+        rampBanner || unscopedRuleBanner ? (
+          <>
+            {rampBanner}
+            {unscopedRuleBanner}
+          </>
+        ) : undefined,
+      content: withPrefix(
+        <RampScheduleSection
+          ruleRampSchedule={ruleRampSchedule}
+          state={rampSectionState}
+          setState={setRampSectionState}
+          pendingDetach={hasPendingDetach}
+          preloadedTemplates={rampTemplatesData?.rampScheduleTemplates}
+          embedded
+          readOnly={!!ruleRampSchedule && !rampIsEditable}
+          hideNameField={true}
+          feature={feature}
+          attributeProjects={effectiveAttributeProjects}
+          savedGroupProjects={savedGroupProjects}
+          attributeSelectIndicator={attributeScopeToggle}
+          environments={environments.map((e) => e.id)}
+          hashAttribute={form.watch("hashAttribute") as string}
+          setHashAttribute={(v) => form.setValue("hashAttribute", v)}
+          seed={form.watch("seed") as string}
+          setSeed={(v) => form.setValue("seed", v)}
+          hashVersion={form.watch("hashVersion") as 1 | 2 | undefined}
+          setHashVersion={(v: 1 | 2) => form.setValue("hashVersion", v)}
+          attributeSchema={attributeSchema}
+          ruleId={form.watch("id") as string}
+          featureId={feature.id}
+          sparse={!!form.watch("sparse")}
+        />,
+      ),
+    },
+    {
+      id: "safe-rollout",
+      label: "Rule Configuration",
+      hidden: ruleType !== "safe-rollout",
+      blocked: saveBlocked,
+      aboveFooterContent: ruleBanner,
+      content: withPrefix(
+        <SafeRolloutFields
+          feature={feature}
+          attributeProjects={effectiveAttributeProjects}
+          savedGroupProjects={savedGroupProjects}
+          attributeSelectIndicator={attributeScopeToggle}
+          environment={environment}
+          defaultValues={defaultValues}
+          setPrerequisiteTargetingSdkIssues={setPrerequisiteTargetingSdkIssues}
+          isCyclic={isCyclic}
+          cyclicFeatureId={cyclicFeatureId}
+          conditionKey={conditionKey}
+          scheduleToggleEnabled={scheduleToggleEnabled}
+          setScheduleToggleEnabled={setScheduleToggleEnabled}
+          mode={mode}
+          isDraft={!safeRollout?.startedAt}
+          envScope={envScopeProps}
+          projectScope={projectScopeProps}
+          onRuleCyclicChange={onRuleCyclicChange}
+        />,
+      ),
+    },
+    {
+      id: "existing-experiment",
+      label: "Experiment",
+      hidden: !(
+        (ruleType === "experiment-ref" || ruleType === "experiment") &&
+        experimentType === "experiment"
+      ),
+      blocked: saveBlocked,
+      aboveFooterContent: ruleBanner,
+      content: withPrefix(
+        <ExperimentRefFields
+          kind="experiment"
+          feature={feature}
+          existingRule={mode === "edit"}
+          defaultValues={defaultValues}
+          changeRuleType={startNewFromExisting}
+          noSchedule={!defaultHasSchedule}
+          scheduleToggleEnabled={scheduleToggleEnabled}
+          setScheduleToggleEnabled={setScheduleToggleEnabled}
+          envScope={envScopeProps!}
+          projectScope={projectScopeProps}
+        />,
+      ),
+    },
+    {
+      id: "existing-bandit",
+      label: "Bandit",
+      hidden: !(
+        (ruleType === "experiment-ref" || ruleType === "experiment") &&
+        experimentType === "bandit"
+      ),
+      blocked: saveBlocked,
+      aboveFooterContent: ruleBanner,
+      content: withPrefix(
+        <ExperimentRefFields
+          kind="bandit"
+          feature={feature}
+          existingRule={mode === "edit"}
+          changeRuleType={startNewFromExisting}
+          envScope={envScopeProps!}
+          projectScope={projectScopeProps}
+        />,
+      ),
+    },
+    ...["Overview", "Traffic", "Targeting", "Metrics"].map(
+      (label, i): ModalPage => ({
+        id: `new-${i}`,
+        label,
+        hidden: !showNewExperiment && !showNewBandit,
+        // Targeting holds its own errors; the rest only stop the save.
+        blocked:
+          i === 3
+            ? saveBlocked
+            : i === 2
+              ? isCyclic || prerequisiteTargetingSdkIssues
+              : false,
+        aboveFooterContent: ruleBanner,
+        content: withPrefix(
+          showNewBandit ? (
+            <BanditRefNewFields
+              step={i}
+              source="rule"
               feature={feature}
+              project={feature.project}
               attributeProjects={effectiveAttributeProjects}
               savedGroupProjects={savedGroupProjects}
               attributeSelectIndicator={attributeScopeToggle}
-              environments={environments.map((e) => e.id)}
-              hashAttribute={form.watch("hashAttribute") as string}
-              setHashAttribute={(v) => form.setValue("hashAttribute", v)}
-              seed={form.watch("seed") as string}
-              setSeed={(v) => form.setValue("seed", v)}
-              hashVersion={form.watch("hashVersion") as 1 | 2 | undefined}
-              setHashVersion={(v: 1 | 2) => form.setValue("hashVersion", v)}
-              attributeSchema={attributeSchema}
-              ruleId={form.watch("id") as string}
-              featureId={feature.id}
-              sparse={!!form.watch("sparse")}
+              environments={effectiveEnvList}
+              prerequisiteValue={form.watch("prerequisites") || []}
+              setPrerequisiteValue={(prerequisites) =>
+                form.setValue("prerequisites", prerequisites)
+              }
+              setPrerequisiteTargetingSdkIssues={
+                setPrerequisiteTargetingSdkIssues
+              }
+              isCyclic={isCyclic}
+              cyclicFeatureId={cyclicFeatureId}
+              savedGroupValue={form.watch("savedGroups") || []}
+              setSavedGroupValue={(savedGroups) =>
+                form.setValue("savedGroups", savedGroups)
+              }
+              defaultConditionValue={form.watch("condition") || ""}
+              setConditionValue={(value) => form.setValue("condition", value)}
+              conditionKey={conditionKey}
+              coverage={form.watch("coverage") || 0}
+              setCoverage={(coverage) => form.setValue("coverage", coverage)}
+              setWeight={(i, weight) =>
+                form.setValue(`values.${i}.weight`, weight)
+              }
+              variations={
+                form
+                  .watch("values")
+                  ?.map((v: ExperimentValue & { id?: string }) => {
+                    return {
+                      value: v.value || "",
+                      name: v.name,
+                      weight: v.weight,
+                      id: v.id || generateVariationId(),
+                    };
+                  }) || []
+              }
+              setVariations={(variations) =>
+                form.setValue("values", variations)
+              }
+              disableBanditConversionWindow={disableBanditConversionWindow}
+              setDisableBanditConversionWindow={
+                setDisableBanditConversionWindow
+              }
+              customFields={customFields}
+              customFieldValues={customFieldValues}
+              setCustomFields={(value) => form.setValue("customFields", value)}
+              envScope={i === 0 ? envScopeProps : undefined}
+              projectScope={i === 0 ? projectScopeProps : undefined}
+              onRuleCyclicChange={onRuleCyclicChange}
             />
-          </Page>
-        )}
+          ) : (
+            <ExperimentRefNewFields
+              step={i}
+              source="rule"
+              // Experiment start and stop schedules replace rule dates;
+              // only a rule that already has them keeps the inputs.
+              noSchedule={!defaultHasSchedule}
+              feature={feature}
+              project={feature.project}
+              attributeProjects={effectiveAttributeProjects}
+              savedGroupProjects={savedGroupProjects}
+              attributeSelectIndicator={attributeScopeToggle}
+              environments={effectiveEnvList}
+              defaultValues={defaultValues}
+              prerequisiteValue={form.watch("prerequisites") || []}
+              setPrerequisiteValue={(prerequisites) =>
+                form.setValue("prerequisites", prerequisites)
+              }
+              setPrerequisiteTargetingSdkIssues={
+                setPrerequisiteTargetingSdkIssues
+              }
+              isCyclic={isCyclic}
+              cyclicFeatureId={cyclicFeatureId}
+              savedGroupValue={form.watch("savedGroups") || []}
+              setSavedGroupValue={(savedGroups) =>
+                form.setValue("savedGroups", savedGroups)
+              }
+              defaultConditionValue={form.watch("condition") || ""}
+              setConditionValue={(value) => form.setValue("condition", value)}
+              conditionKey={conditionKey}
+              scheduleToggleEnabled={scheduleToggleEnabled}
+              setScheduleToggleEnabled={setScheduleToggleEnabled}
+              coverage={form.watch("coverage") || 0}
+              setCoverage={(coverage) => form.setValue("coverage", coverage)}
+              setWeight={(i, weight) =>
+                form.setValue(`values.${i}.weight`, weight)
+              }
+              variations={
+                form
+                  .watch("values")
+                  ?.map((v: ExperimentValue & { id?: string }) => {
+                    return {
+                      value: v.value || "",
+                      name: v.name,
+                      weight: v.weight,
+                      id: v.id || generateVariationId(),
+                    };
+                  }) || []
+              }
+              setVariations={(variations) =>
+                form.setValue("values", variations)
+              }
+              variationValuesAsIds={false}
+              hideVariationIds={true}
+              startEditingIndexes={true}
+              orgStickyBucketing={orgStickyBucketing}
+              customFields={customFields}
+              customFieldValues={customFieldValues}
+              setCustomFields={(value) => form.setValue("customFields", value)}
+              envScope={i === 0 ? envScopeProps : undefined}
+              projectScope={i === 0 ? projectScopeProps : undefined}
+              onRuleCyclicChange={onRuleCyclicChange}
+            />
+          ),
+        ),
+      }),
+    ),
+  ];
 
-        {ruleType === "safe-rollout" && (
-          <SafeRolloutFields
-            feature={feature}
-            attributeProjects={effectiveAttributeProjects}
-            savedGroupProjects={savedGroupProjects}
-            attributeSelectIndicator={attributeScopeToggle}
-            environment={environment}
-            defaultValues={defaultValues}
-            setPrerequisiteTargetingSdkIssues={
-              setPrerequisiteTargetingSdkIssues
-            }
-            isCyclic={isCyclic}
-            cyclicFeatureId={cyclicFeatureId}
-            conditionKey={conditionKey}
-            scheduleToggleEnabled={scheduleToggleEnabled}
-            setScheduleToggleEnabled={setScheduleToggleEnabled}
-            mode={mode}
-            isDraft={!safeRollout?.startedAt}
-            envScope={envScopeProps}
-            projectScope={projectScopeProps}
-            onRuleCyclicChange={onRuleCyclicChange}
-          />
-        )}
-
-        {(ruleType === "experiment-ref" || ruleType === "experiment") &&
-        experimentType === "experiment" ? (
-          <ExperimentRefFields
-            kind="experiment"
-            feature={feature}
-            existingRule={mode === "edit"}
-            defaultValues={defaultValues}
-            changeRuleType={changeRuleType}
-            noSchedule={!defaultHasSchedule}
-            scheduleToggleEnabled={scheduleToggleEnabled}
-            setScheduleToggleEnabled={setScheduleToggleEnabled}
-            envScope={envScopeProps!}
-            projectScope={projectScopeProps}
-          />
-        ) : null}
-
-        {(ruleType === "experiment-ref" || ruleType === "experiment") &&
-        experimentType === "bandit" ? (
-          <ExperimentRefFields
-            kind="bandit"
-            feature={feature}
-            existingRule={mode === "edit"}
-            changeRuleType={changeRuleType}
-            envScope={envScopeProps!}
-            projectScope={projectScopeProps}
-          />
-        ) : null}
-
-        {(ruleType === "experiment-ref-new" &&
-          experimentType === "experiment") ||
-        ruleType === "experiment"
-          ? ["Overview", "Traffic", "Targeting", "Metrics"].map((p, i) => (
-              <Page display={p} key={i}>
-                <ExperimentRefNewFields
-                  step={i}
-                  source="rule"
-                  // Experiment start and stop schedules replace rule dates;
-                  // only a rule that already has them keeps the inputs.
-                  noSchedule={!defaultHasSchedule}
-                  feature={feature}
-                  project={feature.project}
-                  attributeProjects={effectiveAttributeProjects}
-                  savedGroupProjects={savedGroupProjects}
-                  attributeSelectIndicator={attributeScopeToggle}
-                  environments={effectiveEnvList}
-                  defaultValues={defaultValues}
-                  prerequisiteValue={form.watch("prerequisites") || []}
-                  setPrerequisiteValue={(prerequisites) =>
-                    form.setValue("prerequisites", prerequisites)
-                  }
-                  setPrerequisiteTargetingSdkIssues={
-                    setPrerequisiteTargetingSdkIssues
-                  }
-                  isCyclic={isCyclic}
-                  cyclicFeatureId={cyclicFeatureId}
-                  savedGroupValue={form.watch("savedGroups") || []}
-                  setSavedGroupValue={(savedGroups) =>
-                    form.setValue("savedGroups", savedGroups)
-                  }
-                  defaultConditionValue={form.watch("condition") || ""}
-                  setConditionValue={(value) =>
-                    form.setValue("condition", value)
-                  }
-                  conditionKey={conditionKey}
-                  scheduleToggleEnabled={scheduleToggleEnabled}
-                  setScheduleToggleEnabled={setScheduleToggleEnabled}
-                  coverage={form.watch("coverage") || 0}
-                  setCoverage={(coverage) =>
-                    form.setValue("coverage", coverage)
-                  }
-                  setWeight={(i, weight) =>
-                    form.setValue(`values.${i}.weight`, weight)
-                  }
-                  variations={
-                    form
-                      .watch("values")
-                      ?.map((v: ExperimentValue & { id?: string }) => {
-                        return {
-                          value: v.value || "",
-                          name: v.name,
-                          weight: v.weight,
-                          id: v.id || generateVariationId(),
-                        };
-                      }) || []
-                  }
-                  setVariations={(variations) =>
-                    form.setValue("values", variations)
-                  }
-                  variationValuesAsIds={false}
-                  hideVariationIds={true}
-                  startEditingIndexes={true}
-                  orgStickyBucketing={orgStickyBucketing}
-                  customFields={customFields}
-                  customFieldValues={customFieldValues}
-                  setCustomFields={(value) =>
-                    form.setValue("customFields", value)
-                  }
-                  envScope={i === 0 ? envScopeProps : undefined}
-                  projectScope={i === 0 ? projectScopeProps : undefined}
-                  onRuleCyclicChange={onRuleCyclicChange}
-                />
-              </Page>
-            ))
-          : null}
-
-        {ruleType === "experiment-ref-new" && experimentType === "bandit"
-          ? ["Overview", "Traffic", "Targeting", "Metrics"].map((p, i) => (
-              <Page display={p} key={i}>
-                <BanditRefNewFields
-                  step={i}
-                  source="rule"
-                  feature={feature}
-                  project={feature.project}
-                  attributeProjects={effectiveAttributeProjects}
-                  savedGroupProjects={savedGroupProjects}
-                  attributeSelectIndicator={attributeScopeToggle}
-                  environments={effectiveEnvList}
-                  prerequisiteValue={form.watch("prerequisites") || []}
-                  setPrerequisiteValue={(prerequisites) =>
-                    form.setValue("prerequisites", prerequisites)
-                  }
-                  setPrerequisiteTargetingSdkIssues={
-                    setPrerequisiteTargetingSdkIssues
-                  }
-                  isCyclic={isCyclic}
-                  cyclicFeatureId={cyclicFeatureId}
-                  savedGroupValue={form.watch("savedGroups") || []}
-                  setSavedGroupValue={(savedGroups) =>
-                    form.setValue("savedGroups", savedGroups)
-                  }
-                  defaultConditionValue={form.watch("condition") || ""}
-                  setConditionValue={(value) =>
-                    form.setValue("condition", value)
-                  }
-                  conditionKey={conditionKey}
-                  coverage={form.watch("coverage") || 0}
-                  setCoverage={(coverage) =>
-                    form.setValue("coverage", coverage)
-                  }
-                  setWeight={(i, weight) =>
-                    form.setValue(`values.${i}.weight`, weight)
-                  }
-                  variations={
-                    form
-                      .watch("values")
-                      ?.map((v: ExperimentValue & { id?: string }) => {
-                        return {
-                          value: v.value || "",
-                          name: v.name,
-                          weight: v.weight,
-                          id: v.id || generateVariationId(),
-                        };
-                      }) || []
-                  }
-                  setVariations={(variations) =>
-                    form.setValue("values", variations)
-                  }
-                  disableBanditConversionWindow={disableBanditConversionWindow}
-                  setDisableBanditConversionWindow={
-                    setDisableBanditConversionWindow
-                  }
-                  customFields={customFields}
-                  customFieldValues={customFieldValues}
-                  setCustomFields={(value) =>
-                    form.setValue("customFields", value)
-                  }
-                  envScope={i === 0 ? envScopeProps : undefined}
-                  projectScope={i === 0 ? projectScopeProps : undefined}
-                  onRuleCyclicChange={onRuleCyclicChange}
-                />
-              </Page>
-            ))
-          : null}
-      </PagedModal>
+  const modalContent = (
+    <FormProvider {...form}>
+      <ModalPaged
+        open={true}
+        trackingEventModalType={
+          page === "rule-type"
+            ? "feature-rule-overview"
+            : trackingEventModalType
+        }
+        close={close}
+        size="lg"
+        header={
+          page === "rule-type" ? (
+            "New Rule"
+          ) : ruleType === "experiment-ref-new" ? (
+            <>
+              {headerText}
+              <DocHeaderIcon docSection="experimentConfiguration" />
+            </>
+          ) : (
+            headerText
+          )
+        }
+        page={page}
+        setPage={setPage}
+        showSteps={
+          hasRampPage ||
+          ruleType === "experiment-ref-new" ||
+          ruleType === "experiment"
+        }
+        pages={pages}
+        cta="Save to Draft"
+        submit={submit}
+      />
     </FormProvider>
   );
 

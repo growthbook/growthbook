@@ -429,7 +429,6 @@ export default function IdentifierModal({
           legacyLabelFormatting={false}
           value={tags}
           onChange={setTags}
-          autoFocus={false}
         />
         {availableCustomFields.length > 0 && (
           <CustomFieldInput
