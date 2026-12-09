@@ -12,6 +12,12 @@
     opacity: 1;
     pointer-events: auto;
   }
+
+  // Touch screens have no hover, so it would never show.
+  @media (hover: none) {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 // Radix's solid hover is one step (red-9 -> red-10), too subtle over a photo.

@@ -141,6 +141,9 @@ main {
 
 body {
   -webkit-font-smoothing: antialiased;
+  // No browser box flashed over what's tapped, as Radix does for its own
+  // controls: a control shows its own pressed state.
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--background-color);
   color: var(--text-color-main);
   &.no-scroll {
@@ -1241,6 +1244,11 @@ main.main {
       transition: all 0.3s cubic-bezier(0.685, 0.0473, 0.346, 1);
     }
     opacity: 0;
+
+    // Touch screens have no hover, so it would never show.
+    @media (hover: none) {
+      opacity: 1;
+    }
   }
   &:hover {
     .show-target {
@@ -2339,7 +2347,8 @@ main.main {
   }
 }
 
-@media (min-width: 992px) {
+// Only where something can hover; touch screens would never show them.
+@media (min-width: 992px) and (hover: hover) {
   .tr-hover {
     visibility: hidden;
   }
@@ -3958,6 +3967,11 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
+// Ace's "…" edit menu for touch screens, over the code beside the cursor.
+// Important over the display Ace sets inline.
+.ace_mobile-menu {
+  display: none !important;
+}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;

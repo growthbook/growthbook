@@ -61,3 +61,13 @@
 .lines :global(.rt-ScrollAreaViewport) > * {
   padding-right: var(--space-3);
 }
+
+// Touch screens have no hover, so they would never show.
+@media (hover: none) {
+  .hoverActions .actions,
+  .hoverActions
+    .value:not(:hover):not(:has(:focus-visible)):not(:has([data-state="open"]))
+    > .actions {
+    opacity: 1;
+  }
+}
