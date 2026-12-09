@@ -4,6 +4,7 @@ import { DataSourceInterface } from "shared/types/datasource";
 import {
   ExplorationConfig,
   FeatureUsageRange,
+  FeatureUsageGraphResult,
   FeatureUsageResultInterface,
   FeatureUsageResultRow,
 } from "shared/validators";
@@ -22,6 +23,7 @@ import {
   FEATURE_USAGE_LIVE_REFRESH_SECONDS,
 } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
+import { readFeatureUsageRows } from "back-end/src/models/FeatureUsageResultModel";
 import { logger } from "back-end/src/util/logger";
 
 // Any viewer runs the query when the saved result is older than the cache
@@ -83,7 +85,7 @@ export function getFeatureUsageDateRange(range: FeatureUsageRange): {
 }
 
 // Bumped when the graph query's results change shape, so saved ones rerun
-const GRAPH_QUERY_VERSION = 3;
+const GRAPH_QUERY_VERSION = 4;
 
 /** Changes when the Data Source's feature usage query or its mapping does. */
 export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
@@ -133,10 +135,7 @@ export const FEATURE_USAGE_QUERY_FAILED =
   "Failed to load evaluations for this Data Source.";
 
 export type FeatureUsageGraphResponse = {
-  result: Pick<
-    FeatureUsageResultInterface,
-    "bucket" | "start" | "end" | "rows" | "dateUpdated" | "ranAt"
-  > | null;
+  result: FeatureUsageGraphResult | null;
   error?: string;
 };
 
@@ -178,7 +177,7 @@ export async function getFeatureUsageGraph(
       end: result.end,
       dateUpdated: result.dateUpdated,
       ranAt: result.ranAt,
-      rows: sumEnvironments(result.rows, environments),
+      rows: sumEnvironments(readFeatureUsageRows(result), environments),
     },
     error: error ?? (result?.error ? FEATURE_USAGE_QUERY_FAILED : undefined),
   });

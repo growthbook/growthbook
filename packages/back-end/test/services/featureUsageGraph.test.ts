@@ -15,6 +15,10 @@ import {
   getFeatureUsageQueryHash,
   sumEnvironments,
 } from "back-end/src/services/featureUsageGraph";
+import {
+  readFeatureUsageRows,
+  storeFeatureUsageRows,
+} from "back-end/src/models/FeatureUsageResultModel";
 import { ReqContext } from "back-end/types/request";
 
 const now = new Date("2026-11-30T15:42:10Z");
@@ -408,7 +412,7 @@ describe("getFeatureUsageGraph with picked environments", () => {
       range: "30d",
       bucket: "day",
       start: range.start,
-      rows,
+      ...storeFeatureUsageRows(rows),
       queryHash: getFeatureUsageQueryHash(datasource),
       ranAt: new Date(),
     };
@@ -479,6 +483,7 @@ describe("getFeatureUsageGraph after a failed query", () => {
       range: "30d",
       bucket: "day",
       start: range.start,
+      values: [],
       rows: [],
       queryHash: getFeatureUsageQueryHash(datasource),
       error: "Syntax error: Unexpected identifier SELEC at [1:1]",
@@ -496,6 +501,31 @@ describe("getFeatureUsageGraph after a failed query", () => {
     );
     expect(response.error).toBe(FEATURE_USAGE_QUERY_FAILED);
     expect(JSON.stringify(response)).not.toMatch(/SELEC/);
+  });
+});
+
+describe("storeFeatureUsageRows", () => {
+  it("saves each value once and reads the rows back unchanged", () => {
+    const big = JSON.stringify({ payload: "x".repeat(2000) });
+    const rows = [
+      {
+        t: "2026-11-29",
+        environment: "production",
+        value: big,
+        evaluations: 3,
+      },
+      { t: "2026-11-30", environment: "staging", value: big, evaluations: 2 },
+      {
+        t: "2026-11-30",
+        environment: "production",
+        value: "{}",
+        evaluations: 1,
+      },
+    ];
+    const stored = storeFeatureUsageRows(rows);
+    expect(stored.values).toEqual([big, "{}"]);
+    expect(JSON.stringify(stored).length).toBeLessThan(big.length + 500);
+    expect(readFeatureUsageRows(stored)).toEqual(rows);
   });
 });
 

@@ -4,7 +4,7 @@ import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   FeatureUsageRange,
   featureUsageRanges,
-  FeatureUsageResultInterface,
+  FeatureUsageGraphResult,
   FeatureUsageResultRow,
 } from "shared/validators";
 import {
@@ -24,10 +24,7 @@ export type ChartType = "bar" | "area";
 export type Breakdown = "value" | "source" | "rule";
 
 export type FeatureUsageResponse = {
-  result: Pick<
-    FeatureUsageResultInterface,
-    "bucket" | "start" | "end" | "rows" | "dateUpdated" | "ranAt"
-  > | null;
+  result: FeatureUsageGraphResult | null;
   error?: string;
 };
 

@@ -1,6 +1,7 @@
 import {
   FeatureUsageRange,
   FeatureUsageResultInterface,
+  FeatureUsageResultRow,
   featureUsageResultValidator,
 } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
@@ -29,6 +30,35 @@ type ResultKey = {
   datasource: string;
   range: FeatureUsageRange;
 };
+
+/** Rows as saved: each distinct value once, with rows pointing to it. */
+export function storeFeatureUsageRows(
+  rows: FeatureUsageResultRow[],
+): Pick<FeatureUsageResultInterface, "values" | "rows"> {
+  const values: string[] = [];
+  const positions = new Map<string, number>();
+  return {
+    values,
+    rows: rows.map(({ value, ...row }) => {
+      let valueIndex = positions.get(value);
+      if (valueIndex === undefined) {
+        valueIndex = values.push(value) - 1;
+        positions.set(value, valueIndex);
+      }
+      return { ...row, valueIndex };
+    }),
+  };
+}
+
+/** A saved result's rows with their values filled back in. */
+export function readFeatureUsageRows(
+  result: Pick<FeatureUsageResultInterface, "values" | "rows">,
+): FeatureUsageResultRow[] {
+  return result.rows.map(({ valueIndex, ...row }) => ({
+    ...row,
+    value: result.values[valueIndex] ?? "",
+  }));
+}
 
 // Access is checked by the caller against the Feature Flag and Data Source
 export class FeatureUsageResultModel extends BaseClass {
@@ -62,16 +92,18 @@ export class FeatureUsageResultModel extends BaseClass {
    */
   public async save(
     key: ResultKey,
-    result:
-      | Pick<
+    run:
+      | (Pick<
           FeatureUsageResultInterface,
-          "bucket" | "start" | "end" | "rows" | "queryHash"
-        >
+          "bucket" | "start" | "end" | "queryHash"
+        > & { rows: FeatureUsageResultRow[] })
       | (Pick<
           FeatureUsageResultInterface,
           "bucket" | "start" | "end" | "queryHash"
         > & { error: string }),
   ): Promise<FeatureUsageResultInterface> {
+    const result =
+      "rows" in run ? { ...run, ...storeFeatureUsageRows(run.rows) } : run;
     const existing = await this.getLatest(key);
     const update = (saved: FeatureUsageResultInterface | null) =>
       "error" in result
@@ -79,6 +111,7 @@ export class FeatureUsageResultModel extends BaseClass {
           ? { error: result.error, failedAt: new Date() }
           : {
               ...result,
+              values: [],
               rows: [],
               ranAt: undefined,
               failedAt: new Date(),
@@ -96,6 +129,7 @@ export class FeatureUsageResultModel extends BaseClass {
       return await this._createOne({
         ...key,
         ...result,
+        values: "values" in result ? result.values : [],
         rows: "rows" in result ? result.rows : [],
         ...("error" in result
           ? { failedAt: new Date() }
@@ -117,7 +151,11 @@ export class FeatureUsageResultModel extends BaseClass {
   public async prune(feature: string, keep: number, staleBefore: Date) {
     const results = await this._find(
       { feature },
-      { sort: { dateUpdated: -1 }, skip: keep, projection: { rows: 0 } },
+      {
+        sort: { dateUpdated: -1 },
+        skip: keep,
+        projection: { values: 0, rows: 0 },
+      },
     );
     await Promise.all(
       results

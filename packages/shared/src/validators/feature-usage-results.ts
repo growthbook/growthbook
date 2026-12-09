@@ -22,6 +22,14 @@ export const featureUsageResultRowValidator = z.object({
 });
 
 /**
+ * A row as saved: its value is a position in the result's `values`, since
+ * long JSON values would otherwise repeat in every row.
+ */
+export const featureUsageStoredRowValidator = featureUsageResultRowValidator
+  .omit({ value: true })
+  .extend({ valueIndex: z.number() });
+
+/**
  * The latest evaluation counts for a Feature Flag, saved per Data Source and
  * range. Rows cover every environment, so picking environments runs no query.
  */
@@ -33,7 +41,9 @@ export const featureUsageResultValidator = baseSchema.extend({
   /** The first and last instants counted, from Product Analytics' date range */
   start: z.date(),
   end: z.date().optional(),
-  rows: z.array(featureUsageResultRowValidator),
+  /** Each distinct value once, in the order rows refer to them */
+  values: z.array(z.string()),
+  rows: z.array(featureUsageStoredRowValidator),
   /** A hash of the feature usage query and mapping the rows came from */
   queryHash: z.string().optional(),
   /** When the query last succeeded */
@@ -47,6 +57,15 @@ export type FeatureUsageRange = z.infer<typeof featureUsageRangeValidator>;
 export type FeatureUsageResultRow = z.infer<
   typeof featureUsageResultRowValidator
 >;
+export type FeatureUsageStoredRow = z.infer<
+  typeof featureUsageStoredRowValidator
+>;
 export type FeatureUsageResultInterface = z.infer<
   typeof featureUsageResultValidator
 >;
+
+/** A saved result as the graph endpoint returns it, with values in each row. */
+export type FeatureUsageGraphResult = Pick<
+  FeatureUsageResultInterface,
+  "bucket" | "start" | "end" | "dateUpdated" | "ranAt"
+> & { rows: FeatureUsageResultRow[] };
