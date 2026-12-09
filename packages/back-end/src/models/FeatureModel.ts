@@ -270,6 +270,9 @@ const featureSchema = new mongoose.Schema({
 featureSchema.index({ id: 1, organization: 1 }, { unique: true });
 featureSchema.index({ organization: 1, project: 1 });
 featureSchema.index({ organization: 1, targetingProjects: 1 });
+featureSchema.index({ organization: 1, targetingAllProjects: 1 });
+// The scheduled-features poller runs across organizations.
+featureSchema.index({ nextScheduledUpdate: 1 });
 
 type FeatureDocument = mongoose.Document & LegacyFeatureInterface;
 
@@ -781,6 +784,8 @@ async function getAllFeaturesProjected(
 
 // Mongo pre-filter mirroring canReadTargetingScopedResource (project,
 // targetingProjects, or all-projects flag), so targeting-only features survive.
+// Every arm needs its own { organization, <field> } index, or the planner
+// cannot union them and scans the whole organization.
 function targetingScopedProjectArms(projects: string[]) {
   return [
     { project: { $in: projects } },

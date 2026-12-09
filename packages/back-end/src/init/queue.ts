@@ -21,7 +21,6 @@ import updateLicenseJob, {
   queueUpdateLicense,
 } from "back-end/src/jobs/updateLicense";
 import deleteOldAgendaJobs from "back-end/src/jobs/deleteOldAgendaJobs";
-import { logger } from "back-end/src/util/logger";
 import addSafeRolloutSnapshotJob from "back-end/src/jobs/addSafeRolloutSnapshotJob";
 import addDashboardUpdateJob from "back-end/src/jobs/updateDashboards";
 import addHoldoutUpdateJob from "back-end/src/jobs/updateHoldoutStatus";
@@ -74,12 +73,6 @@ export async function queueInit() {
   await addMigrateManagedWarehouseJob(agenda);
   await addRecreateManagedWarehouseTablesJob(agenda);
   initRampScheduleHooks();
-  // Make sure we have index needed to delete efficiently
-  agenda._collection
-    .createIndex({ lastFinishedAt: 1, nextRunAt: 1 })
-    .catch((e) => {
-      logger.error("Error creating index needed for deleteOldAgendaJobs: " + e);
-    });
   deleteOldAgendaJobs(agenda);
 
   // Agenda only runs jobs this process has defined. Define the event

@@ -6,7 +6,9 @@ import Agenda, {
   Processor,
 } from "agenda";
 import mongoose from "mongoose";
+import type { IndexSpecification } from "mongodb";
 import { parseEnvInt } from "shared/util";
+import { logger } from "back-end/src/util/logger";
 import { trackJob } from "./tracing";
 import { addJobLifecycleChecks } from "./jobLifecycle";
 import { runAsRequestSource } from "./growthbook";
@@ -57,3 +59,12 @@ export const getAgendaInstance = (): Agenda => {
 
   return agendaInstance;
 };
+
+/**
+ * Builds a index on the agendaJobs collection in the background.
+ */
+export function ensureAgendaIndex(agenda: Agenda, keys: IndexSpecification) {
+  agenda._collection.createIndex(keys).catch((err) => {
+    logger.error({ err, keys }, "Error creating agendaJobs index");
+  });
+}

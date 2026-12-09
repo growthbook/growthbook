@@ -2,6 +2,7 @@ import Agenda, { Job } from "agenda";
 import { isEqual } from "lodash";
 import { isPermissionError } from "shared/util";
 import type { ExperimentInterface } from "shared/types/experiment";
+import { ensureAgendaIndex } from "back-end/src/services/queueing";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { logger } from "back-end/src/util/logger";
 import {
@@ -72,6 +73,9 @@ export default async function (agenda: Agenda) {
   });
 
   agenda.define(UPDATE_SINGLE_EXPERIMENT_STATUS, updateSingleExperimentStatus);
+  // For the job.unique upsert below. updateExperimentResults declares the
+  // same index.
+  ensureAgendaIndex(agenda, { experimentId: 1, name: 1, organization: 1 });
 
   await startUpdateJob();
 

@@ -1,6 +1,9 @@
 import { Agenda, Job, JobAttributesData } from "agenda";
 import { EventInterface } from "shared/types/events/event";
-import { getAgendaInstance } from "back-end/src/services/queueing";
+import {
+  ensureAgendaIndex,
+  getAgendaInstance,
+} from "back-end/src/services/queueing";
 import { webHooksEventHandler } from "back-end/src/events/handlers/webhooks/webHooksEventHandler";
 import { slackEventHandler } from "back-end/src/events/handlers/slack/slackEventHandler";
 import { getEvent } from "back-end/src/models/EventModel";
@@ -42,6 +45,8 @@ export class EventNotifier implements Notifier {
       "eventCreated",
       EventNotifier.jobHandler,
     );
+    // For the job.unique upsert in perform()
+    ensureAgendaIndex(agenda, { "data.eventId": 1, name: 1 });
     jobDefined = true;
   }
 
