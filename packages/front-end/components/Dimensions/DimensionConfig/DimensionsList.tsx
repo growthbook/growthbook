@@ -300,15 +300,24 @@ export default function DimensionsList() {
             title="Add your first dimension"
             description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
             leftButton={
-              !isManagedWarehouse &&
-              permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
+              isManagedWarehouse ? null : permissionsUtil.canUpdateDataSourceSettings(
+                  datasource,
+                ) ? (
                 <LinkButton
                   variant="outline"
                   href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
                 >
                   Edit assignment queries
                 </LinkButton>
-              ) : null
+              ) : (
+                <Tooltip content="You don't have permission to edit this Data Source's assignment queries.">
+                  <Flex display="inline-flex" tabIndex={0}>
+                    <Button variant="outline" disabled>
+                      Edit assignment queries
+                    </Button>
+                  </Flex>
+                </Tooltip>
+              )
             }
             rightButton={addButton}
           />
