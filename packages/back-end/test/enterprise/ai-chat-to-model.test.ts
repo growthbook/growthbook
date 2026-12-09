@@ -6,6 +6,7 @@ import {
   loadedSkills,
   nextCompaction,
   planCompaction,
+  RETRY_AFTER_TURNS,
   summaryMessage,
   summaryPrompt,
 } from "back-end/src/enterprise/services/conversation-compaction";
@@ -304,6 +305,19 @@ describe("planCompaction", () => {
       "skill-3",
       "skill-4",
     ]);
+  });
+
+  it("waits a few turns before retrying a failed summary", () => {
+    const failedAt = planCompaction(chat, undefined, over).old;
+    const failedThrough = failedAt[failedAt.length - 1].id;
+    const longer = (extra: number) => [
+      ...chat,
+      ...Array.from({ length: extra }, (_, i) => turn(5 + i, 100)).flat(),
+    ];
+    const plan = (extra: number) =>
+      planCompaction(longer(extra), undefined, over, failedThrough);
+    expect(plan(RETRY_AFTER_TURNS - 1).old).toEqual([]);
+    expect(plan(RETRY_AFTER_TURNS).old.length).toBeGreaterThan(failedAt.length);
   });
 
   it("skips a fold that would save little", () => {

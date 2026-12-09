@@ -9,6 +9,8 @@ export const COMPACT_AT_TOKENS = 40_000;
 export const KEEP_TURNS = 2;
 // Fold only when it removes this share of the history, so big kept turns don't cost a summary call every turn.
 const MIN_FOLD_SHARE = 1 / 4;
+// After a failed summary, wait this many newer turns before trying again.
+export const RETRY_AFTER_TURNS = 3;
 // A tool call's input and outcome are each cut to this; the replies carry what mattered.
 const TOOL_CHARS = 200;
 const clip = (text: string) =>
@@ -33,6 +35,7 @@ export function planCompaction(
   messages: AIChatMessage[],
   compaction: AIConversationCompaction | undefined,
   inputTokens: number,
+  failedThrough: string | null = null,
 ): {
   summary?: string;
   skills: string[];
@@ -52,7 +55,14 @@ export function planCompaction(
   }
   const cut = userTurns[userTurns.length - KEEP_TURNS];
   const old = recent.slice(0, cut);
-  if (size(old) < size(recent) * MIN_FOLD_SHARE) {
+  const failed = old.findIndex((m) => m.id === failedThrough);
+  const turnsSinceFailure = old
+    .slice(failed + 1)
+    .filter((m) => m.role === "user").length;
+  if (
+    size(old) < size(recent) * MIN_FOLD_SHARE ||
+    (failed >= 0 && turnsSinceFailure < RETRY_AFTER_TURNS)
+  ) {
     return { summary, skills, recent, old: [] };
   }
   return { summary, skills, recent: recent.slice(cut), old };

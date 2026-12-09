@@ -33,6 +33,7 @@ export interface ConversationBufferSnapshot {
   /** `null` means there is no parked mutation awaiting confirmation. */
   pendingAction: AIAgentPendingAction | null;
   lastInputTokens: number;
+  compactionFailedThrough: string | null;
 }
 
 export interface ConversationBuffer {
@@ -46,6 +47,7 @@ export interface ConversationBuffer {
   getPendingAction(): AIAgentPendingAction | undefined;
   getCompaction(): AIConversationCompaction | undefined;
   getLastInputTokens(): number;
+  getCompactionFailedThrough(): string | null;
 
   // Mutate (sync — safe to call from the streaming loop)
   appendMessages(messages: AIChatMessage[]): void;
@@ -57,6 +59,7 @@ export interface ConversationBuffer {
   /** In memory only: the caller writes the record itself. */
   setCompaction(compaction: AIConversationCompaction): void;
   setLastInputTokens(tokens: number): void;
+  setCompactionFailedThrough(messageId: string | null): void;
 
   /** Point-in-time snapshot of buffer state for persistence. */
   snapshot(): ConversationBufferSnapshot;
@@ -77,6 +80,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
   private pendingActionValue: AIAgentPendingAction | null;
   private compactionValue: AIConversationCompaction | null;
   private lastInputTokensValue: number;
+  private compactionFailedThroughValue: string | null;
 
   constructor(
     public readonly conversationId: string,
@@ -90,6 +94,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
       pendingAction?: AIAgentPendingAction | null;
       compaction?: AIConversationCompaction | null;
       lastInputTokens?: number;
+      compactionFailedThrough?: string | null;
     },
   ) {
     this.messages = init.messages;
@@ -102,6 +107,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
     this.pendingActionValue = init.pendingAction ?? null;
     this.compactionValue = init.compaction ?? null;
     this.lastInputTokensValue = init.lastInputTokens ?? 0;
+    this.compactionFailedThroughValue = init.compactionFailedThrough ?? null;
   }
 
   getMessages(): AIChatMessage[] {
@@ -176,6 +182,14 @@ export class LocalConversationBuffer implements ConversationBuffer {
     this.lastInputTokensValue = tokens;
   }
 
+  getCompactionFailedThrough(): string | null {
+    return this.compactionFailedThroughValue;
+  }
+
+  setCompactionFailedThrough(messageId: string | null): void {
+    this.compactionFailedThroughValue = messageId;
+  }
+
   snapshot(): ConversationBufferSnapshot {
     return {
       messages: this.messages,
@@ -187,6 +201,7 @@ export class LocalConversationBuffer implements ConversationBuffer {
       agentType: this.agentTypeValue,
       pendingAction: this.pendingActionValue,
       lastInputTokens: this.lastInputTokensValue,
+      compactionFailedThrough: this.compactionFailedThroughValue,
     };
   }
 }
@@ -243,6 +258,7 @@ export async function loadOrInitConversation(
       pendingAction: existing.pendingAction ?? null,
       compaction: existing.compaction ?? null,
       lastInputTokens: existing.lastInputTokens,
+      compactionFailedThrough: existing.compactionFailedThrough ?? null,
     });
   }
 
@@ -291,6 +307,7 @@ export async function persistConversation(
     agentType,
     pendingAction,
     lastInputTokens,
+    compactionFailedThrough,
   } = buffer.snapshot();
 
   const firstUserMsg = messages.find((m) => m.role === "user");
@@ -312,6 +329,7 @@ export async function persistConversation(
       agentType,
       pendingAction,
       lastInputTokens,
+      compactionFailedThrough,
     });
   } catch (err) {
     logger.error(err, "Failed to persist conversation to DB");

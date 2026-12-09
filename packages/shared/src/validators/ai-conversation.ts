@@ -234,6 +234,8 @@ export const aiConversationValidator = z
     compaction: aiConversationCompactionValidator.optional(),
     /** Input tokens of the latest model step: the whole request, system prompt and tools included. */
     lastInputTokens: z.number().optional(),
+    /** The last message of a fold whose summary failed, so it isn't retried every turn. */
+    compactionFailedThrough: z.string().nullable().optional(),
   })
   .strict();
 

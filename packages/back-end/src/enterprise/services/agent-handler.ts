@@ -535,7 +535,6 @@ async function executeAgentTurn<TParams>({
     // Inside the turn's heartbeats and cancellation, as a summary can take a while.
     const messagesForLLM = await compactedModelMessages(
       context,
-      config,
       buffer,
       overrideModel,
       abortController.signal,
@@ -970,9 +969,8 @@ async function resolvePendingAction(
 }
 
 // Long chats: older turns go to the model as a summary; the stored chat keeps them all.
-async function compactedModelMessages<TParams>(
+async function compactedModelMessages(
   context: ReqContext,
-  config: AgentConfig<TParams>,
   buffer: ConversationBuffer,
   overrideModel: AIModel | undefined,
   abortSignal: AbortSignal,
@@ -981,6 +979,7 @@ async function compactedModelMessages<TParams>(
     buffer.getMessages(),
     buffer.getCompaction(),
     buffer.getLastInputTokens(),
+    buffer.getCompactionFailedThrough(),
   );
   const { summary, skills, recent, old } = plan;
   const withSummary = (
@@ -997,7 +996,7 @@ async function compactedModelMessages<TParams>(
       context,
       instructions: SUMMARY_INSTRUCTIONS,
       prompt: summaryPrompt(summary, old),
-      type: config.promptType,
+      type: "chat-compaction",
       isDefaultPrompt: true,
       overrideModel,
       lowEffort: true,
@@ -1011,11 +1010,16 @@ async function compactedModelMessages<TParams>(
       compaction: next,
     });
     buffer.setCompaction(next);
+    buffer.setCompactionFailedThrough(null);
     // Stale until this turn's first step reports, so don't fold again on it.
     buffer.setLastInputTokens(0);
     return withSummary(next.summary, next.skills ?? [], recent);
   } catch (err) {
     logger.warn(err, "Conversation compaction failed; sending it uncompacted");
+    // A Stop isn't the summary failing.
+    if (!abortSignal.aborted) {
+      buffer.setCompactionFailedThrough(old[old.length - 1].id);
+    }
     return withSummary(summary, skills, [...old, ...recent]);
   }
 }
