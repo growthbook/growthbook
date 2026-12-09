@@ -135,11 +135,9 @@ import DetailsPanel, {
   useDetailsPanel,
 } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -2141,13 +2139,9 @@ export default function ConfigDetailPage(): React.ReactElement {
             )}
           </>
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        newDraft={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Config"
@@ -2181,7 +2175,6 @@ export default function ConfigDetailPage(): React.ReactElement {
                 onSelectRevision={selectRevision}
                 requiresApproval={approvalRequired}
                 context="header"
-                width={REVISION_SELECTOR_WIDTH_PX}
                 disabled={!!editsBlocked}
               />
             </div>

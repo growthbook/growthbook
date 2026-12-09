@@ -71,11 +71,9 @@ import { TabsTrigger } from "@/ui/Tabs";
 import SectionFrame from "@/components/SectionFrame";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -581,13 +579,9 @@ export default function ConstantDetailPage(): React.ReactElement {
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        newDraft={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Constant"
@@ -618,7 +612,6 @@ export default function ConstantDetailPage(): React.ReactElement {
                 onSelectRevision={selectRevision}
                 requiresApproval={approvalRequired}
                 context="header"
-                width={REVISION_SELECTOR_WIDTH_PX}
                 disabled={renaming}
               />
             </div>

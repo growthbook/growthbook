@@ -282,7 +282,12 @@ export function PanelSection({
   const [open, setOpen] = useState(true);
   return (
     <Box className={action ? revealsQuickEdit : undefined}>
-      <CollapseTrigger open={open} onOpenChange={setOpen} action={action}>
+      <CollapseTrigger
+        open={open}
+        onOpenChange={setOpen}
+        action={action}
+        caret="after"
+      >
         <Flex align="center" gap="2">
           <Text
             size="sm"

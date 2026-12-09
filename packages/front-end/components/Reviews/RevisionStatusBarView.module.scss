@@ -12,10 +12,25 @@
   align-items: center;
   column-gap: var(--space-3);
   row-gap: var(--space-1);
+  // Inset as the cards' content is below: a card's padding, and a border as
+  // wide as the card's, which zoom rounds the same way. Its actions end under
+  // the revision picker.
+  padding-inline: var(--space-5);
+  border-inline: 1px solid transparent;
 }
 
+// On the page content's edges, as on a phone.
+.row.flush {
+  padding-inline: 0;
+  border-inline: none;
+}
+
+// Short of room, the review badge wraps under the label, clear of the actions.
 .status {
   grid-area: status;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  min-width: 0;
 }
 
 .message {
@@ -40,6 +55,18 @@
   justify-self: end;
 }
 
+// The icon leads the message, which wraps beside the actions at any width.
+.row.bareIcon {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "message actions";
+
+  &.withError {
+    grid-template-areas:
+      "message actions"
+      "error error";
+  }
+}
+
 // Short of room, the message takes a line of its own under the status and
 // actions, rather than a narrow column between them.
 @container (max-width: 760px) {
@@ -55,5 +82,18 @@
       "status actions"
       "message message"
       "error error";
+  }
+}
+
+// On a phone the revision picker, on its own row just above, already shows
+// the badge, and the content starts where the title's does.
+@media (max-width: 767px) {
+  .badge {
+    display: none;
+  }
+
+  .row {
+    padding-inline: 0;
+    border-inline: none;
   }
 }

@@ -114,11 +114,9 @@ import SavedGroupDraftSelectorForChanges, {
 import SavedGroupDetailsPanel from "@/components/SavedGroups/SavedGroupDetailsPanel";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
@@ -1180,13 +1178,9 @@ export default function EditSavedGroupPage() {
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        newDraft={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Saved Group"
@@ -1217,7 +1211,6 @@ export default function EditSavedGroupPage() {
                 onSelectRevision={selectFlow}
                 requiresApproval={approvalRequired}
                 context="header"
-                width={REVISION_SELECTOR_WIDTH_PX}
                 disabled={renaming}
               />
             </div>

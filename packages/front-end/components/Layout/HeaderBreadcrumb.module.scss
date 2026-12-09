@@ -78,12 +78,12 @@
   white-space: nowrap;
 }
 
-// Below 1180px the section shrinks first, so the current page stays readable.
+// Below 1180px the section keeps its name, which a few letters wouldn't give,
+// and the current page truncates instead.
 @media (max-width: 1180px) {
   .breadcrumb > a {
     display: flex;
-    flex-shrink: 10000;
-    min-width: 40px;
+    flex-shrink: 0;
   }
   .currentCrumb {
     min-width: 72px;

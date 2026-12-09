@@ -33,6 +33,7 @@ import {
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { format } from "date-fns-tz";
 import clsx from "clsx";
+import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
@@ -71,14 +72,18 @@ import PhaseSelector from "@/components/Experiment/PhaseSelector";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
-import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
+import {
+  DETAILS_TOGGLE_OVERHANG_PX,
+  DetailsPanelToggle,
+} from "@/components/CollapsiblePanelLayout";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import { hasHealthData } from "@/components/HealthTab/constants";
 import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
 import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import EditableTitle, {
   editableTitleSlot,
-  titleInline,
+  TitleBadges,
 } from "@/components/Layout/EditableTitle";
 import ExperimentActionButtons from "./ExperimentActionButtons";
 import { revealsQuickEdit } from "./QuickEditButton";
@@ -218,6 +223,7 @@ export default function ExperimentHeader({
   editSchedule,
 }: Props) {
   const { apiCall } = useAuth();
+  const titleBarRef = useStackedTitleBar();
   const { hasCommercialFeature, settings } = useUser();
   const publicSharingDisabled = !!settings?.disablePublicSharing;
   const { watchedExperiments, refreshWatching } = useWatching();
@@ -561,12 +567,14 @@ export default function ExperimentHeader({
     );
     return runtime || dates.length ? dateList(dates, runtime) : null;
   };
+  // Narrow, the date item moves from the tab row to the buttons' row.
+  const narrow = useMediaQuery("(max-width: 767px)");
   const datesBox = useRef<HTMLDivElement>(null);
   // Off with the dashboard, so it measures the box anew once the tabs show it.
   const datesCut = useIsOverflowingX(
     datesBox,
     !hasMultiplePhases && !showDashboardView,
-    shownDates.map(({ value }) => value).join(),
+    `${shownDates.map(({ value }) => value).join()}${narrow}`,
   );
   // Breaks only between dates, never inside one, or keeps to one line. Its
   // tooltip adds what the line leaves out, or, cut short, has every date.
@@ -601,6 +609,32 @@ export default function ExperimentHeader({
       </Tooltip>
     );
   };
+  // One date item at a time: the phases, or the dates.
+  const dateItem = hasMultiplePhases ? (
+    <Text size="md">
+      <PhaseSelector
+        phase={phase}
+        phases={experiment.phases}
+        isBandit={experiment.type === "multi-armed-bandit"}
+        isHoldout={experiment.type === "holdout"}
+        holdout={holdout}
+        details={phaseDetails}
+      />
+    </Text>
+  ) : (
+    // Short of room, it ends in an ellipsis; its tooltip has every date.
+    <Box
+      ref={datesBox}
+      minWidth="0"
+      style={{
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {datesLine(true)}
+    </Box>
+  );
   const startGate = useStartGate({
     experiment,
     linkedFeatures,
@@ -988,51 +1022,59 @@ export default function ExperimentHeader({
       )}
 
       <PageBleed className="position-relative pb-2">
-        <Flex direction="row" align="start" justify="between" gap="5">
-          <Box className={clsx(revealsQuickEdit, editableTitleSlot)}>
-            <EditableTitle
-              key={experiment.id}
-              title={experiment.name}
-              name={experiment.name}
-              onRename={
-                canEditExperiment && !isHoldout ? renameExperiment : null
-              }
-              renameBlockedReason={editsBlocked}
+        <Flex
+          align="start"
+          gap="4"
+          mt={{ initial: "-2", sm: "0" }}
+          className="details-title-bar"
+          ref={titleBarRef}
+        >
+          {/* Narrow, the buttons take a row of their own: the title sits nearer
+            the header, and further from them. */}
+          <Flex
+            direction="row"
+            align="start"
+            justify="between"
+            gapX="5"
+            gapY={{ initial: "3", sm: "2" }}
+            flexGrow="1"
+            minWidth="0"
+            className="details-title-row"
+          >
+            <Box
+              className={clsx(
+                "details-title",
+                revealsQuickEdit,
+                editableTitleSlot,
+              )}
             >
-              <Flex
-                as="span"
-                display="inline-flex"
-                align="center"
-                style={titleInline}
+              <EditableTitle
+                key={experiment.id}
+                title={experiment.name}
+                name={experiment.name}
+                onRename={
+                  canEditExperiment && !isHoldout ? renameExperiment : null
+                }
+                renameBlockedReason={editsBlocked}
               >
-                {/* Lowered so its text shares the buttons' baseline. */}
-                <Box
-                  as="span"
-                  ml="2"
-                  position="relative"
-                  top="2px"
-                  style={{ userSelect: "none" }}
-                >
-                  <ExperimentStatusIndicator experimentData={experiment} />
-                </Box>
-                {!isHoldout ? (
-                  <Box as="span" ml="2" position="relative" top="2px">
+                <TitleBadges>
+                  <Box as="span" style={{ userSelect: "none" }}>
+                    <ExperimentStatusIndicator experimentData={experiment} />
+                  </Box>
+                  {!isHoldout ? (
                     <QaActiveChip
                       experiment={experiment}
                       onClick={() =>
                         setTab("overview", QA_OVERRIDES_SECTION_ID)
                       }
                     />
-                  </Box>
-                ) : null}
-              </Flex>
-            </EditableTitle>
-          </Box>
+                  ) : null}
+                </TitleBadges>
+              </EditableTitle>
+            </Box>
 
-          {/* Takes what the title leaves; short of room, the dates wrap below
-              the buttons, ending where they do. The buttons and the menu share
-              one row height, so they stay centred on each other either way. */}
-          <Flex align="start" gap="2" flexGrow="1" flexBasis="0">
+            {/* Takes what the title leaves; short of room, the dates wrap below
+              the buttons, ending where they do. */}
             <Flex
               direction="row-reverse"
               wrap="wrap"
@@ -1040,10 +1082,16 @@ export default function ExperimentHeader({
               gapX="4"
               gapY="2"
               flexGrow="1"
+              flexBasis="0"
               // Ends where the feature page's revision picker does: into the
               // menu button's gap, then back by a border as wide as a card's,
               // which zoom rounds the same way.
-              style={{ marginRight: -10, borderRight: "1px solid transparent" }}
+              // Narrow, the dates start the row the buttons end.
+              style={{
+                marginLeft: 0,
+                marginRight: -10,
+                borderRight: "1px solid transparent",
+              }}
             >
               {/* Unwrapped, so the column never narrows past the buttons. */}
               <Flex
@@ -1157,306 +1205,324 @@ export default function ExperimentHeader({
                   </div>
                 )}
               </Flex>
-              {/* Without the tab row, the dates sit under the actions. */}
-              {showDashboardView ? datesLine(false) : null}
+              {/* Without the tab row, the dates sit under the actions;
+                  narrow, the date item sits before them. */}
+              {showDashboardView ? (
+                datesLine(false)
+              ) : narrow ? (
+                <Flex flexGrow="1" flexBasis="0" minWidth="0">
+                  {dateItem}
+                </Flex>
+              ) : null}
             </Flex>
-            <Flex align="center" height="var(--space-6)">
-              <DropdownMenu
-                trigger={
-                  <MoreMenuTrigger
-                    label="More actions"
-                    size="lg"
-                    // Above the details toggle, past the row's end. Inline,
-                    // not margin props: a ghost button adds its own offset to
-                    // those.
-                    style={{ marginLeft: 8, marginRight: -17 }}
-                  />
-                }
-                open={dropdownOpen}
-                onOpenChange={(o) => {
-                  setDropdownOpen(!!o);
-                }}
-                menuPlacement="end"
-              >
-                {hasEditItems ? (
+          </Flex>
+          {/* At the row's top-right end, wherever the title and buttons wrap.
+              It shares the buttons' row height, so they stay centred on it. */}
+          <Flex
+            align="center"
+            height="var(--space-6)"
+            flexShrink="0"
+            className="details-title-menu"
+          >
+            <DropdownMenu
+              trigger={
+                <MoreMenuTrigger
+                  label="More actions"
+                  size="lg"
+                  className="details-page-menu"
+                  // Above the details toggle, past the row's end. Inline,
+                  // not margin props: a ghost button adds its own offset to
+                  // those.
+                  style={{
+                    marginLeft: 0,
+                    marginRight: -DETAILS_TOGGLE_OVERHANG_PX,
+                  }}
+                />
+              }
+              open={dropdownOpen}
+              onOpenChange={(o) => {
+                setDropdownOpen(!!o);
+              }}
+              menuPlacement="end"
+            >
+              {hasEditItems ? (
+                <DropdownMenuGroup>
+                  {showEditStatus && (
+                    <StoredActionItem
+                      onClick={() => {
+                        setStatusModal(true);
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Edit status
+                    </StoredActionItem>
+                  )}
+                  {showEditPhase && (
+                    <StoredActionItem
+                      onClick={() => {
+                        editPhases?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Edit phase
+                    </StoredActionItem>
+                  )}
+                  {showMakeChanges && (
+                    <StoredActionItem
+                      onClick={() => {
+                        makeChanges?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      Make changes
+                    </StoredActionItem>
+                  )}
+                  {showScheduleItem && (
+                    <StoredActionItem
+                      onClick={() => {
+                        editSchedule?.();
+                        setDropdownOpen(false);
+                      }}
+                    >
+                      {hasAnySchedule ? "Edit schedule" : "Add schedule"}
+                    </StoredActionItem>
+                  )}
+                </DropdownMenuGroup>
+              ) : null}
+              {showHoldoutActions ? (
+                <>
+                  {hasEditItems ? <DropdownMenuSeparator /> : null}
                   <DropdownMenuGroup>
-                    {showEditStatus && (
+                    {showHoldoutOverride &&
+                      (experiment.status === "running" && editResult ? (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            editResult();
+                            setDropdownOpen(false);
+                          }}
+                          disabled={!!editsBlocked}
+                        >
+                          <Tooltip
+                            content={`Override Holdout schedule and manually ${holdoutStage === "running" ? "start next phase" : "stop Holdout"} now`}
+                            side="left"
+                          >
+                            <span>
+                              {holdoutStage === "running"
+                                ? "Start Analysis Phase"
+                                : "Stop Holdout"}
+                            </span>
+                          </Tooltip>
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setShowStartExperiment(true);
+                            setDropdownOpen(false);
+                          }}
+                          disabled={!!editsBlocked}
+                        >
+                          <Tooltip
+                            content="Override Holdout schedule and manually start Holdout now"
+                            side="left"
+                          >
+                            <span>Start holdout</span>
+                          </Tooltip>
+                        </DropdownMenuItem>
+                      ))}
+                    {showForceStatus && (
                       <StoredActionItem
                         onClick={() => {
                           setStatusModal(true);
                           setDropdownOpen(false);
                         }}
                       >
-                        Edit status
-                      </StoredActionItem>
-                    )}
-                    {showEditPhase && (
-                      <StoredActionItem
-                        onClick={() => {
-                          editPhases?.();
-                          setDropdownOpen(false);
-                        }}
-                      >
-                        Edit phase
-                      </StoredActionItem>
-                    )}
-                    {showMakeChanges && (
-                      <StoredActionItem
-                        onClick={() => {
-                          makeChanges?.();
-                          setDropdownOpen(false);
-                        }}
-                      >
-                        Make changes
-                      </StoredActionItem>
-                    )}
-                    {showScheduleItem && (
-                      <StoredActionItem
-                        onClick={() => {
-                          editSchedule?.();
-                          setDropdownOpen(false);
-                        }}
-                      >
-                        {hasAnySchedule ? "Edit schedule" : "Add schedule"}
+                        Force Status Change
                       </StoredActionItem>
                     )}
                   </DropdownMenuGroup>
-                ) : null}
-                {showHoldoutActions ? (
+                </>
+              ) : null}
+              {hasEditItems || showHoldoutActions ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              <DropdownMenuGroup>
+                {!isHoldout ? (
                   <>
-                    {hasEditItems ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuGroup>
-                      {showHoldoutOverride &&
-                        (experiment.status === "running" && editResult ? (
-                          <DropdownMenuItem
-                            onClick={() => {
-                              editResult();
-                              setDropdownOpen(false);
-                            }}
-                            disabled={!!editsBlocked}
-                          >
-                            <Tooltip
-                              content={`Override Holdout schedule and manually ${holdoutStage === "running" ? "start next phase" : "stop Holdout"} now`}
-                              side="left"
-                            >
-                              <span>
-                                {holdoutStage === "running"
-                                  ? "Start Analysis Phase"
-                                  : "Stop Holdout"}
-                              </span>
-                            </Tooltip>
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setShowStartExperiment(true);
-                              setDropdownOpen(false);
-                            }}
-                            disabled={!!editsBlocked}
-                          >
-                            <Tooltip
-                              content="Override Holdout schedule and manually start Holdout now"
-                              side="left"
-                            >
-                              <span>Start holdout</span>
-                            </Tooltip>
-                          </DropdownMenuItem>
-                        ))}
-                      {showForceStatus && (
-                        <StoredActionItem
-                          onClick={() => {
-                            setStatusModal(true);
-                            setDropdownOpen(false);
-                          }}
+                    <DropdownSubMenu
+                      trigger={
+                        <Flex
+                          align="center"
+                          className={isWatching ? "font-weight-bold" : ""}
                         >
-                          Force Status Change
-                        </StoredActionItem>
-                      )}
-                    </DropdownMenuGroup>
-                  </>
-                ) : null}
-                {hasEditItems || showHoldoutActions ? (
-                  <DropdownMenuSeparator />
-                ) : null}
-                <DropdownMenuGroup>
-                  {!isHoldout ? (
-                    <>
-                      <DropdownSubMenu
-                        trigger={
-                          <Flex
-                            align="center"
-                            className={isWatching ? "font-weight-bold" : ""}
-                          >
-                            <PiEye style={{ marginRight: "5px" }} size={18} />
-                            <span className="pr-5">
-                              {isWatching ? "Watching" : "Not watching"}
-                            </span>
-                          </Flex>
-                        }
-                      >
-                        <DropdownMenuItem
-                          onClick={async () => {
-                            await handleWatchUpdates(!isWatching);
-                          }}
-                        >
-                          {isWatching ? "Stop watching" : "Start watching"}
-                        </DropdownMenuItem>
-                      </DropdownSubMenu>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setWatchersModal(true);
-                          setDropdownOpen(false);
-                        }}
-                        disabled={!usersWatching.length}
-                      >
-                        <Flex as="div" align="center">
-                          <IconButton
-                            style={{
-                              marginRight: "5px",
-                              backgroundColor:
-                                usersWatching.length > 0
-                                  ? "var(--violet-9)"
-                                  : "var(--slate-9)",
-                            }}
-                            radius="full"
-                            size="1"
-                          >
-                            {usersWatching.length || 0}
-                          </IconButton>
-                          {usersWatching.length > 0
-                            ? "View watchers"
-                            : "No watchers"}
+                          <PiEye style={{ marginRight: "5px" }} size={18} />
+                          <span className="pr-5">
+                            {isWatching ? "Watching" : "Not watching"}
+                          </span>
                         </Flex>
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setCompareModal(true);
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Audit history
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                {/* Only show the separator if one of the following cases is true to avoid double separators */}
-                {(showConvertButton ||
-                  showShareableReportButton ||
-                  showShareButton ||
-                  showSaveAsTemplateButton) &&
-                !isHoldout ? (
-                  <DropdownMenuSeparator />
-                ) : null}
-                {showSaveAsTemplateButton && !isHoldout && (
-                  <StoredActionItem
-                    onClick={() => {
-                      setShowTemplateForm(true);
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Save as template...
-                  </StoredActionItem>
-                )}
-                {showShareButton && !isHoldout && (
-                  <StoredActionItem
-                    onClick={() => {
-                      setShareModalOpen(true);
-                      setDropdownOpen(false);
-                    }}
-                  >
-                    Share {isBandit ? "Bandit" : "Experiment"}
-                  </StoredActionItem>
-                )}
-                {showShareableReportButton && !isHoldout && (
-                  <StoredActionItem
-                    onClick={async () => {
-                      const res = await apiCall<{ report: ReportInterface }>(
-                        `/experiments/report/${snapshot.id}`,
-                        {
-                          method: "POST",
-                          body: reportArgs
-                            ? JSON.stringify(reportArgs)
-                            : undefined,
-                        },
-                      );
-                      if (!res.report) {
-                        throw new Error("Failed to create report");
                       }
-                      track("Experiment Report: Create", {
-                        source: "experiment more menu",
-                      });
-                      await router.push(`/report/${res.report.id}`);
-                    }}
-                  >
-                    Create shareable report
-                  </StoredActionItem>
-                )}
-                {showConvertButton && !isHoldout && (
-                  <>
-                    <DropdownMenuGroup>
-                      <StoredActionItem
-                        onClick={() => {
-                          setShowBanditModal(true);
-                          setDropdownOpen(false);
+                    >
+                      <DropdownMenuItem
+                        onClick={async () => {
+                          await handleWatchUpdates(!isWatching);
                         }}
                       >
-                        Convert to {isBandit ? "Experiment" : "Bandit"}
-                      </StoredActionItem>
-                    </DropdownMenuGroup>
+                        {isWatching ? "Stop watching" : "Start watching"}
+                      </DropdownMenuItem>
+                    </DropdownSubMenu>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setWatchersModal(true);
+                        setDropdownOpen(false);
+                      }}
+                      disabled={!usersWatching.length}
+                    >
+                      <Flex as="div" align="center">
+                        <IconButton
+                          style={{
+                            marginRight: "5px",
+                            backgroundColor:
+                              usersWatching.length > 0
+                                ? "var(--violet-9)"
+                                : "var(--slate-9)",
+                          }}
+                          radius="full"
+                          size="1"
+                        >
+                          {usersWatching.length || 0}
+                        </IconButton>
+                        {usersWatching.length > 0
+                          ? "View watchers"
+                          : "No watchers"}
+                      </Flex>
+                    </DropdownMenuItem>
                   </>
-                )}
-                {/* Only show the separator if one of the following cases is true to avoid double separators */}
-                {duplicate ||
-                canRunExperiment ||
-                canDeleteExperiment ||
-                (hasUpdatePermissions && experiment.archived) ? (
-                  <DropdownMenuSeparator />
                 ) : null}
-                <DropdownMenuGroup>
-                  {duplicate && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setCompareModal(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Audit history
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {/* Only show the separator if one of the following cases is true to avoid double separators */}
+              {(showConvertButton ||
+                showShareableReportButton ||
+                showShareButton ||
+                showSaveAsTemplateButton) &&
+              !isHoldout ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              {showSaveAsTemplateButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={() => {
+                    setShowTemplateForm(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Save as template...
+                </StoredActionItem>
+              )}
+              {showShareButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={() => {
+                    setShareModalOpen(true);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Share {isBandit ? "Bandit" : "Experiment"}
+                </StoredActionItem>
+              )}
+              {showShareableReportButton && !isHoldout && (
+                <StoredActionItem
+                  onClick={async () => {
+                    const res = await apiCall<{ report: ReportInterface }>(
+                      `/experiments/report/${snapshot.id}`,
+                      {
+                        method: "POST",
+                        body: reportArgs
+                          ? JSON.stringify(reportArgs)
+                          : undefined,
+                      },
+                    );
+                    if (!res.report) {
+                      throw new Error("Failed to create report");
+                    }
+                    track("Experiment Report: Create", {
+                      source: "experiment more menu",
+                    });
+                    await router.push(`/report/${res.report.id}`);
+                  }}
+                >
+                  Create shareable report
+                </StoredActionItem>
+              )}
+              {showConvertButton && !isHoldout && (
+                <>
+                  <DropdownMenuGroup>
                     <StoredActionItem
                       onClick={() => {
-                        setDropdownOpen(false);
-                        duplicate();
-                      }}
-                    >
-                      Duplicate
-                    </StoredActionItem>
-                  )}
-                  {canRunExperiment && (
-                    <StoredActionItem
-                      onClick={() => {
-                        setShowArchiveModal(true);
+                        setShowBanditModal(true);
                         setDropdownOpen(false);
                       }}
                     >
-                      Archive
+                      Convert to {isBandit ? "Experiment" : "Bandit"}
                     </StoredActionItem>
-                  )}
-                  {hasUpdatePermissions && experiment.archived && (
-                    <StoredActionItem
-                      onClick={() => {
-                        setShowArchiveModal(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      Unarchive
-                    </StoredActionItem>
-                  )}
-                  {canDeleteExperiment && (
-                    <StoredActionItem
-                      color="red"
-                      onClick={() => {
-                        setShowDeleteModal(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      Delete
-                    </StoredActionItem>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenu>
-            </Flex>
+                  </DropdownMenuGroup>
+                </>
+              )}
+              {/* Only show the separator if one of the following cases is true to avoid double separators */}
+              {duplicate ||
+              canRunExperiment ||
+              canDeleteExperiment ||
+              (hasUpdatePermissions && experiment.archived) ? (
+                <DropdownMenuSeparator />
+              ) : null}
+              <DropdownMenuGroup>
+                {duplicate && (
+                  <StoredActionItem
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      duplicate();
+                    }}
+                  >
+                    Duplicate
+                  </StoredActionItem>
+                )}
+                {canRunExperiment && (
+                  <StoredActionItem
+                    onClick={() => {
+                      setShowArchiveModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Archive
+                  </StoredActionItem>
+                )}
+                {hasUpdatePermissions && experiment.archived && (
+                  <StoredActionItem
+                    onClick={() => {
+                      setShowArchiveModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Unarchive
+                  </StoredActionItem>
+                )}
+                {canDeleteExperiment && (
+                  <StoredActionItem
+                    color="red"
+                    onClick={() => {
+                      setShowDeleteModal(true);
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    Delete
+                  </StoredActionItem>
+                )}
+              </DropdownMenuGroup>
+            </DropdownMenu>
           </Flex>
         </Flex>
       </PageBleed>
@@ -1465,17 +1531,12 @@ export default function ExperimentHeader({
         <PageBleed className="experiment-tabs d-print-none">
           <div className="position-relative">
             <div className="d-flex align-items-center header-tabs">
+              {/* Its dates end at the toggle's gap, under the actions above,
+                  as the feature page's revision picker does. */}
               <Tabs
                 value={tab}
                 onValueChange={setTab}
-                // Its dates end under the actions above: into the toggle's
-                // margin, then back by a border as wide as a card's.
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  marginRight: -12,
-                  borderRight: "1px solid transparent",
-                }}
+                style={{ flex: 1, minWidth: 0 }}
               >
                 <TabsList size="lg">
                   <Flex align="center" className="flex-1" minWidth="0">
@@ -1519,37 +1580,15 @@ export default function ExperimentHeader({
                       </TabsTrigger>
                     )}
                     <div className="flex-1" />
-                    {/* One date item at a time: the phases, or the dates. */}
-                    {hasMultiplePhases ? (
-                      <Text size="md">
-                        <PhaseSelector
-                          phase={phase}
-                          phases={experiment.phases}
-                          isBandit={experiment.type === "multi-armed-bandit"}
-                          isHoldout={experiment.type === "holdout"}
-                          holdout={holdout}
-                          details={phaseDetails}
-                        />
-                      </Text>
-                    ) : (
-                      // Short of room, it ends in an ellipsis; its tooltip
-                      // has every date.
-                      <Box
-                        ref={datesBox}
-                        minWidth="0"
-                        style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {datesLine(true)}
-                      </Box>
-                    )}
+                    {narrow ? null : dateItem}
                   </Flex>
                 </TabsList>
               </Tabs>
-              <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                className="header-tabs-toggle"
+              />
             </div>
           </div>
         </PageBleed>
