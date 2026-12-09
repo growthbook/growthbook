@@ -15,9 +15,6 @@ import QuickEditButton from "@/components/Experiment/TabbedPage/QuickEditButton"
 import UnsavedDot from "@/components/UnsavedDot";
 import styles from "./EditableTitle.module.scss";
 
-// Put on what holds the title, where that doesn't already fill its row.
-export const editableTitleSlot = styles.slot;
-
 // Beside the title, centred on its line.
 export const titleInline: CSSProperties = {
   verticalAlign: "top",

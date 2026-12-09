@@ -638,7 +638,7 @@ export default function SDKConnectionPage() {
         }
         // A draft's way to review is on the status bar under the tabs,
         // and staged edits have their own way to a draft.
-        newDraft={viewingDraft || hasUnsavedEdits ? null : newDraft}
+        actions={viewingDraft || hasUnsavedEdits ? null : newDraft}
         menu={menu}
       >
         {connection.archived ? (

@@ -869,9 +869,12 @@ pre {
     }
     .details-title-row > :not(.details-title) {
       grid-area: 2 / 1;
+      margin-left: 0;
     }
+    // Level with the buttons, below anything that wraps above them.
     > .details-title-menu {
       grid-area: 2 / 2;
+      align-self: end;
     }
   }
   // The buttons at either end put their icons on the content's edges, as the

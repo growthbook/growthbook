@@ -214,7 +214,7 @@ export default function FeaturesHeader({
           />
         }
         // A draft's way to review is on the status bar under the tabs.
-        newDraft={
+        actions={
           !viewingDraft && canEditDrafts ? (
             <NewDraftButton
               feature={baseFeature}

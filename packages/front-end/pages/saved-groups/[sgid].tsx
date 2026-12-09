@@ -1179,7 +1179,7 @@ export default function EditSavedGroupPage() {
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
         // A draft's way to review is on the status bar under the tabs.
-        newDraft={isDraft ? null : newDraft}
+        actions={isDraft ? null : newDraft}
         menu={menu}
       >
         <ArchiveStateCallout

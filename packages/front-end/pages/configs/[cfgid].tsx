@@ -2140,7 +2140,7 @@ export default function ConfigDetailPage(): React.ReactElement {
           </>
         }
         // A draft's way to review is on the status bar under the tabs.
-        newDraft={isDraft ? null : newDraft}
+        actions={isDraft ? null : newDraft}
         menu={menu}
       >
         <ArchiveStateCallout

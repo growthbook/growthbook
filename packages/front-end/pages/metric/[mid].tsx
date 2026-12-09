@@ -1033,7 +1033,7 @@ function MetricPageContent() {
             <Badge label="Archived" color="gray" />
           ) : null
         }
-        newDraft={
+        actions={
           canEditMetric && !isEditing ? (
             <Tooltip content={editsBlocked} enabled={renaming}>
               <Button disabled={renaming} onClick={() => startEditing("full")}>

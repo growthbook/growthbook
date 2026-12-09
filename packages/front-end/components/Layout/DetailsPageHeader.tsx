@@ -42,7 +42,8 @@ export function DetailsPageTitleBar({
   nameChanged = false,
   onRenamingChange,
   badges,
-  newDraft,
+  actions,
+  actionsGrow = false,
   menu,
   children,
 }: {
@@ -61,9 +62,13 @@ export function DetailsPageTitleBar({
   onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
-  // After the title, or under it when they don't fit side by side.
-  newDraft?: ReactNode;
-  // After the new draft, on its row whether or not the title shares it.
+  // The page's buttons, e.g. New draft: after the title, or under it when
+  // they don't fit side by side.
+  actions?: ReactNode;
+  // The actions take what the title leaves rather than their own width, for
+  // actions that wrap within it, as the experiment page's dates do.
+  actionsGrow?: boolean;
+  // After the actions, on their row whether or not the title shares it.
   menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
@@ -88,8 +93,8 @@ export function DetailsPageTitleBar({
         className="details-title-bar"
         ref={titleBarRef}
       >
-        {/* Narrow, the new draft takes a row of its own: the title sits
-            nearer the header, and further from it. */}
+        {/* Narrow, the actions take a row of their own: the title sits
+            nearer the header, and further from them. */}
         <Flex
           direction="row"
           align="start"
@@ -104,7 +109,7 @@ export function DetailsPageTitleBar({
           <Flex
             align="center"
             mt="-3px"
-            flexGrow="1"
+            flexGrow={actionsGrow ? "0" : "1"}
             minWidth="0"
             className={clsx(
               "details-title",
@@ -124,18 +129,20 @@ export function DetailsPageTitleBar({
               {badges ? <TitleBadges>{badges}</TitleBadges> : null}
             </EditableTitle>
           </Flex>
-          {newDraft ? (
+          {actions ? (
             // Ends over the revision picker: into the menu button's gap, then
             // back by a border as wide as a card's, which zoom rounds the same way.
-            // Stacked, its button stays at the end, by the menu.
+            // Stacked, its buttons stay at the end, by the menu.
             <Flex
               align="center"
               justify="end"
-              height="var(--space-6)"
-              flexShrink="0"
+              minHeight="var(--space-6)"
+              {...(actionsGrow
+                ? { flexGrow: "1", flexBasis: "0", minWidth: "0" }
+                : { flexShrink: "0" })}
               style={{ marginRight: -9, borderRight: "1px solid transparent" }}
             >
-              {newDraft}
+              {actions}
             </Flex>
           ) : null}
         </Flex>
