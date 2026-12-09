@@ -56,6 +56,7 @@ export default function SegmentedControl<T extends string>({
   options,
   size = "md",
   borderless = false,
+  narrow = false,
   wrap = false,
   "aria-label": ariaLabel,
   ...marginProps
@@ -66,6 +67,8 @@ export default function SegmentedControl<T extends string>({
   size?: SegmentedControlSize;
   // Drops the track and border, for inside a frame that has its own.
   borderless?: boolean;
+  // Tighter segments, for icon labels where room is short.
+  narrow?: boolean;
   // Long labels wrap rather than overflow.
   wrap?: boolean;
   "aria-label": string;
@@ -95,6 +98,7 @@ export default function SegmentedControl<T extends string>({
       className={clsx("gb-segmented-control", {
         "gb-segmented-control--normal": size === "normal",
         "gb-segmented-control--borderless": borderless,
+        "gb-segmented-control--narrow": narrow,
         "gb-segmented-control--wrap": wrap,
       })}
     >
