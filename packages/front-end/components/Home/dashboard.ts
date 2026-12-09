@@ -40,26 +40,48 @@ export function compareDashboardTitles(
   return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
 }
 
+export type DashboardOption<D> = {
+  dashboard: D;
+  // "Project default", or "<Project> default" when no Project is selected.
+  defaultLabel: string | null;
+};
+
+/**
+ * The picker's list: the selected dashboard first, then the Project default,
+ * then the rest A-Z. Defaults carry a label.
+ */
 export function filterDashboards<D extends HomeDashboardItem>(input: {
   dashboards: readonly D[];
   project: HomeProject | null;
+  projects: readonly (HomeProject & { name: string })[];
+  selectedId: string | null;
   query: string;
   ownerName: (userId: string) => string;
-}): { defaults: D[]; all: D[] } {
-  const { dashboards, project, ownerName } = input;
+}): DashboardOption<D>[] {
+  const { dashboards, project, projects, selectedId, ownerName } = input;
   const q = input.query.trim().toLowerCase();
   const matches = dashboards.filter(
     (d) =>
       d.title.toLowerCase().includes(q) ||
       ownerName(d.userId).toLowerCase().includes(q),
   );
-  const projectDefault = project
-    ? findProjectDefaultDashboard(project, matches)
-    : null;
-  return {
-    defaults: projectDefault ? [projectDefault] : [],
-    all: [...matches].sort(compareDashboardTitles),
-  };
+
+  const labels = new Map<string, string>();
+  if (project) {
+    const own = findProjectDefaultDashboard(project, dashboards);
+    if (own) labels.set(own.id, "Project default");
+  } else {
+    for (const p of projects) {
+      const d = findProjectDefaultDashboard(p, dashboards);
+      if (d && !labels.has(d.id)) labels.set(d.id, `${p.name} default`);
+    }
+  }
+
+  const rank = (d: D) =>
+    d.id === selectedId ? 0 : project && labels.has(d.id) ? 1 : 2;
+  return [...matches]
+    .sort((a, b) => rank(a) - rank(b) || compareDashboardTitles(a, b))
+    .map((d) => ({ dashboard: d, defaultLabel: labels.get(d.id) ?? null }));
 }
 
 export function moveActive(index: number, count: number, dir: 1 | -1): number {

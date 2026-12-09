@@ -2,6 +2,7 @@ import { KeyboardEvent, ReactElement, useId, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCheck, PiSquaresFour } from "react-icons/pi";
 import clsx from "clsx";
+import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
@@ -20,12 +21,14 @@ import styles from "./Home.module.scss";
 export default function DashboardPicker({
   dashboards,
   project,
+  projects,
   selected,
   onPick,
   onSetDefault,
 }: {
   dashboards: readonly HomeDashboardItem[];
   project: HomeProject | null;
+  projects: readonly (HomeProject & { name: string })[];
   selected: HomeDashboardItem | null;
   onPick: (dashboardId: string) => void;
   onSetDefault: (() => void) | null;
@@ -36,20 +39,18 @@ export default function DashboardPicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
 
-  const { defaults, all } = useMemo(
+  const options = useMemo(
     () =>
       filterDashboards({
         dashboards,
         project,
+        projects,
+        selectedId: selected?.id ?? null,
         query,
         ownerName: (userId) => getOwnerDisplay(userId) || "",
       }),
-    [dashboards, project, query, getOwnerDisplay],
+    [dashboards, project, projects, selected?.id, query, getOwnerDisplay],
   );
-  const options = [
-    ...defaults.map((d) => ({ key: `default-${d.id}`, dashboard: d })),
-    ...all.map((d) => ({ key: `all-${d.id}`, dashboard: d })),
-  ];
   const optionId = (i: number) => `${id}-option-${i}`;
 
   const setOpenAndReset = (next: boolean) => {
@@ -79,62 +80,52 @@ export default function DashboardPicker({
     }
   };
 
-  const renderGroup = (
-    slug: string,
-    label: string,
-    items: HomeDashboardItem[],
-    offset: number,
-  ) =>
-    items.length ? (
-      <Box role="group" aria-labelledby={`${id}-group-${slug}`}>
-        <Box px="3" pt="2" pb="1" id={`${id}-group-${slug}`}>
-          <Text size="sm" weight="semibold" color="text-low">
-            {label}
-          </Text>
-        </Box>
-        {items.map((d, i) => {
-          const index = offset + i;
-          const isSelected = d.id === selected?.id;
-          const owner = getOwnerDisplay(d.userId);
-          return (
-            <Flex
-              key={options[index].key}
-              id={optionId(index)}
-              role="option"
-              aria-selected={isSelected}
-              align="center"
-              gap="2"
-              className={clsx(styles.pickerOption, {
-                [styles.active]: index === active,
-              })}
-              onPointerMove={() => setActive(index)}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => pick(d.id)}
-            >
-              <Flex direction="column" minWidth="0" flexGrow="1">
-                <TruncatedText
-                  text={d.title}
-                  weight={isSelected ? "semibold" : "regular"}
-                  color="text-high"
-                  focusable={false}
-                />
-                {owner ? (
-                  <TruncatedText
-                    text={owner}
-                    size="sm"
-                    color="text-mid"
-                    focusable={false}
-                  />
-                ) : null}
-              </Flex>
-              {isSelected ? (
-                <PiCheck aria-hidden className={styles.pickerCheck} />
-              ) : null}
-            </Flex>
-          );
+  const renderOption = (
+    { dashboard: d, defaultLabel }: (typeof options)[number],
+    index: number,
+  ) => {
+    const isSelected = d.id === selected?.id;
+    const owner = getOwnerDisplay(d.userId);
+    return (
+      <Flex
+        key={d.id}
+        id={optionId(index)}
+        role="option"
+        aria-selected={isSelected}
+        align="center"
+        gap="2"
+        className={clsx(styles.pickerOption, {
+          [styles.active]: index === active,
         })}
-      </Box>
-    ) : null;
+        onPointerMove={() => setActive(index)}
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={() => pick(d.id)}
+      >
+        <Flex direction="column" minWidth="0" flexGrow="1">
+          <TruncatedText
+            text={d.title}
+            weight={isSelected ? "semibold" : "regular"}
+            color="text-high"
+            focusable={false}
+          />
+          {owner ? (
+            <TruncatedText
+              text={owner}
+              size="sm"
+              color="text-mid"
+              focusable={false}
+            />
+          ) : null}
+        </Flex>
+        {defaultLabel ? (
+          <Badge label={defaultLabel} color="violet" variant="soft" />
+        ) : null}
+        {isSelected ? (
+          <PiCheck aria-hidden className={styles.pickerCheck} />
+        ) : null}
+      </Flex>
+    );
+  };
 
   return (
     <Box maxWidth="320px" minWidth="0">
@@ -193,8 +184,7 @@ export default function DashboardPicker({
                 aria-label="Dashboards"
                 className={styles.pickerList}
               >
-                {renderGroup("defaults", "Defaults", defaults, 0)}
-                {renderGroup("all", "All dashboards", all, defaults.length)}
+                {options.map(renderOption)}
               </Box>
             ) : (
               <Box px="3" py="4" role="status">
