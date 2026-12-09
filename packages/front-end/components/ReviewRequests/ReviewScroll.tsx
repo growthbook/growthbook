@@ -933,12 +933,15 @@ function ChosenVerdict({
   onRetract,
   onEdit,
   short,
+  compact,
   side,
 }: {
   verdict: "approved" | "changes-requested";
   onRetract: () => Promise<void>;
   onEdit?: () => void;
   short?: boolean;
+  // Its icon names it, where there's no room for the word.
+  compact?: boolean;
   side?: "top" | "bottom";
 }) {
   const approved = verdict === "approved";
@@ -959,9 +962,10 @@ function ChosenVerdict({
           color={color}
           className={styles.chosenVerdict}
           icon={revisionStatusIcon(verdict)}
+          aria-label={compact ? label : undefined}
         >
           <Flex as="span" align="center" gap="1">
-            {label}
+            {!compact && label}
             <PiCaretDown aria-hidden />
           </Flex>
           <span className={styles.chosenMark} aria-hidden>
@@ -1924,7 +1928,7 @@ export default function ReviewScroll({
         verdict={myVerdict}
         onRetract={retractVerdict}
         onEdit={editMyReview}
-        short={inline}
+        compact={inline}
       />
     ) : null;
 
