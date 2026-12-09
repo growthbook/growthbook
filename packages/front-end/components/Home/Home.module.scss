@@ -194,3 +194,10 @@ $slide-duration: 500ms;
   margin-right: var(--space-1);
   vertical-align: -2px;
 }
+
+.metaIcon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-low);
+}
