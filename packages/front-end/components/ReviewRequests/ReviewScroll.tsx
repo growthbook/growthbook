@@ -110,6 +110,8 @@ export type RibbonTools = {
   publishPopover: (trigger: ReactNode, bypass: boolean) => ReactNode;
   // Opens them where you are, after an approval that asked to publish.
   continueToPublish: () => void;
+  // Your standing verdict's menu, to edit or retract it from the bar.
+  verdictMenu: ReactNode;
 };
 export type ReviewPopover = (
   trigger: ReactNode,
@@ -925,26 +927,28 @@ export function approveButton(short = false) {
   );
 }
 
-function ReviewDecisions({
-  myVerdict,
-  reviewPopover,
+// Your standing verdict, with a menu to edit or take it back.
+function ChosenVerdict({
+  verdict,
   onRetract,
   onEdit,
   short,
   side,
 }: {
-  myVerdict: string | null;
-  reviewPopover: ReviewPopover;
+  verdict: "approved" | "changes-requested";
   onRetract: () => Promise<void>;
   onEdit?: () => void;
   short?: boolean;
   side?: "top" | "bottom";
 }) {
-  const chosen = (
-    color: "red" | "green",
-    label: string,
-    retractLabel: string,
-  ) => (
+  const approved = verdict === "approved";
+  const color = approved ? "green" : "red";
+  const label = approved
+    ? "Approved"
+    : short
+      ? "Requested"
+      : "Changes requested";
+  return (
     <DropdownMenu
       variant="soft"
       menuSide={side}
@@ -954,9 +958,7 @@ function ReviewDecisions({
           size="md"
           color={color}
           className={styles.chosenVerdict}
-          icon={revisionStatusIcon(
-            color === "green" ? "approved" : "changes-requested",
-          )}
+          icon={revisionStatusIcon(verdict)}
         >
           <Flex as="span" align="center" gap="1">
             {label}
@@ -972,18 +974,40 @@ function ReviewDecisions({
         <DropdownMenuItem onClick={onEdit}>Edit my review</DropdownMenuItem>
       )}
       <DropdownMenuItem keepOpenWhileLoading onClick={onRetract}>
-        {retractLabel}
+        {approved ? "Retract approval" : "Retract change request"}
       </DropdownMenuItem>
     </DropdownMenu>
+  );
+}
+
+function ReviewDecisions({
+  myVerdict,
+  reviewPopover,
+  onRetract,
+  onEdit,
+  short,
+  side,
+}: {
+  myVerdict: string | null;
+  reviewPopover: ReviewPopover;
+  onRetract: () => Promise<void>;
+  onEdit?: () => void;
+  short?: boolean;
+  side?: "top" | "bottom";
+}) {
+  const chosen = (verdict: "approved" | "changes-requested") => (
+    <ChosenVerdict
+      verdict={verdict}
+      onRetract={onRetract}
+      onEdit={onEdit}
+      short={short}
+      side={side}
+    />
   );
   return (
     <>
       {myVerdict === "changes-requested"
-        ? chosen(
-            "red",
-            short ? "Requested" : "Changes requested",
-            "Retract change request",
-          )
+        ? chosen("changes-requested")
         : reviewPopover(
             <Button
               size="md"
@@ -995,7 +1019,7 @@ function ReviewDecisions({
             { decisionOnOpen: "request-changes", side },
           )}
       {myVerdict === "approved"
-        ? chosen("green", "Approved", "Retract approval")
+        ? chosen("approved")
         : reviewPopover(approveButton(short), {
             decisionOnOpen: "approve",
             side,
@@ -1893,6 +1917,16 @@ export default function ReviewScroll({
       />
     ));
 
+  const verdictMenu =
+    myVerdict === "approved" || myVerdict === "changes-requested" ? (
+      <ChosenVerdict
+        verdict={myVerdict}
+        onRetract={retractVerdict}
+        onEdit={editMyReview}
+        short={inline}
+      />
+    ) : null;
+
   const publishSteps = (
     <PublishChecklist>
       <ReviewPublishPanel
@@ -1997,7 +2031,12 @@ export default function ReviewScroll({
             <div className={styles.ribbonActions}>
               <Slot
                 render={ribbonActions}
-                with={{ startPublish, publishPopover, continueToPublish }}
+                with={{
+                  startPublish,
+                  publishPopover,
+                  continueToPublish,
+                  verdictMenu,
+                }}
               />
             </div>
           }

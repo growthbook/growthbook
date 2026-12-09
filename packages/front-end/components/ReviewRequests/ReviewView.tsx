@@ -724,21 +724,22 @@ function ReviewContent({
         />
       </Box>
       {canReview &&
-        (p.canApprove && !myVerdict
-          ? reviewPopover(approveButton(), {
-              decisionOnOpen: "approve",
-              onPublish: tools.continueToPublish,
-            })
-          : reviewPopover(
-              <Button
-                variant={reviewAskedOfMe ? "solid" : "outline"}
-                icon={<PiCaretDown />}
-                iconPosition="right"
-              >
-                Review
-              </Button>,
-              { onPublish: tools.continueToPublish },
-            ))}
+        (tools.verdictMenu ??
+          (p.canApprove && !myVerdict
+            ? reviewPopover(approveButton(), {
+                decisionOnOpen: "approve",
+                onPublish: tools.continueToPublish,
+              })
+            : reviewPopover(
+                <Button
+                  variant={reviewAskedOfMe ? "solid" : "outline"}
+                  icon={<PiCaretDown />}
+                  iconPosition="right"
+                >
+                  Review
+                </Button>,
+                { onPublish: tools.continueToPublish },
+              )))}
       {quickAction(tools)}
     </>
   );
