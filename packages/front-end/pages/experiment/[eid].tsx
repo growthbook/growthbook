@@ -206,7 +206,9 @@ const ExperimentPage = (): ReactElement => {
         ]}
       />
 
-      <SnapshotProvider experiment={experiment}>
+      {/* Keyed so another experiment starts from its own phase, dimension and
+          results filters, not the last one's. */}
+      <SnapshotProvider key={experiment.id} experiment={experiment}>
         <TabbedPage
           experiment={experiment}
           datasourceMissing={!!data?.datasourceMissing}
