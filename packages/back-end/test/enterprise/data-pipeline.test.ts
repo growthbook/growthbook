@@ -735,6 +735,91 @@ describe("getExperimentSettingsHashForIncrementalRefresh — output hash", () =>
     expect(hash({ userIdColumns: { user_id: "user_id" } })).toBe(hash());
     expect(hash({ userIdColumns: { user_id: "uid" } })).not.toBe(hash());
   });
+
+  const SWITCHBACK_SETTINGS = {
+    periodHours: 24,
+    burnInHours: 1,
+    burnOutHours: 1,
+    randomizationUnit: "user",
+  } as const;
+
+  it("keeps the pinned md5 for a non-switchback experiment (switchbackSettings unset)", () => {
+    expect(
+      getExperimentSettingsHashForIncrementalRefresh(GOLDEN_INPUT, []),
+    ).toBe("1c14c7b3c695413e66101563d2b606ab");
+  });
+
+  it("changes the hash for a switchback experiment", () => {
+    expect(
+      getExperimentSettingsHashForIncrementalRefresh(
+        { ...GOLDEN_INPUT, switchbackSettings: SWITCHBACK_SETTINGS },
+        [],
+      ),
+    ).not.toBe("1c14c7b3c695413e66101563d2b606ab");
+  });
+
+  it("changes the hash when the switchback period changes", () => {
+    const base = getExperimentSettingsHashForIncrementalRefresh(
+      { ...GOLDEN_INPUT, switchbackSettings: SWITCHBACK_SETTINGS },
+      [],
+    );
+    const changed = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        switchbackSettings: { ...SWITCHBACK_SETTINGS, periodHours: 12 },
+      },
+      [],
+    );
+    expect(changed).not.toBe(base);
+  });
+
+  it("changes the hash when the switchback burn-in changes", () => {
+    const base = getExperimentSettingsHashForIncrementalRefresh(
+      { ...GOLDEN_INPUT, switchbackSettings: SWITCHBACK_SETTINGS },
+      [],
+    );
+    const changed = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        switchbackSettings: { ...SWITCHBACK_SETTINGS, burnInHours: 2 },
+      },
+      [],
+    );
+    expect(changed).not.toBe(base);
+  });
+
+  it("changes the hash when the switchback burn-out changes", () => {
+    const base = getExperimentSettingsHashForIncrementalRefresh(
+      { ...GOLDEN_INPUT, switchbackSettings: SWITCHBACK_SETTINGS },
+      [],
+    );
+    const changed = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        switchbackSettings: { ...SWITCHBACK_SETTINGS, burnOutHours: 2 },
+      },
+      [],
+    );
+    expect(changed).not.toBe(base);
+  });
+
+  it("changes the hash when the switchback randomization unit changes", () => {
+    const base = getExperimentSettingsHashForIncrementalRefresh(
+      { ...GOLDEN_INPUT, switchbackSettings: SWITCHBACK_SETTINGS },
+      [],
+    );
+    const changed = getExperimentSettingsHashForIncrementalRefresh(
+      {
+        ...GOLDEN_INPUT,
+        switchbackSettings: {
+          ...SWITCHBACK_SETTINGS,
+          randomizationUnit: "cluster",
+        },
+      },
+      [],
+    );
+    expect(changed).not.toBe(base);
+  });
 });
 
 describe("legacyDocDescribesPhase", () => {

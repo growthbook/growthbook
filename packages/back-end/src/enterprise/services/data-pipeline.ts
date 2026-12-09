@@ -192,6 +192,15 @@ export function getExperimentSettingsHashForIncrementalRefresh(
       snapshotSettings.clusterSubUnitIdentifier ?? null;
   }
 
+  if (snapshotSettings.switchbackSettings) {
+    settingsForHash.switchbackSettings = {
+      periodHours: snapshotSettings.switchbackSettings.periodHours,
+      burnInHours: snapshotSettings.switchbackSettings.burnInHours,
+      burnOutHours: snapshotSettings.switchbackSettings.burnOutHours,
+      randomizationUnit: snapshotSettings.switchbackSettings.randomizationUnit,
+    };
+  }
+
   // Remapping a column the units table reads means rebuilding it. Other
   // mapped columns (names, other identifiers) don't touch it, and while every
   // units column keeps its standard name the hash is unchanged, so existing
