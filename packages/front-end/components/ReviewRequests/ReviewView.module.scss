@@ -149,3 +149,32 @@ div.prose :is(p, ul, ol) {
   margin-top: var(--space-2);
   padding: 0;
 }
+
+// The borderless segmented control, as one button that switches the view.
+.formatToggle {
+  all: unset;
+  display: inline-flex;
+  height: var(--space-6);
+  border-radius: var(--radius-2);
+  color: var(--gray-11);
+  cursor: pointer;
+
+  > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-6);
+    margin: 3px 0;
+    border-radius: var(--radius-1);
+  }
+
+  > span[data-on] {
+    color: var(--gray-12);
+    background: var(--color-panel-solid);
+    box-shadow: var(--shadow-1);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+  }
+}

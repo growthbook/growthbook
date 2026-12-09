@@ -94,20 +94,6 @@ const COLUMN_END = "var(--column-end)";
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
 const IN_REVIEW = ["pending-review", "approved", "changes-requested"];
 
-// Below 768px, as the revision picker gets its own row, the icon alone.
-function DiffFormatLabel({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <>
-      <Flex as="span" display={{ initial: "inline-flex", sm: "none" }}>
-        {icon}
-      </Flex>
-      <Box as="span" display={{ initial: "none", sm: "inline" }}>
-        {text}
-      </Box>
-    </>
-  );
-}
-
 const DESCRIPTION_LINES = 8;
 
 // Clamped after its first lines, so a long one doesn't push the changes away,
@@ -700,24 +686,45 @@ function ReviewContent({
   const ribbonActions = (tools: RibbonTools) => (
     <>
       <Box mr="auto">
-        <SegmentedControl
-          aria-label="Show changes as"
-          borderless
-          value={diffFormat === "formatted" ? "formatted" : "json"}
-          setValue={setDiffFormat}
-          options={[
-            {
-              value: "formatted",
-              ariaLabel: "Changes",
-              label: <DiffFormatLabel icon={<PiCards />} text="Changes" />,
-            },
-            {
-              value: "json",
-              ariaLabel: "Raw diff",
-              label: <DiffFormatLabel icon={<PiGitDiff />} text="Raw diff" />,
-            },
-          ]}
-        />
+        {phone ? (
+          // The segmented control's look in one button, which switches.
+          <button
+            type="button"
+            className={styles.formatToggle}
+            aria-label={
+              diffFormat === "formatted" ? "Show raw diff" : "Show changes"
+            }
+            onClick={() =>
+              setDiffFormat(diffFormat === "formatted" ? "json" : "formatted")
+            }
+          >
+            <span data-on={diffFormat === "formatted" || undefined}>
+              <PiCards />
+            </span>
+            <span data-on={diffFormat !== "formatted" || undefined}>
+              <PiGitDiff />
+            </span>
+          </button>
+        ) : (
+          <SegmentedControl
+            aria-label="Show changes as"
+            borderless
+            value={diffFormat === "formatted" ? "formatted" : "json"}
+            setValue={setDiffFormat}
+            options={[
+              {
+                value: "formatted",
+                ariaLabel: "Changes",
+                label: "Changes",
+              },
+              {
+                value: "json",
+                ariaLabel: "Raw diff",
+                label: "Raw diff",
+              },
+            ]}
+          />
+        )}
       </Box>
       {canReview &&
         (tools.verdictMenu ??

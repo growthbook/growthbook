@@ -240,18 +240,11 @@ button.decisionBox {
   cursor: auto;
 }
 
-// A phone's buttons and segments give up some padding to stay on one line.
+// A phone's buttons give up some padding to stay on one line.
 .ribbonActionsTight {
   :global(.rt-Button) {
     padding-inline: var(--space-2);
     gap: var(--space-1);
-  }
-
-  // Past the app's own segment padding, which is more specific.
-  :global(.rt-SegmentedControlRoot.gb-segmented-control)
-    :global(.rt-SegmentedControlItem)
-    :global(.rt-SegmentedControlItemLabel) {
-    padding-inline: var(--space-2);
   }
 }
 
