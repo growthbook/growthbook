@@ -65,7 +65,7 @@ export function UploadProgress({ stage }: { stage: UploadStage }) {
               : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
   const color = stage.type === "valid" ? "green" : "violet";
   return (
-    <Box mt="3">
+    <Box>
       {/* Announces each stage; the percentage is visual only, so it isn't
           read on every tick */}
       <Box role="status">

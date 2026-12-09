@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import {
-  getUserIdTypesForAttribute,
-  getWarehouseImportMemberLimit,
-} from "shared/util";
+import { getWarehouseImportMemberLimit } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -14,6 +11,7 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
+import useFullFactTables from "@/hooks/useFullFactTables";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import {
   CHECK_INTERVAL_MS,
@@ -21,6 +19,7 @@ import {
   UploadStage,
   waitForUploadCheck,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadProgress";
+import { getPopulationImportUnits } from "@/components/SavedGroups/populationImportUnits";
 import Modal from "@/ui/Modal";
 import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import { Select, SelectItem } from "@/ui/Select";
@@ -28,12 +27,23 @@ import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
+import TruncatedText from "@/ui/TruncatedText";
+import HiddenPopulationsReasons, {
+  countHiddenPopulations,
+  HiddenPopulations,
+} from "@/components/SavedGroups/HiddenPopulationsReasons";
 
-function SubmitButton({ disabled }: { disabled: boolean }) {
+function SubmitButton({
+  disabled,
+  resume,
+}: {
+  disabled: boolean;
+  resume: boolean;
+}) {
   const { loading } = useModalForm();
   return (
     <Button type="submit" disabled={disabled} loading={loading}>
-      Import
+      {resume ? "Resume import" : "Import"}
     </Button>
   );
 }
@@ -62,7 +72,7 @@ export default function PopulationImportModal({
   onUseVersion: (version: number) => void;
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById } = useDefinitions();
+  const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const {
     populations,
@@ -72,27 +82,94 @@ export default function PopulationImportModal({
   const attributeKey = savedGroup.attributeKey ?? "";
 
   // Only Populations the server would accept: a SQL Data Source the user can
-  // query, counting members by an identifier type linked to the attribute
-  const options = populations.flatMap((population) => {
+  // query, and an identifier type that fits (see getPopulationImportUnits).
+  // Counts why others were left out, so the picker and an empty list say
+  // only what applies.
+  const hidden: HiddenPopulations = {
+    link: 0,
+    permission: 0,
+    athena: 0,
+    broken: [],
+  };
+  const queryable = populations.flatMap((population) => {
     const datasource = getDatasourceById(population.datasource);
+    if (!datasource) return [];
+    if (datasource.type === "athena") {
+      hidden.athena++;
+      return [];
+    }
     if (
-      !datasource ||
-      datasource.type === "athena" ||
       !permissionsUtil.canRunProductAnalyticsExplorationQueries(
         datasource,
         "population",
       )
     ) {
+      hidden.permission++;
       return [];
     }
-    const linked = getUserIdTypesForAttribute(
-      datasource.settings?.userIdTypes ?? [],
-      attributeKey,
-    );
-    const units = population.userIdTypes.filter((u) => linked.includes(u));
-    const memberLimit = getWarehouseImportMemberLimit(datasource.type);
-    return units.length ? [{ population, units, memberLimit }] : [];
+    return [{ population, datasource }];
   });
+  const checkUnits = (
+    { population, datasource }: (typeof queryable)[number],
+    getRuleFactTable: typeof getFactTableById,
+  ) =>
+    getPopulationImportUnits({
+      population,
+      datasource,
+      attributeKey,
+      getFactTableById: getRuleFactTable,
+    });
+
+  // The definitions list leaves out JSON sub-fields' types, so a threshold on
+  // one looks invalid there. Populations that look broken are checked again
+  // against their full Fact Tables, which the endpoint returns up to 50 at a
+  // time. Deleted or unreadable Fact Tables aren't in the definitions.
+  const firstPass = queryable.map((q) => ({
+    ...q,
+    result: checkUnits(q, getFactTableById),
+  }));
+  const recheckIds = [
+    ...new Set(
+      firstPass
+        .filter((r) => r.result.excluded === "broken")
+        .flatMap((r) => r.population.steps.map((s) => s.source.factTableId)),
+    ),
+  ]
+    .filter((id) => getFactTableById(id))
+    .slice(0, 50);
+  const fullFactTables = useFullFactTables(recheckIds);
+  // Waits for the full tables to answer. A failed request, or a table it left
+  // out (deleted or unreadable since the definitions loaded), keeps the first
+  // verdict rather than blocking every import.
+  const loading = populationsLoading || !fullFactTables.settled;
+  const getFullRuleFactTable = (id: string) => {
+    const definition = getFactTableById(id);
+    const full = fullFactTables.getById(id);
+    return definition && full
+      ? { ...definition, columns: full.columns }
+      : definition;
+  };
+
+  const options = firstPass.flatMap((r) => {
+    const { units, excluded: reason } =
+      r.result.excluded === "broken"
+        ? checkUnits(r, getFullRuleFactTable)
+        : r.result;
+    if (reason) {
+      if (reason === "link") hidden.link++;
+      else hidden.broken.push(r.population);
+      return [];
+    }
+    return [
+      {
+        population: r.population,
+        units,
+        memberLimit: getWarehouseImportMemberLimit(r.datasource.type),
+      },
+    ];
+  });
+
+  const hiddenCount = countHiddenPopulations(hidden);
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -106,9 +183,19 @@ export default function PopulationImportModal({
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
 
   const [stage, setStage] = useState<UploadStage | null>(null);
-  // An import that started but hasn't finished. Retrying after a failed poll
-  // waits for it again instead of starting another.
-  const running = useRef<string | null>(null);
+  // An import that started but whose version hasn't been checked yet, with
+  // that version once it's known. Retrying after a failed poll resumes it
+  // instead of starting another, so the inputs stay locked to what it used.
+  const pending = useRef<{ importId: string; version: number | null } | null>(
+    null,
+  );
+  const [locked, setLocked] = useState(false);
+  const setPending = (
+    next: { importId: string; version: number | null } | null,
+  ) => {
+    pending.current = next;
+    setLocked(next !== null);
+  };
   // Stops polling once the modal is closed or unmounted. Set again on mount,
   // since a dev hot reload runs the cleanup without closing.
   const closed = useRef(false);
@@ -148,9 +235,10 @@ export default function PopulationImportModal({
   };
 
   const importAndCheck = async () => {
-    if (!selected || !selectedUnit) return;
-    setStage({ type: "importing" });
-    if (running.current === null) {
+    // Only what's on screen can be imported; the form hides while loading
+    if (loading || !selected || !selectedUnit) return;
+    if (pending.current === null) {
+      setStage({ type: "importing" });
       const { warehouseImport } = await apiCall<{
         warehouseImport: SavedGroupWarehouseImportResponse;
       }>(`/saved-groups/${savedGroup.id}/warehouse-imports`, {
@@ -164,17 +252,24 @@ export default function PopulationImportModal({
           },
         }),
       });
-      running.current = warehouseImport.id;
+      setPending({ importId: warehouseImport.id, version: null });
     }
-    const finished = await waitForImport(running.current);
-    if (!finished) return;
-    running.current = null;
-    if (finished.status === "error" || finished.uploadVersion === null) {
-      throw new Error(finished.error ?? "The import failed.");
+    const { importId } = pending.current ?? {};
+    let version = pending.current?.version ?? null;
+    if (version === null) {
+      if (!importId) return;
+      setStage({ type: "importing" });
+      const finished = await waitForImport(importId);
+      if (!finished) return;
+      if (finished.status === "error" || finished.uploadVersion === null) {
+        setPending(null);
+        throw new Error(finished.error ?? "The import failed.");
+      }
+      version = finished.uploadVersion;
+      setPending({ importId, version });
+      await onImported();
+      if (closed.current) return;
     }
-    const version = finished.uploadVersion;
-    await onImported();
-    if (closed.current) return;
 
     setStage({ type: "validating" });
     const status = await waitForUploadCheck(
@@ -184,6 +279,7 @@ export default function PopulationImportModal({
       () => closed.current,
     );
     if (!status) return;
+    setPending(null);
     await onImported();
     if (closed.current) return;
     if (status.type === "invalid") {
@@ -206,7 +302,7 @@ export default function PopulationImportModal({
     }
   };
 
-  const formDisabled = stage !== null;
+  const formDisabled = stage !== null || locked;
 
   return (
     <Modal.Root
@@ -221,95 +317,132 @@ export default function PopulationImportModal({
           <Modal.Title>Import from Population</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <Text as="p" mb="3">
-            Queries the Population&apos;s members in the date range and adds
-            them as a new version of this group. Earlier versions stay until you
-            delete them.
-          </Text>
-          {populationsError ? (
-            <Callout status="error">
-              Could not load Populations: {populationsError.message}
-            </Callout>
-          ) : populationsLoading ? (
-            <Text color="text-low">Loading Populations...</Text>
-          ) : !selected ? (
-            <Callout status="info">
-              No Population can fill this group. A Population needs an
-              identifier type linked to the <code>{attributeKey}</code>{" "}
-              attribute on its Data Source, and you need permission to query
-              that Data Source.{" "}
-              <Link href="/populations">View Populations</Link>
-            </Callout>
-          ) : (
-            <Flex direction="column" gap="4">
-              <Select
-                label="Population"
-                value={selected.population.id}
-                setValue={setPopulationId}
-                disabled={formDisabled}
-              >
-                {options.map(({ population }) => (
-                  <SelectItem key={population.id} value={population.id}>
-                    {population.name}
-                  </SelectItem>
-                ))}
-              </Select>
-              <Flex direction="column" gap="1">
-                {selected.units.length > 1 ? (
+          <Flex direction="column" gap="3">
+            <Text as="p">
+              Queries the Population&apos;s members in the date range and adds
+              them as a new version of this group. Earlier versions stay until
+              you delete them.
+            </Text>
+            {populationsError ? (
+              <Callout status="error">
+                Could not load Populations: {populationsError.message}. Close
+                this and open Import from Population again to retry.
+              </Callout>
+            ) : loading ? (
+              <Text color="text-low">Loading Populations...</Text>
+            ) : !selected ? (
+              <Callout status="info">
+                No Population can fill this group.{" "}
+                {!populations.length && "There are no Populations yet. "}
+                <HiddenPopulationsReasons
+                  hidden={hidden}
+                  attributeKey={attributeKey}
+                />
+                <Link href="/populations">View Populations</Link>
+              </Callout>
+            ) : (
+              <Flex direction="column" gap="4">
+                <Flex direction="column" gap="1">
                   <Select
-                    label="Unit"
-                    value={selectedUnit}
-                    setValue={setUnit}
+                    label="Population"
+                    value={selected.population.id}
+                    setValue={setPopulationId}
                     disabled={formDisabled}
                   >
-                    {selected.units.map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {u}
+                    {options.map(({ population }) => (
+                      <SelectItem
+                        key={population.id}
+                        value={population.id}
+                        textValue={population.name}
+                      >
+                        <TruncatedText
+                          text={population.name}
+                          maxWidth={400}
+                          focusable={false}
+                        />
                       </SelectItem>
                     ))}
                   </Select>
-                ) : (
-                  <>
-                    <Text weight="semibold">Unit</Text>
-                    <Text mono>{selectedUnit}</Text>
-                  </>
-                )}
-                <Text size="sm" color="text-low">
-                  The identifier type linked to the group&apos;s{" "}
-                  <code>{attributeKey}</code> attribute on this Data Source.
-                </Text>
+                  {hiddenCount > 0 && (
+                    <Text as="p" size="sm" color="text-low">
+                      {hiddenCount}{" "}
+                      {hiddenCount === 1
+                        ? "Population isn't listed."
+                        : "Populations aren't listed."}{" "}
+                      <HiddenPopulationsReasons
+                        hidden={hidden}
+                        attributeKey={attributeKey}
+                      />
+                    </Text>
+                  )}
+                </Flex>
+                <Flex direction="column" gap="1">
+                  {selected.units.length > 1 ? (
+                    <Select
+                      label="Identifier type"
+                      value={selectedUnit}
+                      setValue={setUnit}
+                      disabled={formDisabled}
+                    >
+                      {selected.units.map((u) => (
+                        <SelectItem key={u} value={u} textValue={u}>
+                          <Text mono>{u}</Text>
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  ) : (
+                    <>
+                      <Text weight="semibold">Identifier type</Text>
+                      <Text mono>{selectedUnit}</Text>
+                    </>
+                  )}
+                  <Text size="sm" color="text-low">
+                    Linked to the group&apos;s <Text mono>{attributeKey}</Text>{" "}
+                    attribute on this Data Source.
+                  </Text>
+                </Flex>
+                <Flex direction="column" gap="1">
+                  <Text weight="semibold">Date range</Text>
+                  <DateRangeCompareDropdown
+                    fullWidth
+                    value={{ dateRange, comparison: null }}
+                    onChange={(next) => setDateRange(next.dateRange)}
+                    disabled={formDisabled}
+                  />
+                  <Text size="sm" color="text-low">
+                    {formatUtcDate(resolvedDates.startDate)} –{" "}
+                    {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
+                    {selected.memberLimit.toLocaleString("en-US")} members.
+                  </Text>
+                </Flex>
               </Flex>
-              <Flex direction="column" gap="1">
-                <Text weight="semibold">Date range</Text>
-                <DateRangeCompareDropdown
-                  fullWidth
-                  value={{ dateRange, comparison: null }}
-                  onChange={(next) => setDateRange(next.dateRange)}
-                  disabled={formDisabled}
-                />
-                <Text size="sm" color="text-low">
-                  {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC). Imports up to{" "}
-                  {selected.memberLimit.toLocaleString("en-US")} members.
-                </Text>
-              </Flex>
-            </Flex>
-          )}
-          {stage && <UploadProgress stage={stage} />}
-          {stage && stage.type !== "valid" && (
-            <Text as="p" size="sm" color="text-low">
-              Closing this doesn&apos;t stop the import.
-            </Text>
-          )}
+            )}
+            {stage && <UploadProgress stage={stage} />}
+            {stage && stage.type !== "valid" && (
+              <Text as="p" size="sm" color="text-low">
+                Closing this doesn&apos;t stop the import.
+              </Text>
+            )}
+            {locked && !stage && (
+              <Text as="p" size="sm" color="text-low">
+                This import already started, so its settings can&apos;t change.
+                Select Resume import to keep checking it, or Close to choose
+                different settings. Closing doesn&apos;t stop the import.
+              </Text>
+            )}
+          </Flex>
         </Modal.Body>
         <Modal.Footer justify="between">
           <Modal.Close>
             <Button variant="ghost" onClick={closeModal}>
-              {stage ? "Close" : "Cancel"}
+              {stage || locked ? "Close" : "Cancel"}
             </Button>
           </Modal.Close>
           {stage?.type !== "valid" ? (
-            <SubmitButton disabled={!selected} />
+            <SubmitButton
+              disabled={loading || !selected}
+              resume={locked && !stage}
+            />
           ) : (
             canUseVersion && (
               <Button

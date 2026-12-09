@@ -289,20 +289,23 @@ function UploadModal({
           <Modal.Title>Upload IDs</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <Text as="p" mb="3">
-            Upload a CSV with one <code>{savedGroup.attributeKey}</code> value
-            per line. A first line equal to the attribute name is skipped.
-          </Text>
-          <Text as="p" mb="3">
-            Each upload is a complete list of values. Earlier uploads stay until
-            you delete them.
-          </Text>
-          <CsvFileInput
-            file={file}
-            setFile={setFile}
-            disabled={stage !== null}
-          />
-          {stage && <UploadProgress stage={stage} />}
+          <Flex direction="column" gap="3">
+            <Text as="p">
+              Upload a CSV with one <Text mono>{savedGroup.attributeKey}</Text>{" "}
+              value per line. A first line equal to the attribute name is
+              skipped.
+            </Text>
+            <Text as="p">
+              Each upload is a complete list of values. Earlier uploads stay
+              until you delete them.
+            </Text>
+            <CsvFileInput
+              file={file}
+              setFile={setFile}
+              disabled={stage !== null}
+            />
+            {stage && <UploadProgress stage={stage} />}
+          </Flex>
         </Modal.Body>
         <Modal.Footer justify="between">
           {/* Saving is brief; closing then would still record the upload. A
@@ -552,7 +555,15 @@ export default function RemoteSavedGroupUploads({
           content={uploadDisabledReason ?? ""}
           enabled={!!uploadDisabledReason}
         >
-          <span>
+          <span
+            tabIndex={uploadDisabledReason ? 0 : undefined}
+            role={uploadDisabledReason ? "group" : undefined}
+            aria-label={
+              uploadDisabledReason
+                ? `${populationsEnabled ? "Add version" : "Upload CSV"} unavailable: ${uploadDisabledReason}`
+                : undefined
+            }
+          >
             {populationsEnabled ? (
               <DropdownMenu
                 menuPlacement="end"
