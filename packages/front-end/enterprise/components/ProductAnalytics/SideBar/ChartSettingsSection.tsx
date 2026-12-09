@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import Collapsible from "react-collapsible";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
@@ -12,10 +12,10 @@ import {
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
-import LabelWithHelp from "@/ui/LabelWithHelp";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
 
 type AxisLabelKey = "categoryAxisLabel" | "valueAxisLabel";
 
@@ -127,47 +127,44 @@ export default function ChartSettingsSection() {
             />
           )}
           {isLineChart && (
-            <Switch
-              ariaLabel="Anchor y-axis to zero"
-              label={
-                <LabelWithHelp
+            <Tooltip content="Turn off to fit the axis to the data range.">
+              <Box>
+                <Switch
                   label="Anchor y-axis to zero"
-                  help="Turn off to fit the axis to the data range."
+                  value={labels?.anchorYAxisToZero ?? true}
+                  onChange={(anchorYAxisToZero) =>
+                    setDraftExploreState((prev) => ({
+                      ...prev,
+                      chartSettings: {
+                        ...prev.chartSettings,
+                        anchorYAxisToZero,
+                      },
+                    }))
+                  }
                 />
-              }
-              value={labels?.anchorYAxisToZero ?? true}
-              onChange={(anchorYAxisToZero) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    anchorYAxisToZero,
-                  },
-                }))
-              }
-            />
+              </Box>
+            </Tooltip>
           )}
           {canSeparateValueCharts(draftExploreState) && (
-            <Switch
-              // Keeps the help icon's label out of the switch's name
-              ariaLabel={`Separate chart per ${valueNoun}`}
-              label={
-                <LabelWithHelp
+            <Tooltip
+              content={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
+            >
+              <Box>
+                <Switch
                   label={`Separate chart per ${valueNoun}`}
-                  help={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
+                  value={separateCharts}
+                  onChange={(separateValueCharts) =>
+                    setDraftExploreState((prev) => ({
+                      ...prev,
+                      chartSettings: {
+                        ...prev.chartSettings,
+                        separateValueCharts,
+                      },
+                    }))
+                  }
                 />
-              }
-              value={separateCharts}
-              onChange={(separateValueCharts) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    separateValueCharts,
-                  },
-                }))
-              }
-            />
+              </Box>
+            </Tooltip>
           )}
         </Flex>
       </Collapsible>

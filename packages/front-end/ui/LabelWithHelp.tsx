@@ -1,4 +1,4 @@
-import { CSSProperties, MouseEventHandler, ReactNode } from "react";
+import { MouseEventHandler, ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
 import Tooltip from "@/ui/Tooltip";
@@ -10,9 +10,6 @@ const guardClick: MouseEventHandler<HTMLSpanElement> = (e) => {
   e.stopPropagation();
 };
 
-const noWrapStyle: CSSProperties = { whiteSpace: "nowrap" };
-const inlineStyle = { verticalAlign: "middle" };
-
 export default function LabelWithHelp({
   label,
   help,
@@ -23,21 +20,14 @@ export default function LabelWithHelp({
   adornment?: ReactNode;
 }) {
   if (!help && !adornment) return <>{label}</>;
-  // Inline, so the icon follows the last word of a label that wraps. That word
-  // shares a no-wrap span with the icon, which would otherwise wrap alone.
-  const lastSpace = typeof label === "string" ? label.lastIndexOf(" ") : -1;
-  const head = typeof label === "string" ? label.slice(0, lastSpace + 1) : null;
-  const tail = typeof label === "string" ? label.slice(lastSpace + 1) : label;
   return (
-    <span>
-      {head}
-      <span style={typeof label === "string" ? noWrapStyle : undefined}>
-        {tail}
+    <Flex align="center" gap="1" asChild>
+      <span>
+        {label}
         {help ? (
           <Tooltip content={help}>
-            <Flex display="inline-flex" ml="1" asChild>
+            <Flex display="inline-flex" asChild>
               <span
-                style={inlineStyle}
                 tabIndex={0}
                 onClick={guardClick}
                 aria-label={
@@ -52,13 +42,11 @@ export default function LabelWithHelp({
           </Tooltip>
         ) : null}
         {adornment ? (
-          <Flex display="inline-flex" ml="1" asChild>
-            <span style={inlineStyle} onClick={guardClick}>
-              {adornment}
-            </span>
+          <Flex display="inline-flex" asChild>
+            <span onClick={guardClick}>{adornment}</span>
           </Flex>
         ) : null}
       </span>
-    </span>
+    </Flex>
   );
 }
