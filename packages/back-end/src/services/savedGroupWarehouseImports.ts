@@ -134,11 +134,19 @@ export async function runWarehouseImport(
   const systemContext = await getContextForAgendaJobByOrgId(organization);
   const record =
     await systemContext.models.savedGroupWarehouseImports.getById(importId);
-  // runStarted is set once a run begins. A job that runs again after its
-  // process died leaves that run to expire from its stale heartbeat.
+  // Already started, or over. A job that runs again after its process died
+  // leaves that run to expire from its stale heartbeat.
   if (!record || record.status !== "running" || record.runStarted) return;
   // Waited in the queue past its limit, e.g. while no job process ran.
   if (await expireIfDead(systemContext, record.id)) return;
+  // In one write, so of two jobs for this import only one runs it. From here
+  // a process that dies leaves a running import, which expires in minutes,
+  // not a queued one, which would take an hour.
+  const claimed =
+    await systemContext.models.savedGroupWarehouseImports.claimQueued(
+      record.id,
+    );
+  if (!claimed) return;
 
   const context = await getContextForUserIdInOrg(
     systemContext.org,
@@ -164,19 +172,10 @@ export async function runWarehouseImport(
         record.source.populationSnapshot,
       );
     datasourceType = integration.datasource.type;
-    // The heartbeat is from when the import was queued, which may be stale
-    // by now. Renewed first so the run isn't expired as soon as it starts.
-    if (
-      !(await context.models.savedGroupWarehouseImports.touchHeartbeat(
-        record.id,
-      ))
-    ) {
-      return;
-    }
     // No cache: a cached query's staged file was already handed off and deleted.
     const runner = new SavedGroupWarehouseImportQueryRunner(
       context,
-      record,
+      claimed,
       integration,
       false,
     );

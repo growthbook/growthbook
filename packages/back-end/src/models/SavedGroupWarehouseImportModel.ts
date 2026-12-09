@@ -121,6 +121,19 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     );
   }
 
+  /**
+   * Starts running a queued import: sets runStarted and a fresh heartbeat, so
+   * from now on it expires after WAREHOUSE_IMPORT_STALE_MS. Returns it, or null
+   * if it isn't queued, because another job started it or it has ended.
+   */
+  public claimQueued(id: string) {
+    return this.updateWithCas(id, ["status", "runStarted"], (existing) =>
+      existing.status === "running" && !existing.runStarted
+        ? { runStarted: new Date(), heartbeat: new Date() }
+        : null,
+    );
+  }
+
   /** Renews a running import's heartbeat. False once it's no longer running. */
   public async touchHeartbeat(id: string): Promise<boolean> {
     const { matchedCount } = await this._dangerousGetCollection().updateOne(

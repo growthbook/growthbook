@@ -241,6 +241,38 @@ describe("runWarehouseImport", () => {
   });
 });
 
+describe("claimQueued", () => {
+  it("lets one job start a queued import, which then expires on the running limit", async () => {
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    // Queued for longer than a running import's limit, but not a queued one's
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      null,
+      WAREHOUSE_IMPORT_STALE_MS * 2,
+    );
+
+    const claimed = await imports.claimQueued("sgwimp_1");
+    expect(claimed?.runStarted).toBeInstanceOf(Date);
+    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    // A second job for the same import
+    expect(await imports.claimQueued("sgwimp_1")).toBeNull();
+
+    // Its process dies before the query starts.
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      {
+        $set: {
+          heartbeat: new Date(Date.now() - WAREHOUSE_IMPORT_STALE_MS - 1000),
+        },
+      },
+    );
+    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+      status: "error",
+    });
+  });
+});
+
 describe("startWarehouseImport", () => {
   it("refuses a super admin who isn't a member, before queuing an import that couldn't run", async () => {
     // Super admins can open organizations they aren't members of
