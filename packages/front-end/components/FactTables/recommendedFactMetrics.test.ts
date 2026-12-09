@@ -85,6 +85,27 @@ it("suggests top values from every inline filter column, at most 5 each", () => 
   expect(result).toHaveLength(2 + (3 + 5) * 2);
 });
 
+it("names a top value by its column when another column shares the value", () => {
+  const result = names(
+    table([
+      inlineColumn("billing_country", ["US", "CA"]),
+      inlineColumn("shipping_country", ["US", "UK"]),
+    ]),
+  );
+  expect(result).toEqual([
+    "Proportion of Users",
+    "Count per User",
+    "billing_country = US - Proportion of Users",
+    "billing_country = US - Count per User",
+    "CA - Proportion of Users",
+    "CA - Count per User",
+    "shipping_country = US - Proportion of Users",
+    "shipping_country = US - Count per User",
+    "UK - Proportion of Users",
+    "UK - Count per User",
+  ]);
+});
+
 it("caps the list at 20 suggestions", () => {
   const values = ["a", "b", "c", "d", "e"];
   const result = names(
