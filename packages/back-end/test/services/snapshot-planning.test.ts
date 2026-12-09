@@ -1112,6 +1112,90 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.regressionAdjustmentEnabled).toBe(false);
   });
 
+  it("scrubs a switchback-ineligible metric from a user switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    // A quantile fact metric joins fine (so isJoinableMetric keeps it) but the
+    // switchback estimator can't analyze it. Without the switchback eligibility
+    // check it would be sent to the stats engine as a switchback statistic and
+    // surface a per-metric error instead of being dropped.
+    const quantileMetric = factMetricFactory.build({
+      id: "m_quantile",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "quantile",
+      quantileSettings: { quantile: 0.9, type: "unit", ignoreZeros: false },
+    });
+    metricMap.set(quantileMetric.id, quantileMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_quantile"],
+      metricOverrides: [],
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    expect(snapshotSettings.switchbackSettings).toBeDefined();
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable"]);
+    expect(snapshotSettings.metricSettings.map((m) => m.id)).not.toContain(
+      "m_quantile",
+    );
+  });
+
+  it("keeps the same metric for a non-switchback snapshot", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const quantileMetric = factMetricFactory.build({
+      id: "m_quantile",
+      numerator: { factTableId: "ft_joinable", column: "value" },
+      metricType: "quantile",
+      quantileSettings: { quantile: 0.9, type: "unit", ignoreZeros: false },
+    });
+    metricMap.set(quantileMetric.id, quantileMetric);
+
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable", "m_quantile"],
+      metricOverrides: [],
+    });
+
+    const snapshotSettings = getSnapshotSettings({
+      experiment,
+      phaseIndex: 0,
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics,
+      metricMap,
+      factTableMap,
+      metricGroups: [],
+      datasource,
+    });
+
+    // The eligibility gate is switchback-specific: a non-switchback analysis
+    // still supports quantile metrics, so it must not be scrubbed.
+    expect(snapshotSettings.switchbackSettings).toBeUndefined();
+    expect(snapshotSettings.goalMetrics).toEqual(["m_joinable", "m_quantile"]);
+  });
+
   describe("switchback report settings", () => {
     const switchbackScheduleOverrides = {
       isSwitchback: true,
@@ -1215,6 +1299,54 @@ describe("snapshot planning", () => {
         burnOutHours: 1,
         randomizationUnit: "user",
       });
+    });
+
+    it("scrubs a switchback-ineligible metric from a user switchback report", () => {
+      const {
+        datasource,
+        factTableMap,
+        metricMap,
+        settingsForSnapshotMetrics,
+      } = makeUserSwitchbackFixture();
+      // Report metric lists are edited without re-running
+      // assertValidSwitchbackExperimentConfig, so this joins fine but must be
+      // dropped as the snapshot is built rather than queried as a switchback
+      // statistic.
+      const quantileMetric = factMetricFactory.build({
+        id: "m_quantile",
+        numerator: { factTableId: "ft_user", column: "value" },
+        metricType: "quantile",
+        quantileSettings: { quantile: 0.9, type: "unit", ignoreZeros: false },
+      });
+      metricMap.set(quantileMetric.id, quantileMetric);
+
+      const snapshotSettings = getReportSnapshotSettings({
+        report: {
+          experimentAnalysisSettings: {
+            exposureQueryId: "exposure_user",
+            goalMetrics: ["m_goal", "m_quantile"],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [{ key: "0" }, { key: "1" }],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        analysisSettings: makeAnalysisSettings(),
+        phaseIndex: 0,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+        experiment: makeExperiment(switchbackScheduleOverrides),
+      });
+
+      expect(snapshotSettings.switchbackSettings).toBeDefined();
+      expect(snapshotSettings.goalMetrics).toEqual(["m_goal"]);
     });
 
     it("forces regression adjustment off for a switchback report", () => {

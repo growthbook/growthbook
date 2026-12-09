@@ -348,10 +348,15 @@ export function getReportSwitchbackSettings({
   experiment,
   clusterSubUnitIdentifier,
   dimensions,
+  periodAnchorDate,
 }: {
   experiment?: ExperimentInterface | null;
   clusterSubUnitIdentifier?: string;
   dimensions: string[];
+  // The phase start the switch schedule is anchored to. Period bucketing keys
+  // on this, not the snapshot's startDate, which a report can override to an
+  // off-boundary instant.
+  periodAnchorDate?: Date;
 }): SnapshotSwitchbackSettings | undefined {
   if (!experiment?.isSwitchback) return undefined;
 
@@ -379,6 +384,7 @@ export function getReportSwitchbackSettings({
     burnInHours: switchbackSchedule.burnInHours,
     burnOutHours: switchbackSchedule.burnOutHours,
     randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+    periodAnchorDate,
   };
 }
 
@@ -733,6 +739,18 @@ export function getReportSnapshotSettings({
     }
   }
 
+  const phase = report.experimentMetadata.phases?.[phaseIndex];
+
+  const switchbackSettings = getReportSwitchbackSettings({
+    experiment,
+    clusterSubUnitIdentifier,
+    dimensions: analysisSettings.dimensions,
+    // Anchor period bucketing to the phase start, never the report's custom
+    // startDate, so a report whose start date falls off a period boundary still
+    // lines its periods up with the real arm switches.
+    periodAnchorDate: phase?.dateStarted,
+  });
+
   // Re-check metric eligibility as the snapshot is built (not just at save
   // time). Memoized so filtering and clusterLevelMetricIds share a single pass.
   const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
@@ -741,6 +759,7 @@ export function getReportSnapshotSettings({
     datasource,
     exposureQueryIdentifierType,
     clusterSubUnitIdentifier,
+    isSwitchback: !!switchbackSettings,
   });
 
   // expand metric groups and scrub metrics that can't be analyzed
@@ -814,13 +833,6 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
-  const switchbackSettings = getReportSwitchbackSettings({
-    experiment,
-    clusterSubUnitIdentifier,
-    dimensions: analysisSettings.dimensions,
-  });
-
-  const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
