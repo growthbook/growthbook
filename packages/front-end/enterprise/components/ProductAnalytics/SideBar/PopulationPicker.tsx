@@ -4,7 +4,6 @@ import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import type { MetricValue } from "shared/validators";
 import Callout from "@/ui/Callout";
-import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import { Select, SelectItem } from "@/ui/Select";
@@ -98,8 +97,6 @@ export default function PopulationPicker({
   // cached empty list that then fails to refresh also counts as none.
   const hasPopulationList =
     !populationsLoading && (!populationsError || populations.length > 0);
-  const noPopulationsFit =
-    hasPopulationList && !hasPopulation && populationOptions.length === 0;
 
   const getPopulationViolations = (): string[] => {
     // Without a list, whether the applied Population still exists is unknown.
@@ -151,9 +148,12 @@ export default function PopulationPicker({
   };
 
   // Keep the picker visible while a Population is set so it can be cleared,
-  // even with the flag off.
+  // even with the flag off. Otherwise hide it when only None would be listed.
   const showPicker =
-    (populationsEnabled && populationFactTableId !== null) || hasPopulation;
+    (populationsEnabled &&
+      populationFactTableId !== null &&
+      populationOptions.length > 0) ||
+    hasPopulation;
   if (!showPicker) return null;
 
   const populationViolations = getPopulationViolations();
@@ -174,8 +174,7 @@ export default function PopulationPicker({
         disabled={
           (!unit && !hasPopulation) ||
           populationsLoading ||
-          (!hasPopulationList && !hasPopulation) ||
-          noPopulationsFit
+          (!hasPopulationList && !hasPopulation)
         }
         error={
           unit || hasPopulation
@@ -209,15 +208,6 @@ export default function PopulationPicker({
           Unable to load Populations.{" "}
           <Link onClick={() => retryPopulations()}>Try again</Link>
         </Callout>
-      )}
-      {noPopulationsFit && unit && (
-        <HelperText status="warning">
-          No Populations in this Project use this Fact Table and the {unit}{" "}
-          identifier type.{" "}
-          <Link href="/populations" external>
-            Manage Populations
-          </Link>
-        </HelperText>
       )}
       {populationViolations.length === 1 && (
         <Callout status="warning">{populationViolations[0]}</Callout>
