@@ -89,9 +89,9 @@ interface Props {
     decision: GenericReviewDecision,
     comment: string,
   ) => Promise<void>;
-  // When true, an "Approve and publish" option appears when "Approve" is
-  // selected. If `autoPublishArmed` is also true the primary CTA becomes
-  // "Approve and publish"; otherwise a secondary outline button appears.
+  // When true, a "Publish" option appears when "Approve" is selected. If
+  // `autoPublishArmed` is also true the primary CTA becomes "Approve and
+  // publish"; otherwise a secondary outline button appears.
   allowPublishOnApprove?: boolean;
   // Whether the auto-publish checkbox is checked on the revision.
   autoPublishArmed?: boolean;
@@ -99,7 +99,7 @@ interface Props {
   // CTA names the decision instead of "Approve and publish".
   autoPublishScheduled?: boolean;
   // Whether the current reviewer can publish under their own authority. Gates
-  // the non-armed "Approve and publish" option, which publishes as the reviewer.
+  // the non-armed "Publish" option, which publishes as the reviewer.
   // Irrelevant to armed drafts (those publish under the arming user's authority).
   canReviewerPublish?: boolean;
   // Publishing is currently blocked (merge conflict, required rebase, ramp
@@ -266,14 +266,17 @@ export default function ReviewCommentPopover({
       Cancel
     </Button>
   );
+  // Beside Approve, it approves too, then publishes.
   const publishButton = showPublishOption && (
     <Button
       variant="outline"
+      color="green"
+      icon={SUBMIT.Approved.icon}
       onClick={() => doSubmit(true)}
       loading={loading}
       disabled={!canSubmit}
     >
-      {publishCtaLabel}
+      {publishHasMoreSteps ? "Publish…" : "Publish"}
     </Button>
   );
   const submitButton = (
