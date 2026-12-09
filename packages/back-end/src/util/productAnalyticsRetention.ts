@@ -1,4 +1,5 @@
 import type { QueryInterface } from "shared/types/query";
+import type { OrganizationInterface } from "shared/types/organization";
 import {
   PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS,
   PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES,
@@ -16,9 +17,19 @@ export function getProductAnalyticsRetentionCutoff(
   );
 }
 
+// Retention is opt-in per org; null when the org hasn't turned it on.
+export function getOrgProductAnalyticsRetentionCutoff(
+  org: Pick<OrganizationInterface, "settings">,
+  now: Date = new Date(),
+): Date | null {
+  return org.settings?.productAnalyticsResultRetentionEnabled
+    ? getProductAnalyticsRetentionCutoff(now)
+    : null;
+}
+
 export function isExpiredProductAnalyticsQuery(
   query: Pick<QueryInterface, "queryType" | "createdAt">,
-  cutoff: Date = getProductAnalyticsRetentionCutoff(),
+  cutoff: Date,
 ): boolean {
   return (
     !!query.queryType &&

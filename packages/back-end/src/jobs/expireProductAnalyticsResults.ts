@@ -2,11 +2,12 @@ import Agenda, { Job } from "agenda";
 import mongoose from "mongoose";
 import { groupBy } from "lodash";
 import {
-  dangerousCountExpiredProductAnalyticsQueriesFromAllOrgs,
+  dangerousCountExpiredProductAnalyticsQueriesForOrgs,
   dangerousDeleteQueriesByIds,
-  dangerousFindExpiredProductAnalyticsQueriesFromAllOrgs,
-  dangerousGetOldestProductAnalyticsQueryDateFromAllOrgs,
+  dangerousFindExpiredProductAnalyticsQueriesForOrgs,
+  dangerousGetOldestProductAnalyticsQueryDateForOrgs,
 } from "back-end/src/models/QueryModel";
+import { getOrganizationIdsWithProductAnalyticsRetention } from "back-end/src/models/OrganizationModel";
 import { AnalyticsExplorationModel } from "back-end/src/models/AnalyticsExplorationModel";
 import { SqlResultChunkModel } from "back-end/src/models/SqlResultChunkModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
@@ -68,6 +69,8 @@ type BatchStep = {
 
 export type StepResult = {
   name: string;
+  // Orgs that opted in to retention this run
+  orgs: number;
   batches: number;
   counts: Record<string, number>;
   deleted: number;
@@ -100,6 +103,7 @@ async function measure<T>(
 async function runStep(
   step: BatchStep,
   maxBatches: number,
+  orgs: number,
 ): Promise<StepResult> {
   const start = Date.now();
   const expiredBefore = await measure(step, "expiredBefore", step.countExpired);
@@ -136,6 +140,7 @@ async function runStep(
   const oldest = await measure(step, "oldest", step.getOldest);
   const result: StepResult = {
     name: step.name,
+    orgs,
     batches,
     counts,
     deleted: counts[step.deletedKey] ?? 0,
@@ -182,6 +187,7 @@ function recordMetrics(result: StepResult) {
     trackSystemEvent("Product Analytics Retention Step", {
       step,
       outcome: result.outcome,
+      orgs: result.orgs,
       batches: result.batches,
       durationMs: result.durationMs,
       deleted: result.deleted,
@@ -194,6 +200,8 @@ function recordMetrics(result: StepResult) {
 }
 
 function getSteps(
+  // Only these orgs opted in; nothing else is touched, except legacy audit rows
+  orgs: string[],
   cutoff: Date,
   data: RetentionJobData,
   // Saves the job data, so a crash mid-run resumes the audit sweep in place
@@ -204,12 +212,13 @@ function getSteps(
       name: "explorations",
       deletedKey: "explorations",
       countExpired: () =>
-        AnalyticsExplorationModel.dangerousCountExpiredFromAllOrgs(cutoff),
+        AnalyticsExplorationModel.dangerousCountExpiredForOrgs(orgs, cutoff),
       getOldest: () =>
-        AnalyticsExplorationModel.dangerousGetOldestDateCreatedFromAllOrgs(),
+        AnalyticsExplorationModel.dangerousGetOldestDateCreatedForOrgs(orgs),
       runBatch: async () => {
         const deleted =
-          await AnalyticsExplorationModel.dangerousDeleteExpiredFromAllOrgs(
+          await AnalyticsExplorationModel.dangerousDeleteExpiredForOrgs(
+            orgs,
             cutoff,
             BATCH_SIZE,
           );
@@ -220,11 +229,12 @@ function getSteps(
       name: "queries",
       deletedKey: "queries",
       countExpired: () =>
-        dangerousCountExpiredProductAnalyticsQueriesFromAllOrgs(cutoff),
-      getOldest: dangerousGetOldestProductAnalyticsQueryDateFromAllOrgs,
+        dangerousCountExpiredProductAnalyticsQueriesForOrgs(orgs, cutoff),
+      getOldest: () => dangerousGetOldestProductAnalyticsQueryDateForOrgs(orgs),
       runBatch: async () => {
         const expired =
-          await dangerousFindExpiredProductAnalyticsQueriesFromAllOrgs(
+          await dangerousFindExpiredProductAnalyticsQueriesForOrgs(
+            orgs,
             cutoff,
             BATCH_SIZE,
           );
@@ -247,10 +257,11 @@ function getSteps(
       name: "savedQueries",
       deletedKey: "savedQueries",
       countExpired: () =>
-        SavedQueryDataModel.dangerousCountExpiredResultsFromAllOrgs(cutoff),
+        SavedQueryDataModel.dangerousCountExpiredResultsForOrgs(orgs, cutoff),
       runBatch: async () => {
         const cleared =
-          await SavedQueryDataModel.dangerousClearExpiredResultsFromAllOrgs(
+          await SavedQueryDataModel.dangerousClearExpiredResultsForOrgs(
+            orgs,
             cutoff,
             BATCH_SIZE,
           );
@@ -259,6 +270,8 @@ function getSteps(
     },
   ];
 
+  // Every org: new entries never hold rows and reads already hide old ones, so
+  // this only drops rows no one can see
   if (!data.auditDone) {
     steps.push({
       name: "savedQueryAudits",
@@ -286,6 +299,7 @@ function getSteps(
 export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
   const cutoff = getProductAnalyticsRetentionCutoff();
   const maxBatches = getMaxBatches();
+  const orgs = await getOrganizationIdsWithProductAnalyticsRetention();
   const data: RetentionJobData = job?.attrs.data ?? {};
   const persist = async () => {
     if (!job) return;
@@ -293,8 +307,8 @@ export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
     await job.save();
   };
   const results: StepResult[] = [];
-  for (const step of getSteps(cutoff, data, persist)) {
-    results.push(await runStep(step, maxBatches));
+  for (const step of getSteps(orgs, cutoff, data, persist)) {
+    results.push(await runStep(step, maxBatches, orgs.length));
   }
   return results;
 }

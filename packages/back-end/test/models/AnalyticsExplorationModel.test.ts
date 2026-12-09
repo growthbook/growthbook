@@ -19,6 +19,7 @@ const org: OrganizationInterface = {
   ownerEmail: "test@test.com",
   members: [],
   invites: [],
+  settings: { productAnalyticsResultRetentionEnabled: true },
 };
 
 const sqlConfig: ExplorationConfig = {
@@ -91,6 +92,28 @@ describe("AnalyticsExplorationModel.findLatestByConfig", () => {
     const id = await seedExploration(new Date(Date.now() - 31 * DAY_MS));
 
     expect(await context.models.analyticsExplorations.getById(id)).toBeNull();
+  });
+
+  it("serves an old result to an org that has not opted in", async () => {
+    const otherContext = new ReqContextClass({
+      org: { ...org, settings: {} },
+      auditUser: { type: "api_key", apiKey: "key_test" },
+      role: "admin",
+    });
+    otherContext.foreignRefs.datasource.set("ds_1", {
+      id: "ds_1",
+      projects: [],
+    } as unknown as DataSourceInterface);
+    const id = await seedExploration(new Date(Date.now() - 31 * DAY_MS));
+
+    expect(
+      await otherContext.models.analyticsExplorations.getById(id),
+    ).not.toBeNull();
+    const found =
+      await otherContext.models.analyticsExplorations.findLatestByConfig(
+        sqlConfig,
+      );
+    expect(found?.id).toBe(id);
   });
 
   it("serves a result within the retention window", async () => {

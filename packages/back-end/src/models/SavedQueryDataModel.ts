@@ -3,7 +3,7 @@ import { UpdateProps } from "shared/types/base-model";
 import { SavedQuery, savedQueryValidator } from "shared/validators";
 import { chartTypeSupportsAnchorYAxisToZero } from "shared/enterprise";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
+import { getOrgProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { savedQueryAuditDetails } from "back-end/src/models/AuditModel";
 import { MakeModelClass } from "./BaseModel";
 
@@ -28,7 +28,7 @@ const BaseClass = MakeModelClass({
         dateCreated: -1,
       },
     },
-    { fields: { dateLastRan: 1 } },
+    { fields: { organization: 1, dateLastRan: 1 } },
   ],
 });
 
@@ -66,10 +66,12 @@ export class SavedQueryDataModel extends BaseClass {
     );
   }
 
-  public static async dangerousCountExpiredResultsFromAllOrgs(
+  public static async dangerousCountExpiredResultsForOrgs(
+    organizations: string[],
     cutoff: Date,
   ): Promise<number> {
     return getCollection(COLLECTION_NAME).countDocuments({
+      organization: { $in: organizations },
       dateLastRan: { $lt: cutoff },
       "results.results.0": { $exists: true },
     });
@@ -77,12 +79,14 @@ export class SavedQueryDataModel extends BaseClass {
 
   // Raw writes on purpose: no audit event and no dateUpdated change. Keeps an
   // empty results.results array because the UI reads it directly.
-  public static async dangerousClearExpiredResultsFromAllOrgs(
+  public static async dangerousClearExpiredResultsForOrgs(
+    organizations: string[],
     cutoff: Date,
     limit: number,
   ): Promise<number> {
     const collection = getCollection(COLLECTION_NAME);
     const filter = {
+      organization: { $in: organizations },
       dateLastRan: { $lt: cutoff },
       "results.results.0": { $exists: true },
     };
@@ -101,10 +105,12 @@ export class SavedQueryDataModel extends BaseClass {
     const doc = legacyDoc as SavedQuery;
 
     // Past retention reads as removed, even before the job clears it
+    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
     if (
+      cutoff &&
       doc.results?.results?.length &&
       doc.dateLastRan &&
-      doc.dateLastRan < getProductAnalyticsRetentionCutoff()
+      doc.dateLastRan < cutoff
     ) {
       doc.results = { ...doc.results, results: [] };
       doc.resultsExpiredAt = doc.resultsExpiredAt ?? new Date();

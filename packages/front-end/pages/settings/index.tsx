@@ -19,6 +19,7 @@ import DatasourceSettings from "@/components/GeneralSettings/DatasourceSettings"
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
 import LearningSettings from "@/components/GeneralSettings/LearningSettings";
 import AISettings from "@/components/GeneralSettings/AISettings";
+import ProductAnalyticsSettings from "@/components/GeneralSettings/ProductAnalyticsSettings";
 import {
   resolveSettingsHash,
   scrollToSettingsSection,
@@ -255,6 +256,10 @@ const GeneralSettingsPage = (): React.ReactElement => {
             <MetricsSettings />
             <DatasourceSettings />
             <NorthStarMetricSettings />
+          </SettingsSection>
+
+          <SettingsSection id="product-analytics">
+            <ProductAnalyticsSettings />
           </SettingsSection>
 
           <SettingsSection id="features">

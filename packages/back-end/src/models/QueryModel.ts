@@ -61,7 +61,7 @@ const querySchema = new mongoose.Schema({
 querySchema.index({ organization: 1, datasource: 1, status: 1, createdAt: -1 });
 // Not a TTL: the collection is shared with experiment queries, and deleting a
 // query must also delete its sqlresultchunks
-querySchema.index({ queryType: 1, createdAt: 1 });
+querySchema.index({ organization: 1, queryType: 1, createdAt: 1 });
 
 type QueryDocument = mongoose.Document & QueryInterface;
 
@@ -609,35 +609,43 @@ export async function createCompletedQuery(
   }
 }
 
-export async function dangerousFindExpiredProductAnalyticsQueriesFromAllOrgs(
+export async function dangerousFindExpiredProductAnalyticsQueriesForOrgs(
+  organizations: string[],
   cutoff: Date,
   limit: number,
 ): Promise<{ id: string; organization: string }[]> {
   const docs = await QueryModel.find(
     {
+      organization: { $in: organizations },
       queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
       createdAt: { $lt: cutoff },
     },
     { id: 1, organization: 1, _id: 0 },
   )
-    .sort({ createdAt: 1 })
     .limit(limit)
     .lean<{ id: string; organization: string }[]>();
   return docs.map((d) => ({ id: d.id, organization: d.organization }));
 }
 
-export async function dangerousCountExpiredProductAnalyticsQueriesFromAllOrgs(
+export async function dangerousCountExpiredProductAnalyticsQueriesForOrgs(
+  organizations: string[],
   cutoff: Date,
 ): Promise<number> {
   return QueryModel.countDocuments({
+    organization: { $in: organizations },
     queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
     createdAt: { $lt: cutoff },
   });
 }
 
-export async function dangerousGetOldestProductAnalyticsQueryDateFromAllOrgs(): Promise<Date | null> {
+export async function dangerousGetOldestProductAnalyticsQueryDateForOrgs(
+  organizations: string[],
+): Promise<Date | null> {
   const doc = await QueryModel.findOne(
-    { queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES } },
+    {
+      organization: { $in: organizations },
+      queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
+    },
     { createdAt: 1, _id: 0 },
   )
     .sort({ createdAt: 1 })

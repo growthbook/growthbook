@@ -45,6 +45,13 @@ const org: OrganizationInterface = {
   ownerEmail: "test@test.com",
   members: [],
   invites: [],
+  settings: { productAnalyticsResultRetentionEnabled: true },
+};
+// Has not opted in to retention
+const otherOrg: OrganizationInterface = {
+  ...org,
+  id: "org_2",
+  settings: {},
 };
 
 let context: ReqContextClass;
@@ -109,6 +116,10 @@ describe("expireProductAnalyticsResults", () => {
       id: "ds_1",
       projects: [],
     } as unknown as DataSourceInterface);
+    await collection("organizations").insertMany([
+      { id: org.id, settings: org.settings },
+      { id: otherOrg.id, settings: otherOrg.settings },
+    ]);
     await waitForIndexes();
   }, 60000);
 
@@ -173,6 +184,82 @@ describe("expireProductAnalyticsResults", () => {
       (d) => d.id,
     );
     expect(ids).toEqual(["ae_recent"]);
+  });
+
+  it("leaves every result of an org that has not opted in", async () => {
+    await collection("analyticsexploration").insertMany([
+      { id: "ae_opted_in", organization: org.id, dateCreated: OLD() },
+      { id: "ae_other", organization: otherOrg.id, dateCreated: OLD() },
+    ]);
+    await collection("queries").insertOne({
+      id: "qry_other",
+      organization: otherOrg.id,
+      datasource: "ds_1",
+      queryType: "productAnalyticsExploration",
+      status: "succeeded",
+      createdAt: OLD(),
+    });
+    await collection("savedqueries").insertOne({
+      id: "sq_other",
+      organization: otherOrg.id,
+      dateLastRan: OLD(),
+      results: { results: [{ email: "person@example.com" }] },
+    });
+
+    await run();
+
+    const ids = (await collection("analyticsexploration").find().toArray()).map(
+      (d) => d.id,
+    );
+    expect(ids).toEqual(["ae_other"]);
+    expect(await queryExists("qry_other")).toBe(true);
+    const savedQuery = await collection("savedqueries").findOne({
+      id: "sq_other",
+    });
+    expect(savedQuery?.results.results).toHaveLength(1);
+    expect(savedQuery?.resultsExpiredAt).toBeUndefined();
+  });
+
+  it("shows old results to an org that has not opted in", async () => {
+    const otherContext = new ReqContextClass({
+      org: otherOrg,
+      auditUser: { type: "api_key", apiKey: "key_other" },
+      role: "admin",
+    });
+    otherContext.foreignRefs.datasource.set("ds_1", {
+      id: "ds_1",
+      projects: [],
+    } as unknown as DataSourceInterface);
+    const savedQuery = await otherContext.models.savedQueries.create({
+      name: "Emails",
+      sql: "SELECT email FROM users",
+      datasourceId: "ds_1",
+      dateLastRan: OLD(),
+      results: { results: [{ email: "person@example.com" }] },
+      dataVizConfig: [],
+    });
+    const { id: queryId } = await createNewQuery({
+      organization: otherOrg.id,
+      datasource: "ds_1",
+      language: "sql",
+      query: "SELECT email FROM users",
+      dependencies: [],
+      running: false,
+      queryType: "productAnalyticsExploration",
+    });
+    await collection("queries").updateOne(
+      { id: queryId },
+      { $set: { createdAt: OLD(), hasChunkedResults: true } },
+    );
+    await otherContext.models.sqlResultChunks.createFromResults(queryId, [
+      { email: "person@example.com" },
+    ]);
+
+    const read = await otherContext.models.savedQueries.getById(savedQuery.id);
+    expect(read?.results.results).toHaveLength(1);
+    expect(read?.resultsExpiredAt).toBeUndefined();
+    const [query] = await getQueriesByIds(otherContext, [queryId]);
+    expect(query.rawResult).toHaveLength(1);
   });
 
   it("deletes nothing when the kill switch is off", async () => {

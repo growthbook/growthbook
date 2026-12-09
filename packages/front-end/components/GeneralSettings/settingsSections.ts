@@ -33,6 +33,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       "Defaults for new metrics, Data Source lookbacks, and North Star metrics.",
   },
   {
+    id: "product-analytics",
+    title: "Product Analytics",
+    description: "How long query results are kept.",
+  },
+  {
     id: "features",
     title: "Feature Flags",
     description:
@@ -169,6 +174,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "topValuesLookbackValue",
     "northStar",
   ],
+  "product-analytics": ["productAnalyticsResultRetentionEnabled"],
   features: [
     "featureKeyExample",
     "featureRegexValidator",

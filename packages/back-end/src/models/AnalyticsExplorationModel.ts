@@ -47,7 +47,7 @@ import {
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
+import { getOrgProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -120,11 +120,10 @@ const BaseClass = MakeModelClass({
       name: "running_dateCreated",
       partialFilterExpression: { status: "running" },
     },
-    // The retention job's range scans. Not a TTL, so deletes can be throttled
-    // and switched off; status only keeps the key distinct from the partial
-    // index above. Every run writes a new doc, so dateCreated is when its rows
-    // were produced.
-    { fields: { dateCreated: 1, status: 1 } },
+    // The retention job's per-org range scans. Not a TTL, since retention is
+    // opt-in per org and deletes are throttled. Every run writes a new doc, so
+    // dateCreated is when its rows were produced.
+    { fields: { organization: 1, dateCreated: 1 } },
   ],
   apiConfig: {
     modelKey: "analyticsExplorations",
@@ -192,32 +191,37 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
-  public static async dangerousCountExpiredFromAllOrgs(
+  public static async dangerousCountExpiredForOrgs(
+    organizations: string[],
     cutoff: Date,
   ): Promise<number> {
     return getCollection(COLLECTION_NAME).countDocuments({
+      organization: { $in: organizations },
       dateCreated: { $lt: cutoff },
     });
   }
 
-  public static async dangerousGetOldestDateCreatedFromAllOrgs(): Promise<Date | null> {
+  public static async dangerousGetOldestDateCreatedForOrgs(
+    organizations: string[],
+  ): Promise<Date | null> {
     const doc = await getCollection(COLLECTION_NAME).findOne(
-      {},
+      { organization: { $in: organizations } },
       { projection: { dateCreated: 1 }, sort: { dateCreated: 1 } },
     );
     return doc?.dateCreated ?? null;
   }
 
   // For the retention job, which has no request context
-  public static async dangerousDeleteExpiredFromAllOrgs(
+  public static async dangerousDeleteExpiredForOrgs(
+    organizations: string[],
     cutoff: Date,
     limit: number,
   ): Promise<number> {
     const collection = getCollection(COLLECTION_NAME);
     const docs = await collection
       .find(
-        { dateCreated: { $lt: cutoff } },
-        { projection: { _id: 1 }, sort: { dateCreated: 1 }, limit },
+        { organization: { $in: organizations }, dateCreated: { $lt: cutoff } },
+        { projection: { _id: 1 }, limit },
       )
       .toArray();
     if (!docs.length) return 0;
@@ -272,7 +276,8 @@ export class AnalyticsExplorationModel extends BaseClass {
 
   protected canRead(doc: ProductAnalyticsExploration): boolean {
     // Past retention reads as gone on every path, even before the job deletes it
-    if (doc.dateCreated < getProductAnalyticsRetentionCutoff()) return false;
+    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
+    if (cutoff && doc.dateCreated < cutoff) return false;
     const { datasource } = this.getForeignRefs(doc);
     return this.context.permissions.canReadMultiProjectResource(
       datasource?.projects || [],
@@ -312,13 +317,14 @@ export class AnalyticsExplorationModel extends BaseClass {
     );
     if (!configHashes) return null;
 
+    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
     const query = {
       datasource: config.datasource,
       status: "success" as const,
       configHash: configHashes.generalSettingsHash,
       valueHashes: { $eq: configHashes.valueHashes },
       // The retention job can lag or be off, so never serve an expired doc
-      dateCreated: { $gte: getProductAnalyticsRetentionCutoff() },
+      ...(cutoff ? { dateCreated: { $gte: cutoff } } : {}),
     };
     const requestedJourney =
       config.dataset.type === "journey" ? config.dataset : null;

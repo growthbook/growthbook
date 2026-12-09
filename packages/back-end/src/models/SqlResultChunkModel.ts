@@ -3,7 +3,10 @@ import { sqlResultChunkValidator } from "shared/validators";
 import { QueryInterface, SqlResultChunkInterface } from "shared/types/query";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { isExpiredProductAnalyticsQuery } from "back-end/src/util/productAnalyticsRetention";
+import {
+  getOrgProductAnalyticsRetentionCutoff,
+  isExpiredProductAnalyticsQuery,
+} from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 const COLLECTION_NAME = "sqlresultchunks";
@@ -65,8 +68,9 @@ export class SqlResultChunkModel extends BaseClass {
   public async addResultsToQueries(queries: QueryInterface[]) {
     // Rows past retention are not returned, even before the job deletes them
     const expired = new Set<QueryInterface>();
+    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
     for (const query of queries) {
-      if (isExpiredProductAnalyticsQuery(query)) {
+      if (cutoff && isExpiredProductAnalyticsQuery(query, cutoff)) {
         expired.add(query);
         delete query.result;
         delete query.rawResult;

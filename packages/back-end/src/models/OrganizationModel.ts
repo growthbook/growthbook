@@ -605,6 +605,17 @@ export async function getOrganizationsWithNorthStars() {
   return withNorthStars.map(toInterface);
 }
 
+// For the retention job: the orgs that opted in to result retention
+export async function getOrganizationIdsWithProductAnalyticsRetention(): Promise<
+  string[]
+> {
+  const docs = await OrganizationModel.find(
+    { "settings.productAnalyticsResultRetentionEnabled": true },
+    { id: 1 },
+  ).lean();
+  return docs.map((d) => d.id);
+}
+
 export async function findOrganizationsByDomain(domain: string) {
   const docs = await OrganizationModel.find({
     verifiedDomain: domain,

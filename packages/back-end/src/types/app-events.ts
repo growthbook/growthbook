@@ -50,6 +50,7 @@ export type AppEvents = {
   "Product Analytics Retention Step": {
     step: string;
     outcome: string;
+    orgs: number;
     batches: number;
     durationMs: number;
     deleted: number;
