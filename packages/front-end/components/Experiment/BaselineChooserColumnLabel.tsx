@@ -21,8 +21,6 @@ import {
 import Tooltip from "@/components/Tooltip/Tooltip";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import VariationLabel from "@/ui/VariationLabel";
-import VariationNumber from "@/ui/VariationNumber";
-import Text from "@/ui/Text";
 import { Select, SelectItem } from "@/ui/Select";
 import { analysisUpdate } from "@/services/snapshots";
 
@@ -145,14 +143,17 @@ export default function BaselineChooserColumnLabel({
       >
         {indexedVariations.map((variation) => (
           <SelectItem key={variation.id} value={String(variation.index)}>
-            <Flex align="center" gap="1" maxWidth="400px">
-              <VariationNumber number={variation.index} />
-              <Text as="div" truncate>
-                {variation.index === 0
+            <VariationLabel
+              number={variation.index}
+              name={
+                variation.index === 0
                   ? `${variation.name} (default)`
-                  : variation.name}
-              </Text>
-            </Flex>
+                  : variation.name
+              }
+              maxWidth="400px"
+              weight="regular"
+              disableTooltip
+            />
           </SelectItem>
         ))}
       </Select>
