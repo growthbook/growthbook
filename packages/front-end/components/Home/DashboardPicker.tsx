@@ -203,11 +203,8 @@ export default function DashboardPicker({
       </Box>
     ) : null;
 
-  const status = pickActive
-    ? "Showing: your pick"
-    : selected && project
-      ? "Showing: Project default"
-      : null;
+  const status =
+    !pickActive && selected && project ? "Showing: Project default" : null;
 
   return (
     <Box maxWidth="320px" minWidth="0">
