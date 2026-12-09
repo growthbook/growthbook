@@ -533,9 +533,14 @@ class BaseABTest(ABC):
 
     @property
     def scaled_impact_count(self) -> Optional[int]:
-        count = (
-            self.total_sub_units if self.scale_by_sub_unit_count else self.total_users
-        )
+        if self.is_switchback:
+            count = self.total_users
+        else:
+            count = (
+                self.total_sub_units
+                if self.scale_by_sub_unit_count
+                else self.total_users
+            )
         if not count:
             return None
         return count

@@ -940,6 +940,22 @@ class TestSwitchbackScaledImpact(TestCase):
         self.assertIn("switchback mean", error_message)
         self.assertEqual(res.expected, 0)
 
+    def test_scaled_mean_cluster_subunit_metric_uses_total_users(self):
+        # A cluster switchback flags its mean metrics as scalable cluster
+        # sub-unit metrics (scale_by_sub_unit_count=True), but the switchback
+        # query emits no sub_count, so total_sub_units is 0. Scaled impact must
+        # fall back to total_users rather than erroring with "no units".
+        test = TwoSidedTTest([mean_stats()], _scaled_freq_config())
+        test.scale_by_sub_unit_count = True
+        test.total_sub_units = 0
+        res = test.compute_result()
+        self.assertIsNone(res.errorMessage)
+        self.assertAlmostEqual(
+            res.expected,
+            MEAN_BLOCK["effect"] * _scaled_adjustment(),
+            places=DECIMALS,
+        )
+
     def test_scaled_mean_missing_period_length_errors(self):
         res = TwoSidedTTest(
             [mean_stats()], _scaled_freq_config(period_length_days=0.0)
