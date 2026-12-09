@@ -3952,6 +3952,11 @@ input:disabled {
 .ace_editor .ace_gutter {
   background: var(--color-panel-solid) !important;
 }
+// Ace's "…" edit menu for touch screens, over the code beside the cursor.
+// Important over the display Ace sets inline.
+.ace_mobile-menu {
+  display: none !important;
+}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;
