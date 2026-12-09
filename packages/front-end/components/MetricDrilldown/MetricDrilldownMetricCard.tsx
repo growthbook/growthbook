@@ -225,10 +225,11 @@ export default function MetricDrilldownMetricCard({
   return (
     <Box
       p="4"
+      flexBasis={{ initial: "100%", sm: "50%" }}
+      flexGrow="0"
+      flexShrink="1"
+      minWidth="0"
       style={{
-        flexBasis: "50%",
-        flexGrow: 0,
-        flexShrink: 0,
         borderRadius: "var(--radius-2)",
         backgroundColor: "var(--gray-a2)",
       }}

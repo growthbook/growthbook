@@ -259,7 +259,12 @@ function MetricDrilldownOverview({
           row={row}
         />
         {isAuthenticated && (
-          <Flex direction="row" gap="5">
+          // Side by side, or stacked on a phone.
+          <Flex
+            direction="row"
+            wrap={{ initial: "wrap", sm: "nowrap" }}
+            gap="5"
+          >
             <MetricDrilldownMetricCard metric={metric} type="numerator" />
             {isRatioMetric(metric) && (
               <MetricDrilldownMetricCard metric={metric} type="denominator" />
