@@ -1919,6 +1919,24 @@ export default function RampScheduleSection({
       </Box>
     );
 
+    // At the end of a condition's row, centered under the step's ⋮ button,
+    // which is 4px wider and pulled 6px past its row's 12px inset.
+    const removeConditionButton = (onClick: () => void) => (
+      <Tooltip body="Remove condition" tipMinWidth="50px">
+        <IconButton
+          type="button"
+          variant="ghost"
+          color="red"
+          size="2"
+          radius="full"
+          style={{ marginRight: 8 }}
+          onClick={onClick}
+        >
+          <PiTrash />
+        </IconButton>
+      </Tooltip>
+    );
+
     return (
       <Box className={styles.steps}>
         <Flex
@@ -2618,28 +2636,16 @@ export default function RampScheduleSection({
                                 </Box>
                               )}
                             </Flex>
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 11, marginTop: -2 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      requiresApproval: false,
-                                    },
-                                    notesOpen: false,
-                                    approvalNotes: "",
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  requiresApproval: false,
+                                },
+                                notesOpen: false,
+                                approvalNotes: "",
+                              }),
+                            )}
                           </Flex>
                         )}
 
@@ -2663,26 +2669,14 @@ export default function RampScheduleSection({
                               {step.holdConditions!.minSampleSize!.toLocaleString()}
                             </Link>
                             <Box flexGrow="1" />
-                            <Tooltip body="Remove condition" tipMinWidth="50px">
-                              <IconButton
-                                type="button"
-                                variant="ghost"
-                                color="red"
-                                size="2"
-                                radius="full"
-                                style={{ marginRight: 4 }}
-                                onClick={() =>
-                                  updateStep(i, {
-                                    holdConditions: {
-                                      ...step.holdConditions,
-                                      minSampleSize: undefined,
-                                    },
-                                  })
-                                }
-                              >
-                                <PiTrash />
-                              </IconButton>
-                            </Tooltip>
+                            {removeConditionButton(() =>
+                              updateStep(i, {
+                                holdConditions: {
+                                  ...step.holdConditions,
+                                  minSampleSize: undefined,
+                                },
+                              }),
+                            )}
                           </Flex>
                         )}
                     </Flex>
