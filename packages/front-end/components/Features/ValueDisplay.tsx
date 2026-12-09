@@ -12,7 +12,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { IconButton } from "@radix-ui/themes";
 import { PiCheck, PiCopy } from "react-icons/pi";
 import { parsePlainJSONObject } from "shared/util";
 import InlineCode, {
@@ -25,15 +24,17 @@ import VirtualizedCode, {
 import { useConstantLinkify } from "@/components/Constants/useConstantLinkify";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import UITooltip from "@/ui/Tooltip";
 import { parseFeatureResult } from "@/hooks/useArchetype";
 import Modal from "@/components/Modal";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
-import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
-import CornerActions, { ActionsOverlay } from "./CornerActions";
+import CornerActions, {
+  ActionsOverlay,
+  CopyCornerButton,
+  FullscreenCornerButton,
+} from "./CornerActions";
 import { useValueDiff } from "./ValueDiffContext";
 import { getDifferingPaths, getRestatedKeys } from "./jsonDiffPaths";
 import { formatJsonValue, getJsonPathsLines } from "./jsonFieldLines";
@@ -311,41 +312,14 @@ export default function ValueDisplay({
           isFullscreen ? null : (
             <>
               {showCopyButton && (type === "json" || type === "string") ? (
-                <UITooltip
-                  content={copySuccess ? "Copied" : "Copy to clipboard"}
-                >
-                  <IconButton
-                    type="button"
-                    radius="full"
-                    variant="ghost"
-                    className={copyButtonClassName}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (!copySuccess) {
-                        performCopy(sparseMerge ? formatted : value);
-                      }
-                    }}
-                  >
-                    <CopyIcon copied={copySuccess} size="sm" />
-                  </IconButton>
-                </UITooltip>
+                <CopyCornerButton
+                  copied={copySuccess}
+                  onCopy={() => performCopy(sparseMerge ? formatted : value)}
+                  className={copyButtonClassName}
+                />
               ) : null}
               {showFullscreenButton && (
-                <UITooltip content="View in full screen">
-                  <IconButton
-                    type="button"
-                    radius="full"
-                    variant="ghost"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setModalOpen(true);
-                    }}
-                  >
-                    <FullscreenIcon size="sm" />
-                  </IconButton>
-                </UITooltip>
+                <FullscreenCornerButton onClick={() => setModalOpen(true)} />
               )}
               {extraActions}
             </>

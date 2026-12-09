@@ -9,8 +9,7 @@ import isEqual from "lodash/isEqual";
 import { Fragment, ReactNode, useEffect, useState } from "react";
 import { Box } from "@radix-ui/themes";
 import ReleaseChangesForm from "@/components/Experiment/ReleaseChangesForm";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import TargetingInfo from "@/components/Experiment/TabbedPage/TargetingInfo";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import track from "@/services/track";
@@ -69,7 +68,7 @@ export default function MakeChangesFlow({
   conditionKey,
   setPrerequisiteTargetingSdkIssues,
 }: MakeChangesFlowProps) {
-  const [step, setStep] = useState(0);
+  const [page, setPage] = useState("type");
   const [changeType, setChangeType] = useState<ChangeType | undefined>();
   const [releasePlan, setReleasePlan] = useState<ReleasePlan | undefined>();
   const [changesConfirmed, setChangesConfirmed] = useState(false);
@@ -96,8 +95,6 @@ export default function MakeChangesFlow({
     ...(experiment.hasURLRedirects ? ["the URL Redirects"] : []),
   ];
 
-  const lastStepNumber = changeType !== "phase" ? 2 : 1;
-
   // useWatch so that form.setValue calls from NamespaceSelector (a child)
   // trigger a re-render here. Control flags are excluded because they're
   // mutated programmatically by the change-type step, not by the user.
@@ -123,15 +120,11 @@ export default function MakeChangesFlow({
   }, [changeType, form]);
 
   useEffect(() => {
-    if (step !== lastStepNumber) {
-      if (changeType === "phase") {
-        setReleasePlan("new-phase");
-      } else {
-        setReleasePlan("");
-      }
+    if (page !== "review") {
+      setReleasePlan(changeType === "phase" ? "new-phase" : "");
       setChangesConfirmed(false);
     }
-  }, [changeType, step, lastStepNumber, setReleasePlan]);
+  }, [changeType, page]);
 
   const submit = async () => {
     await onSubmit(changeType);
@@ -141,108 +134,47 @@ export default function MakeChangesFlow({
     });
   };
 
-  let cta = "Publish changes";
-  let ctaEnabled = true;
-  let disabledMessage: string | undefined;
-  let blockSteps: number[] = [];
-  if (!changeType) {
-    cta = "Select a change type";
-    ctaEnabled = false;
-    blockSteps = [1, 2];
-  } else {
-    if (changeType !== "phase" && !hasChanges) {
-      if (step === 1) {
-        cta = "No changes";
-        ctaEnabled = false;
-      }
-      blockSteps = [lastStepNumber];
-    }
-    if (!releasePlan && step === lastStepNumber) {
-      cta = "Select a release plan";
-      ctaEnabled = false;
-    }
-    if (step === lastStepNumber && !changesConfirmed) {
-      // Only name the confirm gate when it's the sole remaining blocker.
-      if (ctaEnabled) disabledMessage = 'Check "Confirm" to publish';
-      ctaEnabled = false;
-    }
-  }
-
   return (
-    <PagedModal
+    <ModalPaged
+      open={true}
       trackingEventModalType="make-changes"
       close={close}
       header={`Make ${isBandit ? "Bandit" : "Experiment"} Changes`}
-      submit={submit}
-      cta={cta}
-      ctaEnabled={ctaEnabled && canSubmit}
-      disabledMessage={disabledMessage}
-      forceCtaText={!ctaEnabled}
       size="lg"
-      step={step}
-      setStep={(i) => {
-        if (!blockSteps.includes(i)) {
-          setStep(i);
-        }
-      }}
-      aboveFooterContent={
-        step === lastStepNumber ? (
-          <ModalWarningBanner
-            controls={
-              <Box style={{ color: "var(--violet-11)" }}>
-                <Checkbox
-                  value={changesConfirmed}
-                  setValue={setChangesConfirmed}
-                  label="Confirm"
-                  weight="medium"
-                  align="center"
-                />
+      cta="Publish changes"
+      submit={submit}
+      page={page}
+      setPage={setPage}
+      pages={[
+        {
+          id: "type",
+          label: "Type of Changes",
+          // Not held by a targeting blocker, so the changes page that fixes it
+          // stays reachable.
+          blocked: !changeType ? "Select a change type" : false,
+          content: (
+            <Box py="2">
+              <ChangeTypeSelector
+                experiment={experiment}
+                changeType={changeType}
+                setChangeType={setChangeType}
+              />
+
+              <Box mt="4">
+                <Text as="div" weight="semibold" mb="2">
+                  Current targeting and traffic (for reference)
+                </Text>
+                <TargetingInfo experiment={experiment} />
               </Box>
-            }
-          >
-            {servedBy.length ? (
-              <>
-                Publishing applies immediately to{" "}
-                {listFormat
-                  .formatToParts(servedBy.map((_, i) => String(i)))
-                  .map((part, i) =>
-                    part.type === "element" ? (
-                      <Fragment key={i}>
-                        {servedBy[Number(part.value)]}
-                      </Fragment>
-                    ) : (
-                      part.value
-                    ),
-                  )}
-                .
-              </>
-            ) : (
-              "Publishing applies immediately."
-            )}
-          </ModalWarningBanner>
-        ) : undefined
-      }
-    >
-      <Page display="Type of Changes">
-        <Box py="2">
-          <ChangeTypeSelector
-            experiment={experiment}
-            changeType={changeType}
-            setChangeType={setChangeType}
-          />
-
-          <Box mt="4">
-            <Text as="div" weight="semibold" mb="2">
-              Current targeting and traffic (for reference)
-            </Text>
-            <TargetingInfo experiment={experiment} />
-          </Box>
-        </Box>
-      </Page>
-
-      {changeType !== "phase" && (
-        <Page display="Make Changes">
-          <div>
+            </Box>
+          ),
+        },
+        {
+          id: "changes",
+          label: "Make Changes",
+          hidden: changeType === "phase",
+          blocked: !hasChanges ? "Make a change to continue" : !canSubmit,
+          content: (
             <TargetingForm
               experiment={experiment}
               attributeProjects={attributeProjects}
@@ -253,22 +185,65 @@ export default function MakeChangesFlow({
                 setPrerequisiteTargetingSdkIssues
               }
             />
-          </div>
-        </Page>
-      )}
-
-      <Page display="Review & Deploy">
-        <div className="mt-2">
-          <ReleaseChangesForm
-            experiment={experiment}
-            form={form}
-            changeType={changeType}
-            releasePlan={releasePlan}
-            setReleasePlan={setReleasePlan}
-          />
-        </div>
-      </Page>
-    </PagedModal>
+          ),
+        },
+        {
+          id: "review",
+          label: "Review & Deploy",
+          blocked: !releasePlan
+            ? "Select a release plan"
+            : !changesConfirmed
+              ? 'Check "Confirm" to publish'
+              : !canSubmit,
+          content: (
+            <div className="mt-2">
+              <ReleaseChangesForm
+                experiment={experiment}
+                form={form}
+                changeType={changeType}
+                releasePlan={releasePlan}
+                setReleasePlan={setReleasePlan}
+              />
+            </div>
+          ),
+          aboveFooterContent: (
+            <ModalWarningBanner
+              controls={
+                <Box style={{ color: "var(--violet-11)" }}>
+                  <Checkbox
+                    value={changesConfirmed}
+                    setValue={setChangesConfirmed}
+                    label="Confirm"
+                    weight="medium"
+                    align="center"
+                  />
+                </Box>
+              }
+            >
+              {servedBy.length ? (
+                <>
+                  Publishing applies immediately to{" "}
+                  {listFormat
+                    .formatToParts(servedBy.map((_, i) => String(i)))
+                    .map((part, i) =>
+                      part.type === "element" ? (
+                        <Fragment key={i}>
+                          {servedBy[Number(part.value)]}
+                        </Fragment>
+                      ) : (
+                        part.value
+                      ),
+                    )}
+                  .
+                </>
+              ) : (
+                "Publishing applies immediately."
+              )}
+            </ModalWarningBanner>
+          ),
+        },
+      ]}
+    />
   );
 }
 

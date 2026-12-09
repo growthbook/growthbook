@@ -4,7 +4,7 @@ import { SavedGroupInterface } from "shared/types/saved-group";
 import DetailsPanel, { PanelSection } from "@/components/DetailsPanel";
 import {
   CopyableKey,
-  HiddenProject,
+  ProjectsField,
   MarkdownValue,
   OwnerField,
   PanelEditButton,
@@ -15,7 +15,6 @@ import ReferencesPanelSection, {
   PanelReferences,
 } from "@/components/References/ReferencesPanelSection";
 import { SAVED_GROUP_TYPE_LABELS } from "@/components/SavedGroups/SavedGroupForm";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import Metadata from "@/ui/Metadata";
 
 export default function SavedGroupDetailsPanel({
@@ -46,7 +45,6 @@ export default function SavedGroupDetailsPanel({
   onRenameRevision: (title: string) => Promise<void>;
   onDescribeRevision: (description: string) => Promise<void>;
 }) {
-  const { projects: allProjects, getProjectById } = useDefinitions();
   const projects = savedGroup.projects ?? [];
   const pencil = (label: string, focus?: "description") =>
     onEditInfo ? (
@@ -74,26 +72,7 @@ export default function SavedGroupDetailsPanel({
           value={<MarkdownValue markdown={savedGroup.description} />}
         />
         <OwnerField owner={savedGroup.owner} action={pencil("Edit owner")} />
-        {allProjects.length > 0 || projects.length > 0 ? (
-          <Metadata
-            size="sm"
-            stacked
-            label="Projects"
-            action={pencil("Edit Projects")}
-            value={
-              <PanelText>
-                {projects.length
-                  ? projects.map((id, i) => (
-                      <span key={id}>
-                        {i > 0 ? ", " : ""}
-                        {getProjectById(id)?.name || <HiddenProject id={id} />}
-                      </span>
-                    ))
-                  : "All Projects"}
-              </PanelText>
-            }
-          />
-        ) : null}
+        <ProjectsField projects={projects} action={pencil("Edit Projects")} />
         <Metadata
           size="sm"
           stacked
