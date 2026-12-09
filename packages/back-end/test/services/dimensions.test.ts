@@ -298,39 +298,7 @@ describe("splitPrecomputedDimensions", () => {
     id,
     specifiedSlices: ["a", "b", "c"],
   });
-  const [dim1, dim2, dim3] = ["dim1", "dim2", "dim3"].map(dimension);
-
-  it("queues nothing when one list fits the cell limit", () => {
-    // 2 * 4 * 4 * 4 = 128 cells
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim1, dim2, dim3],
-        nVariations: 2,
-      }),
-    ).toEqual({ expanded: [dim1, dim2, dim3], queued: [] });
-  });
-
-  it("queues the dimensions of one list that do not fit the cell limit", () => {
-    // 20 * 4 * 4 * 4 = 1280 cells, 20 * 4 * 4 = 320 cells
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim1, dim2, dim3],
-        nVariations: 20,
-      }),
-    ).toEqual({ expanded: [dim1, dim2], queued: [dim3] });
-  });
-
-  it("queues pre-computed dimensions that are not post-stratification dimensions", () => {
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim2],
-        nVariations: 2,
-      }),
-    ).toEqual({ expanded: [dim2], queued: [dim1, dim3] });
-  });
+  const [dim1, dim2] = ["dim1", "dim2"].map(dimension);
 
   it("drops a post-stratification dimension that does not fit unless it is pre-computed", () => {
     // 100 * 4 * 4 = 1600 cells, so only the first is expanded

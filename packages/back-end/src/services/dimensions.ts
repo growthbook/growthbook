@@ -500,9 +500,7 @@ export async function getRequestedPrecomputedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  // Skips reading dimensions the helper would drop: saving the Data Source
-  // flag requires a writable pipeline, and the flags follow the org's
-  // pre-compute setting.
+  // Skips the read when the helper would drop them anyway
   const lookup =
     !overridesPrecomputedUnitDimensions(experiment) &&
     !!datasource.settings.pipelineSettings?.allowWriting &&
@@ -698,11 +696,8 @@ export async function planSnapshotDimensions({
 
   const queuesExposureBreakdowns =
     isIncrementalOverallUpdate(runnerKind) && !isClusterExperiment;
-  // A cluster experiment runs each breakdown as its own query, so it takes the
-  // pre-compute-only columns too, as far as the cell limit allows. Elsewhere
-  // the snapshot's columns are crossed into its metric queries, which
-  // post-stratifies them, so the results runner pre-computes only the
-  // post-stratified ones.
+  // A cluster experiment queries each column on its own, so it also takes the
+  // pre-compute-only ones. Elsewhere every snapshot column is post-stratified.
   const snapshotExposureDimensions = !isClusterExperiment
     ? trimmedExposureDimensions
     : trimPrecomputedDimensionsToMaxCells(
