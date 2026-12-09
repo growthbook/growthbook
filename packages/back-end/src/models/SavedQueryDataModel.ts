@@ -72,17 +72,6 @@ export class SavedQueryDataModel extends BaseClass {
     );
   }
 
-  public static async dangerousCountExpiredResultsForOrgs(
-    organizations: string[],
-    cutoff: Date,
-  ): Promise<number> {
-    return getCollection(COLLECTION_NAME).countDocuments({
-      organization: { $in: organizations },
-      dateLastRan: { $lt: cutoff },
-      "results.results.0": { $exists: true },
-    });
-  }
-
   // Raw writes on purpose: no audit event and no dateUpdated change. Keeps an
   // empty results.results array because the UI reads it directly.
   public static async dangerousClearExpiredResultsForOrgs(

@@ -191,16 +191,6 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
-  public static async dangerousCountExpiredForOrgs(
-    organizations: string[],
-    cutoff: Date,
-  ): Promise<number> {
-    return getCollection(COLLECTION_NAME).countDocuments({
-      organization: { $in: organizations },
-      dateCreated: { $lt: cutoff },
-    });
-  }
-
   public static async dangerousGetOldestDateCreatedForOrgs(
     organizations: string[],
   ): Promise<Date | null> {

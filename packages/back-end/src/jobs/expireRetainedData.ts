@@ -2,7 +2,6 @@ import Agenda, { Job } from "agenda";
 import mongoose from "mongoose";
 import { groupBy } from "lodash";
 import {
-  dangerousCountExpiredProductAnalyticsQueriesForOrgs,
   dangerousDeleteQueriesByIds,
   dangerousFindExpiredProductAnalyticsQueriesForOrgs,
   dangerousGetOldestProductAnalyticsQueryDateForOrgs,
@@ -21,25 +20,25 @@ import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAna
 import { logger } from "back-end/src/util/logger";
 import { metrics } from "back-end/src/util/metrics";
 
-const JOB_NAME = "expireProductAnalyticsResults";
-const METRIC_PREFIX = "product_analytics_retention";
+const JOB_NAME = "expireRetainedData";
+const METRIC_PREFIX = "data_retention";
 const DAY_MS = 24 * 3600 * 1000;
 
 export const BATCH_SIZE = 1000;
 // Spreads a large backlog over several daily runs. Overridable remotely with
-// the product-analytics-result-retention-max-batches flag.
+// the data-retention-job-max-batches flag.
 export const MAX_BATCHES_PER_RUN = 200;
 export const BATCH_PAUSE_MS = 200;
 
 // A kill switch, so an unreachable flag (air-gapped installs, CDN outage) must
 // keep deleting: the fallback is on.
 function isEnabled(): boolean {
-  return getBackendFeatureValue("product-analytics-result-retention", true);
+  return getBackendFeatureValue("data-retention-job", true);
 }
 
 function getMaxBatches(): number {
   const value = getBackendFeatureValue(
-    "product-analytics-result-retention-max-batches",
+    "data-retention-job-max-batches",
     MAX_BATCHES_PER_RUN,
   );
   return Number.isInteger(value) && value >= 0 ? value : MAX_BATCHES_PER_RUN;
@@ -59,8 +58,6 @@ type BatchStep = {
   name: string;
   // The count reported as `deleted` (the saved query steps clear, not delete)
   deletedKey: string;
-  // Rows past the cutoff still stored, measured before and after the step
-  countExpired?: () => Promise<number>;
   // Date of the oldest row still stored, for the backlog-age gauge
   getOldest?: () => Promise<Date | null>;
   // Processes one batch; returns how many items it saw and any totals to add
@@ -77,8 +74,6 @@ export type StepResult = {
   // "drained": nothing older than the cutoff is left for this step
   outcome: "drained" | "capped" | "disabled" | "error";
   durationMs: number;
-  expiredBefore: number | null;
-  expiredAfter: number | null;
   oldestAgeDays: number | null;
 };
 
@@ -106,7 +101,6 @@ async function runStep(
   orgs: number,
 ): Promise<StepResult> {
   const start = Date.now();
-  const expiredBefore = await measure(step, "expiredBefore", step.countExpired);
   const counts: Record<string, number> = {};
   let batches = 0;
   let outcome: StepResult["outcome"] = "capped";
@@ -136,7 +130,6 @@ async function runStep(
     );
   }
   const durationMs = Date.now() - start;
-  const expiredAfter = await measure(step, "expiredAfter", step.countExpired);
   const oldest = await measure(step, "oldest", step.getOldest);
   const result: StepResult = {
     name: step.name,
@@ -146,8 +139,6 @@ async function runStep(
     deleted: counts[step.deletedKey] ?? 0,
     outcome,
     durationMs,
-    expiredBefore,
-    expiredAfter,
     oldestAgeDays: oldest ? (Date.now() - oldest.getTime()) / DAY_MS : null,
   };
   logger.info(
@@ -168,13 +159,6 @@ function recordMetrics(result: StepResult) {
   for (const [kind, n] of Object.entries(result.counts)) {
     metrics.getGauge(`${METRIC_PREFIX}.processed`).record(n, { step, kind });
   }
-  for (const [phase, n] of [
-    ["before", result.expiredBefore],
-    ["after", result.expiredAfter],
-  ] as const) {
-    if (n === null) continue;
-    metrics.getGauge(`${METRIC_PREFIX}.expired`).record(n, { step, phase });
-  }
   if (result.oldestAgeDays !== null) {
     metrics
       .getGauge(`${METRIC_PREFIX}.oldest_age_days`)
@@ -184,7 +168,7 @@ function recordMetrics(result: StepResult) {
   // Cloud only: self-hosted installs would otherwise report their retention
   // stats to us through telemetry
   if (IS_CLOUD) {
-    trackSystemEvent("Product Analytics Retention Step", {
+    trackSystemEvent("Data Retention Step", {
       step,
       outcome: result.outcome,
       orgs: result.orgs,
@@ -192,8 +176,6 @@ function recordMetrics(result: StepResult) {
       durationMs: result.durationMs,
       deleted: result.deleted,
       chunksDeleted: result.counts.chunks,
-      expiredBefore: result.expiredBefore ?? undefined,
-      expiredAfter: result.expiredAfter ?? undefined,
       oldestAgeDays: result.oldestAgeDays ?? undefined,
     });
   }
@@ -211,8 +193,6 @@ function getSteps(
     {
       name: "explorations",
       deletedKey: "explorations",
-      countExpired: () =>
-        AnalyticsExplorationModel.dangerousCountExpiredForOrgs(orgs, cutoff),
       getOldest: () =>
         AnalyticsExplorationModel.dangerousGetOldestDateCreatedForOrgs(orgs),
       runBatch: async () => {
@@ -228,8 +208,6 @@ function getSteps(
     {
       name: "queries",
       deletedKey: "queries",
-      countExpired: () =>
-        dangerousCountExpiredProductAnalyticsQueriesForOrgs(orgs, cutoff),
       getOldest: () => dangerousGetOldestProductAnalyticsQueryDateForOrgs(orgs),
       runBatch: async () => {
         const expired =
@@ -256,8 +234,6 @@ function getSteps(
     {
       name: "savedQueries",
       deletedKey: "savedQueries",
-      countExpired: () =>
-        SavedQueryDataModel.dangerousCountExpiredResultsForOrgs(orgs, cutoff),
       runBatch: async () => {
         const cleared =
           await SavedQueryDataModel.dangerousClearExpiredResultsForOrgs(

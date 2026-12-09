@@ -14,7 +14,7 @@ import {
   BATCH_SIZE,
   RetentionJobData,
   run,
-} from "back-end/src/jobs/expireProductAnalyticsResults";
+} from "back-end/src/jobs/expireRetainedData";
 import { getBackendFeatureValue } from "back-end/src/services/growthbook";
 import { getConfigOrganizationSettings } from "back-end/src/init/config";
 import {
@@ -112,7 +112,7 @@ async function seedSavedQuery(dateLastRan: Date) {
   return savedQuery;
 }
 
-describe("expireProductAnalyticsResults", () => {
+describe("expireRetainedData", () => {
   beforeAll(async () => {
     await connectTestMongo();
     context = new ReqContextClass({
@@ -175,7 +175,7 @@ describe("expireProductAnalyticsResults", () => {
     expect(await chunkCount(oldExperiment)).toBe(1);
   });
 
-  it("deletes only expired explorations and reports the backlog", async () => {
+  it("deletes only expired explorations and reports the oldest one left", async () => {
     await collection("analyticsexploration").insertMany([
       { id: "ae_old", organization: org.id, dateCreated: OLD() },
       { id: "ae_old_2", organization: org.id, dateCreated: OLD() },
@@ -184,12 +184,10 @@ describe("expireProductAnalyticsResults", () => {
 
     const results = await run();
 
-    expect(results.find((r) => r.name === "explorations")).toMatchObject({
-      outcome: "drained",
-      deleted: 2,
-      expiredBefore: 2,
-      expiredAfter: 0,
-    });
+    const explorations = results.find((r) => r.name === "explorations");
+    expect(explorations).toMatchObject({ outcome: "drained", deleted: 2 });
+    // The recent one, 29 days old, is the oldest left
+    expect(explorations?.oldestAgeDays).toBeCloseTo(29, 0);
 
     const ids = (await collection("analyticsexploration").find().toArray()).map(
       (d) => d.id,
@@ -297,7 +295,7 @@ describe("expireProductAnalyticsResults", () => {
   });
 
   it("deletes nothing when the kill switch is off", async () => {
-    setFlags({ "product-analytics-result-retention": false });
+    setFlags({ "data-retention-job": false });
     await collection("analyticsexploration").insertOne({
       id: "ae_old",
       organization: org.id,
@@ -314,7 +312,7 @@ describe("expireProductAnalyticsResults", () => {
   });
 
   it("stops a step at the remote batch cap", async () => {
-    setFlags({ "product-analytics-result-retention-max-batches": 1 });
+    setFlags({ "data-retention-job-max-batches": 1 });
     const createdAt = OLD();
     await collection("queries").insertMany(
       Array.from({ length: BATCH_SIZE + 5 }, (_, i) => ({

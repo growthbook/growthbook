@@ -109,9 +109,9 @@ export type AppFeatures = {
   "pro-signup-flow": boolean;
   "pro-upgrade-modal": string;
   "product-analytics-funnels": boolean;
-  "product-analytics-result-retention": boolean;
-  "product-analytics-result-retention-max-batches": number;
-  "product-analytics-result-retention-setting": boolean;
+  "data-retention-job": boolean;
+  "data-retention-job-max-batches": number;
+  "data-retention-settings": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;

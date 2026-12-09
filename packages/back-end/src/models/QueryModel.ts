@@ -627,17 +627,6 @@ export async function dangerousFindExpiredProductAnalyticsQueriesForOrgs(
   return docs.map((d) => ({ id: d.id, organization: d.organization }));
 }
 
-export async function dangerousCountExpiredProductAnalyticsQueriesForOrgs(
-  organizations: string[],
-  cutoff: Date,
-): Promise<number> {
-  return QueryModel.countDocuments({
-    organization: { $in: organizations },
-    queryType: { $in: PRODUCT_ANALYTICS_RETENTION_QUERY_TYPES },
-    createdAt: { $lt: cutoff },
-  });
-}
-
 export async function dangerousGetOldestProductAnalyticsQueryDateForOrgs(
   organizations: string[],
 ): Promise<Date | null> {

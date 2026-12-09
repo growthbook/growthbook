@@ -15,9 +15,7 @@ import { SettingsGroup, UnsavedMark } from "./SettingsGroup";
 // always sees it, so it can turn it off again.
 export function useShowDataRetentionSettings(): boolean {
   const { settings } = useUser();
-  const flagOn = useFeatureIsOn<AppFeatures>(
-    "product-analytics-result-retention-setting",
-  );
+  const flagOn = useFeatureIsOn<AppFeatures>("data-retention-settings");
   return (
     !isCloud() || flagOn || !!settings?.productAnalyticsResultRetentionEnabled
   );
