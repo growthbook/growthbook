@@ -34,12 +34,15 @@ export default function ExperimentBanner({
         icon={null}
         style={{ paddingBlock: "var(--space-2)" }}
       >
+        {/* The headline wraps first, so the actions keep one line. */}
         <Flex align="center" justify="between" gap="3" minHeight="28px">
           <Flex align="center" gap="2" wrap="wrap" minWidth="0">
             {headline}
           </Flex>
           {hoverAction ? (
-            <span className={revealedByQuickEdit}>{hoverAction}</span>
+            <Flex flexShrink="0" className={revealedByQuickEdit}>
+              {hoverAction}
+            </Flex>
           ) : null}
           {details ? (
             <Button
@@ -49,6 +52,7 @@ export default function ExperimentBanner({
               iconPosition="right"
               aria-expanded={open}
               onClick={() => setOpen(!open)}
+              style={{ flexShrink: 0 }}
             >
               {open ? "Hide details" : "View details"}
             </Button>
