@@ -2687,10 +2687,8 @@ async function createQueuedSnapshots({
 }): Promise<void> {
   if (!plan.dag) return;
 
-  // Create the DAG before any snapshots that it contains start
-  await context.models.dags.create({ status: "active", ...plan.dag });
   // The findings document has to exist before a breakdown runner fills it in.
-  await createDimensionFindingsForUpdate({
+  const findingsId = await createDimensionFindingsForUpdate({
     context,
     experimentId: plan.main.snapshot.experiment,
     snapshot: plan.main.snapshot,
@@ -2699,6 +2697,22 @@ async function createQueuedSnapshots({
       .filter((node) => node.id !== "main")
       .map((node) => node.id),
   });
+  const nodes: DagNode[] = [...plan.dag.nodes];
+  if (findingsId) {
+    // Its target only exists once the findings document does, so it is added
+    // here rather than planned.
+    nodes.push({
+      id: "cleanup",
+      dependsOn: plan.dag.nodes.map((node) => node.id),
+      startsWhenDependencies: "finished",
+      type: "experiment-update-cleanup",
+      targetId: findingsId,
+      previousTargetIds: [],
+      maxAttempts: 1,
+    });
+  }
+  // Create the DAG before any snapshots that it contains start
+  await context.models.dags.create({ status: "active", nodes });
   for (const data of plan.queuedSnapshots) {
     try {
       await createExperimentSnapshotModel({ context, data });

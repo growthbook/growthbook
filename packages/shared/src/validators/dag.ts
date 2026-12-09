@@ -5,8 +5,11 @@ export const dagNodeValidator = z
   .object({
     id: z.string(),
     dependsOn: z.array(z.string()),
+    // Whether a failed dependency still lets this node start. Absent means
+    // "succeeded".
+    startsWhenDependencies: z.enum(["succeeded", "finished"]).optional(),
     // What targetId refers to
-    type: z.enum(["experiment-snapshot"]),
+    type: z.enum(["experiment-snapshot", "experiment-update-cleanup"]),
     // The current attempt
     targetId: z.string(),
     // Earlier failed attempts

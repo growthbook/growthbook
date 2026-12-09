@@ -520,35 +520,52 @@ describe("DimensionFindingsModel", () => {
     it("closes an open document", async () => {
       await seed("dfnd_1");
 
-      expect(await model.markComplete("snp_main")).toBe(true);
+      expect(await model.markComplete("dfnd_1")).toBe(true);
       expect(await readCompletedAt("dfnd_1")).toBeInstanceOf(Date);
     });
 
     it("keeps the first completion time", async () => {
       await seed("dfnd_1");
 
-      await model.markComplete("snp_main");
+      await model.markComplete("dfnd_1");
       const first = await readCompletedAt("dfnd_1");
 
-      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await model.markComplete("dfnd_1")).toBe(false);
       expect(await readCompletedAt("dfnd_1")).toEqual(first);
     });
 
     it("does not close another organization's document", async () => {
       await seed("dfnd_other", { organization: "org_2" });
 
-      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await model.markComplete("dfnd_other")).toBe(false);
       expect(await readCompletedAt("dfnd_other")).toBeNull();
     });
 
-    it("closes only the named organization's document from the sweep", async () => {
+    it("closes only the named document from the sweep", async () => {
       await seed("dfnd_1");
       await seed("dfnd_other", { organization: "org_2" });
 
-      await DimensionFindingsModel.dangerousMarkComplete("org_1", "snp_main");
+      await DimensionFindingsModel.dangerousMarkComplete("dfnd_1");
 
       expect(await readCompletedAt("dfnd_1")).toBeInstanceOf(Date);
       expect(await readCompletedAt("dfnd_other")).toBeNull();
+    });
+
+    it("reads completion across organizations for the sweep", async () => {
+      await seed("dfnd_1");
+      await seed("dfnd_other", { organization: "org_2" });
+      await DimensionFindingsModel.dangerousMarkComplete("dfnd_other");
+
+      const docs = await DimensionFindingsModel.dangerousFindCompletionByIds([
+        "dfnd_1",
+        "dfnd_other",
+        "dfnd_deleted",
+      ]);
+
+      expect(docs.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        { id: "dfnd_1", completedAt: null },
+        { id: "dfnd_other", completedAt: expect.any(Date) },
+      ]);
     });
   });
 

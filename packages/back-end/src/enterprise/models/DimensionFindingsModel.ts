@@ -200,21 +200,32 @@ export class DimensionFindingsModel extends BaseClass {
     );
   }
 
-  public static async dangerousMarkComplete(
-    organization: string,
-    snapshotId: string,
-  ): Promise<void> {
+  /** Cross-tenant read for the DAG job's sweep. */
+  public static async dangerousFindCompletionByIds(
+    ids: string[],
+  ): Promise<Pick<DimensionFindingsInterface, "id" | "completedAt">[]> {
+    if (!ids.length) return [];
+    const docs = await getCollection<DimensionFindingsInterface>(
+      COLLECTION_NAME,
+    )
+      .find({ id: { $in: ids } }, { projection: { id: 1, completedAt: 1 } })
+      .toArray();
+    return docs.map(({ id, completedAt }) => ({ id, completedAt }));
+  }
+
+  /** Cross-tenant write for the DAG job's sweep. */
+  public static async dangerousMarkComplete(id: string): Promise<void> {
     await getCollection(COLLECTION_NAME).updateOne(
-      { organization, snapshotId, completedAt: null },
+      { id, completedAt: null },
       { $set: { completedAt: new Date(), dateUpdated: new Date() } },
     );
   }
 
-  public async markComplete(snapshotId: string): Promise<boolean> {
+  public async markComplete(id: string): Promise<boolean> {
     const result = await this._dangerousGetCollection().updateOne(
       {
         organization: this.context.org.id,
-        snapshotId,
+        id,
         completedAt: null,
       },
       { $set: { completedAt: new Date(), dateUpdated: new Date() } },

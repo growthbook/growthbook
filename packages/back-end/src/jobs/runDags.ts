@@ -60,6 +60,7 @@ async function getStatesByTargetId(
 ): Promise<Map<string, DagNodeState>> {
   const targetIdsByType: Record<DagNode["type"], string[]> = {
     "experiment-snapshot": [],
+    "experiment-update-cleanup": [],
   };
   nodes.forEach((node) => targetIdsByType[node.type].push(node.targetId));
 
@@ -70,6 +71,13 @@ async function getStatesByTargetId(
       )
     ).map((snapshot) => [snapshot.id, snapshot]),
   );
+  const findings = new Map(
+    (
+      await DimensionFindingsModel.dangerousFindCompletionByIds(
+        targetIdsByType["experiment-update-cleanup"],
+      )
+    ).map((doc) => [doc.id, doc]),
+  );
 
   const now = new Date();
   return new Map(
@@ -79,6 +87,11 @@ async function getStatesByTargetId(
           return [
             node.targetId,
             getExperimentSnapshotNodeState(snapshots.get(node.targetId), now),
+          ];
+        case "experiment-update-cleanup":
+          return [
+            node.targetId,
+            getExperimentUpdateCleanupNodeState(findings.get(node.targetId)),
           ];
         default:
           node.type satisfies never;
@@ -134,15 +147,6 @@ export async function sweepDags() {
       DAG_MAX_AGE_MS + DAG_CLOSE_WITHOUT_TICK_GRACE_MS
     ) {
       for (const node of dag.nodes) await dangerousDropQueuedNode(node);
-      // This sweep is what closes a DAG whose own tick never did, and no tick
-      // runs once it reads done, so the findings are completed here too.
-      const main = dag.nodes.find((node) => node.id === "main");
-      if (main) {
-        await DimensionFindingsModel.dangerousMarkComplete(
-          dag.organization,
-          main.targetId,
-        );
-      }
       await DagModel.dangerousMarkDone(dag.id);
       continue;
     }
@@ -157,11 +161,14 @@ export async function sweepDags() {
   }
 }
 
-/** Deletes a node's target if it is still queued, with no organization context. */
+/** Drops a node's target if it is still queued, with no organization context. */
 async function dangerousDropQueuedNode(node: DagNode): Promise<void> {
   switch (node.type) {
     case "experiment-snapshot":
       return dangerousDeleteQueuedSnapshotsByIds([node.targetId]);
+    case "experiment-update-cleanup":
+      // Cleanup still runs for a DAG that is closed as it stands
+      return DimensionFindingsModel.dangerousMarkComplete(node.targetId);
     default:
       node.type satisfies never;
       throw new Error(`Unknown DAG node type: ${node.type}`);
@@ -186,13 +193,7 @@ export async function runDagTick(job: RunDagTickJob) {
     try {
       if (action.type === "done") {
         // Left active after a failure so the next sweep tries again
-        if (!failed) {
-          const main = dag.nodes.find((node) => node.id === "main");
-          if (main) {
-            await context.models.dimensionFindings.markComplete(main.targetId);
-          }
-          await context.models.dags.markDone(dag.id);
-        }
+        if (!failed) await context.models.dags.markDone(dag.id);
         continue;
       }
       const node = dag.nodes.find((n) => n.id === action.nodeId);
@@ -202,6 +203,13 @@ export async function runDagTick(job: RunDagTickJob) {
           await applyExperimentSnapshotNodeAction(
             context,
             dag,
+            node,
+            action.type,
+          );
+          break;
+        case "experiment-update-cleanup":
+          await applyExperimentUpdateCleanupNodeAction(
+            context,
             node,
             action.type,
           );
@@ -347,4 +355,35 @@ async function retryExperimentSnapshotNode(
     return;
   }
   await createExperimentSnapshotModel({ context, data: retry });
+}
+
+// Experiment update cleanup handling below here
+
+export function getExperimentUpdateCleanupNodeState(
+  findings: { completedAt: Date | null } | undefined,
+): DagNodeState {
+  // Deleting the update's snapshot deletes its findings
+  if (!findings) return { status: "missing" };
+  return { status: findings.completedAt === null ? "queued" : "success" };
+}
+
+async function applyExperimentUpdateCleanupNodeAction(
+  context: AgendaJobContext,
+  node: DagNode,
+  action: Exclude<DagAction["type"], "done">,
+): Promise<void> {
+  switch (action) {
+    // drop: cleanup still runs for a DAG that is closed as it stands
+    case "start":
+    case "drop":
+      await context.models.dimensionFindings.markComplete(node.targetId);
+      return;
+    // The node is never running or failed
+    case "retry":
+    case "fail-stalled":
+      return;
+    default:
+      action satisfies never;
+      throw new Error(`Unknown DAG action: ${action}`);
+  }
 }

@@ -90,7 +90,7 @@ function makeMainSnapshot(results = [resultDimension("")]) {
 }
 
 function makeContext({ premium = true } = {}) {
-  const create = jest.fn();
+  const create = jest.fn().mockResolvedValue({ id: "dfnd_1" });
   const getBySnapshotId = jest.fn();
   const prepareDimensionFindingsEntry = jest.fn();
   const markDimensionFindingsFailed = jest.fn();
@@ -297,10 +297,12 @@ describe("createDimensionFindingsForUpdate", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("creates the document with a pending entry per dimension", async () => {
+  it("creates the document with a pending entry per dimension, and returns its ID", async () => {
     const { context, create } = makeContext();
 
-    await createDimensionFindingsForUpdate({ context, ...args });
+    expect(await createDimensionFindingsForUpdate({ context, ...args })).toBe(
+      "dfnd_1",
+    );
 
     expect(create).toHaveBeenCalledWith({
       experiment: "exp_1",
@@ -331,7 +333,7 @@ describe("createDimensionFindingsForUpdate", () => {
 
     await expect(
       createDimensionFindingsForUpdate({ context, ...args }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
     expect(logger.error).toHaveBeenCalled();
   });
 
@@ -345,7 +347,7 @@ describe("createDimensionFindingsForUpdate", () => {
 
     await expect(
       createDimensionFindingsForUpdate({ context, ...args }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
     expect(logger.error).toHaveBeenCalled();
   });
 });

@@ -178,7 +178,7 @@ function makeContext(): ApiReqContext {
         create: jest.fn().mockResolvedValue({ id: "dag_123" }),
       },
       dimensionFindings: {
-        create: jest.fn().mockResolvedValue(undefined),
+        create: jest.fn().mockResolvedValue({ id: "dfnd_123" }),
         deleteBySnapshotIds: jest.fn().mockResolvedValue(undefined),
       },
     },
@@ -767,7 +767,7 @@ describe("snapshot lifecycle", () => {
           },
         });
 
-      it("stores the queued snapshots and their DAG as planned", async () => {
+      it("stores the queued snapshots and their DAG as planned, with a cleanup node for the findings", async () => {
         const context = makeContext();
         const plan = updatePlan();
 
@@ -780,7 +780,18 @@ describe("snapshot lifecycle", () => {
         ).toEqual([plan.main.snapshot, ...plan.queuedSnapshots]);
         expect(context.models.dags.create).toHaveBeenCalledWith({
           status: "active",
-          ...plan.dag,
+          nodes: [
+            ...(plan.dag?.nodes ?? []),
+            {
+              id: "cleanup",
+              dependsOn: ["main", "dim_a", "dim_b"],
+              startsWhenDependencies: "finished",
+              type: "experiment-update-cleanup",
+              targetId: "dfnd_123",
+              previousTargetIds: [],
+              maxAttempts: 1,
+            },
+          ],
         });
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
@@ -831,7 +842,7 @@ describe("snapshot lifecycle", () => {
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
       });
 
-      it("records the planned dimensions after the DAG and before the breakdowns", async () => {
+      it("records the planned dimensions before the DAG and the breakdowns", async () => {
         const context = makeContext();
         const plan = updatePlan();
 
@@ -849,9 +860,10 @@ describe("snapshot lifecycle", () => {
             dim_b: getPendingDimensionFindingsEntry(),
           },
         });
-        expect(
+        // The DAG's cleanup node targets the findings document
+        expect(create.mock.invocationCallOrder[0]).toBeLessThan(
           (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
-        ).toBeLessThan(create.mock.invocationCallOrder[0]);
+        );
         expect(create.mock.invocationCallOrder[0]).toBeLessThan(
           createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
         );
@@ -893,6 +905,10 @@ describe("snapshot lifecycle", () => {
         await startPlannedResultsUpdate({ plan, ...args(context) });
 
         expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
+        expect(context.models.dags.create).toHaveBeenCalledWith({
+          status: "active",
+          nodes: plan.dag?.nodes,
+        });
         expect(createExperimentSnapshotModelMock).toHaveBeenCalledTimes(
           1 + plan.queuedSnapshots.length,
         );

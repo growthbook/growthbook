@@ -4,10 +4,12 @@ import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
   getExperimentSnapshotNodeState,
+  getExperimentUpdateCleanupNodeState,
   runDagTick,
   sweepDags,
 } from "back-end/src/jobs/runDags";
 import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
@@ -49,6 +51,13 @@ jest.mock("back-end/src/models/DagModel", () => ({
   DagModel: {
     dangerousFindAllActive: jest.fn(),
     dangerousMarkDone: jest.fn(),
+  },
+}));
+
+jest.mock("back-end/src/enterprise/models/DimensionFindingsModel", () => ({
+  DimensionFindingsModel: {
+    dangerousFindCompletionByIds: jest.fn().mockResolvedValue([]),
+    dangerousMarkComplete: jest.fn(),
   },
 }));
 
@@ -135,6 +144,20 @@ describe("getExperimentSnapshotNodeState", () => {
   });
 });
 
+describe("getExperimentUpdateCleanupNodeState", () => {
+  it("is queued until the findings are complete, and missing once they are deleted", () => {
+    expect(getExperimentUpdateCleanupNodeState({ completedAt: null })).toEqual({
+      status: "queued",
+    });
+    expect(
+      getExperimentUpdateCleanupNodeState({ completedAt: new Date() }),
+    ).toEqual({ status: "success" });
+    expect(getExperimentUpdateCleanupNodeState(undefined)).toEqual({
+      status: "missing",
+    });
+  });
+});
+
 describe("getActions", () => {
   const node = (id: string, dependsOn: string[]): DagNode => ({
     id,
@@ -213,6 +236,27 @@ describe("sweepDags", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("completes the findings of a DAG it closes without a tick", async () => {
+    const dag = dagCreatedHoursAgo(49.5);
+    dag.nodes.push({
+      id: "cleanup",
+      dependsOn: ["a"],
+      startsWhenDependencies: "finished",
+      type: "experiment-update-cleanup",
+      targetId: "dfnd_1",
+      previousTargetIds: [],
+      maxAttempts: 1,
+    });
+    jest.mocked(DagModel.dangerousFindAllActive).mockResolvedValue([dag]);
+
+    await sweepDags();
+
+    expect(DimensionFindingsModel.dangerousMarkComplete).toHaveBeenCalledWith(
+      "dfnd_1",
+    );
+    expect(DagModel.dangerousMarkDone).toHaveBeenCalledWith("dag_1");
+  });
+
   it("still schedules a tick for a DAG just past the cap", async () => {
     jest
       .mocked(DagModel.dangerousFindAllActive)
@@ -281,6 +325,106 @@ describe("runDagTick", () => {
     await tick();
 
     expect(markDone).not.toHaveBeenCalled();
+  });
+
+  describe("cleaning up after an update", () => {
+    const markComplete = jest.fn();
+    const mockDag = (dateCreated: Date) =>
+      jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+        models: {
+          dags: {
+            getById: async () => ({
+              id: "dag_1",
+              status: "active",
+              dateCreated,
+              nodes: [
+                {
+                  id: "main",
+                  dependsOn: [],
+                  type: "experiment-snapshot",
+                  targetId: "snp_main",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+                {
+                  id: "a",
+                  dependsOn: ["main"],
+                  type: "experiment-snapshot",
+                  targetId: "snp_a",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+                {
+                  id: "cleanup",
+                  dependsOn: ["main", "a"],
+                  startsWhenDependencies: "finished",
+                  type: "experiment-update-cleanup",
+                  targetId: "dfnd_1",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+              ],
+            }),
+            markDone,
+          },
+          dimensionFindings: { markComplete },
+        },
+      } as unknown as Awaited<
+        ReturnType<typeof getContextForAgendaJobByOrgId>
+      >);
+    const mockStates = (
+      breakdown: Partial<SnapshotRunStatus>,
+      completedAt: Date | null,
+    ) => {
+      jest
+        .mocked(dangerousFindSnapshotStatusesByIds)
+        .mockResolvedValue([
+          snapshot({ id: "snp_main", status: "success" }),
+          snapshot({ id: "snp_a", ...breakdown }),
+        ]);
+      jest
+        .mocked(DimensionFindingsModel.dangerousFindCompletionByIds)
+        .mockResolvedValue([{ id: "dfnd_1", completedAt }]);
+    };
+
+    beforeEach(() => mockDag(new Date()));
+
+    it("completes the findings once every snapshot is finished, even one that failed", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, null);
+
+      await tick();
+
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+      expect(markDone).not.toHaveBeenCalled();
+    });
+
+    it("waits while a snapshot is still running", async () => {
+      mockStates({ status: "running" }, null);
+
+      await tick();
+
+      expect(markComplete).not.toHaveBeenCalled();
+      expect(markDone).not.toHaveBeenCalled();
+    });
+
+    it("closes the DAG once the findings are complete", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, new Date());
+
+      await tick();
+
+      expect(markComplete).not.toHaveBeenCalled();
+      expect(markDone).toHaveBeenCalledWith("dag_1");
+    });
+
+    it("completes the findings of an expired DAG before closing it", async () => {
+      mockDag(new Date(0));
+      mockStates({ status: "running" }, null);
+
+      await tick();
+
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+      expect(markDone).toHaveBeenCalledWith("dag_1");
+    });
   });
 
   describe("retrying a failed node", () => {

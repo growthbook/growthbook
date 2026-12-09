@@ -131,13 +131,13 @@ export async function createDimensionFindingsForUpdate({
   snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase"> &
     Partial<Pick<ExperimentSnapshotInterface, "analyses">>;
   dimensionIds: string[];
-}): Promise<void> {
+}): Promise<string | null> {
   // Checked first: create() throws synchronously without the feature.
-  if (!context.hasPremiumFeature("dimension-findings")) return;
+  if (!context.hasPremiumFeature("dimension-findings")) return null;
 
   const differenceType =
     snapshot.analyses?.[0]?.settings.differenceType ?? "relative";
-  if (differenceType !== "relative") return;
+  if (differenceType !== "relative") return null;
 
   const safeDimensionIds = dimensionIds.filter((id) =>
     isSafeDimensionFindingsKey(id),
@@ -151,14 +151,14 @@ export async function createDimensionFindingsForUpdate({
       "Leaving dimensions that cannot key a findings document out of the update",
     );
   }
-  if (!safeDimensionIds.length) return;
+  if (!safeDimensionIds.length) return null;
 
   const dimensions: Record<string, DimensionFindingsEntry> = Object.fromEntries(
     safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
   );
 
   try {
-    await context.models.dimensionFindings.create({
+    const doc = await context.models.dimensionFindings.create({
       experiment: experimentId,
       phase: snapshot.phase,
       snapshotId: snapshot.id,
@@ -167,6 +167,7 @@ export async function createDimensionFindingsForUpdate({
       settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
       dimensions,
     });
+    return doc.id;
   } catch (e) {
     // No document means the update was not checked for dimension findings, which must not
     // stop it from queueing its breakdowns.
@@ -174,6 +175,7 @@ export async function createDimensionFindingsForUpdate({
       { err: e, experimentId, snapshotId: snapshot.id },
       "Failed to create the dimension findings of an Overall Results update",
     );
+    return null;
   }
 }
 
