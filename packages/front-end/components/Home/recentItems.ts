@@ -1,5 +1,10 @@
 import { getMetricLink } from "shared/experiments";
-import type { AuditInterface, EntityType, EventType } from "shared/types/audit";
+import type {
+  AuditInterface,
+  EntityType,
+  EventType,
+  WatchedEvent,
+} from "shared/types/audit";
 import type { ItemType } from "./itemTypes";
 
 export type HistoryEvent = Pick<AuditInterface, "entity" | "dateCreated">;
@@ -75,11 +80,11 @@ export function recentItems(
   return out;
 }
 
-// Every event GET /activity returns for watched items.
-const ACTIVITY_VERBS: Partial<Record<EventType, string>> = {
+// Read as "<Verb> by <Name>".
+const ACTIVITY_VERBS: Record<WatchedEvent, string> = {
   "experiment.start": "Started",
   "experiment.stop": "Stopped",
-  "experiment.phase": "New phase",
+  "experiment.phase": "Phase started",
   "experiment.results": "Results updated",
   "feature.publish": "Published",
   "feature.update": "Updated",
@@ -87,6 +92,12 @@ const ACTIVITY_VERBS: Partial<Record<EventType, string>> = {
   "feature.create": "Created",
   "feature.delete": "Deleted",
 };
+
+function activityVerb(event: EventType): string {
+  return Object.hasOwn(ACTIVITY_VERBS, event)
+    ? ACTIVITY_VERBS[event as WatchedEvent]
+    : "Updated";
+}
 
 // by is null when the user's own edit is the latest change.
 export type LastChange = { at: number; by: string | null };
@@ -108,7 +119,7 @@ export function lastChange(
     change = {
       at,
       by: name
-        ? `${ACTIVITY_VERBS[event] ?? "Updated"} by ${name}`
+        ? `${activityVerb(event)} by ${name}`
         : "Updated by someone else",
     };
   }
