@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
-import { getColumnsWithValues, parseDimensionId } from "shared/experiments";
+import {
+  getColumnsWithValues,
+  getExperimentDimensionKey,
+  parseDimensionId,
+} from "shared/experiments";
 import {
   getExposureQueryIdentifierTypes,
   isEventForwarderManaged,
@@ -132,6 +136,22 @@ function DimensionDetailContent({
   const editingEntry = editing?.dimensions.find(
     (d) => d.dimension === dimension,
   );
+  // Saving a refresh fills every Top Values column it covers, so a column's
+  // first values can turn pre-compute on even when another column is edited
+  const editingQuery = exposureQueries.find((q) => q.id === editingQueryId);
+  const runTurnsOnPrecompute =
+    !!editingQuery &&
+    !!datasource.settings.exposureDimensionSettingsConfirmed &&
+    (editingQuery.dimensions ?? []).some(
+      (c) =>
+        editing?.latestRun?.changedDimensions.includes(
+          getExperimentDimensionKey(c),
+        ) &&
+        !getColumnsWithValues(editingQuery).has(c) &&
+        datasource.settings.exposureDimensionSettings?.find(
+          (s) => s.dimension === getExperimentDimensionKey(c),
+        )?.precompute !== true,
+    );
 
   return (
     <Flex direction="column" gap="4">
@@ -140,6 +160,10 @@ function DimensionDetailContent({
           datasourceId={datasource.id}
           query={editing}
           entry={editingEntry}
+          canSaveRun={
+            !runTurnsOnPrecompute ||
+            permissionsUtil.canUpdateDataSourceSettings(datasource)
+          }
           mutate={mutate}
           close={() => setEditingQueryId(null)}
         />

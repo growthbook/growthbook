@@ -45,12 +45,15 @@ export default function EditValuesModal({
   datasourceId,
   query,
   entry,
+  canSaveRun,
   mutate,
   close,
 }: {
   datasourceId: string;
   query: DimensionValuesQuery;
   entry: DimensionValuesEntry;
+  // False when saving the latest refresh needs permissions the user lacks
+  canSaveRun: boolean;
   // Resolves once the values are read again
   mutate: () => Promise<unknown>;
   close: () => void;
@@ -84,7 +87,9 @@ export default function EditValuesModal({
     refreshRunId !== null && run?.id === refreshRunId && !refreshing;
   // A finished refresh nobody saved, kept when the modal closes; it saves
   // along with the values
-  const pendingRun = run?.status === "succeeded" && !run.saved ? run : null;
+  const unsavedRun = run?.status === "succeeded" && !run.saved ? run : null;
+  // Without permission to save the refresh, edits save without it
+  const pendingRun = canSaveRun ? unsavedRun : null;
   const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
   const updated = pendingRun?.runStarted ?? query.lastUpdated;
   const topValues = traffic?.topValues ?? [];
@@ -229,6 +234,13 @@ export default function EditValuesModal({
           </Callout>
         )}
         {refreshError && <Callout status="error">{refreshError}</Callout>}
+        {unsavedRun && !pendingRun && (
+          <Callout status="info">
+            A refresh found new values in {query.name}, but saving them turns on
+            pre-compute, which needs permission to edit this Data Source&apos;s
+            settings.
+          </Callout>
+        )}
         {pendingRun && (
           <Callout status="info">
             {changedCount === 0
