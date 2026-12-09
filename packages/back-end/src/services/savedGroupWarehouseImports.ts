@@ -134,14 +134,13 @@ export async function runWarehouseImport(
   const systemContext = await getContextForAgendaJobByOrgId(organization);
   const record =
     await systemContext.models.savedGroupWarehouseImports.getById(importId);
-  // Already started, or over. A job that runs again after its process died
-  // leaves that run to expire from its stale heartbeat.
-  if (!record || record.status !== "running" || record.runStarted) return;
-  // Waited in the queue past its limit, e.g. while no job process ran.
+  if (!record) return;
+  // Waited in the queue past its limit, e.g. while no job process ran, or a
+  // job that runs again finds the run its process started has died.
   if (await expireIfDead(systemContext, record.id)) return;
-  // In one write, so of two jobs for this import only one runs it. From here
-  // a process that dies leaves a running import, which expires in minutes,
-  // not a queued one, which would take an hour.
+  // Only a queued import is claimed, in one write, so of two jobs for this
+  // import only one runs it. From here a process that dies leaves a running
+  // import, which expires in minutes, not a queued one, which takes an hour.
   const claimed =
     await systemContext.models.savedGroupWarehouseImports.claimQueued(
       record.id,
