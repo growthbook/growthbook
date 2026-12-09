@@ -12,6 +12,7 @@ import type {
   TeamAskChannels,
   TypeChannels,
   UserChannelsEnabled,
+  WorkSeverity,
 } from "shared/validators";
 import type { PreviousVerdict, ReviewerState } from "shared/enterprise";
 
@@ -55,8 +56,8 @@ export type WorkItem = {
   source: string;
   subject: NotificationEntity;
   since: string;
-  // The subject's state, e.g. a revision's status.
-  status: string | null;
+  icon: string;
+  severity: WorkSeverity;
   sentence: NonNullable<NotificationRow["sentence"]>;
   context: NotificationRow["context"];
   path: string | null;

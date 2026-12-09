@@ -1,9 +1,22 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 import router from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiBell, PiX } from "react-icons/pi";
-import type { RevisionStatus } from "shared/validators";
+import {
+  PiBell,
+  PiBellFill,
+  PiClipboardTextFill,
+  PiInfo,
+  PiWarningFill,
+  PiX,
+} from "react-icons/pi";
+import type { WorkSeverity } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import useIdle from "@/hooks/useIdle";
 import { useAuth } from "@/services/auth";
@@ -20,11 +33,6 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import { compactAge } from "@/components/ReviewRequests/utils";
-import {
-  revisionStatusColor,
-  revisionStatusIcon,
-  revisionStatusLabel,
-} from "@/components/Reviews/RevisionStatusBadge";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import type {
   BadgeResponse,
@@ -110,8 +118,43 @@ function Row({
   );
 }
 
-// What it's about is in the sentence; the icon says where it stands, e.g. a
-// revision waiting on review or with changes requested.
+const WORK_ICONS: Record<string, ReactNode> = {
+  clipboard: <PiClipboardTextFill />,
+};
+const SEVERITY_ICONS: Record<WorkSeverity, ReactNode> = {
+  alert: <PiWarningFill />,
+  action: <PiBellFill />,
+  notice: <PiInfo />,
+};
+const SEVERITY_COLORS: Record<WorkSeverity, string> = {
+  alert: "red",
+  action: "violet",
+  notice: "gray",
+};
+
+// The icon says what kind of thing it is and its colour how much it matters,
+// never the subject's state: the sentence says that.
+function WorkIcon({ icon, severity }: Pick<WorkItem, "icon" | "severity">) {
+  const color = SEVERITY_COLORS[severity];
+  // Solid for what needs them, so it reads louder than the news below.
+  const solid = severity !== "notice";
+  return (
+    <span
+      className={styles.kindIcon}
+      style={
+        solid
+          ? {
+              background: `var(--${color}-9)`,
+              color: `var(--${color}-contrast)`,
+            }
+          : { background: `var(--${color}-a3)`, color: `var(--${color}-11)` }
+      }
+    >
+      {WORK_ICONS[icon] ?? SEVERITY_ICONS[severity]}
+    </span>
+  );
+}
+
 function WorkRow({
   item,
   onOpen,
@@ -121,22 +164,10 @@ function WorkRow({
   onOpen: (item: WorkItem) => void;
   onDismiss: (item: WorkItem) => Promise<void>;
 }) {
-  const status = (item.status ?? "pending-review") as RevisionStatus;
-  const color = revisionStatusColor(status);
   return (
     <div className={styles.workRow}>
       <button type="button" className={styles.row} onClick={() => onOpen(item)}>
-        <Tooltip content={revisionStatusLabel(status)}>
-          <span
-            className={styles.status}
-            style={{
-              background: `var(--${color}-a3)`,
-              color: `var(--${color}-11)`,
-            }}
-          >
-            {revisionStatusIcon(status)}
-          </span>
-        </Tooltip>
+        <WorkIcon icon={item.icon} severity={item.severity} />
         <span className={styles.title}>
           <Sentence parts={item.sentence} />
         </span>

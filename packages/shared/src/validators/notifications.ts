@@ -40,6 +40,11 @@ export type NotificationReason = z.infer<typeof reasonSchema>;
 export const kindSchema = z.enum(["action", "info"]);
 export type NotificationKind = z.infer<typeof kindSchema>;
 
+// How much something waiting on a person matters, whatever it's about: an
+// alert is urgent, an action is theirs to do, a notice is to know.
+export const workSeverities = ["alert", "action", "notice"] as const;
+export type WorkSeverity = (typeof workSeverities)[number];
+
 // What a notification is about: the entity, plus the revision under review
 // when there is one. A new entity type is one new variant.
 export const notificationEntitySchema = z.discriminatedUnion("type", [

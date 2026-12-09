@@ -49,7 +49,7 @@ export const reviewRequested = defineNotification({
           ? `asked ${teamName(team)} to review`
           : "asked you to review",
       entity,
-      icon: "eye",
+      icon: "clipboard",
       suffix: isReRequested(e, recipient) ? "again" : undefined,
       detail: commentExcerpt(e),
     }),

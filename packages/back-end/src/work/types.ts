@@ -1,4 +1,4 @@
-import type { NotificationEntity } from "shared/validators";
+import type { NotificationEntity, WorkSeverity } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import type {
   RowContext,
@@ -14,8 +14,10 @@ export type WorkItem = {
   subject: NotificationEntity;
   // When it became theirs.
   since: Date;
-  // The subject's state as its page shows it, e.g. a revision's status.
-  status: string | null;
+  // What kind of thing it is, by the notification icon names, e.g.
+  // "clipboard" for a review; its severity colours it.
+  icon: string;
+  severity: WorkSeverity;
   sentence: SentenceParts;
   context: RowContext | null;
   path: string | null;

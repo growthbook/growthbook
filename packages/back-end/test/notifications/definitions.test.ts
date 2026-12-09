@@ -355,7 +355,7 @@ describe("rendering from the event", () => {
     const e = ev("reviewRequested", { reviewComment: "Ready for a look" });
     expect(render("reviews.requested", e)).toEqual({
       title: "Priya asked you to review feat_x (Ramp week two)",
-      icon: "eye",
+      icon: "clipboard",
       sentence: {
         actorName: "Priya",
         verb: "asked you to review",

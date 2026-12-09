@@ -130,7 +130,8 @@ export const reviewRequestsSource: WorkSource = {
       return {
         subject,
         since: new Date(ask.dateRequested),
-        status: entity.status ?? null,
+        icon: "clipboard",
+        severity: "action",
         sentence: {
           actorName: asker,
           verb: team
