@@ -36,6 +36,7 @@ import { SortButton, ariaSort } from "@/services/search";
 import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
 import Tooltip from "@/ui/Tooltip";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -78,7 +79,11 @@ import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -134,6 +139,7 @@ export default function EditSavedGroupPage() {
   );
   const savedGroup = data?.savedGroup;
   const [newestFirst, setNewestFirst] = useState(true);
+  const [renaming, setRenaming] = useState(false);
   const [addItems, setAddItems] = useState<boolean>(false);
   const [itemsToAdd, setItemsToAdd] = useState<string[]>([]);
   const [showAuditModal, setShowAuditModal] = useState<boolean>(false);
@@ -1120,8 +1126,28 @@ export default function EditSavedGroupPage() {
 
       <DetailsPageTitleBar
         title={displayedSavedGroup?.groupName || savedGroup.groupName}
-        onRename={editInfo}
-        renameBlockedReason={editInfoBlockedReason}
+        name={displayedSavedGroup?.groupName || savedGroup.groupName}
+        renameTarget={`${savedGroup.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={
+          canDraft || remoteLocked
+            ? async (groupName) => {
+                const revision = await putInDraft(
+                  apiCall,
+                  `/saved-groups/${savedGroup.id}`,
+                  selectedRevision,
+                  { groupName },
+                );
+                await mutate();
+                if (revision) await onRevisionCreated(revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          remoteLocked
+            ? REMOTE_LOCKED_REASON
+            : (pastRevisionEditReason(selectedRevision) ?? editLockReason)
+        }
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
@@ -1153,15 +1179,20 @@ export default function EditSavedGroupPage() {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={savedGroup.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectFlow}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-          />
+          <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
+            <div>
+              <RevisionDropdown
+                entityId={savedGroup.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectFlow}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={renaming}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
