@@ -328,6 +328,7 @@ export function AskReviewers({
       side="bottom"
       align="start"
       showArrow={false}
+      sideOffset={8}
       contentStyle={{ padding: nonApprover ? 8 : 0, width: 280 }}
       trigger={trigger}
       content={
