@@ -84,6 +84,65 @@ describe("BigQuery reservation job config", () => {
   });
 });
 
+describe("BigQuery streamQuery", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("yields each result page and returns the job's statistics", async () => {
+    // @ts-expect-error -- context/datasource not needed for this unit test
+    const integration = new BigQuery("", { type: "bigquery" });
+    integration.params = {};
+    const getQueryResults = jest
+      .fn()
+      // The job is still running: no rows, same options again.
+      .mockResolvedValueOnce([[], { autoPaginate: false }, {}])
+      .mockResolvedValueOnce([
+        [{ unit_id: "a" }, { unit_id: "b" }],
+        { autoPaginate: false, pageToken: "p2" },
+        {},
+      ])
+      .mockResolvedValueOnce([[{ unit_id: "c" }], null, {}]);
+    jest
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .spyOn(integration as any, "getClient")
+      .mockReturnValue({
+        createQueryJob: jest.fn().mockResolvedValue([
+          {
+            id: "job_123",
+            getQueryResults,
+            getMetadata: jest
+              .fn()
+              .mockResolvedValue([
+                { statistics: { totalBytesProcessed: "90" } },
+              ]),
+          },
+        ]),
+      });
+
+    const iter = integration.streamQuery!("SELECT unit_id", {
+      queryType: "connectionTest",
+    });
+    const pages: Record<string, unknown>[][] = [];
+    let result = await iter.next();
+    while (!result.done) {
+      pages.push(result.value);
+      result = await iter.next();
+    }
+
+    expect(pages).toEqual([
+      [{ unit_id: "a" }, { unit_id: "b" }],
+      [{ unit_id: "c" }],
+    ]);
+    expect(result.value).toEqual(
+      expect.objectContaining({ bytesProcessed: 90 }),
+    );
+    expect(getQueryResults).toHaveBeenNthCalledWith(1, { autoPaginate: false });
+    expect(getQueryResults).toHaveBeenNthCalledWith(3, {
+      autoPaginate: false,
+      pageToken: "p2",
+    });
+  });
+});
+
 describe("BigQuery getExternalQueryStatus (status-only)", () => {
   let integration: BigQuery;
   let mockJob: { getMetadata: jest.Mock };

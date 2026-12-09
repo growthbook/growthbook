@@ -2,6 +2,9 @@ import {
   BigQueryDate,
   BigQueryDatetime,
   BigQueryTimestamp,
+  type Job,
+  type QueryResultsOptions,
+  type QueryRowsResponse,
   type TableField,
 } from "@google-cloud/bigquery";
 import { QueryResultsResponse } from "@google-cloud/bigquery/build/src/bigquery";
@@ -20,7 +23,7 @@ import {
   MaxTimestampIncrementalUnitsQueryParams,
 } from "shared/types/integrations";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
-import { RunQueryMetadata } from "shared/types/query";
+import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { formatInformationSchema } from "back-end/src/util/informationSchemas";
@@ -120,16 +123,9 @@ export default class BigQuery extends SqlIntegration {
     }
   }
 
-  async runQuery(
-    sql: string,
-    setExternalId: ExternalIdCallback | undefined,
-    queryMetadata: RunQueryMetadata,
-  ): Promise<QueryResponse> {
-    const client = this.getClient();
-
+  private async createQueryJob(sql: string, queryMetadata: RunQueryMetadata) {
     const labels = sanitizeQueryMetadataForBigQueryLabels(queryMetadata);
-
-    const [job] = await client.createQueryJob({
+    const [job] = await this.getClient().createQueryJob({
       labels: {
         ...labels,
         integration: "growthbook",
@@ -140,16 +136,10 @@ export default class BigQuery extends SqlIntegration {
         ? { reservation: this.params.reservation }
         : {}),
     });
+    return job;
+  }
 
-    if (setExternalId && job.id) {
-      // Persist location so cancelQuery can target the right region.
-      await setExternalId(
-        job.id,
-        job.location ? { location: job.location } : undefined,
-      );
-    }
-
-    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+  private async getJobStatistics(job: Job): Promise<QueryStatistics> {
     const [metadata] = await job.getMetadata();
 
     const rowsInserted =
@@ -159,7 +149,7 @@ export default class BigQuery extends SqlIntegration {
     const partitionsScanned = toOptionalNumber(
       metadata?.statistics?.query?.totalPartitionsProcessed,
     );
-    const statistics = {
+    return {
       executionDurationMs: toOptionalNumber(
         metadata?.statistics?.finalExecutionDurationMs,
       ),
@@ -176,6 +166,25 @@ export default class BigQuery extends SqlIntegration {
       partitionsScanned,
       ...(rowsInserted !== undefined && { rowsInserted }),
     };
+  }
+
+  async runQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<QueryResponse> {
+    const job = await this.createQueryJob(sql, queryMetadata);
+
+    if (setExternalId && job.id) {
+      // Persist location so cancelQuery can target the right region.
+      await setExternalId(
+        job.id,
+        job.location ? { location: job.location } : undefined,
+      );
+    }
+
+    const [rows, _, queryResultsResponse] = await job.getQueryResults();
+    const statistics = await this.getJobStatistics(job);
 
     const columns = queryResultsResponse
       ? this.getQueryResultResponseColumns(queryResultsResponse)
@@ -201,6 +210,24 @@ export default class BigQuery extends SqlIntegration {
       columns,
       statistics,
     };
+  }
+
+  async *streamQuery(
+    sql: string,
+    queryMetadata: RunQueryMetadata,
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+    const job = await this.createQueryJob(sql, queryMetadata);
+    // One page of the job's stored result per request. The first request
+    // waits for the job to finish, so a caller stopping early only stops
+    // paging; the job itself has already completed.
+    let next: QueryResultsOptions | null = { autoPaginate: false };
+    while (next) {
+      const [rows, nextQuery]: QueryRowsResponse =
+        await job.getQueryResults(next);
+      if (rows.length) yield rows;
+      next = nextQuery ?? null;
+    }
+    return this.getJobStatistics(job);
   }
 
   createUnitsTableOptions() {
