@@ -329,3 +329,22 @@ it("merges an Org Pattern into the matching numeric or base row", () => {
     ["quantity per User", { kind: "numeric" }],
   ]);
 });
+
+it("ignores Fact Metrics with a per-user aggregate filter when counting patterns", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("country", "string")]),
+    [],
+    merge(
+      sources(2, "proportion", {
+        column: "$$distinctUsers",
+        aggregateFilterColumn: "$$count",
+        aggregateFilter: ">= 3",
+        rowFilters: [{ column: "country", operator: "=", values: ["UK"] }],
+      }),
+      sources(2, "proportion", { column: "$$distinctUsers", ...usFilter }),
+    ),
+  );
+  expect(
+    result.filter((m) => m.reason.kind === "orgPattern").map((m) => m.name),
+  ).toEqual(["US - Proportion of Users"]);
+});

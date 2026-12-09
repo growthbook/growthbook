@@ -53,7 +53,8 @@ type OrgPattern = {
 };
 
 // Counts same-datasource metrics on other Fact Tables by the shape they share:
-// type, numerator column and at most one `column = value` filter.
+// type, numerator column and at most one `column = value` filter. Skips
+// shapes a suggestion can't carry, such as an aggregate filter.
 function getOrgPatterns(
   factTable: FactTableInterface,
   org: OrgDefinitions,
@@ -67,6 +68,7 @@ function getOrgPatterns(
       !numerator ||
       m.denominator ||
       (numerator.aggregation ?? "sum") !== "sum" ||
+      numerator.aggregateFilterColumn ||
       m.datasource !== factTable.datasource ||
       numerator.factTableId === factTable.id
     ) {
