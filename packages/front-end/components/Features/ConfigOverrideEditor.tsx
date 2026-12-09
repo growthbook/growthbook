@@ -691,7 +691,7 @@ function AddFieldControl({
   disabled?: boolean;
 }): React.ReactElement {
   return (
-    <Box style={{ width: 260, maxWidth: "100%" }}>
+    <Box style={{ width: 260, maxWidth: "100%", minWidth: 0 }}>
       <SelectField
         size="md"
         value=""
@@ -958,9 +958,11 @@ export default function ConfigOverrideEditor({
     (rows.length > 0 || extensible)
   ) {
     return (
-      <Flex align="center" gap="3" wrap="wrap">
+      <Flex align="center" gap="3">
         {addField}
-        <Box ml="auto">{viewSwitch}</Box>
+        <Box ml="auto" flexShrink="0">
+          {viewSwitch}
+        </Box>
       </Flex>
     );
   }
