@@ -57,6 +57,7 @@ export default function SegmentedControl<T extends string>({
   size = "md",
   borderless = false,
   narrow = false,
+  cycle = false,
   wrap = false,
   "aria-label": ariaLabel,
   ...marginProps
@@ -69,6 +70,8 @@ export default function SegmentedControl<T extends string>({
   borderless?: boolean;
   // Tighter segments, for icon labels where room is short.
   narrow?: boolean;
+  // A click anywhere, even on the chosen segment, moves to the next option.
+  cycle?: boolean;
   // Long labels wrap rather than overflow.
   wrap?: boolean;
   "aria-label": string;
@@ -94,11 +97,22 @@ export default function SegmentedControl<T extends string>({
       size={radixSize(size === "normal" ? "sm" : size)}
       value={value}
       onValueChange={(v) => setValue(v as T)}
+      // Ahead of Radix, which only ever selects the segment clicked.
+      onClickCapture={
+        cycle
+          ? (e) => {
+              e.preventDefault();
+              const i = options.findIndex((o) => o.value === value);
+              setValue(options[(i + 1) % options.length].value);
+            }
+          : undefined
+      }
       aria-label={ariaLabel}
       className={clsx("gb-segmented-control", {
         "gb-segmented-control--normal": size === "normal",
         "gb-segmented-control--borderless": borderless,
         "gb-segmented-control--narrow": narrow,
+        "gb-segmented-control--cycle": cycle,
         "gb-segmented-control--wrap": wrap,
       })}
     >

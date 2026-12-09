@@ -714,6 +714,7 @@ function ReviewContent({
             aria-label="Show changes as"
             borderless
             narrow
+            cycle
             value={diffFormat === "formatted" ? "formatted" : "json"}
             setValue={setDiffFormat}
             options={[

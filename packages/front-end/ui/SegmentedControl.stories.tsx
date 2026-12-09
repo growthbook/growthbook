@@ -70,9 +70,11 @@ export default function SegmentedControlStories() {
         />
       </Flex>
       <Flex direction="column" gap="2" align="start">
-        &rarr; Narrow: tighter segments, for icons where room is short
+        &rarr; Narrow, cycling: tighter segments for icons, and a click anywhere
+        moves to the next
         <SegmentedControl
           narrow
+          cycle
           aria-label="Chart type (narrow)"
           value={chart}
           setValue={setChart}
