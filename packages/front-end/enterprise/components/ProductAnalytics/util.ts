@@ -925,6 +925,10 @@ function cleanChartSettings(
   if (chartSettings.separateValueCharts) {
     next.separateValueCharts = true;
   }
+  // Only persist the non-default: Cards is the default.
+  if (chartSettings.bigNumberStyle === "tiles") {
+    next.bigNumberStyle = "tiles";
+  }
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -1052,8 +1056,10 @@ export function applyTimestampColumn<T extends ExplorerDraftConfig>(
     if (chartType === "bar" || chartType === "table") {
       chartType = "line";
     }
+    // Big Numbers show one value per metric, so they never take a date.
     if (
       chartType !== "rawTable" &&
+      chartType !== "bigNumber" &&
       !dimensions.some((dimension) => dimension.dimensionType === "date")
     ) {
       dimensions = [DEFAULT_DATE_DIMENSION, ...dimensions];

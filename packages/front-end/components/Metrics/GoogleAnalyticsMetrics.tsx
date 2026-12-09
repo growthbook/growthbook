@@ -1,5 +1,47 @@
-import { FC, Fragment, HTMLProps } from "react";
+import { FC, HTMLProps } from "react";
 import { MetricType } from "shared/types/metric";
+
+export function googleAnalyticsMetricOptions(
+  type: MetricType,
+): { value: string; label: string }[] {
+  if (type === "binomial") {
+    return [
+      { value: "ga:bounceRate", label: "Bounce Rate" },
+      ...new Array(20).fill(1).flatMap((_, i) => [
+        { value: `ga:goal${i + 1}Starts`, label: `Goal ${i + 1} Starts` },
+        {
+          value: `ga:goal${i + 1}Completions`,
+          label: `Goal ${i + 1} Completions`,
+        },
+      ]),
+    ];
+  }
+  if (type === "count") {
+    return [
+      { value: "ga:adsenseAdsViewed", label: "AdSense Impressions" },
+      { value: "ga:adsenseAdsClicks", label: "AdSense Clicks" },
+      { value: "ga:adsenseRevenue", label: "AdSense Revenue" },
+      { value: "ga:impressions", label: "Adwords Impressions" },
+      { value: "ga:adClicks", label: "Adwords Clicks" },
+      { value: "ga:pageviews", label: "Page Views" },
+      { value: "ga:uniquePageviews", label: "Page Views (Unique)" },
+      { value: "ga:productCheckouts", label: "Product Checkouts" },
+      { value: "ga:searchUniques", label: "Searches (Unique)" },
+      { value: "ga:sessions", label: "Sessions" },
+      { value: "ga:goalValueAll", label: "Total Goal Value" },
+      { value: "ga:transactions", label: "Transactions" },
+      { value: "ga:transactionRevenue", label: "Transaction Revenue" },
+    ];
+  }
+  if (type === "duration") {
+    return [
+      { value: "ga:avgPageLoadTime", label: "Page Load Time" },
+      { value: "ga:avgSessionDuration", label: "Session Duration" },
+      { value: "ga:avgTimeOnPage", label: "Time on Page" },
+    ];
+  }
+  return [];
+}
 
 const GoogleAnalyticsMetrics: FC<{
   type: MetricType;
@@ -10,45 +52,11 @@ const GoogleAnalyticsMetrics: FC<{
       GA Metric
       <select required className="form-control" {...inputProps}>
         <option value="">Choose...</option>
-        {type === "binomial" && (
-          <>
-            <option value="ga:bounceRate">Bounce Rate</option>
-            {new Array(20).fill(1).map((_, i) => (
-              <Fragment key={"goal" + i}>
-                <option value={`ga:goal${i + 1}Starts`}>
-                  Goal {i + 1} Starts
-                </option>
-                <option value={`ga:goal${i + 1}Completions`}>
-                  Goal {i + 1} Completions
-                </option>
-              </Fragment>
-            ))}
-          </>
-        )}
-        {type === "count" && (
-          <>
-            <option value="ga:adsenseAdsViewed">AdSense Impressions</option>
-            <option value="ga:adsenseAdsClicks">AdSense Clicks</option>
-            <option value="ga:adsenseRevenue">AdSense Revenue</option>
-            <option value="ga:impressions">Adwords Impressions</option>
-            <option value="ga:adClicks">Adwords Clicks</option>
-            <option value="ga:pageviews">Page Views</option>
-            <option value="ga:uniquePageviews">Page Views (Unique)</option>
-            <option value="ga:productCheckouts">Product Checkouts</option>
-            <option value="ga:searchUniques">Searches (Unique)</option>
-            <option value="ga:sessions">Sessions</option>
-            <option value="ga:goalValueAll">Total Goal Value</option>
-            <option value="ga:transactions">Transactions</option>
-            <option value="ga:transactionRevenue">Transaction Revenue</option>
-          </>
-        )}
-        {type === "duration" && (
-          <>
-            <option value="ga:avgPageLoadTime">Page Load Time</option>
-            <option value="ga:avgSessionDuration">Session Duration</option>
-            <option value="ga:avgTimeOnPage">Time on Page</option>
-          </>
-        )}
+        {googleAnalyticsMetricOptions(type).map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
       </select>
     </div>
   );

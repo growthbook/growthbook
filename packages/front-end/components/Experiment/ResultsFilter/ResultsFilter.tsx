@@ -602,7 +602,6 @@ export default function ResultsFilter({
                       }}
                       prompt="Type to search..."
                       closeMenuOnSelect={false}
-                      autoFocus={false}
                       creatable={false}
                       customClassName="multiselect-unfixed"
                       tagOptions={metricTagOptions.map((tag) => ({

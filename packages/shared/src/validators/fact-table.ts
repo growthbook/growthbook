@@ -195,7 +195,7 @@ export const isExternallyManaged = (managedBy?: string | null): boolean =>
 
 export const externallyManagedError = (
   action: "create" | "update" | "delete",
-  resource: "fact table" | "fact metric",
+  resource: "fact table" | "fact metric" | "fact filter",
   managedBy?: string | null,
 ): string =>
   managedBy === "dbt"
