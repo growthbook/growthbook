@@ -13,7 +13,7 @@ import {
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
-import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
+import { revisionStatusLabel } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import EditableTitle from "@/components/Layout/EditableTitle";
@@ -201,7 +201,11 @@ export function TabCount({ count }: { count: number }) {
 
 // A dot on the Review tab's name while the selected revision waits on
 // reviewers or publishers; a draft still being edited doesn't need them.
-export function ReviewTabDot({ status }: { status: string | null }) {
+export function ReviewTabDot({
+  status,
+}: {
+  status: Parameters<typeof revisionStatusLabel>[0] | null;
+}) {
   if (
     status === null ||
     !(REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)
@@ -210,7 +214,7 @@ export function ReviewTabDot({ status }: { status: string | null }) {
   }
   return (
     <span className={styles.dotAnchor}>
-      <Tooltip content={draftStatusTooltip({ [status]: 1 })}>
+      <Tooltip content={revisionStatusLabel(status)}>
         <span
           className={styles.reviewDot}
           role="img"

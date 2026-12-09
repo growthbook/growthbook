@@ -8,11 +8,10 @@ import {
   PiSpinnerGap,
   PiXCircleFill,
 } from "react-icons/pi";
-import type { RevisionStatus, ActiveDraftStatus } from "shared/validators";
+import type { RevisionStatus } from "shared/validators";
 import type { EventUser } from "shared/types/events/event-types";
 import Badge from "@/ui/Badge";
 import { RadixColor } from "@/ui/HelperText";
-import StatusDot from "@/components/Experiment/StatusDot";
 
 // Entity-agnostic revision identity — enough to render status badges, labels,
 // and icons without depending on FeatureRevisionInterface.
@@ -107,44 +106,6 @@ export function draftStatusDotColor(status: string): string {
     default:
       return "var(--red-9)"; // pending-review, changes-requested
   }
-}
-
-/** Builds a tooltip ReactNode from a counts map — one line per status. */
-export function draftStatusTooltip(
-  counts: Partial<Record<string, number>>,
-): React.ReactNode {
-  const ordered: Array<[ActiveDraftStatus, (n: number) => string]> = [
-    [
-      "changes-requested",
-      (n) =>
-        `${n} ${n === 1 ? "revision" : "revisions"} with changes requested`,
-    ],
-    [
-      "pending-review",
-      (n) => `${n} ${n === 1 ? "revision" : "revisions"} pending approval`,
-    ],
-    ["approved", (n) => `${n} approved ${n === 1 ? "revision" : "revisions"}`],
-    ["draft", (n) => `${n} draft ${n === 1 ? "revision" : "revisions"}`],
-  ];
-  const lines = ordered.flatMap(([status, fmt]) => {
-    const n = counts[status] ?? 0;
-    if (!n) return [];
-    return [{ status, text: fmt(n) }];
-  });
-  if (!lines.length) return null;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      {lines.map(({ status, text }) => (
-        <div
-          key={status}
-          style={{ display: "flex", alignItems: "center", gap: 6 }}
-        >
-          <StatusDot color={draftStatusDotColor(status)} />
-          <span>{text}</span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export function revisionStatusLabel(
