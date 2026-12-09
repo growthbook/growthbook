@@ -293,3 +293,22 @@ it("ranks base, Org Patterns by count, currency, numeric, then top values", () =
     ["CA - Count per User", "topValue"],
   ]);
 });
+
+it("skips an Org Pattern whose column is id-like on the target Fact Table", () => {
+  const result = getRecommendedFactMetrics(
+    table([column("order_id", "number")]),
+    [],
+    {
+      factTables: [0, 1].map((i) =>
+        table([column("order_id", "number")], { id: `ft_source_${i}` }),
+      ),
+      factMetrics: [0, 1].map((i) =>
+        metric(`ft_source_${i}`, "mean", { column: "order_id" }),
+      ),
+    },
+  );
+  expect(result.map((m) => m.name)).toEqual([
+    "Proportion of Users",
+    "Count per User",
+  ]);
+});
