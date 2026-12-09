@@ -3,6 +3,8 @@ import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import useStackedTitleBar from "@/hooks/useStackedTitleBar";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -60,7 +62,7 @@ export function DetailsPageTitleBar({
   stagesRename?: boolean;
   nameChanged?: boolean;
   onRenamingChange?: (renaming: boolean) => void;
-  // Beside the title.
+  // Beside the title; on a phone, on a line of their own above the actions.
   badges?: ReactNode;
   // The page's buttons, e.g. New draft: after the title, or under it when
   // they don't fit side by side.
@@ -74,6 +76,8 @@ export function DetailsPageTitleBar({
   children?: ReactNode;
 }) {
   const titleBarRef = useStackedTitleBar();
+  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const lineBadges = narrow && badges ? badges : null;
   return (
     <PageBleed
       // Its background, which the app header over it takes too (global.scss).
@@ -126,10 +130,10 @@ export function DetailsPageTitleBar({
               changed={nameChanged}
               onRenamingChange={onRenamingChange}
             >
-              {badges ? <TitleBadges>{badges}</TitleBadges> : null}
+              {badges && !narrow ? <TitleBadges>{badges}</TitleBadges> : null}
             </EditableTitle>
           </Flex>
-          {actions || aside ? (
+          {actions || aside || lineBadges ? (
             <Flex
               direction="row-reverse"
               wrap="wrap-reverse"
@@ -137,15 +141,18 @@ export function DetailsPageTitleBar({
               gapX="4"
               gapY="2"
               minHeight="var(--space-6)"
-              {...(aside
-                ? // Takes what the title leaves; narrow, as much as it'd like,
-                  // so it takes a row of its own rather than wrap beside it.
-                  {
-                    flexGrow: "1",
-                    flexBasis: { initial: "auto", sm: "0" },
-                    minWidth: "0",
-                  }
-                : { flexShrink: "0" })}
+              {...(lineBadges
+                ? // Always under the title, the badges' line above the rest.
+                  { flexBasis: "100%", minWidth: "0" }
+                : aside
+                  ? // Takes what the title leaves; narrow, as much as it'd like,
+                    // so it takes a row of its own rather than wrap beside it.
+                    {
+                      flexGrow: "1",
+                      flexBasis: { initial: "auto", sm: "0" },
+                      minWidth: "0",
+                    }
+                  : { flexShrink: "0" })}
             >
               {actions ? (
                 // Ends over the revision picker: into the menu button's gap,
@@ -162,7 +169,28 @@ export function DetailsPageTitleBar({
                   {actions}
                 </Flex>
               ) : null}
-              {aside ? (
+              {lineBadges ? (
+                // Close under the title; any aside at its other end.
+                <Flex
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                  gapX="3"
+                  gapY="2"
+                  flexBasis="100%"
+                  minWidth="0"
+                  mt="-1"
+                >
+                  <Flex align="center" gap="2" wrap="wrap">
+                    {lineBadges}
+                  </Flex>
+                  {aside ? (
+                    <Flex align="center" minWidth="0" ml="auto">
+                      {aside}
+                    </Flex>
+                  ) : null}
+                </Flex>
+              ) : aside ? (
                 <Flex align="center" minWidth="0">
                   {aside}
                 </Flex>
