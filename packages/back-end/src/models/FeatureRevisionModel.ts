@@ -257,6 +257,25 @@ const FeatureRevisionModel = mongoose.model<FeatureRevisionInterface>(
   featureRevisionSchema,
 );
 
+// After autoIndex runs, drop the old {organization, status} index once its {organization, status, version} replacement exists.
+FeatureRevisionModel.on("index", async () => {
+  try {
+    const names = (await FeatureRevisionModel.collection.indexes()).map(
+      (i) => i.name,
+    );
+    if (
+      names.includes("organization_1_status_1_version_1") &&
+      names.includes("organization_1_status_1")
+    ) {
+      await FeatureRevisionModel.collection.dropIndex(
+        "organization_1_status_1",
+      );
+    }
+  } catch (e) {
+    logger.error(e, "Failed to drop redundant featurerevisions index");
+  }
+});
+
 // Project + env-settings the revision interface needs from the parent feature
 // to apply env applicability filtering and rule-env inheritance expansion.
 export type RevisionFeatureContext = Pick<
