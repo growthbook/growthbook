@@ -105,41 +105,49 @@ describe("filterDashboards", () => {
   });
   const project = { id: "prj_a", defaultDashboardId: "dash_kpis" };
 
-  it("lists the Project default under Defaults and every dashboard A-Z", () => {
-    const { defaults, all } = filterDashboards({
+  const projects = [
+    { id: "prj_a", name: "Growth", defaultDashboardId: "dash_kpis" },
+    { id: "prj_b", name: "Billing", defaultDashboardId: "dash_funnel" },
+  ];
+  const list = (
+    overrides: Partial<Parameters<typeof filterDashboards>[0]> = {},
+  ) =>
+    filterDashboards({
       dashboards: [kpis, funnel, activation],
       project,
+      projects,
+      selectedId: null,
       query: "",
       ownerName,
-    });
-    expect(defaults.map((d) => d.id)).toEqual(["dash_kpis"]);
-    expect(all.map((d) => d.title)).toEqual([
-      "Activation",
-      "checkout funnel",
-      "Weekly KPIs",
+      ...overrides,
+    }).map((o) => [o.dashboard.id, o.defaultLabel]);
+
+  it("puts the Project default first, labeled, then the rest A-Z", () => {
+    expect(list()).toEqual([
+      ["dash_kpis", "Project default"],
+      ["dash_activation", null],
+      ["dash_funnel", null],
+    ]);
+  });
+
+  it("puts the selected dashboard above the Project default", () => {
+    expect(list({ selectedId: "dash_funnel" })).toEqual([
+      ["dash_funnel", null],
+      ["dash_kpis", "Project default"],
+      ["dash_activation", null],
     ]);
   });
 
   it("matches the owner's name as well as the title", () => {
-    const { defaults, all } = filterDashboards({
-      dashboards: [kpis, funnel, activation],
-      project,
-      query: " raj ",
-      ownerName,
-    });
-    expect(defaults).toEqual([]);
-    expect(all.map((d) => d.id)).toEqual(["dash_funnel"]);
+    expect(list({ query: " raj " })).toEqual([["dash_funnel", null]]);
   });
 
-  it("has no Defaults group for All Projects", () => {
-    const { defaults, all } = filterDashboards({
-      dashboards: [kpis, activation],
-      project: null,
-      query: "KPI",
-      ownerName,
-    });
-    expect(defaults).toEqual([]);
-    expect(all.map((d) => d.id)).toEqual(["dash_kpis"]);
+  it("labels each Project's default by name for All Projects", () => {
+    expect(list({ project: null, selectedId: "dash_activation" })).toEqual([
+      ["dash_activation", null],
+      ["dash_funnel", "Billing default"],
+      ["dash_kpis", "Growth default"],
+    ]);
   });
 });
 

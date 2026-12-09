@@ -79,6 +79,7 @@ function PickedDashboard({
             <DashboardPicker
               dashboards={dashboards}
               project={currentProject}
+              projects={projects}
               selected={shown}
               onPick={setPickId}
               onSetDefault={onSetDefault}
