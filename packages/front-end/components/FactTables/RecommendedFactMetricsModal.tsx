@@ -246,9 +246,9 @@ export function RecommendedFactMetricsCallout({
       <Callout
         status="info"
         mb="3"
-        action={<Link onClick={() => setOpen(true)}>View recommendations</Link>}
+        action={<Link onClick={() => setOpen(true)}>Review suggestions</Link>}
       >
-        We recommend creating <strong>{recommended.length}</strong>{" "}
+        We suggest <strong>{recommended.length}</strong>{" "}
         {recommended.length === 1 ? "Fact Metric" : "Fact Metrics"} for this
         Fact Table.
       </Callout>
