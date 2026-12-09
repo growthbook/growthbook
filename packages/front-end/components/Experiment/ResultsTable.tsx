@@ -484,6 +484,10 @@ export default function ResultsTable({
   // The redesign showing 3+ variations: a row per compared variation, named in
   // its own column beside the metric's.
   const rowsLayout = !!redesign && !compactResults;
+  // Filtered down to two, a 3+ variation table drops the variation column and
+  // the metric name takes its width, so the columns after it stay in place.
+  const variationFolded = !!redesign && compactResults && variations.length > 2;
+  const rowsWidths = rowsLayout || variationFolded;
   const dimensionColumn = !!redesign && tableRowAxis === "dimension";
   const leadColumnCount = (rowsLayout ? 1 : 0) + (dimensionColumn ? 1 : 0);
   const showValue = redesign?.showValue ?? true;
@@ -504,17 +508,17 @@ export default function ResultsTable({
     dimensionColumn &&
     showValue &&
     leadAndGraphWidth <
-      (rowsLayout ? 520 + COMFORTABLE_GRAPH_WIDTH : 460 + 200);
+      (rowsWidths ? 520 + COMFORTABLE_GRAPH_WIDTH : 460 + 200);
   // What a lead column may take from the graph: its width beyond `graphKeeps`.
   const graphSpare = (leadWidth: number, graphKeeps: number, most: number) =>
     Math.min(Math.max(leadAndGraphWidth - leadWidth - graphKeeps, 0), most);
   const variationColumnWidth = crowded ? 104 : 120;
-  const leadVariationWidth = rowsLayout ? variationColumnWidth : 0;
+  const leadVariationWidth = rowsWidths ? variationColumnWidth : 0;
   const baseLabelColumnWidth = !redesign
     ? 260
     : crowded
       ? 184
-      : dimensionColumn && !rowsLayout
+      : dimensionColumn && !rowsWidths
         ? 260
         : showValue || dimensionColumn
           ? 240
@@ -525,9 +529,11 @@ export default function ResultsTable({
     baseLabelColumnWidth +
     (!showValue && !dimensionColumn
       ? graphSpare(baseLabelColumnWidth + leadVariationWidth, 560, 200)
-      : 0);
-  const baseDimensionColumnWidth = crowded ? 128 : rowsLayout ? 160 : 200;
-  const fixedLeadWidth = labelColumnWidth + leadVariationWidth;
+      : 0) +
+    (variationFolded ? leadVariationWidth : 0);
+  const baseDimensionColumnWidth = crowded ? 128 : rowsWidths ? 160 : 200;
+  const fixedLeadWidth =
+    labelColumnWidth + (rowsLayout ? leadVariationWidth : 0);
   // Dimension values and the slices under them run long, so their column
   // takes what the graph has beyond a comfortable width.
   const dimensionColumnWidth =
