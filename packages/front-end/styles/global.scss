@@ -879,6 +879,22 @@ pre {
       height: 0 !important;
     }
   }
+  // The title's buttons span the content, sharing it evenly; text-only ghost
+  // buttons keep their size. Each wrapper on the way to a button grows too.
+  .details-title-buttons {
+    flex: 1 1 100%;
+    margin-right: 0 !important;
+    border-right: 0 !important;
+    :has(.rt-BaseButton:not(.rt-variant-ghost)) {
+      display: flex;
+      flex: 1 1 0;
+      min-width: 0;
+      margin-left: 0;
+    }
+    .rt-BaseButton:not(.rt-variant-ghost) {
+      flex: 1 1 0;
+    }
+  }
   // The buttons at either end put their icons on the content's edges, as the
   // menu button does, their boxes reaching past them.
   .details-page-menu,

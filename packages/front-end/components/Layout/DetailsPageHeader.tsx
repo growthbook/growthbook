@@ -65,7 +65,7 @@ export function DetailsPageTitleBar({
   // Beside the title; on a phone, on a line of their own above the actions.
   badges?: ReactNode;
   // The page's buttons, e.g. New draft: after the title, or under it when
-  // they don't fit side by side.
+  // they don't fit side by side or on a phone.
   actions?: ReactNode;
   // Before the actions, or short of room, on a row of its own above them
   // and the menu, e.g. the experiment page's dates.
@@ -141,8 +141,9 @@ export function DetailsPageTitleBar({
               gapX="4"
               gapY="2"
               minHeight={lineBadges ? undefined : "var(--space-6)"}
-              {...(lineBadges
-                ? // Always under the title, the badges' line above the rest.
+              {...(lineBadges || (narrow && actions)
+                ? // Always under the title on a phone, the badges' line above
+                  // the buttons, which span it.
                   { flexBasis: "100%", minWidth: "0" }
                 : aside
                   ? // Takes what the title leaves; narrow, as much as it'd like,
