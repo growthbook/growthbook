@@ -352,7 +352,8 @@ export function AskReviewers({
       <Box p={sheet ? "0" : "2"} pb="2">
         <TextField
           ref={search}
-          autoFocus
+          // A sheet focuses it once it's in place; see onOpenAutoFocus.
+          autoFocus={!sheet}
           placeholder="Request a person or team…"
           prepend={<PiMagnifyingGlassBold size={14} />}
           value={query}
@@ -449,6 +450,12 @@ export function AskReviewers({
         onOpenChange={change}
         title={heading}
         trigger={trigger}
+        // Focused while it slides in, the field would scroll the sheet into
+        // view from above.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          search.current?.focus({ preventScroll: true });
+        }}
       >
         <Flex align="center" gap="3" mb="3">
           <Box flexGrow="1">
