@@ -266,7 +266,12 @@ export default function DimensionsList() {
       )}
 
       <Flex direction="column" gap="4">
-        <Flex align="start" justify="between" gap="4">
+        <Flex
+          direction={{ initial: "column", sm: "row" }}
+          align="start"
+          justify="between"
+          gap="4"
+        >
           <Flex direction="column" gap="2" flexGrow="1" minWidth="0">
             <Heading as="h1" size="xl">
               Dimensions
