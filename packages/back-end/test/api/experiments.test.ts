@@ -2260,6 +2260,19 @@ describe("experiments API", () => {
         expect(res.status).toBe(200);
       });
 
+      it("doesn't re-check an older experiment's list when the override it derives is sent", async () => {
+        (getExperimentById as jest.Mock).mockResolvedValue({
+          ...withSelection,
+          precomputedUnitDimensionIds: ["dim_old"],
+        });
+        const res = await request(app)
+          .post("/api/v1/experiments/exp_123")
+          .send({ overridePrecomputedUnitDimensions: true })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
+      });
+
       it("accepts re-sending a selection whose query no longer declares it", async () => {
         const res = await request(app)
           .post("/api/v1/experiments/exp_123")

@@ -628,17 +628,27 @@ export async function planExperimentUpdate(
     metricGroups: allMetricGroups,
   });
 
+  const effectivePrecomputedUnitDimensionIds =
+    changes.precomputedUnitDimensionIds ??
+    experiment.precomputedUnitDimensionIds ??
+    [];
+  // A list kept while the override is off isn't run, so isn't checked
+  const overrides = overridesPrecomputedUnitDimensions({
+    overridePrecomputedUnitDimensions:
+      "overridePrecomputedUnitDimensions" in changes
+        ? changes.overridePrecomputedUnitDimensions
+        : experiment.overridePrecomputedUnitDimensions,
+    precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+  });
+  // The form sends the derived flag on every save, so only a change in
+  // whether the experiment overrides counts
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
-    changes.overridePrecomputedUnitDimensions !== undefined ||
+    overrides !== overridesPrecomputedUnitDimensions(experiment) ||
     changes.datasource !== undefined ||
     changes.exposureQueryId !== undefined ||
     changes.exposureQueryIdentifierType !== undefined;
   if (shouldValidatePrecomputedUnitDimensionIds) {
-    const effectivePrecomputedUnitDimensionIds =
-      changes.precomputedUnitDimensionIds ??
-      experiment.precomputedUnitDimensionIds ??
-      [];
     const effectiveDatasourceId =
       changes.datasource ?? experiment.datasource ?? "";
     const effectiveExposureQueryId =
@@ -647,14 +657,6 @@ export async function planExperimentUpdate(
       "exposureQueryIdentifierType" in changes
         ? changes.exposureQueryIdentifierType
         : experiment.exposureQueryIdentifierType;
-    // A list kept while the override is off isn't run, so isn't checked
-    const overrides = overridesPrecomputedUnitDimensions({
-      overridePrecomputedUnitDimensions:
-        "overridePrecomputedUnitDimensions" in changes
-          ? changes.overridePrecomputedUnitDimensions
-          : experiment.overridePrecomputedUnitDimensions,
-      precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
-    });
     if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       const effectiveDatasource = effectiveDatasourceId
         ? await getDataSourceById(context, effectiveDatasourceId)

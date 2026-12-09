@@ -410,29 +410,30 @@ export const updateExperiment = createApiRequestHandler(
     }
   }
 
+  // A new data source drops the old one's, unless they're sent.
+  const effectivePrecomputedUnitDimensionIds =
+    payload.precomputedUnitDimensionIds ??
+    (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
+    [];
+  // A list kept while the override is off isn't run, so isn't checked
+  const overrides = overridesPrecomputedUnitDimensions({
+    overridePrecomputedUnitDimensions:
+      payload.overridePrecomputedUnitDimensions ??
+      (payload.precomputedUnitDimensionIds?.length
+        ? true
+        : (datasourceDrops.overridePrecomputedUnitDimensions ??
+          experiment.overridePrecomputedUnitDimensions)),
+    precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
+  });
+  // Sending the flag an experiment already derives changes nothing
   const shouldValidatePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds !== undefined ||
-    payload.overridePrecomputedUnitDimensions !== undefined ||
+    overrides !== overridesPrecomputedUnitDimensions(experiment) ||
     datasourceChanged ||
     (payload.assignmentQueryId !== undefined &&
       payload.assignmentQueryId !== experiment.exposureQueryId) ||
     identifierTypeChanged;
   if (shouldValidatePrecomputedUnitDimensionIds) {
-    // A new data source drops the old one's, unless they're sent.
-    const effectivePrecomputedUnitDimensionIds =
-      payload.precomputedUnitDimensionIds ??
-      (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
-      [];
-    // A list kept while the override is off isn't run, so isn't checked
-    const overrides = overridesPrecomputedUnitDimensions({
-      overridePrecomputedUnitDimensions:
-        payload.overridePrecomputedUnitDimensions ??
-        (payload.precomputedUnitDimensionIds?.length
-          ? true
-          : (datasourceDrops.overridePrecomputedUnitDimensions ??
-            experiment.overridePrecomputedUnitDimensions)),
-      precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
-    });
     if (overrides && effectivePrecomputedUnitDimensionIds.length > 0) {
       await assertExperimentPrecomputedUnitDimensionIdsAreValid({
         context: req.context,
