@@ -23,7 +23,7 @@ const parentOf = (entry: CommentEntry) =>
 export function planCommentRemoval<T extends CommentEntry>(
   entries: T[],
   id: string,
-  isRecord: (entry: T) => boolean = () => false,
+  isRecord: (entry: NoInfer<T>) => boolean = () => false,
 ): { placeholder: boolean; remove: string[] } {
   const children = (parentId: string) =>
     entries.filter((e) => parentOf(e) === parentId);
