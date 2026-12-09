@@ -128,6 +128,13 @@ describe("reshapeDateValueForOperator", () => {
     expect(reshapeDateValueForOperator("", true)).toBe("");
     expect(reshapeDateValueForOperator("", false)).toBe("");
   });
+
+  it("keeps the UTC day of a value with an offset", () => {
+    // 23:30 at UTC-5 is already the next day in UTC
+    expect(reshapeDateValueForOperator("2026-07-15T23:30-05:00", true)).toBe(
+      "2026-07-16",
+    );
+  });
 });
 
 describe("isDateRangeOperator", () => {
@@ -268,6 +275,17 @@ describe("parseRowFilterDateValue", () => {
     expect(
       format(parseRowFilterDateValue("2026-07-15T23:30:00Z", true)!, FMT),
     ).toBe("2026-07-15 00:00");
+  });
+
+  it("reads a value with a UTC offset as the UTC wall-clock", () => {
+    // 23:30 at UTC-5 is 04:30 the next day in UTC, which is what SQL compares
+    const value = "2026-07-15T23:30:00-05:00";
+    expect(format(parseRowFilterDateValue(value, false)!, FMT)).toBe(
+      "2026-07-16 04:30",
+    );
+    expect(format(parseRowFilterDateValue(value, true)!, FMT)).toBe(
+      "2026-07-16 00:00",
+    );
   });
 
   it("returns undefined for values the SQL layer would reject", () => {
