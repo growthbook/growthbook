@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { getHealthSettings } from "shared/enterprise";
 import type { FeatureMetaInfo } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SafeRolloutInterface } from "shared/types/safe-rollout";
 import useApi from "@/hooks/useApi";
 import { useExperiments } from "@/hooks/useExperiments";
-import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
+import {
+  useExperimentStatusIndicator,
+  useHealthSettings,
+} from "@/hooks/useExperimentStatusIndicator";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
@@ -17,9 +19,9 @@ import {
 
 export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { project } = useDefinitions();
-  const { userId, settings, hasCommercialFeature } = useUser();
-  const hasDecisionFramework = hasCommercialFeature("decision-framework");
+  const { userId } = useUser();
   const indicatorFor = useExperimentStatusIndicator();
+  const healthSettings = useHealthSettings();
   const [now] = useState(() => Date.now());
 
   const experiments = useExperiments();
@@ -44,7 +46,7 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
             revisions: revisions.data.revisions,
             safeRollouts: safeRollouts.data.safeRollouts,
             featureMeta: featureMetaById,
-            healthSettings: getHealthSettings(settings, hasDecisionFramework),
+            healthSettings,
             userId: userId ?? null,
             project,
             now,
@@ -56,8 +58,7 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
       featureMetaById,
       revisions.data,
       safeRollouts.data,
-      settings,
-      hasDecisionFramework,
+      healthSettings,
       userId,
       project,
       now,

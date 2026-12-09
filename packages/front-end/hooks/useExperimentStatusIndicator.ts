@@ -47,16 +47,21 @@ export function useRunningExperimentStatus() {
   };
 }
 
-export function useExperimentStatusIndicator() {
-  const { hasCommercialFeature } = useUser();
+export function useHealthSettings(): ExperimentHealthSettings {
   const settings = useOrgSettings();
-  const hasDecisionFramework = hasCommercialFeature("decision-framework");
-  const { decisionCriteria, metricGroups, getExperimentMetricById } =
-    useDefinitions();
-  const healthSettings = useMemo(
+  const hasDecisionFramework =
+    useUser().hasCommercialFeature("decision-framework");
+  return useMemo(
     () => getHealthSettings(settings, hasDecisionFramework),
     [settings, hasDecisionFramework],
   );
+}
+
+export function useExperimentStatusIndicator() {
+  const settings = useOrgSettings();
+  const { decisionCriteria, metricGroups, getExperimentMetricById } =
+    useDefinitions();
+  const healthSettings = useHealthSettings();
 
   return useCallback(
     (
