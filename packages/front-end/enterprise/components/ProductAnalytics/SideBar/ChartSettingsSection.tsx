@@ -15,7 +15,6 @@ import Button from "@/ui/Button";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
 
 type AxisLabelKey = "categoryAxisLabel" | "valueAxisLabel";
 
@@ -127,40 +126,34 @@ export default function ChartSettingsSection() {
             />
           )}
           {isLineChart && (
-            <Tooltip content="Turn off to fit the axis to the data range.">
-              <Switch
-                label="Anchor y-axis to zero"
-                value={labels?.anchorYAxisToZero ?? true}
-                onChange={(anchorYAxisToZero) =>
-                  setDraftExploreState((prev) => ({
-                    ...prev,
-                    chartSettings: {
-                      ...prev.chartSettings,
-                      anchorYAxisToZero,
-                    },
-                  }))
-                }
-              />
-            </Tooltip>
+            <Switch
+              label="Anchor y-axis to zero"
+              value={labels?.anchorYAxisToZero ?? true}
+              onChange={(anchorYAxisToZero) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    anchorYAxisToZero,
+                  },
+                }))
+              }
+            />
           )}
           {canSeparateValueCharts(draftExploreState) && (
-            <Tooltip
-              content={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
-            >
-              <Switch
-                label={`Separate chart per ${valueNoun}`}
-                value={separateCharts}
-                onChange={(separateValueCharts) =>
-                  setDraftExploreState((prev) => ({
-                    ...prev,
-                    chartSettings: {
-                      ...prev.chartSettings,
-                      separateValueCharts,
-                    },
-                  }))
-                }
-              />
-            </Tooltip>
+            <Switch
+              label={`Separate chart per ${valueNoun}`}
+              value={separateCharts}
+              onChange={(separateValueCharts) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    separateValueCharts,
+                  },
+                }))
+              }
+            />
           )}
         </Flex>
       </Collapsible>

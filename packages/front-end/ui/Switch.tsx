@@ -29,8 +29,6 @@ type BaseProps = {
   label?: React.ReactNode;
   // Names a switch shown without a label, for screen readers.
   ariaLabel?: string;
-  // Reaches the switch itself, so a Tooltip wrapping the Switch describes it.
-  "aria-describedby"?: string;
   size?: Size<"sm" | "md" | "lg">;
   description?: string;
   state?: "default" | "warning" | "error";
@@ -54,7 +52,6 @@ const Switch = forwardRef<HTMLButtonElement, Props>(function Switch(
     onChange,
     label,
     ariaLabel,
-    "aria-describedby": ariaDescribedBy,
     description,
     state = "default",
     stateLabel,
@@ -123,15 +120,14 @@ const Switch = forwardRef<HTMLButtonElement, Props>(function Switch(
       align="center"
       gapX="2"
       gapY="1"
-      {...props}
       data-state={state}
+      {...props}
     >
       <RadixSwitch
         ref={ref}
         color={color}
         id={switchId}
         aria-label={ariaLabel}
-        aria-describedby={ariaDescribedBy}
         size={getSwitchSize()}
         disabled={disabled}
         defaultChecked={defaultValue}
