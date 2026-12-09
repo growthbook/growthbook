@@ -482,6 +482,16 @@ describe("SessionReplayModel — getBySessionId()", () => {
     await expect(model.getBySessionId("sess_abc123")).resolves.toBeNull();
   });
 
+  it("returns null when any chunk comes from a connection the caller cannot view", async () => {
+    mockGetSessionReplayChunksBySessionId.mockResolvedValue([
+      makeRow({ client_key: "ck_test" }),
+      makeRow({ client_key: "ck_hidden" }),
+    ]);
+
+    const model = new SessionReplayModel(makeContext());
+    await expect(model.getBySessionId("sess_abc123")).resolves.toBeNull();
+  });
+
   it("returns the mapped interface when the row is found and permitted", async () => {
     mockGetSessionReplayChunksBySessionId.mockResolvedValue([makeRow()]);
 

@@ -116,15 +116,17 @@ export class SessionReplayModel {
       sessionId,
     );
     if (!chunks.length) return null;
-    const doc = this.mergeChunks(chunks);
 
+    // Every chunk must come from a viewable connection, the same rule list()
+    // applies; otherwise a hidden session could still be opened by ID.
     const permittedKeys = await this.getPermittedClientKeys();
-    const projects = permittedKeys.get(doc.clientKey);
-    // clientKey not in viewable set — orphaned, unreadable, or no replay access
-    if (projects === undefined) return null;
-    if (!this.canRead(doc, projects)) return null;
+    const viewable = chunks.every((chunk) => {
+      const projects = permittedKeys.get(chunk.client_key);
+      return projects !== undefined && this.canRead(chunk, projects);
+    });
+    if (!viewable) return null;
 
-    return doc;
+    return this.mergeChunks(chunks);
   }
 
   public async getEventsForS3Key(
