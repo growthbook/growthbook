@@ -34,7 +34,7 @@ router.get("/badge", notificationsController.getBadge);
 
 router.post("/read-all", notificationsController.postReadAll);
 
-// Viewing what notifications are about resolves the news among them.
+// Viewing what notifications are about resolves them.
 router.post(
   "/resolve",
   validateRequestMiddleware({

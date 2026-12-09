@@ -147,8 +147,6 @@ export interface NotificationDefinition {
   perComment?: boolean;
   // Settle this definition's open rows.
   closesOn?: EventRule[];
-  // An ask its recipient answers by reading it.
-  closesOnRead?: boolean;
   // Reports its subject ending (a publish), so that end doesn't settle it.
   // Every other row settles once its subject is gone or has ended.
   reportsEnd?: boolean;

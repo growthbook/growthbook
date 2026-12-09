@@ -4,8 +4,8 @@ import { useAuth } from "@/services/auth";
 import { useNotificationCenter } from "./useNotificationCenter";
 import { useRefreshNotifications } from "./useRefreshNotifications";
 
-// Viewing what notifications are about resolves the news about it; asks stay
-// until answered. Once per subject shown.
+// Viewing what notifications are about resolves them, asks included. Once per
+// subject shown.
 export function useResolveNotificationsAbout(
   entity: NotificationEntity | null,
 ) {

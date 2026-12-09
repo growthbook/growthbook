@@ -73,7 +73,7 @@ function Row({
 }) {
   const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
   // Only "All" lists these: what is unresolved shows at full strength.
-  const past = isSettled(n) || (!n.unread && !isOpenAsk(n));
+  const past = isSettled(n) || !n.unread;
   return (
     <button
       type="button"
@@ -106,8 +106,8 @@ function Panel({
   panelRef: RefObject<HTMLDivElement>;
 }) {
   const { apiCall } = useAuth();
-  // Unresolved: news I haven't seen, and asks still waiting on me. All:
-  // history too.
+  // Unresolved: what I haven't opened, or viewed the subject of. All: history
+  // too.
   const [showRead, setShowRead] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const view = showRead ? "all" : "relevant";

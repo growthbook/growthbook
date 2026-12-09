@@ -311,14 +311,12 @@ export function readWrites({
   organization,
   userId,
   mine,
-  infoTypes,
   scope,
   now,
 }: {
   organization: string;
   userId: string;
   mine: NotificationRecipient[];
-  infoTypes: string[];
   scope: Filter<Document>;
   now: Date;
 }): { own: RowWrite; rest: RowWrite } {
@@ -329,7 +327,6 @@ export function readWrites({
       filter: {
         ...unread,
         recipient: toRecipient({ type: "user", userId }),
-        type: { $in: infoTypes },
       },
       update: { $addToSet: read, $set: { open: false, dateUpdated: now } },
     },
@@ -340,39 +337,32 @@ export function readWrites({
   };
 }
 
-// What the bell shows by default: rows still about something live, that I
-// haven't read or that are asks still waiting on me.
-export type RelevantTo = { userId: string; askTypes: string[] };
-
-function relevantParts({ userId, askTypes }: RelevantTo) {
-  return {
-    open: true as const,
-    or: [{ readBy: { $ne: userId } }, { type: { $in: askTypes } }],
-  };
-}
+// What the bell shows by default: open rows I haven't resolved. Opening one,
+// or what it's about, resolves it, whatever it asks.
+const unresolvedBy = (userId: string) => ({
+  open: true as const,
+  readBy: { $ne: userId },
+});
 
 export function pageQuery(
   organization: string,
   mine: NotificationRecipient[],
   cursor: NotificationCursor | null,
-  relevantTo: RelevantTo | null = null,
+  unresolvedFor: string | null = null,
 ) {
-  const relevant = relevantTo ? relevantParts(relevantTo) : null;
-  const ors = [
-    relevant?.or,
-    cursor
-      ? [
-          { dateCreated: { $lt: cursor.dateCreated } },
-          { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
-        ]
-      : undefined,
-  ].flatMap((or) => (or ? [{ $or: or }] : []));
   return {
     filter: {
       organization,
       recipient: { $in: mine },
-      ...(relevant ? { open: relevant.open } : {}),
-      ...(ors.length === 1 ? ors[0] : ors.length ? { $and: ors } : {}),
+      ...(unresolvedFor ? unresolvedBy(unresolvedFor) : {}),
+      ...(cursor
+        ? {
+            $or: [
+              { dateCreated: { $lt: cursor.dateCreated } },
+              { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
+            ],
+          }
+        : {}),
     },
     sort: { dateCreated: -1, id: -1 } as const,
   };
@@ -382,11 +372,10 @@ export function pageQuery(
 export function relevantRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
-  relevantTo: RelevantTo,
+  userId: string,
 ) {
-  const { open, or } = relevantParts(relevantTo);
   return {
-    filter: { organization, recipient: { $in: mine }, open, $or: or },
+    filter: { organization, recipient: { $in: mine }, ...unresolvedBy(userId) },
     sort: { dateCreated: -1 } as const,
   };
 }
@@ -395,12 +384,13 @@ export function openRowsQuery(
   organization: string,
   mine: NotificationRecipient[],
   types: string[],
+  userId: string,
 ) {
   return {
     filter: {
       organization,
       recipient: { $in: mine },
-      open: true,
+      ...unresolvedBy(userId),
       type: { $in: types },
     },
     sort: { dateCreated: -1 } as const,

@@ -1,7 +1,10 @@
 import type { NotificationRow, NotificationsResponse } from "./types";
 
-export function isOpenAsk(n: Pick<NotificationRow, "kind" | "open">): boolean {
-  return n.kind === "action" && n.open;
+// An ask I haven't resolved: it leads the list.
+export function isOpenAsk(
+  n: Pick<NotificationRow, "kind" | "open" | "unread">,
+): boolean {
+  return n.kind === "action" && n.open && n.unread;
 }
 
 export type BellPages = {

@@ -23,7 +23,6 @@ const VERDICTS = new Set(["approved", "changesRequested"]);
 export const mentionCreated = defineNotification({
   type: "mentions.created",
   kind: "action",
-  closesOnRead: true,
   on: revisionEvents([
     "commented",
     "approved",

@@ -25,7 +25,6 @@ import {
   myRowsLikeFilter,
   openRowsQuery,
   relevantRowsQuery,
-  type RelevantTo,
   pageQuery,
   pointAtWrite,
   readWrites,
@@ -100,12 +99,12 @@ export class NotificationModel extends BaseClass {
   public async getPage({
     cursor,
     limit,
-    relevantTo = null,
+    unresolved = false,
   }: {
     cursor: NotificationCursor | null;
     limit: number;
-    // Only what the bell shows by default; null for everything.
-    relevantTo?: RelevantTo | null;
+    // Only what the bell shows by default.
+    unresolved?: boolean;
   }): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length) return [];
@@ -113,7 +112,7 @@ export class NotificationModel extends BaseClass {
       this.context.org.id,
       mine,
       cursor,
-      relevantTo,
+      unresolved ? this.context.userId : null,
     );
     const docs = await this._dangerousGetCollection()
       .find(filter)
@@ -178,7 +177,6 @@ export class NotificationModel extends BaseClass {
 
   // Bounded walk for the badge: what the bell shows by default.
   public async getRelevantRows(
-    relevantTo: RelevantTo,
     limit: number,
   ): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
@@ -186,7 +184,7 @@ export class NotificationModel extends BaseClass {
     const { filter, sort } = relevantRowsQuery(
       this.context.org.id,
       mine,
-      relevantTo,
+      this.context.userId,
     );
     const docs = await this._dangerousGetCollection()
       .find(filter)
@@ -203,7 +201,12 @@ export class NotificationModel extends BaseClass {
   ): Promise<NotificationInterface[]> {
     const mine = this.myRecipients();
     if (!mine.length || !types.length) return [];
-    const { filter, sort } = openRowsQuery(this.context.org.id, mine, types);
+    const { filter, sort } = openRowsQuery(
+      this.context.org.id,
+      mine,
+      types,
+      this.context.userId,
+    );
     const docs = await this._dangerousGetCollection()
       .find(filter)
       .sort(sort)
@@ -212,21 +215,20 @@ export class NotificationModel extends BaseClass {
     return this.toRows(docs).filter((r) => this.isMine(r.recipient));
   }
 
-  private readWrites(scope: Filter<Document>, infoTypes: string[]) {
+  private readWrites(scope: Filter<Document>) {
     const mine = this.myRecipients();
     if (!mine.length) return null;
     return readWrites({
       organization: this.context.org.id,
       userId: this.context.userId,
       mine,
-      infoTypes,
       scope,
       now: new Date(),
     });
   }
 
-  public async markRead(id: string, infoTypes: string[]): Promise<boolean> {
-    const writes = this.readWrites({ id }, infoTypes);
+  public async markRead(id: string): Promise<boolean> {
+    const writes = this.readWrites({ id });
     if (!writes) return false;
     const collection = this._dangerousGetCollection();
     const own = await collection.updateOne(
@@ -241,13 +243,9 @@ export class NotificationModel extends BaseClass {
     return changed;
   }
 
-  // Marks my rows about one entity (a revision) read by me: news about it is
-  // resolved, asks stay until answered. Whether any row changed.
-  public async markReadAbout(
-    entity: NotificationEntity,
-    infoTypes: string[],
-  ): Promise<boolean> {
-    const writes = this.readWrites(entityFilter(toEntity(entity)), infoTypes);
+  // Resolves my rows about one entity (a revision). Whether any changed.
+  public async markReadAbout(entity: NotificationEntity): Promise<boolean> {
+    const writes = this.readWrites(entityFilter(toEntity(entity)));
     if (!writes) return false;
     const collection = this._dangerousGetCollection();
     const own = await collection.updateMany(
@@ -264,11 +262,8 @@ export class NotificationModel extends BaseClass {
   }
 
   // Marks every row for me and my teams created up to `before` read by me.
-  public async markAllRead(before: Date, infoTypes: string[]): Promise<void> {
-    const writes = this.readWrites(
-      { dateCreated: { $lte: before } },
-      infoTypes,
-    );
+  public async markAllRead(before: Date): Promise<void> {
+    const writes = this.readWrites({ dateCreated: { $lte: before } });
     if (!writes) return;
     const collection = this._dangerousGetCollection();
     await collection.updateMany(writes.own.filter, writes.own.update);

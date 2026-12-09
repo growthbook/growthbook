@@ -23,11 +23,7 @@ import {
   shownEventId,
 } from "back-end/src/notifications/hydrate";
 import { route } from "back-end/src/notifications/pipeline";
-import {
-  getDefinition,
-  typesClosedByRead,
-  typesOfKind,
-} from "back-end/src/notifications/registry";
+import { getDefinition } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
 import { featureFactory } from "back-end/src/notifications/factories/feature";
 import { slackDmChannel } from "back-end/src/notifications/channels/slackDm";
@@ -85,6 +81,13 @@ const newContext = () =>
     teams,
   });
 let context: ReturnType<typeof newContext>;
+const asUser = (id: string) =>
+  new ReqContextClass({
+    org: context.org,
+    user: { id, email: `${id}@example.com` },
+    auditUser: { id, email: `${id}@example.com`, name: id },
+    teams,
+  });
 
 const BODY = "Look [@Ana](mention:user/u_ana)";
 const reviewer = (id: string) => ({ type: "dashboard", id });
@@ -383,66 +386,42 @@ test("comments: a mention asks, an edit tells new names, a delete removes rows",
   expect(await rows()).toEqual([]);
 });
 
-test("reading a mention settles it; reading a review ask does not", async () => {
-  await emit(
-    storedEvent(
-      "commented",
-      featurePayload({
-        reviewer: reviewer("u_guy"),
-        reviewComment: "Look [@Priya](mention:user/u_priya)",
-        commentId: "c1",
-        mentionedUserIds: ["u_priya"],
-      }),
-      { actor: "u_guy" },
-    ),
-  );
-  expect(await find("u_priya", "mentions.created")).toMatchObject({
-    open: true,
-  });
-  expect(typesClosedByRead()).not.toContain("reviews.requested");
-
-  await context.models.notifications.markAllRead(
-    new Date(),
-    typesClosedByRead(),
-  );
-  expect(await find("u_priya", "mentions.created")).toMatchObject({
+test("reading resolves a row whatever it asks; a team's row stays open for the team", async () => {
+  await emit(requested());
+  await emit(commented("u_priya", BODY));
+  await asUser("u_ana").models.notifications.markAllRead(new Date());
+  expect(await find("u_ana", "mentions.created")).toMatchObject({
     open: false,
-    readBy: ["u_priya"],
+  });
+
+  await asUser("u_guy").models.notifications.markAllRead(new Date());
+  expect(await find("u_guy", "reviews.requested")).toMatchObject({
+    open: false,
+    readBy: ["u_guy"],
+  });
+  expect(await find("team_platform", "reviews.requested")).toMatchObject({
+    open: true,
+    readBy: ["u_guy"],
   });
 });
 
-test("viewing a revision resolves my news about it, not its asks or other revisions", async () => {
+test("viewing a revision resolves my rows about it, and no other revision's", async () => {
   await emit(requested());
-  await emit(
-    storedEvent(
-      "commented",
-      featurePayload({
-        reviewer: reviewer("u_guy"),
-        reviewComment: "Look [@Priya](mention:user/u_priya)",
-        commentId: "c1",
-        mentionedUserIds: ["u_priya"],
-      }),
-      { actor: "u_guy" },
-    ),
-  );
-  const notifications = context.models.notifications;
   const about = (version: number) =>
-    notifications.markReadAbout(
-      { type: "feature", id: "feat_x", version },
-      typesClosedByRead(),
-    );
+    asUser("u_guy").models.notifications.markReadAbout({
+      type: "feature",
+      id: "feat_x",
+      version,
+    });
 
   expect(await about(6)).toBe(false);
-  expect(await find("u_priya", "mentions.created")).toMatchObject({
+  expect(await find("u_guy", "reviews.requested")).toMatchObject({
     open: true,
   });
 
   expect(await about(5)).toBe(true);
-  expect(await find("u_priya", "mentions.created")).toMatchObject({
+  expect(await find("u_guy", "reviews.requested")).toMatchObject({
     open: false,
-  });
-  expect(await find("team_platform", "reviews.requested")).toMatchObject({
-    open: true,
   });
 });
 
@@ -523,7 +502,7 @@ test("replaying an older event after a newer fold was read and closed adds nothi
     type: "reviews.verdict",
   });
   // Reading their own info row closes it.
-  await context.models.notifications.markRead(author.id, ["reviews.verdict"]);
+  await context.models.notifications.markRead(author.id);
   expect(await find("u_priya", "reviews.verdict")).toMatchObject({
     open: false,
   });
@@ -584,10 +563,7 @@ test("a retry after the bell closed a row still queues its push", async () => {
     new Date(),
   );
   const told = await find("u_priya", "reviews.verdict");
-  await context.models.notifications.markRead(
-    String(told?.id),
-    typesOfKind("info"),
-  );
+  await context.models.notifications.markRead(String(told?.id));
   expect(await find("u_ana", "mentions.created")).toMatchObject({
     open: false,
   });
@@ -718,10 +694,7 @@ test("my read of a team's row moves only my badge version", async () => {
       recipientKey(r),
     )?.version ?? 0;
   const before = [await version(priya), await version(platform)];
-  await context.models.notifications.markAllRead(
-    new Date(),
-    typesClosedByRead(),
-  );
+  await context.models.notifications.markAllRead(new Date());
   expect([await version(priya), await version(platform)]).toEqual([
     before[0] + 1,
     before[1],

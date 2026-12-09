@@ -26,7 +26,6 @@ import { ORG, entity, guy, platform } from "./fixtures";
 
 const now = new Date("2026-10-22T10:00:00Z");
 const at = new Date("2026-10-22T09:00:00Z");
-const INFO = ["reviews.commented", "reviews.verdict"];
 const mine = [guy, platform];
 
 describe("indexes", () => {
@@ -95,11 +94,12 @@ describe("reads", () => {
   });
 
   it("walk my open rows of the ask types for the badge, newest first", () => {
-    expect(openRowsQuery(ORG, mine, ["reviews.requested"])).toEqual({
+    expect(openRowsQuery(ORG, mine, ["reviews.requested"], "u_guy")).toEqual({
       filter: {
         organization: ORG,
         recipient: { $in: mine },
         open: true,
+        readBy: { $ne: "u_guy" },
         type: { $in: ["reviews.requested"] },
       },
       sort: { dateCreated: -1 },
@@ -138,16 +138,15 @@ describe("readWrites", () => {
     organization: ORG,
     userId: "u_guy",
     mine,
-    infoTypes: INFO,
     scope: { id: "ntf_t" },
     now,
   });
   // A row I already read is not matched again, so a second read changes nothing.
   const unread = { id: "ntf_t", organization: ORG, readBy: { $ne: "u_guy" } };
 
-  it("closes my own info rows only; an ask stays open", () => {
+  it("closes my own rows of every kind, asks included", () => {
     expect(one.own).toEqual({
-      filter: { ...unread, recipient: guy, type: { $in: INFO } },
+      filter: { ...unread, recipient: guy },
       update: {
         $addToSet: { readBy: "u_guy" },
         $set: { open: false, dateUpdated: now },
@@ -167,7 +166,6 @@ describe("readWrites", () => {
       organization: ORG,
       userId: "u_guy",
       mine,
-      infoTypes: INFO,
       scope: { dateCreated: { $lte: at } },
       now,
     });

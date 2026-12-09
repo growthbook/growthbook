@@ -43,7 +43,6 @@ import {
   getChannels,
   getDefinitions,
   kindOf,
-  typesClosedByRead,
   typesOfKind,
 } from "back-end/src/notifications/registry";
 import type { RevisionEvent } from "back-end/src/notifications/types";
@@ -74,11 +73,6 @@ function withActors<T extends NotificationInterface>(
   });
 }
 
-const relevantTo = (userId: string) => ({
-  userId,
-  askTypes: typesOfKind("action"),
-});
-
 export async function getNotifications(
   req: AuthRequest<
     unknown,
@@ -96,7 +90,7 @@ export async function getNotifications(
     model.getPage({
       cursor,
       limit,
-      relevantTo: all ? null : relevantTo(context.userId),
+      unresolved: !all,
     }),
     model.getOpenRows(typesOfKind("action"), BADGE_LIMIT),
   ]);
@@ -207,10 +201,7 @@ export async function getBadge(req: AuthRequest, res: Response) {
       capped: stored.count >= BADGE_CAP,
     });
   }
-  const rows = await model.getRelevantRows(
-    relevantTo(context.userId),
-    BADGE_WALK,
-  );
+  const rows = await model.getRelevantRows(BADGE_WALK);
   // A full walk shows as the cap without joining anything: past it, the
   // filters below rarely drop enough to matter, and the list has the rest.
   const count =
@@ -233,7 +224,7 @@ export async function postRead(
   const context = getContextFromReq(req);
   const row = await context.models.notifications.getById(req.params.id);
   if (!row) throw new NotFoundError("Could not find notification");
-  await context.models.notifications.markRead(row.id, typesClosedByRead());
+  await context.models.notifications.markRead(row.id);
   res.status(200).json({ status: 200 });
 }
 
@@ -244,17 +235,13 @@ export async function postResolve(
   const context = getContextFromReq(req);
   const resolved = await context.models.notifications.markReadAbout(
     req.body.entity,
-    typesClosedByRead(),
   );
   res.status(200).json({ status: 200, resolved });
 }
 
 export async function postReadAll(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
-  await context.models.notifications.markAllRead(
-    new Date(),
-    typesClosedByRead(),
-  );
+  await context.models.notifications.markAllRead(new Date());
   res.status(200).json({ status: 200 });
 }
 
