@@ -24,11 +24,11 @@
 
 .cardHeader {
   padding: var(--space-3) var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--gray-a4);
-}
 
-.cardHeaderOnly {
-  border-bottom: none;
+  // A header with no body below: the card's own border closes it.
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--gray-a4);
+  }
 }
 
 $row-height: 46px;

@@ -15,19 +15,30 @@ export type Loadable<T> =
 export default function HomeCard<T>({
   title,
   count,
+  actions,
   skeletonRows,
   state,
   children,
 }: {
   title: string;
   count?: number;
+  /** Header controls after the title, once loaded. */
+  actions?: (data: T) => ReactNode;
   skeletonRows: number;
   state: Loadable<T>;
+  /** The body. Return null for a card that is only its header. */
   children: (data: T) => ReactNode;
 }): ReactElement {
+  const headerActions =
+    state.status === "ready" && actions ? actions(state.data) : null;
   return (
     <Frame px="0" py="0" mb="0" className={styles.card}>
-      <Flex align="baseline" gap="2" className={styles.cardHeader}>
+      <Flex
+        {...(headerActions
+          ? { align: "center", wrap: "wrap", gapX: "3", gapY: "2" }
+          : { align: "baseline", gap: "2" })}
+        className={styles.cardHeader}
+      >
         <Heading as="h2" size="xs">
           {title}
         </Heading>
@@ -36,6 +47,7 @@ export default function HomeCard<T>({
             {count}
           </Text>
         ) : null}
+        {headerActions}
       </Flex>
       {state.status === "loading" ? (
         <Box aria-busy="true">
