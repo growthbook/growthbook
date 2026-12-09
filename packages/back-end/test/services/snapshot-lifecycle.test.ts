@@ -239,7 +239,7 @@ function makeAnalysisSettings(
 }
 
 type MakePlanOverrides = Omit<Partial<PlannedSnapshot>, "snapshot"> &
-  Partial<Pick<PlannedResultsUpdate, "queuedSnapshots" | "dag">> & {
+  Partial<Pick<PlannedResultsUpdate, "queuedBreakdowns" | "dag">> & {
     runnerKind?: SnapshotQueryRunnerKind;
     snapshot?: Partial<PlannedSnapshot["snapshot"]>;
   };
@@ -247,7 +247,7 @@ type MakePlanOverrides = Omit<Partial<PlannedSnapshot>, "snapshot"> &
 function makePlan({
   runnerKind = "results",
   snapshot: snapshotOverrides,
-  queuedSnapshots = [],
+  queuedBreakdowns = [],
   dag = null,
   ...overrides
 }: MakePlanOverrides = {}): PlannedResultsUpdate {
@@ -288,28 +288,28 @@ function makePlan({
     fullRefreshReason: null,
     ...overrides,
   };
-  return { main, queuedSnapshots, dag };
+  return { main, queuedBreakdowns, dag };
 }
 
 // What planUpdateSnapshots queues behind the snapshot makePlan plans
 const makeQueued = (): Pick<
   PlannedResultsUpdate,
-  "queuedSnapshots" | "dag"
+  "queuedBreakdowns" | "dag"
 > => ({
-  queuedSnapshots: ["dim_a", "dim_b"].map(
-    (dimension) =>
-      makePlan({
-        runnerKind: "incremental-exploratory",
-        snapshot: {
-          id: `snp_${dimension}`,
-          type: "exploratory",
-          dimension,
-          status: "queued",
-          runStarted: null,
-          sourceSnapshotId: "snp_123",
-        },
-      }).main.snapshot,
-  ),
+  queuedBreakdowns: ["dim_a", "dim_b"].map((dimension) => ({
+    dimension,
+    snapshot: makePlan({
+      runnerKind: "incremental-exploratory",
+      snapshot: {
+        id: `snp_${dimension}`,
+        type: "exploratory",
+        dimension,
+        status: "queued",
+        runStarted: null,
+        sourceSnapshotId: "snp_123",
+      },
+    }).main.snapshot,
+  })),
   dag: {
     nodes: [
       {
@@ -777,7 +777,10 @@ describe("snapshot lifecycle", () => {
           createExperimentSnapshotModelMock.mock.calls.map(
             ([{ data }]) => data,
           ),
-        ).toEqual([plan.main.snapshot, ...plan.queuedSnapshots]);
+        ).toEqual([
+          plan.main.snapshot,
+          ...plan.queuedBreakdowns.map((b) => b.snapshot),
+        ]);
         expect(context.models.dags.create).toHaveBeenCalledWith({
           status: "active",
           nodes: [
@@ -892,7 +895,10 @@ describe("snapshot lifecycle", () => {
             createExperimentSnapshotModelMock.mock.calls.map(
               ([{ data }]) => data,
             ),
-          ).toEqual([plan.main.snapshot, ...plan.queuedSnapshots]);
+          ).toEqual([
+            plan.main.snapshot,
+            ...plan.queuedBreakdowns.map((b) => b.snapshot),
+          ]);
           expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
         },
       );
@@ -910,7 +916,7 @@ describe("snapshot lifecycle", () => {
           nodes: plan.dag?.nodes,
         });
         expect(createExperimentSnapshotModelMock).toHaveBeenCalledTimes(
-          1 + plan.queuedSnapshots.length,
+          1 + plan.queuedBreakdowns.length,
         );
       });
 
@@ -1122,7 +1128,7 @@ describe("snapshot lifecycle", () => {
             ([{ data }]) => data,
           );
         expect(update.updateScope?.kind).toBe("new_metrics");
-        expect(queued).toEqual(plan.queuedSnapshots);
+        expect(queued).toEqual(plan.queuedBreakdowns.map((b) => b.snapshot));
       });
     });
 
