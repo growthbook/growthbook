@@ -239,68 +239,68 @@ export default function DimensionsList() {
       )}
 
       <Flex direction="column" gap="4">
-        <Flex direction="column" gap="2">
-          <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <Flex align="start" justify="between" gap="4">
+          <Flex direction="column" gap="2" flexGrow="1" minWidth="0">
             <Heading as="h1" size="xl">
               Dimensions
             </Heading>
-            <Flex align="center" gap="3">
-              {rows.length > 0 && addButton}
-              {(canEditPrecompute || canEditPipeline) && (
-                <DropdownMenu
-                  trigger={<MoreMenuTrigger label="More options" size="lg" />}
-                  menuPlacement="end"
-                >
-                  {canEditPrecompute && (
-                    <DropdownMenuItem
-                      onClick={() => setEditingPrecompute(true)}
+            <Text as="div" color="text-low">
+              Experiment unit properties, like country or browser, that
+              experiment results can be broken down by. Pre-computed dimensions
+              are ready on every results update.{" "}
+              {!isManagedWarehouse && (
+                <>
+                  Add Assignment Query dimensions as columns in{" "}
+                  {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
+                    <Link
+                      href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
                     >
-                      Edit Pre-Compute
-                    </DropdownMenuItem>
+                      your assignment queries
+                    </Link>
+                  ) : (
+                    "your assignment queries"
                   )}
-                  {canEditPipeline && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        router.push(`/datasources/${datasource.id}#settings`);
-                      }}
-                    >
-                      Edit Data Pipeline Settings
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenu>
+                  .{" "}
+                </>
               )}
-            </Flex>
-          </Flex>
-          <Text as="div" color="text-low">
-            Experiment unit properties, like country or browser, that experiment
-            results can be broken down by. Pre-computed dimensions are ready on
-            every results update.{" "}
-            {!isManagedWarehouse && (
-              <>
-                Add Assignment Query dimensions as columns in{" "}
-                {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
-                  <Link href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}>
-                    your assignment queries
-                  </Link>
-                ) : (
-                  "your assignment queries"
-                )}
-                .{" "}
-              </>
+              <DocLink docSection="dimensions">View docs</DocLink>
+            </Text>
+            {options.length > 1 && (
+              // Lines the ghost button's icon up with the title.
+              <Box ml="-3">
+                <DataSourcePicker
+                  value={datasource.id}
+                  options={options}
+                  onChange={setDatasource}
+                  confirmMessage={null}
+                />
+              </Box>
             )}
-            <DocLink docSection="dimensions">View docs</DocLink>
-          </Text>
-          {options.length > 1 && (
-            // Lines the ghost button's icon up with the title.
-            <Box ml="-3">
-              <DataSourcePicker
-                value={datasource.id}
-                options={options}
-                onChange={setDatasource}
-                confirmMessage={null}
-              />
-            </Box>
-          )}
+          </Flex>
+          <Flex align="center" gap="3" flexShrink="0">
+            {rows.length > 0 && addButton}
+            {(canEditPrecompute || canEditPipeline) && (
+              <DropdownMenu
+                trigger={<MoreMenuTrigger label="More options" size="lg" />}
+                menuPlacement="end"
+              >
+                {canEditPrecompute && (
+                  <DropdownMenuItem onClick={() => setEditingPrecompute(true)}>
+                    Edit Pre-Compute
+                  </DropdownMenuItem>
+                )}
+                {canEditPipeline && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      router.push(`/datasources/${datasource.id}#settings`);
+                    }}
+                  >
+                    Edit Data Pipeline Settings
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenu>
+            )}
+          </Flex>
         </Flex>
 
         {rows.length === 0 && !orgCanCreateDimensions ? (
