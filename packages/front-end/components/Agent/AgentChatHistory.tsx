@@ -124,22 +124,17 @@ export default function AgentChatHistory({
         )
       }
     >
-      {/* With no earlier chats, the one open is already new. */}
-      {conversations.length ? (
-        <>
-          <DropdownMenuItem
-            onClick={onNewChat}
-            disabled={newChatDisabled}
-            style={{ padding: "8px 10px" }}
-          >
-            <Flex align="center" gap="2">
-              <PiPlus size={14} aria-hidden="true" />
-              New Conversation
-            </Flex>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      ) : null}
+      <DropdownMenuItem
+        onClick={onNewChat}
+        disabled={newChatDisabled}
+        style={{ padding: "8px 10px" }}
+      >
+        <Flex align="center" gap="2">
+          <PiPlus size={14} aria-hidden="true" />
+          New Conversation
+        </Flex>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <ConversationHistoryList
         groups={groups}
         activeConversationId={activeConversationId}

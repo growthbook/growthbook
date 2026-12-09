@@ -24,12 +24,12 @@ import {
   viewTransitionProps,
 } from "@/services/viewTransition";
 import ChatComposer from "@/enterprise/components/AIChat/Composer/ChatComposer";
-import { toolCallsFromMessages } from "@/enterprise/components/AIChat/assistantSteps";
 import { useDefaultDataSource } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { AddBlockDropdown } from "./DashboardEditor/DashboardBlockTypeMenu";
 import { BLOCK_TYPE_INFO } from "./DashboardEditor/dashboardBlockTypes";
 import { BUILDER_NAME, DashboardBuilderMessages } from "./DashboardBuilderRail";
 import { storeDashboardBuilderHandoff } from "./dashboardBuilderHandoff";
+import { pendingBuildCall } from "./dashboardBuilderSteps";
 import {
   builderChatKey,
   useBuilderChatOwner,
@@ -90,16 +90,13 @@ export default function DashboardBuilderEmptyState() {
   // The planning chat waiting to be deleted.
   const [discarding, setDiscarding] = useState<string | null>(null);
   const planned = chat.messages.length > 0;
-  // Only a reply in the chat sent to on this visit builds, never one in an earlier chat reopened from the menu.
+  // The chat sent to on this visit; cleared by Stop.
   const [sentIn, setSentIn] = useState<string | null>(null);
-  // The assistant starting a build, in its reply to the latest message.
-  const lastAsk = chat.messages.findLastIndex((m) => m.role === "user");
-  const buildCall =
-    sentIn === conversationId && !chat.loading
-      ? toolCallsFromMessages(chat.messages.slice(lastAsk + 1)).findLast(
-          (c) => c.toolName === "buildDashboard" && c.status === "done",
-        )
-      : undefined;
+  const buildCall = pendingBuildCall(chat.messages, {
+    sentIn,
+    conversationId,
+    loading: chat.loading,
+  });
   const buildTitle =
     typeof buildCall?.args?.title === "string" ? buildCall.args.title : "";
 
@@ -251,7 +248,10 @@ export default function DashboardBuilderEmptyState() {
           if (planned) send();
           else withViewTransition(send);
         }}
-        onCancel={chat.onCancel}
+        onCancel={() => {
+          setSentIn(null);
+          chat.onCancel();
+        }}
         loading={creating || chat.loading}
         isLocalStream={chat.isLocalStream}
         disabled={creating}

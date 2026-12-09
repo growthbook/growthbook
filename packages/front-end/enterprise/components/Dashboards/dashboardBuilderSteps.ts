@@ -1,6 +1,8 @@
-import type {
-  AssistantStep,
-  AssistantToolCall,
+import type { AIChatMessage } from "shared/ai-chat";
+import {
+  type AssistantStep,
+  type AssistantToolCall,
+  toolCallsFromMessages,
 } from "@/enterprise/components/AIChat/assistantSteps";
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
@@ -149,4 +151,16 @@ export function builderChanges(calls: AssistantToolCall[]): BuilderChange[] {
   of("rename").forEach((a) => push("renamed", `Renamed to ${a.detail}`));
   if (of("add_filters").length) push("filtered", "Set filters: Date range");
   return changes;
+}
+
+// The build to start: a finished buildDashboard in the reply to the latest message, only in the chat sent to on this visit.
+export function pendingBuildCall(
+  messages: AIChatMessage[],
+  opts: { sentIn: string | null; conversationId: string; loading: boolean },
+): AssistantToolCall | undefined {
+  if (opts.loading || opts.sentIn !== opts.conversationId) return undefined;
+  const lastAsk = messages.findLastIndex((m) => m.role === "user");
+  return toolCallsFromMessages(messages.slice(lastAsk + 1)).findLast(
+    (c) => c.toolName === "buildDashboard" && c.status === "done",
+  );
 }

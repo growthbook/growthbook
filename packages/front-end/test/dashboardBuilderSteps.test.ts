@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { AIChatMessage } from "shared/ai-chat";
 import {
   addingBlockTitle,
   builderChanges,
   builderSteps,
   isBuilderWrite,
+  pendingBuildCall,
 } from "@/enterprise/components/Dashboards/dashboardBuilderSteps";
 import {
   AssistantToolCall,
@@ -168,5 +170,63 @@ describe("toolCallsFromMessages", () => {
       },
     ]);
     expect(calls.map((c) => c.status)).toEqual(["error"]);
+  });
+});
+
+describe("pendingBuildCall", () => {
+  const ask = (id: string): AIChatMessage => ({
+    role: "user",
+    id,
+    ts: 0,
+    content: [{ type: "text", text: "Build it" }],
+  });
+  const build = (id: string): AIChatMessage[] => [
+    {
+      role: "assistant",
+      id: `${id}-call`,
+      ts: 0,
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: id,
+          toolName: "buildDashboard",
+          args: { title: "T" },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      id: `${id}-result`,
+      ts: 0,
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName: "buildDashboard",
+          result: '{"status":"ok"}',
+        },
+      ],
+    },
+  ];
+  const sent = { sentIn: "c1", conversationId: "c1", loading: false };
+
+  it("builds from the reply to the message sent here", () => {
+    expect(pendingBuildCall([ask("u"), ...build("b")], sent)?.id).toBe("b");
+  });
+
+  it("does not build while the reply is still streaming", () => {
+    const msgs = [ask("u"), ...build("b")];
+    expect(pendingBuildCall(msgs, { ...sent, loading: true })).toBeUndefined();
+  });
+
+  it("does not build in a chat reopened from history, or after Stop", () => {
+    const msgs = [ask("u"), ...build("b")];
+    expect(pendingBuildCall(msgs, { ...sent, sentIn: "c0" })).toBeUndefined();
+    expect(pendingBuildCall(msgs, { ...sent, sentIn: null })).toBeUndefined();
+  });
+
+  it("does not build from an earlier turn", () => {
+    const msgs = [ask("u1"), ...build("b"), ask("u2")];
+    expect(pendingBuildCall(msgs, sent)).toBeUndefined();
   });
 });
