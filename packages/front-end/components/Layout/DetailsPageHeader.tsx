@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
+import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -69,6 +70,7 @@ export function DetailsPageTitleBar({
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
 }) {
+  const titleBarRef = useStackedTitleBar();
   return (
     <PageBleed
       // Its background, which the app header over it takes too (global.scss).
@@ -86,6 +88,7 @@ export function DetailsPageTitleBar({
         gap="4"
         mt={{ initial: "-2", sm: "0" }}
         className="details-title-bar"
+        ref={titleBarRef}
       >
         {/* Narrow, the new draft takes a row of its own: the title sits
             nearer the header, and further from it. */}

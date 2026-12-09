@@ -33,6 +33,7 @@ import {
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { format } from "date-fns-tz";
 import clsx from "clsx";
+import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
@@ -222,6 +223,7 @@ export default function ExperimentHeader({
   editSchedule,
 }: Props) {
   const { apiCall } = useAuth();
+  const titleBarRef = useStackedTitleBar();
   const { hasCommercialFeature, settings } = useUser();
   const publicSharingDisabled = !!settings?.disablePublicSharing;
   const { watchedExperiments, refreshWatching } = useWatching();
@@ -1025,6 +1027,7 @@ export default function ExperimentHeader({
           gap="4"
           mt={{ initial: "-2", sm: "0" }}
           className="details-title-bar"
+          ref={titleBarRef}
         >
           {/* Narrow, the buttons take a row of their own: the title sits nearer
             the header, and further from them. */}

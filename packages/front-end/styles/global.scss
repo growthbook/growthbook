@@ -843,8 +843,8 @@ pre {
     --tab-inner-padding-y: calc(var(--space-1) * 0.5);
     --tab-inner-border-radius: var(--radius-1);
   }
-  // The title's buttons take a row of their own, at its end, once the name
-  // and its badges don't fit beside them.
+  // The title's buttons wrap under the name once it and its badges don't
+  // fit beside them, which stacks the bar.
   .details-title-row {
     flex-wrap: wrap;
     > .details-title {
@@ -855,9 +855,9 @@ pre {
       margin-left: auto;
     }
   }
-  // The menu stays beside the name; the buttons go under both, ending on
-  // the content's edge.
-  .details-title-bar {
+  // Once the buttons don't fit beside the name and menu (useStackedTitleBar),
+  // they go under both, ending on the content's edge.
+  .details-title-bar[data-stacked] {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--space-3) !important;
