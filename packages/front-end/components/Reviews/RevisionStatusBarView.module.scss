@@ -67,27 +67,9 @@
   }
 }
 
-// Short of room, the message takes a line of its own under the status and
-// actions, rather than a narrow column between them.
+// Short of room, the status, message and actions each take a line, the
+// actions last.
 @container (max-width: 760px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "status actions"
-      "message message";
-  }
-
-  .row.withError {
-    grid-template-areas:
-      "status actions"
-      "message message"
-      "error error";
-  }
-}
-
-// Narrower still, the actions don't fit beside the status, so they take the
-// last line.
-@container (max-width: 480px) {
   .row:not(.bareIcon) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
