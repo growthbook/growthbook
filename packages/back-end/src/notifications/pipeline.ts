@@ -1,8 +1,4 @@
-import {
-  askAnswered,
-  isInReviewCycle,
-  teamMembersLookup,
-} from "shared/enterprise";
+import { isInReviewCycle, teamMembersLookup } from "shared/enterprise";
 import { recipientKey, toRecipient } from "shared/validators";
 import type {
   ChannelId,
@@ -27,7 +23,7 @@ import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
 import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
   answerSince,
-  liveAsk,
+  askStillOpen,
   newlyMentioned,
 } from "back-end/src/notifications/definitions/reviews.shared";
 import { settledSince } from "back-end/src/notifications/readSettle";
@@ -215,14 +211,10 @@ export function reopenRecipients(
     return [];
   const asks = hydrated.asks;
   const fulfilled = new Set(hydrated.fulfilledTeams ?? []);
-  return recipients.filter((r) => {
-    const ask = asks === undefined ? undefined : liveAsk(r, asks);
-    return (
-      ask !== null &&
-      !(ask && askAnswered(ask)) &&
-      (r.type !== "team" || !fulfilled.has(r.teamId))
-    );
-  });
+  return recipients.filter(
+    (r) =>
+      askStillOpen(r, asks) && (r.type !== "team" || !fulfilled.has(r.teamId)),
+  );
 }
 
 // A recipient with an open row already is left alone: the fold index allows

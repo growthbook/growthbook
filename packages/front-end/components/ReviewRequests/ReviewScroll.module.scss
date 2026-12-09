@@ -45,7 +45,7 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-height: 52px;
   padding: var(--space-2) var(--review-actions-end, var(--page-padding-step))
     var(--space-2) var(--page-padding-step);
-  // Frosted: violet-2 at 88% (#faf8ffe0 in light), barely showing what's under.
+  // Frosted, barely showing what's under.
   background: color-mix(in srgb, var(--violet-2) 88%, transparent);
   backdrop-filter: blur(5px);
   border-bottom: 1px solid var(--gray-a4);
@@ -235,7 +235,6 @@ button.decisionBox {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  transition: opacity 0.2s ease;
   // It anchors the publish popover, whose unstyled anchor points.
   cursor: auto;
   container: ribbon / inline-size;
@@ -273,13 +272,10 @@ button.decisionBox {
 }
 
 .outlineList {
-  padding-right: var(--space-5);
-}
-
-.outlineList {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-right: var(--space-5);
   padding-bottom: var(--space-3);
 }
 
@@ -428,12 +424,6 @@ button.decisionBox {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pageActions {
-    transition: none;
-  }
-}
-
 // A closed revision has no page actions, so its pages need only their gap.
 .content.noDock,
 .phone .content.noDock {
@@ -505,7 +495,7 @@ button.decisionBox {
   &.sheetSlotOpen {
     transform: none;
     visibility: visible;
-    transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: transform 0.28s $ease;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -631,8 +621,6 @@ button.decisionBox {
   animation: fadeUp 0.25s $ease;
 }
 
-// Comments, each beside the line it's about. Positions animate, so a thread
-// opening pushes the ones below it down rather than jumping.
 // Comments' own column, always shown when there's room for it.
 .railColumn {
   min-width: 0;
@@ -660,12 +648,12 @@ button.decisionBox {
   display: inline-flex;
 }
 
-// Every thread, one line each, in page order; picking one goes to it.
 // The publish controls, opened from the action bar.
 .publishPopover {
   width: min(480px, calc(100vw - var(--space-6)));
 }
 
+// Every thread, one line each, in page order; picking one goes to it.
 .allComments {
   width: min(460px, calc(100vw - var(--space-6)));
 
@@ -679,6 +667,8 @@ button.decisionBox {
   }
 }
 
+// Comments, each beside the line it's about. Positions animate, so a thread
+// opening pushes the ones below it down rather than jumping.
 .rail {
   position: relative;
   flex: 1;
@@ -782,16 +772,16 @@ button.decisionBox {
     position: relative;
     margin: 0 calc(-1 * var(--space-3) - 1px);
     padding: var(--space-2) var(--space-3) var(--space-3);
-
-    // Ending on reactions, it ends as a thread's Reply row does.
-    &:has([data-reactions]) {
-      padding-bottom: var(--space-2);
-    }
     border-width: 1px;
     border-style: solid;
     border-radius: var(--radius-4);
     background: var(--color-panel-solid);
     transition: border-color 0.25s ease;
+
+    // Ending on reactions, it ends as a thread's Reply row does.
+    &:has([data-reactions]) {
+      padding-bottom: var(--space-2);
+    }
   }
 
   &.threadHeadless .threadBody [data-thread] > :first-child {
@@ -960,8 +950,7 @@ button.decisionBox {
 }
 
 // On hover its icon previews the result: the resolved check.
-.verdictResolveNow,
-.verdictResolveThen {
+.verdictResolveNow {
   display: inline-flex;
 }
 
@@ -1069,7 +1058,8 @@ button.decisionBox {
 @media (prefers-reduced-motion: reduce) {
   .railItem,
   .reveal,
-  .outlineItem {
+  .outlineItem,
+  .pageActions {
     transition: none;
   }
 
@@ -1221,21 +1211,14 @@ button.decisionBox {
 }
 
 // Off the phone, no page is somewhere to go, and none is marked: its
-// actions show while you're at it.
-.content.pageActionRoom [data-review-dim="1"] {
-  cursor: auto;
-}
-
-.content.pageActionRoom
-  [data-review-dim]:has(> [data-review-dock-slot])::after {
-  content: none;
-}
-
-// A closed revision isn't reviewed page by page.
+// actions show while you're at it. A closed revision isn't reviewed page by
+// page.
+.content.pageActionRoom [data-review-dim="1"],
 .content.noDock [data-review-dim="1"] {
   cursor: auto;
 }
 
+.content.pageActionRoom [data-review-dim]:has(> [data-review-dock-slot])::after,
 .content.noDock [data-review-dim]:has(> [data-review-dock-slot])::after {
   content: none;
 }

@@ -1,4 +1,5 @@
 import {
+  askAnswered,
   liveReviewers,
   askFulfilled,
   sameReviewer,
@@ -189,6 +190,17 @@ export function liveAsk(
   asks: RequestedReviewer[],
 ): RequestedReviewer | null {
   return liveReviewers(asks).find((a) => sameReviewer(a, recipient)) ?? null;
+}
+
+// The recipient's ask still stands and is unanswered. Asks the factory did not
+// load settle nothing.
+export function askStillOpen(
+  recipient: ReviewerRef,
+  asks: RequestedReviewer[] | undefined,
+): boolean {
+  if (asks === undefined) return true;
+  const ask = liveAsk(recipient, asks);
+  return !!ask && !askAnswered(ask);
 }
 
 export type Answer = { at: Date; by: string };

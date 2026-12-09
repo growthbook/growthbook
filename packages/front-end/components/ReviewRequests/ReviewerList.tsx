@@ -533,7 +533,7 @@ export default function ReviewerList({
       mutate={mutate}
       sheet={sheet}
       trigger={
-        <button type="button" className={clsx(styles.row, styles.inviteRow)}>
+        <button type="button" className={styles.inviteRow}>
           <span className={styles.inviteIcon}>
             <PiPlus />
           </span>

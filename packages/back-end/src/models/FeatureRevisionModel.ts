@@ -2936,8 +2936,6 @@ export async function casUpdate(
       : "aborted";
 }
 
-// This engine stores a verdict's STATUS directly, and carries stale ones alongside
-// active ones; the shared precedence rule takes only what still stands.
 // Verdicts given before a new review cycle or a content edit: kept, so they
 // stay attributable, but no longer counted.
 function staleVerdicts(
@@ -2954,6 +2952,8 @@ function staleVerdicts(
   }));
 }
 
+// This engine stores a verdict's STATUS directly, and carries stale ones alongside
+// active ones; the shared precedence rule takes only what still stands.
 function standingVerdicts(
   reviews: readonly { status?: string }[],
 ): ("approved" | "changes-requested")[] {

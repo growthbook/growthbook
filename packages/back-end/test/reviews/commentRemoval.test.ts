@@ -18,10 +18,10 @@ const reaction = (id: string, parent: string) => ({
 });
 
 describe("planCommentRemoval", () => {
-  it("takes a comment's reactions with it", () => {
-    expect(planCommentRemoval([{ id: "a" }, reaction("x1", "a")], "a")).toEqual(
-      { placeholder: false, remove: ["a", "x1"] },
-    );
+  it("removes a comment nobody replied to, with its reactions", () => {
+    expect(
+      planCommentRemoval([{ id: "a" }, { id: "b" }, reaction("x1", "a")], "a"),
+    ).toEqual({ placeholder: false, remove: ["a", "x1"] });
   });
 
   it("leaves a placeholder for a comment with replies, dropping its reactions", () => {
@@ -49,13 +49,6 @@ describe("planCommentRemoval", () => {
     expect(
       planCommentRemoval([{ id: "a" }, reaction("x1", "a")], "x1"),
     ).toEqual({ placeholder: false, remove: ["x1"] });
-  });
-
-  it("removes a comment nobody replied to", () => {
-    expect(planCommentRemoval([{ id: "a" }, { id: "b" }], "a")).toEqual({
-      placeholder: false,
-      remove: ["a"],
-    });
   });
 
   it("keeps a placeholder while other replies remain", () => {
@@ -235,7 +228,7 @@ describe("deleteRevisionThreadEntry", () => {
     );
   });
 
-  it("still leaves a comment with replies as a scrubbed placeholder", () => {
+  it("leaves a comment with replies as a scrubbed placeholder", () => {
     const thread = {
       reviews: [
         review("c1", "u_bob", "comment", 1),

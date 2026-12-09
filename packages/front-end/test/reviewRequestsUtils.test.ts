@@ -376,6 +376,18 @@ describe("commentThreads", () => {
     expect(items).toHaveLength(3);
   });
 
+  it("draws no line for a stale verdict", () => {
+    expect(
+      commentThreads({
+        view: {
+          comments: [],
+          verdicts: [verdict("Bob", "approved", "2026-11-05T01:00:00Z", true)],
+        },
+        history: NO_HISTORY,
+      }),
+    ).toEqual([]);
+  });
+
   it("narrows to an anchor without the request lines", () => {
     const items = commentThreads({
       view,
@@ -873,20 +885,6 @@ describe("a retracted generic verdict's card", () => {
 
   it("keeps the old id for retractions recorded without the verdict's", () => {
     expect(threads({}, [])).toEqual([["act_1-verdict", false]]);
-  });
-});
-
-describe("verdict lines", () => {
-  it("draws none for a stale verdict", () => {
-    expect(
-      commentThreads({
-        view: {
-          comments: [],
-          verdicts: [verdict("Bob", "approved", "2026-11-05T01:00:00Z", true)],
-        },
-        history: NO_HISTORY,
-      }),
-    ).toEqual([]);
   });
 });
 

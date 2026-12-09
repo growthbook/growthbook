@@ -247,40 +247,6 @@ export function mergedNewestFirst<
     );
 }
 
-export function statusLabel(status: string): string {
-  switch (status) {
-    case "draft":
-      return "Draft";
-    case "pending-review":
-      return "Ready for review";
-    case "approved":
-      return "Approved";
-    case "changes-requested":
-      return "Changes requested";
-    case "published":
-    case "merged":
-      return "Published";
-    case "discarded":
-    case "closed":
-      return "Discarded";
-    default:
-      return status;
-  }
-}
-
-export function statusColor(status: string): RadixColor {
-  switch (status) {
-    case "pending-review":
-      return "amber";
-    case "approved":
-      return "green";
-    case "changes-requested":
-      return "red";
-    default:
-      return "gray";
-  }
-}
-
 export const REVIEWER_STATE: Record<
   ReviewerState,
   { label: string; color: RadixColor; hint?: string }

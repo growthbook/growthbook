@@ -35,15 +35,13 @@ export function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   if (anchor.type === "rule") {
     const rule = `[data-review-rule="${CSS.escape(anchor.ruleId)}"]`;
     const card = find(`${target(`env:${anchor.env}`)} ${rule}`) ?? find(rule);
+    if (!card || !anchor.field) return card;
     // A nested setting is shown with the nearest one that has a row.
-    const row = anchor.field
-      ? ruleFieldAncestors(anchor.field)
-          .map((f) =>
-            card?.querySelector<HTMLElement>(target(`rule-field:${f}`)),
-          )
-          .find((el) => el)
-      : null;
-    return row ?? card;
+    for (const f of ruleFieldAncestors(anchor.field)) {
+      const row = card.querySelector<HTMLElement>(target(`rule-field:${f}`));
+      if (row) return row;
+    }
+    return card;
   }
   if (anchor.type === "field") {
     return (

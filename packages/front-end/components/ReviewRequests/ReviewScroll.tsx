@@ -912,8 +912,6 @@ function PublishChecklist({ children }: { children: ReactNode }) {
   );
 }
 
-// Request changes and Approve. The one you chose wears a check and opens a
-// menu to edit or take it back.
 // Opens the review form with Approve chosen, wherever it's offered.
 function approveButton(short = false) {
   return (
@@ -980,6 +978,8 @@ function ChosenVerdict({
   );
 }
 
+// Request changes and Approve. The one you chose wears a check and opens a
+// menu to edit or take it back.
 function ReviewDecisions({
   myVerdict,
   reviewPopover,
@@ -1100,6 +1100,8 @@ export default function ReviewScroll({
   const sections = useReviewSections(changesRef);
   const mode = useMode(layoutRef);
   const inline = mode === "phone";
+  // The page you start on: the overview on a phone, else the first change.
+  const firstPage = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
   // Open for review. A closed revision only shows its changes: no actions or
   // bar to page through them, and no page marked as the one under review.
   const active = ACTIVE.includes(view.status);
@@ -1150,7 +1152,7 @@ export default function ReviewScroll({
           scroller.scrollHeight - 4
         : window.innerHeight + window.scrollY >=
           document.documentElement.scrollHeight - 4;
-      let next = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
+      let next = firstPage;
       let reached = false;
       sections.forEach((s) => {
         if (s.el.getBoundingClientRect().top <= line) {
@@ -1182,7 +1184,7 @@ export default function ReviewScroll({
       window.removeEventListener("scroll", update, { capture: true });
       window.removeEventListener("resize", update);
     };
-  }, [sections, inline]);
+  }, [sections, inline, firstPage]);
 
   // Pointing at another page stands it in for the current one, its actions
   // and all, until the pointer leaves; using it makes it current. Picking a
@@ -1285,6 +1287,19 @@ export default function ReviewScroll({
   const continueToPublish = () => setPublishStep(true);
   const publishingPopover: ReviewPopover = (trigger, opts) =>
     reviewPopover(trigger, { ...opts, onPublish: continueToPublish });
+  const publishChecklist = (
+    panel: { bypassAsked?: number; publishPlaceholder?: boolean } = {},
+  ) => (
+    <PublishChecklist>
+      <ReviewPublishPanel
+        view={view}
+        refreshView={refresh}
+        reviewTodo={reviewTodoSummary(view)}
+        publishBlockedReason={publishBlockedReason}
+        {...panel}
+      />
+    </PublishChecklist>
+  );
   // The Summary's publish controls, from the action bar.
   const [publishOpen, setPublishOpen] = useState(false);
   const publishPopover = (trigger: ReactNode, bypass: boolean) => (
@@ -1297,17 +1312,7 @@ export default function ReviewScroll({
       maxHeight="70vh"
       contentClassName={styles.publishPopover}
       trigger={trigger}
-      content={
-        <PublishChecklist>
-          <ReviewPublishPanel
-            view={view}
-            refreshView={refresh}
-            reviewTodo={reviewTodoSummary(view)}
-            publishBlockedReason={publishBlockedReason}
-            bypassAsked={bypass ? 1 : 0}
-          />
-        </PublishChecklist>
-      }
+      content={publishChecklist({ bypassAsked: bypass ? 1 : 0 })}
     />
   );
 
@@ -1347,7 +1352,6 @@ export default function ReviewScroll({
   // the revision's heading. A verdict is a thread even with nothing said, so
   // it can take replies; a retracted one with nothing said isn't.
   const placed = useMemo(() => {
-    const first = inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY);
     return threads.flatMap((item): Placed[] => {
       if (item.kind !== "comment") return [];
       const at = placeOf(item.comment, sections);
@@ -1358,10 +1362,10 @@ export default function ReviewScroll({
         c.deleted ||
         (c.decision !== "comment" && !item.withdrawn && !isVerdictLine(c));
       return shown && headingEl
-        ? [{ item, section: first, el: headingEl }]
+        ? [{ item, section: firstPage, el: headingEl }]
         : [];
     });
-  }, [threads, sections, headingEl, inline]);
+  }, [threads, sections, headingEl, firstPage]);
 
   // Yours, while it stands: the dock shows it instead of offering it again.
   const myVerdict =
@@ -1520,7 +1524,7 @@ export default function ReviewScroll({
       !isVerdictLine(c) &&
       view.verdicts.some((v) => v.userId === userId && !v.stale),
     canRetract: RETRACTABLE.includes(view.status),
-    onRetract: () => retractVerdict(),
+    onRetract: retractVerdict,
     editRequest,
   };
   async function retractVerdict() {
@@ -1651,6 +1655,9 @@ export default function ReviewScroll({
       layout.tops[id] === undefined && styles.railItemUnplaced,
       !settled.has(id) && styles.railItemFresh,
     );
+  const railItemStyle = (id: string) => ({
+    transform: `translateY(${layout.tops[id] ?? 0}px)`,
+  });
 
   const here = placed.filter((p) => p.section === shown);
   // At the Summary the verdicts share the phone's bar.
@@ -1679,7 +1686,7 @@ export default function ReviewScroll({
   // at the heading, isn't about any one change.
   const focusThread = (p: Placed) => {
     setActiveThread(p.item.comment.id);
-    if (p.section === current || (p.el === headingEl && !inline)) return;
+    if (p.section === current || isGeneral(p)) return;
     lockScroll();
     setCurrent(p.section);
   };
@@ -1731,7 +1738,7 @@ export default function ReviewScroll({
     if (!view.permissions.canComment) return;
     setDraft({
       anchor: null,
-      section: inline ? OVERVIEW : (sections[0]?.key ?? SUMMARY),
+      section: firstPage,
       requestChanges,
     });
   };
@@ -1810,8 +1817,8 @@ export default function ReviewScroll({
   // A click on a page you're not on makes it current and goes to it. One on
   // a control, or the end of a text selection, makes it current where it is.
   const selectPage = (e: React.MouseEvent) => {
-    if (!active) return;
-    const t = e.target as HTMLElement;
+    const t = e.target;
+    if (!active || !(t instanceof Element)) return;
     const key = sections.find((s) => s.el.contains(t))?.key;
     if (!key || key === current) return;
     // Off the phone, a page isn't somewhere to go: it's already in view.
@@ -1844,13 +1851,13 @@ export default function ReviewScroll({
       }}
     />
   );
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setDraft(null);
+  };
   const toggleComments = () => {
-    if (sheetShown) {
-      setSheetOpen(false);
-      setDraft(null);
-    } else {
-      startComment();
-    }
+    if (sheetShown) closeSheet();
+    else startComment();
   };
   const placeDock = (dock: ReactNode) =>
     dockSlot ? createPortal(dock, dockSlot) : dock;
@@ -1928,16 +1935,7 @@ export default function ReviewScroll({
       />
     ) : null;
 
-  const publishSteps = (
-    <PublishChecklist>
-      <ReviewPublishPanel
-        view={view}
-        refreshView={refresh}
-        reviewTodo={reviewTodoSummary(view)}
-        publishBlockedReason={publishBlockedReason}
-      />
-    </PublishChecklist>
-  );
+  const publishSteps = publishChecklist();
 
   // On a phone, comments open in a sheet above the bar.
   const commentSheet = inline && (
@@ -1954,14 +1952,7 @@ export default function ReviewScroll({
                   }`}
             </Text>
             <Box ml="auto">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSheetOpen(false);
-                  setDraft(null);
-                }}
-              >
+              <Button variant="ghost" size="sm" onClick={closeSheet}>
                 Close
               </Button>
             </Box>
@@ -2231,7 +2222,7 @@ export default function ReviewScroll({
                 const text = (
                   <>
                     {/* One line of text, so it all sits on one baseline;
-                            what they said follows, cut short. */}
+                        what they said follows, cut short. */}
                     <span className={styles.decisionLine}>
                       <span className={styles.decisionWho}>
                         <Text size="sm" whiteSpace="nowrap">
@@ -2389,18 +2380,11 @@ export default function ReviewScroll({
                   </Flex>
                 </div>
               )}
-              {active && (
-                <PublishChecklist>
-                  <ReviewPublishPanel
-                    view={view}
-                    refreshView={refresh}
-                    reviewTodo={reviewTodoSummary(view)}
-                    publishBlockedReason={publishBlockedReason}
-                    bypassAsked={bypassAsked}
-                    publishPlaceholder={!canReview}
-                  />
-                </PublishChecklist>
-              )}
+              {active &&
+                publishChecklist({
+                  bypassAsked,
+                  publishPlaceholder: !canReview,
+                })}
             </Flex>
             <DockSlot />
           </div>
@@ -2595,9 +2579,7 @@ export default function ReviewScroll({
                     key={id}
                     ref={cardRef(id)}
                     className={clsx(railItemClass(id), styles.railMarker)}
-                    style={{
-                      transform: `translateY(${layout.tops[id] ?? 0}px)`,
-                    }}
+                    style={railItemStyle(id)}
                   >
                     <CommentBubble
                       shown
@@ -2616,9 +2598,7 @@ export default function ReviewScroll({
                   ref={cardRef(id)}
                   className={railItemClass(id)}
                   data-rail-card
-                  style={{
-                    transform: `translateY(${layout.tops[id] ?? 0}px)`,
-                  }}
+                  style={railItemStyle(id)}
                   onPointerDown={() => focusThread(p)}
                   onFocus={() => focusThread(p)}
                   onClick={(e) => {
@@ -2661,9 +2641,7 @@ export default function ReviewScroll({
               <div
                 ref={cardRef("draft")}
                 className={railItemClass("draft")}
-                style={{
-                  transform: `translateY(${layout.tops.draft ?? 0}px)`,
-                }}
+                style={railItemStyle("draft")}
               >
                 {draftCard(draft, layout.tops.draft !== undefined)}
               </div>

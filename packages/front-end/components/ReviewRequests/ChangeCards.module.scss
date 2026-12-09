@@ -113,8 +113,6 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
   .headAside {
-    display: inline-flex;
-    align-items: center;
     gap: var(--space-1);
   }
 }
@@ -740,18 +738,12 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 // Narrow: labels keep a slimmer column.
 @container review (max-width: 560px) {
   .fld,
-  .envRow,
   .baRow {
     grid-template-columns: 88px minmax(0, 1fr) auto;
   }
 
   .envRow {
     grid-template-columns: 88px auto minmax(0, 1fr) auto;
-  }
-
-  .order {
-    grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
-    font-size: var(--font-size-1);
   }
 }
 

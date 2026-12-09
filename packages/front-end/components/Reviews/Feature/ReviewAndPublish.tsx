@@ -2128,9 +2128,9 @@ export default function ReviewAndPublish({
     }
   };
 
-  // A review-required draft arms its schedule on "Request review". Otherwise
+  // A review-required draft arms its schedule on "Submit for review". Otherwise
   // (or with the admin bypass) the Schedule button saves it.
-  const schedulePersistsImmediately =
+  const scheduleSavesOnItsOwn =
     revision?.status !== "draft" || !requireReviews || scheduleBypassApproval;
 
   // The admin bypass toggle is only meaningful when this revision would
@@ -2142,7 +2142,7 @@ export default function ReviewAndPublish({
   const scheduling =
     autoPublishArmed &&
     effectivePublishMode === "date" &&
-    schedulePersistsImmediately &&
+    scheduleSavesOnItsOwn &&
     showAutoPublishEditable;
   const doSchedule = async () => {
     const ok = await persistSchedule(

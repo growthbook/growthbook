@@ -44,7 +44,7 @@ const DEFAULTS: { char: string; name: string }[] = [
 ].map(([char, name]) => ({ char, name }));
 const SHOWN = DEFAULTS.length;
 
-// Icons drawn for a ":name:" reaction. Orgs' own would join these.
+// Icons drawn for a ":name:" reaction.
 const ICONS: Record<string, { keywords: string[]; draw: () => JSX.Element }> = {
   ":gb:": { keywords: ["gb", "growthbook"], draw: () => <GrowthBookMark /> },
 };

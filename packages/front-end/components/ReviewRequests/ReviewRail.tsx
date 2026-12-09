@@ -76,7 +76,7 @@ export function RevisionAbout({
   );
 }
 
-// Who else wrote it, besides its author, as main's revision facts name them.
+// Who else wrote it, besides its author.
 export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
   if (!view.contributors.length) return null;
   return (
@@ -91,7 +91,6 @@ export function RevisionCoAuthors({ view }: { view: ReviewRequestView }) {
   );
 }
 
-// Which versions it compares, when it isn't the first, then where it lands.
 export function RevisionDetails({ view }: { view: ReviewRequestView }) {
   if (!view.project) return null;
   return (

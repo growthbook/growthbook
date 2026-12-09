@@ -13,7 +13,6 @@ export default function NoticeBanner({
   footer,
   action,
   todo = false,
-  met = iconColor === "green",
 }: {
   icon: ReactNode;
   // Radix color scale name (e.g. "red", "amber", "violet").
@@ -25,10 +24,10 @@ export default function NoticeBanner({
   action?: ReactNode;
   // A row of the publish checklist, with its own icon kept.
   todo?: boolean;
-  // Whether the row is something already done rather than still owed.
-  met?: boolean;
 }) {
   if (todo) {
+    // A green row is something already done rather than still owed.
+    const met = iconColor === "green";
     return (
       <Flex
         gap="3"

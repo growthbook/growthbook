@@ -1,46 +1,28 @@
 import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import startCase from "lodash/startCase";
-import type { FeatureInterface, FeatureValueType } from "shared/types/feature";
-import { getValidation } from "shared/util";
-import { datetime } from "shared/dates";
+import type { FeatureInterface } from "shared/types/feature";
 import Metadata from "@/ui/Metadata";
 import Text from "@/ui/Text";
-import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import ForceSummary from "@/components/Features/ForceSummary";
-import FeatureValueTypeDisplay from "@/components/Features/FeatureValueTypeDisplay";
-import JSONSchemaDescription from "@/components/Features/JSONSchemaDescription";
 import {
   EmptyValue,
   MarkdownValue,
-  OwnerField,
   PersonValue,
-  ProjectField,
-  TagsField,
 } from "@/components/DetailsPanelFields";
 import { ProjectName } from "@/components/AuditHistoryExplorer/DiffRenderUtils";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { useCustomFields } from "@/hooks/useCustomFields";
-import { CUSTOM_FIELD_ROW, isBlank, isRecord } from "./fieldChanges";
-
-const VALUE_TYPES: FeatureValueType[] = ["boolean", "string", "number", "json"];
-const isValueType = (v: unknown): v is FeatureValueType =>
-  VALUE_TYPES.some((t) => t === v);
+import { isBlank, isRecord } from "./fieldChanges";
 
 const isPrimitive = (v: unknown) =>
   ["string", "number", "boolean"].includes(typeof v);
 
 const isPrimitiveList = (v: unknown) =>
   Array.isArray(v) && v.every(isPrimitive);
-
-function strings(v: unknown): string[] {
-  return Array.isArray(v)
-    ? v.filter((x): x is string => typeof x === "string")
-    : [];
-}
 
 // The page's value frame, with its copy and fullscreen buttons: for a value
 // that is itself text or JSON.
@@ -175,163 +157,6 @@ export function ReadableValue({
     );
   }
   return <ValueFrame value={value} />;
-}
-
-// As the Feature Flag page's Schema Validation section shows it, with the
-// date it changed, so a schema saved again still reads as a change.
-function SchemaValidation({ value }: { value: unknown }) {
-  if (!isRecord(value)) return <EmptyValue />;
-  // Read from the value itself: an empty schema fails to parse, and
-  // getValidation then drops the date and the flag too.
-  const enabled = value.enabled === true;
-  const updated =
-    typeof value.date === "string" || value.date instanceof Date
-      ? value.date
-      : null;
-  const { jsonSchema } = getValidation({
-    jsonSchema: value as FeatureInterface["jsonSchema"],
-  });
-  return (
-    <Flex direction="column" align="start" gap="2">
-      <Flex align="center" gap="2" wrap="wrap">
-        <Badge
-          label={enabled ? "Enabled" : "Not enabled"}
-          color={enabled ? "green" : "gray"}
-          variant="soft"
-        />
-        {updated ? (
-          <Text size="sm" color="text-low">
-            Updated {datetime(updated)}
-          </Text>
-        ) : null}
-      </Flex>
-      {enabled && jsonSchema ? (
-        <JSONSchemaDescription jsonSchema={jsonSchema} />
-      ) : null}
-    </Flex>
-  );
-}
-
-function CustomFieldRow({ id, value }: { id: string; value: unknown }) {
-  const field = useCustomFields().find((f) => f.id === id);
-  return (
-    <Metadata
-      size="sm"
-      stacked
-      label={field?.name ?? id}
-      value={<ReadableValue field={id} value={value} />}
-    />
-  );
-}
-
-// One row of the Feature Flag panel's General section, for one side of a
-// metadata change.
-export function FeatureMetadataRow({
-  row,
-  metadata,
-}: {
-  row: string;
-  metadata: unknown;
-}) {
-  const m = isRecord(metadata) ? metadata : {};
-  const str = (k: string) => {
-    const v = m[k];
-    return typeof v === "string" ? v : "";
-  };
-  if (row.startsWith(CUSTOM_FIELD_ROW)) {
-    const id = row.slice(CUSTOM_FIELD_ROW.length);
-    const values = isRecord(m.customFields) ? m.customFields : {};
-    return <CustomFieldRow id={id} value={values[id]} />;
-  }
-  switch (row) {
-    case "description":
-      return (
-        <Metadata
-          size="sm"
-          stacked
-          label="Description"
-          value={<MarkdownValue markdown={str("description")} />}
-        />
-      );
-    case "owner":
-      return str("owner") ? (
-        <OwnerField owner={str("owner")} />
-      ) : (
-        <Metadata size="sm" stacked label="Owner" value={<EmptyValue />} />
-      );
-    case "project":
-      return str("project") ? (
-        <ProjectField project={str("project")} />
-      ) : (
-        <Metadata size="sm" stacked label="Project" value={<EmptyValue />} />
-      );
-    case "targetingProjects": {
-      const ids = strings(m.targetingProjects);
-      return (
-        <Metadata
-          size="sm"
-          stacked
-          label="Targeting Projects"
-          value={
-            m.targetingAllProjects ? (
-              <Text size="sm" color="text-mid">
-                All Projects
-              </Text>
-            ) : ids.length ? (
-              <Text size="sm" color="text-mid">
-                <ReferenceNames field="targetingProjects" ids={ids} />
-              </Text>
-            ) : (
-              <EmptyValue />
-            )
-          }
-        />
-      );
-    }
-    case "valueType": {
-      const valueType = m.valueType;
-      return (
-        <Metadata
-          size="sm"
-          stacked
-          label="Type"
-          value={
-            isValueType(valueType) ? (
-              <Text size="sm" color="text-mid">
-                <FeatureValueTypeDisplay
-                  valueType={valueType}
-                  baseConfig={str("baseConfig") || null}
-                  maxWidth={200}
-                />
-              </Text>
-            ) : (
-              <EmptyValue />
-            )
-          }
-        />
-      );
-    }
-    case "tags":
-      return <TagsField tags={strings(m.tags)} type="features" />;
-    case "jsonSchema":
-      return (
-        <Metadata
-          size="sm"
-          stacked
-          label="Schema Validation"
-          value={<SchemaValidation value={m.jsonSchema} />}
-        />
-      );
-    default:
-      return (
-        <Metadata
-          size="sm"
-          stacked
-          label={startCase(row)}
-          value={<ReadableValue field={row} value={m[row]} />}
-        />
-      );
-  }
 }
 
 // The holdout a Feature Flag is in, and the value its holdout group gets.

@@ -578,6 +578,8 @@ function ReviewContent({
     view.author?.id !== userId &&
     (p.canRequestChanges || p.canComment);
   const phone = useMediaQuery(PHONE_QUERY);
+  const [diffFormat, setDiffFormat] = useDiffFormat();
+  const formatValue = diffFormat === "formatted" ? "formatted" : "json";
   const autopublishOnApproval =
     hasCommercialFeature("require-approvals") &&
     (view.target.type === "feature"
@@ -611,7 +613,7 @@ function ReviewContent({
       allowPublishOnApprove={autopublishOnApproval}
       autoPublishArmed={view.schedule.autoPublishOnApproval}
       autoPublishScheduled={!!view.schedule.scheduledPublishAt}
-      canReviewerPublish={view.permissions.canPublish && !!opts?.onPublish}
+      canReviewerPublish={p.canPublish && !!opts?.onPublish}
       publishBlocked={view.divergence || !!publishBlockedReason}
       publishHasMoreSteps
       onSuccess={async (result) => {
@@ -629,9 +631,8 @@ function ReviewContent({
 
   // The next step for this viewer, one click from anywhere in the review: it
   // lands on the publish controls, the bypass already chosen when it's one.
-  const publishable = active && view.permissions.canPublish;
+  const publishable = active && p.canPublish;
   const reviewMet = !view.publish.requiresReview || view.publish.satisfied;
-  const [diffFormat, setDiffFormat] = useDiffFormat();
   const quickAction = ({ startPublish, publishPopover }: RibbonTools) => {
     // Requests review at once, then asks people while the picker is open;
     // it stays put as the status changes under it.
@@ -640,7 +641,7 @@ function ReviewContent({
       endpoints.requestReview.body(view.description),
     );
     const canRequestNow = canRequestReviewNow(view);
-    if (canRequestNow && !view.permissions.canManageAsks)
+    if (canRequestNow && !p.canManageAsks)
       return <Button onClick={requestNow}>Submit for review</Button>;
     if (inviting || canRequestNow)
       return (
@@ -672,11 +673,11 @@ function ReviewContent({
         </Button>,
         false,
       );
-    if (view.status === "draft" && view.permissions.canRequestReview)
+    if (view.status === "draft" && p.canRequestReview)
       return (
         <Button onClick={() => startPublish(false)}>Submit for review</Button>
       );
-    if (publishable && view.permissions.canBypassApproval)
+    if (publishable && p.canBypassApproval)
       return publishPopover(
         <Button variant="outline" icon={<PiCaretDown />} iconPosition="right">
           Publish
@@ -695,7 +696,7 @@ function ReviewContent({
             <SegmentedControl
               aria-label="Show changes as"
               borderless
-              value={diffFormat === "formatted" ? "formatted" : "json"}
+              value={formatValue}
               setValue={setDiffFormat}
               options={[
                 {
@@ -719,7 +720,7 @@ function ReviewContent({
             borderless
             narrow
             cycle
-            value={diffFormat === "formatted" ? "formatted" : "json"}
+            value={formatValue}
             setValue={setDiffFormat}
             options={[
               { value: "formatted", ariaLabel: "Changes", label: <PiCards /> },
@@ -876,25 +877,17 @@ function ReviewContent({
             diffFormat !== "formatted" ? (
               <CodeChangeSections
                 view={view}
-                onComment={view.permissions.canComment ? onComment : undefined}
+                onComment={p.canComment ? onComment : undefined}
               />
             ) : view.engine === "feature" ? (
               <FeatureChangeSections
                 ctx={{
                   view,
-                  onComment: view.permissions.canComment
-                    ? onComment
-                    : undefined,
+                  onComment: p.canComment ? onComment : undefined,
                 }}
               />
             ) : (
-              <ReviewChanges
-                view={view}
-                entityName={view.parent?.name || view.name}
-                entityNoun={noun}
-                anchor={anchor}
-                onComment={onComment}
-              />
+              <ReviewChanges view={view} onComment={onComment} />
             )
           }
         />

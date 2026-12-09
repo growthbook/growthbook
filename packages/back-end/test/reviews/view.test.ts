@@ -464,16 +464,9 @@ describe("deleted comment placeholders", () => {
     expect(revisionComments(revision)).toEqual([{ ...scrubbed, anchor }]);
   });
 
-  it("keeps a generic placeholder, scrubbed, and a verdict with nothing said", () => {
+  it("keeps a generic verdict with nothing said", () => {
     const revision = {
       reviews: [
-        {
-          id: "c1",
-          userId: "",
-          decision: "comment",
-          dateCreated: new Date("2026-10-19T00:00:00Z"),
-          deleted: true,
-        },
         {
           id: "v1",
           userId: "u_guy",
@@ -483,7 +476,6 @@ describe("deleted comment placeholders", () => {
       ],
     } as unknown as Revision;
     expect(revisionComments(revision)).toEqual([
-      scrubbed,
       {
         id: "v1",
         authorId: "u_guy",
@@ -496,6 +488,7 @@ describe("deleted comment placeholders", () => {
       },
     ]);
   });
+
   it("reads a verdict whose card was deleted as a placeholder", () => {
     expect(
       featureLogComment({

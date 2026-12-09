@@ -171,7 +171,7 @@ export function Bubble({
     setLine(icon.current?.closest(ICON_LINE) ?? null);
   }, []);
   const covers = (a: ReviewAnchor) => anchorCovers(anchor, a) || !!also?.(a);
-  // One with no line of its own sits beside one around this, its card say.
+  // A comment with no line of its own shows on the line around it, e.g. its card.
   const here = (id: string, a: ReviewAnchor) => {
     if (!home) return true;
     const at = home(id);
@@ -941,6 +941,7 @@ export function ruleFieldLabel(field: string): string {
     ? `${label} · Variation ${rest[0]}`
     : label;
 }
+
 const SCOPE_KEYS = ["id", "environments", "allEnvironments"];
 
 // A JSON value reformatted is the same value.
@@ -1371,11 +1372,6 @@ function singleValue(rule: FeatureRule): string | null {
 
 const KEYS_SHOWN = 8;
 
-// A value served: its row, then a row for each setting it sets, each shown as
-// on the rule card. Its whole value, config and all, opens up for context.
-const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 // One field a value sets on its Config, marked where it differs from the
 // Config's own value.
 function ConfigFieldValue({
@@ -1394,7 +1390,7 @@ function ConfigFieldValue({
     () => resolve?.(feature.defaultValue)[field],
     [resolve, feature.defaultValue, field],
   );
-  const onBase = isPlainObject(base) && isPlainObject(value);
+  const onBase = isRecord(base) && isRecord(value);
   return (
     <ValueDisplay
       value={JSON.stringify(value, null, 2)}
@@ -1407,6 +1403,8 @@ function ConfigFieldValue({
   );
 }
 
+// A value served: its row, then a row for each setting it sets, each shown as
+// on the rule card. Its whole value, config and all, opens up for context.
 function ServeItemRows({
   item,
   label,
@@ -2417,9 +2415,9 @@ export function sideLabels(view: ReviewRequestView): {
   };
 }
 
-// A Feature Flag draft, one change at a time, in the order its page reads:
-// environments, the default, the rules top to bottom, their order, then the
-// flag's own details.
+// A Feature Flag draft, one change at a time: environments, the default
+// value, prerequisites, holdout and details, then the rules top to bottom and
+// their order.
 export function FeatureChangeSections({ ctx }: { ctx: CardContext }) {
   const { view } = ctx;
   const loaded = useFeatureSides(view);

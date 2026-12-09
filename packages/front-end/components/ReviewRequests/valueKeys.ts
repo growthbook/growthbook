@@ -9,11 +9,12 @@ import { escapePointer } from "./diffAnchors";
 export type ValueKey = { path: string; label: string; value: unknown };
 
 // A JSON object value as the settings it sets. A config-backed value is its
-// config and the settings it overrides. Null for any other value.
+// config and the settings it overrides.
 export type ValueKeys = { configKey: string | null; keys: ValueKey[] };
 
-// `baseConfigKey` is the feature's config: as on the rule card, a value is
-// config-backed only when the feature is, and only when it's an object.
+// Null for a value that isn't a JSON object. `baseConfigKey` is the feature's
+// config: as on the rule card, a value is config-backed only when the feature
+// is, and only when it's an object.
 export function valueKeys(
   value: string,
   baseConfigKey: string | null,

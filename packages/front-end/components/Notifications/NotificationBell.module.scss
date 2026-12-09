@@ -1,10 +1,10 @@
-// Clear of the AI Assistant button's label, which reaches into its margin.
 .trigger {
   display: inline-grid;
   place-items: center;
   position: relative;
   width: 24px;
   height: 24px;
+  // Clear of the AI Assistant button's label, which reaches into its margin.
   margin-left: var(--space-3);
   // Room for the count, which hangs off the top right.
   margin-right: 8px;
