@@ -37,6 +37,8 @@ export interface DimensionSlicesInterface {
   runStarted: Date;
   queries: Queries;
   error?: string;
+  // Set by a cancel; the runner never writes it, so starting can't clear it
+  cancelledAt?: Date;
 
   datasource: string;
   exposureQueryId: string;

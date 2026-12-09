@@ -990,9 +990,12 @@ export function syncDimensionSettingsWithSavedValues({
 const DIMENSION_VALUES_RUN_GRACE_MS = 2 * 60 * 1000;
 
 export function getDimensionValuesRunStatus(
-  run: Pick<DimensionSlicesInterface, "queries" | "error" | "results">,
+  run: Pick<
+    DimensionSlicesInterface,
+    "queries" | "error" | "results" | "cancelledAt"
+  >,
 ): DimensionValuesRunStatus {
-  if (run.error) return "failed";
+  if (run.error || run.cancelledAt) return "failed";
   if (run.queries.some((q) => q.status === "running" || q.status === "queued"))
     return "running";
   // A cancelled run keeps no queries and no results
@@ -1014,7 +1017,12 @@ export async function getDimensionValuesRunStatuses(
   const statuses = new Map(
     runs.map((r) => {
       // Just created: its queries are still being started
-      if (!r.queries.length && !r.error && recent(r.runStarted)) {
+      if (
+        !r.queries.length &&
+        !r.error &&
+        !r.cancelledAt &&
+        recent(r.runStarted)
+      ) {
         return [r.id, "running" as const];
       }
       return [r.id, getDimensionValuesRunStatus(r)];

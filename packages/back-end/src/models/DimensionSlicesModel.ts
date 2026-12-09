@@ -32,6 +32,7 @@ const dimensionSlicesSchema = new mongoose.Schema({
     },
   ],
   error: String,
+  cancelledAt: Date,
 });
 
 // Matches and sorts the latest-run-per-query lookup

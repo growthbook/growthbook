@@ -154,9 +154,9 @@ export const postDimensionValuesRefresh = async (
     lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
   });
   // A cancel that came in while the run was starting had no queries to stop
-  // yet, and starting overwrote it, so stop them now
+  // yet, so stop them now
   const latestState = await getDimensionSlicesById(context.org.id, run.id);
-  if (latestState?.error === DIMENSION_VALUES_CANCELLED) {
+  if (latestState?.cancelledAt) {
     await runner.cancelQueries();
     run = await updateDimensionSlices(run, {
       queries: [],
@@ -200,11 +200,13 @@ export const postDimensionValuesCancel = async (
     );
     const runner = new DimensionSlicesQueryRunner(context, latest, integration);
     await runner.cancelQueries();
-    // A cancelled run keeps no queries, like one that just started, so the
-    // error is what marks it as stopped
+    // A cancelled run keeps no queries, like one that just started, so
+    // cancelledAt is what marks it as stopped. A run still starting has no
+    // queries to stop yet; the refresh request checks cancelledAt once it has.
     await updateDimensionSlices(latest, {
       queries: [],
       error: DIMENSION_VALUES_CANCELLED,
+      cancelledAt: new Date(),
     });
   }
   res.status(200).json({ status: 200 });
