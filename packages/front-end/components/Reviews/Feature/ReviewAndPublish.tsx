@@ -2652,7 +2652,7 @@ export default function ReviewAndPublish({
     (revision.status === "pending-review" ||
       revision.status === "approved" ||
       revision.status === "changes-requested");
-  // Attribute the request to whoever actually clicked "Request review" (from
+  // Attribute the request to whoever actually clicked "Submit for review" (from
   // the review log — the same source that feeds the "Return to draft" gate).
   // The revision author is only a fallback while the log loads, since the
   // requester is often a different person than the author.
@@ -3365,7 +3365,7 @@ export default function ReviewAndPublish({
 
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts
-                  unless an admin can bypass — then Ready for review stands alone. */}
+                  unless an admin can bypass — then Submit for review stands alone. */}
                   {showPublishSection && (
                     <Box
                       // Without the divider, still clear of a step action above.

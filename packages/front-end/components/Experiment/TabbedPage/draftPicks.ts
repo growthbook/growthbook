@@ -93,7 +93,7 @@ const NEXT_STEPS: Record<DraftReviewState, string> = {
   "changes-requested": "View feedback",
   approved: "Publish",
   ready: "Publish",
-  "needs-approval": "Ready for review",
+  "needs-approval": "Submit for review",
   "in-review": "Review",
 };
 

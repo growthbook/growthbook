@@ -655,7 +655,7 @@ function ReviewContent({
     );
     const canRequestNow = canRequestReviewNow(view);
     if (canRequestNow && !view.permissions.canManageAsks)
-      return <Button onClick={requestNow}>Ready for review</Button>;
+      return <Button onClick={requestNow}>Submit for review</Button>;
     if (inviting || canRequestNow)
       return (
         <AskReviewers
@@ -669,10 +669,10 @@ function ReviewContent({
             // Requested the moment it's clicked, while you pick who to ask.
             inviting ? (
               <Button variant="outline" disabled>
-                Ready for review
+                Submit for review
               </Button>
             ) : (
-              <Button>Ready for review</Button>
+              <Button>Submit for review</Button>
             )
           }
         />
@@ -686,7 +686,7 @@ function ReviewContent({
       );
     if (view.status === "draft" && view.permissions.canRequestReview)
       return (
-        <Button onClick={() => startPublish(false)}>Ready for review</Button>
+        <Button onClick={() => startPublish(false)}>Submit for review</Button>
       );
     if (publishable && view.permissions.canBypassApproval)
       return publishPopover(

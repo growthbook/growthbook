@@ -48,7 +48,7 @@ describe("canSendOptionalReview", () => {
     expect(canSendOptionalReview(view({}))).toBe(true);
   });
 
-  it("leaves a required review to the publish panel's Ready for review", () => {
+  it("leaves a required review to the publish panel's Submit for review", () => {
     expect(canSendOptionalReview(view({ requiresReview: true }))).toBe(false);
   });
 

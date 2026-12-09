@@ -1803,7 +1803,7 @@ function ReviewAndPublishRevision<T>({
                       style={{ width: "100%" }}
                     >
                       {/* Until the bypass is checked this is the publish to
-                        come, not a second Ready for review. */}
+                        come, not a second Submit for review. */}
                       {scheduledPending
                         ? "Publish now"
                         : state.submitAction === "publish"
