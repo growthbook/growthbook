@@ -27,6 +27,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import LinkButton from "@/ui/LinkButton";
 import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -298,7 +299,17 @@ export default function DimensionsList() {
           <EmptyState
             title="Add your first dimension"
             description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
-            leftButton={null}
+            leftButton={
+              !isManagedWarehouse &&
+              permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
+                <LinkButton
+                  variant="outline"
+                  href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}
+                >
+                  Edit assignment queries
+                </LinkButton>
+              ) : null
+            }
             rightButton={addButton}
           />
         ) : (
