@@ -86,8 +86,14 @@ export default function EditValuesModal({
   const refreshFinished =
     refreshRunId !== null && run?.id === refreshRunId && !refreshing;
   // A finished refresh nobody saved, kept when the modal closes; it saves
-  // along with the values
-  const unsavedRun = run?.status === "succeeded" && !run.saved ? run : null;
+  // along with the values. One that found nothing new only matters to the
+  // modal that started it.
+  const unsavedRun =
+    run?.status === "succeeded" &&
+    !run.saved &&
+    (run.changedDimensions.length > 0 || run.id === refreshRunId)
+      ? run
+      : null;
   // Without permission to save the refresh, edits save without it
   const pendingRun = canSaveRun ? unsavedRun : null;
   const traffic = pendingRun ? entry.pendingTraffic : entry.traffic;
