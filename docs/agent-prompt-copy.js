@@ -1,9 +1,9 @@
 (() => {
-  // Mintlify can execute custom scripts again during client-side navigation.
-  const installed = Symbol.for("growthbook.docs.agentPromptCopy");
-  if (location.hostname !== "docs.growthbook.io" || document[installed]) return;
-  document[installed] = true;
+  // Mintlify runs custom scripts once per visit, and this document-level
+  // listener keeps working across client-side navigations.
+  if (location.hostname !== "docs.growthbook.io") return;
 
+  // Undocumented Mintlify attribute. If this event stops, check it first.
   const copySelector = 'button[data-testid="copy-code-button"]';
   document.addEventListener(
     "click",
@@ -17,7 +17,7 @@
       if (!guide) return;
 
       const heading = document.querySelector(
-        "#content h2#give-this-guide-to-your-coding-agent",
+        '[data-layout-item="content"] h2#give-this-guide-to-your-coding-agent',
       );
       // The handoff is the first code block in this section. The next section
       // may have a copy button of its own even if the handoff is missing.
