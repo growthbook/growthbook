@@ -81,7 +81,12 @@ export function DetailsPageTitleBar({
         paddingBottom: "var(--space-2)",
       }}
     >
-      <Flex align="start" gap="4" mt={{ initial: "-2", sm: "0" }}>
+      <Flex
+        align="start"
+        gap="4"
+        mt={{ initial: "-2", sm: "0" }}
+        className="details-title-bar"
+      >
         {/* Narrow, the new draft takes a row of its own: the title sits
             nearer the header, and further from it. */}
         <Flex
@@ -132,7 +137,12 @@ export function DetailsPageTitleBar({
           ) : null}
         </Flex>
         {menu ? (
-          <Flex align="center" height="var(--space-6)" flexShrink="0">
+          <Flex
+            align="center"
+            height="var(--space-6)"
+            flexShrink="0"
+            className="details-title-menu"
+          >
             {menu}
           </Flex>
         ) : null}

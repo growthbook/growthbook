@@ -1020,7 +1020,12 @@ export default function ExperimentHeader({
       )}
 
       <PageBleed className="position-relative pb-2">
-        <Flex align="start" gap="4" mt={{ initial: "-2", sm: "0" }}>
+        <Flex
+          align="start"
+          gap="4"
+          mt={{ initial: "-2", sm: "0" }}
+          className="details-title-bar"
+        >
           {/* Narrow, the buttons take a row of their own: the title sits nearer
             the header, and further from them. */}
           <Flex
@@ -1078,7 +1083,12 @@ export default function ExperimentHeader({
               // Ends where the feature page's revision picker does: into the
               // menu button's gap, then back by a border as wide as a card's,
               // which zoom rounds the same way.
-              style={{ marginRight: -10, borderRight: "1px solid transparent" }}
+              // Narrow, the dates start the row the buttons end.
+              style={{
+                marginLeft: 0,
+                marginRight: -10,
+                borderRight: "1px solid transparent",
+              }}
             >
               {/* Unwrapped, so the column never narrows past the buttons. */}
               <Flex
@@ -1205,7 +1215,12 @@ export default function ExperimentHeader({
           </Flex>
           {/* At the row's top-right end, wherever the title and buttons wrap.
               It shares the buttons' row height, so they stay centred on it. */}
-          <Flex align="center" height="var(--space-6)" flexShrink="0">
+          <Flex
+            align="center"
+            height="var(--space-6)"
+            flexShrink="0"
+            className="details-title-menu"
+          >
             <DropdownMenu
               trigger={
                 <MoreMenuTrigger

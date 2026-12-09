@@ -855,6 +855,27 @@ pre {
       margin-left: auto;
     }
   }
+  // The menu stays beside the name; the buttons go under both, ending on
+  // the content's edge.
+  .details-title-bar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-3) !important;
+    > .details-title-row {
+      display: contents;
+    }
+    .details-title {
+      grid-area: 1 / 1;
+    }
+    .details-title-row > :not(.details-title) {
+      grid-area: 2 / 1 / 3 / -1;
+      margin-right: 0 !important;
+      border-right: none !important;
+    }
+    > .details-title-menu {
+      grid-area: 1 / 2;
+    }
+  }
   // The buttons at either end put their icons on the content's edges, as the
   // menu button does, their boxes reaching past them.
   .details-page-menu,
