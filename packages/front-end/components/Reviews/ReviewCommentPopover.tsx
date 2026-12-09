@@ -89,21 +89,21 @@ interface Props {
     decision: GenericReviewDecision,
     comment: string,
   ) => Promise<void>;
-  // When true, a "Submit and Publish" option appears when "Approve" is
+  // When true, an "Approve and publish" option appears when "Approve" is
   // selected. If `autoPublishArmed` is also true the primary CTA becomes
-  // "Submit and Publish"; otherwise a secondary outline button appears.
+  // "Approve and publish"; otherwise a secondary outline button appears.
   allowPublishOnApprove?: boolean;
   // Whether the auto-publish checkbox is checked on the revision.
   autoPublishArmed?: boolean;
   // Armed publish is deferred to a date, so approving doesn't publish now — the
-  // CTA names the decision instead of "Submit and Publish".
+  // CTA names the decision instead of "Approve and publish".
   autoPublishScheduled?: boolean;
   // Whether the current reviewer can publish under their own authority. Gates
-  // the non-armed "Submit and Publish" option, which publishes as the reviewer.
+  // the non-armed "Approve and publish" option, which publishes as the reviewer.
   // Irrelevant to armed drafts (those publish under the arming user's authority).
   canReviewerPublish?: boolean;
   // Publishing is currently blocked (merge conflict, required rebase, ramp
-  // lockdown, etc.). Suppresses every "Submit and Publish" affordance so a
+  // lockdown, etc.). Suppresses every "Approve and publish" affordance so a
   // reviewer isn't offered a publish that can't go through.
   publishBlocked?: boolean;
   // When true, publish CTAs use a trailing arrow to signal a follow-on step
@@ -122,7 +122,7 @@ interface Props {
   // decision). When omitted, the draft isn't persisted across popover closes.
   storageKey?: string;
   // Called after a successful submit-review. `publish` is true when the user
-  // chose "Submit and Publish" so the parent can proceed with its publish flow.
+  // chose "Approve and publish" so the parent can proceed with its publish flow.
   onSuccess: (opts?: { publish?: boolean }) => void;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
@@ -158,7 +158,6 @@ export default function ReviewCommentPopover({
   const refreshNotifications = useRefreshNotifications();
   const [open, setOpen] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
   const allowed: Record<ReviewDecision, boolean> = {
     Comment: canComment,
     "Requested Changes": canRequestChanges,
@@ -230,8 +229,8 @@ export default function ReviewCommentPopover({
     !publishBlocked;
 
   const publishCtaLabel = publishHasMoreSteps
-    ? "Submit and Publish →"
-    : "Submit and Publish";
+    ? "Approve and publish…"
+    : "Approve and publish";
 
   const doSubmit = async (publish: boolean) => {
     setLoading(true);
@@ -258,7 +257,6 @@ export default function ReviewCommentPopover({
 
   const cancelButton = (
     <Button
-      ref={cancelRef}
       variant="ghost"
       onClick={() => {
         clearDraft();
@@ -294,15 +292,18 @@ export default function ReviewCommentPopover({
     <Box>
       {sheet ? (
         // Actions in the header: away from the bar's button that opened the
-        // sheet, and above the keyboard.
-        <Flex align="center" gap="3" mb="3">
+        // sheet, and above the keyboard. Out of room, they wrap under it.
+        <Flex align="center" gap="3" mb="3" wrap="wrap">
           <Box flexGrow="1">
             <Heading as="h5" size="sm" mb="0">
               Submit review
             </Heading>
           </Box>
-          {cancelButton}
-          {submitButton}
+          <Flex gap="2" ml="auto">
+            {cancelButton}
+            {publishButton}
+            {submitButton}
+          </Flex>
         </Flex>
       ) : (
         <Heading as="h5" size="sm" mb="3">
@@ -372,13 +373,7 @@ export default function ReviewCommentPopover({
         </HelperText>
       ) : null}
 
-      {sheet ? (
-        publishButton && (
-          <Flex justify="end" mt="3">
-            {publishButton}
-          </Flex>
-        )
-      ) : (
+      {!sheet && (
         <Flex gap="2" mt="3" justify="end">
           {cancelButton}
           {publishButton}
@@ -428,12 +423,6 @@ export default function ReviewCommentPopover({
         onOpenChange={onOpenChange}
         title="Submit review"
         trigger={resolvedTrigger}
-        // Not the editor, whose keyboard would cover the form. Focused while
-        // it slides in, anything would scroll the sheet in early.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          cancelRef.current?.focus({ preventScroll: true });
-        }}
       >
         {content}
       </BottomSheet>

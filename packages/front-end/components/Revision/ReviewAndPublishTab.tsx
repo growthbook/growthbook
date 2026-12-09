@@ -893,7 +893,7 @@ function ReviewAndPublishRevision<T>({
   };
 
   // Reviewer popover submission. Throws so the popover surfaces the error
-  // inline. "Submit and Publish" on an armed revision goes through
+  // inline. "Approve and publish" on an armed revision goes through
   // approve-and-publish; the backend auto-publish also fires on a plain
   // approve when armed.
   const submitReviewDecision = async (

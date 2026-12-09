@@ -578,7 +578,7 @@ export default function ReviewAndPublish({
   >(null);
   const [secondaryError, setSecondaryError] = useState<string | null>(null);
   const [actionsDropdownOpen, setActionsDropdownOpen] = useState(false);
-  // What "Submit and Publish" goes on to once the revision is approved.
+  // What "Approve and publish" goes on to once the revision is approved.
   const [afterApproval, setAfterApproval] = useState<
     "checklist" | "publish" | null
   >(null);
@@ -1373,7 +1373,7 @@ export default function ReviewAndPublish({
       <Box className="contents container-fluid pagecontents">{children}</Box>
     );
 
-  // After a reviewer chooses "Submit and Publish", go on to the pre-launch
+  // After a reviewer chooses "Approve and publish", go on to the pre-launch
   // checklist or the publish once the revision is approved: at once if it
   // already was, since re-approving changes no status to wait for.
   useEffect(() => {
@@ -1892,7 +1892,7 @@ export default function ReviewAndPublish({
 
   // Publishing is currently blocked (merge conflict, required rebase/divergence,
   // ramp lockdown, or nothing to publish). Used to suppress the reviewer's
-  // one-step "Submit and Publish" options — approving still works, but the
+  // one-step "Approve and publish" options — approving still works, but the
   // publish half can't proceed, so we shouldn't offer it.
   const reviewerPublishBlocked =
     !mergeResult.success ||

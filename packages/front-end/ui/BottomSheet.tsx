@@ -1,10 +1,4 @@
-import {
-  ComponentProps,
-  CSSProperties,
-  ReactNode,
-  useEffect,
-  useState,
-} from "react";
+import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
 import { Dialog, VisuallyHidden } from "@radix-ui/themes";
 import styles from "./BottomSheet.module.scss";
 
@@ -45,7 +39,6 @@ export default function BottomSheet({
   onOpenChange,
   title,
   trigger,
-  onOpenAutoFocus,
   children,
 }: {
   open: boolean;
@@ -53,10 +46,10 @@ export default function BottomSheet({
   // Names the sheet for screen readers; a visible heading goes in children.
   title: string;
   trigger?: ReactNode;
-  onOpenAutoFocus?: ComponentProps<typeof Dialog.Content>["onOpenAutoFocus"];
   children: ReactNode;
 }) {
   const viewport = useVisibleViewport(open);
+  const sheet = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {/* Opened here rather than by Dialog.Trigger: @/ui/Button prevents
@@ -69,7 +62,14 @@ export default function BottomSheet({
       <Dialog.Content
         className={styles.sheet}
         aria-describedby={undefined}
-        onOpenAutoFocus={onOpenAutoFocus}
+        ref={sheet}
+        // The sheet itself, not a field whose keyboard would cover it, nor a
+        // button wearing a focus ring. Without scrolling: focused mid-slide,
+        // the sheet would jump into place.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          sheet.current?.focus({ preventScroll: true });
+        }}
         style={
           viewport
             ? ({

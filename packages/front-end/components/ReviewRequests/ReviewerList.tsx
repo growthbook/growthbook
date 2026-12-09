@@ -220,7 +220,6 @@ export function AskReviewers({
   const { apiCall } = useAuth();
   const { users, teams } = useUser();
   const search = useRef<HTMLInputElement>(null);
-  const done = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
@@ -450,12 +449,6 @@ export function AskReviewers({
         onOpenChange={change}
         title={heading}
         trigger={trigger}
-        // Not the search, whose keyboard would cover the list. Focused while
-        // it slides in, anything would scroll the sheet in from above.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          done.current?.focus({ preventScroll: true });
-        }}
       >
         <Flex align="center" gap="3" mb="3">
           <Box flexGrow="1">
@@ -463,9 +456,7 @@ export function AskReviewers({
               {heading}
             </Heading>
           </Box>
-          <Button ref={done} onClick={() => change(false)}>
-            Done
-          </Button>
+          <Button onClick={() => change(false)}>Done</Button>
         </Flex>
         {content}
       </BottomSheet>
