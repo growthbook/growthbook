@@ -5,7 +5,6 @@ import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import type { RadixColor } from "@/ui/HelperText";
 import { ITEM_TYPES, ItemType } from "./itemTypes";
-import { useHoverIntent } from "./useHoverIntent";
 import styles from "./Home.module.scss";
 
 export default function ItemSummary({
@@ -25,7 +24,6 @@ export default function ItemSummary({
   descriptionId: string;
   children: ReactNode;
 }): ReactElement {
-  const { open, setOpen, triggerProps } = useHoverIntent();
   const { label, Icon, mono } = ITEM_TYPES[type];
   const showSummary = summary && summary !== badge?.description;
   const description = [badge?.description, showSummary && summary, meta]
@@ -34,12 +32,15 @@ export default function ItemSummary({
 
   return (
     <Popover
-      open={open}
-      onOpenChange={setOpen}
+      openOnHover
+      hoverDelay={300}
+      hoverCloseDelay={150}
+      openOnFocusVisible
+      restingPointerOnly
       anchorOnly
       anchorDisplay="block"
       trigger={
-        <Box {...triggerProps}>
+        <Box>
           {children}
           <span id={descriptionId} hidden>
             {description}
@@ -51,11 +52,8 @@ export default function ItemSummary({
       showArrow={false}
       flush
       width={320}
-      onOpenAutoFocus={(e) => e.preventDefault()}
-      onCloseAutoFocus={(e) => e.preventDefault()}
-      onInteractOutside={(e) => e.preventDefault()}
       content={
-        <Box p="3" {...triggerProps}>
+        <Box p="3">
           <Flex direction="column" gap="2">
             <Flex align="center" gap="2">
               <Icon aria-hidden className={styles.typeIcon} />

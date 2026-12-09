@@ -3,6 +3,7 @@ import { Flex, Text, Box } from "@radix-ui/themes";
 import { Popover } from "./Popover";
 import Badge from "./Badge";
 import Button from "./Button";
+import Link from "./Link";
 import Switch from "./Switch";
 
 export default function PopoverStories() {
@@ -129,6 +130,45 @@ export default function PopoverStories() {
           align="start"
           content={<Text>Positioned against the full-width row.</Text>}
         />
+      </Box>
+
+      <Box>
+        <Box mb="1">
+          <Text weight="medium">
+            Preview a row link on hover or keyboard focus
+          </Text>
+        </Box>
+        <Box mb="2">
+          <Text size="1" color="gray">
+            openOnFocusVisible opens it when the row is tabbed to,
+            restingPointerOnly ignores touch and clicks, and hoverCloseDelay
+            keeps it open on the way to the content.
+          </Text>
+        </Box>
+        <Flex direction="column" style={{ maxWidth: 280 }}>
+          {["checkout-redesign", "pricing-page"].map((key) => (
+            <Popover
+              key={key}
+              openOnHover
+              hoverDelay={300}
+              hoverCloseDelay={150}
+              openOnFocusVisible
+              restingPointerOnly
+              anchorOnly
+              anchorDisplay="block"
+              align="start"
+              showArrow={false}
+              trigger={
+                <Box>
+                  <Link href="#" block>
+                    <Box p="2">{key}</Box>
+                  </Link>
+                </Box>
+              }
+              content={<Text>Summary of {key}</Text>}
+            />
+          ))}
+        </Flex>
       </Box>
 
       <Box>
