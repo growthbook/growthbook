@@ -186,11 +186,8 @@ export default function DimensionsList() {
   const canCreateDimension = permissionsUtil.canCreateDimension({});
   const addButton = !orgCanCreateDimensions ? null : (
     <Tooltip
-      content={
-        canCreateDimension
-          ? "Assignment Query dimensions are columns in your assignment queries. Add them by editing an assignment query on the Data Source."
-          : "You don't have permission to add dimensions."
-      }
+      content="You don't have permission to add dimensions."
+      enabled={!canCreateDimension}
     >
       <Flex display="inline-flex" tabIndex={canCreateDimension ? undefined : 0}>
         <Button
@@ -278,6 +275,19 @@ export default function DimensionsList() {
             Experiment unit properties, like country or browser, that experiment
             results can be broken down by. Pre-computed dimensions are ready on
             every results update.{" "}
+            {!isManagedWarehouse && (
+              <>
+                Add Assignment Query dimensions as columns in{" "}
+                {permissionsUtil.canUpdateDataSourceSettings(datasource) ? (
+                  <Link href={`/datasources/${datasource.id}#${EAQ_ANCHOR_ID}`}>
+                    your assignment queries
+                  </Link>
+                ) : (
+                  "your assignment queries"
+                )}
+                .{" "}
+              </>
+            )}
             <DocLink docSection="dimensions">View docs</DocLink>
           </Text>
           {options.length > 1 && (
