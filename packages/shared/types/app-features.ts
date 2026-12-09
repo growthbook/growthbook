@@ -111,6 +111,7 @@ export type AppFeatures = {
   "product-analytics-funnels": boolean;
   "product-analytics-result-retention": boolean;
   "product-analytics-result-retention-max-batches": number;
+  "product-analytics-result-retention-setting": boolean;
   "proxy-cloud": boolean;
   "proxy-cloud-sse": boolean;
   "pylon-config": Record<string, unknown>;
