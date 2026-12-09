@@ -1920,7 +1920,7 @@ export default function RampScheduleSection({
     );
 
     return (
-      <Box>
+      <Box className={styles.steps}>
         <Flex
           align="center"
           gap="4"
@@ -1932,7 +1932,9 @@ export default function RampScheduleSection({
           {activeFields.has("coverage") && (
             <ColHeader width={COL.coverage}>Rollout %</ColHeader>
           )}
-          <ColHeader width={COL.trigger}>Action</ColHeader>
+          <Box className={styles.actionHeader}>
+            <ColHeader width={COL.trigger}>Action</ColHeader>
+          </Box>
           <Box flexGrow="1" />
         </Flex>
 
@@ -1963,7 +1965,7 @@ export default function RampScheduleSection({
                 }}
               />
               <Flex direction="column" pl="2">
-                <Flex align="center" gap="4">
+                <Flex align="center" gap="4" className={styles.stepRow}>
                   <Box
                     style={{
                       width: COL.num,
@@ -2061,6 +2063,7 @@ export default function RampScheduleSection({
                     align="center"
                     gap="2"
                     flexGrow="1"
+                    className={styles.stepAction}
                     style={
                       step.triggerType === "approval"
                         ? { flex: 1, minWidth: COL.trigger }
@@ -2076,7 +2079,10 @@ export default function RampScheduleSection({
                       </Text>
                     ) : (
                       <>
-                        <Box style={{ width: COL.trigger, flexShrink: 0 }}>
+                        <Box
+                          className={styles.triggerSelect}
+                          style={{ width: COL.trigger, flexShrink: 0 }}
+                        >
                           <SelectField
                             value={step.triggerType}
                             options={[
@@ -2270,7 +2276,13 @@ export default function RampScheduleSection({
                     )}
                   </Flex>
 
-                  <Flex align="center" gap="2" pr="3" style={{ flexShrink: 0 }}>
+                  <Flex
+                    align="center"
+                    gap="2"
+                    pr="3"
+                    className={styles.stepButtons}
+                    style={{ flexShrink: 0 }}
+                  >
                     {isReadOnlyView && (
                       <Tooltip
                         body={
@@ -2808,7 +2820,7 @@ export default function RampScheduleSection({
       align="center"
       justify="between"
       gap="2"
-      style={{ width: 430, overflow: "hidden" }}
+      style={{ width: 430, maxWidth: "100%", overflow: "hidden" }}
     >
       <Flex align="center" gap="1" style={{ flex: 1, minWidth: 0 }}>
         {selectedTemplate?.official && (
@@ -3606,7 +3618,7 @@ export default function RampScheduleSection({
           onOpenChange={setPresetOpen}
           trigger={presetTrigger}
           triggerClassName="dropdown-trigger-select-style dropdown-trigger-header"
-          triggerStyle={{ paddingTop: 4, paddingBottom: 4 }}
+          triggerStyle={{ paddingTop: 4, paddingBottom: 4, maxWidth: "100%" }}
           menuWidth="full"
           menuPlacement="end"
         >
