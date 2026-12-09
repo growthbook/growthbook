@@ -127,14 +127,14 @@ describe("filterDashboards", () => {
       ...overrides,
     });
     return {
-      defaults: defaults.map((o) => [o.dashboard.id, o.label, o.projectName]),
+      defaults: defaults.map((o) => [o.dashboard.id, o.projectName]),
       all: all.map((d) => d.id),
     };
   };
 
   it("lists only the Project's default under Defaults, and the rest A-Z", () => {
     expect(groups()).toEqual({
-      defaults: [["dash_kpis", "Project default", "Growth"]],
+      defaults: [["dash_kpis", "Growth"]],
       all: ["dash_activation", "dash_funnel"],
     });
   });
@@ -148,7 +148,7 @@ describe("filterDashboards", () => {
 
   it("keeps a selected Project default in Defaults only", () => {
     expect(groups({ selectedId: "dash_kpis" })).toEqual({
-      defaults: [["dash_kpis", "Project default", "Growth"]],
+      defaults: [["dash_kpis", "Growth"]],
       all: ["dash_activation", "dash_funnel"],
     });
   });
@@ -156,8 +156,8 @@ describe("filterDashboards", () => {
   it("lists each Project's default by name for All Projects", () => {
     expect(groups({ project: null, selectedId: "dash_activation" })).toEqual({
       defaults: [
-        ["dash_kpis", "Growth default", "Growth"],
-        ["dash_funnel", "Billing default", "Billing"],
+        ["dash_kpis", "Growth"],
+        ["dash_funnel", "Billing"],
       ],
       all: ["dash_activation"],
     });
@@ -169,7 +169,7 @@ describe("filterDashboards", () => {
       all: ["dash_funnel"],
     });
     expect(groups({ project: null, query: "ana" })).toEqual({
-      defaults: [["dash_kpis", "Growth default", "Growth"]],
+      defaults: [["dash_kpis", "Growth"]],
       all: ["dash_activation"],
     });
   });

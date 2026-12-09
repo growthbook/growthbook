@@ -157,7 +157,7 @@ export default function DashboardPicker({
           ) : null}
         </Flex>
         {defaultOption ? (
-          <Badge label={defaultOption.label} color="violet" variant="soft" />
+          <Badge label="Default" color="violet" variant="soft" />
         ) : null}
         {canSetAsDefault ? (
           // Not reachable by Tab, since options use aria-activedescendant.
