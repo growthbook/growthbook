@@ -141,7 +141,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import ConfigDetailsPanel from "@/components/Configs/ConfigDetailsPanel";
@@ -2177,7 +2177,7 @@ export default function ConfigDetailPage(): React.ReactElement {
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot statuses={allRevisions.map((r) => r.status)} />
             </TabsTrigger>
             <TabsTrigger value="validation">Validation</TabsTrigger>
           </>

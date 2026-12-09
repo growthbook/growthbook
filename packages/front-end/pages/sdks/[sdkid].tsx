@@ -82,7 +82,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -698,7 +698,7 @@ export default function SDKConnectionPage() {
             )}
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={allRevisions.map((r) => r.status)} />
+              <ReviewTabDot statuses={allRevisions.map((r) => r.status)} />
             </TabsTrigger>
           </>
         }

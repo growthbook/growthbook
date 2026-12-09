@@ -42,7 +42,7 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  ReviewTabCount,
+  ReviewTabDot,
 } from "@/components/Layout/DetailsPageHeader";
 import FeatureArchiveModal from "./FeatureArchiveModal";
 import FeatureDeleteModal from "./FeatureDeleteModal";
@@ -423,7 +423,7 @@ export default function FeaturesHeader({
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="review">
               Review &amp; Publish
-              <ReviewTabCount statuses={revisions.map((r) => r.status)} />
+              <ReviewTabDot statuses={revisions.map((r) => r.status)} />
             </TabsTrigger>
             <TabsTrigger value="test">Simulate</TabsTrigger>
             <TabsTrigger value="stats">Code Refs</TabsTrigger>

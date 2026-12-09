@@ -17,6 +17,7 @@ import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import EditableTitle from "@/components/Layout/EditableTitle";
+import styles from "./DetailsPageHeader.module.scss";
 
 // The header and tab row of a page built on the details panel.
 
@@ -183,21 +184,14 @@ export function DetailsPageMenu({
   );
 }
 
-// A tab's count, as a circle beside its name: gray for how many there are,
-// red for what needs attention.
-export function TabCount({
-  count,
-  attention = false,
-}: {
-  count: number;
-  attention?: boolean;
-}) {
+// A tab's count, as a gray circle beside its name.
+export function TabCount({ count }: { count: number }) {
   if (!count) return null;
   return (
     <Badge
       label={String(count)}
-      color={attention ? "red" : "gray"}
-      variant={attention ? "solid" : "soft"}
+      color="gray"
+      variant="soft"
       radius="full"
       ml="2"
       style={{ minWidth: 18, height: 18 }}
@@ -205,26 +199,26 @@ export function TabCount({
   );
 }
 
-// The Review tab's count of revisions waiting on reviewers or publishers;
-// drafts still being edited don't need their attention.
-export function ReviewTabCount({ statuses }: { statuses: string[] }) {
+// A dot on the Review tab's name while revisions wait on reviewers or
+// publishers; drafts still being edited don't need their attention.
+export function ReviewTabDot({ statuses }: { statuses: string[] }) {
   const counts: Partial<Record<string, number>> = {};
   statuses.forEach((status) => {
     if ((REVIEW_REQUESTED_STATUSES as readonly string[]).includes(status)) {
       counts[status] = (counts[status] ?? 0) + 1;
     }
   });
-  const total = Object.values(counts).reduce<number>(
-    (sum, n) => sum + (n ?? 0),
-    0,
-  );
-  if (!total) return null;
+  if (!Object.keys(counts).length) return null;
   return (
-    <Tooltip content={draftStatusTooltip(counts)}>
-      <span>
-        <TabCount count={total} attention />
-      </span>
-    </Tooltip>
+    <span className={styles.dotAnchor}>
+      <Tooltip content={draftStatusTooltip(counts)}>
+        <span
+          className={styles.reviewDot}
+          role="img"
+          aria-label="Waiting on review"
+        />
+      </Tooltip>
+    </span>
   );
 }
 
