@@ -267,6 +267,8 @@ function DimensionDetailContent({
                           </Text>
                         </Flex>
                       </Tooltip>
+                    ) : data ? (
+                      <Text color="text-low">—</Text>
                     ) : null}
                   </TableCell>
                   <TableCell justify="end">
