@@ -21,15 +21,18 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { userId } = useUser();
   const indicatorFor = useExperimentStatusIndicator();
   const healthSettings = useHealthSettings();
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   const experiments = useExperiments();
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{ revisions: FeatureRevisionInterface[] }>(
     "/revision/feature?sparse=true",
   );
+  // Re-read the clock on every refresh, so a Safe Rollout that has since
+  // passed its planned duration shows up without a reload.
   const safeRollouts = useApi<{ safeRollouts: SafeRolloutInterface[] }>(
     "/safe-rollout",
+    { onSuccess: () => setNow(Date.now()) },
   );
 
   const featureMetaById = useMemo(
