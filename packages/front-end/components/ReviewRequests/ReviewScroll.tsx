@@ -2029,12 +2029,7 @@ export default function ReviewScroll({
           maxHeight="70vh"
           contentClassName={styles.publishPopover}
           trigger={
-            <div
-              className={clsx(
-                styles.ribbonActions,
-                inline && styles.ribbonActionsTight,
-              )}
-            >
+            <div className={styles.ribbonActions}>
               <Slot
                 render={ribbonActions}
                 with={{
