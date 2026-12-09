@@ -10,13 +10,13 @@ import clsx from "clsx";
 import { isDashboardEligibleAsProjectDefault } from "shared/enterprise";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
-import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
@@ -39,7 +39,6 @@ export default function DashboardPicker({
   onPick,
   onClearPick,
   onSetDefault,
-  onSetAsDefault,
 }: {
   dashboards: readonly HomeDashboardItem[];
   project: NamedProject | null;
@@ -48,17 +47,15 @@ export default function DashboardPicker({
   source: HomeDashboardSource | null;
   onPick: (dashboardId: string) => void;
   onClearPick: () => void;
-  // Opens the Set Project default dialog.
-  onSetDefault: (() => void) | null;
-  // Makes a dashboard the current Project's default, when the user may.
-  onSetAsDefault: ((dashboardId: string) => Promise<void>) | null;
+  // Opens the Set Project default dialog, with a dashboard chosen or not.
+  onSetDefault: ((dashboardId: string | null) => void) | null;
 }): ReactElement {
   const id = useId();
   const { getOwnerDisplay } = useUser();
+  const permissionsUtil = usePermissionsUtil();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
-  const [error, setError] = useState<string | null>(null);
 
   const { defaults, all } = useMemo(
     () =>
@@ -80,7 +77,6 @@ export default function DashboardPicker({
     setOpen(next);
     setQuery("");
     setActive(-1);
-    setError(null);
   };
   const pick = (dashboardId: string) => {
     onPick(dashboardId);
@@ -116,8 +112,9 @@ export default function DashboardPicker({
     const canSetAsDefault =
       !isDefault &&
       index === active &&
-      !!onSetAsDefault &&
+      !!onSetDefault &&
       !!project &&
+      permissionsUtil.canUpdateProject(project.id) &&
       isDashboardEligibleAsProjectDefault(d, project.id);
     return (
       <Flex
@@ -162,10 +159,12 @@ export default function DashboardPicker({
             size="xs"
             tabIndex={-1}
             stopPropagation
-            setError={setError}
-            onClick={() => onSetAsDefault(d.id)}
+            onClick={() => {
+              setOpenAndReset(false);
+              onSetDefault(d.id);
+            }}
           >
-            Set as default
+            Set as default…
           </Button>
         ) : null}
         {isSelected ? (
@@ -279,11 +278,6 @@ export default function DashboardPicker({
                 )}
               </Box>
             )}
-            {error ? (
-              <Box px="3" pb="2">
-                <HelperText status="error">{error}</HelperText>
-              </Box>
-            ) : null}
             <Flex
               align="center"
               justify="between"
@@ -317,7 +311,7 @@ export default function DashboardPicker({
                       disabled={!onSetDefault}
                       onClick={() => {
                         setOpenAndReset(false);
-                        onSetDefault?.();
+                        onSetDefault?.(null);
                       }}
                     >
                       Set Project default…

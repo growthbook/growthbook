@@ -14,12 +14,15 @@ import { type HomeDashboardItem, compareDashboardTitles } from "./dashboard";
 
 export default function SetProjectDefaultModal({
   initialProjectId,
+  initialDashboardId,
   editable,
   dashboards,
   onClose,
   onSaved,
 }: {
   initialProjectId: string | null;
+  // Preselects a dashboard instead of the Project's current default.
+  initialDashboardId: string | null;
   editable: Pick<ProjectInterface, "id" | "name" | "defaultDashboardId">[];
   dashboards: readonly HomeDashboardItem[];
   onClose: () => void;
@@ -36,8 +39,8 @@ export default function SetProjectDefaultModal({
       ? (initialProjectId ?? "")
       : (editable[0]?.id ?? ""),
   );
-  const [dashboardId, setDashboardId] = useState(() =>
-    currentDefaultId(projectId),
+  const [dashboardId, setDashboardId] = useState(
+    () => initialDashboardId ?? currentDefaultId(projectId),
   );
   const [confirmed, setConfirmed] = useState(false);
 
