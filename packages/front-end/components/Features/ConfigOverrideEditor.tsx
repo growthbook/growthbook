@@ -49,6 +49,7 @@ import {
   typeTokenFromValue,
   valueToDisplayString,
 } from "@/components/Configs/fieldSchema";
+import styles from "./ConfigOverrideEditor.module.scss";
 
 type ResolvedResponse = {
   effectiveSchema: SchemaField[];
@@ -64,6 +65,9 @@ type ResolvedResponse = {
 // clipping. The modest Value min keeps the grid from overflowing narrow
 // containers (e.g. an experiment variation arm).
 const GRID_TEMPLATE = "150px minmax(180px, 1fr) 110px 120px";
+
+// Put on what holds the rows, so they stack their values when it's narrow.
+export const overrideTableClass = styles.table;
 
 // A custom key picks how to enter a concrete value, so the schema-authoring
 // "Any" type (no value editor of its own) is dropped from its type picker.
@@ -534,6 +538,7 @@ export function OverrideRow({
   return (
     <Grid
       columns={GRID_TEMPLATE}
+      className={styles.grid}
       align="start"
       gapX="5"
       gapY="0"
@@ -570,8 +575,14 @@ export function OverrideRow({
         )}
       </Flex>
 
-      <Box style={{ minWidth: 0 }}>
-        {stacked ? <EditorBelowMarker /> : valueCell}
+      <Box className={styles.value} style={{ minWidth: 0 }}>
+        {stacked ? (
+          <Box className={styles.stackedMarker}>
+            <EditorBelowMarker />
+          </Box>
+        ) : (
+          valueCell
+        )}
       </Box>
 
       {isCustom ? (
@@ -721,9 +732,17 @@ export function ColumnHeaderRow({
     </Text>
   );
   return (
-    <Grid columns={GRID_TEMPLATE} gapX="5" pb="1" align="center">
+    <Grid
+      columns={GRID_TEMPLATE}
+      className={styles.grid}
+      gapX="5"
+      pb="1"
+      align="center"
+    >
       <Box style={{ minWidth: 0 }}>{label("Key")}</Box>
-      <Box style={{ minWidth: 0 }}>{label("Value")}</Box>
+      <Box className={styles.valueLabel} style={{ minWidth: 0 }}>
+        {label("Value")}
+      </Box>
       <Flex
         align="center"
         justify="between"
@@ -975,6 +994,7 @@ export default function ConfigOverrideEditor({
               <Box
                 p="3"
                 pb="0"
+                className={styles.table}
                 style={{
                   background: "var(--color-panel-solid)",
                   borderRadius: "var(--radius-2)",

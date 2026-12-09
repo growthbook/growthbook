@@ -1,3 +1,5 @@
+@use "../sheet";
+
 // Themes sets width: fit-content for horizontal scroll measurement. Force 100%
 // so the modal body stays vertical-only; wide children manage their own overflow.
 .bodyScrollArea :global(.rt-ScrollAreaViewport) > * {
@@ -17,5 +19,34 @@
     content: "";
     display: block;
     height: 0;
+  }
+}
+
+// The inset of the header, body and footer.
+.content {
+  --modal-gutter: var(--space-7);
+  --modal-top: var(--space-6);
+  --modal-bottom: 0px;
+}
+
+.fill {
+  width: calc(100vw - 32px);
+  height: calc(100vh - 32px);
+}
+
+// On a phone a modal is a sheet across the bottom, under the dimmed page.
+@media (max-width: 767px) {
+  @include sheet.sheet-layers(".content");
+
+  .content.content {
+    @include sheet.bottom-sheet;
+    --modal-gutter: var(--space-4);
+    --modal-top: var(--space-5);
+    --modal-bottom: env(safe-area-inset-bottom);
+  }
+
+  // Sized to the viewport elsewhere, so the whole sheet here.
+  .tall.tall {
+    height: calc(var(--sheet-viewport-height, 100dvh) * 0.85);
   }
 }

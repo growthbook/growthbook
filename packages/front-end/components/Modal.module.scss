@@ -2,3 +2,27 @@
 .modal-header-backgroundless.modal-header-backgroundless {
   background-color: transparent;
 }
+
+// On a phone a floating modal is a sheet across the bottom, under the dimmed
+// page. !important beats the sizes set inline.
+@media (max-width: 767px) {
+  .floating > :global(.modal-dialog) {
+    position: fixed;
+    inset: auto 0 var(--sheet-keyboard-inset, 0px);
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .floating :global(.modal-content) {
+    max-height: calc(var(--sheet-viewport-height, 100dvh) * 0.85) !important;
+    border-bottom: none;
+    border-radius: var(--radius-5) var(--radius-5) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .floating :global(.modal-body) {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
