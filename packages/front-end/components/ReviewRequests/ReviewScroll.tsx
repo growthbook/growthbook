@@ -1011,6 +1011,7 @@ function ReviewDecisions({
         : reviewPopover(
             <Button
               size="md"
+              variant="outline"
               color="red"
               icon={revisionStatusIcon("changes-requested")}
             >
