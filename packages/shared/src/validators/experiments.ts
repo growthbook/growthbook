@@ -281,13 +281,19 @@ export function getSwitchbackScheduleErrors(settings: {
   }
   const burnInValue = settings.switchbackBurnInValue ?? null;
   const burnIn =
-    burnInValue !== null && settings.switchbackBurnInUnit
-      ? scheduleValueToHours(burnInValue, settings.switchbackBurnInUnit)
+    burnInValue !== null
+      ? scheduleValueToHours(
+          burnInValue,
+          settings.switchbackBurnInUnit ?? "hours",
+        )
       : 0;
   const burnOutValue = settings.switchbackBurnOutValue ?? null;
   const burnOut =
-    burnOutValue !== null && settings.switchbackBurnOutUnit
-      ? scheduleValueToHours(burnOutValue, settings.switchbackBurnOutUnit)
+    burnOutValue !== null
+      ? scheduleValueToHours(
+          burnOutValue,
+          settings.switchbackBurnOutUnit ?? "hours",
+        )
       : 0;
   if (burnIn < 0) errors.push("Switchback burn-in can't be negative.");
   if (burnOut < 0) errors.push("Switchback burn-out can't be negative.");
@@ -906,6 +912,42 @@ export const apiExperimentAnalysisSettingsValidator = namedSchema(
         .boolean()
         .describe(
           "Whether this is a switchback experiment (the assignment switches between variations on a fixed time period.",
+        )
+        .optional(),
+      switchbackScheduleValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the switchback period length. Used with switchbackScheduleUnit.",
+        )
+        .optional(),
+      switchbackScheduleUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackScheduleValue.",
+        )
+        .optional(),
+      switchbackBurnInValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit.",
+        )
+        .optional(),
+      switchbackBurnInUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackBurnInValue.",
+        )
+        .optional(),
+      switchbackBurnOutValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit.",
+        )
+        .optional(),
+      switchbackBurnOutUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackBurnOutValue.",
         )
         .optional(),
       clusterSubUnitIdentifier: z

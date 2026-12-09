@@ -76843,6 +76843,39 @@ components:
           description: >-
             Whether this is a switchback experiment (the assignment switches
             between variations on a fixed time period.
+        switchbackScheduleValue:
+          type: number
+          description: >-
+            For switchback experiments, the switchback period length. Used with
+            switchbackScheduleUnit.
+        switchbackScheduleUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackScheduleValue.
+        switchbackBurnInValue:
+          type: number
+          description: >-
+            For switchback experiments, the burn-in duration discarded at the
+            start of each period. Used with switchbackBurnInUnit.
+        switchbackBurnInUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackBurnInValue.
+        switchbackBurnOutValue:
+          type: number
+          description: >-
+            For switchback experiments, the burn-out duration discarded at the
+            end of each period. Used with switchbackBurnOutUnit.
+        switchbackBurnOutUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackBurnOutValue.
         clusterSubUnitIdentifier:
           type: string
           description: >-

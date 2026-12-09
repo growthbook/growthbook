@@ -4243,6 +4243,24 @@ export async function toExperimentApiInterface(
       ...(experiment.isSwitchback !== undefined
         ? { isSwitchback: experiment.isSwitchback }
         : {}),
+      ...(experiment.switchbackScheduleValue !== undefined
+        ? { switchbackScheduleValue: experiment.switchbackScheduleValue }
+        : {}),
+      ...(experiment.switchbackScheduleUnit
+        ? { switchbackScheduleUnit: experiment.switchbackScheduleUnit }
+        : {}),
+      ...(experiment.switchbackBurnInValue !== undefined
+        ? { switchbackBurnInValue: experiment.switchbackBurnInValue }
+        : {}),
+      ...(experiment.switchbackBurnInUnit
+        ? { switchbackBurnInUnit: experiment.switchbackBurnInUnit }
+        : {}),
+      ...(experiment.switchbackBurnOutValue !== undefined
+        ? { switchbackBurnOutValue: experiment.switchbackBurnOutValue }
+        : {}),
+      ...(experiment.switchbackBurnOutUnit
+        ? { switchbackBurnOutUnit: experiment.switchbackBurnOutUnit }
+        : {}),
       ...(experiment.clusterSubUnitIdentifier
         ? { clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier }
         : {}),
