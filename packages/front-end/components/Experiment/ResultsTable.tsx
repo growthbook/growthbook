@@ -1195,13 +1195,24 @@ export default function ResultsTable({
                               ) : null}
                               {headerVariation ? (
                                 // The cell pads its title 2px more than the
-                                // column labels this one lines up with.
-                                <Box ml="auto" pl="2" mb="-2px" minWidth="0">
-                                  <VariationLabel
-                                    number={headerVariation.index}
-                                    name={headerVariation.name}
-                                    size="sm"
-                                  />
+                                // column labels this one lines up with. Over
+                                // a folded variation column the chooser keeps
+                                // that column's place: its width, less the 4px
+                                // this cell's padding sets it further left.
+                                <Box
+                                  ml="auto"
+                                  pl="2"
+                                  mb="-2px"
+                                  minWidth="0"
+                                  flexShrink={variationFolded ? "0" : undefined}
+                                  style={{
+                                    width: variationFolded
+                                      ? variationColumnWidth * tableCellScale -
+                                        4
+                                      : undefined,
+                                  }}
+                                >
+                                  {variationChooser}
                                 </Box>
                               ) : null}
                             </div>
@@ -1221,7 +1232,9 @@ export default function ResultsTable({
                               noStickyHeader,
                             })}
                           >
-                            {variationChooser}
+                            {/* The chooser heads the value column when there
+                                is one, which outlasts filtering to two. */}
+                            {!showVariationColumn && variationChooser}
                           </th>
                         )}
                         {dimensionColumn && (
@@ -1262,7 +1275,7 @@ export default function ResultsTable({
                               noStickyHeader,
                             })}
                           >
-                            {rowsLayout ? "Value" : variationChooser}
+                            {variationChooser}
                           </th>
                         )}
                         {columnsToDisplay.includes("Chance to Win") && (
