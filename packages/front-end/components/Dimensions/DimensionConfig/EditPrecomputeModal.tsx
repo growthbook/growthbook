@@ -46,7 +46,10 @@ export function getExposureDimensionPrecomputeDisabledReason({
   hasPipeline,
   hasPipelineFeature,
 }: {
-  row: Pick<DimensionConfigRow, "name" | "dimension" | "exposureQueryIds">;
+  row: Pick<
+    DimensionConfigRow,
+    "name" | "dimension" | "exposureQueryIds" | "precompute"
+  >;
   // Whether it's pre-computed in the draft
   checked: boolean;
   datasource: DataSourceInterfaceWithParams;
@@ -77,6 +80,7 @@ export function getExposureDimensionPrecomputeDisabledReason({
     hasPipeline && datasource.settings.pipelineSettings?.mode === "incremental";
   if (
     checked ||
+    row.precompute ||
     hasIncrementalRefresh ||
     getQueriesWithValues(row, datasource).length
   ) {
@@ -162,7 +166,8 @@ export default function EditPrecomputeModal({
     if (!permissionsUtil.canUpdateDimension(dimension, dimension)) {
       return "You don't have permission to edit this dimension.";
     }
-    if (checked(row)) return null;
+    // Only turning on an unsaved dimension is blocked, so a change can be undone
+    if (checked(row) || row.precompute) return null;
     if (!hasPipeline) {
       if (!datasource.properties?.supportsWritingTables) {
         return `${datasource.name} doesn't support Pipeline Mode, so its SQL dimensions can't be pre-computed.`;
