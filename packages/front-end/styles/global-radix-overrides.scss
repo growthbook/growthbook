@@ -443,6 +443,8 @@
 // SegmentedControl
 .rt-SegmentedControlRoot.gb-segmented-control {
   --gb-segmented-control-track: var(--gray-a2);
+  // How far inside the track the selected segment sits.
+  --gb-segmented-control-inset: 3px;
   --segmented-control-border-radius: var(--radius-2);
   --segmented-control-indicator-background-color: var(--color-panel-solid);
   color: var(--gray-11);
@@ -472,7 +474,7 @@
     display: none;
   }
   .rt-SegmentedControlIndicator::before {
-    inset: 3px;
+    inset: var(--gb-segmented-control-inset);
     border-radius: var(--radius-1);
     box-shadow: var(--shadow-1);
   }
@@ -526,11 +528,14 @@
   }
 }
 
-// No track or border of its own; the selected segment is unchanged.
+// No track or border of its own; the selected segment is unchanged. With no
+// track to see, the selected segment is its edge, so it lines up with the
+// boxes around it.
 .rt-SegmentedControlRoot.gb-segmented-control--borderless {
   --gb-segmented-control-track: transparent;
   background-color: transparent;
   box-shadow: none;
+  margin-inline: calc(-1 * var(--gb-segmented-control-inset));
 }
 
 .rt-SegmentedControlRoot.gb-segmented-control--wrap {
