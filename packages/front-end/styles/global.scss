@@ -879,6 +879,14 @@ pre {
       height: 0 !important;
     }
   }
+  // Badges can render nothing; then their line takes no room, nor does the
+  // row under the name if nothing else is on it.
+  .details-badge-line:not(:has(.details-badges *)):not(:has(.details-aside)),
+  .details-title-side:not(:has(.details-badges *)):not(
+      :has(.details-title-buttons)
+    ):not(:has(.details-aside)) {
+    display: none !important;
+  }
   .details-title-buttons {
     flex: 1 1 100%;
     margin-right: 0 !important;

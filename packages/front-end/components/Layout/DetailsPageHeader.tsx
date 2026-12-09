@@ -139,6 +139,7 @@ export function DetailsPageTitleBar({
               align="center"
               gapX="4"
               gapY={lineBadges ? "3" : "2"}
+              className="details-title-side"
               minHeight={lineBadges ? undefined : "var(--space-6)"}
               {...(lineBadges || (narrow && actions)
                 ? // Always under the title on a phone, the badges' line above
@@ -180,12 +181,23 @@ export function DetailsPageTitleBar({
                   flexBasis="100%"
                   minWidth="0"
                   mt="-1"
+                  className="details-badge-line"
                 >
-                  <Flex align="center" gap="2" wrap="wrap">
+                  <Flex
+                    align="center"
+                    gap="2"
+                    wrap="wrap"
+                    className="details-badges"
+                  >
                     {lineBadges}
                   </Flex>
                   {aside ? (
-                    <Flex align="center" minWidth="0" ml="auto">
+                    <Flex
+                      align="center"
+                      minWidth="0"
+                      ml="auto"
+                      className="details-aside"
+                    >
                       {aside}
                     </Flex>
                   ) : null}
