@@ -21,8 +21,8 @@ const NO_POPULATION = "__none__";
 
 /**
  * Picks the saved Population a metric chart is limited to, with the messages
- * that explain why one can't be used. Renders nothing unless the chart's
- * metrics can take a Population or one is already set.
+ * that explain why one can't be used. Renders nothing unless a Population
+ * fits the chart or one is already applied.
  */
 export default function PopulationPicker({
   unit,
@@ -150,10 +150,7 @@ export default function PopulationPicker({
   // Keep the picker visible while a Population is set so it can be cleared,
   // even with the flag off. Otherwise hide it when only None would be listed.
   const showPicker =
-    (populationsEnabled &&
-      populationFactTableId !== null &&
-      populationOptions.length > 0) ||
-    hasPopulation;
+    (populationsEnabled && populationOptions.length > 0) || hasPopulation;
   if (!showPicker) return null;
 
   const populationViolations = getPopulationViolations();
@@ -171,11 +168,7 @@ export default function PopulationPicker({
         placeholder="Loading..."
         // Without a list or an identifier type, None stays selectable while a
         // Population is applied, so the chart is never stuck filtered by one.
-        disabled={
-          (!unit && !hasPopulation) ||
-          populationsLoading ||
-          (!hasPopulationList && !hasPopulation)
-        }
+        disabled={(!unit && !hasPopulation) || populationsLoading}
         error={
           unit || hasPopulation
             ? undefined
