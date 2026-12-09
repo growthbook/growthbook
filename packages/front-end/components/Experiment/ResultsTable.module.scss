@@ -100,6 +100,13 @@
     box-shadow: none;
   }
 
+  // A hovered metric's shadow falls on its neighbours, whose solid name cells
+  // would otherwise cover it.
+  .clickableRow:hover {
+    position: relative;
+    z-index: 1;
+  }
+
   tr.clickableCells {
     cursor: pointer;
 
