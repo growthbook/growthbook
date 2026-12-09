@@ -1540,7 +1540,7 @@ describe("attribution across callers", () => {
       expect(recent.map((a) => a.entity.id)).toContain("checkout-flow");
     });
 
-    it("keeps older items in recent activity after many edits to one item", async () => {
+    it("lists each item once in recent activity, at its latest action", async () => {
       const start = Date.now();
       await insertAudit({
         organization: ORG_ID,
@@ -1562,7 +1562,14 @@ describe("attribution across callers", () => {
         dana.id,
         ORG_ID,
       );
-      expect(recent.map((a) => a.entity.id)).toContain("older-flag");
+      expect(
+        recent
+          .filter((a) => ["busy-flag", "older-flag"].includes(a.entity.id))
+          .map((a) => [a.entity.id, new Date(a.dateCreated).getTime()]),
+      ).toEqual([
+        ["busy-flag", start + 11],
+        ["older-flag", start - 60_000],
+      ]);
     });
   });
 });
