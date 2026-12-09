@@ -427,23 +427,23 @@ describe("planSends", () => {
       rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
       def: def("reviews.requested"),
       settingsByUser: new Map([
-        ["u_sam", optedIn],
+        ["u_bryce", optedIn],
         ["u_priya", optedIn],
       ]),
-      teamOptIns: new Map([["team_a", ["u_sam", "u_priya"]]]),
+      teamOptIns: new Map([["team_a", ["u_bryce", "u_priya"]]]),
       orgEnabled: {},
       actorUserId: "u_priya",
       org: {
         members: [
           { id: "u_guy" },
-          { id: "u_sam", teams: ["team_a"] },
+          { id: "u_bryce", teams: ["team_a"] },
           { id: "u_priya", teams: ["team_a"] },
         ],
       },
     });
     expect(plans).toEqual([
       { rowId: "ntf_u", userId: "u_guy", channel: "slack-dm" },
-      { rowId: "ntf_t", userId: "u_sam", channel: "email" },
+      { rowId: "ntf_t", userId: "u_bryce", channel: "email" },
     ]);
   });
 
@@ -452,11 +452,11 @@ describe("planSends", () => {
       rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
       def: def("reviews.requested"),
       // Their saved team choice outlives their membership.
-      settingsByUser: new Map([["u_sam", optedIn]]),
-      teamOptIns: new Map([["team_a", ["u_sam"]]]),
+      settingsByUser: new Map([["u_bryce", optedIn]]),
+      teamOptIns: new Map([["team_a", ["u_bryce"]]]),
       orgEnabled: {},
       actorUserId: null,
-      org: { members: [{ id: "u_sam", teams: [] }] },
+      org: { members: [{ id: "u_bryce", teams: [] }] },
     });
     expect(plans).toEqual([]);
   });
@@ -494,7 +494,7 @@ describe("rowPushChannels", () => {
       rowPushChannels({ ...base, row: row(), userId: "u_guy", teamIds: [] }),
     ).toEqual(["slack-dm"]);
     expect(
-      rowPushChannels({ ...base, row: row(), userId: "u_sam", teamIds: [] }),
+      rowPushChannels({ ...base, row: row(), userId: "u_bryce", teamIds: [] }),
     ).toEqual([]);
     const teamRow = row({ recipient: platform });
     const viaTeam = {
@@ -505,7 +505,7 @@ describe("rowPushChannels", () => {
         teamAsks: [{ teamId: "team_platform", channels: ["email" as const] }],
       },
       row: teamRow,
-      userId: "u_sam",
+      userId: "u_bryce",
     };
     expect(rowPushChannels({ ...viaTeam, teamIds: ["team_platform"] })).toEqual(
       ["email"],
@@ -540,9 +540,9 @@ describe("rowPushChannels", () => {
 describe("currentTeamIds", () => {
   it("reads a member's teams, and null for someone not in the org", () => {
     const org = {
-      members: [{ id: "u_sam", teams: ["team_a"] }, { id: "u_ana" }],
+      members: [{ id: "u_bryce", teams: ["team_a"] }, { id: "u_ana" }],
     };
-    expect(currentTeamIds(org, "u_sam")).toEqual(["team_a"]);
+    expect(currentTeamIds(org, "u_bryce")).toEqual(["team_a"]);
     expect(currentTeamIds(org, "u_ana")).toEqual([]);
     expect(currentTeamIds(org, "u_gone")).toBe(null);
   });

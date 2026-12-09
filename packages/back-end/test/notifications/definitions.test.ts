@@ -42,7 +42,7 @@ import {
   platform,
   priya,
   row,
-  sam,
+  bryce,
   storedEvent,
 } from "./fixtures";
 
@@ -130,7 +130,7 @@ describe("toRevisionEvent", () => {
     const stored = storedEvent(
       "approved",
       featurePayload({
-        contributors: ["u_sam", "u_priya"],
+        contributors: ["u_bryce", "u_priya"],
         reviewer: { type: "dashboard", id: "u_guy" },
         reviewComment: BODY,
         commentId: "c1",
@@ -150,7 +150,7 @@ describe("toRevisionEvent", () => {
       actorId: "u_guy",
       entity,
       authorId: "u_priya",
-      contributorIds: ["u_sam"],
+      contributorIds: ["u_bryce"],
       requestedReviewers: [guy, platform],
       added: [],
       removed: [],
@@ -240,7 +240,7 @@ describe.each<{
         actorId: "u_guy",
         fulfilledTeamIds: ["team_platform"],
       }),
-    rows: ["reviews.verdict user:u_priya", "reviews.verdict user:u_sam"],
+    rows: ["reviews.verdict user:u_priya", "reviews.verdict user:u_bryce"],
     rules: [
       "close mentions.created by reviewer",
       "close reviews.requested by reviewer",
@@ -259,7 +259,7 @@ describe.each<{
     rows: [
       "mentions.created user:u_ana #c1",
       "reviews.verdict user:u_priya",
-      "reviews.verdict user:u_sam",
+      "reviews.verdict user:u_bryce",
     ],
     rules: [
       "close mentions.created by reviewer",
@@ -273,7 +273,7 @@ describe.each<{
         actor: dashboardUser("u_guy"),
         actorId: "u_guy",
       }),
-    rows: ["reviews.retracted user:u_priya", "reviews.retracted user:u_sam"],
+    rows: ["reviews.retracted user:u_priya", "reviews.retracted user:u_bryce"],
     rules: ["reopen reviews.requested by reviewer"],
   },
   {
@@ -283,12 +283,12 @@ describe.each<{
         actor: dashboardUser("u_guy"),
         actorId: "u_guy",
         commentId: "c1",
-        mentioned: [ana, sam],
+        mentioned: [ana, bryce],
         reviewComment: BODY,
       }),
     rows: [
       "mentions.created user:u_ana #c1",
-      "mentions.created user:u_sam #c1",
+      "mentions.created user:u_bryce #c1",
       "reviews.commented team:team_platform #c1",
       "reviews.commented user:u_priya #c1",
     ],
@@ -333,7 +333,7 @@ describe.each<{
     rows: [
       `reviews.${verb} team:team_platform`,
       `reviews.${verb} user:u_guy`,
-      `reviews.${verb} user:u_sam`,
+      `reviews.${verb} user:u_bryce`,
     ],
     rules: [
       "close mentions.created by entity",
@@ -346,7 +346,7 @@ describe.each<{
   })),
 ])("$name", ({ event, rows, rules }) => {
   it("writes and closes the expected rows", () => {
-    expect(outcome(event())).toEqual({ rows, rules });
+    expect(outcome(event())).toEqual({ rows: [...rows].sort(), rules });
   });
 });
 
@@ -401,7 +401,11 @@ describe("rendering from the event", () => {
         stale: true,
         dateCreated: new Date("2026-10-19T10:00:00Z"),
       },
-      { userId: "u_sam", decision: "changes-requested" as const, stale: false },
+      {
+        userId: "u_bryce",
+        decision: "changes-requested" as const,
+        stale: false,
+      },
     ];
     expect(
       render("reviews.verdict", edited, priya, hydrated({ verdicts })),
@@ -455,7 +459,7 @@ describe("rendering from the event", () => {
   it("derives the reason from the event and the definition", () => {
     const e = ev("commented");
     expect(reasonFor("reviews.commented", e, priya)).toBe("author");
-    expect(reasonFor("reviews.commented", e, sam)).toBe("contributor");
+    expect(reasonFor("reviews.commented", e, bryce)).toBe("contributor");
     expect(reasonFor("reviews.commented", e, platform)).toBe("team");
     expect(reasonFor("reviews.requested", e, guy)).toBe("direct");
     expect(reasonFor("mentions.created", e, priya)).toBe("mention");
@@ -705,8 +709,8 @@ describe("center read helpers", () => {
   });
 
   it("reads a row as unread until I am in its readBy", () => {
-    const read = { ...team, readBy: ["u_sam"] };
-    expect(isUnread(read, "u_sam")).toBe(false);
+    const read = { ...team, readBy: ["u_bryce"] };
+    expect(isUnread(read, "u_bryce")).toBe(false);
     expect(isUnread(read, "u_guy")).toBe(true);
   });
 
