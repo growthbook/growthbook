@@ -5,15 +5,13 @@ import {
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
+  BlockSizeConfig,
+  getBigNumberTileCount,
   getBigNumberTilesHeight,
   getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
-import {
-  datasetHasValues,
-  isBigNumberTiles,
-  type ExplorationConfig,
-} from "shared/validators";
+import { isBigNumberTiles } from "shared/validators";
 
 export type BlockInsertionPlacement = "before" | "after" | "gap";
 
@@ -325,20 +323,14 @@ export function getBigNumberTilesBlockHeight(
   tileCount: number,
   layout: { w: number; h: number },
 ): number {
-  const neededHeight = getBigNumberTilesHeight(tileCount);
   return tileCount <= BIG_NUMBER_TILES_MAX_COLUMNS &&
     layout.w === DASHBOARD_GRID_COLS
-    ? Math.min(layout.h, neededHeight)
-    : Math.max(layout.h, neededHeight);
+    ? Math.min(layout.h, getBigNumberTilesHeight(tileCount))
+    : growToFitTiles(tileCount, layout.h);
 }
 
-type BigNumberTilesConfig = Pick<
-  ExplorationConfig,
-  "chartType" | "chartSettings" | "dataset"
->;
-
-const tileCount = (config: BigNumberTilesConfig) =>
-  datasetHasValues(config.dataset) ? config.dataset.values.length : 0;
+const growToFitTiles = (tileCount: number, h: number) =>
+  Math.max(h, getBigNumberTilesHeight(tileCount));
 
 /**
  * The block height after a config edit, or null to keep it: set when a block
@@ -346,16 +338,17 @@ const tileCount = (config: BigNumberTilesConfig) =>
  * Only the switch can shrink the block; later edits keep a height the user set.
  */
 export function getBigNumberTilesHeightAfterEdit(
-  prev: BigNumberTilesConfig | undefined,
-  next: BigNumberTilesConfig,
+  prev: BlockSizeConfig | undefined,
+  next: BlockSizeConfig,
   layout: { w: number; h: number },
 ): number | null {
   if (!isBigNumberTiles(next)) return null;
   if (!prev || !isBigNumberTiles(prev)) {
-    return getBigNumberTilesBlockHeight(tileCount(next), layout);
+    return getBigNumberTilesBlockHeight(getBigNumberTileCount(next), layout);
   }
-  if (tileCount(prev) === tileCount(next)) return null;
-  return Math.max(layout.h, getBigNumberTilesHeight(tileCount(next)));
+  const count = getBigNumberTileCount(next);
+  if (getBigNumberTileCount(prev) === count) return null;
+  return growToFitTiles(count, layout.h);
 }
 
 export function gridRectToPixels({
