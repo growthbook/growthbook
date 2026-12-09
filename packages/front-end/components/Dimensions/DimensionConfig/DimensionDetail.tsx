@@ -142,8 +142,8 @@ function DimensionDetailContent({
   const editingEntry = editing?.dimensions.find(
     (d) => d.dimension === dimension,
   );
-  // Saving a refresh fills every Top Values column it covers, so a column's
-  // first values can turn pre-compute on even when another column is edited
+  // Saving a refresh fills every Top Values column it covers, so a column with
+  // no setting can be turned on even when another column is edited
   const editingQuery = exposureQueries.find((q) => q.id === editingQueryId);
   const runTurnsOnPrecompute =
     !!editingQuery &&
@@ -154,9 +154,9 @@ function DimensionDetailContent({
           getExperimentDimensionKey(c),
         ) &&
         !getColumnsWithValues(editingQuery).has(c) &&
-        datasource.settings.exposureDimensionSettings?.find(
+        !datasource.settings.exposureDimensionSettings?.some(
           (s) => s.dimension === getExperimentDimensionKey(c),
-        )?.precompute !== true,
+        ),
     );
 
   return (
@@ -217,14 +217,14 @@ function DimensionDetailContent({
           </TableHeader>
           <TableBody>
             {queriesWithColumn.map((q) => {
-              // A column's first values turn pre-compute on once settings are
-              // confirmed, which changes the Data Source's settings
+              // First values turn pre-compute on for a column with no setting
+              // yet, which changes the Data Source's settings
               const turnsOnPrecompute = (query: typeof q) =>
                 !!datasource.settings.exposureDimensionSettingsConfirmed &&
                 !getColumnsWithValues(query).has(column) &&
-                datasource.settings.exposureDimensionSettings?.find(
+                !datasource.settings.exposureDimensionSettings?.some(
                   (s) => s.dimension === dimension,
-                )?.precompute !== true;
+                );
               const values = data?.queries.find((v) => v.source.id === q.id);
               const entry = values?.dimensions.find(
                 (d) => d.dimension === dimension,

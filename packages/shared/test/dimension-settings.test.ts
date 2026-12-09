@@ -233,12 +233,13 @@ describe("deriving dimension settings", () => {
 });
 
 describe("syncExposureDimensionSettingsWithSavedValues", () => {
-  it("turns on only columns that get their first values", () => {
+  it("post-stratifies first values without overriding a column turned off", () => {
     const previous = makeQuery(
       "q",
       [
         ["kept", 2],
         ["fresh", 0],
+        ["off", 0],
       ],
       { postStratificationDimensions: [] },
     );
@@ -247,6 +248,7 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
       [
         ["kept", 5],
         ["fresh", 3],
+        ["off", 3],
         ["added", 1],
       ],
       { postStratificationDimensions: [] },
@@ -256,7 +258,8 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
         settings: {
           exposureDimensionSettings: [
             { dimension: "exp:kept", precompute: false },
-            { dimension: "exp:fresh", precompute: false },
+            { dimension: "exp:fresh", precompute: true },
+            { dimension: "exp:off", precompute: false },
           ],
         },
         previous,
@@ -266,6 +269,7 @@ describe("syncExposureDimensionSettingsWithSavedValues", () => {
       exposureDimensionSettings: [
         { dimension: "exp:kept", precompute: false },
         { dimension: "exp:fresh", precompute: true },
+        { dimension: "exp:off", precompute: false },
         { dimension: "exp:added", precompute: true },
       ],
       postStratificationDimensions: ["exp:fresh", "exp:added"],

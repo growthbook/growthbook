@@ -372,7 +372,7 @@ describe("saveDimensionValues", () => {
     ]);
   });
 
-  it("pre-computes a column's first values once settings are confirmed, with permission on the Data Source", async () => {
+  it("keeps a column turned off when it gets its first values", async () => {
     await seedValues({ confirmed: true, queryProjects: ["p1"] });
     const update: DimensionValuesUpdate = {
       source,
@@ -381,21 +381,15 @@ describe("saveDimensionValues", () => {
       values: ["Edge"],
     };
 
-    // Can edit the query through its project, but not the Data Source
-    await expect(saveValues([update], "engineer", "admin")).rejects.toThrow(
-      "You do not have permission",
-    );
-    await saveValues([update]);
+    // Settings don't change, so editing the query through its project is enough
+    await saveValues([update], "engineer", "admin");
 
     const { settings, query } = await storedQuery();
     expect(settings?.exposureDimensionSettings).toContainEqual({
       dimension: "exp:browser",
-      precompute: true,
+      precompute: false,
     });
-    expect(query?.postStratificationDimensions).toEqual([
-      "exp:country",
-      "exp:browser",
-    ]);
+    expect(query?.postStratificationDimensions).toEqual(["exp:country"]);
   });
 });
 

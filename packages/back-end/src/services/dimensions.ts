@@ -945,8 +945,8 @@ function assertCanUpdateExposureQuery(
 }
 
 // For save paths that write values. Once a Data Source's settings are
-// confirmed, a column that gets its first values is pre-computed and
-// post-stratified, as it was before the settings were explicit. Mutates
+// confirmed, a column that gets its first values is post-stratified if it's
+// pre-computed, and pre-computed if it has no setting yet. Mutates
 // `settings`, which holds the query as updated.
 export function syncDimensionSettingsWithSavedValues({
   context,
