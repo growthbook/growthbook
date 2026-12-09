@@ -1077,6 +1077,313 @@ describe("snapshot planning", () => {
     expect(snapshotSettings.clusterLevelMetricIds).toBeUndefined();
   });
 
+  describe("switchback report settings", () => {
+    const switchbackScheduleOverrides = {
+      isSwitchback: true,
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours" as const,
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours" as const,
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours" as const,
+    };
+
+    function makeUserSwitchbackFixture() {
+      const datasource = makeDatasource({
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "exposure_user",
+                name: "Users",
+                userIdType: "user_id",
+                query: "SELECT * FROM exposures",
+                dimensions: [],
+              },
+            ],
+          },
+        } as unknown as DataSourceInterface["settings"],
+      });
+      const factTable = factTableFactory.build({
+        id: "ft_user",
+        userIdTypes: ["user_id"],
+      });
+      const factTableMap = new Map([[factTable.id, factTable]]) as FactTableMap;
+      const metric = factMetricFactory.build({
+        id: "m_goal",
+        numerator: { factTableId: "ft_user" },
+      });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const settingsForSnapshotMetrics = [
+        getMetricSnapshotSettings({
+          metric,
+          denominatorMetrics: [],
+          experimentRegressionAdjustmentEnabled: false,
+        }).metricSnapshotSettings,
+      ];
+      return {
+        datasource,
+        factTableMap,
+        metricMap,
+        settingsForSnapshotMetrics,
+      };
+    }
+
+    function buildUserSwitchbackReportSettings({
+      experiment,
+      dimensions = [],
+    }: {
+      experiment?: ExperimentInterface | null;
+      dimensions?: string[];
+    }) {
+      const {
+        datasource,
+        factTableMap,
+        metricMap,
+        settingsForSnapshotMetrics,
+      } = makeUserSwitchbackFixture();
+      return getReportSnapshotSettings({
+        report: {
+          experimentAnalysisSettings: {
+            exposureQueryId: "exposure_user",
+            goalMetrics: ["m_goal"],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [{ key: "0" }, { key: "1" }],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        analysisSettings: makeAnalysisSettings({ dimensions }),
+        phaseIndex: 0,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+        experiment,
+      });
+    }
+
+    it("carries user-level switchback settings so period SQL runs", () => {
+      const snapshotSettings = buildUserSwitchbackReportSettings({
+        experiment: makeExperiment(switchbackScheduleOverrides),
+      });
+      expect(snapshotSettings.switchbackSettings).toEqual({
+        periodHours: 24,
+        burnInHours: 1,
+        burnOutHours: 1,
+        randomizationUnit: "user",
+      });
+    });
+
+    it("leaves switchbackSettings off for a non-switchback experiment", () => {
+      const snapshotSettings = buildUserSwitchbackReportSettings({
+        experiment: makeExperiment(),
+      });
+      expect(snapshotSettings.switchbackSettings).toBeUndefined();
+    });
+
+    it("allows a unit-level dimension breakdown on a user switchback", () => {
+      const snapshotSettings = buildUserSwitchbackReportSettings({
+        experiment: makeExperiment(switchbackScheduleOverrides),
+        dimensions: ["exp:country"],
+      });
+      expect(snapshotSettings.switchbackSettings?.randomizationUnit).toBe(
+        "user",
+      );
+    });
+
+    it("rejects a non-unit dimension breakdown on a switchback", () => {
+      expect(() =>
+        buildUserSwitchbackReportSettings({
+          experiment: makeExperiment(switchbackScheduleOverrides),
+          dimensions: ["pre:date"],
+        }),
+      ).toThrow(/unit-level dimension breakdowns/);
+    });
+
+    it("marks a cluster switchback as cluster-randomized", () => {
+      const datasource = makeDatasource({
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "exposure_region",
+                name: "Regions",
+                userIdType: "region_id",
+                userIdTypes: ["region_id", "user_id"],
+                query: "SELECT * FROM exposures",
+                dimensions: [],
+              },
+            ],
+          },
+        } as unknown as DataSourceInterface["settings"],
+      });
+      const factTable = factTableFactory.build({
+        id: "ft_subunit",
+        userIdTypes: ["user_id"],
+      });
+      const factTableMap = new Map([[factTable.id, factTable]]) as FactTableMap;
+      const metric = factMetricFactory.build({
+        id: "m_goal",
+        numerator: { factTableId: "ft_subunit" },
+      });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const settingsForSnapshotMetrics = [
+        getMetricSnapshotSettings({
+          metric,
+          denominatorMetrics: [],
+          experimentRegressionAdjustmentEnabled: false,
+        }).metricSnapshotSettings,
+      ];
+
+      const snapshotSettings = getReportSnapshotSettings({
+        report: {
+          experimentAnalysisSettings: {
+            exposureQueryId: "exposure_region",
+            exposureQueryIdentifierType: "region_id",
+            isClusterExperiment: true,
+            clusterSubUnitIdentifier: "user_id",
+            goalMetrics: ["m_goal"],
+            secondaryMetrics: [],
+            guardrailMetrics: [],
+            metricOverrides: [],
+          },
+          experimentMetadata: {
+            phases: [{ variationWeights: [0.5, 0.5] }],
+            variations: [{ key: "0" }, { key: "1" }],
+          },
+        } as unknown as ExperimentSnapshotReportInterface,
+        analysisSettings: makeAnalysisSettings(),
+        phaseIndex: 0,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+        experiment: makeExperiment(switchbackScheduleOverrides),
+      });
+
+      expect(snapshotSettings.switchbackSettings?.randomizationUnit).toBe(
+        "cluster",
+      );
+    });
+
+    it("refuses any dimension breakdown on a cluster switchback", () => {
+      const datasource = makeDatasource({
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "exposure_region",
+                name: "Regions",
+                userIdType: "region_id",
+                userIdTypes: ["region_id", "user_id"],
+                query: "SELECT * FROM exposures",
+                dimensions: [],
+              },
+            ],
+          },
+        } as unknown as DataSourceInterface["settings"],
+      });
+      const factTable = factTableFactory.build({
+        id: "ft_subunit",
+        userIdTypes: ["user_id"],
+      });
+      const factTableMap = new Map([[factTable.id, factTable]]) as FactTableMap;
+      const metric = factMetricFactory.build({
+        id: "m_goal",
+        numerator: { factTableId: "ft_subunit" },
+      });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const settingsForSnapshotMetrics = [
+        getMetricSnapshotSettings({
+          metric,
+          denominatorMetrics: [],
+          experimentRegressionAdjustmentEnabled: false,
+        }).metricSnapshotSettings,
+      ];
+
+      expect(() =>
+        getReportSnapshotSettings({
+          report: {
+            experimentAnalysisSettings: {
+              exposureQueryId: "exposure_region",
+              exposureQueryIdentifierType: "region_id",
+              isClusterExperiment: true,
+              clusterSubUnitIdentifier: "user_id",
+              goalMetrics: ["m_goal"],
+              secondaryMetrics: [],
+              guardrailMetrics: [],
+              metricOverrides: [],
+            },
+            experimentMetadata: {
+              phases: [{ variationWeights: [0.5, 0.5] }],
+              variations: [{ key: "0" }, { key: "1" }],
+            },
+          } as unknown as ExperimentSnapshotReportInterface,
+          analysisSettings: makeAnalysisSettings({
+            dimensions: ["exp:country"],
+          }),
+          phaseIndex: 0,
+          orgPriorSettings: undefined,
+          settingsForSnapshotMetrics,
+          metricMap,
+          factTableMap,
+          metricGroups: [],
+          datasource,
+          experiment: makeExperiment(switchbackScheduleOverrides),
+        }),
+      ).toThrow(/don't support dimension breakdowns yet/);
+    });
+
+    it("carries user-level switchback settings for legacy report args", () => {
+      const metric = factMetricFactory.build({ id: "m_goal" });
+      const metricMap = new Map<string, ExperimentMetricInterface>([
+        [metric.id, metric],
+      ]);
+      const args: LegacyExperimentReportArgs = {
+        trackingKey: "experiment",
+        datasource: "ds_123",
+        exposureQueryId: "exposure",
+        startDate: new Date(),
+        variations: [
+          { id: "0", index: 0, name: "Control", weight: 0.5 },
+          { id: "1", index: 1, name: "Treatment", weight: 0.5 },
+        ],
+        goalMetrics: ["m_goal"],
+        secondaryMetrics: [],
+        guardrailMetrics: [],
+        decisionFrameworkSettings: {},
+      };
+
+      const { snapshotSettings } = getSnapshotSettingsFromReportArgs(
+        args,
+        metricMap,
+        undefined,
+        makeExperiment(switchbackScheduleOverrides),
+      );
+
+      expect(snapshotSettings.switchbackSettings).toEqual({
+        periodHours: 24,
+        burnInHours: 1,
+        burnOutHours: 1,
+        randomizationUnit: "user",
+      });
+    });
+  });
+
   it("rejects a snapshot for an experiment with no metrics without persisting a record", async () => {
     await expect(
       startExperimentResultsUpdate({

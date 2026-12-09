@@ -15,6 +15,8 @@ import {
   getAllExpandedMetricIdsFromExperiment,
   getAllMetricSettingsForSnapshot,
   getClusterSubUnit,
+  getSwitchbackScheduleHours,
+  isSwitchbackBreakdownDimensionId,
   expandMetricGroups,
   expandDerivedMetricsInMap,
   parseSliceMetricId,
@@ -49,6 +51,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  SnapshotSwitchbackSettings,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -195,6 +198,13 @@ export function getSnapshotSettingsFromReportArgs(
       weight: v.weight,
     })),
     coverage: args.coverage,
+    // Legacy report args don't carry cluster config, so a switchback here is
+    // always user-randomized.
+    switchbackSettings: getReportSwitchbackSettings({
+      experiment,
+      clusterSubUnitIdentifier: undefined,
+      dimensions: args.dimension ? [args.dimension] : [],
+    }),
   };
   const analysisSettings = getAnalysisSettingsFromReportArgs(expandedArgs);
 
@@ -332,6 +342,44 @@ export function getForcedWindowSettings(
   }
 
   return undefined;
+}
+
+export function getReportSwitchbackSettings({
+  experiment,
+  clusterSubUnitIdentifier,
+  dimensions,
+}: {
+  experiment?: ExperimentInterface | null;
+  clusterSubUnitIdentifier?: string;
+  dimensions: string[];
+}): SnapshotSwitchbackSettings | undefined {
+  if (!experiment?.isSwitchback) return undefined;
+
+  for (const dimension of dimensions) {
+    const isUserRandomized = !clusterSubUnitIdentifier;
+    if (!isUserRandomized) {
+      throw new Error(
+        "Cluster/region switchback experiments don't support dimension breakdowns yet.",
+      );
+    }
+    if (!isSwitchbackBreakdownDimensionId(dimension)) {
+      throw new Error(
+        "Switchback experiments support only unit-level dimension breakdowns " +
+          "(user or exposure-query dimensions). Date, metric-date, and " +
+          "activation dimensions, which split a unit across values, aren't allowed.",
+      );
+    }
+  }
+
+  const switchbackSchedule = getSwitchbackScheduleHours(experiment);
+  if (!switchbackSchedule) return undefined;
+
+  return {
+    periodHours: switchbackSchedule.periodHours,
+    burnInHours: switchbackSchedule.burnInHours,
+    burnOutHours: switchbackSchedule.burnOutHours,
+    randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+  };
 }
 
 export function getMetricForSnapshot({
@@ -804,6 +852,11 @@ export function getReportSnapshotSettings({
       weight: phase?.variationWeights?.[i] || 0,
     })),
     coverage: phase?.coverage ?? 1,
+    switchbackSettings: getReportSwitchbackSettings({
+      experiment,
+      clusterSubUnitIdentifier,
+      dimensions: analysisSettings.dimensions,
+    }),
   };
 }
 
