@@ -174,13 +174,14 @@ export default function DashboardPicker({
   };
 
   const renderGroup = (
+    slug: string,
     label: string,
     items: [HomeDashboardItem, (typeof defaults)[number] | null][],
     offset: number,
   ) =>
     items.length ? (
-      <Box role="group" aria-labelledby={`${id}-${label}`}>
-        <Box id={`${id}-${label}`} className={styles.pickerGroupLabel}>
+      <Box role="group" aria-labelledby={`${id}-group-${slug}`}>
+        <Box id={`${id}-group-${slug}`} className={styles.pickerGroupLabel}>
           <Text
             size="inherit"
             weight="semibold"
@@ -258,11 +259,13 @@ export default function DashboardPicker({
                 className={styles.pickerList}
               >
                 {renderGroup(
+                  "defaults",
                   "Defaults",
                   defaults.map((o) => [o.dashboard, o]),
                   0,
                 )}
                 {renderGroup(
+                  "all",
                   "All dashboards",
                   all.map((d) => [d, null]),
                   defaults.length,
