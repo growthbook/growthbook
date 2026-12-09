@@ -2,7 +2,8 @@ import { Flex, Separator } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import Metadata from "@/ui/Metadata";
 import ScrollArea from "@/ui/ScrollArea";
-import { PanelSection } from "@/components/DetailsPanel";
+import { PanelSection, SheetCloseRow } from "@/components/DetailsPanel";
+import { useSheetClose } from "@/components/CollapsiblePanelLayout";
 import { EmptyValue } from "@/components/DetailsPanelFields";
 import {
   ExperimentDates,
@@ -23,6 +24,7 @@ export default function PublicExperimentDetails({
   visualChangesetCount: number;
   urlRedirectCount: number;
 }) {
+  const sheetClose = useSheetClose();
   const linkedChanges = [
     count(linkedFeatureCount, "Feature Flag", "Feature Flags"),
     count(
@@ -34,6 +36,8 @@ export default function PublicExperimentDetails({
   ].filter(Boolean);
 
   return (
+    <>
+    {sheetClose ? <SheetCloseRow /> : null}
     <ScrollArea fill style={{ flex: 1, minHeight: 0 }}>
       <Flex px="5" py="4" direction="column" gap="4">
         <PanelSection title="General">
@@ -59,5 +63,6 @@ export default function PublicExperimentDetails({
         </PanelSection>
       </Flex>
     </ScrollArea>
+    </>
   );
 }

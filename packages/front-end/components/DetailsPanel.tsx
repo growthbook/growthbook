@@ -8,6 +8,8 @@ import DiscussionThread from "@/components/DiscussionThread";
 import CollapsiblePanelLayout, {
   PANEL_WIDTH_PX,
   Props as CollapsiblePanelLayoutProps,
+  SheetCloseButton,
+  useSheetClose,
 } from "@/components/CollapsiblePanelLayout";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
@@ -159,6 +161,15 @@ function DetailsScroll({ children }: { children: ReactNode }) {
   );
 }
 
+// A sheet's top row, for a panel without tabs to carry its close button.
+export function SheetCloseRow() {
+  return (
+    <Flex justify="end" px="5" pt="3" flexShrink="0">
+      <SheetCloseButton />
+    </Flex>
+  );
+}
+
 type Discussion = {
   type: DiscussionParentType;
   id: string;
@@ -177,9 +188,11 @@ export default function DetailsPanel(
         children: ReactNode;
       },
 ) {
+  const sheetClose = useSheetClose();
   if ("discussion" in props) return <DetailsWithDiscussion {...props} />;
   return (
     <Flex direction="column" flexGrow="1" minHeight="0">
+      {sheetClose ? <SheetCloseRow /> : null}
       <DetailsScroll>{props.children}</DetailsScroll>
     </Flex>
   );
@@ -247,6 +260,7 @@ function DetailsWithDiscussion({
             )}
           </TabsTrigger>
         </TabsList>
+        <SheetCloseButton />
       </Flex>
       {/* Each held to the rail's height. The comments scroll on their own,
           outside any scroll area, so their composer can stick to the window. */}
