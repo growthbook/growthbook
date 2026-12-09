@@ -88,22 +88,10 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
 
 // A picker row's sub-line. `defaultFor` names the Project of a Defaults row.
 export function dashboardDetail(input: {
-  shareLevel: HomeDashboardItem["shareLevel"];
   owner: string;
   defaultFor: string | null;
-  projectName: string | null;
 }): string {
-  const { shareLevel, owner, defaultFor, projectName } = input;
-  const visibility =
-    shareLevel === "private"
-      ? "Only you see this"
-      : defaultFor
-        ? `Everyone in ${defaultFor}`
-        : null;
-  const parts = defaultFor
-    ? [visibility, owner]
-    : [visibility ?? owner, projectName];
-  return parts.filter(Boolean).join(" · ");
+  return input.defaultFor ? `Everyone in ${input.defaultFor}` : input.owner;
 }
 
 export function moveActive(index: number, count: number, dir: 1 | -1): number {

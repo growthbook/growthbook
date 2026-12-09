@@ -17,7 +17,6 @@ import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
@@ -53,7 +52,6 @@ export default function DashboardPicker({
 }): ReactElement {
   const id = useId();
   const { getOwnerDisplay } = useUser();
-  const { getProjectById } = useDefinitions();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(-1);
@@ -109,14 +107,9 @@ export default function DashboardPicker({
     defaultOption: (typeof defaults)[number] | null,
   ) => {
     const isSelected = d.id === selected?.id;
-    const firstProject = d.projects?.[0];
     const detail = dashboardDetail({
-      shareLevel: d.shareLevel,
       owner: getOwnerDisplay(d.userId) || "",
       defaultFor: defaultOption?.projectName ?? null,
-      projectName: firstProject
-        ? (getProjectById(firstProject)?.name ?? null)
-        : null,
     });
     const canSetAsDefault =
       !defaultOption &&
