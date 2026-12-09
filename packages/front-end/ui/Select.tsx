@@ -28,6 +28,8 @@ type SelectProps = {
   align?: "start" | "center" | "end";
   /** Portal container — use to render the dropdown inside a parent portal (e.g. Popover). */
   container?: HTMLElement | null;
+  /** The trigger's id, for a label rendered outside the Select. */
+  id?: string;
   /** Names the trigger when the control has no visible `label` of its own. */
   "aria-label"?: string;
 } & MarginProps;
@@ -51,12 +53,14 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
     triggerClassName,
     align = "start",
     container,
+    id,
     "aria-label": ariaLabel,
     ...containerProps
   }: SelectProps,
   ref,
 ) {
-  const triggerId = useId();
+  const generatedId = useId();
+  const triggerId = id ?? generatedId;
   return (
     <Flex
       direction="column"

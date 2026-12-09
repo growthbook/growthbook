@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { Select, SelectItem, SelectSeparator } from "./Select";
+import Text from "./Text";
 
 const ITEMS = (
   <>
@@ -61,6 +62,18 @@ export default function SelectStories() {
       >
         {ITEMS}
       </Select>
+      <Flex align="center" gap="3">
+        <Text as="label" htmlFor="select-story-external" weight="semibold">
+          External label
+        </Text>
+        <Select
+          id="select-story-external"
+          value={selectValue}
+          setValue={setSelectValue}
+        >
+          {ITEMS}
+        </Select>
+      </Flex>
     </Flex>
   );
 }

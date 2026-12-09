@@ -22,8 +22,7 @@ import { getErrorDetails } from "@/services/apiCallError";
 import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import LoadingOverlay from "./LoadingOverlay";
 import Portal from "./Modal/Portal";
-import Tooltip from "./Tooltip/Tooltip";
-import { DocLink, DocSection } from "./DocLink";
+import { DocHeaderIcon, DocSection } from "./DocLink";
 import styles from "./Modal.module.scss";
 
 type ModalProps = {
@@ -217,11 +216,7 @@ const Modal: FC<ModalProps> = ({
               ) : (
                 header
               )}
-              {docSection && (
-                <DocLink useRadix={false} docSection={docSection}>
-                  <Tooltip body="View Documentation" className="ml-1 w-4 h-4" />
-                </DocLink>
-              )}
+              {docSection && <DocHeaderIcon docSection={docSection} />}
             </h4>
             {subHeader ? <div className="mt-1">{subHeader}</div> : null}
           </div>
