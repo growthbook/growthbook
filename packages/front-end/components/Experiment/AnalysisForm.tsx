@@ -496,16 +496,17 @@ const AnalysisForm: FC<{
     hasMetrics;
   const selectedPrecomputedUnitDimensionIds =
     form.watch("precomputedUnitDimensionIds") || [];
-  const datasourcePrecomputedUnitDimensions = exposureQuery
-    ? getDatasourcePrecomputedUnitDimensions(dimensions, {
-        datasourceId: datasourceField,
-        userIdType: resolveAnalysisIdentifierType(
-          exposureQuery,
-          exposureQueryIdentifierType,
-        ),
-        project: experiment.project,
-      })
-    : [];
+  const datasourcePrecomputedUnitDimensions =
+    orgSettings.disablePrecomputedDimensions === false && exposureQuery
+      ? getDatasourcePrecomputedUnitDimensions(dimensions, {
+          datasourceId: datasourceField,
+          userIdType: resolveAnalysisIdentifierType(
+            exposureQuery,
+            exposureQueryIdentifierType,
+          ),
+          project: experiment.project,
+        })
+      : [];
 
   const removeInvalidPrecomputedUnitDimensionIds = ({
     datasourceId,

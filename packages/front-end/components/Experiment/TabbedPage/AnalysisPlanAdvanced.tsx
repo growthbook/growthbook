@@ -304,13 +304,14 @@ export default function AnalysisPlanAdvanced({
       incrementalRefresh,
     ],
   );
-  const datasourceUnitDimensions = identifierType
-    ? getDatasourcePrecomputedUnitDimensions(dimensions, {
-        datasourceId,
-        userIdType: identifierType,
-        project: experiment.project,
-      })
-    : [];
+  const datasourceUnitDimensions =
+    orgSettings.disablePrecomputedDimensions === false && identifierType
+      ? getDatasourcePrecomputedUnitDimensions(dimensions, {
+          datasourceId,
+          userIdType: identifierType,
+          project: experiment.project,
+        })
+      : [];
   const datasourceSegments = segments.filter(
     (s) => s.datasource === datasourceId,
   );
