@@ -59,6 +59,10 @@ export function getSwitchbackStatisticsFactMetricCTE(
 
   // Replicate the statistics CTE's source-join block so compound metrics that
   // span fact tables still resolve, and percentile caps cross-join per source.
+  // Unlike bandits/standard experiments (one row per unit), switchback sources
+  // hold one row per (unit, period_index), so the extra-source join must also
+  // match on period_index — joining on baseIdType alone would fan each unit out
+  // to period_count^2 rows and inflate the arm counts, sums and covariance.
   const sourceJoins = factTablesWithIndices
     .map(({ index }) => {
       const suffix = `${index === 0 ? "" : index}`;
@@ -68,6 +72,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
             ? ""
             : `LEFT JOIN __userMetricAgg${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
+          AND m${suffix}.period_index = m.period_index
         )`
         }
         ${

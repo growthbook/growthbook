@@ -3880,7 +3880,9 @@ export default abstract class SqlIntegration
                   ? `\n              , u.${clusterIdColumn} AS ${clusterIdColumn}`
                   : ""
               }`
-                  : ""
+                  : useSwitchbackPeriods
+                    ? `\n              , u.period_index AS period_index`
+                    : ""
               }
               ${exposureCol}
               ${metricColumns}
