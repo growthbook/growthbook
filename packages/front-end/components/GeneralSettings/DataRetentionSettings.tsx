@@ -38,7 +38,7 @@ export default function DataRetentionSettings() {
     <SettingsGroup
       id="retention-policies"
       title="Retention Policies"
-      description="Off by default. Applies to your whole organization."
+      description="Product analytics queries can return raw data, including personal information. Off by default and applies to your whole organization."
       keywords="data retention product analytics results delete personal data pii explorer dashboards custom sql reports"
     >
       <UnsavedMark name="productAnalyticsResultRetentionEnabled">
