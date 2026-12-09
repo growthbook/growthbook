@@ -1,17 +1,22 @@
 import { z, ZodType } from "zod";
-import { notificationEvents } from "shared/validators";
+import {
+  EventApprover,
+  EventRelatedEntity,
+  eventRequestSources,
+  notificationEvents,
+} from "shared/validators";
 import { DiffResult } from "./diff";
 import { EventUser } from "./event-types";
+
+export type EventRequestSource = (typeof eventRequestSources)[number];
 
 export type WebhookEntry = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly schema: ZodType<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly extra?: ZodType<any>;
-  readonly description: string;
   readonly isDiff?: boolean;
   readonly firstVersion?: string;
-  readonly noDoc?: boolean;
 };
 
 type Webhook = {
@@ -111,6 +116,9 @@ export type NotificationEventPayload<
   tags: string[];
   environments: string[];
   containsSecrets: boolean;
+  requestSource?: EventRequestSource;
+  relatedEntities?: EventRelatedEntity[];
+  approvers?: EventApprover[];
 };
 
 type NotificationEventForResourceAndEvent<Resource, Event> =

@@ -1,10 +1,10 @@
 import { ReqContext } from "back-end/types/request";
 import { removeProjectFromDatasources } from "back-end/src/models/DataSourceModel";
 import { removeProjectFromMetrics } from "back-end/src/models/MetricModel";
+import { removeProjectFromDimensions } from "back-end/src/models/DimensionModel";
 import { removeProjectFromFeatures } from "back-end/src/models/FeatureModel";
 import { removeProjectFromExperiments } from "back-end/src/models/ExperimentModel";
 import { removeProjectFromSlackIntegration } from "back-end/src/models/SlackIntegrationModel";
-import { removeProjectFromProjectRoles } from "back-end/src/models/OrganizationModel";
 
 /**
  * Remove all references to a project from multi-project resources and
@@ -34,6 +34,10 @@ export async function cleanupProjectReferences(
       () => removeProjectFromDatasources(projectId, context.org.id),
     ],
     ["metrics", () => removeProjectFromMetrics(projectId, context.org.id)],
+    [
+      "dimensions",
+      () => removeProjectFromDimensions(projectId, context.org.id),
+    ],
     ["features", () => removeProjectFromFeatures(context, projectId)],
     ["experiments", () => removeProjectFromExperiments(context, projectId)],
     [
@@ -47,10 +51,6 @@ export async function cleanupProjectReferences(
   ];
 
   const orgSettingsSteps: [string, () => Promise<unknown>][] = [
-    [
-      "project roles",
-      () => removeProjectFromProjectRoles(projectId, context.org),
-    ],
     [
       "saved groups",
       () => context.models.savedGroups.removeProjectIdFromAllGroups(projectId),

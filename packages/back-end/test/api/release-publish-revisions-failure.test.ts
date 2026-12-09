@@ -125,6 +125,43 @@ jest.mock("back-end/src/revisions/bulkPublish/registry", () => {
   );
 });
 
+// A Constant or Config update logs its `.updated` event from a fire-and-forget payload
+// refresh, so it can land after the request returns — and after the shared cleanup,
+// inside the next test. Track those refreshes so they can be awaited.
+const mockPendingRefreshes = new Set<Promise<unknown>>();
+jest.mock("back-end/src/services/constants", () => {
+  const actual = jest.requireActual("back-end/src/services/constants");
+  return {
+    ...actual,
+    resolvableValueChanged: (...args: unknown[]) => {
+      const p = actual.resolvableValueChanged(...args);
+      mockPendingRefreshes.add(p);
+      p.finally(() => mockPendingRefreshes.delete(p)).catch(() => {});
+      return p;
+    },
+  };
+});
+
+async function settleRefreshes() {
+  while (mockPendingRefreshes.size) {
+    await Promise.allSettled([...mockPendingRefreshes]);
+  }
+}
+
+// `updateFeature` logs `feature.updated` from its own fire-and-forget `onFeatureUpdate`,
+// a same-module call the mock above can't see, so wait for the event itself.
+async function waitForEvent(filter: Record<string, unknown>) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const found = await mongoose.connection
+      .collection("events")
+      .findOne({ organizationId: ORG_ID, ...filter });
+    if (found) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`timed out waiting for event ${JSON.stringify(filter)}`);
+}
+
 const ORG_ID = "org_publish_failure";
 
 const org = {
@@ -151,7 +188,9 @@ function makeContext(): ReqContextClass {
 const { app, setReqContext } = setupApp();
 
 describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
-  afterEach(() => {
+  // Runs before the shared cleanup, so no Constant or Config event outlives its test.
+  afterEach(async () => {
+    await settleRefreshes();
     mockConstantNoOpReplay = null;
     mockFailConstantNoOpMerge = false;
     mockFailFeatureApply = false;
@@ -297,7 +336,84 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     }
   });
 
-  it("keeps a restore-failed item published and skips its publishFailed event", async () => {
+  it("reopens a behind-live draft with its own base after a failed release, so the retry keeps the newer live changes", async () => {
+    setReqContext(makeContext());
+    const now = new Date();
+    const rule = (id: string) => ({
+      id,
+      type: "force",
+      description: "",
+      value: "true",
+      enabled: true,
+      allEnvironments: true,
+    });
+    const ruleIds = (doc: { rules?: { id: string }[] } | null) =>
+      (doc?.rules ?? []).map((r) => r.id).sort();
+    const revisionDoc = (
+      version: number,
+      baseVersion: number,
+      status: string,
+      rules: object[],
+    ) => ({
+      organization: ORG_ID,
+      featureId: "behind-live",
+      version,
+      baseVersion,
+      status,
+      defaultValue: "false",
+      rules,
+      dateCreated: now,
+      dateUpdated: now,
+      ...(status === "published" ? { datePublished: now } : {}),
+    });
+    // Live is v2 (bob's rule); the draft v3 was based on v1 (alice's rule).
+    await mongoose.connection.collection("features").insertOne({
+      id: "behind-live",
+      organization: ORG_ID,
+      owner: "",
+      valueType: "boolean",
+      defaultValue: "false",
+      version: 2,
+      rules: [rule("fr_bob")],
+      environmentSettings: {},
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await mongoose.connection
+      .collection("featurerevisions")
+      .insertMany([
+        revisionDoc(1, 0, "published", []),
+        revisionDoc(2, 1, "published", [rule("fr_bob")]),
+        revisionDoc(3, 1, "draft", [rule("fr_alice")]),
+      ]);
+    const publish = () =>
+      request(app)
+        .post("/api/v1/releases/publish-revisions")
+        .send({
+          revisions: [{ entityType: "feature", id: "behind-live", version: 3 }],
+        })
+        .set("Authorization", "Bearer foo");
+
+    mockFailFeatureApply = true;
+    expect((await publish()).status).toBe(500);
+    const reopened = await mongoose.connection
+      .collection("featurerevisions")
+      .findOne({ organization: ORG_ID, featureId: "behind-live", version: 3 });
+    expect(reopened).toMatchObject({ status: "draft", baseVersion: 1 });
+    expect(ruleIds(reopened)).toEqual(["fr_alice"]);
+    expect(reopened?.environmentsEnabled).toBeUndefined();
+    expect(reopened?.metadata).toBeUndefined();
+
+    mockFailFeatureApply = false;
+    expect((await publish()).status).toBe(200);
+    const feature = await mongoose.connection
+      .collection("features")
+      .findOne({ organization: ORG_ID, id: "behind-live" });
+    expect(feature?.version).toBe(3);
+    expect(ruleIds(feature)).toEqual(["fr_alice", "fr_bob"]);
+  });
+
+  it("keeps a restore-failed item published and says so in its publishFailed event", async () => {
     setReqContext(makeContext());
     const now = new Date();
 
@@ -409,19 +525,23 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       .findOne({ organization: ORG_ID, featureId: "stuck-feat", version: 2 });
     expect(featRevision?.status).toBe("draft");
 
-    // Exactly one publishFailed — for the rolled-back feature, not the
-    // still-published constant.
+    // The rolled-back feature and the still-published constant both notify;
+    // the constant's reason says it was not rolled back.
     const failed = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID, event: /revision\.publishFailed/ })
       .toArray();
-    const forThisRelease = failed.filter(
-      (e) =>
-        e.data?.data?.object?.featureId === "stuck-feat" ||
-        e.data?.data?.object?.key === "stuck-const",
+    const reason = (
+      match: (o: Record<string, { id?: string; key?: string }>) => boolean,
+    ) =>
+      failed.find((e) => match(e.data?.data?.object ?? {}))?.data?.data?.object
+        ?.failureReason;
+    expect(reason((o) => o.feature?.id === "stuck-feat")).toContain(
+      "was rolled back",
     );
-    expect(forThisRelease.length).toBe(1);
-    expect(forThisRelease[0].data?.data?.object?.featureId).toBe("stuck-feat");
+    expect(reason((o) => o.constant?.key === "stuck-const")).toContain(
+      "could NOT be rolled back",
+    );
   });
 
   it("reports an item whose reopen fails as published, not rolled-back", async () => {
@@ -516,18 +636,17 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       .findOne({ organization: ORG_ID, key: "reopen-fail" });
     expect(constant?.value).toBe("before");
 
-    // No publishFailed for the still-merged constant; only the feature.
+    // The still-merged constant's notice says it was not rolled back.
     const failed = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID, event: /revision\.publishFailed/ })
       .toArray();
-    const forThisRelease = failed.filter(
-      (e) =>
-        e.data?.data?.object?.featureId === "reopen-feat" ||
-        e.data?.data?.object?.key === "reopen-fail",
+    const constantNotice = failed.find(
+      (e) => e.data?.data?.object?.constant?.key === "reopen-fail",
     );
-    expect(forThisRelease.length).toBe(1);
-    expect(forThisRelease[0].data?.data?.object?.featureId).toBe("reopen-feat");
+    expect(constantNotice?.data?.data?.object?.failureReason).toContain(
+      "could NOT be rolled back",
+    );
   });
 
   it("surfaces a stuck claim when a pre-apply abort fails to reopen it", async () => {
@@ -629,8 +748,8 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       .toArray();
     const forThisRelease = failed.filter(
       (e) =>
-        e.data?.data?.object?.featureId === "abort-feat" ||
-        e.data?.data?.object?.key === "abort-stuck",
+        e.data?.data?.object?.feature?.id === "abort-feat" ||
+        e.data?.data?.object?.constant?.key === "abort-stuck",
     );
     expect(forThisRelease.length).toBe(0);
   });
@@ -734,7 +853,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       .toArray();
     expect(failed.length).toBe(2);
     const stuck = failed.find(
-      (e) => e.data?.data?.object?.featureId === "noop-feat",
+      (e) => e.data?.data?.object?.feature?.id === "noop-feat",
     );
     expect(stuck).toBeDefined();
     // Not the plain "rolled back" reason — its state is the opposite.
@@ -857,13 +976,16 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     expect(constRevision?.status).toBe("merged");
     expect(constRevision?.dateUpdated?.getTime()).toBe(restampedAt.getTime());
 
-    // No contradictory publishFailed for the still-merged constant.
+    // The still-merged constant's notice says it was not rolled back.
     const failed = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID, event: /revision\.publishFailed/ })
       .toArray();
-    expect(failed.some((e) => e.data?.data?.object?.key === "restamp")).toBe(
-      false,
+    const constantNotice = failed.find(
+      (e) => e.data?.data?.object?.constant?.key === "restamp",
+    );
+    expect(constantNotice?.data?.data?.object?.failureReason).toContain(
+      "could NOT be rolled back",
     );
   });
 
@@ -1116,6 +1238,8 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     // compensation. Dropping every deferred event — the behaviour before ownership
     // was tracked — leaves consumers permanently behind live state, and passed the
     // whole suite. The constant rolled back, so its event must NOT appear.
+    await waitForEvent({ event: "feature.updated", objectId: "sat-feat" });
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })
@@ -1364,6 +1488,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
 
     // So its event has to reach consumers. Dropping the buffer wholesale on abort —
     // the behaviour before this — left a durable change permanently unannounced.
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })

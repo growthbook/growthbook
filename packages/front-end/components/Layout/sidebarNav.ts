@@ -1,30 +1,87 @@
-import { BsFlag, BsCodeSlash, BsHouse } from "react-icons/bs";
-import {
-  GBDatabase,
-  GBExperiment,
-  GBLibrary,
-  GBProductAnalytics,
-  GBSettings,
-} from "@/components/Icons";
-import type { SidebarLinkFilterProps, SidebarLinkProps } from "./SidebarLink";
-import styles from "./Layout.module.scss";
+import { GrowthBook } from "@growthbook/growthbook-react";
+import { GlobalPermission } from "shared/types/organization";
+import { Permissions, hasSuperAdminPermission } from "shared/permissions";
+import { SuperAdmin } from "shared/validators";
+import { SegmentInterface } from "shared/types/segment";
+import { isCloud, isMultiOrg } from "@/services/env";
+import { isInterleavingEnabled } from "@/services/interleaving";
+import { PermissionFunctions } from "@/services/UserContext";
 
-export const navlinks: SidebarLinkProps[] = [
+export type SidebarLinkFilterProps = {
+  permissionsUtils: Permissions;
+  segments: SegmentInterface[];
+  permissions: Record<GlobalPermission, boolean> & PermissionFunctions;
+  superAdmin: boolean;
+  isCloud: boolean;
+  isMultiOrg: boolean;
+  gb?: GrowthBook;
+  project?: string;
+};
+
+export type SidebarLinkProps = {
+  name: string;
+  href: string;
+  path: RegExp;
+  filter?: (props: SidebarLinkFilterProps) => boolean;
+  subLinks?: SidebarLinkProps[];
+  beta?: boolean;
+};
+
+/**
+ * Same inputs the sidebar uses for `filter` on nav links: use it for Cmd+K and
+ * tests so visibility stays in sync.
+ */
+export function buildSidebarLinkFilterProps(input: {
+  permissionsUtils: Permissions;
+  permissions: Record<GlobalPermission, boolean> & PermissionFunctions;
+  superAdmin: SuperAdmin | undefined;
+  gb: GrowthBook | undefined;
+  project: string | undefined;
+  segments: SegmentInterface[];
+}): SidebarLinkFilterProps {
+  return {
+    permissionsUtils: input.permissionsUtils,
+    permissions: input.permissions,
+    // Any super admin permission includes the admin page
+    superAdmin: hasSuperAdminPermission(input.superAdmin, "view"),
+    isCloud: isCloud(),
+    isMultiOrg: isMultiOrg(),
+    gb: input.gb,
+    project: input.project,
+    segments: input.segments,
+  };
+}
+
+/**
+ * A stable id per top-level group, so the sidebar places each one by id and a
+ * new group can't be left out (Sidebar.tsx's GROUP_ICONS).
+ */
+export type NavGroupId =
+  | "home"
+  | "features"
+  | "experimentation"
+  | "productAnalytics"
+  | "metricsAndData"
+  | "insights"
+  | "sdkConfiguration"
+  | "settings"
+  | "admin";
+type NavGroup = SidebarLinkProps & { id: NavGroupId };
+
+export const navlinks: NavGroup[] = [
   {
+    id: "home",
     name: "Home",
     href: "/",
-    Icon: BsHouse,
     path: /^$/,
-    className: styles.first,
   },
   {
+    id: "features",
     name: "Features",
     href: "/features",
-    Icon: BsFlag,
     path: /^(features|constants|configs)/,
     // Clicking the parent navigates to Feature Flags and expands, so the first
     // sub-link is pre-selected.
-    navigateOnExpand: true,
     subLinks: [
       {
         name: "Feature Flags",
@@ -45,16 +102,15 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "experimentation",
     name: "Experimentation",
     href: "/experiments",
-    path: /^(experiments|experiment\/|bandit|contextual-bandit|namespaces|power-calculator)/,
-    Icon: GBExperiment,
-    navigateOnExpand: true,
+    path: /^(experiments|experiment\/|bandit|contextual-bandit|holdout|namespaces|power-calculator)/,
     subLinks: [
       {
         name: "Experiments",
         href: "/experiments",
-        path: /^(experiments(\/(?!templates|explore)|$)|experiment\/)/,
+        path: /^(experiments(\/(?!template|explore)|$)|experiment\/)/,
       },
       {
         name: "Bandits",
@@ -65,18 +121,28 @@ export const navlinks: SidebarLinkProps[] = [
         name: "Contextual Bandits",
         href: "/contextual-bandits",
         path: /^contextual-bandits?($|\/)/,
+        // Default ON; the remote flag only turns this off for specific orgs.
+        filter: ({ gb }) =>
+          gb?.getFeatureValue("contextual-bandits", true) ?? true,
+      },
+      {
+        name: "Interleaving",
+        href: "/interleavings",
+        path: /^interleavings?($|\/)/,
+        filter: ({ gb }) => isInterleavingEnabled(gb),
         beta: true,
-        filter: ({ gb }) => !!gb?.isOn("contextual-bandits"),
       },
       {
         name: "Holdouts",
         href: "/holdouts",
-        path: /^holdouts/,
+        // The list and a holdout's page (holdout/[hid]).
+        path: /^holdouts?($|\/)/,
       },
       {
         name: "Templates",
         href: "/experiments/templates",
-        path: /^experiments\/templates/,
+        // The list and a template's page (experiments/template/[tid]).
+        path: /^experiments\/templates?($|\/)/,
       },
       {
         name: "Power Calculator",
@@ -96,20 +162,26 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "productAnalytics",
     name: "Product Analytics",
     href: "/product-analytics/explore",
     path: /^(product-analytics|sql-explorer|session-replay)/,
-    Icon: GBProductAnalytics,
     subLinks: [
       {
         name: "Explore",
         href: "/product-analytics/explore",
-        path: /^product-analytics\/explore(\/(?!funnel|sql).*)?$/,
+        path: /^product-analytics\/explore(\/(?!funnel|journey|sql).*)?$/,
       },
       {
         name: "Funnels",
         href: "/product-analytics/explore/funnel",
         path: /^product-analytics\/explore\/funnel/,
+      },
+      {
+        name: "User Journeys",
+        href: "/product-analytics/explore/journey",
+        path: /^product-analytics\/explore\/journey/,
+        beta: true,
       },
       {
         name: "SQL Explorer",
@@ -131,11 +203,10 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "metricsAndData",
     name: "Metrics and Data",
     href: "/metrics",
-    path: /^(metric\/|metrics|segment|dimension|datasources|fact-|metric-group)/,
-    autoClose: true,
-    Icon: GBDatabase,
+    path: /^(metric\/|metrics|segment|dimension|datasources|fact-|metric-group|populations)/,
     subLinks: [
       {
         name: "Metrics",
@@ -146,6 +217,12 @@ export const navlinks: SidebarLinkProps[] = [
         name: "Fact Tables",
         href: "/fact-tables",
         path: /^fact-tables/,
+      },
+      {
+        name: "Populations",
+        href: "/populations",
+        path: /^populations/,
+        filter: ({ gb }) => !!gb?.isOn("populations"),
       },
       {
         name: "Segments",
@@ -166,9 +243,9 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "insights",
     name: "Insights",
     href: "/dashboard",
-    Icon: GBLibrary,
     path: /^(dashboard|learnings|timeline|metric-effect|correlations|presentation)/,
     subLinks: [
       {
@@ -209,11 +286,10 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "sdkConfiguration",
     name: "SDK Configuration",
     href: "/sdks",
     path: /^(attributes|environments|saved-groups|sdks|archetypes)/,
-    autoClose: true,
-    Icon: BsCodeSlash,
     subLinks: [
       {
         name: "SDK Connections",
@@ -248,11 +324,10 @@ export const navlinks: SidebarLinkProps[] = [
     ],
   },
   {
+    id: "settings",
     name: "Settings",
     href: "/settings",
-    Icon: GBSettings,
-    path: /^(settings|admin|projects|integrations)/,
-    autoClose: true,
+    path: /^(settings|projects?|integrations|events|importing)/,
     subLinks: [
       {
         name: "General",
@@ -260,6 +335,13 @@ export const navlinks: SidebarLinkProps[] = [
         path: /^settings$/,
         filter: ({ permissionsUtils }) =>
           permissionsUtils.canManageOrgSettings(),
+      },
+      {
+        name: "Projects",
+        href: "/projects",
+        path: /^project/,
+        filter: ({ permissionsUtils }) =>
+          permissionsUtils.canViewProjectsPage(),
       },
       {
         name: "Members",
@@ -276,39 +358,33 @@ export const navlinks: SidebarLinkProps[] = [
           permissionsUtils.canDeleteTag(),
       },
       {
-        name: "Projects",
-        href: "/projects",
-        path: /^project/,
-        filter: ({ permissionsUtils }) =>
-          permissionsUtils.canViewProjectsPage(),
-      },
-      {
         name: "Custom Fields",
         href: "/settings/customfields",
         path: /^settings\/customfields/,
       },
       {
-        name: "Custom Markdown",
-        href: "/settings/custom-markdown",
-        path: /^settings\/custom-markdown/,
-      },
-      {
         name: "API Keys",
         href: "/settings/keys",
         path: /^settings\/keys/,
+        filter: ({ permissionsUtils }) => permissionsUtils.canViewApiKeys(),
+      },
+      {
+        name: "Manage PATs",
+        href: "/settings/personal-access-tokens",
+        path: /^settings\/personal-access-tokens/,
         filter: ({ permissionsUtils }) =>
-          permissionsUtils.canCreateApiKey() ||
-          permissionsUtils.canDeleteApiKey(),
+          permissionsUtils.canManageOrgSettings() ||
+          permissionsUtils.canManagePersonalAccessTokens(),
       },
       {
         name: "Webhooks",
         href: "/settings/webhooks",
         path: /^settings\/webhooks/,
         filter: ({ permissionsUtils }) =>
-          permissionsUtils.canViewEventWebhook(),
+          permissionsUtils.canManageSomeEventWebhooks(),
       },
       {
-        name: "Logs",
+        name: "Events Log",
         href: "/events",
         path: /^events/,
         filter: ({ permissionsUtils }) => permissionsUtils.canViewAuditLogs(),
@@ -321,10 +397,12 @@ export const navlinks: SidebarLinkProps[] = [
           permissionsUtils.canManageIntegrations(),
       },
       {
-        name: "Import your data",
+        // The importer lives in General; this reaches it for roles that can't see General.
+        name: "Import Your Data",
         href: "/importing",
         path: /^importing/,
         filter: ({ permissionsUtils }) =>
+          !permissionsUtils.canManageOrgSettings() &&
           permissionsUtils.canViewFeatureModal() &&
           permissionsUtils.canCreateEnvironment({
             projects: [],
@@ -352,16 +430,22 @@ export const navlinks: SidebarLinkProps[] = [
         path: /^settings\/billing/,
         filter: ({ permissionsUtils }) => permissionsUtils.canManageBilling(),
       },
-      {
-        name: "Admin",
-        href: "/admin",
-        path: /^admin/,
-        divider: true,
-        filter: ({ superAdmin, isMultiOrg }) => superAdmin && isMultiOrg,
-      },
     ],
   },
+  {
+    id: "admin",
+    name: "Admin",
+    href: "/admin",
+    path: /^admin/,
+    filter: ({ superAdmin, isMultiOrg }) => superAdmin && isMultiOrg,
+  },
 ];
+
+export const settingsNavLink = navlinks.find((l) => l.name === "Settings")!;
+
+export function isSettingsRoute(route: string): boolean {
+  return settingsNavLink.path.test(route.replace(/^\//, ""));
+}
 
 export type FlatNavItem = {
   name: string;
@@ -372,7 +456,7 @@ export type FlatNavItem = {
 
 /**
  * Linear list of sidebar destinations for search (e.g. Cmd+K), using the same
- * filter rules as {@link SidebarLink}: parent hidden if its filter fails; if it
+ * filter rules as the sidebar: parent hidden if its filter fails; if it
  * has subLinks, hidden when no child passes filter (same as empty permittedSubLinks).
  *
  * Parent section rows (e.g. "Experimentation", "SDK Configuration") are omitted;

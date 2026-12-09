@@ -12,9 +12,11 @@ from gbstats.bayesian.tests import (
     GaussianPrior,
     EffectBayesianConfig,
 )
+from gbstats.frequentist.tests import FrequentistConfig, TwoSidedTTest
 
 from gbstats.models.statistics import (
     ProportionStatistic,
+    RatioStatistic,
     SampleMeanStatistic,
     QuantileStatistic,
 )
@@ -32,6 +34,9 @@ def round_results_dict(result_dict):
             v = {
                 kk: round_(vv) if isinstance(vv, float) else vv for kk, vv in v.items()
             }
+        elif k == "effectMoments":
+            # Expected results here set it to None; see TestEffectMoments
+            v = None
         elif k == "ci":
             v = (round_(v[0]), round_(v[1]))
         else:
@@ -54,6 +59,7 @@ class TestBinom(TestCase):
                 risk=[0.0814, 0.04058],
                 riskType="relative",
                 errorMessage=None,
+                effectMoments=None,
             )
         )
         result_rounded_dict = round_results_dict(asdict(result))
@@ -83,6 +89,7 @@ class TestNorm(TestCase):
                 risk=[0.05131, 0.00131],
                 riskType="relative",
                 errorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -105,6 +112,7 @@ class TestNorm(TestCase):
                 risk=[0.05186, 0.00123],
                 riskType="relative",
                 errorMessage=None,
+                effectMoments=None,
             )
         )
 
@@ -276,6 +284,94 @@ class TestGetRiskNumericalStability(TestCase):
         self.assertEqual(
             [round(x, 10) for x in EffectBayesianABTest.get_risk(mu, sigma)], expected
         )
+
+
+class TestScaledImpactSubUnitCluster(TestCase):
+    """Bayesian scaled impact for sub-unit cluster ratio metrics uses the
+    sub-unit count rather than the cluster count."""
+
+    def setUp(self):
+        # baseline mean = 200/500 = 0.4, variation mean = 260/520 = 0.5
+        self.stat_a = RatioStatistic(
+            n=100,
+            m_statistic=SampleMeanStatistic(n=100, sum=200, sum_squares=600),
+            d_statistic=SampleMeanStatistic(n=100, sum=500, sum_squares=3000),
+            m_d_sum_of_products=1200,
+        )
+        self.stat_b = RatioStatistic(
+            n=100,
+            m_statistic=SampleMeanStatistic(n=100, sum=260, sum_squares=900),
+            d_statistic=SampleMeanStatistic(n=100, sum=520, sum_squares=3200),
+            m_d_sum_of_products=1500,
+        )
+        self.total_users = 200  # clusters
+        self.total_sub_units = 1020  # sub-units (500 + 520)
+
+    def _result(self, difference_type, scale_by_sub_unit_count=True):
+        config = EffectBayesianConfig(
+            difference_type=difference_type,
+            total_users=self.total_users,
+            traffic_percentage=1.0,
+            phase_length_days=1.0,
+        )
+        test = EffectBayesianABTest([(self.stat_a, self.stat_b)], config)
+        test.total_sub_units = self.total_sub_units
+        test.scale_by_sub_unit_count = scale_by_sub_unit_count
+        return test.compute_result()
+
+    def test_scales_by_sub_unit_count(self):
+        absolute = self._result("absolute")
+        scaled = self._result("scaled")
+        self.assertIsNone(scaled.errorMessage)
+        self.assertAlmostEqual(absolute.expected, 0.1)
+        self.assertAlmostEqual(
+            scaled.expected, absolute.expected * self.total_sub_units
+        )
+        self.assertNotAlmostEqual(scaled.expected, absolute.expected * self.total_users)
+
+    def test_errors_when_flag_not_set(self):
+        scaled = self._result("scaled", scale_by_sub_unit_count=False)
+        self.assertIsNotNone(scaled.errorMessage)
+
+
+class TestEffectMoments(TestCase):
+    def setUp(self):
+        self.stat_a = SampleMeanStatistic(sum=100, sum_squares=1002.25, n=10)
+        self.stat_b = SampleMeanStatistic(sum=105, sum_squares=1111.5, n=10)
+        self.prior = GaussianPrior(mean=0.1, variance=0.1, proper=True)
+
+    def _results(self, difference_type):
+        bayesian = EffectBayesianABTest(
+            [(self.stat_a, self.stat_b)],
+            EffectBayesianConfig(
+                difference_type=difference_type,
+                total_users=20,
+                prior_effect=self.prior,
+            ),
+        ).compute_result()
+        frequentist = TwoSidedTTest(
+            [(self.stat_a, self.stat_b)],
+            FrequentistConfig(difference_type=difference_type, total_users=20),
+        ).compute_result()
+        return bayesian, frequentist
+
+    def test_proper_prior_does_not_change_moments(self):
+        for difference_type in ["relative", "absolute", "scaled"]:
+            result, frequentist = self._results(difference_type)
+            self.assertIsNone(result.errorMessage)
+            assert result.effectMoments is not None
+            self.assertEqual(result.effectMoments, frequentist.effectMoments)
+            self.assertNotEqual(result.effectMoments.pointEstimate, result.uplift.mean)
+            self.assertNotEqual(
+                result.effectMoments.standardError, result.uplift.stddev
+            )
+
+    def test_absent_from_default_output(self):
+        result = EffectBayesianABTest(
+            [(ProportionStatistic(0, 0), ProportionStatistic(0, 0))]
+        ).compute_result()
+        self.assertIsNotNone(result.errorMessage)
+        self.assertIsNone(result.effectMoments)
 
 
 if __name__ == "__main__":

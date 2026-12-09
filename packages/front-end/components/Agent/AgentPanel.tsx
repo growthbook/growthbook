@@ -1,67 +1,80 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiX, PiPlus, PiArrowLineLeft, PiArrowLineRight } from "react-icons/pi";
-import { useSWRConfig } from "swr";
-import type { AIChatMessage } from "shared/ai-chat";
-import Markdown from "@/components/Markdown/Markdown";
+import clsx from "clsx";
+import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
+import {
+  PiChartLine,
+  PiChartLineUp,
+  PiCornersInBold,
+  PiCornersOutBold,
+  PiFlag,
+  PiFlask,
+  PiXBold,
+} from "react-icons/pi";
+import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
-import track from "@/services/track";
-import { useAuth } from "@/services/auth";
-import { useAISettings } from "@/hooks/useOrgSettings";
-import { useAIChat } from "@/enterprise/hooks/useAIChat";
-import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat/types";
-import { useDefaultDataSourceId } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
+import Heading from "@/ui/Heading";
+import { useUser } from "@/services/UserContext";
+import { GHOST_TEXT_CLASS } from "@/enterprise/components/AIChat/Composer/extensions/ghostText";
+import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import {
-  AssistantBubble,
-  UserBubble,
-  ErrorBubble,
-  ThinkingBubble,
-  AIAnalystLabel,
-  ToolStatusIcon,
-} from "@/enterprise/components/AIChat/AIChatPrimitives";
-import CollapsedSteps, {
-  type CollapsedStepItem,
-} from "@/enterprise/components/AIChat/CollapsedSteps";
-import { useCollapsibleActiveTurnItems } from "@/enterprise/components/AIChat/useCollapsibleActiveTurnItems";
-import ToolUsageDetails from "@/enterprise/components/AIChat/ToolUsageDetails";
+  prefersReducedMotion,
+  visibleFocusables,
+} from "@/components/Layout/dom";
+import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
 import {
-  AIChatFeedback,
-  type FeedbackState,
-} from "@/enterprise/components/AIChat/AIChatFeedback";
-import { useChatFeedback } from "@/enterprise/components/AIChat/useChatFeedback";
-import MessageTokens from "@/enterprise/components/AIChat/MessageTokens";
-import { findToolCallPart } from "@/enterprise/hooks/useAIChat/pairAIChatToolMessages";
-import aiChatStyles from "@/enterprise/components/AIChat/AIChatPrimitives.module.scss";
-import ChatComposer, {
-  type ChatComposerHandle,
-  type ComposerSubmission,
-} from "@/enterprise/components/AIChat/Composer/ChatComposer";
-import { useMetricMentionItems } from "@/enterprise/components/AIChat/Composer/useMetricMentionItems";
-import { useSkillMenuItems } from "@/enterprise/components/AIChat/Composer/useSkillCommandItems";
-import { useAgentInteractionPrompts } from "@/enterprise/hooks/useAgentInteractionPrompts";
+  removeRootProperty,
+  ROOT_PROPERTY,
+  setRootProperty,
+} from "@/components/Layout/rootState";
 import AgentChatHistory from "./AgentChatHistory";
+import AgentConversation, {
+  AgentComposer,
+  StarterPromptGrid,
+  type AgentConversationLook,
+  type StarterPrompt,
+} from "./AgentConversation";
 import {
-  type MessageTurn,
-  groupMessagesByTurn,
-  classifyTurn,
-  assistantText,
-  getUserText,
-} from "./agentMessageUtils";
-import AskUserCard, { type AskUserOption } from "./AskUserCard";
-import ConfirmActionCard from "./ConfirmActionCard";
-import { dashboardWriteFromEvent } from "./dashboardWrite";
+  AGENT_DOCK_MOTION_MS,
+  AGENT_PANEL_PORTAL_Z_INDEX,
+  AGENT_PANEL_Z_INDEX,
+  useAgentPanel,
+} from "./AgentPanelContext";
+import styles from "./AgentPanel.module.scss";
+import AgentPanelResizeHandle from "./AgentPanelResizeHandle";
+import {
+  PANEL_DEFAULT_WIDTH,
+  panelWidthCss,
+  parseSavedPanelWidth,
+} from "./agentPanelWidth";
+import AiAssistantLimitCallout, {
+  LIMIT_CALLOUT_ID,
+} from "./AiAssistantLimitCallout";
+import { useAgentConversation } from "./useAgentConversation";
+import { useAiAssistantLimit } from "./useAiAssistantLimit";
 
-const STORAGE_KEY = "growthbook.agent.conversationId";
+// A loading conversation stays hidden this long at most, then its loading
+// state shows.
+const SWITCH_HOLD_MS = 300;
 
-const CALL_API_LABEL = "Calling GrowthBook API…";
-const ASK_USER_LABEL = "Asking you a question…";
-const LOAD_SKILL_LABEL = "Loading skill…";
+const STARTER_PROMPTS: StarterPrompt[] = [
+  {
+    prompt: "Help me analyze my product metrics",
+    Icon: PiChartLine,
+  },
+  {
+    prompt: "Help me check on my recent experiments",
+    Icon: PiChartLineUp,
+  },
+  { prompt: "Help me create a Feature Flag", Icon: PiFlag },
+  { prompt: "Help me create an experiment", Icon: PiFlask },
+];
+const STARTER_PROMPT_TEXTS = STARTER_PROMPTS.map((p) => p.prompt);
 
-const TOOL_STATUS_LABELS: Record<string, string> = {
-  callApi: CALL_API_LABEL,
-  askUser: ASK_USER_LABEL,
-  loadSkill: LOAD_SKILL_LABEL,
+const CONVERSATION_LOOK: AgentConversationLook = {
+  soft: true,
+  proseClassName: styles.prose,
+  tableFrameClassName: styles.tableFrame,
+  truncateChartTitles: true,
 };
 
 interface AgentPanelProps {
@@ -72,56 +85,67 @@ interface AgentPanelProps {
   onToggleExpanded?: () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Persisted turn rendering helpers
-// ---------------------------------------------------------------------------
-
-function persistedToolLabel(toolName: string): string {
-  return TOOL_STATUS_LABELS[toolName] ?? toolName;
+// Past the AI Assistant button's fade back in, however slow the frames.
+const FOCUS_RETURN_MAX_MS = 1000;
+/**
+ * Marks a table's scrolling frame with which edges have more to scroll
+ * (data-more-left, data-more-right), for the fade (AgentPanel.module.scss).
+ */
+function markTableFrameEdges(tableFrame: HTMLElement) {
+  if (!/auto|scroll/.test(getComputedStyle(tableFrame).overflowX)) return;
+  const { scrollLeft, clientWidth, scrollWidth } = tableFrame;
+  tableFrame.toggleAttribute("data-more-left", scrollLeft > 1);
+  tableFrame.toggleAttribute(
+    "data-more-right",
+    scrollLeft + clientWidth < scrollWidth - 1,
+  );
 }
 
-/**
- * Build collapsed-step items for a persisted turn. Assistant text becomes a
- * text step; each tool-result is paired back to its originating tool-call (for
- * the input args) and rendered with an expandable `ToolUsageDetails` block so
- * the user can inspect exactly what was sent and returned.
- *
- * `allMessages` is the turn's full message list (used to resolve tool-call args
- * by id); `openStateRef` preserves each detail block's open/closed state across
- * the active → persisted remount.
- */
-function preWorkToSteps(
-  preWork: AIChatMessage[],
-  allMessages: AIChatMessage[],
-  openStateRef: React.MutableRefObject<Record<string, boolean>>,
-): CollapsedStepItem[] {
-  return preWork.flatMap((msg): CollapsedStepItem[] => {
-    if (msg.role === "assistant") {
-      const text = assistantText(msg);
-      if (!text.trim()) return [];
-      return [{ key: msg.id, kind: "text", label: text }];
-    }
-    if (msg.role === "tool") {
-      return msg.content.map((part, i) => {
-        const pairedCall = findToolCallPart(allMessages, part);
-        return {
-          key: `${msg.id}-r${i}`,
-          kind: "tool" as const,
-          label: persistedToolLabel(part.toolName),
-          status: (part.isError ? "error" : "done") as "done" | "error",
-          details: (
-            <ToolUsageDetails
-              toolInput={pairedCall?.args}
-              toolOutput={part.result}
-              toolCallId={part.toolCallId}
-              openStateRef={openStateRef}
-            />
-          ),
-        };
-      });
-    }
-    return [];
-  });
+function AgentIntro({
+  expanded,
+  limitReached,
+  onPick,
+}: {
+  expanded: boolean;
+  limitReached: boolean;
+  onPick: (prompt: string) => void;
+}) {
+  return (
+    <Flex
+      direction="column"
+      gap="5"
+      style={{
+        alignSelf: "flex-start",
+        width: expanded ? "100%" : "min(640px, 100%)",
+      }}
+      className={styles.intro}
+    >
+      <Flex direction="column" gap="3">
+        <Text size="md" weight="semibold">
+          Hey there! 👋
+        </Text>
+        <Text size="md" color="text-mid">
+          I&apos;m your AI Assistant. I have access to your experiments, Feature
+          Flags, metrics, and database schemas.
+          <span style={{ display: "block", marginTop: "var(--space-2)" }}>
+            Let me know what you&apos;d like to build or explore today!
+          </span>
+        </Text>
+      </Flex>
+      {limitReached ? null : (
+        <Flex direction="column" gap="2">
+          <Heading as="h3" size="xs">
+            Suggestions
+          </Heading>
+          <StarterPromptGrid
+            prompts={STARTER_PROMPTS}
+            columns={expanded ? "2" : "1"}
+            onPick={onPick}
+          />
+        </Flex>
+      )}
+    </Flex>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -129,15 +153,8 @@ function preWorkToSteps(
 // ---------------------------------------------------------------------------
 
 /**
- * Site-wide chat panel for the generic GrowthBook agent. Reuses the existing
- * `useAIChat` hook (the same one PA Explorer uses) configured for the
- * `/agent/chat` endpoint family.
- *
- * The active turn renders streaming text/tool items inline. Whenever a new
- * item arrives the previous one is treated as superseded — once complete it
- * fades into the "Completed N steps" drawer. The most recent text bubble
- * therefore reads as the working answer until the model speaks again. When
- * the turn ends, the last plain-text message becomes the persisted reply.
+ * The new shell's AI Assistant panel: docked beside the page, over it below
+ * 1024px. What it shows is AgentConversation; this is its placement and motion.
  */
 export default function AgentPanel({
   open,
@@ -145,629 +162,559 @@ export default function AgentPanel({
   onClose,
   onToggleExpanded,
 }: AgentPanelProps) {
-  const composerRef = useRef<ChatComposerHandle>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  // Preserves each tool-detail disclosure's open/closed state across the
-  // active-turn → persisted-message remount so it doesn't snap shut mid-turn.
-  const toolDetailsOpenRef = useRef<Record<string, boolean>>({});
-  const router = useRouter();
-  const { defaultAIModel } = useAISettings();
-  // Read latest pathname inside the callback (not at render) so the URL
-  // captured matches where the user is when they hit send, not where they
-  // were when the panel rendered.
-  const routerRef = useRef(router);
-  routerRef.current = router;
-  // The general agent runs site-wide (outside the PA ExplorerProvider), so we
-  // read the user's last-selected product-analytics datasource from the shared
-  // localStorage-backed hook. Captured in a ref and read at send time (like the
-  // router path) so buildRequestBody stays stable and reflects the latest value.
-  const datasourceId = useDefaultDataSourceId();
-  const datasourceIdRef = useRef(datasourceId);
-  datasourceIdRef.current = datasourceId;
-  const {
-    askPrompt,
-    confirmPrompt,
-    handleSSEEvent,
-    syncFromConversation,
-    takePendingDecision,
-    resolveOnUserMessage,
-    resolveAsk,
-    resolveConfirm,
-    reset: resetTransientState,
-  } = useAgentInteractionPrompts();
-  const pendingSubmissionRef = useRef<ComposerSubmission>({
-    text: "",
-    mentions: [],
-    skills: [],
+  // At the limit, past conversations stay readable; nothing new can be sent.
+  const limit = useAiAssistantLimit();
+  const { userId } = useUser();
+
+  const { docked, presence } = useAgentPanel();
+  const overlay = !docked;
+  // Kept mounted while it slides out ("closing").
+  const rendered = presence === "open" || presence === "closing";
+  const { open: drawerOpen } = useSidebarOpen();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // The panel has no DOM while closed, so the conversation's scroll listeners
+  // start once it's open and rendered.
+  const conversation = useAgentConversation({
+    open,
+    scrollEnabled: open && rendered,
+    limit,
   });
-
-  const { items: mentionItems, ready: mentionItemsReady } =
-    useMetricMentionItems();
-  const skillItems = useSkillMenuItems();
-
   const {
-    feedbackMap,
-    handleFeedbackSubmit,
-    loadFeedbackFromConversation,
-    clearFeedback,
-    conversationIdRef: feedbackConversationIdRef,
-  } = useChatFeedback("/agent/chat");
+    conversationId,
+    isLoadingConversation,
+    scrollContainerRef,
+    handleScroll,
+    handleNewChat,
+    handleSelectConversation,
+  } = conversation;
 
-  // Below this width the left sidebar collapses (see TopNav.module.scss
-  // `@media (max-width: 1180px)`), so the docked expanded panel must run to
-  // the left edge instead of clearing the 240px sidebar.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(max-width: 1180px)");
-    const update = () => setSidebarCollapsed(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
-  // Relative links in agent replies navigate the underlying page in-app
-  // (the panel stays open) instead of opening a new tab.
-  const navigateInApp = useCallback((href: string) => {
-    void routerRef.current?.push(href);
-  }, []);
-
-  const { mutate } = useSWRConfig();
-  const { apiCall } = useAuth();
-
-  /** Every cached dashboard is stale once the agent has written one. */
-  const mutateDashboards = useCallback(
-    () =>
-      mutate((key) => typeof key === "string" && key.includes("::/dashboards")),
-    [mutate],
+  // Docked, its width is yours to drag (AgentPanelResizeHandle), saved for
+  // you; the browser keeps it within agentPanelWidth.ts's limits.
+  const panelWidthKey = userId ? `gb-agent-panel-width:${userId}` : null;
+  const [panelWidth, setPanelWidth] = useState(PANEL_DEFAULT_WIDTH);
+  useIsomorphicLayoutEffect(() => {
+    if (!panelWidthKey) return;
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(panelWidthKey);
+    } catch (e) {
+      // Storage blocked: the default width.
+    }
+    setPanelWidth(parseSavedPanelWidth(saved) ?? PANEL_DEFAULT_WIDTH);
+  }, [panelWidthKey]);
+  const commitPanelWidth = useCallback(
+    (width: number) => {
+      setPanelWidth(width);
+      try {
+        if (panelWidthKey) {
+          window.localStorage.setItem(panelWidthKey, String(width));
+        }
+      } catch (e) {
+        // Storage blocked: the width still holds for this page view.
+      }
+    },
+    [panelWidthKey],
   );
 
-  /** Refresh caches after a dashboard write; a new one is opened by the link in the reply. */
-  const handleDashboardWrite = useCallback(
-    (event: { type: string; data: Record<string, unknown> }) => {
-      const write = dashboardWriteFromEvent(event);
-      if (!write) return;
+  // While dragging, straight onto the page and the panel: no re-render.
+  const previewPanelWidth = useCallback((width: number) => {
+    const css = panelWidthCss(width);
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, css);
+    panelRef.current?.style.setProperty("--agent-panel-width", css);
+  }, []);
 
-      if (write.kind === "created") {
-        void mutateDashboards();
+  // Checked on scroll, on resize, and as replies stream in.
+  const [fadeTop, setFadeTop] = useState(false);
+  const [fadeBottom, setFadeBottom] = useState(false);
+  const checkFades = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setFadeTop(el.scrollTop > 1);
+    setFadeBottom(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  }, [scrollContainerRef]);
+
+  // Otherwise it mounts off-screen and starts sliding before the first paint:
+  // the read below makes the browser take in the off-screen position first,
+  // which waiting a frame doesn't guarantee on a busy page (the slide is then
+  // skipped). html.agent-dock-motion is on by then (AgentPanelContext), so
+  // what moves on its own timing (the side nav) picks it up.
+  const [shown, setShown] = useState(false);
+  useIsomorphicLayoutEffect(() => {
+    if (!open) setShown(false);
+  }, [open]);
+  useIsomorphicLayoutEffect(() => {
+    if (!open || !rendered || shown) return;
+    panelRef.current?.getBoundingClientRect();
+    setShown(true);
+  }, [open, rendered, shown]);
+  const reduceMotion = prefersReducedMotion();
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!rendered || !el) return;
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(checkFades);
+    };
+    schedule();
+    const resize = new ResizeObserver(schedule);
+    resize.observe(el);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(el, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutations.disconnect();
+    };
+  }, [rendered, checkFades, scrollContainerRef]);
+
+  // Switching conversations: the next one fades in once it's loaded, already
+  // at its end rather than scrolling through it.
+  const conversationRef = useRef<HTMLDivElement>(null);
+  const switchRef = useRef<{
+    from: string;
+    needsLoad: boolean;
+    loadSeen: boolean;
+  } | null>(null);
+  const [switchHolding, setSwitchHolding] = useState(false);
+  const beginSwitch = useCallback(
+    (needsLoad: boolean) => {
+      if (reduceMotion) return;
+      switchRef.current = { from: conversationId, needsLoad, loadSeen: false };
+      setSwitchHolding(true);
+    },
+    [conversationId, reduceMotion],
+  );
+  const stopRevealPin = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopRevealPin.current?.(), []);
+  const revealConversation = useCallback(() => {
+    setSwitchHolding(false);
+    stopRevealPin.current?.();
+    const scroller = scrollContainerRef.current;
+    const el = conversationRef.current;
+    if (!scroller || !el) return;
+    el.animate(
+      [
+        { opacity: 0, transform: "translateY(6px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      {
+        duration: AGENT_DOCK_MOTION_MS,
+        easing: getComputedStyle(el)
+          .getPropertyValue("--agent-dock-easing")
+          .trim(),
+      },
+    );
+    // Charts settle their height after mounting, so hold the end meanwhile.
+    // Until you scroll, or another reveal or the panel closing takes over.
+    const end = performance.now() + AGENT_DOCK_MOTION_MS;
+    const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"];
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      userEvents.forEach((type) => scroller.removeEventListener(type, stop));
+      if (stopRevealPin.current === stop) stopRevealPin.current = null;
+    };
+    const pin = () => {
+      scroller.scrollTop = scroller.scrollHeight;
+      if (performance.now() < end) frame = requestAnimationFrame(pin);
+      else stop();
+    };
+    userEvents.forEach((type) =>
+      scroller.addEventListener(type, stop, { passive: true }),
+    );
+    stopRevealPin.current = stop;
+    pin();
+  }, [scrollContainerRef]);
+  useIsomorphicLayoutEffect(() => {
+    const pending = switchRef.current;
+    if (!pending || conversationId === pending.from) return;
+    if (isLoadingConversation) {
+      pending.loadSeen = true;
+      return;
+    }
+    if (pending.needsLoad && !pending.loadSeen) return;
+    switchRef.current = null;
+    revealConversation();
+  }, [conversationId, isLoadingConversation, revealConversation]);
+  useEffect(() => {
+    if (!switchHolding) return;
+    const timer = window.setTimeout(() => {
+      if (!switchRef.current) return;
+      // Shows the loading state; the conversation fades in again on arrival.
+      switchRef.current.needsLoad = false;
+      revealConversation();
+    }, SWITCH_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [switchHolding, revealConversation]);
+  const handleNewChatWithReveal = useCallback(() => {
+    beginSwitch(false);
+    handleNewChat();
+  }, [beginSwitch, handleNewChat]);
+  const handleSelectConversationWithReveal = useCallback(
+    (id: string) => {
+      if (id !== conversationId) beginSwitch(true);
+      handleSelectConversation(id);
+    },
+    [conversationId, beginSwitch, handleSelectConversation],
+  );
+
+  // The room the page leaves for the panel. Set as the slide starts (shown),
+  // so everything moves together.
+  const dockedShown = docked && shown;
+  useIsomorphicLayoutEffect(() => {
+    if (!dockedShown) return;
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, panelWidthCss(panelWidth));
+    return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
+  }, [dockedShown, panelWidth]);
+
+  // Where there's no message box (at the daily limit), focus goes to the
+  // panel itself.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open) {
+      const active = document.activeElement;
+      returnFocusRef.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
+      const timer = window.setTimeout(() => {
+        const panelEl = panelRef.current;
+        if (panelEl && !panelEl.contains(document.activeElement)) {
+          panelEl.focus({ preventScroll: true });
+        }
+      }, 50);
+      return () => window.clearTimeout(timer);
+    }
+    const panelEl = panelRef.current;
+    const active = document.activeElement;
+    const focusWasInPanel =
+      !!panelEl && (panelEl.contains(active) || active === document.body);
+    const target =
+      returnFocusRef.current && returnFocusRef.current.isConnected
+        ? returnFocusRef.current
+        : document.querySelector<HTMLElement>("[data-ai-assistant-trigger]");
+    if (!focusWasInPanel || !target) return;
+    // The button stays hidden for the start of its fade back in
+    // (AiAssistantButton.module.scss), and focus() does nothing until it shows,
+    // so try each frame until focus lands, unless it has moved on meanwhile.
+    const deadline = Date.now() + FOCUS_RETURN_MAX_MS;
+    let frame = 0;
+    const tryFocus = () => {
+      const now = document.activeElement;
+      const stillAway =
+        !now || now === document.body || !!panelEl?.contains(now);
+      if (!stillAway || Date.now() > deadline) return;
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) {
+        frame = requestAnimationFrame(tryFocus);
+      }
+    };
+    tryFocus();
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  // Not while the side nav's drawer is open over it (it keeps its own), nor
+  // once focus has left the panel.
+  useEffect(() => {
+    if (!overlay || !open || drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.defaultPrevented) return;
+      const panelEl = panelRef.current;
+      const active = document.activeElement;
+      if (!panelEl || !active || !panelEl.contains(active)) return;
+      const items = visibleFocusables(panelEl);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (active === first || active === panelEl)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [overlay, open, drawerOpen]);
+
+  // The editor claims every Esc (ProseMirror), so whether the message box
+  // owns it is decided before it sees the key: only an open suggestion or
+  // ghost text does. A draft stays when the panel closes.
+  const composerOwnsEscRef = useRef(false);
+  const handlePanelKeyDownCapture = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Escape") return;
+      const editor = (event.target as HTMLElement).closest<HTMLElement>(
+        "[contenteditable='true']",
+      );
+      composerOwnsEscRef.current =
+        !!editor &&
+        (editor.getAttribute("aria-expanded") === "true" ||
+          !!editor.querySelector(`.${GHOST_TEXT_CLASS}`));
+    },
+    [],
+  );
+  const handlePanelKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement;
+      // From a portaled menu or popover (React bubbles it here): theirs.
+      if (!panelRef.current?.contains(target)) return;
+      const fromComposer = !!target.closest("[contenteditable='true']");
+      if (fromComposer ? composerOwnsEscRef.current : event.defaultPrevented) {
         return;
       }
-
-      void (async () => {
-        try {
-          await apiCall(`/dashboards/${write.id}/refresh`, { method: "POST" });
-        } catch {
-          // The edit landed; its Update button can retry the refresh.
-        }
-        await mutateDashboards();
-      })();
+      event.preventDefault();
+      onClose();
     },
-    [apiCall, mutateDashboards],
+    [onClose],
   );
 
-  const handleAgentSSEEvent = useCallback(
-    (event: { type: string; data: Record<string, unknown> }) => {
-      handleSSEEvent(event);
-      handleDashboardWrite(event);
-    },
-    [handleSSEEvent, handleDashboardWrite],
-  );
-
-  const buildRequestBody = useCallback(
-    (message: string, cid: string) => {
-      // router.asPath is the path + search (no host); cap to match the
-      // back-end validator (z.string().max(2048)).
-      const path = (routerRef.current?.asPath ?? "").slice(0, 2048);
-      const dsId = datasourceIdRef.current;
-      const decision = takePendingDecision();
-      const { mentions, skills } = pendingSubmissionRef.current;
-      pendingSubmissionRef.current = { text: "", mentions: [], skills: [] };
-      return {
-        message,
-        conversationId: cid,
-        ...(path ? { currentPage: path } : {}),
-        ...(dsId ? { datasourceId: dsId } : {}),
-        ...(mentions.length ? { mentions } : {}),
-        ...(skills.length ? { skills } : {}),
-        ...(decision ?? {}),
-      };
-    },
-    [takePendingDecision],
-  );
-
-  // On load, hydrate both the parked confirmation prompt and any persisted
-  // message feedback from the same raw conversation payload.
-  const handleConversationLoaded = useCallback(
-    (data: unknown) => {
-      syncFromConversation(data);
-      loadFeedbackFromConversation(data);
-    },
-    [syncFromConversation, loadFeedbackFromConversation],
-  );
-
-  const {
-    messages,
-    activeTurnItems,
-    displayedTextMap,
-    sendMessage,
-    cancelGeneration,
-    newChat,
-    loadConversation,
-    conversationId,
-    loading,
-    isLocalStream,
-    waitingForNextStep,
-    error,
-    input,
-    setInput,
-  } = useAIChat({
-    endpoint: "/agent/chat",
-    buildRequestBody,
-    toolStatusLabels: TOOL_STATUS_LABELS,
-    getConversationEndpoint: (cid) => `/agent/chat/${cid}`,
-    getCancelEndpoint: (cid) => `/agent/chat/${cid}/cancel`,
-    onSSEEvent: handleAgentSSEEvent,
-    onConversationLoaded: handleConversationLoaded,
-    conversationStorageKey: STORAGE_KEY,
-    onMessageComplete: (info) => {
-      track("AI Assistant Response Completed", {
-        model: defaultAIModel,
-        durationMs: info.durationMs,
-        toolCallCount: info.toolCallCount,
-      });
-    },
-    onMessageCancelled: (info) => {
-      track("AI Assistant Generation Cancelled", {
-        model: defaultAIModel,
-        durationMs: info.durationMs,
-      });
-    },
-    onMessageError: (info) => {
-      track("AI Assistant Error", {
-        errorType: info.errorType,
-        httpStatus: info.httpStatus,
-      });
-    },
-  });
-
-  // Keep the feedback hook's ref in sync with the current conversation id.
-  // The ref is only read inside event handlers, never during render.
-  feedbackConversationIdRef.current = conversationId;
-
-  const { collapsedItems, visibleItems } = useCollapsibleActiveTurnItems(
-    activeTurnItems,
-    displayedTextMap,
-  );
-
-  // Focus the composer after a short delay so any layout transition settles
-  // first. Used on new chat, conversation select, and turn end — opening the
-  // panel remounts the composer, so that case is its own `autoFocus`.
-  const focusInput = useCallback((delay = 100) => {
-    window.setTimeout(() => composerRef.current?.focus(), delay);
-  }, []);
-
-  // Re-focus the input when a turn finishes (loading true → false) so the user
-  // can immediately type a follow-up. The composer is read-only while loading,
-  // so focus only takes once it re-enables.
-  const prevLoadingRef = useRef(false);
+  // Tables in answers scroll sideways in their frames (AgentPanel.module.scss);
+  // a frame's cut-off edge fades while there's more that way.
   useEffect(() => {
-    if (open && prevLoadingRef.current && !loading) {
-      focusInput(0);
-    }
-    prevLoadingRef.current = loading;
-  }, [loading, open, focusInput]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, activeTurnItems]);
-
-  const trackMessageSent = useCallback(() => {
-    track("AI Assistant Message Sent", {
-      model: defaultAIModel,
-      messageCount: messages.length,
-      isFirstMessage: messages.length === 0,
-    });
-  }, [defaultAIModel, messages.length]);
-
-  const handleSend = useCallback(
-    (
-      submission: ComposerSubmission = {
-        text: input,
-        mentions: [],
-        skills: [],
-      },
-    ) => {
-      const text = submission.text.trim();
-      if (!text || loading) return;
-      pendingSubmissionRef.current = submission;
-      resolveOnUserMessage();
-      trackMessageSent();
-      sendMessage(text, {
-        mentions: submission.mentions,
-        skills: submission.skills,
+    const panel = panelRef.current;
+    if (!panel) return;
+    let frame = 0;
+    // Only the tables that changed: an answer streams a token at a time.
+    const pending = new Set<HTMLTableElement>();
+    const update = () => {
+      frame = 0;
+      pending.forEach((table) => {
+        const tableFrame = table.parentElement;
+        if (tableFrame) markTableFrameEdges(tableFrame);
       });
-    },
-    [input, loading, sendMessage, resolveOnUserMessage, trackMessageSent],
-  );
+      pending.clear();
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const scheduleAll = () => {
+      panel.querySelectorAll("table").forEach((table) => pending.add(table));
+      schedule();
+    };
+    const onMutations = (records: MutationRecord[]) => {
+      for (const record of records) {
+        const changed =
+          record.target instanceof Element
+            ? record.target.closest("table")
+            : null;
+        if (changed) pending.add(changed);
+        record.addedNodes.forEach((node) => {
+          if (!(node instanceof Element)) return;
+          if (node instanceof HTMLTableElement) pending.add(node);
+          node.querySelectorAll("table").forEach((table) => pending.add(table));
+        });
+      }
+      if (pending.size) schedule();
+    };
+    // Scroll doesn't bubble: caught on the way down.
+    const onScroll = (e: Event) => {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.querySelector(":scope > table")
+      ) {
+        markTableFrameEdges(e.target);
+      }
+    };
+    scheduleAll();
+    panel.addEventListener("scroll", onScroll, true);
+    const resize = new ResizeObserver(scheduleAll);
+    resize.observe(panel);
+    // New and streaming answers.
+    const mutations = new MutationObserver(onMutations);
+    mutations.observe(panel, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener("scroll", onScroll, true);
+      resize.disconnect();
+      mutations.disconnect();
+    };
+    // The panel's element only exists while it's rendered.
+  }, [rendered]);
 
-  const handleAskOption = useCallback(
-    (option: AskUserOption) => {
-      if (loading || !resolveAsk()) return;
-      trackMessageSent();
-      sendMessage(option.label);
-    },
-    [resolveAsk, sendMessage, loading, trackMessageSent],
-  );
+  if (!rendered) return null;
 
-  const handleConfirmAction = useCallback(
-    (decision: "confirm" | "cancel") => {
-      if (loading || !resolveConfirm(decision)) return;
-      // The decision is a control signal — don't render it as a user bubble.
-      trackMessageSent();
-      sendMessage(decision === "confirm" ? "Confirm" : "Cancel", {
-        suppressUserMessage: true,
-      });
-    },
-    [resolveConfirm, sendMessage, loading, trackMessageSent],
-  );
-
-  const handleNewChat = useCallback(() => {
-    track("AI Assistant New Conversation", {
-      previousConversationMessageCount: messages.length,
-    });
-    newChat();
-    resetTransientState();
-    clearFeedback();
-    focusInput();
-  }, [
-    messages.length,
-    newChat,
-    resetTransientState,
-    clearFeedback,
-    focusInput,
-  ]);
-
-  const handleSelectConversation = useCallback(
-    (id: string) => {
-      track("AI Assistant Load Conversation");
-      void loadConversation(id);
-      resetTransientState();
-      focusInput();
-    },
-    [loadConversation, resetTransientState, focusInput],
-  );
-
-  if (!open) return null;
-
-  const collapsedActiveSteps = activeItemsToSteps(
-    collapsedItems,
-    displayedTextMap,
-    toolDetailsOpenRef,
-  );
-
+  // In the app's own layer (the root theme's stacking context), not portaled
+  // to body: above the header, and below #portal-root, so the command
+  // palette and modals open over it.
   return (
     <Box
-      role="dialog"
+      ref={panelRef}
+      // Docked, part of the page's chrome, so a complementary region; as an
+      // overlay, a dialog.
+      role={docked ? "complementary" : "dialog"}
       aria-label="GrowthBook AI assistant"
+      // Focusable, so focus can move into it where there's no message box.
+      tabIndex={-1}
+      onKeyDownCapture={handlePanelKeyDownCapture}
+      onKeyDown={handlePanelKeyDown}
+      // Hidden from screen readers while it slides out.
+      aria-hidden={open ? undefined : true}
+      className={clsx(
+        styles.panel,
+        docked ? styles.docked : styles.overlay,
+        expanded && styles.expanded,
+      )}
       style={{
-        position: "fixed",
-        right: 0,
-        top: 0,
-        bottom: 0,
-        // Right-anchored, overlapping the navbar. Expanded grows to ~90% of the
-        // main content region (100vw minus the 240px sidebar, or full width when
-        // the sidebar is collapsed) so a sliver of the page stays visible
-        // behind it; collapsed is a lightweight right-edge overlay. Width
-        // animates between the two states.
-        left: "auto",
-        width: expanded
-          ? `calc((100vw - ${sidebarCollapsed ? 0 : 240}px) * 0.9)`
-          : "min(440px, 100vw)",
-        background: "var(--color-background)",
-        borderLeft: "1px solid var(--gray-a6)",
-        boxShadow: "var(--shadow-5)",
-        display: "flex",
-        flexDirection: "column",
-        zIndex: 9000,
-        transition: "width 220ms cubic-bezier(0.4, 0, 0.2, 1)",
+        ...({
+          // Translucent, so a touch lighter than the panel in dark mode.
+          "--ai-artifact-bg": "var(--slate-a2)",
+          "--ai-artifact-border": "var(--slate-a4)",
+          "--ai-artifact-inner-bg": "var(--color-panel-solid)",
+          "--ai-artifact-strip-outline": "inset 0 0 0 1px var(--gray-a3)",
+          "--agent-panel-width": panelWidthCss(panelWidth),
+        } as React.CSSProperties),
+        zIndex: AGENT_PANEL_Z_INDEX,
+        transform: shown ? "translateX(0)" : "translateX(100%)",
+        pointerEvents: open ? undefined : "none",
+        // In step with the page making room (--agent-dock-*, global.scss).
+        transition: reduceMotion
+          ? "none"
+          : "width var(--agent-dock-duration) var(--agent-dock-easing), transform var(--agent-dock-duration) var(--agent-dock-easing)",
       }}
     >
-      {/* Header */}
+      {docked && open && !expanded ? (
+        <AgentPanelResizeHandle
+          panelRef={panelRef}
+          width={panelWidth}
+          onPreview={previewPanelWidth}
+          onCommit={commitPanelWidth}
+          onExpand={() => onToggleExpanded?.()}
+        />
+      ) : null}
+      {/* The "AI Assistant" title stays for screen readers. */}
       <Flex
         align="center"
         justify="between"
-        px="4"
-        py="3"
-        style={{
-          borderBottom: "1px solid var(--gray-a3)",
-          background: "var(--color-panel-solid)",
-        }}
+        // The title truncates short of the buttons (AgentChatHistory).
+        gap="3"
+        px="5"
+        style={{ minHeight: 44, paddingTop: 8, paddingBottom: 4 }}
       >
-        <Flex align="center" gap="3">
-          {onToggleExpanded && (
-            <IconButton
-              variant="ghost"
-              size="1"
-              onClick={onToggleExpanded}
-              title={expanded ? "Collapse panel" : "Expand panel"}
-              aria-label={
-                expanded ? "Collapse agent panel" : "Expand agent panel"
-              }
-            >
-              {expanded ? (
-                <PiArrowLineRight size={16} />
-              ) : (
-                <PiArrowLineLeft size={16} />
-              )}
-            </IconButton>
-          )}
-          <AIAnalystLabel label="AI Assistant" mb="0" />
-        </Flex>
-        <Flex gap="4">
+        <Flex align="center" minWidth="0">
+          <VisuallyHidden asChild>
+            <h2>AI Assistant</h2>
+          </VisuallyHidden>
           <AgentChatHistory
             activeConversationId={conversationId}
-            onSelect={handleSelectConversation}
+            onSelect={handleSelectConversationWithReveal}
+            onNewChat={handleNewChatWithReveal}
+            newChatDisabled={limit.limitReached}
           />
-          <IconButton
-            variant="ghost"
-            size="1"
-            onClick={handleNewChat}
-            title="Start new conversation"
-            aria-label="Start new conversation"
+        </Flex>
+        <Flex align="center" gap="3" flexShrink="0">
+          {onToggleExpanded && (
+            <Tooltip
+              content={expanded ? "Collapse" : "Expand"}
+              side="bottom"
+              style={{ zIndex: AGENT_PANEL_PORTAL_Z_INDEX }}
+            >
+              <IconButton
+                variant="ghost"
+                color="gray"
+                size="2"
+                style={{ color: "var(--slate-12)" }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onToggleExpanded}
+                aria-label={
+                  expanded ? "Collapse agent panel" : "Expand agent panel"
+                }
+              >
+                {expanded ? (
+                  <PiCornersInBold size={16} />
+                ) : (
+                  <PiCornersOutBold size={16} />
+                )}
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip
+            content="Close"
+            side="bottom"
+            style={{ zIndex: AGENT_PANEL_PORTAL_Z_INDEX }}
           >
-            <PiPlus size={16} />
-          </IconButton>
-          <IconButton
-            variant="ghost"
-            size="1"
-            onClick={onClose}
-            title="Close"
-            aria-label="Close agent panel"
-          >
-            <PiX size={16} />
-          </IconButton>
+            <IconButton
+              variant="ghost"
+              color="gray"
+              size="2"
+              style={{ color: "var(--slate-12)" }}
+              onClick={onClose}
+              aria-label="Close agent panel"
+            >
+              <PiXBold size={16} />
+            </IconButton>
+          </Tooltip>
         </Flex>
       </Flex>
 
       {/* Messages */}
-      <Box style={{ flex: 1, overflowY: "auto", padding: "16px" }}>
-        <Flex direction="column" gap="3">
-          {messages.length === 0 && !loading && (
-            <Text size="sm" color="text-low">
-              Hi! Ask me to find a metric, build a chart, list features, or run
-              an experiment query. I&apos;ll use the GrowthBook REST API to do
-              the work.
-            </Text>
-          )}
-
-          {groupMessagesByTurn(messages).map((turn, idx) => (
-            <PersistedTurn
-              key={idx}
-              turn={turn}
-              onInternalLinkClick={navigateInApp}
-              toolDetailsOpenRef={toolDetailsOpenRef}
-              feedbackMap={feedbackMap}
-              onFeedbackSubmit={handleFeedbackSubmit}
-              feedbackTrackingEventName="AI Assistant Feedback"
-            />
-          ))}
-
-          {/* Active turn — most recent item stays in full focus; older
-              completed items fade and roll up into the steps drawer. */}
-          {collapsedActiveSteps.length > 0 && (
-            <CollapsedSteps
-              count={collapsedActiveSteps.length}
-              items={collapsedActiveSteps}
-            />
-          )}
-
-          {visibleItems.map(({ item, phase }) => {
-            const rendered = (
-              <ActiveTurnItemRow
-                item={item}
-                displayedTextMap={displayedTextMap}
-                onInternalLinkClick={navigateInApp}
+      {/* 6px below the header, so scrolled messages stop short of it. */}
+      <Box
+        ref={scrollContainerRef}
+        onScroll={() => {
+          handleScroll();
+          checkFades();
+        }}
+        className={clsx(
+          styles.messages,
+          fadeTop && styles.fadeTop,
+          fadeBottom && styles.fadeBottom,
+        )}
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          marginTop: 6,
+          padding: "14px 24px 20px",
+        }}
+      >
+        <Flex
+          ref={conversationRef}
+          direction="column"
+          gap="3"
+          className={styles.column}
+          style={switchHolding ? { opacity: 0 } : undefined}
+        >
+          <AgentConversation
+            conversation={conversation}
+            intro={
+              <AgentIntro
+                expanded={expanded}
+                limitReached={limit.limitReached}
+                onPick={conversation.handleStarterPrompt}
               />
-            );
-            const key = item.kind === "tool-status" ? item.toolCallId : item.id;
-            return (
-              <div
-                key={key}
-                className={`${aiChatStyles.activeTurnItemWrapper}${phase === "fading" ? ` ${aiChatStyles.collapsingItem}` : ""}`}
-              >
-                {rendered}
-              </div>
-            );
-          })}
-
-          {(loading || waitingForNextStep) && activeTurnItems.length === 0 && (
-            <ThinkingBubble label="Thinking…" />
-          )}
-
-          {error && <ErrorBubble>{error}</ErrorBubble>}
-
-          {askPrompt && !askPrompt.resolved && (
-            <AskUserCard
-              prompt={askPrompt}
-              loading={loading}
-              onSelect={handleAskOption}
-            />
-          )}
-
-          {confirmPrompt && !confirmPrompt.resolved && (
-            <ConfirmActionCard
-              prompt={confirmPrompt}
-              loading={loading}
-              onDecide={handleConfirmAction}
-            />
-          )}
-
-          <div ref={messagesEndRef} />
+            }
+            look={CONVERSATION_LOOK}
+            portalZIndex={AGENT_PANEL_PORTAL_Z_INDEX}
+          />
         </Flex>
       </Box>
 
-      {/* Input */}
-      <ChatComposer
-        variant="compact"
-        ref={composerRef}
-        autoFocus
-        mentionItems={mentionItems}
-        mentionItemsReady={mentionItemsReady}
-        skillItems={skillItems}
-        value={input}
-        onChange={setInput}
-        onSend={handleSend}
-        onCancel={cancelGeneration}
-        loading={loading}
-        isLocalStream={isLocalStream}
-        placeholder="Ask GrowthBook anything…"
-      />
-    </Box>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-function activeItemsToSteps(
-  items: ActiveTurnItem[],
-  displayedTextMap: Map<string, string>,
-  openStateRef: React.MutableRefObject<Record<string, boolean>>,
-): CollapsedStepItem[] {
-  return items.flatMap((item): CollapsedStepItem[] => {
-    if (item.kind === "text") {
-      const content = displayedTextMap.get(item.id) ?? item.content;
-      if (!content) return [];
-      return [{ key: item.id, kind: "text", label: content }];
-    }
-    if (item.kind === "tool-status") {
-      return [
-        {
-          key: item.toolCallId,
-          kind: "tool",
-          label: item.label,
-          status: item.status,
-          details: (
-            <ToolUsageDetails
-              toolInput={item.toolInput}
-              argsTextPreview={item.argsTextPreview}
-              toolOutput={item.toolOutput}
-              toolCallId={item.toolCallId}
-              openStateRef={openStateRef}
+      {/* At the limit the message box stays, disabled and explained by the
+        callout above it; Stop still works while an answer streams in. */}
+      <Box className={styles.composerColumn}>
+        {limit.limitReached ? (
+          <Box px="5" pb="2">
+            <AiAssistantLimitCallout
+              id={LIMIT_CALLOUT_ID}
+              resetsAt={limit.resetsAt}
             />
-          ),
-        },
-      ];
-    }
-    return [];
-  });
-}
-
-/**
- * A single active-turn item rendered inline: tool-status pill, streamed text
- * bubble, or thinking placeholder.
- */
-function ActiveTurnItemRow({
-  item,
-  displayedTextMap,
-  onInternalLinkClick,
-}: {
-  item: ActiveTurnItem;
-  displayedTextMap: Map<string, string>;
-  onInternalLinkClick?: (href: string) => void;
-}) {
-  if (item.kind === "tool-status") {
-    return (
-      <Flex align="center" gap="2">
-        <ToolStatusIcon status={item.status} />
-        <Text size="sm" color="text-low">
-          {item.label || CALL_API_LABEL}
-        </Text>
-      </Flex>
-    );
-  }
-  if (item.kind === "text") {
-    const displayed = displayedTextMap.get(item.id) ?? item.content;
-    if (!displayed) return null;
-    return (
-      <AssistantBubble>
-        <Markdown onInternalLinkClick={onInternalLinkClick}>
-          {displayed}
-        </Markdown>
-      </AssistantBubble>
-    );
-  }
-  if (item.kind === "thinking") {
-    return <ThinkingBubble label="Thinking…" />;
-  }
-  return null;
-}
-
-/**
- * Renders a single persisted turn: user bubble (if any), the collapsed
- * "Completed N steps" drawer for intermediate work, then the assistant's
- * visible reply (the last plain-text message).
- */
-function PersistedTurn({
-  turn,
-  onInternalLinkClick,
-  toolDetailsOpenRef,
-  feedbackMap,
-  onFeedbackSubmit,
-  feedbackTrackingEventName,
-}: {
-  turn: MessageTurn;
-  onInternalLinkClick?: (href: string) => void;
-  toolDetailsOpenRef: React.MutableRefObject<Record<string, boolean>>;
-  feedbackMap: Record<string, FeedbackState>;
-  onFeedbackSubmit: (
-    messageId: string,
-    rating: "positive" | "negative" | null,
-    comment: string,
-  ) => void;
-  feedbackTrackingEventName?: string;
-}) {
-  const { preWork, replyContent, replyMessageId } = classifyTurn(turn.rest);
-  const steps = preWorkToSteps(preWork, turn.rest, toolDetailsOpenRef);
-  const hasReply = replyContent !== null && replyContent.trim().length > 0;
-
-  return (
-    <>
-      {turn.user && (
-        <UserBubble>
-          <Text size="sm">
-            <MessageTokens
-              text={getUserText(turn.user)}
-              mentions={
-                turn.user.role === "user" ? turn.user.mentions : undefined
-              }
-              skills={turn.user.role === "user" ? turn.user.skills : undefined}
-            />
-          </Text>
-        </UserBubble>
-      )}
-
-      {steps.length > 0 && (
-        <CollapsedSteps count={steps.length} items={steps} />
-      )}
-
-      {hasReply && (
-        <AssistantBubble>
-          <Markdown onInternalLinkClick={onInternalLinkClick}>
-            {replyContent}
-          </Markdown>
-        </AssistantBubble>
-      )}
-
-      {hasReply && replyMessageId && (
-        <AIChatFeedback
-          messageId={replyMessageId}
-          value={feedbackMap[replyMessageId] ?? { rating: null, comment: "" }}
-          onSubmit={onFeedbackSubmit}
-          trackingEventName={feedbackTrackingEventName}
+          </Box>
+        ) : null}
+        <AgentComposer
+          conversation={conversation}
+          quickSuggestions={STARTER_PROMPT_TEXTS}
+          seamless
         />
-      )}
-    </>
+      </Box>
+    </Box>
   );
 }

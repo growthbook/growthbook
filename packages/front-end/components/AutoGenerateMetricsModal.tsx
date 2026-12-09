@@ -109,7 +109,6 @@ export default function AutoGenerateMetricsModal({
 
     const value = {
       datasourceId: selectedDatasource?.id,
-      projects: selectedDatasource?.projects,
       metricsToCreate: autoMetricsToCreate,
     };
 

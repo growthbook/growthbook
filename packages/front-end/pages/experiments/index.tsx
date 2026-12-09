@@ -94,7 +94,10 @@ const ExperimentsPage = (): React.ReactElement => {
     error,
     loading,
     hasArchived,
-  } = useExperiments(project, activeTab === "archived", "standard");
+    tempRolloutExperimentIds,
+  } = useExperiments(project, activeTab === "archived", "standard", {
+    includeTempRollouts: true,
+  });
   const { watchedExperiments } = useWatching();
 
   const [openNewExperimentModal, setOpenNewExperimentModal] = useState(false);
@@ -113,14 +116,14 @@ const ExperimentsPage = (): React.ReactElement => {
   } = useExperimentSearch({
     allExperiments,
     watchedExperimentIds: watchedExperiments,
+    tempRolloutExperimentIds,
     localStorageKey: "experiments-page",
   });
 
   const tabCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     items.forEach((item) => {
-      counts[item.tab] = counts[item.tab] || 0;
-      counts[item.tab]++;
+      counts[item.tab] = (counts[item.tab] || 0) + 1;
     });
     return counts;
   }, [items]);
@@ -180,7 +183,9 @@ const ExperimentsPage = (): React.ReactElement => {
     <>
       <div className="contents experiments container-fluid pagecontents">
         <div className="my-3">
-          <div className="filters md-form row align-items-center">
+          <div
+            className={`filters md-form row align-items-center${hasExperiments ? "" : " mb-3"}`}
+          >
             <div className="col-auto">
               <h1>Experiments</h1>
             </div>
@@ -316,6 +321,7 @@ const ExperimentsPage = (): React.ReactElement => {
                       syntaxFilters={syntaxFilters}
                       setSearchValue={setSearchValue}
                       experiments={allExperiments}
+                      includeTempRollouts
                     />
                   </Flex>
                   <TabsContent value="all">

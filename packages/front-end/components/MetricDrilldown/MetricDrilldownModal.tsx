@@ -1,6 +1,6 @@
 import { FC, useState, useMemo, useEffect } from "react";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
 import {
   getMetricLink,
   ExperimentMetricDefinition,
@@ -31,7 +31,6 @@ import {
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
-import Link from "@/ui/Link";
 import MetricName from "@/components/Metrics/MetricName";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
@@ -50,6 +49,9 @@ import MetricDrilldownOverview from "./MetricDrilldownOverview";
 import MetricDrilldownSlices from "./MetricDrilldownSlices";
 import MetricDrilldownDebug from "./MetricDrilldownDebug";
 import ExperimentFunnelChart from "./ExperimentFunnelChart";
+import CompoundComponentCounts, {
+  hasCompoundComponentUnits,
+} from "./CompoundComponentCounts";
 import {
   MetricDrilldownContext,
   type MetricDrilldownTab,
@@ -239,13 +241,10 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     metricOverrides,
     ssrPolyfills,
     customMetricSlices,
-    statsEngine,
-    pValueCorrection,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
     enableExpansion: true,
     expandedMetrics,
-    pValueThreshold: significanceThresholds.pValueThreshold,
   });
 
   const mainMetricRow = useMemo(() => {
@@ -257,6 +256,10 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
 
   const [sliceSearchTerm, setSliceSearchTerm] = useState(
     initialSliceSearchTerm || "",
+  );
+  // Opening from a funnel step row lands on that step's slices
+  const [funnelStepIndex, setFunnelStepIndex] = useState(
+    row.funnelStepIndex ?? 0,
   );
   const hasDimensionTimeSeries =
     !dimensionInfo ||
@@ -368,7 +371,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
           dimensionInfo={dimensionInfo}
         />
       </TabsContent>
-      {isFunnelMetric ? (
+      {isFunnelMetric && (
         <TabsContent value="funnel">
           <Box
             style={{
@@ -387,42 +390,54 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             />
           </Box>
         </TabsContent>
-      ) : (
-        <TabsContent value="slices">
-          <MetricDrilldownSlices
-            metric={metric}
-            rows={allRows}
-            variationNames={variations.map((v) => v.name)}
-            differenceType={localDifferenceType}
-            setDifferenceType={setLocalDifferenceType}
-            statsEngine={statsEngine}
-            baselineRow={localBaselineRow}
-            setBaselineRow={setLocalBaselineRow}
-            variationFilter={localVariationFilter}
-            setVariationFilter={setLocalVariationFilter}
-            experimentId={experimentId}
-            significanceThresholds={significanceThresholds}
-            phase={phase}
-            variations={variations}
-            startDate={startDate}
-            endDate={endDate}
-            reportDate={reportDate}
-            isLatestPhase={isLatestPhase}
-            pValueCorrection={pValueCorrection}
-            sequentialTestingEnabled={sequentialTestingEnabled}
-            experimentStatus={experimentStatus}
-            initialSortBy={localSortBy}
-            initialSortDirection={localSortDirection}
-            searchTerm={sliceSearchTerm}
-            setSearchTerm={setSliceSearchTerm}
-            visibleTimeSeriesRowIds={visibleSliceTimeSeriesRowIds}
-            setVisibleTimeSeriesRowIds={setVisibleSliceTimeSeriesRowIds}
-            ssrPolyfills={ssrPolyfills}
-            hideTimeSeries={hideTimeSeries}
-            dimensionInfo={dimensionInfo}
-          />
+      )}
+      {hasCompoundComponentUnits(metric, results) && (
+        <TabsContent value="components">
+          <Box mt="3">
+            <CompoundComponentCounts
+              metric={metric}
+              results={results}
+              variations={variations}
+            />
+          </Box>
         </TabsContent>
       )}
+      <TabsContent value="slices">
+        <MetricDrilldownSlices
+          metric={metric}
+          rows={allRows}
+          results={results}
+          differenceType={localDifferenceType}
+          setDifferenceType={setLocalDifferenceType}
+          statsEngine={statsEngine}
+          baselineRow={localBaselineRow}
+          setBaselineRow={setLocalBaselineRow}
+          variationFilter={localVariationFilter}
+          setVariationFilter={setLocalVariationFilter}
+          experimentId={experimentId}
+          significanceThresholds={significanceThresholds}
+          phase={phase}
+          variations={variations}
+          startDate={startDate}
+          endDate={endDate}
+          reportDate={reportDate}
+          isLatestPhase={isLatestPhase}
+          pValueCorrection={pValueCorrection}
+          sequentialTestingEnabled={sequentialTestingEnabled}
+          experimentStatus={experimentStatus}
+          initialSortBy={localSortBy}
+          initialSortDirection={localSortDirection}
+          searchTerm={sliceSearchTerm}
+          setSearchTerm={setSliceSearchTerm}
+          funnelStepIndex={funnelStepIndex}
+          setFunnelStepIndex={setFunnelStepIndex}
+          visibleTimeSeriesRowIds={visibleSliceTimeSeriesRowIds}
+          setVisibleTimeSeriesRowIds={setVisibleSliceTimeSeriesRowIds}
+          ssrPolyfills={ssrPolyfills}
+          hideTimeSeries={hideTimeSeries}
+          dimensionInfo={dimensionInfo}
+        />
+      </TabsContent>
       <TabsContent value="debug">
         <MetricDrilldownDebug
           row={mainMetricRow}
@@ -445,7 +460,6 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
           pValueCorrection={pValueCorrection}
           sequentialTestingEnabled={sequentialTestingEnabled}
           experimentStatus={experimentStatus}
-          variationNames={variations.map((v) => v.name)}
         />
       </TabsContent>
     </>
@@ -573,13 +587,8 @@ const MetricDrilldownModal = ({
   };
 
   return (
-    <Tabs
-      defaultValue={
-        isFunnelMetric && initialTab === "slices" ? "funnel" : initialTab
-      }
-    >
+    <Tabs defaultValue={initialTab}>
       <Modal
-        useRadixButton={false}
         open={true}
         close={close}
         borderlessHeader={true}
@@ -590,17 +599,24 @@ const MetricDrilldownModal = ({
         includeCloseCta={false}
         dismissible
         header={
-          <Flex align="center" gap="0">
+          <Flex align="center" gap="3">
             <Text size="6" weight="bold">
-              <MetricName metric={metric} officialBadgePosition="right" />
+              <MetricName
+                metric={metric}
+                officialBadgePosition="right"
+                officialBadgeLeftGap={false}
+              />
             </Text>
-            <Link
-              href={getMetricLink(metric.id)}
-              target="_blank"
-              style={{ display: "inline-flex", alignItems: "center" }}
-            >
-              <PiArrowSquareOut size={16} />
-            </Link>
+            <IconButton asChild variant="ghost" radius="full" size="2">
+              <a
+                href={getMetricLink(metric.id)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Open metric in a new tab"
+              >
+                <PiArrowSquareOut size={16} />
+              </a>
+            </IconButton>
           </Flex>
         }
         subHeader={
@@ -643,22 +659,24 @@ const MetricDrilldownModal = ({
 
             <TabsList mt="5">
               <TabsTrigger value="overview">Overview</TabsTrigger>
-              {isFunnelMetric ? (
+              {isFunnelMetric && (
                 <TabsTrigger value="funnel">Funnel</TabsTrigger>
-              ) : (
-                <TabsTrigger value="slices">
-                  <Flex align="center" gap="1">
-                    Slices
-                    {!ownerHasMetricSlices && (
-                      <PaidFeatureBadge
-                        commercialFeature="metric-slices"
-                        useTip={false}
-                      />
-                    )}
-                  </Flex>
-                </TabsTrigger>
               )}
-              <TabsTrigger value="debug">Debug</TabsTrigger>
+              {hasCompoundComponentUnits(metric, results) && (
+                <TabsTrigger value="components">Components</TabsTrigger>
+              )}
+              <TabsTrigger value="slices">
+                <Flex align="center" gap="1">
+                  Slices
+                  {!ownerHasMetricSlices && (
+                    <PaidFeatureBadge
+                      commercialFeature="metric-slices"
+                      useTip={false}
+                    />
+                  )}
+                </Flex>
+              </TabsTrigger>
+              <TabsTrigger value="debug">Stats Adjustments</TabsTrigger>
             </TabsList>
           </Box>
         }

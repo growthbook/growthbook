@@ -1,11 +1,15 @@
 import { formatInTimeZone } from "date-fns-tz";
+import { parseWarehouseDate } from "shared/dates";
 import type { FactMetricInterface } from "shared/types/fact-table";
 import {
   buildComparisonDateRangeForMode,
   calculateProductAnalyticsDateRange,
+  computeBigNumberTrend,
   createComparisonAlignmentResolver,
+  dividesByPopulationCount,
+  hasNoValueWhenEmpty,
 } from "shared/enterprise";
-import type { ComparisonAlignmentStrategy } from "shared/enterprise";
+import type { ComparisonAlignmentStrategy, ValueAxis } from "shared/enterprise";
 import type {
   ComparisonMode,
   ExplorationConfig,
@@ -14,9 +18,8 @@ import type {
 } from "shared/validators";
 import {
   formatDateByGranularity,
+  getExplorationRenderOpts,
   getEffectiveMetricValue,
-  getEffectiveShowAs,
-  getIsRatioByIndex,
   type RenderOpts,
   type ResolvedGranularity,
 } from "@/enterprise/components/ProductAnalytics/util";
@@ -194,46 +197,160 @@ export function buildCompareChartLegendModel(
     .filter((i): i is CompareChartLegendItem => i !== undefined);
 }
 
+type ComparisonPeriodLabels = { currentLabel: string; previousLabel: string };
+
 /**
- * Orders axis-tooltip rows: alphabetically by metric/series label, and for
- * period-compare charts keeps current vs previous for the same metric adjacent
- * (current first, then previous).
+ * Splits series into per-metric groups, in first-appearance order. In compare
+ * mode a metric's current and previous series share a group (current first).
+ * Series without a period are never merged, even when their names match.
+ */
+function groupCompareSeries<T extends { seriesName: string }>(
+  items: T[],
+  comparisonPeriodLabels: ComparisonPeriodLabels | null,
+): { item: T; period: ComparisonTooltipSeriesPeriod }[][] {
+  const groups = new Map<
+    string,
+    { item: T; period: ComparisonTooltipSeriesPeriod }[]
+  >();
+  items.forEach((item, index) => {
+    const { baseName, period } = parseComparisonTooltipSeriesName(
+      item.seriesName,
+      comparisonPeriodLabels,
+    );
+    const key =
+      period === "neutral" ? `neutral:${index}` : `metric:${baseName}`;
+    const group = groups.get(key) ?? [];
+    group.push({ item, period });
+    groups.set(key, group);
+  });
+  return Array.from(groups.values()).map((group) =>
+    // Stable, so same-period entries keep their input order.
+    group.sort(
+      (a, b) =>
+        comparisonTooltipPeriodOrder(a.period) -
+        comparisonTooltipPeriodOrder(b.period),
+    ),
+  );
+}
+
+/**
+ * How axis-tooltip rows are ordered:
+ * - `value`: highest hovered value first, so the order follows the data as
+ *   lines cross. Values on different axes aren't comparable, so rows are
+ *   ranked within their value axis: primary-axis rows first, then secondary.
+ * - `series`: the chart's series order (the legend order).
+ * - `seriesReversed`: the reverse, which reads top-to-bottom like the bands of
+ *   a vertical stack (the first series is the bottom band).
+ */
+export type ProductAnalyticsTooltipRowOrder =
+  | "value"
+  | "series"
+  | "seriesReversed";
+
+/**
+ * Picks the tooltip row order for a chart. Stacked charts list rows like their
+ * bands: a vertical stack's first series is the bottom band, so it reads
+ * top-to-bottom in reverse series order, while a horizontal stack reads
+ * left-to-right in series order. Otherwise rows follow the hovered values.
+ */
+export function getProductAnalyticsTooltipRowOrder(
+  chartType: ExplorationConfig["chartType"],
+): ProductAnalyticsTooltipRowOrder {
+  if (chartType === "stackedHorizontalBar") return "series";
+  if (chartType === "stackedBar" || chartType === "area") {
+    return "seriesReversed";
+  }
+  return "value";
+}
+
+/** Each series' dataset value index, by series index; null when it has none. */
+export function getSeriesValueIndexes(
+  seriesConfigs: unknown[],
+): (number | null)[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueIndex" in config &&
+    typeof config.valueIndex === "number"
+      ? config.valueIndex
+      : null,
+  );
+}
+
+/** Each series' value axis, indexed like the chart's series list. */
+export function getSeriesValueAxes(seriesConfigs: unknown[]): ValueAxis[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueAxis" in config &&
+    config.valueAxis === "secondary"
+      ? "secondary"
+      : "primary",
+  );
+}
+
+/**
+ * Ranks metric groups by hovered value, highest first. A metric is ranked by
+ * its current value, falling back to its largest value when the current period
+ * has none. Metrics without a value go last, and ties keep series order.
+ */
+function rankGroupsByValue<T extends { value: unknown }>(
+  groups: { item: T; period: ComparisonTooltipSeriesPeriod }[][],
+): { item: T; period: ComparisonTooltipSeriesPeriod }[][] {
+  const ranked = groups.map((group) => {
+    let current: number | null = null;
+    let max: number | null = null;
+    for (const { item, period } of group) {
+      const value = tooltipItemNumericValue(item);
+      if (value === null) continue;
+      if (period === "current" && current === null) current = value;
+      max = max === null ? value : Math.max(max, value);
+    }
+    return { group, rank: current ?? max };
+  });
+  // Stable sort: equal ranks keep series order.
+  ranked.sort((a, b) => {
+    if (a.rank === b.rank) return 0;
+    if (a.rank === null) return 1;
+    if (b.rank === null) return -1;
+    return b.rank - a.rank;
+  });
+  return ranked.map(({ group }) => group);
+}
+
+/**
+ * Orders axis-tooltip rows. `items` arrive in series order. In compare mode
+ * each metric's current and previous rows stay adjacent (current first) and
+ * move together. See `rankGroupsByValue` for how `value` ranks metrics.
+ *
+ * `seriesValueAxes` gives each series' value axis by `seriesIndex`; for
+ * `value`, secondary-axis metrics are ranked separately, after primary ones.
  */
 export function sortProductAnalyticsTooltipAxisItems<
-  T extends { seriesName: string },
+  T extends { seriesName: string; value: unknown; seriesIndex?: number },
 >(
   items: T[],
-  comparisonPeriodLabels: {
-    currentLabel: string;
-    previousLabel: string;
-  } | null,
+  comparisonPeriodLabels: ComparisonPeriodLabels | null,
+  order: ProductAnalyticsTooltipRowOrder,
+  seriesValueAxes: readonly ValueAxis[] = [],
 ): T[] {
-  if (items.length <= 1) return [...items];
-  if (!comparisonPeriodLabels) {
-    return [...items].sort((a, b) =>
-      a.seriesName.localeCompare(b.seriesName, undefined, {
-        sensitivity: "base",
-      }),
-    );
+  let groups = groupCompareSeries(items, comparisonPeriodLabels);
+  if (order === "seriesReversed") groups.reverse();
+  if (order === "value") {
+    // A metric's current and previous series share an axis.
+    const isSecondary = (group: (typeof groups)[number]) => {
+      const seriesIndex = group[0]?.item.seriesIndex;
+      return (
+        seriesIndex !== undefined &&
+        seriesValueAxes[seriesIndex] === "secondary"
+      );
+    };
+    groups = [
+      ...rankGroupsByValue(groups.filter((group) => !isSecondary(group))),
+      ...rankGroupsByValue(groups.filter(isSecondary)),
+    ];
   }
-  return [...items].sort((a, b) => {
-    const ka = parseComparisonTooltipSeriesName(
-      a.seriesName,
-      comparisonPeriodLabels,
-    );
-    const kb = parseComparisonTooltipSeriesName(
-      b.seriesName,
-      comparisonPeriodLabels,
-    );
-    const cmp = ka.baseName.localeCompare(kb.baseName, undefined, {
-      sensitivity: "base",
-    });
-    if (cmp !== 0) return cmp;
-    return (
-      comparisonTooltipPeriodOrder(ka.period) -
-      comparisonTooltipPeriodOrder(kb.period)
-    );
-  });
+  return groups.flatMap((group) => group.map(({ item }) => item));
 }
 
 function getComparisonStackId(
@@ -281,6 +398,74 @@ export function getAlignedComparisonDimensionKeyForTooltip(
   )(currentKey);
 }
 
+/** The numerator over the Population's member count. */
+export type PopulationFraction = { numerator: number; populationCount: number };
+
+/**
+ * A chart point. A null value is a gap (no data, e.g. "% of Population" on a
+ * day with no members), unlike a bucket with no rows, which reads as 0. A
+ * point divided by the Population count also carries its fraction, which the
+ * tooltip shows.
+ */
+export type ChartPoint = {
+  value: number | null;
+  fraction?: PopulationFraction;
+};
+
+// Sorted by time, not as strings: a warehouse's dates (`2026-09-01 02:00:00`)
+// and the ISO dates filled in for missing buckets are formatted differently.
+export function sortDateXValues(xValues: Iterable<string>): string[] {
+  return Array.from(xValues).sort(
+    (a, b) => parseWarehouseDate(a).getTime() - parseWarehouseDate(b).getTime(),
+  );
+}
+
+// Keys of series divided by the Population count. With no members there's no
+// value, so a date these series have no bucket for is a gap, not 0.
+export function getPopulationSeriesKeys(
+  seriesMeta: Record<string, { valueIndex: number }>,
+  renderOpts: RenderOpts,
+): Set<string> {
+  return new Set(
+    Object.keys(seriesMeta).filter((seriesKey) =>
+      dividesByPopulationCount(
+        renderOpts.values[seriesMeta[seriesKey].valueIndex]?.showAs,
+      ),
+    ),
+  );
+}
+
+// Average (ratio and per-unit) and percentile series keys. A bucket with no
+// data has no value for these (see hasNoValueWhenEmpty), and their line is
+// joined across it rather than broken: an empty hour says nothing about the
+// rate, so joining the neighbours reads better than a gap or a drop to 0.
+export function getJoinGapsSeriesKeys(
+  seriesMeta: Record<string, { valueIndex: number }>,
+  renderOpts: RenderOpts,
+): Set<string> {
+  return new Set(
+    Object.keys(seriesMeta).filter((seriesKey) =>
+      hasNoValueWhenEmpty(renderOpts.values[seriesMeta[seriesKey].valueIndex]),
+    ),
+  );
+}
+
+// Marks each date in `xValues` that a series divided by the Population count
+// has no bucket for as a gap, e.g. dates past the end of the current window
+// that the axis reaches for a longer comparison window.
+export function fillPopulationSeriesGaps(
+  dataMap: Record<string, Record<string, ChartPoint>>,
+  populationSeriesKeys: ReadonlySet<string>,
+  xValues: readonly string[],
+): void {
+  for (const seriesKey of populationSeriesKeys) {
+    const points = (dataMap[seriesKey] ??= {});
+    for (const x of xValues) {
+      if (!(x in points)) points[x] = { value: null };
+    }
+  }
+}
+
 /**
  * Maps comparison-period values onto the chart's x categories.
  *
@@ -292,18 +477,28 @@ export function getAlignedComparisonDimensionKeyForTooltip(
  *   window pairs with the i-th bucket in the comparison window.
  * - **Non-date:** keys should match between periods (e.g. country); align by
  *   string equality on the category label.
+ *
+ * A bucket the comparison has no value for reads as 0, except in
+ * `gapSeriesKeys` (series divided by the Population count), where it's a gap:
+ * with no members there's no value.
+ *
+ * Dates are ranked against `currentXValues` (see `getCurrentBucketXValues`)
+ * as well as `sortedXValues`, so a bar chart, which draws only the buckets with
+ * data, pairs dates the same way as the table.
  */
 export function alignComparisonOverlayToCategories(
   sortedXValues: string[],
-  comparisonDataMap: Record<string, Record<string, number>>,
+  currentXValues: readonly string[],
+  comparisonDataMap: Record<string, Record<string, ChartPoint>>,
   sortedSeriesKeys: string[],
   comparisonXValues: string[],
   firstDimensionIsDate: boolean,
   strategy?: ComparisonAlignmentStrategy,
-): Record<string, Record<string, number>> {
-  const aligned: Record<string, Record<string, number>> = {};
+  gapSeriesKeys: ReadonlySet<string> = new Set(),
+): Record<string, Record<string, ChartPoint>> {
+  const aligned: Record<string, Record<string, ChartPoint>> = {};
   const resolveComparisonKey = createComparisonAlignmentResolver(
-    sortedXValues,
+    [...new Set([...sortedXValues, ...currentXValues])],
     comparisonXValues,
     firstDimensionIsDate,
     strategy,
@@ -314,9 +509,14 @@ export function alignComparisonOverlayToCategories(
     aligned[seriesKey] = {};
     for (const x of sortedXValues) {
       const compKey = resolveComparisonKey(x);
-      // Buckets past the end of a shorter comparison window read as zero, same
-      // as a matched bucket the comparison simply had no rows in.
-      aligned[seriesKey][x] = compKey !== undefined ? (src[compKey] ?? 0) : 0;
+      // Buckets past the end of a shorter comparison window read the same as a
+      // matched bucket the comparison simply had no rows in.
+      aligned[seriesKey][x] =
+        compKey !== undefined && compKey in src
+          ? src[compKey]
+          : gapSeriesKeys.has(seriesKey)
+            ? { value: null }
+            : { value: 0 };
     }
   }
   return aligned;
@@ -326,7 +526,8 @@ function metricIdForDatasetValue(
   config: ExplorationConfig,
   metricIndex: number,
 ): string {
-  if (config.dataset?.type === "funnel") return "";
+  if (config.dataset?.type === "funnel" || config.dataset?.type === "journey")
+    return "";
   const values = config.dataset?.values;
   if (!values?.[metricIndex]) return "";
   const v = values[metricIndex];
@@ -334,12 +535,27 @@ function metricIdForDatasetValue(
 }
 
 function metricNameForDatasetValue(
-  config: ExplorationConfig,
+  renderOpts: RenderOpts,
   metricIndex: number,
 ): string {
-  if (config.dataset?.type === "funnel") return `Metric ${metricIndex}`;
-  return config.dataset?.values?.[metricIndex]?.name ?? `Metric ${metricIndex}`;
+  return renderOpts.values[metricIndex]?.seriesName ?? `Metric ${metricIndex}`;
 }
+
+function valueAxisForDatasetValue(
+  renderOpts: RenderOpts,
+  metricIndex: number,
+): ValueAxis {
+  return renderOpts.values[metricIndex]?.valueAxis ?? "primary";
+}
+
+export type ExplorerSeriesMeta = {
+  metricId: string;
+  name: string;
+  /** The dataset value the series draws. */
+  valueIndex: number;
+  /** The value's axis, from its render options. */
+  valueAxis: ValueAxis;
+};
 
 /**
  * Maps exploration rows into per-series maps keyed by the primary dimension (x).
@@ -350,23 +566,49 @@ export function buildComparisonOverlaySeriesMaps(
   renderOpts: RenderOpts,
 ): {
   uniqueXValues: Set<string>;
-  dataMap: Record<string, Record<string, number>>;
-  seriesMeta: Record<string, { metricId: string; name: string }>;
+  dataMap: Record<string, Record<string, ChartPoint>>;
+  seriesMeta: Record<string, ExplorerSeriesMeta>;
 } {
   const uniqueXValues = new Set<string>();
-  const dataMap: Record<string, Record<string, number>> = {};
-  const seriesMeta: Record<string, { metricId: string; name: string }> = {};
+  const dataMap: Record<string, Record<string, ChartPoint>> = {};
+  const seriesMeta: Record<string, ExplorerSeriesMeta> = {};
 
   const numMetrics =
-    config.dataset?.type !== "funnel"
+    config.dataset?.type !== "funnel" && config.dataset?.type !== "journey"
       ? (config.dataset?.values?.length ?? 0)
       : 0;
   const numDimensions = config.dimensions?.length ?? 0;
 
-  const bump = (seriesKey: string, x: string, y: number) => {
+  const bump = (seriesKey: string, x: string, point: ChartPoint) => {
     uniqueXValues.add(x);
-    if (!dataMap[seriesKey]) dataMap[seriesKey] = {};
-    dataMap[seriesKey][x] = (dataMap[seriesKey][x] ?? 0) + y;
+    const points = (dataMap[seriesKey] ??= {});
+    const prev = points[x];
+    const value =
+      point.value === null
+        ? (prev?.value ?? null)
+        : (prev?.value ?? 0) + point.value;
+    // A Population chart has one row per series and x (the parser allows one
+    // dimension), so there's never a fraction already here to merge.
+    points[x] = point.fraction
+      ? { value, fraction: point.fraction }
+      : { value };
+  };
+  const pointFor = (
+    row: ProductAnalyticsResultRow,
+    valueIndex: number,
+  ): ChartPoint | null => {
+    const cell = row.values?.[valueIndex];
+    if (!cell) return null;
+    const opts = renderOpts.values[valueIndex];
+    const value = getEffectiveMetricValue(cell, opts, row.populationCount);
+    // A point divided by the Population count has a fraction whenever it has
+    // a value; getEffectiveMetricValue decides when it has one.
+    if (dividesByPopulationCount(opts?.showAs) && value !== null) {
+      const numerator = cell.numerator ?? 0;
+      const populationCount = row.populationCount ?? 0;
+      return { value, fraction: { numerator, populationCount } };
+    }
+    return { value };
   };
 
   for (const row of rows) {
@@ -378,19 +620,14 @@ export function buildComparisonOverlaySeriesMaps(
         if (!seriesMeta[seriesKey]) {
           seriesMeta[seriesKey] = {
             metricId: metricIdForDatasetValue(config, mi),
-            name: metricNameForDatasetValue(config, mi),
+            name: metricNameForDatasetValue(renderOpts, mi),
+            valueIndex: mi,
+            valueAxis: valueAxisForDatasetValue(renderOpts, mi),
           };
         }
-        const cell = row.values?.[mi];
-        if (!cell) continue;
-        bump(
-          seriesKey,
-          x,
-          getEffectiveMetricValue(cell, {
-            showAs: renderOpts.showAs,
-            isRatio: renderOpts.isRatioByIndex[mi] ?? false,
-          }),
-        );
+        const point = pointFor(row, mi);
+        if (!point) continue;
+        bump(seriesKey, x, point);
       }
       continue;
     }
@@ -406,19 +643,14 @@ export function buildComparisonOverlaySeriesMaps(
       if (!seriesMeta[seriesKey]) {
         seriesMeta[seriesKey] = {
           metricId: metricIdForDatasetValue(config, 0),
-          name: group || metricNameForDatasetValue(config, 0),
+          name: group || metricNameForDatasetValue(renderOpts, 0),
+          valueIndex: 0,
+          valueAxis: valueAxisForDatasetValue(renderOpts, 0),
         };
       }
-      const cell = row.values?.[0];
-      if (!cell) continue;
-      bump(
-        seriesKey,
-        x,
-        getEffectiveMetricValue(cell, {
-          showAs: renderOpts.showAs,
-          isRatio: renderOpts.isRatioByIndex[0] ?? false,
-        }),
-      );
+      const point = pointFor(row, 0);
+      if (!point) continue;
+      bump(seriesKey, x, point);
       continue;
     }
 
@@ -426,22 +658,67 @@ export function buildComparisonOverlaySeriesMaps(
     if (!seriesMeta[seriesKey]) {
       seriesMeta[seriesKey] = {
         metricId: metricIdForDatasetValue(config, 0),
-        name: metricNameForDatasetValue(config, 0),
+        name: metricNameForDatasetValue(renderOpts, 0),
+        valueIndex: 0,
+        valueAxis: valueAxisForDatasetValue(renderOpts, 0),
       };
     }
-    const cell = row.values?.[0];
-    if (!cell) continue;
-    bump(
-      seriesKey,
-      x,
-      getEffectiveMetricValue(cell, {
-        showAs: renderOpts.showAs,
-        isRatio: renderOpts.isRatioByIndex[0] ?? false,
-      }),
-    );
+    const point = pointFor(row, 0);
+    if (!point) continue;
+    bump(seriesKey, x, point);
   }
 
   return { uniqueXValues, dataMap, seriesMeta };
+}
+
+// --- Explorer chart: second "% of Population" value axis ---
+
+/**
+ * The chart's value axis option: the primary axis alone, or with a second copy
+ * changed by `secondaryAxisOverrides` (its title and labels). The second axis
+ * sits on the right of a vertical chart and on top of a horizontal one. Grid
+ * lines follow the primary axis only, and the second axis's ticks snap to them
+ * so a value can be read across.
+ */
+export function buildValueAxes<T extends object>(
+  primaryAxis: T,
+  secondaryAxisOverrides: object | null,
+  secondaryAxisPosition: "right" | "top",
+): T | [T, T] {
+  if (!secondaryAxisOverrides) return primaryAxis;
+  const secondaryAxis = {
+    ...primaryAxis,
+    ...secondaryAxisOverrides,
+    position: secondaryAxisPosition,
+    alignTicks: true,
+    splitLine: { show: false },
+  };
+  return [primaryAxis, secondaryAxis];
+}
+
+/**
+ * Moves each series whose `valueAxis` is "secondary" onto the second value
+ * axis. `valueAxisKey` is the value axis's index key: `yAxisIndex` on vertical
+ * charts, `xAxisIndex` on horizontal ones, where `yAxisIndex` is the category
+ * axis (compare mode already uses index 1 for the previous period's category
+ * axis, which is kept). Stacked series get their own stack, so counts and
+ * percents don't stack together.
+ */
+export function assignSecondaryValueAxis(
+  seriesConfigs: unknown[],
+  valueAxisKey: "xAxisIndex" | "yAxisIndex",
+): unknown[] {
+  return seriesConfigs.map((config) => {
+    const seriesConfig = config as { valueAxis?: ValueAxis; stack?: string };
+    if (seriesConfig.valueAxis !== "secondary") return config;
+    return {
+      ...seriesConfig,
+      [valueAxisKey]: 1,
+      ...(seriesConfig.stack !== undefined
+        ? { stack: `${seriesConfig.stack}:secondary` }
+        : {}),
+    };
+  });
 }
 
 // --- Explorer chart: ECharts compare overlay (constants + series builders) ---
@@ -454,6 +731,18 @@ const COMPARE_OVERLAY_Z_CURRENT_OVER = 2;
 const COMPARE_OVERLAY_Z_PREVIOUS_LINE_ON_TOP = 3;
 
 const COMPARE_OVERLAY_BAR_GAP = "-100%";
+/**
+ * How far the previous period extends past the current bar on each side, in px:
+ * a share of the bar width, kept within [minPx, maxPx].
+ */
+export function compareBarFramePx(
+  barWidth: number,
+  minPx: number,
+  maxPx: number,
+  fraction: number,
+): number {
+  return Math.max(minPx, Math.min(maxPx, Math.round(barWidth * fraction)));
+}
 /**
  * Compare-mode bar widths (see `currentBarWidth` / `previousBarWidth`). The
  * current bar uses a responsive percentage so it scales with the available width,
@@ -502,6 +791,8 @@ function isExplorerBarChartType(
  */
 export function buildAlignedComparisonOverlayForExplorer(args: {
   sortedXValues: string[];
+  /** Every bucket in the current range (see `getCurrentBucketXValues`). */
+  currentXValues: readonly string[];
   comparisonRows: ProductAnalyticsResultRow[];
   submittedExploreState: ExplorationConfig;
   renderOpts: RenderOpts;
@@ -509,31 +800,62 @@ export function buildAlignedComparisonOverlayForExplorer(args: {
   firstDimensionIsDate: boolean;
   comparisonAlignment?: ComparisonAlignmentStrategy;
 }): {
-  alignedMap: Record<string, Record<string, number>>;
+  alignedMap: Record<string, Record<string, ChartPoint>>;
   comparisonXValues: string[];
 } | null {
   if (!args.comparisonRows.length) return null;
-  const { uniqueXValues, dataMap } = buildComparisonOverlaySeriesMaps(
-    args.comparisonRows,
-    args.submittedExploreState,
-    args.renderOpts,
-  );
+  const { uniqueXValues, dataMap, seriesMeta } =
+    buildComparisonOverlaySeriesMaps(
+      args.comparisonRows,
+      args.submittedExploreState,
+      args.renderOpts,
+    );
   const comparisonXValues = Array.from(uniqueXValues);
+  const gapSeriesKeys = getPopulationSeriesKeys(seriesMeta, args.renderOpts);
   const alignedMap = alignComparisonOverlayToCategories(
     args.sortedXValues,
+    args.currentXValues,
     dataMap,
     args.sortedSeriesKeys,
     comparisonXValues,
     args.firstDimensionIsDate,
     args.comparisonAlignment,
+    gapSeriesKeys,
   );
   return { alignedMap, comparisonXValues };
 }
 
-type ExplorerChartCompareSeriesMeta = {
-  metricId: string;
-  name: string;
+/**
+ * An ECharts data item: the point's value (paired with its time on a time
+ * axis) and, for a point divided by the Population count, the fraction the
+ * tooltip shows.
+ */
+type EChartsDataItem = {
+  value: number | null | [number, number | null];
+  fraction?: PopulationFraction;
 };
+
+/**
+ * The series' data item at `x`. A series with no bucket at `x` reads as 0,
+ * unlike a null point, which is a gap.
+ */
+function eChartsDataItemAt(
+  map: Record<string, ChartPoint> | undefined,
+  x: string,
+  time?: number,
+): EChartsDataItem {
+  const point = map && x in map ? map[x] : { value: 0 };
+  const value: EChartsDataItem["value"] =
+    time === undefined ? point.value : [time, point.value];
+  return point.fraction ? { value, fraction: point.fraction } : { value };
+}
+
+/** Each series config carries its `valueAxis`, for `assignSecondaryValueAxis`,
+ * and its `valueIndex`, for `getSeriesValueIndexes`. */
+type ExplorerChartCompareSeriesMeta = Pick<
+  ExplorerSeriesMeta,
+  "metricId" | "name" | "valueAxis" | "valueIndex"
+>;
 
 /**
  * Compare mode for non-stacked bar / horizontalBar with multiple metrics (or grouped
@@ -546,8 +868,8 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
   sourceSortedXValues: string[];
   sourceSeriesKeys: string[];
   sourceSeriesMeta: Record<string, ExplorerChartCompareSeriesMeta>;
-  currentDataMap: Record<string, Record<string, number>>;
-  previousDataMap: Record<string, Record<string, number>>;
+  currentDataMap: Record<string, Record<string, ChartPoint>>;
+  previousDataMap: Record<string, Record<string, ChartPoint>>;
   comparisonPeriodLabels: {
     currentLabel: string;
     previousLabel: string;
@@ -588,8 +910,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
   for (const x of sourceSortedXValues) {
     for (let ki = 0; ki < K; ki++) {
       const sk = sourceSeriesKeys[ki]!;
-      const { name } = sourceSeriesMeta[sk] ?? { name: sk };
-      flatCategoryData.push(`${x} — ${name}`);
+      flatCategoryData.push(`${x} — ${sourceSeriesMeta[sk].name}`);
     }
   }
 
@@ -603,7 +924,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
 
   for (let ki = 0; ki < K; ki++) {
     const sk = sourceSeriesKeys[ki]!;
-    const { name } = sourceSeriesMeta[sk] ?? { name: sk };
+    const { name, valueAxis, valueIndex } = sourceSeriesMeta[sk];
     const currName = formatComparisonMetricLabel(
       name,
       comparisonPeriodLabels.currentLabel,
@@ -613,16 +934,16 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
       comparisonPeriodLabels.previousLabel,
     );
 
-    const currData: (number | null)[] = [];
-    const prevData: (number | null)[] = [];
+    const currData: (EChartsDataItem | null)[] = [];
+    const prevData: (EChartsDataItem | null)[] = [];
 
     for (let j = 0; j < flatLen; j++) {
       const xi = Math.floor(j / K);
       const slotKi = j % K;
       const x = sourceSortedXValues[xi]!;
       if (slotKi === ki) {
-        currData.push(currentDataMap[sk]?.[x] ?? 0);
-        prevData.push(previousDataMap[sk]?.[x] ?? 0);
+        currData.push(eChartsDataItemAt(currentDataMap[sk], x));
+        prevData.push(eChartsDataItemAt(previousDataMap[sk], x));
       } else {
         currData.push(null);
         prevData.push(null);
@@ -633,6 +954,8 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     // previous bar behind it shows through.
     series.push({
       name: currName,
+      valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: currData,
       color: seriesColor(ki),
@@ -649,6 +972,8 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     // overlaid category axis), so it frames it. On hover it becomes outline-only.
     series.push({
       name: prevName,
+      valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: prevData,
       color: comparisonSeriesColor(ki),
@@ -678,7 +1003,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
  */
 export function buildExplorerChartComparisonSeriesList(params: {
   chartType: ExplorationConfig["chartType"];
-  sourceDataMap: Record<string, Record<string, number>>;
+  sourceDataMap: Record<string, Record<string, ChartPoint>>;
   sourceSeriesMeta: Record<string, ExplorerChartCompareSeriesMeta>;
   sourceSeriesKeys: string[];
   sourceSortedXValues: string[];
@@ -703,6 +1028,8 @@ export function buildExplorerChartComparisonSeriesList(params: {
   currentBarWidth?: number | string;
   /** Previous bar width — px (= current + a fixed per-side frame) once measured. */
   previousBarWidth?: number | string;
+  /** Line/area series drawn across buckets with no value (getJoinGapsSeriesKeys). */
+  joinGapsSeriesKeys?: ReadonlySet<string>;
 }): unknown[] {
   const {
     chartType,
@@ -721,12 +1048,13 @@ export function buildExplorerChartComparisonSeriesList(params: {
     compareCategoryAxisKey,
     currentBarWidth,
     previousBarWidth,
+    joinGapsSeriesKeys,
   } = params;
   const isPrevious = params.previous ?? false;
 
   return sourceSeriesKeys
     .map((seriesKey, idx) => {
-      const { name } = sourceSeriesMeta[seriesKey];
+      const { name, valueAxis, valueIndex } = sourceSeriesMeta[seriesKey];
       const seriesDataMap = sourceDataMap[seriesKey];
       const displayName = comparisonPeriodLabels
         ? formatComparisonMetricLabel(
@@ -737,17 +1065,22 @@ export function buildExplorerChartComparisonSeriesList(params: {
           )
         : name;
       const color = isPrevious ? comparisonSeriesColor(idx) : seriesColor(idx);
+      const joinGaps = joinGapsSeriesKeys?.has(seriesKey)
+        ? { connectNulls: true }
+        : {};
 
       if (isPrevious && chartType === "line") {
-        const data = sourceSortedXValues.map((x) => [
-          new Date(x).getTime(),
-          seriesDataMap[x] ?? 0,
-        ]);
+        const data = sourceSortedXValues.map((x) =>
+          eChartsDataItemAt(seriesDataMap, x, parseWarehouseDate(x).getTime()),
+        );
 
         return {
           name: displayName,
+          valueAxis,
+          valueIndex,
           data,
           color,
+          ...joinGaps,
           type: "line" as const,
           animation: animate,
           animationDuration: animate ? 300 : 0,
@@ -768,16 +1101,26 @@ export function buildExplorerChartComparisonSeriesList(params: {
           !compareOverlayActive
         ) {
           const data = sourceSortedXValues.map((x, i) => ({
-            value: seriesDataMap[x] ?? 0,
+            ...eChartsDataItemAt(seriesDataMap, x),
             itemStyle: { color: seriesColor(i) },
           }));
-          return { name: displayName, data, type: "bar" as const };
+          return {
+            name: displayName,
+            valueAxis,
+            valueIndex,
+            data,
+            type: "bar" as const,
+          };
         }
 
-        const data = sourceSortedXValues.map((x) => seriesDataMap[x] ?? 0);
+        const data = sourceSortedXValues.map((x) =>
+          eChartsDataItemAt(seriesDataMap, x),
+        );
         if (compareOverlayActive) {
           return {
             name: displayName,
+            valueAxis,
+            valueIndex,
             data,
             color,
             type: "bar" as const,
@@ -819,6 +1162,8 @@ export function buildExplorerChartComparisonSeriesList(params: {
         }
         return {
           name: displayName,
+          valueAxis,
+          valueIndex,
           data,
           color,
           type: "bar" as const,
@@ -827,16 +1172,18 @@ export function buildExplorerChartComparisonSeriesList(params: {
       }
 
       if (chartType === "line" || chartType === "area") {
-        const data = sourceSortedXValues.map((x) => [
-          new Date(x).getTime(),
-          seriesDataMap[x] ?? 0,
-        ]);
+        const data = sourceSortedXValues.map((x) =>
+          eChartsDataItemAt(seriesDataMap, x, parseWarehouseDate(x).getTime()),
+        );
 
         if (chartType === "area" && isPrevious && compareOverlayActive) {
           return {
             name: displayName,
+            valueAxis,
+            valueIndex,
             data,
             color,
+            ...joinGaps,
             type: "line" as const,
             animation: animate,
             animationDuration: animate ? 300 : 0,
@@ -858,8 +1205,11 @@ export function buildExplorerChartComparisonSeriesList(params: {
 
         const lineConfig = {
           name: displayName,
+          valueAxis,
+          valueIndex,
           data,
           color,
+          ...joinGaps,
           type: "line" as const,
           animation: animate,
           animationDuration: animate ? 300 : 0,
@@ -894,7 +1244,8 @@ export function buildExplorerChartComparisonSeriesList(params: {
 }
 
 /**
- * Comparison trend for one metric column on the aggregate row (Big Number view).
+ * Comparison trend for one metric column on the aggregate row (Big Number
+ * view), from the same shared calculation as the server's trends.
  */
 export function computeBigNumberComparisonTrendForMetricIndex(
   exploration: ProductAnalyticsExploration | null,
@@ -903,42 +1254,19 @@ export function computeBigNumberComparisonTrendForMetricIndex(
   getFactMetricById: (id: string) => FactMetricInterface | null,
   metricIndex: number,
 ): BigNumberComparisonTrend | null {
-  if (
-    !exploration?.result?.rows?.length ||
-    !comparisonExploration?.result?.rows?.length ||
-    metricIndex < 0
-  ) {
-    return null;
-  }
-
-  const renderOpts: RenderOpts = {
-    showAs: getEffectiveShowAs(submittedExploreState, getFactMetricById),
-    isRatioByIndex: getIsRatioByIndex(submittedExploreState, getFactMetricById),
-  };
-
-  const currCell = exploration.result.rows[0]?.values?.[metricIndex];
-  const prevCell = comparisonExploration.result.rows[0]?.values?.[metricIndex];
-  if (!currCell || !prevCell) return null;
-
-  const isRatio = renderOpts.isRatioByIndex[metricIndex] ?? false;
-  const currentValue = getEffectiveMetricValue(currCell, {
-    showAs: renderOpts.showAs,
-    isRatio,
-  });
-  const previousValue = getEffectiveMetricValue(prevCell, {
-    showAs: renderOpts.showAs,
-    isRatio,
-  });
-
-  if (previousValue === 0) {
-    return { currentValue, previousValue, pctChange: 0 };
-  }
-
-  return {
-    currentValue,
-    previousValue,
-    pctChange: (currentValue - previousValue) / Math.abs(previousValue),
-  };
+  const trend = computeBigNumberTrend(
+    exploration,
+    comparisonExploration,
+    getExplorationRenderOpts(submittedExploreState, getFactMetricById),
+    metricIndex,
+  );
+  return trend
+    ? {
+        currentValue: trend.currentValue,
+        previousValue: trend.previousValue,
+        pctChange: trend.pctChangeFraction,
+      }
+    : null;
 }
 
 /** One entry per `dataset.values` index (aligned with explorer metric slots). */
@@ -949,7 +1277,8 @@ export function computeBigNumberComparisonTrends(
   getFactMetricById: (id: string) => FactMetricInterface | null,
 ): (BigNumberComparisonTrend | null)[] {
   const n =
-    submittedExploreState.dataset?.type !== "funnel"
+    submittedExploreState.dataset?.type !== "funnel" &&
+    submittedExploreState.dataset?.type !== "journey"
       ? (submittedExploreState.dataset?.values?.length ?? 0)
       : 0;
   return Array.from({ length: n }, (_, metricIndex) =>
@@ -989,9 +1318,13 @@ function buildComparePeriodSubHeader(comparisonPeriodLabels: {
 type TooltipAxisItem = {
   axisValue: string | number;
   dataIndex?: number;
+  /** Index into the chart's series list, surfaced by ECharts. */
+  seriesIndex?: number;
   marker: string;
   seriesName: string;
   value: number | [number, number];
+  /** The series' data item here; null for the blank slots sparse bars are laid out with. */
+  data?: EChartsDataItem | null;
   /** Series color, surfaced by ECharts on each axis-tooltip item. */
   color?: string;
 };
@@ -1030,13 +1363,31 @@ function compareTooltipMarker(
   } ${c};border-radius:2px;margin-right:8px;vertical-align:middle"></span>`;
 }
 
+// Matches the fraction under each value in experiment results.
+const fractionNumberFormatter = Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+// The fraction of a value divided by the Population count, muted like the
+// fraction in experiment results.
+function populationFractionHtml({
+  numerator,
+  populationCount,
+}: PopulationFraction): string {
+  const fraction = `${fractionNumberFormatter.format(numerator)} / ${fractionNumberFormatter.format(populationCount)}`;
+  return `<span style="font-size:11px;font-style:italic;opacity:0.6;margin-right:6px">${escapeHtmlForProductAnalyticsTooltip(fraction)}</span>`;
+}
+
 function buildGroupedCompareTooltipRows(
-  formatNumber: (value: number) => string,
+  formatSeriesValue: (value: number, seriesIndex: number | undefined) => string,
   items: Array<{
+    seriesIndex?: number;
     marker: string;
     seriesName: string;
     value: number | [number, number];
     color?: string;
+    data?: EChartsDataItem | null;
   }>,
   comparisonPeriodLabels: { currentLabel: string; previousLabel: string },
   markerStyle: CompareTooltipMarkerStyle,
@@ -1053,9 +1404,13 @@ function buildGroupedCompareTooltipRows(
 
   const fmtVal = (item: (typeof items)[0]) => {
     const numValue = Array.isArray(item.value) ? item.value[1] : item.value;
-    return typeof numValue === "number"
-      ? formatNumber(numValue)
-      : String(numValue);
+    if (numValue === null || numValue === undefined) return "No data";
+    const formatted =
+      typeof numValue === "number"
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : String(numValue);
+    const fraction = item.data?.fraction;
+    return fraction ? populationFractionHtml(fraction) + formatted : formatted;
   };
 
   // Stacked "Current" / "Previous" row: swatch + label on the left, value
@@ -1150,6 +1505,15 @@ type BuildExplorerChartTooltipFormatterArgs = {
   seriesConfigsLength: number;
   formatNumber: (value: number) => string;
   comparisonAlignment?: ComparisonAlignmentStrategy;
+  /** How rows are ordered; see `ProductAnalyticsTooltipRowOrder`. */
+  rowOrder: ProductAnalyticsTooltipRowOrder;
+  /** Each series' value axis (see `getSeriesValueAxes`); defaults to primary. */
+  seriesValueAxes?: ValueAxis[];
+  /**
+   * Each series' value formatter by `seriesIndex` (see `getSeriesValueIndexes`);
+   * defaults to `formatNumber`.
+   */
+  seriesValueFormatters?: ((value: number) => string)[];
 };
 
 export function buildExplorerChartTooltipFormatter({
@@ -1164,11 +1528,49 @@ export function buildExplorerChartTooltipFormatter({
   seriesConfigsLength,
   formatNumber,
   comparisonAlignment,
+  rowOrder,
+  seriesValueAxes = [],
+  seriesValueFormatters = [],
 }: BuildExplorerChartTooltipFormatterArgs):
   | ((params: unknown) => string)
   | undefined {
+  const formatSeriesValue = (
+    value: number,
+    seriesIndex: number | undefined,
+  ): string => {
+    const format =
+      seriesIndex !== undefined
+        ? seriesValueFormatters[seriesIndex]
+        : undefined;
+    return (format ?? formatNumber)(value);
+  };
+
   const useDateGranularityTooltip =
     Boolean(resolvedGranularity) && !compositeCategoryAxisTooltip;
+
+  // Most empty points are the blank slots sparse bars are laid out with, which
+  // have no data item. A bucket divided by the Population count with no
+  // members is a data item with no value, shown as "No data".
+  const isShownItem = (item: Omit<TooltipAxisItem, "dataIndex">) => {
+    if (tooltipItemNumericValue(item) !== null) return true;
+    const data = item.data ?? null;
+    return data !== null && tooltipItemNumericValue(data) === null;
+  };
+
+  // The value cell's HTML. A value divided by the Population count is preceded
+  // by its fraction.
+  const formatItemValueHtml = (item: Omit<TooltipAxisItem, "dataIndex">) => {
+    const numValue = tooltipItemNumericValue(item);
+    const formatted =
+      numValue !== null
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : "No data";
+    const valueHtml = `<b>${formatted}</b>`;
+    if (numValue === null) return valueHtml;
+
+    const fraction = item.data?.fraction;
+    return fraction ? populationFractionHtml(fraction) + valueHtml : valueHtml;
+  };
 
   if (useDateGranularityTooltip && resolvedGranularity) {
     const dateGranularity = resolvedGranularity;
@@ -1181,17 +1583,17 @@ export function buildExplorerChartTooltipFormatter({
       const itemsSorted = sortProductAnalyticsTooltipAxisItems(
         itemsRaw,
         comparisonPeriodLabels,
+        rowOrder,
+        seriesValueAxes,
       );
-      const items = itemsSorted.filter(
-        (item) => tooltipItemNumericValue(item) !== null,
-      );
+      const items = itemsSorted.filter(isShownItem);
       if (!items.length) return "";
 
       const rawAxisValue = items[0].axisValue;
       const date =
         typeof rawAxisValue === "number"
           ? new Date(rawAxisValue)
-          : new Date(String(rawAxisValue));
+          : parseWarehouseDate(String(rawAxisValue));
       let header: string;
       let groupedLineAreaCompareRows = false;
       if (
@@ -1202,13 +1604,13 @@ export function buildExplorerChartTooltipFormatter({
         const axisMs =
           typeof rawAxisValue === "number"
             ? rawAxisValue
-            : new Date(String(rawAxisValue)).getTime();
+            : parseWarehouseDate(String(rawAxisValue)).getTime();
         const currentX = sortedXValues.find(
-          (xv) => new Date(xv).getTime() === axisMs,
+          (xv) => parseWarehouseDate(xv).getTime() === axisMs,
         );
         if (
           currentX !== undefined &&
-          !Number.isNaN(new Date(currentX).getTime())
+          !Number.isNaN(parseWarehouseDate(currentX).getTime())
         ) {
           const compKey = getAlignedComparisonDimensionKeyForTooltip(
             sortedXValues,
@@ -1218,15 +1620,15 @@ export function buildExplorerChartTooltipFormatter({
             comparisonAlignment,
           );
           const currentFormatted = formatDateByGranularity(
-            new Date(currentX),
+            parseWarehouseDate(currentX),
             dateGranularity,
           );
           if (
             compKey !== undefined &&
-            !Number.isNaN(new Date(compKey).getTime())
+            !Number.isNaN(parseWarehouseDate(compKey).getTime())
           ) {
             const prevFormatted = formatDateByGranularity(
-              new Date(compKey),
+              parseWarehouseDate(compKey),
               dateGranularity,
             );
             groupedLineAreaCompareRows = true;
@@ -1257,17 +1659,15 @@ export function buildExplorerChartTooltipFormatter({
       const seriesRows =
         useGroupedCompareRows && comparisonPeriodLabels
           ? buildGroupedCompareTooltipRows(
-              formatNumber,
+              formatSeriesValue,
               items,
               comparisonPeriodLabels,
               isBar ? "bar" : "line",
             )
           : items
               .map((item) => {
-                const numValue = tooltipItemNumericValue(item);
-                const formatted =
-                  numValue !== null ? formatNumber(numValue) : "";
-                return `<div style="display:flex;justify-content:space-between;gap:16px"><span>${item.marker ?? ""}${item.seriesName ?? ""}</span><span><b>${formatted}</b></span></div>`;
+                const valueHtml = formatItemValueHtml(item);
+                return `<div style="display:flex;justify-content:space-between;gap:16px"><span>${item.marker ?? ""}${item.seriesName ?? ""}</span><span>${valueHtml}</span></div>`;
               })
               .join("");
 
@@ -1286,10 +1686,23 @@ export function buildExplorerChartTooltipFormatter({
       const itemsSorted = sortProductAnalyticsTooltipAxisItems(
         itemsRaw,
         comparisonPeriodLabels,
+        rowOrder,
+        seriesValueAxes,
       );
-      const items = itemsSorted.filter(
-        (item) => tooltipItemNumericValue(item) !== null,
-      );
+      const items = itemsSorted.filter((item) => {
+        if (!isShownItem(item)) return false;
+        if (tooltipItemNumericValue(item) !== null) return true;
+        if (!compositeCategoryAxisTooltip || !comparisonPeriodLabels) {
+          return true;
+        }
+        // A sparse bar's slot holds one metric; the other metrics' empty
+        // points only lay it out.
+        const { baseName } = parseComparisonTooltipSeriesName(
+          item.seriesName,
+          comparisonPeriodLabels,
+        );
+        return String(item.axisValue).endsWith(` — ${baseName}`);
+      });
       if (!items.length) return "";
 
       const rawAxisValue = items[0].axisValue;
@@ -1316,7 +1729,7 @@ export function buildExplorerChartTooltipFormatter({
           }
         }
         const seriesRows = buildGroupedCompareTooltipRows(
-          formatNumber,
+          formatSeriesValue,
           items,
           comparisonPeriodLabels,
           isExplorerBarChartType(chartType) ? "bar" : "line",
@@ -1330,9 +1743,8 @@ export function buildExplorerChartTooltipFormatter({
 
       const seriesRows = items
         .map((item) => {
-          const numValue = tooltipItemNumericValue(item);
-          const formatted = numValue !== null ? formatNumber(numValue) : "";
-          return `<div style="display:flex;justify-content:space-between;gap:16px"><span>${item.marker ?? ""}${item.seriesName ?? ""}</span><span><b>${formatted}</b></span></div>`;
+          const valueHtml = formatItemValueHtml(item);
+          return `<div style="display:flex;justify-content:space-between;gap:16px"><span>${item.marker ?? ""}${item.seriesName ?? ""}</span><span>${valueHtml}</span></div>`;
         })
         .join("");
 

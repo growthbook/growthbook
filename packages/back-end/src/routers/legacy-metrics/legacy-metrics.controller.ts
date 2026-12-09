@@ -9,6 +9,7 @@ import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import {
   createFactTable,
   getFactTableMap,
+  updateColumnsTopValues,
 } from "back-end/src/models/FactTableModel";
 import {
   archiveMetrics,
@@ -86,11 +87,8 @@ export const postMigrateLegacyMetrics = async (
         const formats = new Map(
           (data.columns || []).map((c) => [c.column, c.numberFormat]),
         );
-        const { columns, needsBackgroundRefresh } = await refreshColumns(
-          context,
-          datasource,
-          { ...data, columns: [] },
-        );
+        const { columns, needsBackgroundRefresh, topValuesUpdates } =
+          await refreshColumns(context, datasource, { ...data, columns: [] });
         if (!columns.length) {
           throw new Error("SQL did not return any columns");
         }
@@ -101,6 +99,11 @@ export const postMigrateLegacyMetrics = async (
         data.columnRefreshPending = needsBackgroundRefresh;
 
         const factTable = await createFactTable(context, data);
+        await updateColumnsTopValues({
+          context,
+          factTable,
+          updates: topValuesUpdates,
+        });
         factTableMap.set(factTable.id, factTable);
         if (needsBackgroundRefresh) {
           await queueFactTableColumnsRefresh(factTable);

@@ -6,6 +6,7 @@ import {
   ExperimentReportVariation,
 } from "shared/types/report";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
+import { restoreOpenAdjustedCI } from "shared/experiments";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { IconButton } from "@radix-ui/themes";
 import { Parser } from "json2csv";
@@ -99,6 +100,7 @@ export default function ResultMoreMenu({
   notebookUrl,
   notebookFilename,
   forceRefresh,
+  forceRefreshDisabledReason,
   results,
   metrics,
   variations,
@@ -109,6 +111,8 @@ export default function ResultMoreMenu({
   legacyQueries,
   legacyQueryError,
   onAddToDashboard,
+  canEditMetrics,
+  editMetricsLabel = "Add / remove metrics",
 }: {
   experiment?: ExperimentInterfaceStringDates;
   editMetrics?: () => void;
@@ -117,6 +121,8 @@ export default function ResultMoreMenu({
   notebookUrl: string;
   notebookFilename: string;
   forceRefresh?: () => Promise<void>;
+  // When set, the "Re-run all queries" item is shown but disabled with this tooltip
+  forceRefreshDisabledReason?: string;
   results?: ExperimentReportResultDimension[];
   metrics?: string[];
   variations?: ExperimentReportVariation[];
@@ -127,12 +133,15 @@ export default function ResultMoreMenu({
   legacyQueries?: Queries;
   legacyQueryError?: string;
   onAddToDashboard?: () => void;
+  canEditMetrics?: boolean;
+  editMetricsLabel?: string;
 }) {
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
   const { mutateDefinitions } = useDefinitions();
   const { hasCommercialFeature } = useUser();
-  const canEdit = permissionsUtil.canViewExperimentModal(project);
+  const canEdit =
+    canEditMetrics ?? permissionsUtil.canViewExperimentModal(project);
 
   const { latestSummary: latest, snapshot } = useSnapshot();
 
@@ -216,8 +225,9 @@ export default function ResultMoreMenu({
     resultsCopy.forEach((result) => {
       metrics.forEach((metricId) => {
         result.variations.forEach((variation, index) => {
-          const stats = variation.metrics[metricId];
-          if (!stats) return;
+          const storedStats = variation.metrics[metricId];
+          if (!storedStats) return;
+          const stats = restoreOpenAdjustedCI(storedStats);
 
           const metricName = getResultMetricDisplayName(
             metricId,
@@ -382,6 +392,8 @@ export default function ResultMoreMenu({
           <DropdownMenuItem
             key="refresh"
             onClick={handleForceRefresh}
+            disabled={!!forceRefreshDisabledReason}
+            tooltip={forceRefreshDisabledReason}
             confirmation={
               runsIncrementalRefresh
                 ? {
@@ -438,7 +450,7 @@ export default function ResultMoreMenu({
               setDropdownOpen(false);
             }}
           >
-            Add / remove metrics
+            {editMetricsLabel}
           </DropdownMenuItem>
         ) : null,
       ],
@@ -482,6 +494,8 @@ export default function ResultMoreMenu({
     }))
     .filter((group) => group.items.length > 0);
 
+  if (menuItemGroups.length === 0) return null;
+
   return (
     <>
       <DropdownMenu
@@ -492,6 +506,7 @@ export default function ResultMoreMenu({
             radius="full"
             size="3"
             highContrast
+            aria-label="More results actions"
           >
             <BsThreeDotsVertical size={18} />
           </IconButton>

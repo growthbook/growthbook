@@ -139,7 +139,7 @@ const SafeRolloutResults: FC<{
         weight="medium"
         onClick={() => setIsAnalysisExpanded(!isAnalysisExpanded)}
       >
-        {isAnalysisExpanded ? <FaCaretDown /> : <FaCaretRight />} View Results{" "}
+        {isAnalysisExpanded ? <FaCaretDown /> : <FaCaretRight />} View results{" "}
         {(showHealthWarning || showGuardrailWarning) && <WarningIcon />}
       </Link>
 
@@ -192,7 +192,6 @@ const SafeRolloutResults: FC<{
                 status={
                   safeRollout.status === "running" ? "running" : "stopped"
                 }
-                goalMetrics={[]}
                 guardrailMetrics={safeRollout.guardrailMetricIds}
                 metricOverrides={[]}
                 id={safeRollout.id}
@@ -233,7 +232,7 @@ const SafeRolloutResults: FC<{
                     <Box mt="4">
                       <MultipleExposuresCard
                         totalUsers={totalUsers}
-                        snapshot={snapshot}
+                        multipleExposures={snapshot.multipleExposures}
                       />
                     </Box>
                   </>

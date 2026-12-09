@@ -1,11 +1,16 @@
-import Handlebars from "handlebars";
-import escapeRegExp from "lodash/escapeRegExp";
+import { WEBHOOK_SECRET_REFERENCE, webhookSecretKey } from "shared/validators";
 import trimEnd from "lodash/trimEnd";
-import { parseEnvInt, stringToBoolean } from "shared/util";
+import {
+  parseEnvInt,
+  parseEnvIntMap,
+  stringToBoolean,
+  type AutoExperimentsMode,
+} from "shared/util";
 import {
   GB_SDK_ID_DEV,
   GB_SDK_ID_PROD,
   DEFAULT_METRIC_WINDOW_HOURS,
+  DEFAULT_MAX_WEBHOOK_TIMEOUT_SECONDS,
 } from "shared/constants";
 import { z } from "zod";
 
@@ -17,8 +22,11 @@ export const LOG_LEVEL = process.env.LOG_LEVEL;
 export const IS_CLOUD = stringToBoolean(process.env.IS_CLOUD);
 export const IS_MULTI_ORG = stringToBoolean(process.env.IS_MULTI_ORG);
 
-/** Enable GrowthBook OAuth 2.1 Authorization Server endpoints (MCP / CLI login). Default off. */
-export const OAUTH_AS_ENABLED = stringToBoolean(process.env.OAUTH_AS_ENABLED);
+/** Enable GrowthBook OAuth 2.1 Authorization Server endpoints (MCP / CLI login). Default on. */
+export const OAUTH_AS_ENABLED = stringToBoolean(
+  process.env.OAUTH_AS_ENABLED,
+  true,
+);
 
 /**
  * Issuer identifier for the OAuth AS (RFC 8414). Falls back to API_HOST, then
@@ -86,6 +94,17 @@ export const UPLOAD_METHOD = (() => {
 
   return "local";
 })();
+
+/**
+ * The largest CSV a Remote Group upload can be, in MB. 100 MB is about 2.8
+ * million UUIDs or 4 million typical email addresses. It can go up to 5 GB
+ * (5120), S3's limit for one upload.
+ */
+export const REMOTE_SAVED_GROUP_MAX_UPLOAD_MB = parseEnvInt(
+  process.env.REMOTE_SAVED_GROUP_MAX_UPLOAD_MB,
+  100,
+  { min: 1, max: 5120, name: "REMOTE_SAVED_GROUP_MAX_UPLOAD_MB" },
+);
 
 let MONGODB_URI = process.env.MONGODB_URI || "";
 
@@ -233,6 +252,21 @@ export const JOB_TIMEOUT_MS = parseEnvInt(
   { min: 1, name: "JOB_TIMEOUT_MS" },
 ); // Defaults to 2 hours
 
+// Upper bound for the per-webhook request timeout users can configure
+export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
+  process.env.MAX_WEBHOOK_TIMEOUT_SECONDS,
+  DEFAULT_MAX_WEBHOOK_TIMEOUT_SECONDS,
+  { min: 1, name: "MAX_WEBHOOK_TIMEOUT_SECONDS" },
+);
+
+// Must exceed the idle timeout of any load balancer in front of us, or the LB
+// reuses connections we already closed and returns spurious 502s to clients.
+export const KEEP_ALIVE_TIMEOUT_MS = parseEnvInt(
+  process.env.KEEP_ALIVE_TIMEOUT_MS,
+  60 * 60 * 1000 + 5000,
+  { min: 1, name: "KEEP_ALIVE_TIMEOUT_MS" },
+);
+
 export const FASTLY_API_TOKEN = process.env.FASTLY_API_TOKEN || "";
 export const FASTLY_SERVICE_ID = process.env.FASTLY_SERVICE_ID || "";
 
@@ -306,6 +340,12 @@ export const CRON_ENABLED = !stringToBoolean(process.env.CRON_DISABLED);
 
 export const SENTRY_DSN = process.env.SENTRY_DSN || "";
 
+// OTLP traces of the app's own AI calls and jobs, e.g. GrowthBook's /v1/traces.
+export const INGESTOR_TRACES_ENDPOINT =
+  process.env.INGESTOR_TRACES_ENDPOINT || "";
+export const INGESTOR_TRACES_CLIENT_KEY =
+  process.env.INGESTOR_TRACES_CLIENT_KEY || "";
+
 export const STORE_SEGMENTS_IN_MONGO = stringToBoolean(
   process.env.STORE_SEGMENTS_IN_MONGO,
 );
@@ -315,6 +355,16 @@ export const ALLOW_CREATE_METRICS = stringToBoolean(
   process.env.ALLOW_CREATE_METRICS,
 );
 
+// Unset on self-hosted: organizations already using visual editor or URL
+// redirect experiments keep them, but nothing new can be turned on.
+const allowAutoExperiments = process.env.ALLOW_AUTO_EXPERIMENTS;
+export const AUTO_EXPERIMENTS_MODE: AutoExperimentsMode =
+  IS_CLOUD || stringToBoolean(allowAutoExperiments)
+    ? "allowed"
+    : allowAutoExperiments
+      ? "disabled"
+      : "existing-only";
+
 // If set to false AND using a config file, don't allow creating dimension via the UI
 export const ALLOW_CREATE_DIMENSIONS = stringToBoolean(
   process.env.ALLOW_CREATE_DIMENSIONS,
@@ -322,6 +372,22 @@ export const ALLOW_CREATE_DIMENSIONS = stringToBoolean(
 
 export const API_ALLOW_SKIP_PAGINATION = stringToBoolean(
   process.env.API_ALLOW_SKIP_PAGINATION,
+);
+
+export const API_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.API_RATE_LIMIT_MAX,
+  60,
+  { min: 1, name: "API_RATE_LIMIT_MAX" },
+);
+export const API_RATE_LIMIT_MAX_BY_KEY = parseEnvIntMap(
+  process.env.API_RATE_LIMIT_MAX_BY_KEY,
+  { min: 1, name: "API_RATE_LIMIT_MAX_BY_KEY" },
+);
+export const API_RATE_LIMIT_SEPARATE_WRITES = stringToBoolean(
+  process.env.API_RATE_LIMIT_SEPARATE_WRITES,
+);
+export const API_RATE_LIMIT_SEPARATE_REQUESTERS = stringToBoolean(
+  process.env.API_RATE_LIMIT_SEPARATE_REQUESTERS,
 );
 
 // Opt-in: the bulk experiment results export reads and hydrates every analysis
@@ -354,6 +420,18 @@ if ((prod || !IS_LOCALHOST) && secretAPIKey === "dev") {
 }
 export const SECRET_API_KEY = secretAPIKey;
 
+// Docs search for agents, proxied to Mintlify.
+export const MINTLIFY_ASSISTANT_API_KEY =
+  process.env.MINTLIFY_ASSISTANT_API_KEY || "";
+export const MINTLIFY_DOCS_DOMAIN =
+  process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+// Per caller, per docs route; search and page each get this many a minute.
+export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
+  30,
+  { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
+);
+
 // Fallback provider API keys, so a self-hosted install can be configured
 // entirely from the environment. See services/aiCredentials.ts for precedence.
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
@@ -368,6 +446,11 @@ export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 // /v1beta/models to find an ID your account has access to and override.
 export const GEMINI_IMAGE_MODEL =
   process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+
+// Self-hosted only: extra AI Assistant skills, layered over the built-ins.
+export const AGENT_SKILLS_DIR = IS_CLOUD
+  ? ""
+  : process.env.AGENT_SKILLS_DIR || "";
 // Kraken.io credentials — AI-generated images are resized + re-encoded to
 // WebP via the Kraken API instead of any in-process codec (sharp/wasm-vips),
 // which proved unreliable in production. When unset, optimization is skipped
@@ -432,6 +515,9 @@ try {
 export const WEBHOOKS = webhooks;
 export const WEBHOOK_PROXY = process.env.WEBHOOK_PROXY || "";
 
+export const EPPO_API_BASE_URL =
+  process.env.EPPO_API_BASE_URL || "https://eppo.cloud/api/v1/";
+
 /**
  * Allows custom configuration of the trust proxy settings as
  * described in the docs: https://expressjs.com/en/5x/api.html#trust.proxy.options.table
@@ -474,6 +560,15 @@ export const USE_PROXY =
 export const SUPERADMIN_DEFAULT_ROLE =
   process.env.SUPERADMIN_DEFAULT_ROLE ?? "readonly";
 
+// Super admin only applies to logins whose IdP `sub` starts with this (e.g. "google-oauth2|")
+export const SUPER_ADMIN_AUTH_SUB_PREFIX =
+  process.env.SUPER_ADMIN_AUTH_SUB_PREFIX ?? "";
+
+// Ends the deprecated proxy reads a super admin's personal access token still gets
+export const DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT = stringToBoolean(
+  process.env.DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+);
+
 export const CLOUD_SECRET = process.env.CLOUD_SECRET ?? "";
 
 // Note: the Visual Editor relies on the information in this path, so disabling it will prevent some features from working correctly.
@@ -483,48 +578,70 @@ export const DISABLE_API_ROOT_PATH = stringToBoolean(
 
 export const GB_SDK_ID = prod ? GB_SDK_ID_PROD : GB_SDK_ID_DEV;
 
-export type SecretsReplacer = <T extends string | Record<string, string>>(
+export type SecretsReplacer = (<T extends string | Record<string, string>>(
   s: T,
   options?: {
     encode?: (s: string) => string;
   },
-) => T;
+) => T) & {
+  // Puts the reference back wherever a value appears, for anything stored or logged
+  redact: (text: string) => string;
+};
+
+// The origin a webhook URL resolves to once its secrets are filled in, which
+// is where the request goes. Null when the URL can't be rendered.
+export function renderedWebhookOrigin(
+  url: string,
+  secrets: Record<string, string>,
+): string | null {
+  try {
+    return new URL(
+      secretsReplacer(secrets)(url, { encode: encodeURIComponent }),
+    ).origin;
+  } catch {
+    return null;
+  }
+}
 
 export const secretsReplacer = (
   secrets: Record<string, string>,
 ): SecretsReplacer => {
-  return ((s, options) => {
+  // Longest first, so a value inside another can't split it
+  const byLength = Object.entries(secrets)
+    .filter(([, value]) => !!value)
+    .sort(([, a], [, b]) => b.length - a.length);
+  // Only a value this replacer filled in can come back in a response or error,
+  // so a short value the webhook never used can't rewrite unrelated text
+  const used = new Set<string>();
+  const redact = (text: string) =>
+    byLength
+      .filter(([key]) => used.has(key))
+      .reduce((out, [key, value]) => {
+        const encoded = encodeURIComponent(value);
+        // A failed request's message quotes the URL with `'` escaped as well
+        return [value, encoded, encoded.replace(/'/g, "%27")].reduce(
+          (masked, form) => masked.split(form).join(`{{${key}}}`),
+          out,
+        );
+      }, text);
+
+  const replace = ((s, options) => {
     const encode = options?.encode || ((s: string) => s);
 
-    const encodedSecrets = Object.keys(secrets).reduce<Record<string, string>>(
-      (encoded, key) => ({
-        ...encoded,
-        [key]: encode(secrets[key]),
-      }),
-      {},
-    );
-
-    const stringReplacer = (s: string) => {
-      // Handlebars can't resolve keys with spaces via plain {{ key }} syntax.
-      // Rewrite any such occurrences to bracket-literal form {{[key]}} so
-      // both new and previously-saved webhooks work correctly.
-      let processed = s;
-      for (const key of Object.keys(encodedSecrets)) {
-        if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key)) {
-          const escapedForRegex = escapeRegExp(key);
-          const escapedForReplacement = key.replace(/\$/g, "$$$$");
-          processed = processed.replace(
-            new RegExp(`\\{\\{\\s*${escapedForRegex}\\s*\\}\\}`, "g"),
-            `{{[${escapedForReplacement}]}}`,
-          );
-        }
-      }
-      const template = Handlebars.compile(processed, {
-        noEscape: true,
-        strict: true,
-      });
-      return template(encodedSecrets);
-    };
+    const stringReplacer = (s: string) =>
+      s.replace(
+        WEBHOOK_SECRET_REFERENCE,
+        (_match, open: string, reference: string, close: string) => {
+          const key = webhookSecretKey(reference);
+          if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
+            throw new Error(`"${key}" not defined`);
+          }
+          used.add(key);
+          const value = encode(secrets[key]);
+          // Handlebars rendered `{{{ KEY }}}` like `{{ KEY }}`; a lone brace is literal
+          return open && close ? value : open + value + close;
+        },
+      );
 
     if (typeof s === "string") return stringReplacer(s);
 
@@ -536,4 +653,5 @@ export const secretsReplacer = (
       {},
     );
   }) as SecretsReplacer;
+  return Object.assign(replace, { redact });
 };

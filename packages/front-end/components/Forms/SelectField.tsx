@@ -18,9 +18,12 @@ import cloneDeep from "lodash/cloneDeep";
 import clsx from "clsx";
 import { PiXBold, PiCaretDown } from "react-icons/pi";
 import CreatableSelect from "react-select/creatable";
+import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
+import { Size } from "@/ui/sizes";
 import { RadixTheme } from "@/services/RadixTheme";
 import HelperText from "@/ui/HelperText";
+import { usePatternHint } from "@/hooks/usePatternHint";
 import Field, { FieldProps } from "./Field";
 
 export const RadixThemeMenuPortal = (
@@ -34,7 +37,7 @@ export const RadixThemeMenuPortal = (
 export type SingleValue = {
   label: string;
   value: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
   isDisabled?: boolean;
 };
 export type GroupedValue = { label: string; options: SingleValue[] };
@@ -77,18 +80,31 @@ export type SelectFieldProps = Omit<
   isClearable?: boolean;
   onPaste?: (e: React.ClipboardEvent<HTMLInputElement>) => void;
   isOptionDisabled?: (_: Option) => boolean;
+  noOptionsMessage?: () => ReactNode;
   forceUndefinedValueToNull?: boolean;
   useMultilineLabels?: boolean;
   containerStyles?: StylesConfig<SingleValue, boolean>;
   // Rendered before the dropdown caret; mirrors MultiSelectField's copy button.
   extraIndicator?: ReactNode;
   withRadixThemedPortal?: boolean;
+  // Portals the menu to the theme root, out of any scroll box or stacking
+  // context. Not in a modal: the menu would open beneath it.
+  portalMenu?: boolean;
   legacyLabelFormatting?: boolean;
   labelSize?: TextSizes;
   labelWeight?: TextWeights;
-  size?: "x-small" | "small" | "legacy" | "medium";
+  size?: SelectFieldSize;
   errorLevel?: "error" | "warning";
+  /** Names the control when its visible label isn't the `label` prop. */
+  "aria-label"?: string;
+  /** Tallest the open menu grows before it scrolls, in px (default 300). */
+  maxMenuHeight?: number;
+  /** Under the field when entered text doesn't match `pattern`. */
+  patternMessage?: string;
 };
+
+// The shared ladder, plus `legacy` for the un-migrated default.
+type SelectFieldSize = Size<"xs" | "sm" | "md" | "lg"> | "legacy";
 
 export function useSelectOptions(
   options: (SingleValue | GroupedValue)[],
@@ -179,17 +195,34 @@ export const ReactSelectProps = {
         backgroundColor: "var(--surface-background-color)",
       };
     },
+    placeholder: (styles) => {
+      return { ...styles, color: "var(--gray-a10)" };
+    },
+    // react-select's default z-index of 1 lets page content in its own stacking
+    // context paint over the portalled menu and swallow its clicks.
+    menuPortal: (styles) => {
+      return { ...styles, zIndex: 1000 };
+    },
     option: (styles, { isFocused, isDisabled }) => {
       return {
         ...styles,
-        color: isFocused ? "var(--text-hover-color)" : "var(--text-color-main)",
         ...(isDisabled
           ? {
               opacity: 0.5,
               color: "var(--text-color-muted)",
               cursor: "not-allowed",
             }
-          : {}),
+          : {
+              color: isFocused
+                ? "var(--text-hover-color)"
+                : "var(--text-color-main)",
+              // react-select's JS focus tracking can miss an option that
+              // re-renders under the pointer (one with a hover popover).
+              "&:hover": {
+                backgroundColor: "var(--violet-a3)",
+                color: "var(--text-hover-color)",
+              },
+            }),
       };
     },
     input: (styles, state) => {
@@ -200,6 +233,8 @@ export const ReactSelectProps = {
         color: "var(--text-color-main)",
         ...(isFocused && {
           gridTemplateColumns: "0 minmax(2px, 1fr)",
+          // Only typed text sizes the column, so opening doesn't widen it
+          "& input": { width: "0 !important", minWidth: "100% !important" },
         }),
       };
     },
@@ -278,20 +313,33 @@ const SelectField: FC<SelectFieldProps> = ({
   isClearable = false,
   onPaste,
   isOptionDisabled,
-  // forces re-render when input is undefined
-  forceUndefinedValueToNull = false,
+  noOptionsMessage,
+  // An undefined react-select value leaves its previous selection uncontrolled.
+  forceUndefinedValueToNull = true,
   useMultilineLabels = false,
   containerStyles = {},
   extraIndicator,
   withRadixThemedPortal = false,
+  portalMenu = false,
   legacyLabelFormatting = true,
   labelSize,
   labelWeight = "semibold",
-  size = "legacy" as "x-small" | "small" | "legacy" | "medium",
+  size = "legacy",
   errorLevel = "error",
+  "aria-label": ariaLabel,
+  maxMenuHeight,
+  patternMessage,
   ...otherProps
 }) => {
   const [map, sorted] = useSelectOptions(options, initialOption, sort);
+  const patternHint = usePatternHint(otherProps.pattern, patternMessage);
+  const menuPortalTarget =
+    portalMenu && typeof document !== "undefined"
+      ? document.querySelector<HTMLElement>(".radix-themes")
+      : null;
+  const portalClassNames = portalMenu
+    ? { menu: () => "gb-select__menu--field-width" }
+    : undefined;
   let selected = map.get(value);
 
   if (!selected && value && createable) {
@@ -305,9 +353,11 @@ const SelectField: FC<SelectFieldProps> = ({
 
   // eslint-disable-next-line
   const fieldProps = otherProps as any;
-  const { label, error } = fieldProps;
+  const { label, error, outlineStyle } = fieldProps;
   // Suppress Field's native error rendering; we render HelperText ourselves
   delete fieldProps.error;
+  delete fieldProps.outlineStyle;
+  const outline = outlineStyle ?? (error ? errorLevel : "default");
   if (!legacyLabelFormatting) {
     delete fieldProps.label;
   }
@@ -344,17 +394,19 @@ const SelectField: FC<SelectFieldProps> = ({
       }
     });
 
-    const sizeMinHeight: Record<string, number> = {
-      "x-small": 24,
-      small: 32,
+    const sizeMinHeight: Record<SelectFieldSize, number> = {
+      xs: 24,
+      sm: 28,
+      md: 32,
+      lg: 40,
       legacy: 36,
-      medium: 40,
     };
-    const sizeVPadding: Record<string, number> = {
-      "x-small": 0,
-      small: 0,
+    const sizeVPadding: Record<SelectFieldSize, number> = {
+      xs: 0,
+      sm: 0,
+      md: 0,
+      lg: 4,
       legacy: 2,
-      medium: 4,
     };
     const prevControl = merged.control;
     merged.control = (base, state) => ({
@@ -429,11 +481,15 @@ const SelectField: FC<SelectFieldProps> = ({
                 <CreatableSelect
                   {...ReactSelectProps}
                   styles={mergedStyles}
-                  id={id}
+                  inputId={id}
+                  aria-label={ariaLabel}
+                  maxMenuHeight={maxMenuHeight}
+                  menuPortalTarget={menuPortalTarget}
+                  classNames={portalClassNames}
                   ref={ref}
                   className={clsx({
-                    error: !!error && errorLevel === "error",
-                    warning: !!error && errorLevel === "warning",
+                    error: outline === "error",
+                    warning: outline === "warning",
                   })}
                   classNamePrefix="gb-select"
                   isClearable={isClearable}
@@ -442,12 +498,12 @@ const SelectField: FC<SelectFieldProps> = ({
                   inputValue={inputValue}
                   options={sorted}
                   formatCreateLabel={formatCreateLabel}
-                  isValidNewOption={(value) => {
-                    if (!otherProps.pattern) return !!value;
-                    return new RegExp(otherProps.pattern).test(value);
-                  }}
+                  isValidNewOption={(value) =>
+                    !!value && patternHint.fits(value)
+                  }
                   autoFocus={autoFocus}
                   onChange={(selected: { value: string }) => {
+                    patternHint.clear();
                     onChange(selected?.value || "");
                     setInputValue("");
                   }}
@@ -459,17 +515,24 @@ const SelectField: FC<SelectFieldProps> = ({
                   }}
                   onBlur={(e) => {
                     if (!inputValue) return;
+                    if (!patternHint.keep([inputValue]).length) return;
                     onChange(inputValue);
                     onBlur && onBlur(e);
                   }}
-                  onInputChange={(val) => {
+                  onInputChange={(val, meta) => {
                     setInputValue(val);
+                    if (meta.action === "input-change") patternHint.typed(val);
                   }}
                   onKeyDown={(event) => {
                     if (!inputValue) return;
                     switch (event.key) {
                       case "Enter":
                       case "Tab":
+                        // Refused text stays to be fixed
+                        if (!patternHint.keep([inputValue]).length) {
+                          if (event.key === "Enter") event.preventDefault();
+                          return;
+                        }
                         onChange(inputValue);
                         setInputValue("");
                         ref.current.blur();
@@ -479,7 +542,9 @@ const SelectField: FC<SelectFieldProps> = ({
                     onChange(val);
                   }}
                   noOptionsMessage={() => null}
-                  value={selected}
+                  value={
+                    forceUndefinedValueToNull ? (selected ?? null) : selected
+                  }
                   formatOptionLabel={formatOptionLabel}
                   formatGroupLabel={formatGroupLabel}
                   isSearchable={!!isSearchable}
@@ -491,6 +556,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
                     }),
@@ -501,11 +567,15 @@ const SelectField: FC<SelectFieldProps> = ({
                 <ReactSelect
                   {...ReactSelectProps}
                   styles={mergedStyles}
-                  id={id}
+                  inputId={id}
+                  aria-label={ariaLabel}
+                  maxMenuHeight={maxMenuHeight}
+                  menuPortalTarget={menuPortalTarget}
+                  classNames={portalClassNames}
                   ref={ref}
                   className={clsx({
-                    error: !!error && errorLevel === "error",
-                    warning: !!error && errorLevel === "warning",
+                    error: outline === "error",
+                    warning: outline === "warning",
                   })}
                   isClearable={isClearable}
                   classNamePrefix="gb-select"
@@ -520,6 +590,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     forceUndefinedValueToNull ? (selected ?? null) : selected
                   }
                   placeholder={initialOption ?? placeholder}
+                  noOptionsMessage={noOptionsMessage}
                   formatOptionLabel={formatOptionLabel}
                   formatGroupLabel={formatGroupLabel}
                   isSearchable={!!isSearchable}
@@ -531,6 +602,7 @@ const SelectField: FC<SelectFieldProps> = ({
                     IndicatorSeparator: () => null,
                     ClearIndicator: CustomClearIndicator,
                     IndicatorsContainer: IndicatorsContainerWithExtra,
+                    MenuList: VirtualizedMenuList,
                     ...(withRadixThemedPortal && {
                       MenuPortal: RadixThemeMenuPortal,
                     }),
@@ -562,11 +634,15 @@ const SelectField: FC<SelectFieldProps> = ({
                 />
               )}
             </div>
-            {error && (
+            {error ? (
               <HelperText status={errorLevel} mt="1">
                 {error}
               </HelperText>
-            )}
+            ) : patternHint.hint ? (
+              <HelperText status="error" mt="1">
+                {patternHint.hint}
+              </HelperText>
+            ) : null}
           </>
         );
       }}

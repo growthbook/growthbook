@@ -6,14 +6,18 @@ import type {
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import Text from "@/ui/Text";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
+import { formatExplorationTableCell } from "@/enterprise/components/ProductAnalytics/util";
 import useExplorationTableData from "./useExplorationTableData";
+import styles from "./SimpleExplorationTable.module.scss";
 
 export default function SimpleExplorationTable({
   exploration,
   config,
+  maxHeight = 360,
 }: {
   exploration: ProductAnalyticsExploration | null;
   config: ExplorationConfig;
+  maxHeight?: number;
 }) {
   const {
     rowData,
@@ -21,6 +25,7 @@ export default function SimpleExplorationTable({
     columnLabels,
     headerStructure,
     explorationReturnedNoData,
+    columnFormats,
   } = useExplorationTableData(exploration, config);
 
   if (exploration?.error) {
@@ -46,11 +51,13 @@ export default function SimpleExplorationTable({
 
   return (
     <Box
+      // Set by its container, as ExplorerChart's; as before otherwise.
       style={{
-        maxHeight: 360,
+        maxHeight,
         overflow: "auto",
         borderRadius: "var(--radius-2)",
-        border: "1px solid var(--gray-a4)",
+        border: "var(--ai-artifact-inner-border, 1px solid var(--gray-a4))",
+        background: "var(--ai-artifact-inner-bg, transparent)",
       }}
     >
       <Flex align="center" gap="2" px="3" py="2">
@@ -59,7 +66,7 @@ export default function SimpleExplorationTable({
         </Text>
       </Flex>
       <table
-        className="table table-bordered gbtable table-hover mb-0"
+        className={`table table-bordered gbtable table-hover mb-0 ${styles.table}`}
         style={{ fontSize: "var(--font-size-1)" }}
       >
         <thead
@@ -101,7 +108,9 @@ export default function SimpleExplorationTable({
           {rowData.map((row, i) => (
             <tr key={i}>
               {orderedColumnKeys.map((key, j) => (
-                <td key={j}>{row[key] != null ? String(row[key]) : ""}</td>
+                <td key={j}>
+                  {formatExplorationTableCell(row[key], columnFormats[key])}
+                </td>
               ))}
             </tr>
           ))}

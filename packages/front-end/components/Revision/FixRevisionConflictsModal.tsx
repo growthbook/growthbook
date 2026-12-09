@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
+import { DiffMethod } from "react-diff-viewer-continued";
 import Collapsible from "react-collapsible";
 import { FaAngleDown, FaAngleRight } from "react-icons/fa";
 import { PiCheckBold, PiGitMergeBold } from "react-icons/pi";
@@ -7,18 +7,19 @@ import {
   Revision,
   checkMergeConflicts,
   Conflict,
+  mergeNestedBranch,
   normalizeProposedChanges,
   patchOpsToPartial,
   getRevisionUpdatableFields,
 } from "shared/enterprise";
 import { isEqual } from "lodash";
 import { Box, Flex, Grid } from "@radix-ui/themes";
+import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import { useAuth } from "@/services/auth";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import { COMPACT_DIFF_STYLES } from "@/components/AuditHistoryExplorer/CompareAuditEventsUtils";
 import Callout from "@/ui/Callout";
 
@@ -128,7 +129,7 @@ export function ExpandableConflict({
                   Use External Change
                 </Button>
               </Flex>
-              <ReactDiffViewer
+              <LazyDiffViewer
                 oldValue={baseStr}
                 newValue={liveStr}
                 compareMethod={DiffMethod.LINES}
@@ -158,7 +159,7 @@ export function ExpandableConflict({
                   Use My Change
                 </Button>
               </Flex>
-              <ReactDiffViewer
+              <LazyDiffViewer
                 oldValue={baseStr}
                 newValue={proposedStr}
                 compareMethod={DiffMethod.LINES}
@@ -184,7 +185,6 @@ export default function FixRevisionConflictsModal({
   const [strategies, setStrategies] = useState<Record<string, MergeStrategy>>(
     {},
   );
-  const [step, setStep] = useState(0);
 
   const baseSnapshot = revision.target.snapshot as Record<string, unknown>;
   const proposedChanges = normalizeProposedChanges(
@@ -226,16 +226,32 @@ export default function FixRevisionConflictsModal({
           resolvedChanges[conflict.field] = conflict.proposedValue;
         }
       } else if (strategy === "discard") {
-        // Keep the live value — no-op
+        // As the server rebases: a nested branch keeps the draft's settings
+        // that don't collide with live.
+        const nested = mergeNestedBranch(
+          conflict.field,
+          conflict.baseValue,
+          conflict.liveValue,
+          conflict.proposedValue,
+          "live",
+        );
+        if (nested) resolvedChanges[conflict.field] = nested.merged;
       } else {
         unresolvedConflicts.push(conflict);
       }
     });
 
-    // Include non-conflicting proposed changes
+    // Include non-conflicting proposed changes, re-based onto live per setting.
     Object.entries(proposedAsPartial).forEach(([field, value]) => {
       if (value !== undefined && !conflicts.find((c) => c.field === field)) {
-        resolvedChanges[field] = value;
+        const nested = mergeNestedBranch(
+          field,
+          baseSnapshot[field],
+          liveSnapshot[field],
+          value,
+          "proposed",
+        );
+        resolvedChanges[field] = nested ? nested.merged : value;
       }
     });
 
@@ -256,7 +272,13 @@ export default function FixRevisionConflictsModal({
       newProposedChanges:
         unresolvedConflicts.length === 0 ? newProposedChanges : undefined,
     };
-  }, [liveSnapshot, proposedChanges, rawConflictCheck, strategies]);
+  }, [
+    baseSnapshot,
+    liveSnapshot,
+    proposedChanges,
+    rawConflictCheck,
+    strategies,
+  ]);
 
   const hasChanges =
     mergeResult.newProposedChanges &&
@@ -265,11 +287,10 @@ export default function FixRevisionConflictsModal({
   if (!mergeResult.conflicts.length) return null;
 
   return (
-    <PagedModal
+    <ModalPaged
+      open={true}
       trackingEventModalType="resolve-revision-conflicts"
       header="Resolve Conflicts"
-      step={step}
-      setStep={setStep}
       submit={async () => {
         let res: { revision?: Revision };
         try {
@@ -295,133 +316,142 @@ export default function FixRevisionConflictsModal({
         if (res?.revision) onRebased?.(res.revision);
         await mutate();
       }}
-      cta={step === 1 ? "Update Draft" : "Next"}
-      ctaEnabled={!!mergeResult.success}
+      cta="Update Draft"
       close={close}
-      closeCta="Cancel"
       size="max"
-    >
-      <Page
-        display="Fix Conflicts"
-        enabled
-        validate={async () => {
-          if (!mergeResult?.success) {
-            throw new Error("Please resolve all conflicts first");
-          }
-        }}
-      >
-        <Box mb="4" style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}>
-          <Callout status="info" icon={<PiGitMergeBold size={18} />}>
-            Conflicting changes have been published since you created this
-            revision. Resolve each conflict below, then click{" "}
-            <Text as="span" weight="medium">
-              Update Draft
-            </Text>{" "}
-            to rebase your draft onto the current live version.
-          </Callout>
-        </Box>
+      pages={[
+        {
+          id: "fix-conflicts",
+          label: "Fix Conflicts",
+          blocked: mergeResult.success ? false : "Resolve all conflicts first",
+          content: (
+            <>
+              <Box
+                mb="4"
+                style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
+              >
+                <Callout status="info" icon={<PiGitMergeBold size={18} />}>
+                  Conflicting changes have been published since you created this
+                  revision. Resolve each conflict below, then click{" "}
+                  <Text as="span" weight="medium">
+                    Update Draft
+                  </Text>{" "}
+                  to rebase your draft onto the current live version.
+                </Callout>
+              </Box>
 
-        <Flex justify="center" gap="3" mb="4" wrap="wrap">
-          <Button
-            variant="outline"
-            onClick={() => {
-              const newStrategies: Record<string, MergeStrategy> = {};
-              mergeResult.conflicts.forEach((conflict) => {
-                newStrategies[conflict.field] = "discard";
-              });
-              setStrategies(newStrategies);
-            }}
-          >
-            Use All External Changes
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              const newStrategies: Record<string, MergeStrategy> = {};
-              mergeResult.conflicts.forEach((conflict) => {
-                newStrategies[conflict.field] = "overwrite";
-              });
-              setStrategies(newStrategies);
-            }}
-          >
-            Use All My Changes
-          </Button>
-        </Flex>
-
-        {mergeResult.conflicts.map((conflict) => (
-          <ExpandableConflict
-            conflict={conflict}
-            key={conflict.field}
-            strategy={strategies[conflict.field] || ""}
-            setStrategy={(strategy) => {
-              setStrategies({
-                ...strategies,
-                [conflict.field]: strategy,
-              });
-            }}
-          />
-        ))}
-      </Page>
-
-      <Page display="Review Changes">
-        <Box mb="4" style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}>
-          <Callout status="info" icon={<PiGitMergeBold size={18} />}>
-            Almost done — your revision has been successfully rebased onto the
-            current live version. Review the changes below, then click{" "}
-            <Text as="span" weight="semibold">
-              Update Draft
-            </Text>{" "}
-            to apply them.
-          </Callout>
-        </Box>
-        {hasChanges ? (
-          <Flex direction="column" gap="4">
-            <Box mb="3">
-              <Text weight="semibold">Fields changed:</Text>
-              <Flex direction="column" gap="5" mt="2">
-                {Object.keys(mergeResult.newProposedChanges || {}).map(
-                  (field) => {
-                    const formatValue = (value: unknown): string => {
-                      if (value === null || value === undefined)
-                        return String(value);
-                      if (typeof value === "string") return value;
-                      if (
-                        typeof value === "number" ||
-                        typeof value === "boolean"
-                      )
-                        return String(value);
-                      return JSON.stringify(value, null, 2);
-                    };
-
-                    return (
-                      <Box key={field}>
-                        <Text weight="semibold" size="lg">
-                          {field}
-                        </Text>
-                        <Box className="diff-wrapper" mt="2">
-                          <ReactDiffViewer
-                            oldValue={formatValue(liveSnapshot[field])}
-                            newValue={formatValue(
-                              mergeResult.newProposedChanges![field],
-                            )}
-                            compareMethod={DiffMethod.LINES}
-                            styles={COMPACT_DIFF_STYLES}
-                            splitView={true}
-                          />
-                        </Box>
-                      </Box>
-                    );
-                  },
-                )}
+              <Flex justify="center" gap="3" mb="4" wrap="wrap">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const newStrategies: Record<string, MergeStrategy> = {};
+                    mergeResult.conflicts.forEach((conflict) => {
+                      newStrategies[conflict.field] = "discard";
+                    });
+                    setStrategies(newStrategies);
+                  }}
+                >
+                  Use All External Changes
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const newStrategies: Record<string, MergeStrategy> = {};
+                    mergeResult.conflicts.forEach((conflict) => {
+                      newStrategies[conflict.field] = "overwrite";
+                    });
+                    setStrategies(newStrategies);
+                  }}
+                >
+                  Use All My Changes
+                </Button>
               </Flex>
-            </Box>
-          </Flex>
-        ) : (
-          <Text as="p" color="text-low">
-            Your revision and the live version are identical.
-          </Text>
-        )}
-      </Page>
-    </PagedModal>
+
+              {mergeResult.conflicts.map((conflict) => (
+                <ExpandableConflict
+                  conflict={conflict}
+                  key={conflict.field}
+                  strategy={strategies[conflict.field] || ""}
+                  setStrategy={(strategy) => {
+                    setStrategies({
+                      ...strategies,
+                      [conflict.field]: strategy,
+                    });
+                  }}
+                />
+              ))}
+            </>
+          ),
+        },
+        {
+          id: "review-changes",
+          label: "Review Changes",
+          content: (
+            <>
+              <Box
+                mb="4"
+                style={{ maxWidth: 800, margin: "0 auto var(--space-4)" }}
+              >
+                <Callout status="info" icon={<PiGitMergeBold size={18} />}>
+                  Almost done — your revision has been successfully rebased onto
+                  the current live version. Review the changes below, then click{" "}
+                  <Text as="span" weight="semibold">
+                    Update Draft
+                  </Text>{" "}
+                  to apply them.
+                </Callout>
+              </Box>
+              {hasChanges ? (
+                <Flex direction="column" gap="4">
+                  <Box mb="3">
+                    <Text weight="semibold">Fields changed:</Text>
+                    <Flex direction="column" gap="5" mt="2">
+                      {Object.keys(mergeResult.newProposedChanges || {}).map(
+                        (field) => {
+                          const formatValue = (value: unknown): string => {
+                            if (value === null || value === undefined)
+                              return String(value);
+                            if (typeof value === "string") return value;
+                            if (
+                              typeof value === "number" ||
+                              typeof value === "boolean"
+                            )
+                              return String(value);
+                            return JSON.stringify(value, null, 2);
+                          };
+
+                          return (
+                            <Box key={field}>
+                              <Text weight="semibold" size="lg">
+                                {field}
+                              </Text>
+                              <Box className="diff-wrapper" mt="2">
+                                <LazyDiffViewer
+                                  oldValue={formatValue(liveSnapshot[field])}
+                                  newValue={formatValue(
+                                    mergeResult.newProposedChanges![field],
+                                  )}
+                                  compareMethod={DiffMethod.LINES}
+                                  styles={COMPACT_DIFF_STYLES}
+                                  splitView={true}
+                                />
+                              </Box>
+                            </Box>
+                          );
+                        },
+                      )}
+                    </Flex>
+                  </Box>
+                </Flex>
+              ) : (
+                <Text as="p" color="text-low">
+                  Your revision and the live version are identical.
+                </Text>
+              )}
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

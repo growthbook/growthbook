@@ -4,9 +4,42 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Admin/EditOrganization.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Admin/EditSSOModal.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/AgentConversation.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Agent/AgentPanelContext.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/AgentPanelResizeHandle.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/AiAssistantLimitCallout.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/legacy/LegacyAgentPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/useAgentConversation.ts": {
+    "react-hooks/refs": {
+      "count": 3
     }
   },
   "packages/front-end/components/Archetype/ArchetypeAttributesModal.tsx": {
@@ -15,6 +48,9 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Archetype/AssignmentTester.tsx": {
@@ -25,10 +61,16 @@
   "packages/front-end/components/Archetype/AttributeForm.tsx": {
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Archetype/SimulateFeatureModal.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -39,6 +81,31 @@
   },
   "packages/front-end/components/AuditHistoryExplorer/AuditHistoryExplorerModal.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/CompareAuditEvents.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/DiffRenderUtils.tsx": {
+    "react-hooks/static-components": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/VirtualizedDiff.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/useAuditComparison.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/useAuditEntries.ts": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -53,6 +120,9 @@
   "packages/front-end/components/Auth/CreateOrJoinOrganization.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Auth/SelectInitialPlan.tsx": {
@@ -63,15 +133,114 @@
   "packages/front-end/components/Auth/Welcome.tsx": {
     "no-restricted-syntax": {
       "count": 4
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/AutoGenerateMetricsModal.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/CollapsiblePanelLayout.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/CommandPalette/CommandPalette.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Configs/ConfigJsonEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Configs/ConfigModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Configs/ConfigReviews.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Configs/LineageTree.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Configs/invariantConditions.ts": {
     "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Constants/ConstantModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Constants/ConstantReviews.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Constants/ConstantValueModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/AddEditContextualBanditQueryModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditAnalysisMetricsModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditDescriptionModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditOverviewModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditSRMCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditTrafficTargetingModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/ContextualBanditVariationsModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/ContextualBandit/EditContextualBanditFeatureValuesModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/CopyToClipboard.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -83,11 +252,32 @@
   "packages/front-end/components/CustomFields/CustomFieldModal.tsx": {
     "no-restricted-syntax": {
       "count": 7
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/CustomFields/CustomFields.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/CustomHooks/CustomHookModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/DataSourceSetup/ConnectDataSourceLayout.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "packages/front-end/components/DataSourceSetup/FinishSettingUp.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/DataViz/DataVizConfigPanel.tsx": {
@@ -108,6 +298,9 @@
   "packages/front-end/components/DataViz/DataVizFilterPanel.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/DataViz/DisplaySettingsPanel/DisplaySettingsPanel.tsx": {
@@ -122,6 +315,11 @@
   },
   "packages/front-end/components/DataViz/SqlExplorerDataVisualization.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/DatePicker/index.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -145,17 +343,55 @@
       "count": 1
     }
   },
+  "packages/front-end/components/DetailsPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Diagnostics/ExpandableTable.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Diagnostics/RecordsPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Diagnostics/useRecordsQuery.ts": {
+    "react-hooks/refs": {
+      "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
   "packages/front-end/components/Dimensions/DimensionChooser.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/use-memo": {
       "count": 1
     }
   },
   "packages/front-end/components/Dimensions/DimensionForm.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/incompatible-library": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 5
+    }
+  },
+  "packages/front-end/components/DraftConflicts/useDraftConflict.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Dropdown/Dropdown.tsx": {
+    "react-hooks/immutability": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Dropdown/MoreMenu.tsx": {
+    "react-hooks/refs": {
+      "count": 2
     }
   },
   "packages/front-end/components/EmptyState.tsx": {
@@ -168,25 +404,22 @@
       "count": 1
     }
   },
-  "packages/front-end/components/EventWebHooks/EventWebHookAddEditModal/EventWebHookAddEditModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/EventWebHooks/EventWebHookPage.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "packages/front-end/components/EventWebHooks/WebhookSecretModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Events/EventsPage/EventsPage.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
+    "react-hooks/refs": {
+      "count": 5
     }
   },
   "packages/front-end/components/Events/EventsPage/utils.ts": {
@@ -212,8 +445,18 @@
       "count": 2
     }
   },
+  "packages/front-end/components/Experiment/AlignedGraph.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/AnalysisForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Experiment/BanditDateGraph.tsx": {
-    "no-restricted-syntax": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -222,8 +465,27 @@
       "count": 2
     }
   },
+  "packages/front-end/components/Experiment/BanditSummaryTable.tsx": {
+    "react-hooks/refs": {
+      "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/BaselineChooserColumnLabel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Experiment/CompactResults.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -232,16 +494,22 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Experiment/CustomMetricSlicesSelector.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Experiment/DifferenceTypeChooser.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     },
-    "no-restricted-syntax": {
-      "count": 4
+    "react-hooks/use-memo": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/DifferenceTypeChooserChangeColumnLabel.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/use-memo": {
       "count": 1
     }
   },
@@ -258,43 +526,55 @@
       "count": 8
     }
   },
-  "packages/front-end/components/Experiment/EditDataSourceForm.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
+  "packages/front-end/components/Experiment/EditMetricsForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
-  "packages/front-end/components/Experiment/EditHypothesisModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
-  "packages/front-end/components/Experiment/EditPhaseModal.tsx": {
+  "packages/front-end/components/Experiment/EditPhasesModal.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/EditProjectForm.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/EditScheduleModal.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
   "packages/front-end/components/Experiment/EditStatusModal.tsx": {
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "packages/front-end/components/Experiment/ExperimentCarouselModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/ExperimentGraph.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/ExperimentMetricsSelector.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/ExperimentReportsList.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -306,10 +586,21 @@
   "packages/front-end/components/Experiment/ExperimentTimeSeriesGraph.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/ExperimentsListTable.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/FixVariationIds.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -324,6 +615,14 @@
     },
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/MakeChangesFlow.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/MetricAnalysisWindowSelector.tsx": {
@@ -336,19 +635,17 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Experiment/MetricsOverridesSelector.tsx": {
-    "no-restricted-syntax": {
-      "count": 8
-    }
-  },
   "packages/front-end/components/Experiment/MetricsSelector.tsx": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/NamespaceModal.tsx": {
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/NewExperimentForm.tsx": {
@@ -356,7 +653,10 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 10
+      "count": 9
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/NewPhaseForm.tsx": {
@@ -365,11 +665,24 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/PhaseSelector.tsx": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/Portal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/QaOverrides/useQaOverrideForm.ts": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/QueryModal.tsx": {
@@ -387,6 +700,16 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Experiment/Results.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Experiment/ResultsFilter/MigrateResultsToDashboardModalPages.tsx": {
     "no-restricted-imports": {
       "count": 2
@@ -400,8 +723,11 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Experiment/ResultsVariationsFilter.tsx": {
-    "no-restricted-syntax": {
+  "packages/front-end/components/Experiment/ResultsTable.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -413,33 +739,55 @@
   "packages/front-end/components/Experiment/SafeRolloutTimeSeriesGraph.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
     }
   },
-  "packages/front-end/components/Experiment/SortableExperimentVariationRow.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
+  "packages/front-end/components/Experiment/SimpleNewExperimentForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/StopExperimentForm.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/TabbedPage/AnalysisPlan.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/TabbedPage/AnalysisPlanAdvanced.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/TabbedPage/BanditSummaryResultsTab.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/TabbedPage/EditExperimentInfoModal.tsx": {
     "no-restricted-syntax": {
       "count": 3
-    }
-  },
-  "packages/front-end/components/Experiment/TabbedPage/EditHoldoutInfoModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
     },
-    "no-restricted-syntax": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
-  "packages/front-end/components/Experiment/TabbedPage/ExperimentDecisionExplanation.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Experiment/TabbedPage/ExperimentEdits.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -448,6 +796,9 @@
       "count": 1
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -461,32 +812,44 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Experiment/TabbedPage/RunningExperimentDecisionBanner.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Experiment/TabbedPage/TargetMDEModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Experiment/TabbedPage/StagedChanges.tsx": {
+    "react-hooks/refs": {
       "count": 1
     },
-    "no-restricted-syntax": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Experiment/TabbedPage/StartExperimentPopover.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/Experiment/TabbedPage/index.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/Templates/TemplateForm.tsx": {
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/UrlRedirectModal.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/VariationChooserColumnLabel.tsx": {
@@ -497,11 +860,32 @@
   "packages/front-end/components/Experiment/VisualChangesetModal.tsx": {
     "no-restricted-syntax": {
       "count": 4
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/holdout/HoldoutTimeline.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "react-hooks/set-state-in-render": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Experiment/useResultPopover.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "packages/front-end/components/FactTables/AggregatedFactTableSettingsModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/FactTables/AggregatedFactTablesCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/FactTables/ColumnList.tsx": {
@@ -515,28 +899,37 @@
     },
     "no-restricted-syntax": {
       "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/FactTables/DeferredField.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/FactTables/FactFilterList.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/FactTables/FactFilterModal.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/incompatible-library": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "packages/front-end/components/FactTables/FactMetricList.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -545,7 +938,10 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 19
+      "count": 16
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/FactTables/FactTableAutoSliceSelector.tsx": {
@@ -553,12 +949,29 @@
       "count": 1
     }
   },
-  "packages/front-end/components/FactTables/FactTableModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/FactTables/FactTableFiltersTab.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 3
+    }
+  },
+  "packages/front-end/components/FactTables/FunnelStepsInput.tsx": {
+    "react-hooks/refs": {
+      "count": 10
+    }
+  },
+  "packages/front-end/components/FactTables/MetricEditor/MetricWorkspace.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/FactTables/MetricEditor/typeFields/RetentionFields.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/FactTables/NewFactTableModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/FactTables/RecommendedFactMetricsModal.tsx": {
@@ -569,39 +982,85 @@
       "count": 1
     }
   },
+  "packages/front-end/components/FactTables/RowFilterPanel.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/FactTables/SampleRowsModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/FactTables/VirtualColumnModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Features/AddToHoldoutModal.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/AttributeModal.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/incompatible-library": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "packages/front-end/components/Features/CodeSnippetModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Features/ConditionDisplay.tsx": {
+    "react-hooks/immutability": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/ConditionInput.tsx": {
     "no-restricted-syntax": {
-      "count": 7
+      "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "packages/front-end/components/Features/DeletePrerequisiteModal.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/EditDefaultValueModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/EditFeatureDescriptionModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/EditFeatureInfoModal.tsx": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/EditSchemaModal.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/ExperimentSplitVisual.tsx": {
+    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -623,25 +1082,39 @@
   "packages/front-end/components/Features/FeatureDiagnostics.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureImplementationModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureModal/EnvironmentSelect.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/refs": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureModal/FeatureFromExperimentModal.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureModal/FeatureKeyField.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/FeatureModal/LinkFeatureToContextualBanditModal.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -651,16 +1124,21 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureReferencesList.tsx": {
     "no-restricted-imports": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/Features/FeatureRules.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/Features/FeatureUsageGraph.tsx": {
@@ -671,31 +1149,29 @@
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureVariationsInput.tsx": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/front-end/components/Features/FeaturesOverview.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "packages/front-end/components/Features/HoldoutRule.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Features/HoldoutSummary.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/HoldoutValueModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/KillSwitchModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/LegacyScheduleInputs.tsx": {
@@ -706,6 +1182,17 @@
   "packages/front-end/components/Features/NamespaceSelector.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/refs": {
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "packages/front-end/components/Features/NamespaceUsageGraph.tsx": {
+    "react-hooks/use-memo": {
+      "count": 2
     }
   },
   "packages/front-end/components/Features/PrerequisiteFeatureSelector.tsx": {
@@ -716,15 +1203,16 @@
   "packages/front-end/components/Features/PrerequisiteInput.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/PrerequisiteModal.tsx": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "packages/front-end/components/Features/PrerequisiteStatusRow.tsx": {
-    "no-restricted-imports": {
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -733,9 +1221,9 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Features/RuleModal/BanditRefFields.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
+  "packages/front-end/components/Features/RuleList.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/RuleModal/BanditRefNewFields.tsx": {
@@ -750,12 +1238,15 @@
   },
   "packages/front-end/components/Features/RuleModal/ExperimentRefNewFields.tsx": {
     "no-restricted-syntax": {
-      "count": 10
+      "count": 9
     }
   },
   "packages/front-end/components/Features/RuleModal/RampScheduleSection.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/Features/RuleModal/SafeRolloutFields.tsx": {
@@ -774,24 +1265,29 @@
   "packages/front-end/components/Features/RuleModal/StandardRuleFields.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/RuleModal/index.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/SDKConnections/InitialSDKConnectionForm.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/Features/SDKConnections/ProxyTestButton.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/components/Features/SDKConnections/SDKConnectionForm.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Features/SDKConnections/SDKLanguageSelector.tsx": {
+    "react-hooks/immutability": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "packages/front-end/components/Features/SafeRollout/SafeRolloutStatusModal.tsx": {
@@ -799,6 +1295,9 @@
       "count": 2
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -813,8 +1312,8 @@
     }
   },
   "packages/front-end/components/Features/SortableFeatureVariationRow.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Features/ValueDisplay.tsx": {
@@ -828,11 +1327,6 @@
     },
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "packages/front-end/components/FileInput.tsx": {
-    "no-restricted-imports": {
-      "count": 1
     }
   },
   "packages/front-end/components/FlagCard/FlagCard.tsx": {
@@ -858,24 +1352,24 @@
   "packages/front-end/components/Forms/PercentField.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
-  "packages/front-end/components/GeneralSettings/AISettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
+  "packages/front-end/components/Forms/VirtualizedMenuList.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/GeneralSettings/ApprovalFlowSettings.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/GeneralSettings/BanditSettings.tsx": {
     "no-restricted-syntax": {
       "count": 4
-    }
-  },
-  "packages/front-end/components/GeneralSettings/DatasourceSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "packages/front-end/components/GeneralSettings/ExperimentSettings/ChanceToWinThresholdField.tsx": {
@@ -885,70 +1379,12 @@
   },
   "packages/front-end/components/GeneralSettings/ExperimentSettings/DecisionFrameworkSettings.tsx": {
     "no-restricted-imports": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "packages/front-end/components/GeneralSettings/ExperimentSettings/FrequentistTab.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "packages/front-end/components/GeneralSettings/ExperimentSettings/PValueThresholdField.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "packages/front-end/components/GeneralSettings/ExperimentSettings/StatsEngineSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/GeneralSettings/ExperimentSettings/StickyBucketingSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/GeneralSettings/ExperimentSettings/index.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "packages/front-end/components/GeneralSettings/FeatureSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
-  "packages/front-end/components/GeneralSettings/MetricsSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 7
-    }
-  },
-  "packages/front-end/components/GeneralSettings/NorthStarMetricSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/GeneralSettings/OrganizationAndLicenseSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
     }
   },
   "packages/front-end/components/GeneralSettings/RampScheduleTemplates.tsx": {
@@ -957,13 +1393,18 @@
     },
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
-  "packages/front-end/components/GeneralSettings/SavedGroupSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
+  "packages/front-end/components/GeneralSettings/SettingsFormProvider.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/GeneralSettings/SettingsSection.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1003,10 +1444,21 @@
   "packages/front-end/components/GetStarted/index.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/GuidedGetStarted/CheckSDKConnectionModal.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/HealthTab/CovariateImbalanceCard.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1026,11 +1478,17 @@
   "packages/front-end/components/HealthTab/TrafficCard.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Holdout/EditEnvironmentsModal.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Holdout/EditHoldoutTargetingModal.tsx": {
@@ -1054,19 +1512,12 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Holdout/LinkedExperimentsTable.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Holdout/LinkedFeaturesTable.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Holdout/NewHoldoutForm.tsx": {
     "no-restricted-syntax": {
       "count": 6
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Holdout/ScheduleStatusChangeInputs.tsx": {
@@ -1074,11 +1525,19 @@
       "count": 3
     }
   },
+  "packages/front-end/components/HomePage/ExperimentImpact/index.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/HomePage/NorthStar.tsx": {
     "no-restricted-imports": {
       "count": 1
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1088,31 +1547,90 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Ideas/ImpactModal.tsx": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "packages/front-end/components/InitialSetup/ManagedWarehouseModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
     },
-    "no-restricted-syntax": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
-  "packages/front-end/components/Layout/ProjectSelector.tsx": {
-    "no-restricted-syntax": {
+  "packages/front-end/components/InitialSetup/VerifyConnectionPage.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/components/Layout/TopNav.tsx": {
-    "no-restricted-imports": {
-      "count": 2
+  "packages/front-end/components/Interleaving/AddEditInterleavingExposureQueryModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Interleaving/EditInterleavingDescriptionModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Interleaving/EditInterleavingInfoModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Interleaving/InterleavingResults.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/EditProfileModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/NewNavigationIntroModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/OrgMenu.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/SettingsNav.tsx": {
+    "react-hooks/refs": {
+      "count": 1
     },
-    "no-restricted-syntax": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/SettingsNavContext.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/Sidebar.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 7
+    }
+  },
+  "packages/front-end/components/Layout/SidebarProjectSelector.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/SidebarTooltip.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1121,18 +1639,42 @@
       "count": 1
     }
   },
-  "packages/front-end/components/License/OptInModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
+  "packages/front-end/components/Layout/legacy/ProjectSelector.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
     }
   },
-  "packages/front-end/components/License/ShowLicenseInfo.tsx": {
+  "packages/front-end/components/Layout/legacy/SidebarLink.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/legacy/TopNav.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/License/OptInModal.tsx": {
+    "no-restricted-imports": {
+      "count": 1
     }
   },
   "packages/front-end/components/Markdown/MarkdownInput.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Marketing/MarketingBanner.tsx": {
+    "react-hooks/purity": {
       "count": 1
     }
   },
@@ -1154,6 +1696,9 @@
   "packages/front-end/components/MetricAnalysis/MetricAnalysis.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/MetricAnalysis/PopulationChooser.tsx": {
@@ -1169,6 +1714,9 @@
       "count": 1
     },
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/refs": {
       "count": 2
     }
   },
@@ -1179,6 +1727,9 @@
   },
   "packages/front-end/components/MetricDrilldown/MetricDrilldownModal.tsx": {
     "no-restricted-imports": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
@@ -1192,13 +1743,18 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Metrics/FactMetricTypeDisplayName.tsx": {
-    "@typescript-eslint/switch-exhaustiveness-check": {
+  "packages/front-end/components/MetricExperiments/MetricExperiments.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Metrics/DateGraph.tsx": {
+    "react-hooks/immutability": {
       "count": 1
     }
   },
   "packages/front-end/components/Metrics/MetricForm/MetricCappingSettingsForm.tsx": {
-    "no-restricted-syntax": {
+    "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
@@ -1220,30 +1776,50 @@
   "packages/front-end/components/Metrics/MetricForm/index.tsx": {
     "no-restricted-syntax": {
       "count": 19
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Metrics/MetricGroupDetails.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Metrics/MetricGroupModal.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Metrics/MetricsList.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/Modal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
-  "packages/front-end/components/Modal/PagedModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Modal/Portal.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/components/OfficialResourceModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/NPSSurvey/NPSSurvey.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1252,8 +1828,23 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Owner/EditOwnerModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Owner/SelectOwner.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Populations/PopulationEditor.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/PowerCalculation/PowerCalculationContent.tsx": {
+    "react-hooks/set-state-in-render": {
       "count": 1
     }
   },
@@ -1268,6 +1859,9 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/PowerCalculation/PowerCalculationSettingsModal/SetParamsStep.tsx": {
@@ -1275,6 +1869,14 @@
       "count": 1
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/PowerCalculation/PowerCalculationSettingsModal/index.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1286,6 +1888,26 @@
       "count": 2
     }
   },
+  "packages/front-end/components/PreLaunchChecklist/PreLaunchChecklist.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/PreLaunchChecklist/PreLaunchChecklistProvider.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Projects/EditProjectsForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Projects/ProjectModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Queries/AsyncQueriesModal.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1293,6 +1915,11 @@
   },
   "packages/front-end/components/Queries/QueriesLastRun.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Queries/QueryResultTable/VirtualizedQueryResultTable.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1306,9 +1933,19 @@
       "count": 2
     }
   },
+  "packages/front-end/components/RampSchedule/RampTimeline.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/RampSchedule/SafeRolloutRuleDashboard/MetricSection.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 2
+    }
+  },
+  "packages/front-end/components/RampSchedule/SafeRolloutRuleDashboard/StatusBar.tsx": {
+    "react-hooks/purity": {
+      "count": 1
     }
   },
   "packages/front-end/components/Report/ConfigureLegacyReport.tsx": {
@@ -1317,6 +1954,9 @@
     },
     "no-restricted-syntax": {
       "count": 12
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Report/ConfigureReport.tsx": {
@@ -1325,15 +1965,24 @@
     },
     "no-restricted-syntax": {
       "count": 10
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Report/EditTitleDescription.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Report/LegacyReportPage.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1348,6 +1997,14 @@
     },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Reviews/Feature/CompareRevisionsModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Reviews/Feature/RevertModal.tsx": {
@@ -1355,13 +2012,54 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Reviews/Feature/ReviewAndPublish.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 6
+    }
+  },
+  "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Reviews/RevisionDropdown.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Reviews/RevisionStatusBadge.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 3
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Reviews/ScheduledPublishControl.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Reviews/useApprovalCoverage.ts": {
+    "react-hooks/immutability": {
+      "count": 1
     }
   },
   "packages/front-end/components/Revision/CompareRevisionsModal.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Revision/RevertModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Revision/ReviewAndPublishTab.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1370,8 +2068,31 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Revision/RevisionStatusBar.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SafeRollout/AnalysisSettingsSummary.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SafeRollout/Results/ResultsTable.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SafeRollout/SafeRolloutResults.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/SavedGroups/ConditionGroups.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1386,6 +2107,19 @@
     },
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SavedGroups/RemoteGroups.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SavedGroups/RemoteSavedGroupUploads.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/SavedGroups/SavedGroupDeleteModal.tsx": {
@@ -1399,11 +2133,17 @@
     },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/SavedGroups/SavedGroupReviews.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/SavedQueries/SavedQueriesList.tsx": {
@@ -1414,6 +2154,9 @@
   "packages/front-end/components/SchemaBrowser/DatasourceTableData.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/SchemaBrowser/EditSqlModal.tsx": {
@@ -1422,6 +2165,9 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/SchemaBrowser/SaveQueryModal.tsx": {
@@ -1430,6 +2176,14 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SchemaBrowser/SchemaBrowser.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
     }
   },
   "packages/front-end/components/SchemaBrowser/SchemaBrowserWrapper.tsx": {
@@ -1440,20 +2194,45 @@
   "packages/front-end/components/SchemaBrowser/SqlExplorerModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SchemaBrowser/useSourceTable.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Search/FeatureSearchFilters.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Search/SearchFilters.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/components/Segments/FactSegmentForm.tsx": {
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Segments/PickSegmentModal.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1463,10 +2242,26 @@
     },
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SessionReplay/FilterQueryPopover.tsx": {
+    "react-hooks/refs": {
+      "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/components/Settings/ApiKeyExpirationField.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/ApiKeysModal.tsx": {
-    "no-restricted-syntax": {
+    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -1475,14 +2270,17 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Settings/BayesianPriorSettings.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Settings/BigQueryForm.tsx": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Settings/ConfirmRulesField.tsx": {
+    "react-hooks/refs": {
+      "count": 10
     }
   },
   "packages/front-end/components/Settings/DataSourceForm.tsx": {
@@ -1490,6 +2288,9 @@
       "count": 1
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1509,15 +2310,24 @@
     },
     "no-restricted-syntax": {
       "count": 4
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/EditDataSource/DataSourceInlineEditIdentifierTypes/EditIdentifierType.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/EditDataSource/DataSourceInlineEditIdentityJoins/AddEditIdentityJoinModal.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1534,10 +2344,8 @@
   "packages/front-end/components/Settings/EditDataSource/DataSourceJupypterQuery/EditJupyterNotebookQueryRunner.tsx": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "packages/front-end/components/Settings/EditDataSource/DataSourceMetrics.tsx": {
-    "no-restricted-imports": {
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1549,6 +2357,9 @@
   "packages/front-end/components/Settings/EditDataSource/DataSourcePipeline/EditDataSourcePipeline.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/EditDataSource/DimensionMetadata/DimensionSlicesRunner.tsx": {
@@ -1557,14 +2368,22 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
-  "packages/front-end/components/Settings/EditDataSource/ExperimentAssignmentQueries/AddEditExperimentAssignmentQueryModal.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/components/Settings/EditDataSource/EventForwarder/EventForwarder.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Settings/EditDataSource/EventForwarder/useEventForwarderProvisioningPoll.ts": {
+    "react-hooks/refs": {
       "count": 1
     },
-    "no-restricted-syntax": {
-      "count": 3
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/components/Settings/EditDataSource/ExperimentAssignmentQueries/ExperimentAssignmentQueries.tsx": {
@@ -1580,6 +2399,9 @@
   "packages/front-end/components/Settings/EditDataSource/FeatureEvaluationQueries/FeatureEvaluationQueryModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/EditLicenseModal.tsx": {
@@ -1588,15 +2410,8 @@
     },
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "packages/front-end/components/Settings/EditOrganizationModal.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "packages/front-end/components/Settings/EditSchemaOptions.tsx": {
-    "no-restricted-syntax": {
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1606,22 +2421,20 @@
     },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/ExperimentCheckListModal.tsx": {
     "no-restricted-imports": {
       "count": 3
-    }
-  },
-  "packages/front-end/components/Settings/MixpanelForm.tsx": {
-    "no-restricted-syntax": {
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/components/Settings/NewDataSourceForm.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
+  "packages/front-end/components/Settings/MixpanelForm.tsx": {
     "no-restricted-syntax": {
       "count": 1
     }
@@ -1636,19 +2449,9 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Settings/RestoreConfigYamlButton.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Settings/SSLConnectionFields.tsx": {
     "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "packages/front-end/components/Settings/SharedConnectionSettings.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/SubscriptionInfo.tsx": {
@@ -1669,8 +2472,23 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Settings/Team/AutoApproveMembersToggle.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Settings/Team/InviteModal.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Settings/Team/MemberList.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Settings/Team/MembersTabView.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1680,6 +2498,9 @@
     },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/UpgradeModal/CloudTrialConfirmationModal.tsx": {
@@ -1695,6 +2516,9 @@
   "packages/front-end/components/Settings/UpgradeModal/PleaseVerifyEmailModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/UpgradeModal/SelfHostedTrialConfirmationModal.tsx": {
@@ -1708,6 +2532,9 @@
   "packages/front-end/components/Settings/UpgradeModal/VerifyingEmailModal.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/Settings/UpgradeModal/index.tsx": {
@@ -1716,20 +2543,25 @@
     }
   },
   "packages/front-end/components/Settings/Usage/CloudUsage.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
+    "react-hooks/immutability": {
+      "count": 3
+    },
+    "react-hooks/purity": {
+      "count": 4
     }
   },
   "packages/front-end/components/Settings/WebhooksModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 20
+    "react-hooks/incompatible-library": {
+      "count": 2
     }
   },
   "packages/front-end/components/Settings/forms/StatsEngineSelect.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Share/Presentation.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1739,6 +2571,14 @@
     },
     "no-restricted-syntax": {
       "count": 6
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/SlackIntegrations/SlackEventPreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/SlackIntegrations/SlackIntegrationAddEditModal/SlackIntegrationAddEditModal.tsx": {
@@ -1747,10 +2587,13 @@
     },
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
-  "packages/front-end/components/SlackIntegrations/SlackIntegrationsListView/SlackIntegrationsListView.tsx": {
-    "local/no-alert-classname": {
+  "packages/front-end/components/SlackIntegrations/SlackWorkspacePanel.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1759,7 +2602,7 @@
       "count": 1
     },
     "no-restricted-imports": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/front-end/components/StaleFeatureIcon.tsx": {
@@ -1767,8 +2610,21 @@
       "count": 1
     }
   },
-  "packages/front-end/components/SyntaxHighlighting/Snippets/EventTrackerSelector.tsx": {
-    "no-restricted-syntax": {
+  "packages/front-end/components/SyntaxHighlighting/VirtualizedCode.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Tabs/ControlledTabs.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Tags/EditTagsForm.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1777,27 +2633,50 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Tags/TagsModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
+  "packages/front-end/components/Tags/TagsInput.tsx": {
+    "react-hooks/immutability": {
       "count": 2
+    }
+  },
+  "packages/front-end/components/Tags/TagsModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Teams/AddMembersModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Teams/Roles/RoleForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/components/Teams/TeamModal.tsx": {
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
-  "packages/front-end/components/importing/ImportFromLaunchDarkly/ImportFromLaunchDarkly.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
+  "packages/front-end/components/Tooltip/Tooltip.tsx": {
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/components/importing/ImportFromStatsig/ImportFromStatsig.tsx": {
-    "no-restricted-syntax": {
-      "count": 4
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/AIChat/AIChatFeedback.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/AIChat/AIChatModelSelect.tsx": {
@@ -1810,22 +2689,61 @@
       "count": 1
     }
   },
+  "packages/front-end/enterprise/components/AIChat/Composer/ChatComposer.tsx": {
+    "react-hooks/immutability": {
+      "count": 3
+    },
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
   "packages/front-end/enterprise/components/AIChat/ConversationSidebar.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
   },
+  "packages/front-end/enterprise/components/AIChat/ToolUsageDetails.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/AIChat/useCollapsibleActiveTurnItems.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/AIChat/useRatchetedMinHeight.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/enterprise/components/Billing/CloudProUpgradeModal.tsx": {
     "no-restricted-imports": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-syntax": {
       "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/Billing/PaymentInfo.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/Billing/StripeProvider.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ContextualBandit/ContextualBanditForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardBlock/BlockErrorStates.tsx": {
@@ -1851,16 +2769,37 @@
       "count": 1
     }
   },
+  "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardChecklistFilter.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/EditSingleBlock.tsx": {
     "no-restricted-imports": {
       "count": 2
     },
     "no-restricted-syntax": {
       "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/MetricExplorerSettings.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/SqlExplorationExternalEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardExperimentSearchTermPill.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1870,10 +2809,8 @@
     },
     "no-restricted-syntax": {
       "count": 3
-    }
-  },
-  "packages/front-end/enterprise/components/Dashboards/DashboardSelector.tsx": {
-    "no-restricted-imports": {
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1883,6 +2820,14 @@
     },
     "no-restricted-syntax": {
       "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/enterprise/components/Dashboards/DashboardSnapshotProvider.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardUpdateScheduleSelector.tsx": {
@@ -1891,13 +2836,24 @@
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardWorkspace.tsx": {
-    "no-restricted-imports": {
+    "react-hooks/immutability": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardsTab.tsx": {
     "no-restricted-imports": {
       "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/front-end/enterprise/components/Dashboards/useCronValidation.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/DataPipeline/PipelineValidationResults.tsx": {
@@ -1910,6 +2866,9 @@
       "count": 2
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1934,24 +2893,109 @@
       "count": 1
     }
   },
+  "packages/front-end/enterprise/components/Interleaving/InterleavingForm.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/enterprise/components/MetricGroupInlineForm.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/AIChat/ChatMessageList.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/AIChat/ExplorerAIChat.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/AIChat/useConversationList.ts": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/Explorer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/ExplorerContext.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/ExplorerChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/ExplorerMainSection.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/JourneySankey.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/Toolbar/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/useSqlQueryPreview.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SaveFunnelMetricModal.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/SaveToDashboardModal.tsx": {
     "no-restricted-syntax": {
       "count": 5
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/ChartSettingsSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/SideBar/DatasourceConfigurator.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/SideBar/DatasourceTabContent.tsx": {
     "no-restricted-syntax": {
       "count": 2
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/ExplorerRowFilterInput.tsx": {
+    "react-hooks/refs": {
+      "count": 1
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/SideBar/ExplorerSideBar.tsx": {
@@ -1964,8 +3008,41 @@
       "count": 2
     }
   },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/FunnelStepCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/FunnelTabContent.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/GroupBySection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/enterprise/components/ProductAnalytics/SideBar/MetricTabContent.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SideBar/PendingTablesCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/SqlEditorContext.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/useExploration.ts": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1974,20 +3051,90 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/admin.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/enterprise/hooks/useAIChat/useAIChat.ts": {
+    "react-hooks/refs": {
+      "count": 10
+    }
+  },
+  "packages/front-end/enterprise/hooks/useAgentInteractionPrompts.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/hooks/useCoherentSnapshotStatus.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useConstantRevision.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/hooks/useCopyToClipboard.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useDebouncedValue.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useEntityRevision.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/hooks/useFeatureContentSearch.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useFeatureHealthStates.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useFeaturePageData.ts": {
+    "react-hooks/immutability": {
       "count": 1
     },
-    "no-restricted-syntax": {
-      "count": 11
+    "react-hooks/refs": {
+      "count": 8
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/front-end/hooks/useHoverTooltip.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/hooks/useSavedGroupRevision.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/front-end/hooks/useSessionStagedState.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/404.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/approval-requests.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/pages/attributes.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/pages/attributes/[property].tsx": {
@@ -1998,11 +3145,58 @@
   "packages/front-end/pages/bandits/index.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/configs/[cfgid].tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/front-end/pages/configs/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/confirmations/[id].tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/constants/[cid].tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/front-end/pages/constants/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/contextual-bandits/index.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/pages/correlations.tsx": {
     "no-restricted-imports": {
       "count": 2
+    }
+  },
+  "packages/front-end/pages/datasources/[did]/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
     }
   },
   "packages/front-end/pages/environments.tsx": {
@@ -2012,6 +3206,12 @@
   },
   "packages/front-end/pages/experiments/index.tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -2028,6 +3228,9 @@
   "packages/front-end/pages/exposure-debugger.tsx": {
     "no-restricted-syntax": {
       "count": 4
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
     }
   },
   "packages/front-end/pages/fact-metrics/[fmid].tsx": {
@@ -2035,28 +3238,51 @@
       "count": 1
     }
   },
-  "packages/front-end/pages/fact-tables/[ftid].tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/pages/fact-tables/index.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/pages/features/FeaturesDraftTable.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/features/[fid].tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/pages/features/index.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
     }
   },
   "packages/front-end/pages/holdouts/index.tsx": {
     "no-restricted-syntax": {
       "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/pages/idea/[iid].tsx": {
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -2065,14 +3291,34 @@
       "count": 1
     }
   },
+  "packages/front-end/pages/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/integrations/slack/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/interactions.tsx": {
     "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/interleavings/index.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/front-end/pages/metric-effects.tsx": {
     "no-restricted-imports": {
       "count": 2
+    }
+  },
+  "packages/front-end/pages/oauth/google.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/pages/oauth/lookup.tsx": {
@@ -2085,11 +3331,24 @@
       "count": 1
     }
   },
+  "packages/front-end/pages/product-analytics/dashboards/[did].tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/product-analytics/dashboards/index.tsx": {
     "no-restricted-imports": {
       "count": 1
     },
     "no-restricted-syntax": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/pages/project/[pid].tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -2101,10 +3360,16 @@
   "packages/front-end/pages/reset-password.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "packages/front-end/pages/saved-groups/[sgid].tsx": {
     "no-restricted-imports": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -2113,18 +3378,26 @@
       "count": 2
     }
   },
-  "packages/front-end/pages/settings/custom-markdown.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/pages/sdks/[sdkid].tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/pages/settings/index.tsx": {
-    "no-restricted-imports": {
+  "packages/front-end/pages/session-replay/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    },
+    "react-hooks/use-memo": {
+      "count": 2
+    }
+  },
+  "packages/front-end/pages/settings/billing.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/pages/settings/tags.tsx": {
-    "no-restricted-syntax": {
+  "packages/front-end/pages/setup/index.tsx": {
+    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -2141,9 +3414,57 @@
       "count": 1
     }
   },
+  "packages/front-end/services/UserContext.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "packages/front-end/services/auth.tsx": {
     "no-restricted-imports": {
       "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/services/features.ts": {
+    "react-hooks/purity": {
+      "count": 4
+    }
+  },
+  "packages/front-end/services/search.tsx": {
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "packages/front-end/ui/DropdownMenu.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/ui/ExpandableBlock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/ui/RichTextEditor.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/front-end/ui/RichTextEditorLinkEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/ui/StringArrayField.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/sdk-react/src/GrowthBookReact.tsx": {
+    "react-hooks/refs": {
+      "count": 2
     }
   },
   "packages/stats-ts/test/statistics.test.ts": {

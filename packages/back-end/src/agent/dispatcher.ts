@@ -3,6 +3,7 @@ import type { ApiRequestLocals } from "back-end/types/api";
 import { type OpenApiRoute, runApiHandler } from "back-end/src/util/handler";
 import { allRoutes } from "back-end/src/api/api.router";
 import { logger } from "back-end/src/util/logger";
+import { runAsRequestSource } from "back-end/src/services/growthbook";
 
 /**
  * In-process dispatcher for the public REST API surface. Lets internal callers
@@ -11,8 +12,8 @@ import { logger } from "back-end/src/util/logger";
  * the Express wrapper so validation, response shape, and errors match the real
  * REST API.
  *
- * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware and
- * per-route `middleware` arrays (only `getSdkPayload`'s preflight matters here).
+ * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware.
+ * A route's own guards (`enabled`, `rateLimitPerMinute`) apply.
  *
  * Fidelity gap: `query`/`params` are forwarded as-is, so callers should send
  * query values as strings to match how Zod validates real HTTP requests.
@@ -49,6 +50,8 @@ export type DispatchResult = {
 export type DispatchHooks = {
   /** Fires on every 2xx dispatch. Throwing here is logged and swallowed. */
   onSuccess?: (input: DispatchInput, result: DispatchResult) => void;
+  /** Also match deprecated routes, e.g. to replay a held call made on one. */
+  includeDeprecated?: boolean;
 };
 
 // =============================================================================
@@ -64,7 +67,7 @@ export async function dispatchInternal(
   input: DispatchInput,
   hooks?: DispatchHooks,
 ): Promise<DispatchResult> {
-  const resolved = resolveRoute(input);
+  const resolved = resolveRoute(input, !!hooks?.includeDeprecated);
   if (!resolved.ok) return resolved.result;
 
   const result = await executeRoute(
@@ -81,6 +84,17 @@ export async function dispatchInternal(
   return result;
 }
 
+// A call GrowthBook's AI assistant makes. Its events say the assistant made it.
+export function dispatchForAgent(
+  ctx: ReqContext,
+  input: DispatchInput,
+  hooks?: DispatchHooks,
+): Promise<DispatchResult> {
+  return runAsRequestSource("assistant", () =>
+    dispatchInternal(ctx, input, hooks),
+  );
+}
+
 /**
  * Resolve an input to its matching route + path params, or to the error
  * `DispatchResult` an external caller would get: 400 for a malformed path,
@@ -90,7 +104,10 @@ type RouteResolution =
   | { ok: true; route: OpenApiRoute; params: Record<string, string> }
   | { ok: false; result: DispatchResult };
 
-function resolveRoute(input: DispatchInput): RouteResolution {
+function resolveRoute(
+  input: DispatchInput,
+  includeDeprecated: boolean,
+): RouteResolution {
   if (!input.path || !input.path.startsWith("/")) {
     return {
       ok: false,
@@ -105,7 +122,7 @@ function resolveRoute(input: DispatchInput): RouteResolution {
 
   let matched: ReturnType<typeof matchRoute>;
   try {
-    matched = matchRoute(input.method, input.path);
+    matched = matchRoute(input.method, input.path, includeDeprecated);
   } catch (err) {
     if (err instanceof MalformedPathError) {
       return {
@@ -141,6 +158,8 @@ async function executeRoute(
 ): Promise<DispatchResult> {
   const fakeReq = buildFakeReq(ctx, input, params);
   try {
+    const limited = await route.rateLimit?.check(fakeReq);
+    if (limited) return { status: 429, body: limited };
     // Same helper the Express wrapper uses: validates params/query/body, runs
     // the route's `rawHandler`, and maps success/errors to {status, body}.
     const { status, body } = await runApiHandler(
@@ -258,13 +277,14 @@ function buildFakeReq(
           id: ctx.userId,
           email: ctx.email ?? "",
           name: ctx.userName ?? "",
-          // Carry the super-admin flag so super-admin-gated handlers decide as
-          // they would for a real request.
-          superAdmin: ctx.superAdmin,
+          // Never a super admin here: the assistant and replayed calls stay
+          // inside the caller's own organization.
+          superAdmin: false,
         }
       : undefined,
     organization: ctx.org,
-    apiKey: ctx.apiKey ?? "internal-agent",
+    // Empty like a real session request, unless replaying an API key's call
+    apiKey: ctx.apiKey ?? "",
     eventAudit: ctx.auditUser,
     audit: async (data: Parameters<ReqContext["auditLog"]>[0]) => {
       await ctx.auditLog(data);
@@ -348,7 +368,7 @@ function compileRoutes(): CompiledRoute[] {
   if (compiled) return compiled;
   const source = routesOverride ?? allRoutes;
   compiled = source
-    .filter((r) => !!r.method && !r.deprecated)
+    .filter((r) => !!r.method)
     .map((r) => {
       const fullPath = routeFullPath(r);
       return {
@@ -403,11 +423,14 @@ function decodePathParams(
 function matchRoute(
   method: string,
   path: string,
+  includeDeprecated: boolean,
 ): { route: OpenApiRoute; params: Record<string, string> } | null {
   const m = method.toUpperCase();
   const cleanPath = normalizePath(path);
   for (const c of compileRoutes()) {
     if (c.method !== m) continue;
+    if (c.route.enabled === false) continue;
+    if (c.route.deprecated && !includeDeprecated) continue;
     const match = c.re.exec(cleanPath);
     if (match) {
       return { route: c.route, params: decodePathParams(match.groups) };

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import EChartsReact from "echarts-for-react";
 import * as echarts from "echarts/core";
@@ -8,25 +15,33 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
+import { parseWarehouseDate } from "shared/dates";
 import {
   calculateProductAnalyticsDateRange,
+  configHasPopulation,
+  densifyTimeseriesRows,
   extendDateBucketsForward,
+  getCurrentBucketXValues,
   getComparisonAlignmentStrategy,
   getDateGranularity,
+  getSecondaryValueAxisName,
 } from "shared/enterprise";
 import {
+  getSeparateChartTitle,
+  showsSeparateValueCharts,
+  sliceExplorationToValue,
   shouldChartSectionShow,
-  getEffectiveMetricValue,
   computeDimensionTotals,
-  getIsRatioByIndex,
-  getEffectiveShowAs,
-  getSharedUnit,
-  showAsAppliesTo,
+  getExplorationRenderOpts,
+  getEffectiveMetricValue,
+  getValueAxisName,
   formatDateByGranularity,
   type ResolvedGranularity,
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
+import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
@@ -35,31 +50,72 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import HelperText from "@/ui/HelperText";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import {
   buildAlignedComparisonOverlayForExplorer,
   buildComparisonOverlaySeriesMaps,
+  getPopulationSeriesKeys,
+  getJoinGapsSeriesKeys,
+  fillPopulationSeriesGaps,
+  sortDateXValues,
+  assignSecondaryValueAxis,
+  buildValueAxes,
   buildExplorerChartComparisonSeriesList,
   buildExplorerCompareSparseFlatBarSeries,
   computeBigNumberComparisonTrends,
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
-  sortProductAnalyticsTooltipAxisItems,
+  getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
+  getSeriesValueIndexes,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
+  compareBarFramePx,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import {
+  formatExplorerAxisTick,
+  formatExplorerValue,
+  getAxisTitleWithUnit,
+  getValueAxisFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
 import ComparisonTrendLabel from "@/enterprise/components/ProductAnalytics/ComparisonTrendLabel";
 import ComparisonChartLegend from "@/enterprise/components/ProductAnalytics/ComparisonChartLegend";
 import {
   CHART_COLORS,
   COMPARISON_SERIES_COLORS,
   getChartThemeColors,
-} from "@/enterprise/components/ProductAnalytics/chart-theme";
+} from "@/components/DataViz/chart-theme";
 import FunnelChart from "./FunnelChart";
+import JourneyChart from "./JourneyChart";
 
-const CHART_ID = "explorer-chart";
+// ECharts 6 treats these as a minimum around the plot, then shrinks the grid
+// until axis labels and names fit. (v5's `containLabel` is ignored.)
+export const CHART_GRID = {
+  left: 8,
+  right: 16,
+  bottom: 8,
+  top: 16,
+  topWithLegend: 58,
+  // Extra room for a horizontal chart's top value axis title, so it clears
+  // the legend.
+  topValueAxisTitle: 28,
+  // Rough allowance for tick labels + names outside the plot; only used for
+  // compare-bar sizing and name truncation.
+  axisGutterX: 80,
+  axisGutterY: 40,
+} as const;
+
+function axisTitle(name: string | undefined, maxWidth: number | undefined) {
+  if (!name) return {};
+  return {
+    name,
+    ...(maxWidth != null ? { nameTruncate: { maxWidth } } : {}),
+  };
+}
 
 // Simple number formatter
 function formatNumber(value: number): string {
@@ -83,25 +139,7 @@ function seriesNameFromEChartsSeriesConfig(s: unknown): string | undefined {
   return undefined;
 }
 
-/** Legend + series list order: group each metric’s current then previous (same as axis tooltip). */
-function sortSeriesConfigsForCompareLegendOrder(
-  seriesConfigs: unknown[],
-  comparisonPeriodLabels: {
-    currentLabel: string;
-    previousLabel: string;
-  },
-): unknown[] {
-  const tagged = seriesConfigs.map((cfg) => ({
-    cfg,
-    seriesName: seriesNameFromEChartsSeriesConfig(cfg) ?? "",
-  }));
-  return sortProductAnalyticsTooltipAxisItems(
-    tagged,
-    comparisonPeriodLabels,
-  ).map((row) => row.cfg);
-}
-
-export default function ExplorerChart({
+function ExplorerChartPanel({
   exploration,
   comparisonExploration = null,
   compareEnabled = false,
@@ -112,6 +150,8 @@ export default function ExplorerChart({
   submittedPreviousTimeFrame = null,
   submittedComparisonMode = null,
   serverBigNumberTrends = null,
+  hideSingleCompareLegend = false,
+  hideSingleSeriesLegend = false,
 }: {
   exploration: ProductAnalyticsExploration | null;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -126,11 +166,17 @@ export default function ExplorerChart({
   serverBigNumberTrends?:
     | ProductAnalyticsRunComparisonPayload["bigNumberTrends"]
     | null;
+  /** Skip a compare legend that only names this chart's one series (its heading already does). */
+  hideSingleCompareLegend?: boolean;
+  /** Skip the legend when its only series is the value, e.g. a separate chart whose heading names it. */
+  hideSingleSeriesLegend?: boolean;
 }) {
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor, gridLineColor } =
     getChartThemeColors(theme);
   const chartsContext = useDashboardCharts();
+  // Distinct per chart so separate charts and dashboard blocks each link
+  const chartId = useId();
   const { getFactMetricById } = useDefinitions();
 
   // ECharts only auto-resizes on window resize, not when its parent container
@@ -172,25 +218,23 @@ export default function ExplorerChart({
   useEffect(() => () => resizeObserverRef.current?.disconnect(), []);
 
   const renderOpts: RenderOpts = useMemo(
-    () => ({
-      showAs: getEffectiveShowAs(submittedExploreState, getFactMetricById),
-      isRatioByIndex: getIsRatioByIndex(
-        submittedExploreState,
-        getFactMetricById,
-      ),
-    }),
+    () => getExplorationRenderOpts(submittedExploreState, getFactMetricById),
     [submittedExploreState, getFactMetricById],
   );
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
+  );
 
-  // Y-axis label: reflects whether we're rendering raw totals or per-unit
-  // averages. Only populated when showAs applies (otherwise the toggle is
-  // hidden and the number's meaning is carried by the metric/series name).
-  const valueAxisName = useMemo(() => {
-    if (!showAsAppliesTo(submittedExploreState, getFactMetricById)) return "";
-    if (renderOpts.showAs === "total") return "Total";
-    const sharedUnit = getSharedUnit(submittedExploreState);
-    return sharedUnit ? `Per ${sharedUnit}` : "Per unit";
-  }, [submittedExploreState, getFactMetricById, renderOpts.showAs]);
+  // Empty string hides the axis name; unset falls back to the inferred default.
+  const customCategoryAxisName =
+    submittedExploreState.chartSettings?.categoryAxisLabel?.trim();
+  const valueAxisName = getValueAxisName(submittedExploreState, renderOpts);
+  // Horizontal bars put the second value axis on top (see buildValueAxes).
+  const hasTopValueAxis =
+    (submittedExploreState.chartType === "horizontalBar" ||
+      submittedExploreState.chartType === "stackedHorizontalBar") &&
+    getSecondaryValueAxisName(renderOpts) !== null;
 
   const bigNumberComparisonTrends = useMemo(() => {
     if (!compareEnabled) return null;
@@ -229,26 +273,15 @@ export default function ExplorerChart({
     }
     const row = exploration.result.rows[0];
     if (submittedExploreState.dataset?.type === "funnel") return null;
-    const valuesMeta = submittedExploreState.dataset?.values ?? [];
-    return valuesMeta.map((v, metricIndex) => {
+    if (submittedExploreState.dataset?.type === "journey") return null;
+    return renderOpts.values.map((opts, metricIndex) => {
       const cell = row?.values?.[metricIndex];
       const value = cell
-        ? getEffectiveMetricValue(cell, {
-            showAs: renderOpts.showAs,
-            isRatio: renderOpts.isRatioByIndex[metricIndex] ?? false,
-          })
+        ? getEffectiveMetricValue(cell, opts, row.populationCount)
         : 0;
-      return {
-        value,
-        label: v.name?.trim() ? v.name : `Metric ${metricIndex + 1}`,
-      };
+      return { value, label: opts.seriesName };
     });
-  }, [
-    exploration?.result?.rows,
-    submittedExploreState,
-    renderOpts.showAs,
-    renderOpts.isRatioByIndex,
-  ]);
+  }, [exploration?.result?.rows, submittedExploreState, renderOpts]);
 
   // Compare is on and the previous-period query finished, but returned no rows
   // (e.g. a grouped breakdown with no prior data that densification can't fill).
@@ -273,10 +306,30 @@ export default function ExplorerChart({
       ) ||
       // Funnels render through FunnelChart (early-returned below); this
       // ECharts config builder doesn't know how to read `row.steps`.
-      submittedExploreState.dataset?.type === "funnel"
+      submittedExploreState.dataset?.type === "funnel" ||
+      submittedExploreState.dataset?.type === "journey"
     )
       return null;
-    const rows = exploration.result.rows;
+    const chartType = submittedExploreState.chartType;
+    const isLineOrArea = chartType === "line" || chartType === "area";
+    // Line/area charts get a row for every bucket in the range the result ran
+    // over, up to when it ran, so the axis covers the whole range: counts and
+    // sums drop to 0 and averages join across (see getJoinGapsSeriesKeys).
+    // Bars sort by value, so filled bars would only pile up at the end;
+    // they're filled only for a Population, as before.
+    const rows =
+      isLineOrArea || configHasPopulation(submittedExploreState)
+        ? densifyTimeseriesRows(exploration, submittedExploreState, renderOpts)
+        : (exploration.result.rows ?? []);
+    // Every chart type ranks comparison dates against every bucket, as the
+    // table does, whether or not it draws them.
+    const currentXValues = getCurrentBucketXValues(
+      exploration,
+      submittedExploreState,
+      renderOpts,
+    );
+    // Already filled the same way by computeExplorationComparisonPayload.
+    const comparisonRows = comparisonExploration?.result?.rows ?? [];
 
     // Resolve date granularity for tooltip formatting
     const dateDimension = submittedExploreState.dimensions?.find(
@@ -288,7 +341,6 @@ export default function ExplorerChart({
           calculateProductAnalyticsDateRange(submittedExploreState.dateRange),
         )
       : null;
-    const chartType = submittedExploreState.chartType;
     const firstDimensionIsDate =
       submittedExploreState.dimensions?.[0]?.dimensionType === "date";
     const isHorizontalBar =
@@ -305,8 +357,8 @@ export default function ExplorerChart({
     // 2. Compute cumulative totals for sorting
     const seriesTotals: Record<string, number> = {};
     for (const [seriesKey, seriesData] of Object.entries(dataMap)) {
-      seriesTotals[seriesKey] = Object.values(seriesData).reduce(
-        (sum, v) => sum + v,
+      seriesTotals[seriesKey] = Object.values(seriesData).reduce<number>(
+        (sum, point) => sum + (point.value ?? 0),
         0,
       );
     }
@@ -331,6 +383,8 @@ export default function ExplorerChart({
           ? xValueTotals[a] - xValueTotals[b]
           : xValueTotals[b] - xValueTotals[a],
       );
+    } else if (firstDimensionIsDate) {
+      sortedXValues = sortDateXValues(uniqueXValues);
     } else {
       sortedXValues = Array.from(uniqueXValues).sort();
     }
@@ -341,9 +395,7 @@ export default function ExplorerChart({
     // comparison's rank-aligned values fill in.
     if (firstDimensionIsDate && !isBarType && resolvedGranularity) {
       const comparisonBucketCount = new Set(
-        (comparisonExploration?.result?.rows ?? []).map((r) =>
-          String(r.dimensions[0] ?? ""),
-        ),
+        comparisonRows.map((r) => String(r.dimensions[0] ?? "")),
       ).size;
       const shortfall = comparisonBucketCount - sortedXValues.length;
       const lastBucket = sortedXValues[sortedXValues.length - 1];
@@ -358,6 +410,12 @@ export default function ExplorerChart({
         ];
       }
     }
+    const populationSeriesKeys = getPopulationSeriesKeys(
+      seriesMeta,
+      renderOpts,
+    );
+    fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+    const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
     const seriesColor = (i: number) => CHART_COLORS[i % CHART_COLORS.length];
@@ -389,10 +447,11 @@ export default function ExplorerChart({
       : null;
 
     const alignedComparisonOverlay =
-      compareOverlayActive && comparisonExploration?.result?.rows?.length
+      compareOverlayActive && comparisonRows.length
         ? buildAlignedComparisonOverlayForExplorer({
             sortedXValues,
-            comparisonRows: comparisonExploration.result.rows,
+            currentXValues,
+            comparisonRows,
             submittedExploreState,
             renderOpts,
             sortedSeriesKeys,
@@ -411,11 +470,30 @@ export default function ExplorerChart({
       Boolean(comparisonPeriodLabels);
 
     const showLineAreaCompareTooltipDates =
-      (chartType === "line" || chartType === "area") &&
+      isLineOrArea &&
       compareOverlayActive &&
       Boolean(comparisonPeriodLabels) &&
       Boolean(alignedComparisonOverlay) &&
       firstDimensionIsDate;
+
+    const plotSize = chartBoxSize
+      ? {
+          width: Math.max(
+            1,
+            chartBoxSize.width -
+              CHART_GRID.left -
+              CHART_GRID.right -
+              CHART_GRID.axisGutterX,
+          ),
+          height: Math.max(
+            1,
+            chartBoxSize.height -
+              CHART_GRID.topWithLegend -
+              CHART_GRID.bottom -
+              CHART_GRID.axisGutterY,
+          ),
+        }
+      : null;
 
     // Compare-mode bar widths. The current bar is sized in px to ~75% of the
     // category band — matching ECharts' default bar width so it scales with the
@@ -436,7 +514,7 @@ export default function ExplorerChart({
       if (!needsDualCompareAxis) {
         return { current: undefined, previous: undefined };
       }
-      if (!chartBoxSize) {
+      if (!plotSize) {
         return { current: "75%", previous: "81%" };
       }
       const numTicks = Math.max(
@@ -445,21 +523,16 @@ export default function ExplorerChart({
           ? sortedXValues.length * sortedSeriesKeys.length
           : sortedXValues.length,
       );
-      // Plot extent along the category axis, matching the grid insets set on the
-      // ECharts option below (legend pushes the top down ~58px when shown).
-      const plotExtent = isHorizontalBar
-        ? Math.max(1, chartBoxSize.height - 58 - chartBoxSize.height * 0.1)
-        : chartBoxSize.width * (1 - 0.08 - 0.05);
+      const plotExtent = isHorizontalBar ? plotSize.height : plotSize.width;
       const band = plotExtent / numTicks;
       // Derive the frame from the ideal (uncapped) bar width so it doesn't feed
       // back into the fit-cap below.
       const idealCurrent = band * COMPARE_BAR_CURRENT_FRACTION;
-      const framePx = Math.max(
+      const framePx = compareBarFramePx(
+        idealCurrent,
         COMPARE_BAR_FRAME_MIN_PX,
-        Math.min(
-          COMPARE_BAR_FRAME_MAX_PX,
-          Math.round(idealCurrent * COMPARE_BAR_FRAME_FRACTION),
-        ),
+        COMPARE_BAR_FRAME_MAX_PX,
+        COMPARE_BAR_FRAME_FRACTION,
       );
       const frameTotal = 2 * framePx;
       const maxCurrent = Math.max(4, band - frameTotal - 2);
@@ -510,6 +583,7 @@ export default function ExplorerChart({
           : undefined,
         currentBarWidth: compareBarWidths.current,
         previousBarWidth: compareBarWidths.previous,
+        joinGapsSeriesKeys,
       });
 
       if (compareOverlayActive && alignedComparisonDataForCurrent) {
@@ -535,19 +609,30 @@ export default function ExplorerChart({
               : undefined,
             currentBarWidth: compareBarWidths.current,
             previousBarWidth: compareBarWidths.previous,
+            joinGapsSeriesKeys,
           }),
         ];
       }
     }
 
-    if (comparisonPeriodLabels && seriesConfigs.length > 1) {
-      seriesConfigs = sortSeriesConfigsForCompareLegendOrder(
+    // "% of Population" values mixed with other modes get a second value
+    // axis: on the right of a vertical chart, on top of a horizontal one.
+    const secondaryValueAxisName = getSecondaryValueAxisName(renderOpts);
+    if (secondaryValueAxisName !== null) {
+      seriesConfigs = assignSecondaryValueAxis(
         seriesConfigs,
-        comparisonPeriodLabels,
+        isHorizontalBar ? "xAxisIndex" : "yAxisIndex",
       );
     }
 
-    const legendShow = seriesConfigs.length > 0;
+    // A lone series that is the value itself is named by the heading; a lone group still needs its legend
+    const onlySeriesIsTheValue =
+      seriesConfigs.length === 1 &&
+      seriesNameFromEChartsSeriesConfig(seriesConfigs[0]) ===
+        renderOpts.values[0]?.seriesName;
+    const legendShow =
+      seriesConfigs.length > 0 &&
+      !(hideSingleSeriesLegend && onlySeriesIsTheValue);
 
     const axisPointerLabelFormatter =
       resolvedGranularity && !sparseFlatCompareBars
@@ -555,40 +640,74 @@ export default function ExplorerChart({
             const date =
               typeof params.value === "number"
                 ? new Date(params.value)
-                : new Date(String(params.value));
+                : parseWarehouseDate(String(params.value));
             return formatDateByGranularity(date, resolvedGranularity);
           }
         : undefined;
 
-    // Define the category axis (shows the dimension labels)
-    const categoryAxis = {
-      type: chartType === "line" || chartType === "area" ? "time" : "category",
-      data: categoryAxisValues,
-      nameLocation: "middle" as const,
-      nameTextStyle: {
-        fontSize: 14,
-        fontWeight: "bold",
-        padding: [10, 0],
-        color: textColor,
-      },
-      axisLabel: {
-        color: textColor,
-        rotate: isHorizontalBar ? 0 : -45,
-        hideOverlap: true,
+    const nameTextStyle = {
+      fontSize: 14,
+      fontWeight: "bold" as const,
+      color: textColor,
+    };
+    const categoryNameMaxWidth = plotSize
+      ? isHorizontalBar
+        ? plotSize.height
+        : plotSize.width
+      : undefined;
+    const valueNameMaxWidth = plotSize
+      ? isHorizontalBar
+        ? plotSize.width
+        : plotSize.height
+      : undefined;
+
+    // Pin a date axis's ticks to bucket starts; ECharts' own choice ignores
+    // bucket size (e.g. hour labels around a single yearly bucket).
+    const dateTimeAxis =
+      isLineOrArea && firstDimensionIsDate && resolvedGranularity
+        ? buildDateTimeAxisOption({
+            bucketIsos: sortedXValues,
+            granularity: resolvedGranularity,
+            plotWidth: plotSize?.width ?? null,
+          })
+        : null;
+
+    const baseCategoryAxisLabel = {
+      color: textColor,
+      rotate: isHorizontalBar ? 0 : -45,
+      hideOverlap: true,
+    };
+    let categoryAxisLabel;
+    if (dateTimeAxis) {
+      categoryAxisLabel = {
+        ...baseCategoryAxisLabel,
+        ...dateTimeAxis.axisLabel,
+      };
+    } else if (sparseFlatCompareBars) {
+      categoryAxisLabel = {
+        ...baseCategoryAxisLabel,
         // Sparse-flat compare bars use "<dimension> — <metric>" categories
-        // internally to position each bar pair. Show just the dimension value,
-        // once per group, so the axis reads the same as compare-off.
-        ...(sparseFlatCompareBars
-          ? {
-              interval: 0,
-              formatter: (value: string, index: number) => {
-                const k = Math.max(1, sortedSeriesKeys.length);
-                if (index % k !== Math.floor((k - 1) / 2)) return "";
-                return sortedXValues[Math.floor(index / k)] ?? "";
-              },
-            }
-          : {}),
-      },
+        // internally to position each bar pair. Show just the dimension
+        // value, once per group, so the axis reads the same as compare-off.
+        interval: 0,
+        formatter: (value: string, index: number) => {
+          const k = Math.max(1, sortedSeriesKeys.length);
+          if (index % k !== Math.floor((k - 1) / 2)) return "";
+          return sortedXValues[Math.floor(index / k)] ?? "";
+        },
+      };
+    } else {
+      categoryAxisLabel = baseCategoryAxisLabel;
+    }
+
+    const categoryAxis = {
+      type: isLineOrArea ? "time" : "category",
+      data: categoryAxisValues,
+      ...dateTimeAxis?.axis,
+      ...axisTitle(customCategoryAxisName, categoryNameMaxWidth),
+      nameLocation: "middle" as const,
+      nameTextStyle,
+      axisLabel: categoryAxisLabel,
       // Only attach the axisPointer key when we actually have a formatter to
       // apply. Setting `axisPointer: undefined` overwrites ECharts' default
       ...(axisPointerLabelFormatter
@@ -601,22 +720,52 @@ export default function ExplorerChart({
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
 
-    // Define the value axis (shows the numeric values)
-    const valueAxis = {
+    const primaryAxisFormat = getValueAxisFormat(
+      valueFormats,
+      renderOpts,
+      "primary",
+    );
+    const primaryValueAxis = {
       type: "value" as const,
-      scale: false,
-      name: valueAxisName,
+      // Anchored to 0 unless a line chart opts out; `scale: true` lets ECharts
+      // fit the axis to the data range instead.
+      scale:
+        chartType === "line" &&
+        submittedExploreState.chartSettings?.anchorYAxisToZero === false,
+      ...axisTitle(
+        getAxisTitleWithUnit(
+          valueAxisName,
+          primaryAxisFormat,
+          submittedExploreState.chartSettings?.valueAxisLabel?.trim() === "",
+        ),
+        valueNameMaxWidth,
+      ),
       nameLocation: "middle" as const,
-      nameGap: 50,
-      nameTextStyle: {
-        fontSize: 14,
-        fontWeight: "bold",
-        padding: [40, 0],
+      nameTextStyle,
+      axisLabel: {
         color: textColor,
+        formatter: (value: number) =>
+          formatExplorerAxisTick(value, primaryAxisFormat, {
+            currency: displayCurrency,
+            formatPlain: formatNumber,
+          }),
       },
-      axisLabel: { color: textColor, formatter: formatNumber },
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
+    const valueAxis = buildValueAxes(
+      primaryValueAxis,
+      secondaryValueAxisName !== null
+        ? {
+            ...axisTitle(secondaryValueAxisName, valueNameMaxWidth),
+            // A % suffix keeps these ticks from reading as counts.
+            axisLabel: {
+              color: textColor,
+              formatter: (value: number) => `${formatNumber(value)}%`,
+            },
+          }
+        : null,
+      isHorizontalBar ? "top" : "right",
+    );
 
     // Compare-mode bars overlay the previous period on a second category axis
     // (same categories, hidden) so a wider previous bar stays centered behind
@@ -644,6 +793,23 @@ export default function ExplorerChart({
     const xAxis = isHorizontalBar ? valueAxis : categoryAxisOption;
     const yAxis = isHorizontalBar ? categoryAxisOption : valueAxis;
 
+    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(chartType);
+
+    const seriesValueIndexes = getSeriesValueIndexes(seriesConfigs);
+    const formatSeriesValue = (value: number, valueIndex: number | null) =>
+      formatExplorerValue(
+        value,
+        valueIndex !== null ? (valueFormats[valueIndex]?.value ?? "") : "",
+        { currency: displayCurrency, formatPlain: formatNumber },
+      );
+    // A lone series without a date axis keeps ECharts' default tooltip, which
+    // needs the value's format handed to it.
+    const loneValueIndex =
+      seriesValueIndexes.length === 1 ? (seriesValueIndexes[0] ?? null) : null;
+    const loneValueHasFormat =
+      loneValueIndex !== null &&
+      (valueFormats[loneValueIndex]?.value ?? "") !== "";
+
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
       resolvedGranularity,
@@ -656,9 +822,16 @@ export default function ExplorerChart({
       seriesConfigsLength: seriesConfigs.length,
       formatNumber,
       comparisonAlignment,
+      rowOrder: tooltipRowOrder,
+      seriesValueAxes: getSeriesValueAxes(seriesConfigs),
+      seriesValueFormatters: seriesValueIndexes.map(
+        (valueIndex) => (value: number) => formatSeriesValue(value, valueIndex),
+      ),
     });
 
     return {
+      // Buckets are parsed as UTC, so UTC ticks show the warehouse's dates and times unshifted.
+      useUTC: true,
       tooltip: {
         appendTo: "body",
         trigger: "axis",
@@ -676,6 +849,14 @@ export default function ExplorerChart({
             : "cross",
         },
         formatter: tooltipFormatter,
+        ...(!tooltipFormatter && loneValueHasFormat
+          ? {
+              valueFormatter: (value: unknown) =>
+                typeof value === "number"
+                  ? formatSeriesValue(value, loneValueIndex)
+                  : "-",
+            }
+          : {}),
       },
       // Link the overlaid category axes so the axis tooltip gathers both the
       // current and previous series (otherwise it only collects one axis).
@@ -719,19 +900,23 @@ export default function ExplorerChart({
       series: seriesConfigs,
     };
   }, [
-    exploration?.result?.rows,
-    comparisonExploration?.result?.rows,
+    exploration,
+    comparisonExploration,
     compareEnabled,
     submittedExploreState,
     submittedPreviousTimeFrame,
     submittedComparisonMode,
     renderOpts,
+    valueFormats,
+    displayCurrency,
     textColor,
     gridLineColor,
     tooltipBackgroundColor,
     animate,
+    customCategoryAxisName,
     valueAxisName,
     chartBoxSize,
+    hideSingleSeriesLegend,
   ]);
 
   // Custom compare-mode legend model, derived from the chart's actual series so
@@ -746,7 +931,9 @@ export default function ExplorerChart({
       submittedComparisonMode ?? "previousPeriod",
     );
     const items = buildCompareChartLegendModel(series, labels);
-    if (!items.length) return null;
+    if (!items.length || (hideSingleCompareLegend && items.length === 1)) {
+      return null;
+    }
     return { ...labels, items };
   }, [
     compareEnabled,
@@ -754,6 +941,7 @@ export default function ExplorerChart({
     submittedExploreState.dateRange,
     submittedPreviousTimeFrame,
     submittedComparisonMode,
+    hideSingleCompareLegend,
   ]);
 
   // Series toggled off via the custom compare legend. Reset whenever the legend
@@ -799,6 +987,7 @@ export default function ExplorerChart({
   }, [exploration?.result?.rows]);
 
   if (
+    submittedExploreState?.dataset?.type !== "journey" &&
     !shouldChartSectionShow({
       loading,
       error,
@@ -819,6 +1008,15 @@ export default function ExplorerChart({
       </Flex>
     );
   }
+
+  const compareNoDataCallout = compareReturnedNoData ? (
+    <Box px="4" pt="3">
+      <Callout status="info">
+        The previous period returned no data, so there&apos;s nothing to compare
+        against.
+      </Callout>
+    </Box>
+  ) : null;
 
   // Funnels have a wholly different visualization than metric/fact-table/
   // data-source datasets. Render the funnel-specific chart and bypass the
@@ -844,12 +1042,57 @@ export default function ExplorerChart({
             )}
           </Box>
         ) : (
-          <FunnelChart
-            exploration={exploration}
-            submittedExploreState={submittedExploreState}
-            animate={animate}
-          />
+          <>
+            {compareNoDataCallout}
+            <FunnelChart
+              exploration={exploration}
+              comparisonExploration={
+                compareEnabled ? comparisonExploration : null
+              }
+              periodLabels={
+                compareEnabled
+                  ? getComparisonPeriodLabels(
+                      submittedExploreState.dateRange,
+                      submittedPreviousTimeFrame ?? undefined,
+                      submittedComparisonMode ?? "previousPeriod",
+                    )
+                  : null
+              }
+              submittedExploreState={submittedExploreState}
+              animate={animate}
+            />
+          </>
         )}
+      </Flex>
+    );
+  }
+
+  if (submittedExploreState?.dataset?.type === "journey") {
+    return (
+      <Flex
+        direction="column"
+        position="relative"
+        style={{
+          borderRadius: "var(--radius-4)",
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        {error ? (
+          <Box mb="3" width="100%">
+            {isManagedWarehousePendingQueryError(error) ? (
+              <ManagedWarehouseNoEventsCallout />
+            ) : (
+              <Callout status="error" size="sm">
+                {error}
+              </Callout>
+            )}
+          </Box>
+        ) : null}
+        <JourneyChart
+          exploration={exploration}
+          submittedExploreState={submittedExploreState}
+        />
       </Flex>
     );
   }
@@ -858,11 +1101,16 @@ export default function ExplorerChart({
     <Flex
       direction="column"
       position="relative"
+      // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
+      // otherwise.
       style={{
-        border: "1px solid var(--gray-a3)",
+        border: "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
+        background: "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
         flex: 1,
         minHeight: 0,
+        minWidth: 0,
+        width: "100%",
       }}
     >
       {error ? (
@@ -939,7 +1187,17 @@ export default function ExplorerChart({
                 >
                   <BigValueChart
                     value={card.value}
-                    formatter={formatNumber}
+                    formatter={(value) =>
+                      formatExplorerValue(
+                        value,
+                        valueFormats[metricIndex]?.value ?? "",
+                        {
+                          currency: displayCurrency,
+                          compact: true,
+                          formatPlain: formatNumber,
+                        },
+                      )
+                    }
                     label={card.label}
                     fillContainer
                     compareSlot={
@@ -952,15 +1210,11 @@ export default function ExplorerChart({
           </Box>
         </Flex>
       ) : chartConfig ? (
-        <Flex direction="column" style={{ flex: 1, minHeight: 0 }}>
-          {compareReturnedNoData ? (
-            <Box px="4" pt="3">
-              <Callout status="info">
-                The previous period returned no data, so there&apos;s nothing to
-                compare against.
-              </Callout>
-            </Box>
-          ) : null}
+        <Flex
+          direction="column"
+          style={{ flex: 1, minHeight: 0, minWidth: 0, width: "100%" }}
+        >
+          {compareNoDataCallout}
           {compareLegend ? (
             <ComparisonChartLegend
               currentLabel={compareLegend.currentLabel}
@@ -973,7 +1227,14 @@ export default function ExplorerChart({
           ) : null}
           <Box
             ref={attachChartWrapper}
-            style={{ flex: 1, minHeight: 0, position: "relative" }}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              minWidth: 0,
+              width: "100%",
+              overflow: "hidden",
+              position: "relative",
+            }}
           >
             <EChartsReact
               key={`${submittedExploreState.chartType}:${JSON.stringify(chartConfig)}`}
@@ -983,21 +1244,21 @@ export default function ExplorerChart({
                 ...(animate ? {} : { animation: false }),
                 padding: [0, 0, 0, 0],
                 grid: {
-                  left:
-                    submittedExploreState?.chartType === "horizontalBar" ||
-                    submittedExploreState?.chartType === "stackedHorizontalBar"
-                      ? "10%"
-                      : "8%",
-                  right: "5%",
-                  top: chartConfig.legend?.show ? 58 : "8%",
-                  bottom: "10%",
+                  left: CHART_GRID.left,
+                  right: CHART_GRID.right,
+                  top:
+                    (chartConfig.legend?.show
+                      ? CHART_GRID.topWithLegend
+                      : CHART_GRID.top) +
+                    (hasTopValueAxis ? CHART_GRID.topValueAxisTitle : 0),
+                  bottom: CHART_GRID.bottom,
                 },
               }}
               style={{ width: "100%", height: "100%" }}
               onChartReady={(chart) => {
                 chartInstanceRef.current = chart ?? null;
                 if (chartsContext && chart) {
-                  chartsContext.registerChart(CHART_ID, chart);
+                  chartsContext.registerChart(chartId, chart);
                 }
               }}
             />
@@ -1008,6 +1269,95 @@ export default function ExplorerChart({
           <HelperText status="error">Unknown chart type</HelperText>
         </Box>
       )}
+    </Flex>
+  );
+}
+
+/**
+ * With `separateValueCharts`, each value is drawn as its own chart so values on
+ * different scales (e.g. a ratio beside a count) each get their own axis.
+ */
+export default function ExplorerChart(
+  props: Parameters<typeof ExplorerChartPanel>[0],
+) {
+  const {
+    submittedExploreState,
+    exploration,
+    comparisonExploration,
+    serverBigNumberTrends,
+  } = props;
+  const { getFactMetricById } = useDefinitions();
+  const separate = showsSeparateValueCharts(submittedExploreState);
+
+  const panels = useMemo(() => {
+    if (!separate || !datasetHasValues(submittedExploreState.dataset)) {
+      return null;
+    }
+    return submittedExploreState.dataset.values.map((value, i) => {
+      const current = sliceExplorationToValue(
+        submittedExploreState,
+        exploration,
+        i,
+      );
+      return {
+        name: getSeparateChartTitle(current.config, i, getFactMetricById),
+        config: current.config,
+        exploration: current.exploration,
+        comparisonExploration: sliceExplorationToValue(
+          submittedExploreState,
+          comparisonExploration ?? null,
+          i,
+        ).exploration,
+        serverBigNumberTrends: serverBigNumberTrends
+          ? [serverBigNumberTrends[i] ?? null]
+          : null,
+      };
+    });
+  }, [
+    separate,
+    submittedExploreState,
+    exploration,
+    comparisonExploration,
+    serverBigNumberTrends,
+    getFactMetricById,
+  ]);
+
+  if (!panels) return <ExplorerChartPanel {...props} />;
+
+  return (
+    <Flex
+      direction="column"
+      gap="3"
+      flexGrow="1"
+      minHeight="0"
+      minWidth="0"
+      overflowY="auto"
+    >
+      {panels.map((panel, i) => (
+        // Values have no stable id; the index is their identity in the config
+        <Flex
+          key={i}
+          direction="column"
+          gap="1"
+          flexGrow="1"
+          flexShrink="0"
+          // Share the height equally; scroll only once a chart would drop below its minimum
+          flexBasis="0"
+          minHeight="140px"
+        >
+          <TruncatedText text={panel.name} weight="medium" />
+          <ExplorerChartPanel
+            {...props}
+            submittedExploreState={panel.config}
+            exploration={panel.exploration}
+            comparisonExploration={panel.comparisonExploration}
+            serverBigNumberTrends={panel.serverBigNumberTrends}
+            // The first chart's legend keys the periods for all; its toggles act on its own metric, which it names
+            hideSingleCompareLegend={i > 0}
+            hideSingleSeriesLegend
+          />
+        </Flex>
+      ))}
     </Flex>
   );
 }

@@ -2,20 +2,20 @@
 title: "Event Webhooks"
 description: Event Webhooks to help you update your cache or take other actions when the state changes on GrowthBook
 sidebarTitle: Event Webhooks
-slug: /app/webhooks/event-webhooks
 ---
 
 import { ExternalLink } from "/snippets/ExternalLink.jsx";
-
-<Badge color="purple">BETA</Badge>
+import CloudEgressIP from '/snippets/partials/_cloud-egress-ip.mdx';
 
 GrowthBook has event-based webhooks that trigger a script on your server whenever something changes within GrowthBook.
 
 ## Adding a Webhook
 
-When logged into GrowthBook as an admin, navigate to **Settings → Webhooks**.
+When logged into GrowthBook as an admin, navigate to **Settings → Webhooks** and click **Add webhook**. Choose a payload type, enter your endpoint, and select which events you want to be notified about.
 
-There you can add a webhook endpoint and select which events you want to be notified about.
+<Frame><img src="/static/images/webhooks/new-webhook.png" alt="A new JSON webhook in GrowthBook with its name, endpoint URL, method, headers, events and environment filled in" width="680" /></Frame>
+
+Click **Save** in the bar at the bottom of the page. Each webhook then has its own page: the **Setup** tab holds its settings, and the **Diagnostics** tab shows its recent deliveries, each with the request payload and the endpoint's response.
 
 ## Supported Event Types
 
@@ -34,15 +34,21 @@ You can also add your own custom headers. The format of custom headers is a JSON
 }
 ```
 
+Each request waits up to 30 seconds for a response by default. You can set a different timeout (in seconds) per webhook. The maximum is 2 minutes on GrowthBook Cloud and configurable with `MAX_WEBHOOK_TIMEOUT_SECONDS` when self-hosting.
+
 ## Slack notifications
 
-Webhooks can be used to send notifications to Slack channels and users with much less overhead than setting up a whole Slack integration!
+For most teams, the [GrowthBook Slack app](/integrations/slack) is the easiest way to get notifications in Slack. It supports per-channel filters, image cards, and the AI assistant.
 
-Follow our instructions on [setting up a Slack integration](/integrations/slack) to create a Slack application and connect it to GrowthBook events.
+You can also send events to Slack with an event webhook and a Slack incoming webhook URL. These messages are plain text. Follow the instructions in [Legacy Slack webhooks](/integrations/slack/legacy-webhooks#send-alerts-with-an-event-webhook).
 
 ## Discord notifications
 
-Discord notifications work the same way as Slack notifications. The only difference is that you need to follow our instructions on [setting up a Discord integration](/integrations/discord).
+Discord notifications work the same way as Slack event webhook notifications. The only difference is that you need to follow our instructions on [setting up a Discord integration](/integrations/discord).
+
+## Datadog change events
+
+The **Datadog** payload type sends Feature Flag, experiment, Saved Group, Constant and Config changes to Datadog Change Tracking, tagged with a Datadog service and the environments they affect. See [Send changes to Datadog](/integrations/datadog#send-changes-to-datadog).
 
 ## Projects, tags and environments filtering
 
@@ -50,9 +56,20 @@ You can select which notifications should be sent to your webhook according to p
 
 For instance, if your webhook is configured to fire on `feature.created` events with `Project Apollo` as a project filter, only `feature.created` events related to `Project Apollo` (and any other selected project) will trigger your webhook. If the projects filter is empty, your webhook will fire for all `feature.created` events on any project.
 
+Saved Groups, Constants and Configs are shared across Projects. A change to one also reaches a filtered webhook when a Feature Flag or experiment that depends on it passes the webhook's Project and tag filters and is affected in its environments, unless the change is limited to other Projects. An event's `relatedEntities` lists only the Feature Flags and experiments in the webhook's Projects, tags and environments.
+
+An event's environments are the ones whose SDK payload the change alters:
+
+- `feature.updated`: environments where the Feature Flag is enabled and what it serves changed. Flag-wide changes, such as the default value, list every environment the flag is enabled in.
+- `feature.deleted`: every environment the Feature Flag was configured in.
+- `experiment.updated`: environments where a linked Feature Flag runs the experiment, or every environment for visual changes and URL redirects.
+- `savedGroup.updated`, `constant.updated` and `config.updated`: environments where a Feature Flag or experiment that uses it is served. A Constant edit to only some environments' values lists just those. These events are sent once GrowthBook has worked out what the change reaches, usually a few seconds later, and list those Feature Flags and experiments in `relatedEntities`.
+
+A change that alters nothing SDKs serve, such as a description edit, lists no environments, so only webhooks without an environment filter receive it.
+
 ## Testing your webhook
 
-Once your webhook is configured, you should be able to test it! Look for the `Test` button on the webhook's settings page. When clicked, a test event should be delivered to the configured endpoint.
+Once your webhook is configured, you should be able to test it! Click **Send test** on the webhook's page. When clicked, a test event should be delivered to the configured endpoint.
 
 This can be quite helpful to debug and confirm that all the webhook's parameters have been set correctly.
 
@@ -70,7 +87,7 @@ You can view the status of your webhooks in the GrowthBook app under **Settings 
 
 ### VPCs and Firewalls
 
-If your webhook endpoint is behind a firewall and you are using GrowthBook Cloud, make sure to whitelist the ip address `52.70.79.40`.
+<CloudEgressIP />
 
 ## Verify Signatures
 

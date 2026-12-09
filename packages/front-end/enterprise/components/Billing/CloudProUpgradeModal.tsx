@@ -8,13 +8,11 @@ import {
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { TaxIdType, StripeAddress } from "shared/types/subscriptions";
-import { PiCaretRight } from "react-icons/pi";
 import { useStripeContext } from "@/hooks/useStripeContext";
 import { useForceLicenseRefresh } from "@/hooks/useForceLicenseRefresh";
 import { useAuth } from "@/services/auth";
+import track from "@/services/track";
 import { useUser } from "@/services/UserContext";
-import PagedModal from "@/components/Modal/PagedModal";
-import Page from "@/components/Modal/Page";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -22,7 +20,8 @@ import { GBInfo } from "@/components/Icons";
 import Checkbox from "@/ui/Checkbox";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Modal from "@/components/Modal";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
 
 export const taxIdTypeOptions: { label: string; value: TaxIdType }[] = [
   { label: "US EIN", value: "us_ein" },
@@ -130,12 +129,14 @@ export const taxIdTypeOptions: { label: string; value: TaxIdType }[] = [
 interface Props {
   close: () => void;
   closeParent: () => void;
+  source: string;
 }
 
-export default function CloudProUpgradeModal({ close, closeParent }: Props) {
-  const [step, setStep] = useState(0);
-  const [success, setSuccess] = useState(false);
-  const [loading, setLoading] = useState(false);
+export default function CloudProUpgradeModal({
+  close,
+  closeParent,
+  source,
+}: Props) {
   const [showAddress, setShowAddress] = useState(false);
   const { clientSecret } = useStripeContext();
   const { organization, email } = useUser();
@@ -166,272 +167,212 @@ export default function CloudProUpgradeModal({ close, closeParent }: Props) {
   });
 
   const handleSubmit = async () => {
-    if (!stripe || !elements || !clientSecret) return;
+    if (!stripe || !elements || !clientSecret) throw new StopSubmit();
 
-    setLoading(true);
-    try {
-      // Validate inputs
-      const { error: submitError } = await elements.submit();
-      if (submitError) {
-        throw new Error(
-          submitError.message || "Unable to validate payment method inputs",
-        );
-      }
-
-      if (showAddress) {
-        const addressElement = elements.getElement("address");
-
-        if (!addressElement) {
-          throw new Error("Unable to get address element");
-        }
-
-        const { complete, value } = await addressElement.getValue();
-
-        if (complete && value) {
-          form.setValue("name", value.name);
-          form.setValue("address", value.address);
-        }
-      }
-
-      // Add payment method to customer in stripe. If Radar blocks the
-      // SetupIntent (e.g. high-risk card), confirmSetup resolves with an
-      // `error` instead of throwing, so we must inspect the result before
-      // proceeding to subscription creation.
-      const { setupIntent, error: setupIntentError } =
-        await stripe.confirmSetup({
-          elements,
-          clientSecret,
-          redirect: "if_required",
-        });
-
-      if (setupIntentError) {
-        throw new Error(setupIntentError.message);
-      }
-
-      if (!setupIntent || !setupIntent.payment_method) {
-        throw new Error("Unable to save new payment method");
-      }
-
-      // Now that payment is confirmed, create the subscription
-      await apiCall("/subscription/start-new-pro", {
-        method: "POST",
-        body: JSON.stringify({
-          name: form.watch("name"),
-          address: form.watch("address"),
-          email: form.watch("email"),
-          taxConfig:
-            form.watch("taxIdType") && form.watch("taxIdValue")
-              ? {
-                  type: form.watch("taxIdType"),
-                  value: form.watch("taxIdValue"),
-                }
-              : undefined,
-        }),
-      });
-    } catch (e) {
-      setLoading(false);
-      throw new Error(e.message);
+    // Validate inputs
+    const { error: submitError } = await elements.submit();
+    if (submitError) {
+      throw new Error(
+        submitError.message || "Unable to validate payment method inputs",
+      );
     }
 
-    await refreshOrganizationAfterUpgrade();
+    if (showAddress) {
+      const addressElement = elements.getElement("address");
 
-    setLoading(false);
-    setSuccess(true);
+      if (!addressElement) {
+        throw new Error("Unable to get address element");
+      }
+
+      const { complete, value } = await addressElement.getValue();
+
+      if (complete && value) {
+        form.setValue("name", value.name);
+        form.setValue("address", value.address);
+      }
+    }
+
+    // Add payment method to customer in stripe. If Radar blocks the
+    // SetupIntent (e.g. high-risk card), confirmSetup resolves with an
+    // `error` instead of throwing, so we must inspect the result before
+    // proceeding to subscription creation.
+    const { setupIntent, error: setupIntentError } = await stripe.confirmSetup({
+      elements,
+      clientSecret,
+      redirect: "if_required",
+    });
+
+    if (setupIntentError) {
+      throw new Error(setupIntentError.message);
+    }
+
+    if (!setupIntent || !setupIntent.payment_method) {
+      throw new Error("Unable to save new payment method");
+    }
+
+    // Now that payment is confirmed, create the subscription
+    await apiCall("/subscription/start-new-pro", {
+      method: "POST",
+      body: JSON.stringify({
+        name: form.watch("name"),
+        address: form.watch("address"),
+        email: form.watch("email"),
+        taxConfig:
+          form.watch("taxIdType") && form.watch("taxIdValue")
+            ? {
+                type: form.watch("taxIdType"),
+                value: form.watch("taxIdValue"),
+              }
+            : undefined,
+      }),
+    });
+    track("Pro subscription started", {
+      flow: "upgrade-modal",
+      seats: organization.members?.length ?? 0,
+      source,
+    });
+
+    await refreshOrganizationAfterUpgrade();
   };
 
-  if (success) {
-    return (
-      <Modal
-        useRadixButton={false}
-        header={null}
-        close={() => {
-          close();
-          closeParent();
-        }}
-        closeCta="Close"
-        open={true}
-        size="lg"
-        trackingEventModalType="upgrade-to-pro"
-        trackingEventModalSource="upgrade-modal"
-        showHeaderCloseButton={false}
-      >
-        <div className="container-fluid dashboard p-3 ">
-          <h3>
-            {showOrganizationRefreshFailure
-              ? "GrowthBook Pro Subscription Created"
-              : "Welcome to GrowthBook Pro!"}
-          </h3>
-          {!showOrganizationRefreshFailure ? (
-            <span>
-              You&apos;re all set! Your organization now has access to all
-              GrowthBook Pro features.
-            </span>
-          ) : null}
-          {showOrganizationRefreshFailure ? (
-            <Callout
-              status="warning"
-              mt="3"
-              action={
-                <Button
-                  size="sm"
-                  color="inherit"
-                  loading={organizationRefreshStatus === "loading"}
-                  onClick={retryOrganizationRefresh}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              We couldn&apos;t refresh your organization details. Try again to
-              see your updated plan.
-            </Callout>
-          ) : null}
-        </div>
-      </Modal>
-    );
-  }
-
-  function header() {
-    return (
-      <>
-        <h3
-          className="mb-1"
-          style={{ color: "var(--color-text-high)", fontSize: "20px" }}
-        >
-          Upgrade to Pro
-        </h3>
-        <p
-          className="mb-0"
-          style={{ color: "var(--color-text-mid)", fontSize: "16px" }}
-        >
-          Get instant access to advanced experimentation, permissioning and
-          security features.
-        </p>
-      </>
-    );
-  }
-
   return (
-    <PagedModal
-      useRadixButton={false}
+    <ModalPaged
+      open={true}
       trackingEventModalType="upgrade-to-pro"
       trackingEventModalSource="upgrade-modal"
-      hideNav={true}
+      showSteps={false}
       close={() => {
         close();
         closeParent();
       }}
-      autoCloseOnSubmit={false}
       size="lg"
-      header={null}
-      submit={async () => await handleSubmit()}
-      cta={
-        <>
-          {step === 1 ? (
-            "Start subscription"
-          ) : (
+      header="Upgrade to Pro"
+      subheader="Get instant access to advanced experimentation, permissioning and security features"
+      submit={handleSubmit}
+      cta="Start subscription"
+      pages={[
+        {
+          id: "invoice-settings",
+          label: "Adjust Invoice Settings",
+          content: (
             <>
-              Next <PiCaretRight />
+              <Box pb="4">
+                <label>Billing Email</label>
+                <Text as="p" mb="2">
+                  Monthly invoices will be sent to this address
+                </Text>
+                <Field
+                  size="legacy"
+                  type="email"
+                  required={true}
+                  {...form.register("email")}
+                  defaultValue={form.watch("email")}
+                />
+              </Box>
+              <Flex align="center" width="100%" gap="4">
+                <Box style={{ width: "50%" }}>
+                  <SelectField
+                    size="legacy"
+                    label="Tax ID type"
+                    options={taxIdTypeOptions}
+                    value={form.watch("taxIdType") || ""}
+                    placeholder="(optional)"
+                    onChange={(value) =>
+                      form.setValue("taxIdType", value as TaxIdType)
+                    }
+                    isClearable={true}
+                  />
+                </Box>
+                <Box style={{ width: "50%" }}>
+                  <Field
+                    size="legacy"
+                    type="text"
+                    {...form.register("taxIdValue")}
+                    placeholder="(optional)"
+                    label={
+                      <Flex align="center">
+                        <span className="mr-1">Tax ID</span>
+                        <Tooltip body="Enter your tax id here. E.G. VAT or EIN">
+                          <GBInfo />
+                        </Tooltip>
+                      </Flex>
+                    }
+                  />
+                </Box>
+              </Flex>
             </>
-          )}
-        </>
-      }
-      step={step}
-      forceCtaText={true}
-      showHeaderCloseButton={false}
-      setStep={setStep}
-      loading={loading}
-      backButton={true}
-    >
-      <Page display="Adjust Invoice Settings">
-        <div className="container-fluid dashboard p-3 ">
-          {header()}
-          <div className="py-4">
-            <label>Billing Email</label>
-            <Text as="p" mb="2">
-              Monthly invoices will be sent to this address
-            </Text>
-            <Field
-              size="legacy"
-              type="email"
-              required={true}
-              {...form.register("email")}
-              defaultValue={form.watch("email")}
-            />
-          </div>
-          <Flex align="center" width="100%" gap="4">
-            <Box style={{ width: "50%" }}>
-              <SelectField
-                size="legacy"
-                label="Tax ID type"
-                options={taxIdTypeOptions}
-                value={form.watch("taxIdType") || ""}
-                placeholder="(optional)"
-                onChange={(value) =>
-                  form.setValue("taxIdType", value as TaxIdType)
-                }
-                isClearable={true}
-              />
-            </Box>
-            <Box style={{ width: "50%" }}>
-              <Field
-                size="legacy"
-                type="text"
-                {...form.register("taxIdValue")}
-                placeholder="(optional)"
-                label={
-                  <Flex align="center">
-                    <span className="mr-1">Tax ID</span>
-                    <Tooltip body="Enter your tax id here. E.G. VAT or EIN">
-                      <GBInfo />
-                    </Tooltip>
-                  </Flex>
-                }
-              />
-            </Box>
-          </Flex>
-        </div>
-      </Page>
-      <Page display="Add Payment Method">
-        <div className="container-fluid dashboard p-3 ">
-          {header()}
-          <div className="py-4">
-            <PaymentElement />
-            <p className="pt-3" style={{ marginBottom: "12px" }}>
-              The cost is <strong>$40 per seat per month</strong>. You will be
-              charged a pro-rated amount immediately for the remainder of the
-              current month and it will renew automatically on the 1st of each
-              subsequent month. Cancel anytime.
-            </p>
-            <Separator size="4" mb="3" mt="3" />
-            <div className="mb-4">
-              <Checkbox
-                label="Customize Invoice"
-                value={showAddress}
-                setValue={setShowAddress}
-                description="Add a full billing address and optionally customize the name displayed on invoices."
-              />
-            </div>
-            {showAddress && (
-              <AddressElement
-                className="pb-2"
-                options={{
-                  mode: "billing",
-                  fields: {
-                    phone: "never",
-                  },
-                  display: {
-                    name: "organization",
-                  },
-                  defaultValues: {
-                    name: organization.name,
-                  },
-                }}
-              />
-            )}
-          </div>
-        </div>
-      </Page>
-    </PagedModal>
+          ),
+        },
+        {
+          id: "payment-method",
+          label: "Add Payment Method",
+          content: (
+            <>
+              <PaymentElement />
+              <p className="pt-3" style={{ marginBottom: "12px" }}>
+                The cost is <strong>$40 per seat per month</strong>. You will be
+                charged a pro-rated amount immediately for the remainder of the
+                current month and it will renew automatically on the 1st of each
+                subsequent month. Cancel anytime.
+              </p>
+              <Separator size="4" mb="3" mt="3" />
+              <div className="mb-4">
+                <Checkbox
+                  label="Customize Invoice"
+                  value={showAddress}
+                  setValue={setShowAddress}
+                  description="Add a full billing address and optionally customize the name displayed on invoices."
+                />
+              </div>
+              {showAddress && (
+                <AddressElement
+                  className="pb-2"
+                  options={{
+                    mode: "billing",
+                    fields: {
+                      phone: "never",
+                    },
+                    display: {
+                      name: "organization",
+                    },
+                    defaultValues: {
+                      name: organization.name,
+                    },
+                  }}
+                />
+              )}
+            </>
+          ),
+        },
+      ]}
+      done={{
+        header: showOrganizationRefreshFailure
+          ? "GrowthBook Pro Subscription Created"
+          : "Welcome to GrowthBook Pro!",
+        content: showOrganizationRefreshFailure ? (
+          <Callout
+            status="warning"
+            action={
+              <Button
+                size="sm"
+                color="inherit"
+                loading={organizationRefreshStatus === "loading"}
+                onClick={retryOrganizationRefresh}
+              >
+                Try again
+              </Button>
+            }
+          >
+            We couldn&apos;t refresh your organization details. Try again to see
+            your updated plan.
+          </Callout>
+        ) : (
+          <Text>
+            You&apos;re all set! Your organization now has access to all
+            GrowthBook Pro features.
+          </Text>
+        ),
+      }}
+    />
   );
 }

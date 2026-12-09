@@ -2,7 +2,10 @@ import { FC, Fragment, useMemo, useState } from "react";
 import { QueryInterface } from "shared/types/query";
 import { FaAngleDown, FaAngleRight } from "react-icons/fa";
 import { SavedQuery } from "shared/validators";
-import { isManagedWarehousePendingQueryError } from "shared/util";
+import {
+  isManagedWarehouseOutOfMemoryQueryError,
+  isManagedWarehousePendingQueryError,
+} from "shared/util";
 import useApi from "@/hooks/useApi";
 import Modal from "@/components/Modal";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -21,12 +24,11 @@ const AsyncQueriesModal: FC<{
   error?: string;
   inline?: boolean;
 }> = ({ queries, savedQueries, close, error: _error, inline }) => {
-  const { data, error: apiError } = useApi<{ queries: QueryInterface[] }>(
-    `/queries/${queries.join(",")}`,
-    {
-      shouldRun: () => queries.length > 0,
-    },
-  );
+  const { data, error: apiError } = useApi<{
+    queries: (QueryInterface | null)[];
+  }>(`/queries/${queries.join(",")}`, {
+    shouldRun: () => queries.length > 0,
+  });
   const shouldFetchSavedQueries = () => savedQueries.length > 0;
   const { data: savedQueryData, error: savedQueryError } = useApi<{
     savedQueries: SavedQuery[];
@@ -35,8 +37,10 @@ const AsyncQueriesModal: FC<{
   });
 
   const [showStats, setShowStats] = useState(false);
-  const hasStats = data?.queries?.some((q) => q.statistics !== undefined);
-  const datasourceId = data?.queries?.find((q) => q.datasource)?.datasource;
+  const hasStats = data?.queries?.some(
+    (q) => q !== null && q.statistics !== undefined,
+  );
+  const datasourceId = data?.queries?.find((q) => q?.datasource)?.datasource;
 
   const { error, traceback } = useMemo(() => {
     if (!_error) {
@@ -75,6 +79,14 @@ const AsyncQueriesModal: FC<{
           <div className="mb-3">
             <ManagedWarehouseNoEventsCallout />
           </div>
+        ) : isManagedWarehouseOutOfMemoryQueryError(_error) ? (
+          <Callout status="error">
+            <div>
+              <strong>Query ran out of memory</strong>
+            </div>
+            The Managed Warehouse ran out of memory running this query. Try
+            shortening the date range or removing dimensions, then run it again.
+          </Callout>
         ) : (
           <Callout status="error">
             <div>
@@ -188,7 +200,6 @@ const AsyncQueriesModal: FC<{
 
   return (
     <Modal
-      useRadixButton={false}
       trackingEventModalType="async-queries"
       close={close}
       header="Queries"

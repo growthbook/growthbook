@@ -1,5 +1,7 @@
-import mongoose, { FilterQuery, PipelineStage } from "mongoose";
+import type { Queries, QueryRunnerFailureCause } from "shared/types/query";
+import mongoose, { FilterQuery } from "mongoose";
 import omit from "lodash/omit";
+import pick from "lodash/pick";
 import isEqual from "lodash/isEqual";
 import {
   snapshotSatisfiesBlock,
@@ -11,6 +13,10 @@ import {
   getSnapshotAnalysis,
   isString,
 } from "shared/util";
+import {
+  fillLegacyPValueCorrection,
+  getNewMetricsUpdate,
+} from "shared/experiments";
 import {
   SnapshotType,
   ExperimentSnapshotAnalysis,
@@ -24,13 +30,21 @@ import {
   AnalysisMetaEntry,
   buildAnalysisKey,
 } from "shared/snapshot-analysis-chunks";
+import type { ExperimentSnapshotReportInterface } from "shared/types/report";
+import { notifySnapshotUpdateFailure } from "back-end/src/services/experimentSnapshotNotifications";
 import { logger } from "back-end/src/util/logger";
 import { migrateSnapshot } from "back-end/src/util/migrations";
+import { generateId } from "back-end/src/util/uuid";
+import { promiseAllChunks } from "back-end/src/util/promise";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
 import { updateExperimentTimeSeries } from "back-end/src/services/experimentTimeSeries";
 import { runEagerExperimentAndUnitDimensionsAnalyses } from "back-end/src/services/experimentDimensionAnalyses";
-import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
+import {
+  ExperimentUpdateExecutionLogger,
+  logExperimentUpdated,
+  SnapshotConclusion,
+} from "back-end/src/services/experimentUpdateExecutionLogger";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { queriesSchema } from "./QueryModel";
@@ -78,9 +92,27 @@ const experimentSnapshotSchema = new mongoose.Schema({
   triggeredBy: String,
   report: String,
   runnerKind: String,
+  updateScope: new mongoose.Schema(
+    {
+      kind: String,
+      parentSnapshotId: String,
+      queriedMetricIds: [String],
+      updatesInARow: Number,
+      base: new mongoose.Schema(
+        {
+          dateCreated: Date,
+          runStarted: Date,
+          cutoffDate: Date,
+        },
+        { _id: false },
+      ),
+    },
+    { _id: false },
+  ),
   dateCreated: Date,
   sourceSnapshotId: String,
   sourceSnapshotDateCreated: Date,
+  sourceSnapshotEndDate: Date,
   runStarted: Date,
   manual: Boolean,
   query: String,
@@ -137,6 +169,8 @@ const experimentSnapshotSchema = new mongoose.Schema({
                 mean: Number,
                 count: Number,
                 stddev: Number,
+                // Cluster experiments only: distinct sub-units behind the clusters
+                sub_count: Number,
               },
               expected: Number,
               risk: [Number],
@@ -168,6 +202,52 @@ const experimentSnapshotSchema = new mongoose.Schema({
       },
       error: String,
       multipleExposures: Number,
+    },
+    // Subdocuments: absent nested paths load as phantom objects that fail re-insert.
+    clusterTraffic: new mongoose.Schema(
+      {
+        overall: experimentSnapshotTrafficObject,
+        dimension: {
+          type: Map,
+          of: [experimentSnapshotTrafficObject],
+        },
+        error: String,
+        multipleExposures: Number,
+      },
+      { _id: false },
+    ),
+    clusterUnits: new mongoose.Schema(
+      {
+        clusters: [
+          {
+            _id: false,
+            id: String,
+            variation: Number,
+            units: Number,
+            pct: Number,
+          },
+        ],
+        error: String,
+      },
+      { _id: false },
+    ),
+    clusterAssignment: {
+      _id: false,
+      totalClusters: Number,
+      mixedClusters: Number,
+      error: String,
+    },
+    clusterSubUnitMapping: {
+      _id: false,
+      totalUnits: Number,
+      multiClusterUnits: Number,
+      error: String,
+    },
+    subUnitMultipleExposures: {
+      _id: false,
+      totalSubUnits: Number,
+      multipleExposedSubUnits: Number,
+      error: String,
     },
     power: {
       _id: false,
@@ -336,6 +416,14 @@ async function populateSnapshotAnalyses(
     snapshots,
     metricIds,
   );
+  const pValueCorrection = context.org.settings?.pValueCorrection ?? null;
+  snapshots.forEach((snapshot) =>
+    fillLegacyPValueCorrection({
+      snapshot,
+      pValueCorrection,
+      hydratedMetricIds: metricIds,
+    }),
+  );
   return snapshotOrSnapshots;
 }
 
@@ -428,11 +516,17 @@ export async function updateSnapshot({
   context,
   id,
   updates,
+  failureCause,
+  conclusion,
   experimentUpdateExecutionLogger,
 }: {
   context: Context;
   id: string;
   updates: Partial<ExperimentSnapshotInterface>;
+  failureCause?: QueryRunnerFailureCause;
+  // Who ends the snapshot if this update moves it out of "running"; null for
+  // updates that never change its status.
+  conclusion: SnapshotConclusion | null;
   experimentUpdateExecutionLogger?: ExperimentUpdateExecutionLogger | null;
 }) {
   const organization = context.org.id;
@@ -460,6 +554,7 @@ export async function updateSnapshot({
     ReturnType<typeof updateExperimentAnalysisSummary>
   > | null = null;
   let shouldRunEagerDimensionAnalyses = false;
+  let superseded = false;
 
   try {
     const updatesForDb: Partial<ExperimentSnapshotInterface> = { ...updates };
@@ -538,11 +633,34 @@ export async function updateSnapshot({
       await populateSnapshotAnalyses(context, experimentSnapshot);
     }
 
+    if (
+      (experimentSnapshot.status === "error" &&
+        existingInterface.status !== "error") ||
+      (hasAnalysisUpdates && experimentSnapshot.status === "success")
+    ) {
+      await notifySnapshotUpdateFailure({
+        context,
+        snapshot: experimentSnapshot,
+        failureCause,
+      });
+    }
+
+    const newMetricsUpdate = getNewMetricsUpdate(experimentSnapshot);
+    superseded =
+      !!newMetricsUpdate &&
+      experimentSnapshot.status === "success" &&
+      !(await isParentStillLatestOverall(
+        context,
+        experimentSnapshot,
+        newMetricsUpdate.parentSnapshotId,
+      ));
+
     const shouldUpdateExperimentAnalysisSummary =
       experimentSnapshot.type === "standard" &&
       experimentSnapshot.status === "success" &&
       findAnalysisComputeFailure(getSnapshotAnalysis(experimentSnapshot)) ===
-        null;
+        null &&
+      !superseded;
 
     shouldRunEagerDimensionAnalyses =
       shouldUpdateExperimentAnalysisSummary && hasAnalysisUpdates;
@@ -620,13 +738,22 @@ export async function updateSnapshot({
   }
 
   if (
-    experimentUpdateExecutionLogger &&
-    experimentSnapshot.status !== "running"
+    experimentSnapshot.status !== "running" &&
+    experimentSnapshot.status !== "queued" &&
+    experimentSnapshot.status !== existingInterface.status
   ) {
-    experimentUpdateExecutionLogger.logUpdateCompleted(context, {
-      snapshotStatus: experimentSnapshot.status,
-      error: experimentSnapshot.error,
-    });
+    if (conclusion) {
+      logExperimentUpdated(context, {
+        snapshot: experimentSnapshot,
+        snapshotStatus: experimentSnapshot.status,
+        conclusion,
+        executionLogger: experimentUpdateExecutionLogger ?? null,
+      });
+    } else {
+      logger.warn(
+        `Snapshot ${id} moved to "${experimentSnapshot.status}" by an update that passed no conclusion`,
+      );
+    }
   }
 
   const updateDashboardWithSnapshot = async (dashboard: DashboardInterface) => {
@@ -652,6 +779,7 @@ export async function updateSnapshot({
 
   if (
     experimentSnapshot.status === "success" &&
+    !superseded &&
     // Only use main snapshots or those triggered automatically for dashboards
     experimentSnapshot.triggeredBy !== "manual-dashboard" &&
     (experimentSnapshot.triggeredBy === "update-dashboards" ||
@@ -886,6 +1014,27 @@ export async function deleteSnapshotById(context: Context, id: string) {
   });
 }
 
+export async function deleteSnapshotIfRunning(
+  context: Context,
+  id: string,
+  conclusion: SnapshotConclusion,
+): Promise<boolean> {
+  const deleted = await ExperimentSnapshotModel.findOneAndDelete({
+    organization: context.org.id,
+    id,
+    status: "running",
+  });
+  if (!deleted) return false;
+  await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
+  logExperimentUpdated(context, {
+    snapshot: toInterface(deleted),
+    snapshotStatus: "deleted",
+    conclusion,
+    executionLogger: null,
+  });
+  return true;
+}
+
 export async function deleteAllSnapshotsForExperiment(
   context: Context,
   experimentId: string,
@@ -909,6 +1058,7 @@ export async function findSnapshotById(
   context: Context,
   id: string,
 ): Promise<ExperimentSnapshotInterface | null> {
+  if (id && typeof id !== "string") return null;
   const doc = await ExperimentSnapshotModel.findOne({
     organization: context.org.id,
     id,
@@ -1018,16 +1168,355 @@ export async function errorSnapshotIfStillRunning(
   context: Context,
   id: string,
   updates: Partial<ExperimentSnapshotInterface>,
+  failureCause: QueryRunnerFailureCause,
+  conclusion: SnapshotConclusion,
+  // A runner ending its own snapshot passes its logger so the line keeps the
+  // plan and timings.
+  executionLogger: ExperimentUpdateExecutionLogger | null = null,
 ): Promise<boolean> {
-  const res = await ExperimentSnapshotModel.updateOne(
+  const updated = await ExperimentSnapshotModel.findOneAndUpdate(
     {
       organization: context.org.id,
       id,
       status: "running",
     },
     { $set: { ...updates, status: "error" } },
+    { new: true },
   );
-  return res.modifiedCount > 0;
+  if (!updated) return false;
+  const snapshot = toInterface(updated);
+  logExperimentUpdated(context, {
+    snapshot,
+    snapshotStatus: "error",
+    conclusion,
+    executionLogger,
+  });
+  await notifySnapshotUpdateFailure({ context, snapshot, failureCause });
+  return true;
+}
+
+/** Claims a queued snapshot for a run. Null when it is no longer queued. */
+export async function startQueuedSnapshot(
+  context: Context,
+  id: string,
+): Promise<ExperimentSnapshotInterface | null> {
+  const now = new Date();
+  const updated = await ExperimentSnapshotModel.findOneAndUpdate(
+    { organization: context.org.id, id, status: "queued" },
+    // dateCreated moves so the stalled-snapshot reaper times the run, not the wait.
+    // Changing this requires substantial changes to the collection indices and
+    // the reapers
+    { $set: { status: "running", runStarted: now, dateCreated: now } },
+    { new: true },
+  );
+  return updated ? toInterface(updated) : null;
+}
+
+export async function errorQueuedSnapshot(
+  context: Context,
+  id: string,
+  error: string,
+): Promise<boolean> {
+  const updated = await ExperimentSnapshotModel.findOneAndUpdate(
+    { organization: context.org.id, id, status: "queued" },
+    { $set: { status: "error", error } },
+    { new: true },
+  );
+  if (!updated) return false;
+  logExperimentUpdated(context, {
+    snapshot: toInterface(updated),
+    snapshotStatus: "error",
+    conclusion: { concludedBy: "dag" },
+    executionLogger: null,
+  });
+  return true;
+}
+
+/** Queued snapshots have no results, so there are no analysis chunks to clean up. */
+export async function deleteQueuedSnapshots(
+  context: Context,
+  filter: { ids: string[] } | { experiment: string; phase: number },
+): Promise<void> {
+  await ExperimentSnapshotModel.deleteMany({
+    organization: context.org.id,
+    status: "queued",
+    ...("ids" in filter
+      ? { id: { $in: filter.ids } }
+      : { experiment: filter.experiment, phase: filter.phase }),
+  });
+}
+
+/** Cross-tenant delete for the DAG job's sweep. */
+export async function dangerousDeleteQueuedSnapshotsByIds(
+  ids: string[],
+): Promise<void> {
+  await ExperimentSnapshotModel.deleteMany({
+    id: { $in: ids },
+    status: "queued",
+  });
+}
+
+export async function findQueuedSnapshotId(
+  context: Context,
+  {
+    experiment,
+    phase,
+    dimension,
+  }: { experiment: string; phase: number; dimension: string },
+): Promise<string | null> {
+  const found = await ExperimentSnapshotModel.findOne(
+    {
+      organization: context.org.id,
+      experiment,
+      phase,
+      dimension,
+      status: "queued",
+    },
+    { id: 1 },
+  );
+  return found?.id ?? null;
+}
+
+// What a retry does with each field of the failed snapshot. A field added
+// without a rule fails to compile, and only "keep" fields are carried over.
+const RETRY_FIELD_RULES: Record<
+  keyof ExperimentSnapshotInterface,
+  "keep" | "reset"
+> = {
+  id: "reset",
+  organization: "keep",
+  experiment: "keep",
+  phase: "keep",
+  dimension: "keep",
+  error: "reset",
+  dateCreated: "reset",
+  sourceSnapshotId: "keep",
+  sourceSnapshotDateCreated: "keep",
+  sourceSnapshotEndDate: "keep",
+  runStarted: "reset",
+  status: "reset",
+  settings: "keep",
+  type: "keep",
+  triggeredBy: "keep",
+  report: "keep",
+  runnerKind: "keep",
+  updateScope: "keep",
+  queries: "reset",
+  unknownVariations: "reset",
+  multipleExposures: "reset",
+  analyses: "reset",
+  hasChunkedAnalyses: "reset",
+  chunkedAnalysesMeta: "reset",
+  banditResult: "reset",
+  health: "reset",
+};
+
+const RETRY_KEPT_FIELDS = (
+  Object.keys(RETRY_FIELD_RULES) as (keyof ExperimentSnapshotInterface)[]
+).filter((field) => RETRY_FIELD_RULES[field] === "keep");
+
+/** A new queued attempt, under a new ID, of a failed snapshot's plan. */
+export function cloneSnapshotAsQueued(
+  failed: ExperimentSnapshotInterface,
+): ExperimentSnapshotInterface {
+  const now = new Date();
+  return {
+    ...pick(failed, RETRY_KEPT_FIELDS),
+    id: generateId("snp_"),
+    status: "queued",
+    runStarted: null,
+    dateCreated: now,
+    error: "",
+    queries: [],
+    unknownVariations: [],
+    multipleExposures: 0,
+    analyses: failed.analyses.map((analysis) => ({
+      ...omit(analysis, "error"),
+      dateCreated: now,
+      status: "running",
+      results: [],
+    })),
+  };
+}
+
+export type SnapshotRunStatus = {
+  id: string;
+  status: ExperimentSnapshotInterface["status"];
+  error: string | null;
+  runStarted: Date | null;
+  queryCount: number;
+};
+
+/** Run status of snapshots from any organization, without their results. */
+export async function dangerousFindSnapshotStatusesByIds(
+  ids: string[],
+): Promise<SnapshotRunStatus[]> {
+  if (!ids.length) return [];
+  const docs = await ExperimentSnapshotModel.find(
+    { id: { $in: ids } },
+    { id: 1, status: 1, error: 1, runStarted: 1, "queries.name": 1 },
+  )
+    .lean<Partial<ExperimentSnapshotInterface>[]>()
+    .exec();
+  return docs.map((doc) => ({
+    id: doc.id ?? "",
+    status: doc.status ?? "running",
+    error: doc.error || null,
+    runStarted: doc.runStarted ?? null,
+    queryCount: doc.queries?.length ?? 0,
+  }));
+}
+
+/** Rewrites only the pointers of a concluded snapshot; status, error and results are left alone. */
+export async function reconcileSnapshotQueryPointers(
+  context: Context,
+  id: string,
+  queries: Queries,
+): Promise<boolean> {
+  const { modifiedCount } = await ExperimentSnapshotModel.updateOne(
+    {
+      organization: context.org.id,
+      id,
+      status: { $in: ["success", "error"] },
+    },
+    { $set: { queries } },
+  );
+  return modifiedCount > 0;
+}
+
+/** Newest successful snapshot a report owns. `experiment` is in the filter so the experiment indexes serve it. */
+export async function findLatestSuccessfulReportSnapshotId(
+  context: Context,
+  report: Pick<ExperimentSnapshotReportInterface, "id" | "experimentId">,
+): Promise<string | null> {
+  const doc = await ExperimentSnapshotModel.findOne(
+    {
+      organization: context.org.id,
+      report: report.id,
+      ...(report.experimentId ? { experiment: report.experimentId } : {}),
+      status: "success",
+    },
+    { id: 1 },
+    { sort: { dateCreated: -1 } },
+  )
+    .lean<{ id: string }>()
+    .exec();
+  return doc?.id ?? null;
+}
+
+const latestSuccessfulOverallQuery = (
+  context: Context,
+  experiment: string,
+  phase: number,
+): FilterQuery<ExperimentSnapshotDocument> => ({
+  organization: context.org.id,
+  experiment,
+  phase,
+  dimension: null,
+  type: "standard",
+  status: "success",
+});
+
+/** Analysis end date of a phase's newest successful Overall snapshot, read without its analyses. */
+export async function findLatestSuccessfulSnapshotEndDate(
+  context: Context,
+  { experiment, phase }: { experiment: string; phase: number },
+): Promise<Date | null> {
+  const doc = await ExperimentSnapshotModel.findOne(
+    latestSuccessfulOverallQuery(context, experiment, phase),
+    { "settings.endDate": 1 },
+    { sort: { dateCreated: -1 } },
+  )
+    .lean<{ settings?: { endDate?: Date | string } }>()
+    .exec();
+  return doc?.settings?.endDate ? new Date(doc.settings.endDate) : null;
+}
+
+/** The latest successful Overall snapshot, without its analysis results. */
+export async function findLatestSuccessfulOverallSnapshot(
+  context: Context,
+  { experiment, phase }: { experiment: string; phase: number },
+): Promise<ExperimentSnapshotInterface | null> {
+  const doc = await ExperimentSnapshotModel.findOne(
+    latestSuccessfulOverallQuery(context, experiment, phase),
+    null,
+    { sort: { dateCreated: -1 } },
+  );
+  return doc ? toInterface(doc) : null;
+}
+
+export async function getSnapshotQueryPointers(
+  context: Context,
+  id: string,
+): Promise<Queries | null> {
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    { queries: 1 },
+  )
+    .lean<Pick<ExperimentSnapshotInterface, "queries">>()
+    .exec();
+  return doc?.queries ?? null;
+}
+
+export type NewMetricsUpdateAncestor = Pick<
+  ExperimentSnapshotInterface,
+  "id" | "type" | "updateScope" | "queries"
+> & {
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    | "metricSettings"
+    | "clusterLevelMetricIds"
+    | "endDateIsCutoff"
+    | "plannedAt"
+    | "goalMetrics"
+    | "guardrailMetrics"
+  >;
+};
+
+export async function findNewMetricsUpdateAncestor(
+  context: Context,
+  id: string,
+): Promise<NewMetricsUpdateAncestor | null> {
+  return ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    {
+      _id: 0,
+      id: 1,
+      type: 1,
+      updateScope: 1,
+      queries: 1,
+      "settings.metricSettings": 1,
+      "settings.clusterLevelMetricIds": 1,
+      "settings.endDateIsCutoff": 1,
+      "settings.plannedAt": 1,
+      "settings.goalMetrics": 1,
+      "settings.guardrailMetrics": 1,
+    },
+  )
+    .lean<NewMetricsUpdateAncestor>()
+    .exec();
+}
+
+async function isParentStillLatestOverall(
+  context: Context,
+  snapshot: Pick<ExperimentSnapshotInterface, "id" | "experiment" | "phase">,
+  parentSnapshotId: string,
+): Promise<boolean> {
+  const latestOther = await ExperimentSnapshotModel.findOne(
+    {
+      ...latestSuccessfulOverallQuery(
+        context,
+        snapshot.experiment,
+        snapshot.phase,
+      ),
+      id: { $ne: snapshot.id },
+    },
+    { id: 1 },
+    { sort: { dateCreated: -1 } },
+  )
+    .lean<{ id: string }>()
+    .exec();
+  return latestOther?.id === parentSnapshotId;
 }
 
 export async function dangerousFindStalledRunningSnapshotsFromAllOrgs(
@@ -1050,23 +1539,13 @@ export async function dangerousFindStalledRunningSnapshotsFromAllOrgs(
   return docs.map((doc) => toInterface(doc));
 }
 
-export async function findLatestRunningSnapshotByReportId(
-  context: Context,
-  report: string,
-) {
-  // Scoped to one report + org; do not date-bound — jobs can still be in flight after 24h.
-  const doc = await ExperimentSnapshotModel.findOne(
-    {
-      organization: context.org.id,
-      report,
-      status: "running",
-      queries: { $elemMatch: { status: { $in: ["running", "queued"] } } },
-    },
-    null,
-    { sort: { dateCreated: -1 } },
-  );
-
-  return doc ? toInterface(doc) : null;
+// Defense in depth for values that reach a Mongo filter: anything that is not
+// a plain string (e.g. a `{ $ne: "x" }` object parsed from a query string) is
+// treated as not provided rather than being interpreted as a query operator.
+function stringOrUndefined<T extends string>(
+  value: T | undefined,
+): T | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 
 export async function getLatestSuccessfulSnapshot({
@@ -1076,6 +1555,7 @@ export async function getLatestSuccessfulSnapshot({
   dimension,
   beforeSnapshot,
   type,
+  metricIds,
 }: {
   context: Context;
   experiment: string;
@@ -1083,7 +1563,11 @@ export async function getLatestSuccessfulSnapshot({
   dimension?: string;
   beforeSnapshot?: Pick<ExperimentSnapshotInterface, "dateCreated">;
   type?: SnapshotType;
+  // Load only these metrics' analysis chunks; omit for the full snapshot.
+  metricIds?: string[];
 }): Promise<ExperimentSnapshotInterface | null> {
+  dimension = stringOrUndefined(dimension);
+  type = stringOrUndefined(type);
   const query: FilterQuery<ExperimentSnapshotDocument> = {
     organization: context.org.id,
     experiment,
@@ -1116,7 +1600,11 @@ export async function getLatestSuccessfulSnapshot({
   if (all[0]) {
     const mostRecentSnapshot = all[0];
 
-    return populateSnapshotAnalyses(context, toInterface(mostRecentSnapshot));
+    return populateSnapshotAnalyses(
+      context,
+      toInterface(mostRecentSnapshot),
+      metricIds,
+    );
   }
 
   // Otherwise, try getting old snapshot records
@@ -1127,7 +1615,9 @@ export async function getLatestSuccessfulSnapshot({
     limit: 1,
   }).exec();
 
-  return all[0] ? populateSnapshotAnalyses(context, toInterface(all[0])) : null;
+  return all[0]
+    ? populateSnapshotAnalyses(context, toInterface(all[0]), metricIds)
+    : null;
 }
 
 // Mongo projection limited to fields needed for SnapshotStatusSummary.
@@ -1145,6 +1635,7 @@ const snapshotStatusProjection = {
   banditResult: 1,
   type: 1,
   triggeredBy: 1,
+  updateScope: 1,
 } as const;
 
 function toSnapshotStatusSummary(
@@ -1162,6 +1653,7 @@ function toSnapshotStatusSummary(
     banditResult: raw.banditResult,
     type: raw.type,
     triggeredBy: raw.triggeredBy,
+    updateScope: raw.updateScope,
   };
 }
 
@@ -1184,6 +1676,8 @@ export async function getLatestSnapshotStatus({
   dimension?: string;
   type?: SnapshotType;
 }): Promise<SnapshotStatusSummary | null> {
+  dimension = stringOrUndefined(dimension);
+  type = stringOrUndefined(type);
   const query: FilterQuery<ExperimentSnapshotDocument> = {
     organization: context.org.id,
     experiment,
@@ -1204,7 +1698,7 @@ export async function getLatestSnapshotStatus({
   const mostRecent = await ExperimentSnapshotModel.findOne(
     {
       ...query,
-      status: { $in: ["success", "running", "error"] },
+      status: { $in: ["success", "running", "error", "queued"] },
     },
     snapshotStatusProjection,
     { sort: { dateCreated: -1 } },
@@ -1244,6 +1738,8 @@ export async function getLatestSnapshotStatus({
   return null;
 }
 
+const LATEST_SNAPSHOT_LOOKUP_CONCURRENCY = 20;
+
 // Gets latest snapshots per experiment-phase pair
 export async function getLatestSnapshotMultipleExperiments(
   context: Context,
@@ -1252,58 +1748,61 @@ export async function getLatestSnapshotMultipleExperiments(
   withResults: boolean = true,
   hydrateMetricIds?: string[],
 ): Promise<ExperimentSnapshotInterface[]> {
-  const experimentPhasesToGet = new Map(experimentPhaseMap);
-  const query: FilterQuery<ExperimentSnapshotDocument> = {
-    organization: context.org.id,
-    experiment: { $in: Array.from(experimentPhasesToGet.keys()) },
-    dimension: dimension || null,
-    ...(withResults
-      ? {
-          $or: [
-            { status: "success" },
-            // get old snapshots if status field is missing
-            { results: { $exists: true, $type: "array", $ne: [] } },
-          ],
-        }
-      : {}),
-  };
+  dimension = stringOrUndefined(dimension);
+  const sort = { dateCreated: -1 } as const;
 
-  const aggregatePipeline: PipelineStage[] = [
-    // find all snapshots for those experiments matching dimension and result status
-    { $match: query },
-    // sort so latest is first
-    { $sort: { dateCreated: -1 } },
-    // group by experiment-phase and call latest snapshot `latestSnapshot`
-    {
-      $group: {
-        _id: { experiment: "$experiment", phase: "$phase" },
-        latestSnapshot: { $first: "$$ROOT" },
-      },
-    },
-    // take latest snapshot and put it at the top level so we return an array of snapshots
-    {
-      $replaceRoot: { newRoot: "$latestSnapshot" },
-    },
-  ];
+  // One indexed lookup per experiment. A single $match/$sort/$group over all
+  // of them can't use the (organization, experiment, status, dateCreated)
+  // index for the sort, so it sorts every snapshot of every experiment.
+  const docs = await promiseAllChunks(
+    Array.from(experimentPhaseMap.entries()).map(
+      ([experiment, phase]) =>
+        async () => {
+          const query: FilterQuery<ExperimentSnapshotDocument> = {
+            organization: context.org.id,
+            experiment,
+            phase,
+            dimension: dimension || null,
+          };
+          if (!withResults) {
+            return ExperimentSnapshotModel.findOne(query, null, { sort })
+              .lean<ExperimentSnapshotDocument>()
+              .exec();
+          }
 
-  const all =
-    await ExperimentSnapshotModel.aggregate<ExperimentSnapshotDocument>(
-      aggregatePipeline,
-    ).exec();
+          const latestSuccess = await ExperimentSnapshotModel.findOne(
+            { ...query, status: "success" },
+            null,
+            { sort },
+          )
+            .lean<ExperimentSnapshotDocument>()
+            .exec();
+          if (latestSuccess) return latestSuccess;
 
-  const snapshots: ExperimentSnapshotInterface[] = [];
-  if (all[0]) {
-    // get interfaces matching the right phase
-    all.forEach((doc) => {
-      // aggregate returns document directly, no need for toJSON
-      const snapshot = migrateSnapshot(omit(doc, ["__v", "_id"]));
-      const desiredPhase = experimentPhaseMap.get(snapshot.experiment);
-      if (desiredPhase !== undefined && snapshot.phase === desiredPhase) {
-        snapshots.push(snapshot);
-        experimentPhasesToGet.delete(snapshot.experiment);
-      }
-    });
-  }
+          // Old snapshots have no `status` field. Pinning that keeps this
+          // lookup on the index instead of reading the experiment's history.
+          return ExperimentSnapshotModel.findOne(
+            {
+              ...query,
+              status: { $exists: false },
+              results: { $exists: true, $type: "array", $ne: [] },
+            },
+            null,
+            { sort },
+          )
+            .lean<ExperimentSnapshotDocument>()
+            .exec();
+        },
+    ),
+    LATEST_SNAPSHOT_LOOKUP_CONCURRENCY,
+  );
+
+  // lean() returns the stored document, as the aggregate did. A hydrated one
+  // gains an empty `results` default, and migrateSnapshot reads that as a
+  // finished legacy snapshot.
+  const snapshots = docs.flatMap((doc) =>
+    doc ? [migrateSnapshot(omit(doc, ["__v", "_id"]))] : [],
+  );
 
   return populateSnapshotAnalyses(context, snapshots, hydrateMetricIds);
 }

@@ -1,18 +1,23 @@
 import React, { FC, useState, ReactElement } from "react";
 import { Invite, MemberRoleInfo } from "shared/types/organization";
 import { PiX } from "react-icons/pi";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { date, datetime } from "shared/dates";
 import { Box, IconButton } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import { RoleRuleLines } from "@/components/Settings/Team/RoleRuleLabel";
+import {
+  CollapsedRuleRows,
+  memberRuleRows,
+} from "@/components/Settings/Team/RoleRuleLabel";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import { MEMBER_COLUMN_WIDTHS } from "@/components/Settings/Team/memberTableWidths";
-import ProjectBadges from "@/components/ProjectBadges";
+import {
+  MEMBER_COLUMN_WIDTHS,
+  MEMBER_TABLE_MIN_WIDTH,
+} from "@/components/Settings/Team/memberTableWidths";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import Table, {
   TableHeader,
   TableBody,
@@ -24,6 +29,7 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import ChangeRoleModal from "./ChangeRoleModal";
 
@@ -46,7 +52,7 @@ const InviteList: FC<{
 
   const { organization } = useUser();
 
-  const { projects } = useDefinitions();
+  const { getProjectById } = useDefinitions();
 
   const onResend = async (key: string, email: string) => {
     if (resending) return;
@@ -110,7 +116,9 @@ const InviteList: FC<{
 
   return (
     <Box>
-      <h5>Pending Invites{` (${invites.length})`}</h5>
+      <Heading as="h5" size="sm" mb="1">
+        Pending Invites{` (${invites.length})`}
+      </Heading>
       <Text as="p" color="text-mid" mb="2">
         Invites that have been sent but have not yet been accepted.{" "}
         <strong>Invited users count towards plan seat limits.</strong>
@@ -132,7 +140,13 @@ const InviteList: FC<{
       )}
       {resending && <LoadingOverlay />}
       {resendMessage}
-      <Table variant="surface" layout="fixed">
+      <Table
+        variant="list"
+        stickyHeader={false}
+        stickyLastColumn
+        layout="fixed"
+        minTableWidth={MEMBER_TABLE_MIN_WIDTH}
+      >
         <TableHeader>
           <TableRow>
             <TableColumnHeader width={MEMBER_COLUMN_WIDTHS.emailNoName}>
@@ -159,51 +173,27 @@ const InviteList: FC<{
               (project &&
                 member.projectRoles?.find((r) => r.project === project)) ||
               member;
+            const rows = memberRuleRows(member, getProjectById, organization, {
+              project,
+            });
             return (
-              <TableRow key={key}>
+              <TableRow key={key} align="start">
                 <TableCell>{email}</TableCell>
                 <TableCell title={datetime(dateCreated)}>
                   {date(dateCreated)}
                 </TableCell>
                 <TableCell>
-                  <RoleRuleLines scope={roleInfo} organization={organization} />
+                  <CollapsedRuleRows rows={rows.roles} />
                 </TableCell>
                 {!project && (
                   <TableCell>
-                    {member.projectRoles?.map((pr) => {
-                      const p = projects.find((p) => p.id === pr.project);
-                      if (p?.name) {
-                        return (
-                          <div key={`project-tags-${p.id}`}>
-                            <ProjectBadges
-                              resourceType="member"
-                              projectIds={[p.id]}
-                            />
-                            <RoleRuleLines
-                              scope={pr}
-                              organization={organization}
-                            />
-                          </div>
-                        );
-                      }
-                      return null;
-                    })}
+                    <CollapsedRuleRows rows={rows.projectRoles} />
                   </TableCell>
                 )}
                 <TableCell />
-                <TableCell>
+                <TableCell justify="end" pl="0">
                   <DropdownMenu
-                    trigger={
-                      <IconButton
-                        variant="ghost"
-                        color="gray"
-                        radius="full"
-                        size="2"
-                        highContrast
-                      >
-                        <BsThreeDotsVertical size={18} />
-                      </IconButton>
-                    }
+                    trigger={<RowMenuTrigger label={`Actions for ${email}`} />}
                     menuPlacement="end"
                     variant="soft"
                   >

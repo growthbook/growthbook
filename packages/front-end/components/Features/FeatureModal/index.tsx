@@ -1,5 +1,6 @@
 import {
   canEnableEnvironmentOnCreate,
+  targetingRefusal,
   NO_ENVIRONMENT_BINDING,
 } from "shared/permissions";
 import { useForm, FormProvider } from "react-hook-form";
@@ -9,7 +10,7 @@ import {
   FeatureInterface,
   FeatureValueType,
 } from "shared/types/feature";
-import React, { ReactElement, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   validateFeatureValue,
   getConfigBackingKey,
@@ -20,21 +21,25 @@ import {
   orderConfigsByLineage,
   isScopedConfig,
 } from "shared/util";
-import { PiInfo } from "react-icons/pi";
+import { PiPlus } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
 import { HoldoutSelect } from "@/components/Holdout/HoldoutSelect";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import track from "@/services/track";
+import track, { entityTrackingHash } from "@/services/track";
 import {
   genDuplicatedKey,
   getDefaultValue,
   parseDefaultValue,
   useEnvironments,
 } from "@/services/features";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import AnimatedHeight from "@/components/AnimatedHeight";
+import Text from "@/ui/Text";
 import { useWatching } from "@/services/WatchProvider";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
@@ -44,21 +49,19 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import SelectField from "@/components/Forms/SelectField";
+import { FIVE_LINES_HEIGHT } from "@/components/Forms/CodeTextArea";
 import TargetingProjectsField from "@/components/TargetingProjectsField";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import FeatureKeyField from "./FeatureKeyField";
 import EnvironmentSelect from "./EnvironmentSelect";
-import TagsField from "./TagsField";
+import TagsDescriptionFields from "./TagsDescriptionFields";
 import ValueTypeField from "./ValueTypeField";
 
 export type Props = {
-  close?: () => void;
+  close: () => void;
   onSuccess: (feature: FeatureInterface) => Promise<void>;
-  inline?: boolean;
   cta?: string;
-  secondaryCTA?: ReactElement;
   featureToDuplicate?: FeatureInterface;
   features?: FeatureInterface[];
 };
@@ -166,15 +169,20 @@ const genFormDefaultValues = ({
       };
 };
 
+const NOTHING_TARGETED_YET = { allProjects: false, targetingProjects: [] };
+
 export default function FeatureModal({
   close,
   onSuccess,
-  inline,
   cta = "Create",
-  secondaryCTA,
   featureToDuplicate,
 }: Props) {
-  const { project, refreshTags, configs } = useDefinitions();
+  const {
+    project,
+    refreshTags,
+    configs,
+    targetingOptOutProjectIds: targetingOptOut,
+  } = useDefinitions();
   const environments = useEnvironments();
   const permissionsUtil = usePermissionsUtil();
   const { refreshWatching } = useWatching();
@@ -187,11 +195,9 @@ export default function FeatureModal({
     project,
   });
 
-  const [showDescription, setShowDescription] = useState(
-    !!defaultValues.description?.length,
-  );
-  const [showTags, setShowTags] = useState(!!defaultValues.tags?.length);
   const [showConfigDefaultValue, setShowConfigDefaultValue] = useState(false);
+  // An image still uploading would be dropped from the saved description.
+  const [uploading, setUploading] = useState(false);
 
   const form = useForm({ defaultValues });
 
@@ -284,7 +290,8 @@ export default function FeatureModal({
     : "Create Feature";
 
   let ctaEnabled = true;
-  let disabledMessage: string | undefined;
+  let needsProject = false;
+  let blockedReason: string | undefined;
 
   // Create authority, not draft authority: this modal creates and publishes in
   // one step, and a flag that enables no environment reaches no SDK. Enabling
@@ -299,26 +306,43 @@ export default function FeatureModal({
     )
   ) {
     ctaEnabled = false;
-    disabledMessage =
-      !selectedProject && projectOptions.length > 0
-        ? "Select a project to continue."
-        : "You don't have permission to create Feature Flags.";
+    if (!selectedProject && projectOptions.length > 0) {
+      needsProject = true;
+    } else {
+      blockedReason = "You don't have permission to create Feature Flags.";
+    }
+  } else {
+    // A new flag's whole targeting set is an addition, duplicated or not.
+    const proposedTargeting = {
+      project: form.watch("project") ?? selectedProject,
+      targetingAllProjects: form.watch("targetingAllProjects"),
+      targetingProjects: form.watch("targetingProjects"),
+    };
+    const refusal = targetingRefusal({
+      permissions: permissionsUtil,
+      existing: {},
+      proposed: proposedTargeting,
+      optedOut: targetingOptOut,
+    });
+    if (refusal) {
+      ctaEnabled = false;
+      blockedReason =
+        refusal.cause === "opted-out"
+          ? "One or more of the selected Projects don't allow targeting from other Projects' Feature Flags."
+          : "You don't have permission to target one or more of the selected Projects.";
+    }
   }
 
   return (
-    <Modal
-      useRadixButton={false}
+    <ModalStandard
       trackingEventModalType=""
       open
       size="lg"
-      inline={inline}
       header={modalHeader}
       cta={cta}
       close={close}
-      ctaEnabled={ctaEnabled}
-      disabledMessage={disabledMessage}
-      secondaryCTA={secondaryCTA}
-      submit={form.handleSubmit(async (values) => {
+      ctaEnabled={ctaEnabled && !uploading}
+      submit={validatedSubmit(form, async (values) => {
         const { defaultValue, ...feature } = values;
         const valueType = feature.valueType;
         const { holdout } = feature;
@@ -373,6 +397,7 @@ export default function FeatureModal({
 
         const body = {
           ...feature,
+          duplicateOf: featureToDuplicate?.id,
           baseConfig: configKey,
           defaultValue: storedDefault,
           holdout: {
@@ -387,6 +412,7 @@ export default function FeatureModal({
         });
 
         track("Feature Created", {
+          entity_id_hash: entityTrackingHash(res.feature.id),
           valueType: values.valueType,
           hasDescription: !!values.description?.length,
           initialRule: "none",
@@ -398,212 +424,223 @@ export default function FeatureModal({
       })}
     >
       <FormProvider {...form}>
-        {creatingInDemoProject && (
-          <Callout status="warning" mb="3">
-            You are creating a feature in the Sample Data Project.
-          </Callout>
-        )}
-
-        <FeatureKeyField keyField={form.register("id")} />
-
-        {projectOptions.length > 0 && (
-          <SelectField
-            size="legacy"
-            label={
-              <>
-                Project{" "}
-                <Tooltip body="The dropdown below has been filtered to only include projects where you have permission to update Features" />
-              </>
-            }
-            value={selectedProject || ""}
-            onChange={(v) => {
-              form.setValue("project", v);
-            }}
-            initialOption={canCreateWithoutProject ? "None" : undefined}
-            options={projectOptions}
-            required={requireProjectForFeatures}
-          />
-        )}
-
-        <TargetingProjectsField
-          mb="5"
-          primaryProject={selectedProject}
-          allProjects={!!form.watch("targetingAllProjects")}
-          setAllProjects={(v) => form.setValue("targetingAllProjects", v)}
-          targetingProjects={form.watch("targetingProjects") ?? []}
-          setTargetingProjects={(v) => form.setValue("targetingProjects", v)}
-        />
-
-        <HoldoutSelect
-          selectedProject={selectedProject}
-          selectedHoldoutId={form.watch("holdout")?.id}
-          setHoldout={(holdoutId) => {
-            form.setValue("holdout", { id: holdoutId, value: "" });
-          }}
-          formType="feature"
-          hideEmptyStatePromo={hideHoldoutPromo}
-        />
-
-        {!featureToDuplicate && (
-          <ValueTypeField
-            allowConfig
-            value={configType ? "config" : valueType}
-            onChange={(val) => {
-              if (val === "config") {
-                setConfigType(true);
-                form.setValue("valueType", "json");
-                // Seed the base config with the first eligible; the mainline
-                // picker below drives it. The default value starts as a bare
-                // patch on that base.
-                const seed = eligibleBaseConfigs[0]?.key ?? null;
-                setBaseConfigKey(seed);
-                form.setValue(
-                  "defaultValue",
-                  seed ? setConfigBacking(seed, "{}") : "{}",
-                );
-              } else {
-                setConfigType(false);
-                setBaseConfigKey(null);
-                form.setValue("valueType", val);
-                form.setValue("defaultValue", getDefaultValue(val));
-              }
-            }}
-          />
-        )}
-
-        {!featureToDuplicate &&
-          configType &&
-          eligibleBaseConfigs.length === 0 && (
-            <Callout status="info" mb="3">
-              No Configs available in this project yet.{" "}
-              <Link href="/configs" target="_blank">
-                Create a Config
-              </Link>{" "}
-              to back this Feature Flag.
+        <AnimatedHeight>
+          {creatingInDemoProject && (
+            <Callout status="warning" mb="3">
+              You are creating a Feature Flag in the Sample Data Project.
             </Callout>
           )}
 
-        {!featureToDuplicate &&
-          configType &&
-          eligibleBaseConfigs.length > 0 && (
+          <FeatureKeyField keyField={form.register("id")} />
+
+          {projectOptions.length > 0 && (
             <SelectField
-              label="Config"
-              value={baseConfigKey ?? ""}
-              placeholder="Choose a Config..."
-              options={baseConfigOptions}
-              formatOptionLabel={(option, meta) => {
-                const depth = (option as { depth?: number }).depth ?? 0;
-                return (
-                  <Flex
-                    as="span"
-                    align="center"
-                    gap="2"
-                    width="100%"
-                    style={
-                      meta.context === "menu" && depth
-                        ? { paddingLeft: depth * 16 }
-                        : undefined
-                    }
-                  >
-                    <span>{option.label}</span>
-                    <code
-                      style={{
-                        marginLeft: "auto",
-                        paddingLeft: "var(--space-5)",
-                        color: "var(--slate-12)",
-                      }}
-                    >
-                      {option.value}
-                    </code>
-                  </Flex>
-                );
+              label="Project"
+              value={selectedProject || ""}
+              onChange={(v) => {
+                form.setValue("project", v);
               }}
-              onChange={(key) => {
-                setBaseConfigKey(key || null);
-                // Re-point the default value onto the new base, keeping its patch.
-                const patch = getConfigBackingPatch(form.watch("defaultValue"));
-                form.setValue(
-                  "defaultValue",
-                  key ? setConfigBacking(key, patch) : patch,
-                );
-              }}
-              sort={false}
-              required
+              initialOption={canCreateWithoutProject ? "None" : undefined}
+              options={projectOptions}
+              required={requireProjectForFeatures}
               helpText={
-                <>
-                  The Config that backs this Feature Flag. The default value and
-                  any rules override it with a patch.{" "}
-                  <strong>Cannot be changed later!</strong>
-                </>
+                needsProject ? (
+                  <Text as="span" size="sm" color="text-mid">
+                    Select a Project to continue.
+                  </Text>
+                ) : undefined
               }
             />
           )}
 
-        {/*
+          <TargetingProjectsField
+            mb="4"
+            tucked={projectOptions.length > 0}
+            primaryProject={selectedProject}
+            baseline={NOTHING_TARGETED_YET}
+            allProjects={!!form.watch("targetingAllProjects")}
+            setAllProjects={(v) => form.setValue("targetingAllProjects", v)}
+            targetingProjects={form.watch("targetingProjects") ?? []}
+            setTargetingProjects={(v) => form.setValue("targetingProjects", v)}
+          />
+
+          {blockedReason && (
+            <Callout status="error" mb="3">
+              {blockedReason}
+            </Callout>
+          )}
+
+          <HoldoutSelect
+            selectedProject={selectedProject}
+            selectedHoldoutId={form.watch("holdout")?.id}
+            setHoldout={(holdoutId) => {
+              form.setValue("holdout", { id: holdoutId, value: "" });
+            }}
+            formType="feature"
+            hideEmptyStatePromo={hideHoldoutPromo}
+          />
+
+          {!featureToDuplicate && (
+            <ValueTypeField
+              allowConfig
+              value={configType ? "config" : valueType}
+              onChange={(val) => {
+                if (val === "config") {
+                  setConfigType(true);
+                  form.setValue("valueType", "json");
+                  // Seed the base config with the first eligible; the mainline
+                  // picker below drives it. The default value starts as a bare
+                  // patch on that base.
+                  const seed = eligibleBaseConfigs[0]?.key ?? null;
+                  setBaseConfigKey(seed);
+                  form.setValue(
+                    "defaultValue",
+                    seed ? setConfigBacking(seed, "{}") : "{}",
+                  );
+                } else {
+                  setConfigType(false);
+                  setBaseConfigKey(null);
+                  form.setValue("valueType", val);
+                  form.setValue("defaultValue", getDefaultValue(val));
+                }
+              }}
+            />
+          )}
+
+          {!featureToDuplicate &&
+            configType &&
+            eligibleBaseConfigs.length === 0 && (
+              <Callout status="info" mb="3">
+                No Configs available in this project yet.{" "}
+                <Link href="/configs" target="_blank">
+                  Create a Config
+                </Link>{" "}
+                to back this Feature Flag.
+              </Callout>
+            )}
+
+          {!featureToDuplicate &&
+            configType &&
+            eligibleBaseConfigs.length > 0 && (
+              <SelectField
+                label={
+                  <LabelWithHelp
+                    label={
+                      showConfigDefaultValue ? "Config" : "Default value Config"
+                    }
+                    help={
+                      <Flex direction="column" gap="2">
+                        <span>
+                          The Feature Flag serves the value of this Config.
+                        </span>
+                        <span>
+                          Its default value can be this Config or one of its
+                          descendants.
+                        </span>
+                        <span>Rules can override individual fields.</span>
+                      </Flex>
+                    }
+                  />
+                }
+                value={baseConfigKey ?? ""}
+                placeholder="Choose a Config..."
+                options={baseConfigOptions}
+                formatOptionLabel={(option, meta) => (
+                  <ConfigOptionLabel
+                    name={option.label}
+                    configKey={option.value}
+                    depth={(option as { depth?: number }).depth}
+                    inMenu={meta.context === "menu"}
+                  />
+                )}
+                onChange={(key) => {
+                  setBaseConfigKey(key || null);
+                  // Re-point the default value onto the new base, keeping its patch.
+                  const patch = getConfigBackingPatch(
+                    form.watch("defaultValue"),
+                  );
+                  form.setValue(
+                    "defaultValue",
+                    key ? setConfigBacking(key, patch) : patch,
+                  );
+                }}
+                sort={false}
+                required
+                helpText={
+                  <LabelWithHelp
+                    label={
+                      <Text
+                        as="span"
+                        size="sm"
+                        color="text-mid"
+                        weight="semibold"
+                      >
+                        Cannot be changed later!
+                      </Text>
+                    }
+                    help="You can use a descendant Config as the default value later, but the Config family cannot be changed."
+                  />
+                }
+              />
+            )}
+
+          {/*
           We hide rule configuration when duplicating a feature since the
           decision of which rule to display (out of potentially many) in the
           modal is not deterministic.
         */}
-        {!featureToDuplicate &&
-          valueType &&
-          configType &&
-          !showConfigDefaultValue && (
-            <Box mb="5">
-              <Link onClick={() => setShowConfigDefaultValue(true)}>
-                + Choose default Config
-              </Link>
-            </Box>
-          )}
+          {!featureToDuplicate &&
+            valueType &&
+            configType &&
+            !showConfigDefaultValue &&
+            !!baseConfigKey &&
+            getConfigSubtree(baseConfigKey, configs).length > 1 && (
+              <Box mb="5">
+                <Link onClick={() => setShowConfigDefaultValue(true)}>
+                  <Flex align="center" gap="1">
+                    <PiPlus />
+                    Default to a descendant Config
+                  </Flex>
+                </Link>
+              </Box>
+            )}
 
-        {!featureToDuplicate &&
-          valueType &&
-          (!configType || showConfigDefaultValue) && (
-            <FeatureValueField
-              label={
-                <>
-                  Default Value when Enabled{" "}
-                  <Tooltip
-                    body={
-                      <>
-                        After creating your feature, you will be able to add
-                        targeted rules such as <strong>A/B Tests</strong> and{" "}
-                        <strong>Percentage Rollouts</strong> to control exactly
-                        how it gets released to users.
-                      </>
-                    }
-                  >
-                    <PiInfo style={{ color: "var(--violet-11)" }} />
-                  </Tooltip>
-                </>
-              }
-              id="defaultValue"
-              value={form.watch("defaultValue")}
-              setValue={(v) => form.setValue("defaultValue", v)}
-              valueType={valueType}
-              // The feature doesn't exist yet, so scope the constant/config picker
-              // to the selected project instead of passing a `feature`.
-              project={selectedProject || undefined}
-              constantContext={{ project: selectedProject || undefined }}
-              useCodeInput={true}
-              showFullscreenButton={true}
-              // Config-backing is offered only for the "config" authoring type — a
-              // plain JSON flag can't extend a config (any manual `@config:` in its
-              // value is stripped on submit).
-              allowConfigBacking={configType}
-              // "config" type: the mainline picker chose the base; the default is
-              // exactly a config in that family — the base itself, or a descendant
-              // picked here. No inline overrides (config selection only), so no
-              // patch editor (configBackingShowPatch stays false).
-              configBackingOptionKeys={
-                configType && baseConfigKey
-                  ? getConfigSubtree(baseConfigKey, configs)
-                  : undefined
-              }
-              lockConfigBacking={configType}
-            />
-          )}
+          {!featureToDuplicate &&
+            valueType &&
+            (!configType || showConfigDefaultValue) && (
+              <FeatureValueField
+                label={
+                  <LabelWithHelp
+                    label="Default value when enabled"
+                    help="After creating your Feature Flag, you will be able to add targeted rules such as A/B Tests and Percentage Rollouts to control exactly how it gets released to users."
+                  />
+                }
+                id="defaultValue"
+                codeInputDefaultHeight={FIVE_LINES_HEIGHT}
+                value={form.watch("defaultValue")}
+                setValue={(v) => form.setValue("defaultValue", v)}
+                valueType={valueType}
+                // The feature doesn't exist yet, so scope the constant/config picker
+                // to the selected project instead of passing a `feature`.
+                project={selectedProject || undefined}
+                constantContext={{ project: selectedProject || undefined }}
+                // Config-backing is offered only for the "config" authoring type — a
+                // plain JSON flag can't extend a config (any manual `@config:` in its
+                // value is stripped on submit).
+                allowConfigBacking={configType}
+                // "config" type: the mainline picker chose the base; the default is
+                // exactly a config in that family — the base itself, or a descendant
+                // picked here. No inline overrides (config selection only), so no
+                // patch editor (configBackingShowPatch stays false).
+                configBackingOptionKeys={
+                  configType && baseConfigKey
+                    ? getConfigSubtree(baseConfigKey, configs)
+                    : undefined
+                }
+                lockConfigBacking={configType}
+              />
+            )}
 
-        <Box className="appbox bg-light" px="4" pt="4" pb="1" mb="3">
           <EnvironmentSelect
             canEnableEnvironment={(environmentId) =>
               canEnableEnvironmentOnCreate(
@@ -623,51 +660,27 @@ export default function FeatureModal({
               form.setValue("environmentSettings", environmentSettings);
             }}
           />
-        </Box>
 
-        {customFields.length > 0 && (
-          <div>
+          {customFields.length > 0 && (
             <CustomFieldInput
               fields={customFields}
               value={customFieldValues}
               onChange={(value) => form.setValue("customFields", value)}
             />
-          </div>
-        )}
-
-        <Flex direction="column" mt="3">
-          {showTags && (
-            <TagsField
-              value={form.watch("tags") || []}
-              onChange={(tags) => form.setValue("tags", tags)}
-              autoFocus={!defaultValues.tags?.length}
-            />
-          )}
-          {showDescription && (
-            <div className="form-group" style={{ width: "100%" }}>
-              <label>Description</label>
-              <Box mt="1">
-                <MarkdownInput
-                  value={form.watch("description") || ""}
-                  setValue={(description) =>
-                    form.setValue("description", description)
-                  }
-                  autofocus={!defaultValues.description?.length}
-                />
-              </Box>
-            </div>
           )}
 
-          <Flex gap="4">
-            {!showTags && <Link onClick={() => setShowTags(true)}>+ tags</Link>}
-            {!showDescription && (
-              <Link onClick={() => setShowDescription(true)}>
-                + description
-              </Link>
-            )}
-          </Flex>
-        </Flex>
+          <TagsDescriptionFields
+            mt="3"
+            tags={form.watch("tags") || []}
+            setTags={(tags) => form.setValue("tags", tags)}
+            description={form.watch("description") || ""}
+            setDescription={(description) =>
+              form.setValue("description", description)
+            }
+            onUploadingChange={setUploading}
+          />
+        </AnimatedHeight>
       </FormProvider>
-    </Modal>
+    </ModalStandard>
   );
 }

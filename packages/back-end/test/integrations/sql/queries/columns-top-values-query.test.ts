@@ -1,15 +1,20 @@
 import type { SqlDialect } from "shared/types/sql";
 import type { ColumnInterface } from "shared/types/fact-table";
-import { getColumnsTopValuesQuery } from "back-end/src/integrations/sql/queries/columns-top-values-query";
-import { bigQueryDialect } from "back-end/src/integrations/dialects/bigquery";
-import { snowflakeDialect } from "back-end/src/integrations/dialects/snowflake";
-import { databricksDialect } from "back-end/src/integrations/dialects/databricks";
-import { prestoDialect } from "back-end/src/integrations/dialects/presto";
-import { athenaDialect } from "back-end/src/integrations/dialects/athena";
-import { clickHouseDialect } from "back-end/src/integrations/dialects/clickhouse";
-import { postgresDialect } from "back-end/src/integrations/dialects/postgres";
-import { redshiftDialect } from "back-end/src/integrations/dialects/redshift";
-import { mysqlDialect } from "back-end/src/integrations/dialects/mysql";
+import {
+  bigQueryDialect,
+  snowflakeDialect,
+  databricksDialect,
+  prestoDialect,
+  athenaDialect,
+  clickHouseDialect,
+  postgresDialect,
+  redshiftDialect,
+  mysqlDialect,
+} from "shared/dialects";
+import {
+  getColumnsTopValuesQuery,
+  parseColumnTopValuesRows,
+} from "back-end/src/integrations/sql/queries/columns-top-values-query";
 
 function makeColumn(column: string): ColumnInterface {
   return {
@@ -27,6 +32,19 @@ function makeColumn(column: string): ColumnInterface {
 const factTable = {
   sql: "SELECT country, plan, timestamp FROM events WHERE timestamp >= {{startDate}}",
   eventName: "",
+  columns: [],
+};
+
+const jsonFactTable = {
+  sql: "SELECT props, timestamp FROM events WHERE timestamp >= {{startDate}}",
+  eventName: "",
+  columns: [
+    {
+      ...makeColumn("props"),
+      datatype: "json" as const,
+      jsonFields: { plan: { datatype: "string" as const } },
+    },
+  ],
 };
 
 const columns = [makeColumn("country"), makeColumn("plan")];
@@ -60,6 +78,9 @@ function registerSharedTopValuesTests(dialect: SqlDialect) {
     expect(sql).toMatch(/\bvalue\b/i);
     expect(sql).toMatch(/\bcount\b/i);
     expect(sql).toMatch(/ORDER BY\s+column_name,\s*count DESC/i);
+    expect(sql).toMatch(
+      /SELECT\s+column_name,\s*value,\s*count\s+FROM\s+__topValues/i,
+    );
   });
 
   it("applies the max-value-length gate", () => {
@@ -72,6 +93,21 @@ function registerSharedTopValuesTests(dialect: SqlDialect) {
     const sql7 = buildSql(dialect, { lookbackDays: 7 });
     expect(sql7).not.toEqual(sql);
     expect(sql7).toMatch(/timestamp\s*>=/i);
+  });
+
+  it("extracts dotted JSON paths instead of querying them as columns", () => {
+    const sql = buildSql(dialect, {
+      factTable: jsonFactTable,
+      columns: [makeColumn("props.plan")],
+    });
+    // The formatter re-spaces the SQL, so compare without whitespace.
+    const stripWhitespace = (s: string) => s.replace(/\s+/g, "");
+    expect(stripWhitespace(sql)).toContain(
+      stripWhitespace(
+        dialect.castToString(dialect.jsonExtract("props", "plan", false)),
+      ),
+    );
+    expect(sql).toContain("'props.plan'");
   });
 
   it("filters matching values before ranking them", () => {
@@ -149,5 +185,30 @@ describe("getColumnsTopValuesQuery — exact fallback path", () => {
     expect(redshiftDialect.approxTopValuesCTEBody).toBeUndefined();
     expect(mysqlDialect.approxTopValuesCTEBody).toBeUndefined();
     expect(athenaDialect.approxTopValuesCTEBody).toBeUndefined();
+  });
+});
+
+describe("ClickHouse topK", () => {
+  it("asks topK for approximate counts", () => {
+    const sql = buildSql(clickHouseDialect);
+    expect(sql).toMatch(/topK\(\d+, 3, 'counts'\)/);
+    expect(sql).toMatch(/toInt64\(tupleElement\(__item, 2\)\) AS count/);
+    expect(sql).not.toMatch(/\brank\b/);
+  });
+});
+
+describe("parseColumnTopValuesRows", () => {
+  it("keeps a count only when it is a real number", () => {
+    expect(
+      parseColumnTopValuesRows([
+        { column_name: "country", value: "US", count: "12" },
+        { column_name: "country", value: "CA", count: null },
+        { column_name: "country", value: "MX" },
+      ]),
+    ).toEqual([
+      { column: "country", value: "US", count: 12 },
+      { column: "country", value: "CA" },
+      { column: "country", value: "MX" },
+    ]);
   });
 });

@@ -9,11 +9,18 @@ import {
   DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
 } from "shared/constants";
-import { getSafeRolloutSnapshotAnalysis, isDefined } from "shared/util";
+import {
+  assertExposureQueryDeclaresIdentifierType,
+  resolveAnalysisIdentifierType,
+  getSafeRolloutSnapshotAnalysis,
+  isDefined,
+} from "shared/util";
 import {
   expandMetricGroups,
   ExperimentMetricInterface,
   getAllMetricIdsFromExperiment,
+  getDimensionsWithSpecifiedSlices,
+  getExposureQueryDimensions,
   getMetricSnapshotSettings,
   isBinomialMetric,
   isFactMetric,
@@ -62,6 +69,7 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
 import { determineNextSafeRolloutSnapshotAttempt } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
 import { getPValueThresholdForProject } from "back-end/src/services/organizations";
+import { planResultsRunnerQueryDimensions } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "./datasource";
 import { computeResultsStatus, isJoinableMetric } from "./experiments";
 
@@ -167,6 +175,7 @@ export function getSnapshotSettingsFromSafeRolloutArgs(
     endDate: settings.endDate || new Date(),
     experimentId: settings.experimentId,
     exposureQueryId: settings.exposureQueryId,
+    exposureQueryIdentifierType: settings.exposureQueryIdentifierType,
     segment: "",
     queryFilter: settings.queryFilter || "",
     skipPartialData: false,
@@ -176,6 +185,7 @@ export function getSnapshotSettingsFromSafeRolloutArgs(
     secondaryMetrics: [],
     guardrailMetrics: settings.guardrailMetrics,
     dimensions: [],
+    exposureDimensions: settings.exposureDimensions,
     variations: settings.variations.map((v) => ({
       id: v.id,
       weight: v.weight,
@@ -295,11 +305,13 @@ export function getSafeRolloutSnapshotSettings({
   metricGroups,
   datasource,
   customFields,
+  runHealthTrafficQuery,
 }: {
   safeRollout: SafeRolloutInterface;
   trackingKey: string;
   settings: ExperimentSnapshotAnalysisSettings;
   orgPriorSettings: MetricPriorSettings | undefined;
+  runHealthTrafficQuery?: boolean;
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
@@ -318,6 +330,18 @@ export function getSafeRolloutSnapshotSettings({
   const exposureQuery = queries.find(
     (q) => q.id === safeRollout.exposureQueryId,
   );
+  // Refused before the snapshot is inserted so a failed refresh leaves none
+  // behind. A missing query is left to the query builder to surface.
+  if (exposureQuery) {
+    assertExposureQueryDeclaresIdentifierType(
+      exposureQuery,
+      safeRollout.exposureQueryIdentifierType,
+    );
+  }
+  const exposureQueryIdentifierType = resolveAnalysisIdentifierType(
+    exposureQuery,
+    safeRollout.exposureQueryIdentifierType,
+  );
 
   // expand metric groups and scrub unjoinable metrics
   const guardrailMetrics = expandMetricGroups(
@@ -328,7 +352,7 @@ export function getSafeRolloutSnapshotSettings({
       metricId: m,
       metricMap,
       factTableMap,
-      exposureQuery,
+      identifierType: exposureQueryIdentifierType,
       datasource,
     }),
   );
@@ -360,6 +384,20 @@ export function getSafeRolloutSnapshotSettings({
     customFields: customFields ?? {},
     datasourceId: safeRollout.datasourceId || "",
     dimensions: settings.dimensions.map((id) => ({ id })),
+    exposureDimensions: {
+      ...planResultsRunnerQueryDimensions({
+        exposureDimensions: exposureQuery
+          ? getDimensionsWithSpecifiedSlices({
+              dimensions: getExposureQueryDimensions({ exposureQuery }),
+              exposureQuery,
+            })
+          : [],
+        // The queries run without the dimensions stored above.
+        snapshotDimensions: [],
+        runsHealthQuery: !!runHealthTrafficQuery,
+      }),
+      postStratification: [],
+    },
     // Honor the rolling floor so post-restart snapshots skip prior-run exposures.
     startDate:
       safeRollout.analysisStartedAt || safeRollout.startedAt || new Date(),
@@ -368,6 +406,7 @@ export function getSafeRolloutSnapshotSettings({
     regressionAdjustmentEnabled: !!settings.regressionAdjusted,
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: safeRollout.exposureQueryId,
+    exposureQueryIdentifierType,
     metricSettings,
     // SDK-emitted variation_id mapping depends on the safe rollout's mode:
     //   v1 (rule.type === "safe-rollout"):
@@ -439,10 +478,22 @@ export async function _createSafeRolloutSnapshot({
     throw new Error("Could not load data source");
   }
 
+  // Advanced before building settings, which can refuse the identifier, so a
+  // scheduled retry waits for the next window rather than the next minute.
+  const { nextSnapshot } = determineNextSafeRolloutSnapshotAttempt(
+    safeRollout,
+    organization,
+  );
+  await context.models.safeRollout.update(safeRollout, {
+    nextSnapshotAttempt: nextSnapshot,
+    lastSnapshotAttempt: new Date(),
+  });
+
   const snapshotSettings = getSafeRolloutSnapshotSettings({
     safeRollout,
     trackingKey,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
+    runHealthTrafficQuery: organization.settings?.runHealthTrafficQuery,
     settings: defaultAnalysisSettings,
     settingsForSnapshotMetrics,
     metricMap,
@@ -469,15 +520,6 @@ export async function _createSafeRolloutSnapshot({
     ],
     status: "running",
   };
-
-  const { nextSnapshot } = determineNextSafeRolloutSnapshotAttempt(
-    safeRollout,
-    organization,
-  );
-  await context.models.safeRollout.update(safeRollout, {
-    nextSnapshotAttempt: nextSnapshot,
-    lastSnapshotAttempt: new Date(),
-  });
 
   const snapshot = await context.models.safeRolloutSnapshots.create(data);
 

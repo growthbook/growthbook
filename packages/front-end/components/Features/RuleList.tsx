@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
-import { SavedGroupWithoutValues } from "shared/types/saved-group";
-import { Flex } from "@radix-ui/themes";
+import { SavedGroupMetadata } from "shared/types/saved-group";
+import {
+  findAllReferencedSavedGroupIds,
+  savedGroupIdsInTargeting,
+} from "shared/sdk-versioning";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   DndContext,
   DragOverlay,
   closestCenter,
   KeyboardSensor,
+  MeasuringStrategy,
   PointerSensor,
   useSensor,
   useSensors,
@@ -37,6 +42,7 @@ import { getRules, isRuleInactive } from "@/services/features";
 import {
   buildConflictBanners,
   ConflictBanner,
+  DEFAULT_VALUE_RULE,
   getReachabilityCells,
   OTHER_PROJECT_BUCKET,
   SavedGroupForConflicts,
@@ -45,6 +51,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { Rule, SortableRule } from "./Rule";
 import { HoldoutRule } from "./HoldoutRule";
+import { RuleCardSideColor } from "./RuleCard";
+import cornerStyles from "./CornerActions.module.scss";
 
 type CommonProps = {
   feature: FeatureInterface;
@@ -65,6 +73,7 @@ type CommonProps = {
   lockedBySchedule?: boolean;
   experimentsMap: Map<string, ExperimentInterfaceStringDates>;
   hideInactive?: boolean;
+  showRuleIds?: boolean;
   isDraft: boolean;
   safeRolloutsMap: Map<string, SafeRolloutInterface>;
   holdout: HoldoutInterface | undefined;
@@ -80,6 +89,9 @@ type CommonProps = {
   baseRevision?: FeatureRevisionInterface | null;
   // allEnvsView visibility filter; reorder still resolves against feature.rules.
   hiddenRuleIds?: Set<string>;
+  // The default value's card, after the rules, colored by whether any traffic
+  // reaches it.
+  renderDefaultValueCard: (sideColor: RuleCardSideColor) => ReactNode;
 };
 
 type RuleListProps = CommonProps &
@@ -108,6 +120,7 @@ export default function RuleList(props: RuleListProps) {
     lockedBySchedule,
     experimentsMap,
     hideInactive,
+    showRuleIds,
     isDraft,
     safeRolloutsMap,
     holdout,
@@ -120,49 +133,71 @@ export default function RuleList(props: RuleListProps) {
     baseRevision,
     allEnvsView,
     hiddenRuleIds,
+    renderDefaultValueCard,
   } = props;
 
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
-  const { savedGroups, getProjectById } = useDefinitions();
+  const { getProjectById } = useDefinitions();
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  const { data: savedGroupsWithCondition } = useApi<{
-    savedGroups: SavedGroupWithoutValues[];
-  }>("/saved-groups");
-  const conditionById = useMemo<Map<string, string | undefined>>(() => {
-    const map = new Map<string, string | undefined>();
-    for (const g of savedGroupsWithCondition?.savedGroups ?? []) {
-      map.set(g.id, g.condition);
-    }
-    return map;
-  }, [savedGroupsWithCondition]);
+  // Saved group ids this feature's rules name (any env), in targeting entries
+  // and inside conditions.
+  const referencedGroupIds = useMemo<string[]>(
+    () => [...new Set((feature.rules ?? []).flatMap(savedGroupIdsInTargeting))],
+    [feature.rules],
+  );
 
-  // Missing conditions or values keep conflict detection conservative.
+  // Those groups plus the ones they reach through condition groups, without
+  // values. Missing entries keep conflict detection conservative.
+  const metadataPath = referencedGroupIds.length
+    ? `/saved-groups/metadata?ids=${encodeURIComponent(
+        referencedGroupIds.join(","),
+      )}`
+    : "";
+  const { data: referencedMetadata } = useApi<{
+    savedGroups: SavedGroupMetadata[];
+    missingIds: string[];
+  }>(metadataPath, { shouldRun: () => !!metadataPath });
   const savedGroupDefs = useMemo<Map<string, SavedGroupForConflicts>>(() => {
     const map = new Map<string, SavedGroupForConflicts>();
-    for (const g of savedGroups) {
+    for (const g of referencedMetadata?.savedGroups ?? []) {
       map.set(g.id, {
         type: g.type,
         attributeKey: g.attributeKey,
-        condition: conditionById.get(g.id),
+        condition: g.condition,
       });
     }
     return map;
-  }, [savedGroups, conditionById]);
+  }, [referencedMetadata]);
+  // Deleted groups a rule names or reaches through condition groups, which
+  // serve as empty
+  const missingSavedGroupIds = useMemo(
+    () => new Set(referencedMetadata?.missingIds ?? []),
+    [referencedMetadata],
+  );
+  const getMissingSavedGroupIds = useCallback(
+    (rule: FeatureRule) =>
+      missingSavedGroupIds.size
+        ? [
+            ...findAllReferencedSavedGroupIds(
+              savedGroupIdsInTargeting(rule),
+              savedGroupDefs,
+            ),
+          ].filter((id) => missingSavedGroupIds.has(id))
+        : [],
+    [missingSavedGroupIds, savedGroupDefs],
+  );
 
-  // ID-list saved group ids referenced by this feature's rules (any env).
-  const referencedListGroupIds = useMemo<string[]>(() => {
-    const ids = new Set<string>();
-    for (const r of feature.rules ?? []) {
-      for (const sg of r.savedGroups ?? []) {
-        for (const id of sg.ids) {
-          if (savedGroupDefs.get(id)?.type === "list") ids.add(id);
-        }
-      }
-    }
-    return [...ids];
-  }, [feature.rules, savedGroupDefs]);
+  // Lists over the conflict-analysis cap stay opaque, so their values are
+  // never fetched; empty lists have nothing to fetch.
+  const listGroupIdsToLoad = useMemo<string[]>(
+    () =>
+      (referencedMetadata?.savedGroups ?? [])
+        .filter((g) => g.type === "list" && g.hasValues && !g.largeValues)
+        .map((g) => g.id),
+    [referencedMetadata],
+  );
 
   // Lazily-fetched ID-list values, keyed by saved group id.
   const [listGroupValues, setListGroupValues] = useState<Map<string, string[]>>(
@@ -170,9 +205,7 @@ export default function RuleList(props: RuleListProps) {
   );
 
   useEffect(() => {
-    const toFetch = referencedListGroupIds.filter(
-      (id) => !listGroupValues.has(id),
-    );
+    const toFetch = listGroupIdsToLoad.filter((id) => !listGroupValues.has(id));
     if (!toFetch.length) return;
     let cancelled = false;
     Promise.all(
@@ -192,7 +225,7 @@ export default function RuleList(props: RuleListProps) {
     return () => {
       cancelled = true;
     };
-  }, [referencedListGroupIds, listGroupValues, apiCall]);
+  }, [listGroupIdsToLoad, listGroupValues, apiCall]);
 
   const savedGroupConflictMap = useMemo<
     Map<string, SavedGroupForConflicts>
@@ -309,9 +342,9 @@ export default function RuleList(props: RuleListProps) {
     const rulesByEnv = allEnvsView
       ? props.environments.map((e) => ({
           env: e.id,
-          rules: getRules(feature, e.id),
+          rules: [...getRules(feature, e.id), DEFAULT_VALUE_RULE],
         }))
-      : [{ env: props.environment, rules: items }];
+      : [{ env: props.environment, rules: [...items, DEFAULT_VALUE_RULE] }];
     return getReachabilityCells(
       rulesByEnv,
       projectBuckets,
@@ -340,7 +373,7 @@ export default function RuleList(props: RuleListProps) {
     };
     const projectLabel = (id: string) => getProjectById(id)?.name ?? id;
     const out = new Map<string, ConflictBanner[]>();
-    for (const rule of items) {
+    for (const rule of [...items, DEFAULT_VALUE_RULE]) {
       const cells = cellsByRule.get(rule.id) ?? [];
       out.set(
         rule.id,
@@ -364,11 +397,18 @@ export default function RuleList(props: RuleListProps) {
 
   const inactiveRules = items.filter((r) => isRuleInactive(r, experimentsMap));
 
+  const defaultValueCard = renderDefaultValueCard(
+    isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
+  );
+
   if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
     return (
-      <div className="px-3 mb-3">
-        <em>None</em>
-      </div>
+      <Flex direction="column" gap="5">
+        <Box px="3">
+          <em>None</em>
+        </Box>
+        {defaultValueCard}
+      </Flex>
     );
   }
 
@@ -433,10 +473,12 @@ export default function RuleList(props: RuleListProps) {
   }
 
   return (
-    <Flex direction="column" gap="4">
+    <Flex direction="column" gap="5">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        // Rules off screen render as they scroll in, changing height mid-drag
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         onDragEnd={async ({ active, over }) => {
           if (!canEdit) {
             setActiveId(null);
@@ -469,7 +511,9 @@ export default function RuleList(props: RuleListProps) {
             revisionList={revisionList}
             setVersion={setVersion}
             isLocked={locked}
+            lockedBySchedule={lockedBySchedule}
             currentEnvironment={allEnvsView ? undefined : props.environment}
+            showRuleIds={showRuleIds}
           />
         )}
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
@@ -527,12 +571,14 @@ export default function RuleList(props: RuleListProps) {
                 setRuleModal={setRuleModal}
                 unreachable={isUnreachable(rule.id)}
                 conflictBanners={ruleConflictBanners(rule.id)}
+                getMissingSavedGroupIds={getMissingSavedGroupIds}
                 version={version}
                 setVersion={setVersion}
                 locked={locked}
                 lockedBySchedule={lockedBySchedule}
                 experimentsMap={experimentsMap}
                 hideInactive={hideInactive}
+                showRuleIds={showRuleIds}
                 isDraft={isDraft}
                 safeRolloutsMap={safeRolloutsMap}
                 holdout={holdout}
@@ -571,7 +617,7 @@ export default function RuleList(props: RuleListProps) {
             );
           })}
         </SortableContext>
-        <DragOverlay>
+        <DragOverlay className={cornerStyles.showActions}>
           {activeRule ? (
             <Rule
               i={flatIndexOf(
@@ -589,6 +635,7 @@ export default function RuleList(props: RuleListProps) {
               lockedBySchedule={lockedBySchedule}
               experimentsMap={experimentsMap}
               hideInactive={hideInactive}
+              showRuleIds={showRuleIds}
               unreachable={isUnreachable(activeId as string)}
               conflictBanners={ruleConflictBanners(activeId as string)}
               isDraft={isDraft}
@@ -607,6 +654,7 @@ export default function RuleList(props: RuleListProps) {
           ) : null}
         </DragOverlay>
       </DndContext>
+      {defaultValueCard}
     </Flex>
   );
 }

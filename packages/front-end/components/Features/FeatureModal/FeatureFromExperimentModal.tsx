@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Box, Flex, Separator } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   filterEnvironmentsByExperiment,
   getReviewSetting,
@@ -24,30 +24,36 @@ import {
   setConfigBacking,
   valueHasConfigExtends,
   mergeRevision,
+  getHoldoutLinkBlocker,
 } from "shared/util";
 import { getLatestPhaseVariations } from "shared/experiments";
+import type { ExperimentChangesBody } from "shared/validators";
+import type { SaveRefusal } from "@/components/Experiment/TabbedPage/ExperimentEdits";
+import {
+  AddedFlag,
+  addedFlagChanges,
+  useFlagCreated,
+} from "@/components/Experiment/TabbedPage/addedFlags";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
-import VariationLabel from "@/ui/VariationLabel";
-import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
+import FlagValuesFields from "@/components/Experiment/TabbedPage/FlagValuesFields";
 import { useAuth } from "@/services/auth";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import useUnscopedRuleGate from "@/components/Features/useUnscopedRuleGate";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import track from "@/services/track";
 import {
   getDefaultValue,
   useEnvironments,
+  useScopedRuleDefaultEnvironment,
   getDefaultVariationValue,
   validateFeatureRule,
 } from "@/services/features";
 import { useConfigBacking } from "@/hooks/useConfigBacking";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
-import { useWatching } from "@/services/WatchProvider";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
 import SelectField from "@/components/Forms/SelectField";
-import FeatureValueField from "@/components/Features/FeatureValueField";
+import Tooltip from "@/ui/Tooltip";
 import RuleEnvironmentScopeField from "@/components/Features/RuleModal/EnvironmentScopeField";
 import DraftSelectorDropdown, {
   DraftMode,
@@ -55,11 +61,13 @@ import DraftSelectorDropdown, {
 import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useApi from "@/hooks/useApi";
+import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import HelperText from "@/ui/HelperText";
+import AnimatedHeight from "@/components/AnimatedHeight";
 import FeatureKeyField from "./FeatureKeyField";
-import TagsField from "./TagsField";
+import TagsDescriptionFields from "./TagsDescriptionFields";
 import ValueTypeField from "./ValueTypeField";
 
 const NO_ENVIRONMENTS: string[] = [];
@@ -72,6 +80,13 @@ export type Props = {
   source?: string;
   // Feature IDs in "discarded" state that can be re-added.
   reAddableFeatureIds?: string[];
+  // Adds the flag to the page's staged changes instead of saving it.
+  stage?: (added: AddedFlag) => Promise<void>;
+  // With variations staged: the flag saves with the staged changes, in one
+  // request, so its values can name variations not saved yet.
+  saveWithStagedChanges?: (
+    part: ExperimentChangesBody,
+  ) => Promise<SaveRefusal | null>;
 };
 
 const genEnvironmentSettings = ({
@@ -151,8 +166,13 @@ export default function FeatureFromExperimentModal({
   mutate,
   source,
   reAddableFeatureIds = [],
+  stage,
+  saveWithStagedChanges,
 }: Props) {
-  const { project, refreshTags } = useDefinitions();
+  // Staged or saved with staged changes, an existing flag gets a new draft.
+  const withStagedChanges = !!(stage || saveWithStagedChanges);
+  const { project } = useDefinitions();
+  const flagCreated = useFlagCreated();
   const selectedProject = experiment.project ?? project;
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByExperiment(
@@ -160,7 +180,6 @@ export default function FeatureFromExperimentModal({
     experiment,
   );
   const permissionsUtil = usePermissionsUtil();
-  const { refreshWatching } = useWatching();
   const settings = useOrgSettings();
   const { holdoutsMap } = useHoldouts();
 
@@ -172,6 +191,32 @@ export default function FeatureFromExperimentModal({
   });
 
   const { features } = useFeatureMetaInfo({ project: experiment.project });
+
+  const featuresById = new Map(features.map((f) => [f.id, f]));
+  // The same holdout rules the server applies when the rule is added.
+  const holdoutBlockReason = (f: (typeof features)[number]): string | null => {
+    const featureHoldout = f.holdoutId ? holdoutsMap.get(f.holdoutId) : null;
+    const blocker = getHoldoutLinkBlocker({
+      featureId: f.id,
+      featureHoldoutId: f.holdoutId,
+      featureHoldoutProjects: featureHoldout?.projects ?? null,
+      experiment,
+    });
+    if (!blocker) return null;
+    const name = (id: string) => holdoutsMap.get(id)?.name ?? id;
+    switch (blocker.reason) {
+      case "different-holdout":
+        return `In holdout "${name(blocker.featureHoldoutId)}", but this experiment is in holdout "${name(blocker.experimentHoldoutId)}".`;
+      case "not-in-holdout":
+        return `Not in holdout "${name(blocker.experimentHoldoutId)}". Add it to that holdout from its Feature Flag page first.`;
+      case "holdout-unavailable":
+        return `In holdout "${name(blocker.featureHoldoutId)}", which isn't available in this experiment's project.`;
+      case "not-draft":
+        return `In holdout "${name(blocker.featureHoldoutId)}", which only a draft experiment can join.`;
+      case "has-linked-changes":
+        return `In holdout "${name(blocker.featureHoldoutId)}". Joining it needs an experiment with nothing else linked.`;
+    }
+  };
 
   const validFeatures = features.filter((f) => {
     if (f.archived) return false;
@@ -199,12 +244,8 @@ export default function FeatureFromExperimentModal({
       setValue: (value) => form.setValue("customFields", value),
     });
 
-  const [showTags, setShowTags] = useState(
-    experiment.tags && experiment.tags.length > 0,
-  );
-  const [showDescription, setShowDescription] = useState(
-    experiment.description && experiment.description.length > 0,
-  );
+  // An image still uploading would be dropped from the saved description.
+  const [uploading, setUploading] = useState(false);
 
   const [draftMode, setDraftMode] = useState<DraftMode>("new");
   const [selectedDraft, setSelectedDraft] = useState<number | null>(null);
@@ -233,6 +274,20 @@ export default function FeatureFromExperimentModal({
     existingFeature?.valueType === "json" &&
     parsePlainJSONObject(existingFeature.defaultValue ?? "") !== null;
   const [sparse, setSparse] = useState(false);
+  // Rewrites every value, so none is left a default-laden patch (on) or a bare
+  // patch shown as the full value (off).
+  const toggleSparse = (checked: boolean) => {
+    const def = existingFeature?.defaultValue ?? "";
+    (form.getValues("variations") || []).forEach((v, i) => {
+      form.setValue(
+        `variations.${i}.value`,
+        checked
+          ? stripDefaultsForSparse(v.value ?? "", def)
+          : expandSparseToFull(v.value ?? "", def),
+      );
+    });
+    setSparse(checked);
+  };
 
   // Config-backed existing JSON flags: every variation value is a sparse patch
   // serving the default's config, so the variations use the config-backing
@@ -255,16 +310,15 @@ export default function FeatureFromExperimentModal({
   // Enabled environments of the destination state the rule will land in: the
   // selected draft (overlaid on live) when saving to an existing draft, or the
   // live feature otherwise (new draft / apply now).
+  const selectedDraftRevision = useFeatureRevisions(existingFeature?.id ?? "", [
+    draftMode === "existing" ? selectedDraft : null,
+  ]).get(selectedDraft);
   const enabledEnvsForDestination = useMemo<string[] | null>(() => {
     if (!existing || !existingFeature) return null;
 
     const envIds = environments.map((e) => e.id);
     const draftRevision =
-      draftMode === "existing" && selectedDraft !== null
-        ? existingFeatureData?.revisions?.find(
-            (r) => r.version === selectedDraft,
-          )
-        : undefined;
+      draftMode === "existing" ? selectedDraftRevision : undefined;
 
     // mergeRevision overlays the draft's environmentsEnabled per env, which is
     // what publishing applies — envs the draft doesn't record keep their live
@@ -279,9 +333,8 @@ export default function FeatureFromExperimentModal({
   }, [
     existing,
     existingFeature,
-    existingFeatureData?.revisions,
+    selectedDraftRevision,
     draftMode,
-    selectedDraft,
     environments,
   ]);
 
@@ -301,33 +354,60 @@ export default function FeatureFromExperimentModal({
     selectedEnvironments: string[];
   } | null>(null);
 
+  const scopedRuleDefaultEnv = useScopedRuleDefaultEnvironment(environments);
+  const newFlagEnvironments = environments
+    .filter((e) => e.defaultState ?? true)
+    .map((e) => e.id);
+  const seededScope = !existing
+    ? // A new flag starts in the environments new flags are enabled in.
+      {
+        allEnvironments:
+          environments.length > 0 &&
+          newFlagEnvironments.length === environments.length,
+        selectedEnvironments: newFlagEnvironments,
+      }
+    : enabledEnvsForDestination === null
+      ? // The selected flag hasn't loaded yet.
+        { allEnvironments: true, selectedEnvironments: NO_ENVIRONMENTS }
+      : {
+          allEnvironments:
+            environments.length > 0 &&
+            enabledEnvsForDestination.length === environments.length,
+          selectedEnvironments: enabledEnvsForDestination,
+        };
   const ruleScope =
     scopeOverride?.key === destinationKey
       ? scopeOverride
-      : enabledEnvsForDestination === null
-        ? // New feature, or the selected one hasn't loaded yet.
-          { allEnvironments: true, selectedEnvironments: NO_ENVIRONMENTS }
-        : {
-            allEnvironments:
-              environments.length > 0 &&
-              enabledEnvsForDestination.length === environments.length,
-            selectedEnvironments: enabledEnvsForDestination,
-          };
+      : seededScope.allEnvironments && scopedRuleDefaultEnv
+        ? {
+            allEnvironments: false,
+            selectedEnvironments: [scopedRuleDefaultEnv],
+          }
+        : seededScope;
   const ruleAllEnvironments = ruleScope.allEnvironments;
   const ruleSelectedEnvironments = ruleScope.selectedEnvironments;
+  const {
+    allowUnscopedRules,
+    unscopedRuleBlocksSubmit,
+    checkUnscopedRule,
+    unscopedRuleBanner,
+  } = useUnscopedRuleGate({
+    allEnvironments: ruleAllEnvironments,
+    environments: ruleSelectedEnvironments,
+  });
 
+  // From the latest scope, so two changes in one event both land.
+  const changeRuleScope = (change: Partial<typeof ruleScope>) =>
+    setScopeOverride((prev) => ({
+      ...(prev?.key === destinationKey
+        ? prev
+        : { key: destinationKey, ...ruleScope }),
+      ...change,
+    }));
   const setRuleAllEnvironments = (allEnvironments: boolean) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments,
-      selectedEnvironments: ruleSelectedEnvironments,
-    });
+    changeRuleScope({ allEnvironments });
   const setRuleSelectedEnvironments = (selectedEnvironments: string[]) =>
-    setScopeOverride({
-      key: destinationKey,
-      allEnvironments: ruleAllEnvironments,
-      selectedEnvironments,
-    });
+    changeRuleScope({ selectedEnvironments });
 
   // Rule-footprint environments not yet enabled on the destination. Publishing
   // this rule flips them on for the feature (the back end enables any footprint
@@ -426,7 +506,17 @@ export default function FeatureFromExperimentModal({
       "You don't have permission to create feature flag drafts.";
   }
 
-  if (holdoutWarning) {
+  if (holdoutWarning || unscopedRuleBlocksSubmit) {
+    ctaEnabled = false;
+  }
+
+  // The rule's environments come from the selected draft, so wait for it
+  if (
+    existing &&
+    draftMode === "existing" &&
+    selectedDraft !== null &&
+    !selectedDraftRevision
+  ) {
     ctaEnabled = false;
   }
 
@@ -466,7 +556,7 @@ export default function FeatureFromExperimentModal({
       size="lg"
       header="Add Feature Flag to Experiment"
       headerAction={
-        existing && existingFeature ? (
+        existing && existingFeature && !withStagedChanges ? (
           <DraftSelectorDropdown
             feature={existingFeature}
             revisionList={existingRevisionList}
@@ -479,10 +569,11 @@ export default function FeatureFromExperimentModal({
           />
         ) : null
       }
-      cta={cta}
+      cta={saveWithStagedChanges ? "Save and add" : cta}
       close={close}
-      ctaEnabled={ctaEnabled}
-      submit={form.handleSubmit(async (values) => {
+      ctaEnabled={ctaEnabled && !uploading}
+      aboveFooterContent={unscopedRuleBanner}
+      submit={validatedSubmit(form, async (values) => {
         const { variations, existing, ...feature } = values;
 
         const featureFromCache = existing ? existingFeature : undefined;
@@ -546,12 +637,53 @@ export default function FeatureFromExperimentModal({
           );
         }
 
+        checkUnscopedRule();
+        if (holdoutWarning) throw new Error("Holdout configuration mismatch.");
+        if (withStagedChanges) {
+          const added: AddedFlag = {
+            feature: featureToCreate as FeatureInterface,
+            newFlag: existing
+              ? null
+              : {
+                  id: featureToCreate.id,
+                  valueType: featureToCreate.valueType,
+                  defaultValue: featureToCreate.defaultValue,
+                  description: featureToCreate.description,
+                  owner: featureToCreate.owner,
+                  project: featureToCreate.project,
+                  tags: featureToCreate.tags,
+                  environmentSettings: newFeatureEnvSettings,
+                  ...(featureToCreate.holdout && {
+                    holdout: featureToCreate.holdout,
+                  }),
+                  customFields: featureToCreate.customFields,
+                },
+            values: variations,
+            sparse: !!rule.sparse,
+            environments: {
+              allEnvironments: ruleAllEnvironments,
+              environments: ruleAllEnvironments ? [] : ruleSelectedEnvironments,
+            },
+            allowUnscopedRules,
+          };
+          if (stage) return stage(added);
+          const refusal = await saveWithStagedChanges?.(
+            addedFlagChanges(added),
+          );
+          if (refusal) {
+            throw new Error(
+              refusal.onPage
+                ? `${refusal.message} Close this to resolve it on the page.`
+                : refusal.message,
+            );
+          }
+          if (!existing) flagCreated(featureToCreate);
+          return;
+        }
+
         let targetFeatureId: string;
 
         if (existing) {
-          if (holdoutWarning)
-            throw new Error("Holdout configuration mismatch.");
-
           targetFeatureId = featureToCreate.id;
         } else {
           const created = await apiCall<{ feature: FeatureInterface }>(
@@ -565,16 +697,7 @@ export default function FeatureFromExperimentModal({
             throw new Error("Feature creation failed");
           }
           targetFeatureId = created.feature.id;
-
-          track("Feature Created", {
-            valueType: featureToCreate.valueType,
-            hasDescription: featureToCreate.description
-              ? featureToCreate.description.length > 0
-              : false,
-            initialRule: "experiment-ref",
-          });
-          refreshTags(featureToCreate.tags || []);
-          refreshWatching();
+          flagCreated(featureToCreate);
         }
 
         const autoPublish = existing && draftMode === "publish";
@@ -591,163 +714,143 @@ export default function FeatureFromExperimentModal({
             autoPublish,
             draftVersion,
             forceNewDraft,
+            allowUnscopedRules,
           }),
         });
 
         await mutate();
       })}
     >
-      <SelectField
-        size="legacy"
-        label="Create New or Use Existing?"
-        options={validFeatures.map((f) => ({
-          label: f.id + " (" + f.valueType + ")",
-          value: f.id,
-        }))}
-        initialOption="Create New Feature"
-        value={form.watch("existing")}
-        onChange={(value) => {
-          if (value) {
-            const newFeature = validFeatures.find((f) => f.id === value);
-            if (newFeature) {
-              updateValuesOnTypeChange(newFeature.valueType);
-              // A config-backed flag serves its config, so seed each variation
-              // as a clean backing ref (empty override patch) rather than a
-              // copy of the type-transformed default. Selecting a non-config
-              // JSON flag strips any backing ref left from a prior selection.
-              if (newFeature.valueType === "json") {
-                const configKey = newFeature.configBackingKey ?? null;
-                (form.getValues("variations") || []).forEach((v, i) => {
-                  if (configKey) {
-                    form.setValue(
-                      `variations.${i}.value`,
-                      setConfigBacking(configKey, "{}"),
-                    );
-                  } else if (valueHasConfigExtends(v.value)) {
-                    form.setValue(
-                      `variations.${i}.value`,
-                      setConfigBacking(null, v.value),
-                    );
-                  }
-                });
+      <AnimatedHeight>
+        <SelectField
+          size="legacy"
+          label="Create New or Use Existing?"
+          options={validFeatures
+            .map((f) => {
+              const why = holdoutBlockReason(f);
+              return {
+                label: f.id,
+                value: f.id,
+                ...(why && { isDisabled: true, tooltip: why }),
+              };
+            })
+            // Selectable flags first, each group alphabetical.
+            .sort(
+              (a, b) =>
+                Number(!!a.isDisabled) - Number(!!b.isDisabled) ||
+                a.label.localeCompare(b.label),
+            )}
+          sort={false}
+          formatOptionLabel={(option, meta) => {
+            const feature = featuresById.get(option.value);
+            const valueType = feature?.valueType;
+            const holdoutName = feature?.holdoutId
+              ? (holdoutsMap.get(feature.holdoutId)?.name ?? feature.holdoutId)
+              : null;
+            const label = (
+              <Flex align="center" gap="2" width="100%">
+                <span>{option.label}</span>
+                {valueType ? (
+                  <span
+                    style={{
+                      color: "var(--color-text-low)",
+                      fontVariantCaps: "all-small-caps",
+                      letterSpacing: "0.03em",
+                    }}
+                  >
+                    {valueType}
+                  </span>
+                ) : null}
+                {holdoutName ? (
+                  <span
+                    style={{
+                      marginLeft: "auto",
+                      color: "var(--color-text-low)",
+                      fontSize: "var(--font-size-1)",
+                      fontWeight: 400,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Holdout: {holdoutName}
+                  </span>
+                ) : null}
+              </Flex>
+            );
+            return meta.context === "menu" && option.tooltip ? (
+              <Tooltip content={option.tooltip} side="right">
+                <span style={{ display: "block" }}>{label}</span>
+              </Tooltip>
+            ) : (
+              label
+            );
+          }}
+          initialOption="Create New Feature"
+          value={form.watch("existing")}
+          onChange={(value) => {
+            if (value) {
+              const newFeature = validFeatures.find((f) => f.id === value);
+              if (newFeature) {
+                updateValuesOnTypeChange(newFeature.valueType);
+                // A config-backed flag serves its config, so seed each variation
+                // as a clean backing ref (empty override patch) rather than a
+                // copy of the type-transformed default. Selecting a non-config
+                // JSON flag strips any backing ref left from a prior selection.
+                if (newFeature.valueType === "json") {
+                  const configKey = newFeature.configBackingKey ?? null;
+                  (form.getValues("variations") || []).forEach((v, i) => {
+                    if (configKey) {
+                      form.setValue(
+                        `variations.${i}.value`,
+                        setConfigBacking(configKey, "{}"),
+                      );
+                    } else if (valueHasConfigExtends(v.value)) {
+                      form.setValue(
+                        `variations.${i}.value`,
+                        setConfigBacking(null, v.value),
+                      );
+                    }
+                  });
+                }
               }
             }
-          }
 
-          form.setValue("existing", value);
-          setDraftMode("new");
-          setSelectedDraft(null);
-        }}
-      />
+            form.setValue("existing", value);
+            setDraftMode("new");
+            setSelectedDraft(null);
+          }}
+        />
 
-      {holdoutWarning && (
-        <Callout status="warning" mb="3">
-          {holdoutWarning}
-        </Callout>
-      )}
+        {holdoutWarning && (
+          <Callout status="warning" mb="3">
+            {holdoutWarning}
+          </Callout>
+        )}
 
-      {holdoutToAddToExperiment && (
-        <Callout status="info" mb="3">
-          The selected feature is in holdout &ldquo;{holdoutToAddToExperiment}
-          &rdquo;. Adding this experiment will also add it to that holdout.
-        </Callout>
-      )}
+        {holdoutToAddToExperiment && (
+          <Callout status="info" mb="3">
+            The selected feature is in holdout &ldquo;{holdoutToAddToExperiment}
+            &rdquo;. Adding this experiment will also add it to that holdout.
+          </Callout>
+        )}
 
-      {disabledMessage && (
-        <Callout status="warning" mb="3">
-          {disabledMessage}
-        </Callout>
-      )}
+        {disabledMessage && (
+          <Callout status="warning" mb="3">
+            {disabledMessage}
+          </Callout>
+        )}
 
-      {!existing && (
-        <>
-          <FeatureKeyField keyField={form.register("id")} />
+        {!existing && (
+          <>
+            <FeatureKeyField keyField={form.register("id")} />
 
-          {showTags ? (
-            <TagsField
-              value={form.watch("tags") || []}
-              onChange={(tags) => form.setValue("tags", tags)}
+            <ValueTypeField
+              value={valueType}
+              onChange={(val) => {
+                // config authoring type isn't offered here yet (allowConfig off).
+                if (val !== "config") updateValuesOnTypeChange(val);
+              }}
             />
-          ) : (
-            <a
-              href="#"
-              className="badge badge-light badge-pill mr-3 mb-3"
-              onClick={(e) => {
-                e.preventDefault();
-                setShowTags(true);
-              }}
-            >
-              + tags
-            </a>
-          )}
 
-          {showDescription ? (
-            <div className="form-group">
-              <label>Description</label>
-              <MarkdownInput
-                value={form.watch("description") || ""}
-                setValue={(value) => form.setValue("description", value)}
-                autofocus={true}
-              />
-            </div>
-          ) : (
-            <a
-              href="#"
-              className="badge badge-light badge-pill mb-3"
-              onClick={(e) => {
-                e.preventDefault();
-                setShowDescription(true);
-              }}
-            >
-              + description
-            </a>
-          )}
-
-          <ValueTypeField
-            value={valueType}
-            onChange={(val) => {
-              // config authoring type isn't offered here yet (allowConfig off).
-              if (val !== "config") updateValuesOnTypeChange(val);
-            }}
-          />
-
-          <RuleEnvironmentScopeField
-            environments={environments}
-            allEnvironments={ruleAllEnvironments}
-            setAllEnvironments={setRuleAllEnvironments}
-            selectedEnvironments={ruleSelectedEnvironments}
-            setSelectedEnvironments={setRuleSelectedEnvironments}
-            label="Environments"
-            my="5"
-          />
-
-          {availableCustomFields.length > 0 && (
-            <div>
-              <CustomFieldInput
-                fields={availableCustomFields}
-                value={customFieldValues}
-                onChange={(value) => form.setValue("customFields", value)}
-              />
-            </div>
-          )}
-        </>
-      )}
-
-      {existing && (
-        <>
-          <HelperText status="info">
-            <Box>
-              A rule will be added to the bottom of the rule list. For more
-              control over placement, add Experiment rules directly from the{" "}
-              <Link href={`/features/${existing}`} target="_blank">
-                Feature page
-                <PiArrowSquareOut className="ml-1" />
-              </Link>{" "}
-              instead.
-            </Box>
-          </HelperText>
-
-          <Box my="5">
             <RuleEnvironmentScopeField
               environments={environments}
               allEnvironments={ruleAllEnvironments}
@@ -755,66 +858,107 @@ export default function FeatureFromExperimentModal({
               selectedEnvironments={ruleSelectedEnvironments}
               setSelectedEnvironments={setRuleSelectedEnvironments}
               label="Environments"
+              my="5"
             />
 
-            {enableOnPublishWarning && (
-              <Callout status="warning" mt="3">
-                {enableOnPublishWarning}
-              </Callout>
+            {availableCustomFields.length > 0 && (
+              <div>
+                <CustomFieldInput
+                  fields={availableCustomFields}
+                  value={customFieldValues}
+                  onChange={(value) => form.setValue("customFields", value)}
+                />
+              </div>
             )}
-          </Box>
-        </>
-      )}
+          </>
+        )}
 
-      <Flex direction="column" gap="3" pt="2">
-        <Flex align="center" gap="3">
-          <Text as="label" weight="semibold" mb="0">
-            Variation Values
-          </Text>
-          {sparseEligible && !isConfigBacked && (
-            <SparsePatchToggle
-              checked={sparse}
-              onChange={(checked) => {
-                // Rewrite every variation value so the editor isn't left with a
-                // default-laden patch (on) or a bare patch shown as the full
-                // value (off).
-                const def = existingFeature?.defaultValue ?? "";
-                (form.getValues("variations") || []).forEach((v, i) => {
-                  form.setValue(
-                    `variations.${i}.value`,
-                    checked
-                      ? stripDefaultsForSparse(v.value ?? "", def)
-                      : expandSparseToFull(v.value ?? "", def),
-                  );
-                });
-                setSparse(checked);
-              }}
-            />
-          )}
-        </Flex>
-        {variations.map((v, i) => (
-          <Box key={v.id}>
-            <Box mb="3">
-              <VariationLabel number={i} name={v.name} />
+        {existing && (
+          <>
+            <HelperText status="info">
+              <Box>
+                A rule will be added to the bottom of the rule list
+                {withStagedChanges ? ", in a new draft" : ""}. For more control
+                over placement, add Experiment rules directly from the{" "}
+                <Link href={`/features/${existing}`} target="_blank">
+                  Feature page
+                  <PiArrowSquareOut className="ml-1" />
+                </Link>{" "}
+                instead.
+              </Box>
+            </HelperText>
+
+            <Box my="5">
+              <RuleEnvironmentScopeField
+                environments={environments}
+                allEnvironments={ruleAllEnvironments}
+                setAllEnvironments={setRuleAllEnvironments}
+                selectedEnvironments={ruleSelectedEnvironments}
+                setSelectedEnvironments={setRuleSelectedEnvironments}
+                disabledEnvironmentIds={
+                  enabledEnvsForDestination
+                    ? environments
+                        .filter(
+                          (e) => !enabledEnvsForDestination.includes(e.id),
+                        )
+                        .map((e) => e.id)
+                    : undefined
+                }
+                warnDisabled={false}
+                label="Environments"
+              />
+
+              {enableOnPublishWarning && (
+                <Callout status="warning" mt="3">
+                  {enableOnPublishWarning}
+                </Callout>
+              )}
             </Box>
-            <FeatureValueField
-              id={v.id}
-              value={form.watch(`variations.${i}.value`) || ""}
-              setValue={(val) => form.setValue(`variations.${i}.value`, val)}
-              valueType={valueType}
-              feature={existing ? existingFeature : undefined}
-              sparse={sparse}
-              useCodeInput={true}
-              showFullscreenButton={true}
-              allowConfigBacking={isConfigBacked}
-              configBackingOptionKeys={configBackingOptionKeys}
-              configBackingShowPatch={isConfigBacked}
-              lockConfigBacking={isConfigBacked}
-            />
-            {i < variations.length - 1 && <Separator size="4" my="4" />}
-          </Box>
-        ))}
-      </Flex>
+          </>
+        )}
+
+        <Box mt="5">
+          <FlagValuesFields
+            feature={existing ? existingFeature : undefined}
+            valueType={valueType}
+            variations={variations.map((v, i) => ({
+              id: v.id,
+              name: v.name,
+              index: i,
+            }))}
+            values={Object.fromEntries(
+              variations.map((v, i) => [
+                v.id,
+                form.watch(`variations.${i}.value`) || "",
+              ]),
+            )}
+            setValue={(id, value) =>
+              form.setValue(
+                `variations.${variations.findIndex((v) => v.id === id)}.value`,
+                value,
+              )
+            }
+            sparse={sparse}
+            setSparse={
+              sparseEligible && !isConfigBacked ? toggleSparse : undefined
+            }
+            configBackingOptionKeys={
+              isConfigBacked ? configBackingOptionKeys : undefined
+            }
+          />
+        </Box>
+
+        {!existing && (
+          <TagsDescriptionFields
+            mt="4"
+            tags={form.watch("tags") || []}
+            setTags={(tags) => form.setValue("tags", tags)}
+            description={form.watch("description") || ""}
+            setDescription={(value) => form.setValue("description", value)}
+            onUploadingChange={setUploading}
+          />
+        )}
+      </AnimatedHeight>
     </ModalStandard>
   );
 }

@@ -5,6 +5,8 @@ import {
   snapshotSatisfiesBlock,
   DashboardInterface,
   DashboardBlockInterface,
+  DashboardDraftOpInput,
+  DashboardVersionInterface,
   resolveGlobalControlsBlockEnrollment,
 } from "shared/enterprise";
 import { isDefined, isString, stringToBoolean } from "shared/util";
@@ -20,9 +22,9 @@ import {
 } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import {
-  createExperimentSnapshot,
-  createExperimentSnapshotFromPlan,
-  planExperimentSnapshot,
+  startExperimentResultsUpdate,
+  startPlannedExperimentResultsUpdate,
+  planExperimentResultsUpdate,
 } from "back-end/src/services/experiments";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -33,11 +35,18 @@ import {
   updateDashboardSavedQueries,
   updateNonExperimentDashboard,
 } from "back-end/src/enterprise/services/dashboards";
+import { migrateBlock } from "back-end/src/enterprise/models/DashboardModel";
+import { generateDashboardBlockIds } from "back-end/src/enterprise/services/dashboardBlocks";
+import { NotFoundError } from "back-end/src/util/errors";
+import { canReadSnapshot } from "back-end/src/services/reports";
+import * as dashboardVersions from "back-end/src/enterprise/services/dashboardVersions";
 import {
-  generateDashboardBlockIds,
-  migrateBlock,
-} from "back-end/src/enterprise/models/DashboardModel";
-import { createDashboardBody, updateDashboardBody } from "./dashboards.router";
+  createDashboardBody,
+  publishDashboardDraftBody,
+  updateDashboardBody,
+} from "./dashboards.router";
+export { postDashboardBuilderChat } from "back-end/src/enterprise/services/dashboard-builder-agent";
+
 interface SingleDashboardResponse {
   status: number;
   dashboard: DashboardInterface;
@@ -105,6 +114,7 @@ export async function createDashboard(
     globalControls,
     comparison,
     userId,
+    isDraft,
   } = req.body;
 
   const createdBlocks = blocks.map((blockData) =>
@@ -120,6 +130,7 @@ export async function createDashboard(
     isDefault: false,
     isDeleted: false,
     userId: userId || context.userId,
+    isDraft,
     editLevel,
     shareLevel,
     enableAutoUpdates,
@@ -147,7 +158,7 @@ export async function updateDashboard(
   const { id } = req.params;
   const updates = { ...req.body };
   const dashboard = await context.models.dashboards.getById(id);
-  if (!dashboard) throw new Error("Cannot find dashboard");
+  if (!dashboard) throw new NotFoundError("Cannot find dashboard");
 
   let experiment: ExperimentInterface | null = null;
 
@@ -155,6 +166,10 @@ export async function updateDashboard(
     experiment = await getExperimentById(context, dashboard.experimentId);
     if (!experiment) throw new Error("Cannot find connected experiment");
   }
+  const syncDraft = await context.models.dashboards.reconcileLiveEditWithDraft(
+    dashboard,
+    updates,
+  );
 
   if (updates.blocks) {
     const migratedBlocks = updates.blocks.map(migrateBlock);
@@ -182,6 +197,7 @@ export async function updateDashboard(
     id,
     updates as UpdateProps<DashboardInterface>,
   );
+  await syncDraft();
 
   res.status(200).json({
     status: 200,
@@ -206,7 +222,7 @@ export async function refreshDashboardData(
   const context = getContextFromReq(req);
   const { id } = req.params;
   const dashboard = await context.models.dashboards.getById(id);
-  if (!dashboard) throw new Error("Cannot find dashboard");
+  if (!dashboard) throw new NotFoundError("Cannot find dashboard");
   if (dashboard.experimentId) {
     const experiment = await getExperimentById(context, dashboard.experimentId);
     if (!experiment)
@@ -221,7 +237,7 @@ export async function refreshDashboardData(
       context.permissions.throwPermissionError();
     }
 
-    const plannedExperimentMainSnapshot = await planExperimentSnapshot({
+    const plannedUpdate = await planExperimentResultsUpdate({
       context,
       experiment,
       dimension: undefined,
@@ -232,7 +248,7 @@ export async function refreshDashboardData(
       type: "standard",
     });
 
-    const mainSnapshot = plannedExperimentMainSnapshot.snapshot;
+    const mainSnapshot = plannedUpdate.main.snapshot;
     let mainSnapshotUsed = false;
     // Copy the blocks of the dashboard to overwrite their snapshot IDs
     const newBlocks = dashboard.blocks.map((block) => {
@@ -243,8 +259,8 @@ export async function refreshDashboardData(
       return { ...block, snapshotId: mainSnapshot.id };
     });
     if (mainSnapshotUsed) {
-      await createExperimentSnapshotFromPlan({
-        plan: plannedExperimentMainSnapshot,
+      await startPlannedExperimentResultsUpdate({
+        plan: plannedUpdate,
         context,
         experiment,
       });
@@ -273,7 +289,7 @@ export async function refreshDashboardData(
     );
 
     for (const [dimensionId, blockIds] of Object.entries(dimensionsByBlocks)) {
-      const { snapshot } = await createExperimentSnapshot({
+      const { snapshot } = await startExperimentResultsUpdate({
         context,
         experiment,
         dimension: dimensionId,
@@ -300,6 +316,13 @@ export async function refreshDashboardData(
     });
   } else {
     await updateNonExperimentDashboard(context, dashboard);
+    // An editor's page shows the draft, so its charts are run again too.
+    const draft = context.models.dashboards.canEdit(dashboard)
+      ? await context.models.dashboardVersions.getDraft(dashboard.id)
+      : null;
+    if (draft) {
+      await dashboardVersions.refreshDashboardDraft(context, dashboard, draft);
+    }
   }
 
   return res.status(200).json({ status: 200 });
@@ -317,25 +340,38 @@ export async function getDashboardSnapshots(
   const context = getContextFromReq(req);
   const { id } = req.params;
   const dashboard = await context.models.dashboards.getById(id);
-  if (!dashboard) throw new Error("Cannot find dashboard");
+  if (!dashboard) throw new NotFoundError("Cannot find dashboard");
+  // An editor's page renders the draft, so its blocks need their data too.
+  const blocks = dashboard.experimentId
+    ? dashboard.blocks
+    : [
+        ...dashboard.blocks,
+        ...(await dashboardVersions.getDashboardWorkingContent(context, id))
+          .blocks,
+      ];
   let snapshots: ExperimentSnapshotInterface[] = [];
   if (dashboard.experimentId) {
     const experiment = await getExperimentById(context, dashboard.experimentId);
     const snapshotIds = [
       ...new Set([
         experiment?.analysisSummary?.snapshotId,
-        ...dashboard.blocks.map((block) => block.snapshotId),
+        ...blocks.map((block) => block.snapshotId),
       ]),
     ].filter(
       (snapId): snapId is string => isDefined(snapId) && snapId.length > 0,
     );
-    snapshots = await findSnapshotsByIds(context, snapshotIds);
+    const found = await findSnapshotsByIds(context, snapshotIds);
+    // Block snapshot ids are caller-supplied, so check each one.
+    const readable = await Promise.all(
+      found.map((s) => canReadSnapshot(context, s)),
+    );
+    snapshots = found.filter((_, i) => readable[i]);
   } else {
     snapshots = [];
   }
   const savedQueries = await context.models.savedQueries.getByIds([
     ...new Set(
-      dashboard.blocks
+      blocks
         .filter(
           (
             block,
@@ -351,7 +387,7 @@ export async function getDashboardSnapshots(
   ]);
   const metricAnalyses = await context.models.metricAnalysis.getByIds([
     ...new Set(
-      dashboard.blocks
+      blocks
         .filter(
           (
             block,
@@ -368,7 +404,7 @@ export async function getDashboardSnapshots(
 
   const explorerAnalysisIds = [
     ...new Set(
-      dashboard.blocks.flatMap((block) => {
+      blocks.flatMap((block) => {
         if (
           block.type !== "metric-exploration" &&
           block.type !== "fact-table-exploration" &&
@@ -401,4 +437,86 @@ export async function getDashboardSnapshots(
     metricAnalyses,
     explorations,
   });
+}
+
+interface DraftResponse {
+  status: number;
+  draft: DashboardVersionInterface | null;
+}
+
+export async function getDashboardDraft(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const draft = await dashboardVersions.getDashboardDraft(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, draft });
+}
+
+export async function createDashboardDraft(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const draft = await dashboardVersions.getOrCreateDashboardDraft(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, draft });
+}
+
+export async function editDashboardDraft(
+  req: AuthRequest<DashboardDraftOpInput, { id: string }, never>,
+  res: ResponseWithStatusAndError<DraftResponse>,
+) {
+  const context = getContextFromReq(req);
+  // The service decides whether a settings change needs the charts run again.
+  const draft =
+    req.body.op === "set-settings"
+      ? await dashboardVersions.updateDashboardDraftSettings(
+          context,
+          req.params.id,
+          req.body.settings,
+        )
+      : await dashboardVersions.editDashboardDraft(
+          context,
+          req.params.id,
+          req.body,
+        );
+  return res.status(200).json({ status: 200, draft });
+}
+
+export async function publishDashboardDraft(
+  req: AuthRequest<
+    z.infer<typeof publishDashboardDraftBody>,
+    { id: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<
+    SingleDashboardResponse & { version: DashboardVersionInterface }
+  >,
+) {
+  const { note, dateUpdated } = req.body;
+  const result = await dashboardVersions.publishDashboardDraft(
+    getContextFromReq(req),
+    req.params.id,
+    // The draft the user had on screen; one changed since is refused.
+    {
+      note,
+      expectedDateUpdated: dateUpdated ? new Date(dateUpdated) : undefined,
+    },
+  );
+  return res.status(200).json({ status: 200, ...result });
+}
+
+export async function discardDashboardDraft(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError,
+) {
+  await dashboardVersions.discardDashboardDraft(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200 });
 }

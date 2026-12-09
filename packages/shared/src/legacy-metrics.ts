@@ -11,12 +11,10 @@ import {
 } from "../types/fact-table";
 import { MetricInterface } from "../types/metric";
 import {
-  DEFAULT_LOSE_RISK_THRESHOLD,
   DEFAULT_MAX_PERCENT_CHANGE,
   DEFAULT_MIN_PERCENT_CHANGE,
   DEFAULT_MIN_SAMPLE_SIZE,
   DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
-  DEFAULT_WIN_RISK_THRESHOLD,
 } from "./constants";
 import { MAX_FUNNEL_FACT_TABLES, MAX_FUNNEL_STEPS } from "./funnels";
 import { parseSelectSQL, SqlParseError } from "./sql-parser";
@@ -803,8 +801,6 @@ function buildFactMetric(
     minPercentChange: metric.minPercentChange ?? DEFAULT_MIN_PERCENT_CHANGE,
     minSampleSize: metric.minSampleSize ?? DEFAULT_MIN_SAMPLE_SIZE,
     ...(metric.targetMDE !== undefined ? { targetMDE: metric.targetMDE } : {}),
-    winRisk: metric.winRisk ?? DEFAULT_WIN_RISK_THRESHOLD,
-    loseRisk: metric.loseRisk ?? DEFAULT_LOSE_RISK_THRESHOLD,
     regressionAdjustmentOverride: !!metric.regressionAdjustmentOverride,
     regressionAdjustmentEnabled: !!metric.regressionAdjustmentEnabled,
     regressionAdjustmentDays:
@@ -850,6 +846,7 @@ function buildFactMetric(
         windowUnit: "hours",
       },
       funnelSettings: { steps },
+      compoundSettings: null,
     };
   }
 
@@ -878,7 +875,14 @@ function buildFactMetric(
     };
   }
 
-  return { ...base, metricType, numerator, denominator, funnelSettings: null };
+  return {
+    ...base,
+    metricType,
+    numerator,
+    denominator,
+    funnelSettings: null,
+    compoundSettings: null,
+  };
 }
 
 export function groupLegacyMetricsIntoFactTables(

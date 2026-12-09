@@ -58,7 +58,10 @@ interface ChanceToWinThresholdFieldProps<
   defaultValue?: number;
   helpTextAppend?: ReactNode;
   containerClassName?: string;
-  rules?: Omit<RegisterOptions<TFormValues, TName>, "min" | "max">;
+  rules?: Omit<
+    RegisterOptions<TFormValues, TName>,
+    "min" | "max" | "pattern" | "valueAsNumber" | "valueAsDate"
+  >;
 }
 
 export default function ChanceToWinThresholdField<
@@ -105,6 +108,9 @@ export default function ChanceToWinThresholdField<
       }}
       className="ml-2"
       containerClassName={containerClassName}
+      // No wider than its column, so its label, field and help wrap in a
+      // narrow one (Bootstrap's form-inline groups don't shrink).
+      containerStyle={{ maxWidth: "100%" }}
       append="%"
       disabled={disabled}
       error={errorMessage}

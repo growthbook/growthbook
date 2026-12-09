@@ -1,7 +1,16 @@
 import { AES, enc } from "crypto-js";
+import uniqid from "uniqid";
 import { isReadOnlySQL } from "shared/sql";
-import { SqlIdentifierQuote, TemplateVariables } from "shared/types/sql";
+import { getDimensionRequiredColumns } from "shared/experiments";
+import { DimensionInterface } from "shared/types/dimension";
 import {
+  SqlDialect,
+  SqlIdentifierQuote,
+  TemplateVariables,
+} from "shared/types/sql";
+import {
+  ExperimentExposuresQueryParams,
+  ExperimentExposuresQueryResponse,
   FeatureEvalDiagnosticsQueryResponseRows,
   QueryResponseColumnData,
   TestQueryResult,
@@ -15,17 +24,20 @@ import {
   ExposureQuery,
   FeatureUsageQuery,
 } from "shared/types/datasource";
-import {
-  DetectedFactTableColumn,
-  FactTableColumnType,
-} from "shared/types/fact-table";
+import { DetectedColumn, FactTableColumnType } from "shared/types/fact-table";
 import { FeatureInterface } from "shared/types/feature";
-import { QueryStatistics, QueryType } from "shared/types/query";
+import { QueryStatistics, QueryType, TestQueryType } from "shared/types/query";
 import {
   formatQueryExecutionErrorForApi,
   DataSourceParamsForType,
   mergeDataSourceParams,
   redactSecretParams,
+  getExposureQueryExperimentIdColumn,
+  getExposureQueryExperimentNameColumn,
+  getExposureQueryIdentifierColumn,
+  getExposureQueryTimestampColumn,
+  getExposureQueryVariationIdColumn,
+  getExposureQueryVariationNameColumn,
 } from "shared/util";
 import { columnNamesMatch, determineColumnTypes } from "back-end/src/util/sql";
 import { detectColumnsFromQueryResult } from "back-end/src/util/factTable";
@@ -46,10 +58,19 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import Mysql from "back-end/src/integrations/Mysql";
 import Mssql from "back-end/src/integrations/Mssql";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import {
+  getDataSourceById,
+  recordServerCertVerification,
+} from "back-end/src/models/DataSourceModel";
+import {
+  getNextVerifyServerCert,
+  ServerCertCheck,
+} from "back-end/src/services/postgres";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { SQLExecutionError } from "back-end/src/util/errors";
+import { closeMssqlPool } from "back-end/src/util/mssqlPoolManager";
+import { logger } from "back-end/src/util/logger";
 
 // freeFormQuery runs user-authored SQL; we should only use it for this scenario
 const FREE_FORM_QUERY_TYPE: QueryType = "freeFormQuery";
@@ -74,11 +95,49 @@ export function mergeParams<T extends DataSourceType>(
   integration: SourceIntegrationInterface<T>,
   newParams: Partial<DataSourceParamsForType<T>>,
 ) {
+  const prevParams = integration.params ?? {};
   integration.params = mergeDataSourceParams<T>(
     integration.datasource.type,
     integration.params,
     newParams,
   );
+  // So a connection test is as strict as the saved data source will be
+  const verifyServerCert = getNextVerifyServerCert(
+    integration.datasource.type,
+    prevParams,
+    integration.params,
+    integration.datasource.verifyServerCert,
+  );
+  if (verifyServerCert !== undefined) {
+    // A copy: callers still compare against the stored data source. The fresh
+    // ciphertext keeps a test of this draft from being recorded on the saved one.
+    integration.datasource = Object.assign({}, integration.datasource, {
+      verifyServerCert,
+      params: encryptParams(integration.params),
+    });
+  }
+}
+
+export function getServerCertCheck(
+  datasource: DataSourceInterface,
+): ServerCertCheck {
+  const verify = datasource.verifyServerCert ?? null;
+  if (verify === true) return { lenient: false };
+  if (verify === false) return { lenient: true };
+  return {
+    lenient: true,
+    onChecked: (authorized, error) => {
+      if (!authorized) {
+        logger.warn(
+          { datasource: datasource.id, organization: datasource.organization },
+          `Server certificate failed verification against the CA cert: ${error}`,
+        );
+      }
+      recordServerCertVerification(datasource, authorized).catch((e) =>
+        logger.warn(e, "Failed to record server certificate verification"),
+      );
+    },
+  };
 }
 
 function getIntegrationObj(
@@ -170,9 +229,31 @@ export function getSourceIntegrationObject(
 export function getIntegrationIdentifierQuote(
   integration: SourceIntegrationInterface,
 ): SqlIdentifierQuote {
-  return integration instanceof SqlIntegration
-    ? integration.getSqlDialect().identifierQuote
+  return getIntegrationSqlDialect(integration)?.identifierQuote ?? '"';
+}
+
+// The identifier-quote character for a datasource ID, falling back to `"` when
+// the datasource isn't found.
+export async function getDatasourceIdentifierQuote(
+  context: ReqContext | ApiReqContext,
+  datasourceId: string,
+): Promise<SqlIdentifierQuote> {
+  const datasource = await getDataSourceById(context, datasourceId);
+  return datasource
+    ? getIntegrationIdentifierQuote(
+        getSourceIntegrationObject(context, datasource),
+      )
     : '"';
+}
+
+// The SQL dialect backing an integration, or null for non-SQL sources
+// (e.g. Mixpanel), which have no dialect to generate SQL with.
+export function getIntegrationSqlDialect(
+  integration: SourceIntegrationInterface,
+): SqlDialect | null {
+  return integration instanceof SqlIntegration
+    ? integration.getSqlDialect()
+    : null;
 }
 
 export async function testDataSourceConnection(
@@ -181,6 +262,59 @@ export async function testDataSourceConnection(
 ) {
   const integration = getSourceIntegrationObject(context, datasource);
   await integration.testConnection();
+}
+
+// Test Connection waits on this, so a slow lookup gives up rather than hold
+// up the result.
+const GA4_LOOKUP_TIMEOUT_MS = 5000;
+
+// Never throws: a missing permission, an API error, or a timeout just means
+// there's nothing to offer.
+export async function findGoogleAnalytics4Exports(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+): Promise<string[]> {
+  if (datasource.type !== "bigquery") return [];
+  const integration = getSourceIntegrationObject(context, datasource);
+  if (!(integration instanceof BigQuery)) return [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<string[]>((resolve) => {
+    timer = setTimeout(() => {
+      logger.warn("Timed out looking for Google Analytics 4 exports");
+      resolve([]);
+    }, GA4_LOOKUP_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      integration.listGoogleAnalytics4Exports(),
+      timeout,
+    ]);
+  } catch (e) {
+    logger.warn(e, "Could not look for Google Analytics 4 exports");
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// MSSQL caches connection pools by Data Source id. An unsaved test uses a
+// throwaway id so it does not replace a saved Data Source's pool, then closes
+// that pool. Other engines open a connection for the test and drop it.
+export async function testUnsavedDataSourceConnection(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+) {
+  if (datasource.type !== "mssql") {
+    await testDataSourceConnection(context, datasource);
+    return;
+  }
+
+  const id = uniqid("ds_connection_test_");
+  try {
+    await testDataSourceConnection(context, { ...datasource, id });
+  } finally {
+    await closeMssqlPool(id);
+  }
 }
 
 export async function runFreeFormQuery(
@@ -217,6 +351,7 @@ export async function runFreeFormQuery(
       sql,
       ["timestamp"],
       FREE_FORM_QUERY_TYPE,
+      null,
     );
 
     // Build a type map from SQL engine metadata
@@ -345,10 +480,30 @@ export async function runFeatureEvalDiagnosticsQuery(
   }
 }
 
+export async function runExperimentExposuresQuery(
+  integration: SourceIntegrationInterface,
+  params: ExperimentExposuresQueryParams,
+): Promise<ExperimentExposuresQueryResponse & { sql: string }> {
+  if (
+    !integration.getExperimentExposuresQuery ||
+    !integration.runExperimentExposuresQuery
+  ) {
+    throw new Error(
+      "Exposure logs are not supported for this Data Source type.",
+    );
+  }
+
+  const sql = integration.getExperimentExposuresQuery(params);
+  const { rows, statistics } =
+    await integration.runExperimentExposuresQuery(sql);
+  return { rows, statistics, sql };
+}
+
 export async function testQuery(
   context: ReqContext,
   datasource: DataSourceInterface,
   query: string,
+  queryType: TestQueryType,
   templateVariables?: TemplateVariables,
   limit?: number,
   timestampColumn?: string,
@@ -359,7 +514,7 @@ export async function testQuery(
   duration?: number;
   error?: string;
   sql?: string;
-  columns?: DetectedFactTableColumn[];
+  columns?: DetectedColumn[];
 }> {
   if (!context.permissions.canRunTestQueries(datasource)) {
     throw new Error("Permission denied");
@@ -385,7 +540,8 @@ export async function testQuery(
     const result = await integration.runTestQuery(
       sql,
       timestampCols,
-      "testQuery",
+      queryType,
+      null,
     );
 
     return {
@@ -448,23 +604,65 @@ export async function testQueryValidity(
     return undefined;
   }
 
+  // Dimensions aren't remappable, so they stay canonical
   const requiredColumns = new Set([
-    "experiment_id",
-    "variation_id",
-    "timestamp",
-    query.userIdType,
+    getExposureQueryExperimentIdColumn(query),
+    getExposureQueryVariationIdColumn(query),
+    getExposureQueryTimestampColumn(query),
+    ...query.userIdTypes.map((idType) =>
+      getExposureQueryIdentifierColumn(query, idType),
+    ),
     ...query.dimensions,
-    ...(query.hasNameCol ? ["experiment_name", "variation_name"] : []),
+    ...(query.hasNameCol
+      ? [
+          getExposureQueryExperimentNameColumn(query),
+          getExposureQueryVariationNameColumn(query),
+        ]
+      : []),
   ]);
 
   const sql = integration.getTestValidityQuery(
     query.query,
     testDays,
     undefined,
-    "timestamp",
+    getExposureQueryTimestampColumn(query),
   );
   try {
-    const results = await integration.runTestQuery(sql, undefined, "testQuery");
+    const results = await integration.runTestQuery(
+      sql,
+      undefined,
+      "exposureQueryValidation",
+      null,
+    );
+    return findMissingRequiredColumns(
+      results,
+      requiredColumns,
+      integration.columnNamesAreCaseSensitive,
+    );
+  } catch (e) {
+    return e.message;
+  }
+}
+
+export async function testDimensionQueryValidity(
+  integration: SourceIntegrationInterface,
+  dimension: Pick<DimensionInterface, "sql" | "userIdType" | "timing">,
+  testDays?: number,
+): Promise<string | undefined> {
+  if (!integration.getTestValidityQuery || !integration.runTestQuery) {
+    return undefined;
+  }
+
+  const requiredColumns = new Set(getDimensionRequiredColumns(dimension));
+
+  const sql = integration.getTestValidityQuery(dimension.sql, testDays);
+  try {
+    const results = await integration.runTestQuery(
+      sql,
+      undefined,
+      "dimensionValidation",
+      null,
+    );
     return findMissingRequiredColumns(
       results,
       requiredColumns,
@@ -493,7 +691,12 @@ export async function testFeatureUsageQueryValidity(
     "timestamp",
   );
   try {
-    const results = await integration.runTestQuery(sql, undefined, "testQuery");
+    const results = await integration.runTestQuery(
+      sql,
+      undefined,
+      "featureUsageQueryValidation",
+      null,
+    );
     return findMissingRequiredColumns(
       results,
       requiredColumns,

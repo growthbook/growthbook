@@ -14,33 +14,34 @@ import {
   ExperimentMetricInterface,
   getAllExpandedMetricIdsFromExperiment,
   getAllMetricSettingsForSnapshot,
+  getClusterSubUnit,
   expandMetricGroups,
-  generateSliceString,
   expandDerivedMetricsInMap,
   parseSliceMetricId,
-  SliceLevelsData,
   getEffectiveLookbackOverride,
-  getLatestPhaseVariations,
   getFactMetricFactTableIds,
-  getFactMetricPrimaryFactTableId,
   parseDimensionId,
 } from "shared/experiments";
-import { isDefined } from "shared/util";
+import {
+  assertExposureQueryDeclaresIdentifierType,
+  resolveAnalysisIdentifierType,
+  validateClusterExperimentIdentifiers,
+  isDefined,
+} from "shared/util";
 import { differenceInMinutes } from "date-fns";
 import { getScopedSettings } from "shared/settings";
 import uniq from "lodash/uniq";
-import { pick, omit } from "lodash";
+import { pick } from "lodash";
 import {
   LegacyExperimentReportArgs,
-  ExperimentReportVariation,
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
   ExperimentReportSSRData,
+  ReportInterface,
 } from "shared/types/report";
 import {
   ExperimentDecisionFrameworkSettings,
   ExperimentInterface,
-  ExperimentPhase,
   MetricOverride,
 } from "shared/types/experiment";
 import {
@@ -55,14 +56,18 @@ import {
   ConversionWindowUnit,
   MetricPriorSettings,
   MetricWindowSettings,
-  FactTableInterface,
-  ColumnInterface,
 } from "shared/types/fact-table";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
-import { ProjectInterface } from "shared/types/project";
 import { accountFeatures, CommercialFeature } from "shared/enterprise";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
+import {
+  toPublicDimension,
+  toPublicFactTable,
+  toPublicMetric,
+  toPublicMetricGroup,
+  toPublicProject,
+} from "back-end/src/util/publicShare";
 import { generateId } from "back-end/src/util/uuid";
 import { getMetricsByIds } from "back-end/src/models/MetricModel";
 import { ReqContext } from "back-end/types/request";
@@ -75,6 +80,11 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
+  canReadReport,
+  dangerouslyGetReportByIdBypassPermission,
+  isReportSharedForEditing,
+} from "back-end/src/models/ReportModel";
+import {
   createExperimentSnapshotModel,
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -83,93 +93,13 @@ import {
   getExperimentQueryMetadata,
   getSnapshotQueryMetadata,
   getDefaultExperimentAnalysisSettings,
-  isJoinableMetric,
+  createMetricEligibilityResolver,
+  assertValidClusterExperimentConfig,
+  ClusterExperimentConfigFields,
 } from "back-end/src/services/experiments";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
 import { getEffectiveAccountPlan } from "back-end/src/enterprise";
-
-export function getReportVariations(
-  experiment: ExperimentInterface,
-  phase: ExperimentPhase,
-): ExperimentReportVariation[] {
-  return getLatestPhaseVariations(experiment).map((v, i) => {
-    return {
-      id: v.key || v.index + "",
-      index: v.index,
-      name: v.name,
-      weight: phase?.variationWeights?.[i] || 0,
-    };
-  });
-}
-
-export function getMetricSnapshotSettingsFromSnapshot(
-  snapshotSettings: ExperimentSnapshotSettings,
-  analysisSettings: ExperimentSnapshotAnalysisSettings,
-): MetricSnapshotSettings[] {
-  return snapshotSettings.metricSettings.map((m) => {
-    return {
-      metric: m.id,
-      properPrior: m.computedSettings?.properPrior || false,
-      properPriorMean: m.computedSettings?.properPriorMean || 0,
-      properPriorStdDev:
-        m.computedSettings?.properPriorStdDev || DEFAULT_PROPER_PRIOR_STDDEV,
-      regressionAdjustmentReason:
-        m.computedSettings?.regressionAdjustmentReason || "",
-      regressionAdjustmentDays:
-        m.computedSettings?.regressionAdjustmentDays ||
-        DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
-      regressionAdjustmentEnabled:
-        (analysisSettings.regressionAdjusted &&
-          m.computedSettings?.regressionAdjustmentEnabled) ||
-        false,
-      regressionAdjustmentAvailable:
-        m.computedSettings?.regressionAdjustmentAvailable ?? true,
-    };
-  });
-}
-
-export function reportArgsFromSnapshot(
-  experiment: ExperimentInterface,
-  snapshot: ExperimentSnapshotInterface,
-  analysisSettings: ExperimentSnapshotAnalysisSettings,
-): LegacyExperimentReportArgs {
-  const phase = experiment.phases[snapshot.phase];
-  if (!phase) {
-    throw new Error("Unknown experiment phase");
-  }
-  return {
-    trackingKey: snapshot.settings.experimentId || experiment.trackingKey,
-    datasource: snapshot.settings.datasourceId || experiment.datasource,
-    exposureQueryId: experiment.exposureQueryId,
-    startDate: snapshot.settings.startDate,
-    endDate: snapshot.settings.endDate,
-    dimension: snapshot.dimension || undefined,
-    variations: getReportVariations(experiment, phase),
-    coverage: snapshot.settings.coverage,
-    segment: snapshot.settings.segment,
-    goalMetrics: experiment.goalMetrics,
-    secondaryMetrics: experiment.secondaryMetrics,
-    metricOverrides: experiment.metricOverrides,
-    guardrailMetrics: experiment.guardrailMetrics,
-    activationMetric: snapshot.settings.activationMetric || undefined,
-    queryFilter: snapshot.settings.queryFilter,
-    skipPartialData: snapshot.settings.skipPartialData,
-    attributionModel: snapshot.settings.attributionModel,
-    statsEngine: analysisSettings.statsEngine,
-    regressionAdjustmentEnabled: analysisSettings.regressionAdjusted,
-    settingsForSnapshotMetrics: getMetricSnapshotSettingsFromSnapshot(
-      snapshot.settings,
-      analysisSettings,
-    ),
-    defaultMetricPriorSettings: snapshot.settings.defaultMetricPriorSettings,
-    sequentialTestingEnabled: analysisSettings.sequentialTesting,
-    sequentialTestingTuningParameter:
-      analysisSettings.sequentialTestingTuningParameter,
-    pValueThreshold: analysisSettings.pValueThreshold,
-    decisionFrameworkSettings: experiment.decisionFrameworkSettings,
-  };
-}
 
 export function getAnalysisSettingsFromReportArgs(
   args: LegacyExperimentReportArgs,
@@ -256,6 +186,8 @@ export function getSnapshotSettingsFromReportArgs(
     endDate: args.endDate || new Date(),
     experimentId: args.trackingKey,
     exposureQueryId: args.exposureQueryId,
+    exposureQueryIdentifierType: args.exposureQueryIdentifierType,
+    isClusterExperiment: false,
     segment: args.segment || "",
     queryFilter: args.queryFilter || "",
     skipPartialData: !!args.skipPartialData,
@@ -343,26 +275,38 @@ function generateWindowSettings(
     };
   }
 
+  // Overrides store each length in hours; metrics store a value and a unit.
+  // Take both halves of a length from the same source.
+  const delayHours = overrides?.delayHours ?? null;
+  const windowHours = overrides?.windowHours ?? null;
+  const { delayValue, delayUnit } =
+    delayHours !== null
+      ? { delayValue: delayHours, delayUnit: "hours" as const }
+      : {
+          delayValue:
+            metric.windowSettings.delayValue ??
+            DEFAULT_METRIC_WINDOW_DELAY_HOURS,
+          delayUnit: metric.windowSettings.delayUnit ?? "hours",
+        };
+  const { windowValue, windowUnit } =
+    windowHours !== null
+      ? { windowValue: windowHours, windowUnit: "hours" as const }
+      : {
+          // Some legacy metrics without a window store no windowValue.
+          windowValue:
+            metric.windowSettings.windowValue ?? DEFAULT_METRIC_WINDOW_HOURS,
+          windowUnit: metric.windowSettings.windowUnit,
+        };
+
   return {
-    delayValue:
-      overrides?.delayHours ??
-      metric.windowSettings.delayValue ??
-      DEFAULT_METRIC_WINDOW_DELAY_HOURS,
-    delayUnit: overrides?.delayHours
-      ? "hours"
-      : (metric.windowSettings.delayUnit ?? "hours"),
+    delayValue,
+    delayUnit,
     type:
       overrides?.windowType ??
       metric.windowSettings.type ??
       DEFAULT_METRIC_WINDOW,
-    windowUnit:
-      overrides?.windowHours || overrides?.windowType
-        ? "hours"
-        : metric.windowSettings.windowUnit,
-    windowValue:
-      overrides?.windowHours ??
-      metric.windowSettings.windowValue ??
-      DEFAULT_METRIC_WINDOW_HOURS,
+    windowUnit,
+    windowValue,
   };
 }
 
@@ -440,6 +384,23 @@ export function getMetricForSnapshot({
         DEFAULT_TARGET_MDE,
     },
   };
+}
+
+export async function assertValidReportClusterConfig(
+  context: ReqContext | ApiReqContext,
+  current: ClusterExperimentConfigFields,
+  previous: ClusterExperimentConfigFields,
+) {
+  if (!current.isClusterExperiment) return;
+  const datasource = current.datasource
+    ? await getDataSourceById(context, current.datasource)
+    : null;
+  await assertValidClusterExperimentConfig({
+    context,
+    datasource,
+    current,
+    previous,
+  });
 }
 
 export async function createReportSnapshot({
@@ -550,6 +511,7 @@ export async function createReportSnapshot({
     postStratificationEnabled,
     dimension: report.experimentAnalysisSettings.dimension,
     pValueThreshold: settings.pValueThreshold.value,
+    pValueCorrection: settings.pValueCorrection.value,
     metricGroups,
   });
 
@@ -590,6 +552,11 @@ export async function createReportSnapshot({
     queries: [],
     unknownVariations: [],
     multipleExposures: 0,
+    // Report snapshots don't run health queries, so drop the health carried
+    // over from the experiment; warnings then use the report's own results.
+    health: undefined,
+    // A report refresh queries every metric itself.
+    updateScope: undefined,
     hasChunkedAnalyses: false,
     chunkedAnalysesMeta: {},
     analyses: [
@@ -602,13 +569,6 @@ export async function createReportSnapshot({
       },
     ],
   };
-  if (
-    snapshotData?.health?.traffic &&
-    !snapshotData?.health?.traffic?.dimension
-  ) {
-    // fix a weird corruption in the model where formerly-empty Mongoose Map comes back missing:
-    snapshotData.health.traffic.dimension = {};
-  }
 
   const snapshot = await createExperimentSnapshotModel({
     context,
@@ -675,44 +635,58 @@ export function getReportSnapshotSettings({
   const exposureQuery = queries.find(
     (q) => q.id === report.experimentAnalysisSettings.exposureQueryId,
   );
+  // Refused before the snapshot is inserted so a failed refresh leaves none
+  // behind. A missing query is left to the query builder to surface.
+  if (exposureQuery) {
+    assertExposureQueryDeclaresIdentifierType(
+      exposureQuery,
+      report.experimentAnalysisSettings.exposureQueryIdentifierType,
+    );
+  }
+  const exposureQueryIdentifierType = resolveAnalysisIdentifierType(
+    exposureQuery,
+    report.experimentAnalysisSettings.exposureQueryIdentifierType,
+  );
 
-  // expand metric groups and scrub unjoinable metrics
+  const clusterSubUnitIdentifier =
+    getClusterSubUnit(report.experimentAnalysisSettings) ?? undefined;
+  const isClusterExperiment = clusterSubUnitIdentifier !== undefined;
+
+  if (isClusterExperiment && exposureQuery) {
+    const clusterValidation = validateClusterExperimentIdentifiers(
+      exposureQuery,
+      datasource,
+      exposureQueryIdentifierType,
+      clusterSubUnitIdentifier,
+    );
+    if (!clusterValidation.ok) {
+      throw new Error(clusterValidation.error);
+    }
+  }
+
+  // Re-check metric eligibility as the snapshot is built (not just at save
+  // time). Memoized so filtering and clusterLevelMetricIds share a single pass.
+  const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
+    metricMap,
+    factTableMap,
+    datasource,
+    exposureQueryIdentifierType,
+    clusterSubUnitIdentifier,
+  });
+
+  // expand metric groups and scrub metrics that can't be analyzed
   const goalMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.goalMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      exposureQuery,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
   const secondaryMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.secondaryMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      exposureQuery,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
   const guardrailMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.guardrailMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      exposureQuery,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
 
   const endDate = report.experimentAnalysisSettings.dateEnded || new Date();
   const lookbackOverride = getEffectiveLookbackOverride(
@@ -772,6 +746,12 @@ export function getReportSnapshotSettings({
     )
     .filter(isDefined);
 
+  const clusterLevelMetricIds = isClusterExperiment
+    ? metricSettings
+        .map((m) => m.id)
+        .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
+    : [];
+
   const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
@@ -800,6 +780,10 @@ export function getReportSnapshotSettings({
     regressionAdjustmentEnabled: !!analysisSettings.regressionAdjusted,
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: report.experimentAnalysisSettings.exposureQueryId,
+    exposureQueryIdentifierType,
+    isClusterExperiment,
+    clusterSubUnitIdentifier,
+    ...(clusterLevelMetricIds.length ? { clusterLevelMetricIds } : {}),
     metricSettings,
     variations: report.experimentMetadata.variations.map((v, i) => ({
       id: v.key || i + "",
@@ -809,25 +793,31 @@ export function getReportSnapshotSettings({
   };
 }
 
+// Feeds the public share pages only, so everything in it is a public projection.
 export async function generateExperimentReportSSRData({
   context,
   organization,
   project,
   snapshot,
+  listedMetricIds,
 }: {
   context: ReqContextClass;
   organization: string;
   project?: string;
   snapshot?: ExperimentSnapshotInterface;
+  // The experiment's or report's goal, secondary and guardrail lists as saved,
+  // which may name metric groups.
+  listedMetricIds: string[];
 }): Promise<ExperimentReportSSRData> {
   const metricGroups = await context.models.metricGroups.getAll();
 
+  const snapshotMetricIds = uniq([
+    ...(snapshot?.settings?.goalMetrics ?? []),
+    ...(snapshot?.settings?.secondaryMetrics ?? []),
+    ...(snapshot?.settings?.guardrailMetrics ?? []),
+  ]);
   const experimentMetricIds = expandMetricGroups(
-    uniq([
-      ...(snapshot?.settings?.goalMetrics ?? []),
-      ...(snapshot?.settings?.secondaryMetrics ?? []),
-      ...(snapshot?.settings?.guardrailMetrics ?? []),
-    ]),
+    snapshotMetricIds,
     metricGroups,
   );
 
@@ -861,19 +851,7 @@ export async function generateExperimentReportSSRData({
 
   const metricMap = [...metrics, ...factMetrics, ...denominatorMetrics].reduce(
     (map, metric) =>
-      Object.assign(map, {
-        [metric.id]: omit(metric, [
-          "queries",
-          "runStarted",
-          "analysis",
-          "analysisError",
-          "table",
-          "column",
-          "timestampColumn",
-          "conditions",
-          "queryFormat",
-        ]),
-      }),
+      Object.assign(map, { [metric.id]: toPublicMetric(metric) }),
     {},
   );
 
@@ -882,8 +860,14 @@ export async function generateExperimentReportSSRData({
   );
 
   const factTables = await getFactTablesByIds(context, factTableIds);
-  const factTableMap: Record<string, FactTableInterface> = factTables.reduce(
-    (map, factTable) => Object.assign(map, { [factTable.id]: factTable }),
+  const slicedColumns = uniq(
+    factMetrics.flatMap((m) => m.metricAutoSlices ?? []),
+  );
+  const factTableMap = factTables.reduce(
+    (map, factTable) =>
+      Object.assign(map, {
+        [factTable.id]: toPublicFactTable(factTable, slicedColumns),
+      }),
     {},
   );
 
@@ -898,7 +882,9 @@ export async function generateExperimentReportSSRData({
       : parsedDimension?.kind === "user"
         ? [parsedDimension.id]
         : [];
-  const dimensions = allDimensions.filter((d) => dimensionIds.includes(d.id));
+  const dimensions = allDimensions
+    .filter((d) => dimensionIds.includes(d.id))
+    .map(toPublicDimension);
 
   const settingsKeys = [
     "confidenceLevel",
@@ -924,95 +910,8 @@ export async function generateExperimentReportSSRData({
   const projectObj = project
     ? (await context.models.projects.getById(project)) || undefined
     : undefined;
-  const _project: ProjectInterface | undefined = projectObj
-    ? (pick(projectObj, ["name", "id", "settings"]) as ProjectInterface)
-    : undefined;
+  const _project = projectObj ? toPublicProject(projectObj) : undefined;
   const projectMap = _project?.id ? { [_project.id]: _project } : {};
-
-  // Generate fact metric slices for fact metrics with slice analysis enabled
-  const factMetricSlices: Record<
-    string,
-    Array<{
-      id: string;
-      name: string;
-      description: string;
-      baseMetricId: string;
-      sliceLevels: SliceLevelsData[];
-      allSliceLevels: string[];
-    }>
-  > = {};
-  for (const factMetric of factMetrics) {
-    if (factMetric.metricAutoSlices?.length) {
-      const factTableId = getFactMetricPrimaryFactTableId(factMetric);
-      const factTable = factTableId ? factTableMap[factTableId] : undefined;
-      if (factTable) {
-        const dimensionColumns = factTable.columns.filter(
-          (col: ColumnInterface) =>
-            col.isAutoSliceColumn &&
-            !col.deleted &&
-            factMetric.metricAutoSlices?.includes(col.column),
-        );
-        if (dimensionColumns.length > 0) {
-          const sliceMetrics: Array<{
-            id: string;
-            name: string;
-            description: string;
-            baseMetricId: string;
-            sliceLevels: SliceLevelsData[];
-            allSliceLevels: string[];
-          }> = [];
-
-          dimensionColumns.forEach((col: ColumnInterface) => {
-            const autoSlices = col.autoSlices || [];
-
-            // Create a metric for each auto slice
-            autoSlices.forEach((value: string) => {
-              const dimensionString = generateSliceString({
-                [col.column]: value,
-              });
-              sliceMetrics.push({
-                id: `${factMetric.id}?${dimensionString}`,
-                name: `${factMetric.name} (${col.name || col.column}: ${value})`,
-                description: `Slice analysis of ${factMetric.name} for ${col.name || col.column} = ${value}`,
-                baseMetricId: factMetric.id,
-                sliceLevels: [
-                  {
-                    column: col.column,
-                    datatype: col.datatype === "boolean" ? "boolean" : "string",
-                    levels: [value],
-                  },
-                ],
-                allSliceLevels: col.autoSlices || [],
-              });
-            });
-
-            // Create an "other" metric for values not in autoSlices
-            if (autoSlices.length > 0) {
-              const dimensionString = generateSliceString({
-                [col.column]: "",
-              });
-              sliceMetrics.push({
-                id: `${factMetric.id}?${dimensionString}`,
-                name: `${factMetric.name} (${col.name || col.column}: other)`,
-                description: `Slice analysis of ${factMetric.name} for ${col.name || col.column} = other`,
-                baseMetricId: factMetric.id,
-                sliceLevels: [
-                  {
-                    column: col.column,
-                    datatype: col.datatype === "boolean" ? "boolean" : "string",
-                    levels: [], // Empty array for "other" slice
-                  },
-                ],
-                allSliceLevels: col.autoSlices || [],
-              });
-            }
-          });
-
-          factMetricSlices[factMetric.id] = sliceMetrics;
-        }
-      }
-    }
-  }
 
   // Ensure we show slices if the org has access
   // For public pages, we need to check against the org and not the user
@@ -1022,14 +921,55 @@ export async function generateExperimentReportSSRData({
     allFeatures.has(f),
   );
 
-  return {
+  // The page types expect whole documents; these are the public projections.
+  const ssrData: unknown = {
     metrics: metricMap,
-    metricGroups,
+    // Only the groups the page's own metric lists name. The snapshot's lists
+    // can't tell: groups are already expanded in them.
+    metricGroups: metricGroups
+      .filter((g) => listedMetricIds.includes(g.id))
+      .map(toPublicMetricGroup),
     factTables: factTableMap,
-    factMetricSlices,
     settings: orgSettings,
     projects: projectMap,
     dimensions,
     commercialFeatures,
   };
+  return ssrData as ExperimentReportSSRData;
+}
+
+// Owners can edit their reports; others need edit sharing and update rights.
+export async function assertCanUpdateReport(
+  context: ReqContext | ApiReqContext,
+  report: ReportInterface,
+): Promise<ExperimentInterface | null> {
+  const experiment = report.experimentId
+    ? await getExperimentById(context, report.experimentId)
+    : null;
+  const canUpdate = (c: ReqContext | ApiReqContext) =>
+    c.permissions.canUpdateReport(experiment || {});
+  // A token or org key acting as the owner needs its own role to allow it too.
+  const allowed =
+    !!report.userId && report.userId === context.actingUserId
+      ? context.authorRightsAllow(canUpdate)
+      : isReportSharedForEditing(report) && canUpdate(context);
+  if ((report.experimentId && !experiment) || !allowed) {
+    context.permissions.throwPermissionError();
+  }
+  return experiment;
+}
+
+// A report's snapshot is only as readable as its report.
+export async function canReadSnapshot(
+  context: ReqContext | ApiReqContext,
+  snapshot: Pick<ExperimentSnapshotInterface, "experiment" | "report">,
+): Promise<boolean> {
+  if (!(await getExperimentById(context, snapshot.experiment))) return false;
+  const report = snapshot.report
+    ? await dangerouslyGetReportByIdBypassPermission(
+        context.org.id,
+        snapshot.report,
+      )
+    : null;
+  return !report || (await canReadReport(context, report));
 }

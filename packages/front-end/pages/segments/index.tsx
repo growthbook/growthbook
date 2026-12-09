@@ -3,7 +3,6 @@ import { FaPencilAlt } from "react-icons/fa";
 import { SegmentInterface } from "shared/types/segment";
 import { IdeaInterface } from "shared/types/idea";
 import { MetricInterface } from "shared/types/metric";
-import clsx from "clsx";
 import { ago } from "shared/dates";
 import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -18,7 +17,19 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MoreMenu from "@/components/Dropdown/MoreMenu";
 import ProjectBadges from "@/components/ProjectBadges";
-import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  OfficialCell,
+  OfficialColumnHeader,
+  hasOfficialItem,
+  officialNameCellStyle,
+} from "@/components/OfficialBadgeColumn";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { useUser } from "@/services/UserContext";
 import Callout from "@/ui/Callout";
 
@@ -53,6 +64,9 @@ const SegmentPage: FC = () => {
   if (!segmentsError && !ready) {
     return <LoadingOverlay />;
   }
+
+  const showOfficial = hasOfficialItem(segments);
+  const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
 
   const getSegmentUsage = (s: SegmentInterface) => {
     return async (): Promise<ReactElement | null> => {
@@ -183,7 +197,7 @@ const SegmentPage: FC = () => {
 
   if (!hasValidDataSources) {
     return (
-      <div className="p-3 container-fluid pagecontents">
+      <div className="container-fluid pagecontents">
         <div className="row mb-3">
           <div className="col d-flex">
             <h1>Segments</h1>
@@ -200,11 +214,11 @@ const SegmentPage: FC = () => {
   }
 
   return (
-    <div className="p-3 container-fluid pagecontents">
+    <div className="container-fluid pagecontents">
       {segmentForm && (
         <SegmentForm close={() => setSegmentForm(null)} current={segmentForm} />
       )}
-      <div className="row mb-3">
+      <div className="row mb-3" style={{ alignItems: "center" }}>
         <div className="col-auto d-flex">
           <h1>Segments</h1>
         </div>
@@ -234,44 +248,44 @@ const SegmentPage: FC = () => {
               &quot;annual subscribers&quot; or &quot;left-handed people from
               France.&quot;
             </p>
-            <table
-              className={clsx("table appbox gbtable", {
-                "table-hover": !hasFileConfig(),
-              })}
-            >
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Owner</th>
-                  <th>Projects</th>
-                  <th className="d-none d-sm-table-cell">Data Source</th>
-                  <th className="d-none d-md-table-cell">Identifier Type</th>
-                  <th>Date Updated</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table variant="list" roundedCorners className="appbox">
+              <TableHeader>
+                <TableRow>
+                  {showOfficial ? <OfficialColumnHeader /> : null}
+                  <TableColumnHeader style={nameCellStyle}>
+                    Name
+                  </TableColumnHeader>
+                  <TableColumnHeader>Owner</TableColumnHeader>
+                  <TableColumnHeader>Projects</TableColumnHeader>
+                  <TableColumnHeader className="d-none d-sm-table-cell">
+                    Data Source
+                  </TableColumnHeader>
+                  <TableColumnHeader className="d-none d-md-table-cell">
+                    Identifier Type
+                  </TableColumnHeader>
+                  <TableColumnHeader>Date Updated</TableColumnHeader>
+                  <TableColumnHeader />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {segments.map((s) => {
                   const datasource = getDatasourceById(s.datasource);
                   const userIdType = datasource?.properties?.userIds
                     ? s.userIdType || "user_id"
                     : "";
                   return (
-                    <tr key={s.id}>
-                      <td>
-                        <>
-                          <OfficialBadge
-                            type="Segment"
-                            managedBy={s.managedBy}
-                          />
-                          {s.name}{" "}
-                          {s.description ? (
-                            <Tooltip body={s.description} />
-                          ) : null}
-                        </>
-                      </td>
-                      <td>{getOwnerDisplay(s.owner)}</td>
-                      <td className="col-2">
+                    <TableRow key={s.id}>
+                      {showOfficial ? (
+                        <OfficialCell type="Segment" managedBy={s.managedBy} />
+                      ) : null}
+                      <TableCell style={nameCellStyle}>
+                        {s.name}{" "}
+                        {s.description ? (
+                          <Tooltip body={s.description} />
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{getOwnerDisplay(s.owner)}</TableCell>
+                      <TableCell>
                         {s && (s.projects || []).length > 0 ? (
                           <ProjectBadges
                             resourceType="segment"
@@ -280,8 +294,8 @@ const SegmentPage: FC = () => {
                         ) : (
                           <ProjectBadges resourceType="segment" />
                         )}
-                      </td>
-                      <td className="d-none d-sm-table-cell">
+                      </TableCell>
+                      <TableCell className="d-none d-sm-table-cell">
                         {datasource && (
                           <>
                             <Link href={`/datasources/${datasource.id}`}>
@@ -292,23 +306,23 @@ const SegmentPage: FC = () => {
                             ) : null}
                           </>
                         )}
-                      </td>
-                      <td className="d-none d-md-table-cell">
+                      </TableCell>
+                      <TableCell className="d-none d-md-table-cell">
                         <span
                           className="badge badge-secondary mr-1"
                           key={`${s.id}-${userIdType}`}
                         >
                           {userIdType}
                         </span>
-                      </td>
-                      <td>
+                      </TableCell>
+                      <TableCell>
                         {s.managedBy !== "config" ? (
                           <>{ago(s.dateUpdated)}</>
                         ) : (
                           <>-</>
                         )}
-                      </td>
-                      <td>
+                      </TableCell>
+                      <TableCell>
                         <MoreMenu useRadix={false}>
                           {/* If the user has permission & the segment isn't externally managed, show edit icon,
                           otherwise the cta should be `View Details`. This is because Segment's don't have an id page,
@@ -352,12 +366,12 @@ const SegmentPage: FC = () => {
                             />
                           ) : null}
                         </MoreMenu>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

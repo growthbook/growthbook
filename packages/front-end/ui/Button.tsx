@@ -7,13 +7,15 @@ import {
   useState,
 } from "react";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
+import clsx from "clsx";
 import { radixSize, Size as SharedSize } from "@/ui/sizes";
+import styles from "./Button.module.scss";
 
 // "inherit" drops the forced accent color so the button inherits the
 // surrounding Radix accent context (e.g. a Callout's status color).
 export type Color = "violet" | "red" | "gray" | "inherit";
 export type Variant = "solid" | "soft" | "outline" | "ghost";
-export type Size = SharedSize<"sm" | "md" | "lg" | "xl">;
+export type Size = SharedSize<"xs" | "sm" | "md" | "lg" | "xl">;
 
 export type Props = {
   onClick?:
@@ -32,6 +34,10 @@ export type Props = {
   children: string | string[] | ReactNode;
   style?: CSSProperties;
   tabIndex?: number;
+  /** Lets a long label break onto more lines instead of overflowing. */
+  wrap?: boolean;
+  /** Cuts a long label short with an ellipsis instead of overflowing. */
+  truncate?: boolean;
 } & MarginProps &
   Pick<
     ButtonProps,
@@ -40,6 +46,7 @@ export type Props = {
     | "aria-label"
     | "aria-disabled"
     | "aria-pressed"
+    | "aria-expanded"
     | "className"
   >;
 
@@ -59,17 +66,51 @@ const Button = forwardRef<HTMLButtonElement, Props>(
       preventDefault = true,
       type = "button",
       children,
+      wrap = false,
+      truncate = false,
+      style,
+      className,
       ...otherProps
     },
     ref: ForwardedRef<HTMLButtonElement>,
   ) => {
     const [_internalLoading, setLoading] = useState(false);
     const loading = _externalLoading || _internalLoading;
+    const iconNode =
+      icon && truncate ? (
+        <span style={{ display: "inline-flex", flexShrink: 0 }}>{icon}</span>
+      ) : (
+        icon
+      );
 
     return (
       <RadixButton
         ref={ref}
         {...otherProps}
+        className={clsx(size === "xs" && styles.xs, className)}
+        style={
+          wrap
+            ? {
+                height: "auto",
+                minHeight: "var(--base-button-height)",
+                maxWidth: "100%",
+                paddingTop: "var(--space-1)",
+                paddingBottom: "var(--space-1)",
+                ...style,
+              }
+            : truncate
+              ? // Ghost is content-box, so its padding would sit outside the cap.
+                // Radix buttons don't shrink, so as a flex item this one is
+                // told to, below its text.
+                {
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  flexShrink: 1,
+                  boxSizing: "border-box",
+                  ...style,
+                }
+              : style
+        }
         onClick={
           onClick
             ? async (e) => {
@@ -89,14 +130,20 @@ const Button = forwardRef<HTMLButtonElement, Props>(
         }
         color={color === "inherit" ? undefined : color}
         variant={variant}
-        size={radixSize(size)}
+        size={size === "xs" ? "1" : radixSize(size)}
         disabled={disabled}
         loading={loading}
         type={type}
       >
-        {icon && iconPosition === "left" ? icon : null}
-        <Text weight="medium">{children}</Text>
-        {icon && iconPosition === "right" ? icon : null}
+        {icon && iconPosition === "left" ? iconNode : null}
+        <Text
+          weight="medium"
+          truncate={truncate}
+          style={truncate ? { minWidth: 0 } : undefined}
+        >
+          {children}
+        </Text>
+        {icon && iconPosition === "right" ? iconNode : null}
       </RadixButton>
     );
   },
@@ -104,7 +151,8 @@ const Button = forwardRef<HTMLButtonElement, Props>(
 Button.displayName = "Button";
 export default Button;
 
-type WhiteButtonProps = Omit<Props, "color"> & {
+type WhiteButtonProps = Omit<Props, "color" | "size"> & {
+  size?: Exclude<Size, "xs">;
   fullWidth?: boolean;
 };
 export const WhiteButton = forwardRef<HTMLButtonElement, WhiteButtonProps>(

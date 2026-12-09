@@ -1,7 +1,11 @@
-import { subWeeks } from "date-fns";
+import { subMonths, subWeeks } from "date-fns";
 import cloneDeep from "lodash/cloneDeep";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { FeatureInterface, ExperimentRefRule } from "shared/types/feature";
+import {
+  FeatureInterface,
+  ExperimentRefRule,
+  FeatureRule,
+} from "shared/types/feature";
 
 import {
   isFeatureStale,
@@ -152,10 +156,11 @@ describe("isFeatureStale", () => {
       });
     });
     describe("and has not been updated within past two weeks", () => {
-      it("is not stale (no active environments to evaluate)", () => {
+      it("is stale", () => {
         feature.dateUpdated = subWeeks(new Date(), 3);
         expect(testStale({ feature })).toMatchObject({
-          stale: false,
+          stale: true,
+          reason: "toggled-off",
         });
       });
     });
@@ -358,6 +363,34 @@ describe("isFeatureStale", () => {
               stale: true,
               reason: "rules-one-sided",
             });
+          });
+        });
+      });
+
+      describe("and one has no coverage stored", () => {
+        it("treats it as 100% and is stale", () => {
+          feature.environmentSettings = {
+            development: {
+              enabled: true,
+              rules: [
+                {
+                  coverage: null,
+                  enabled: true,
+                  hashAttribute: "id",
+                  value: "2",
+                  description: "",
+                  id: "fr_1xx71305loywqomm",
+                  type: "rollout",
+                } as unknown as FeatureRule,
+              ],
+            },
+            staging: { enabled: false, rules: [] },
+            production: { enabled: false, rules: [] },
+          };
+          feature.dateUpdated = subWeeks(new Date(), 3);
+          expect(testStale({ feature })).toMatchObject({
+            stale: true,
+            reason: "rules-one-sided",
           });
         });
       });
@@ -1345,6 +1378,50 @@ describe("isFeatureStale", () => {
         });
       });
     });
+
+    describe("and the dependent has an active draft", () => {
+      it("is not stale", () => {
+        feature.dateUpdated = subWeeks(new Date(), 3);
+        features[1].dateUpdated = subWeeks(new Date(), 3);
+        features[1].environmentSettings = {
+          production: { enabled: false, rules: [] },
+        };
+        expect(
+          testStale({
+            feature,
+            features,
+            draftDates: new Map([["dependent", subWeeks(new Date(), 1)]]),
+          }),
+        ).toMatchObject({ stale: false, reason: "has-dependents" });
+      });
+    });
+
+    describe("and a stale dependent is reached by two paths", () => {
+      it("is stale", () => {
+        const dependsOn = (
+          id: string,
+          prereqs: string[],
+        ): FeatureInterface => ({
+          ...cloneDeep(feature),
+          id,
+          prerequisites: prereqs.map((p) => ({ id: p, condition: "{}" })),
+        });
+        const graph = [
+          feature,
+          dependsOn("b", ["feature-123"]),
+          dependsOn("c", ["feature-123"]),
+          dependsOn("d", ["b", "c"]),
+        ];
+        graph.forEach((f) => {
+          f.dateUpdated = subWeeks(new Date(), 3);
+          f.environmentSettings = { production: { enabled: true, rules: [] } };
+        });
+        expect(testStale({ feature, features: graph })).toMatchObject({
+          stale: true,
+          reason: "no-rules",
+        });
+      });
+    });
   });
 
   describe("envResults per-environment staleness", () => {
@@ -1365,6 +1442,15 @@ describe("isFeatureStale", () => {
       expect(result.envResults).toMatchObject({
         staging: { stale: true, reason: "toggled-off" },
       });
+    });
+
+    it("reports an abandoned draft on a flag disabled everywhere", () => {
+      feature.environmentSettings = {
+        prod: { enabled: false, rules: [] },
+      };
+      expect(
+        testStale({ feature, mostRecentDraftDate: subMonths(new Date(), 2) }),
+      ).toMatchObject({ stale: true, reason: "abandoned-draft" });
     });
 
     it("sets evaluatesTo to defaultValue for no-rules envs", () => {
@@ -1565,6 +1651,290 @@ describe("isFeatureStale", () => {
       expect(result.envResults.prod).toMatchObject({
         stale: false,
         reason: "active-experiment",
+      });
+    });
+
+    it("prefers active-experiment over temp-rollout when both kinds of experiment rules are reachable in the same env", () => {
+      const experiments = [
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+        }),
+        genMockExperiment({ id: "exp_live", status: "running" }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_done",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_live",
+              id: "rule_live",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: false,
+        reason: "active-experiment",
+      });
+    });
+
+    it("still reports a temp rollout that sits after a running experiment", () => {
+      const experiments = [
+        genMockExperiment({ id: "exp_live", status: "running" }),
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+        }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_live",
+              id: "rule_live",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_done",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: false,
+        reason: "active-experiment",
+        tempRollout: "temp-rollout",
+      });
+    });
+
+    it("sets reason to temp-rollout when env has a rule referencing a stopped experiment still in the payload", () => {
+      const experiments = [
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+        }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_1",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: false,
+        reason: "temp-rollout",
+        tempRollout: "temp-rollout",
+      });
+      // The mock phase targets a country, so the value is not deterministic.
+      expect(result.envResults.prod.evaluatesTo).toBeUndefined();
+    });
+
+    it("sets reason to old-temp-rollout when the stopped experiment ended more than 30 days ago", () => {
+      const experiments = [
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+          phases: [
+            {
+              coverage: 1,
+              dateStarted: "2023-08-05T05:27:00Z",
+              dateEnded: "2023-09-05T05:27:00Z",
+              variationWeights: [0.5, 0.5],
+              namespace: { enabled: false, name: "", range: [0, 1] },
+              condition: "",
+              name: "Main",
+              reason: "",
+              seed: "seed",
+            },
+          ],
+        }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_1",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: true,
+        reason: "old-temp-rollout",
+        tempRollout: "old-temp-rollout",
+        evaluatesTo: "true",
+      });
+    });
+
+    it("keeps an env non-stale when its old temp rollout still targets a subset of users", () => {
+      const experiments = [
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+          phases: [
+            {
+              coverage: 0.2,
+              dateStarted: "2023-08-05T05:27:00Z",
+              dateEnded: "2023-09-05T05:27:00Z",
+              variationWeights: [0.5, 0.5],
+              namespace: { enabled: false, name: "", range: [0, 1] },
+              condition: '{"country": "US"}',
+              name: "Main",
+              reason: "",
+              seed: "seed",
+            },
+          ],
+        }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_1",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: false,
+        reason: "has-rules",
+        tempRollout: "old-temp-rollout",
+      });
+      expect(result.envResults.prod.evaluatesTo).toBeUndefined();
+    });
+
+    it("keeps an env with an old temp rollout non-stale when other rules do real work, but still reports the rollout", () => {
+      const experiments = [
+        genMockExperiment({
+          id: "exp_done",
+          status: "stopped",
+          excludeFromPayload: false,
+          releasedVariationId: "v1",
+          phases: [
+            {
+              coverage: 1,
+              dateStarted: "2023-08-05T05:27:00Z",
+              dateEnded: "2023-09-05T05:27:00Z",
+              variationWeights: [0.5, 0.5],
+              namespace: { enabled: false, name: "", range: [0, 1] },
+              condition: "",
+              name: "Main",
+              reason: "",
+              seed: "seed",
+            },
+          ],
+        }),
+      ];
+      feature.environmentSettings = {
+        prod: {
+          enabled: true,
+          rules: [
+            {
+              type: "experiment-ref",
+              enabled: true,
+              description: "",
+              experimentId: "exp_done",
+              id: "rule_1",
+              variations: [
+                { variationId: "v1", value: "true" },
+                { variationId: "v2", value: "false" },
+              ],
+            },
+            {
+              type: "force",
+              enabled: true,
+              description: "",
+              id: "rule_2",
+              value: "true",
+              condition: '{"country": "US"}',
+            },
+          ],
+        },
+      };
+      const result = testStale({ feature, experiments });
+      expect(result.envResults.prod).toMatchObject({
+        stale: false,
+        reason: "has-rules",
+        tempRollout: "old-temp-rollout",
       });
     });
 

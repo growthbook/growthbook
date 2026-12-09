@@ -17,14 +17,19 @@ import {
   LicenseMetaData,
   LicenseUserCodes,
   makeOrgLimits,
+  DEFAULT_ORG_LIMITS,
+  isOrbPaymentPastDue,
+  OrgLimits,
   OrgLimitsAccessor,
+  planTierFor,
   SubscriptionInfo,
 } from "shared/enterprise";
 import { StripeAddress, TaxIdType } from "shared/types/subscriptions";
+import { EventForwarderSinkType } from "shared/types/event-forwarder";
+import type { EventForwarderStatusResponse } from "shared/validators";
 import {
   OrganizationInterface,
   OrgMemberInfo,
-  type SDKAttributeSchema,
 } from "shared/types/organization";
 import { fetch } from "back-end/src/util/http.util";
 import { LicenseServerError } from "back-end/src/util/errors";
@@ -72,7 +77,9 @@ export function getSubscriptionFromLicense(
     billingPlatform: orbSub ? "orb" : "stripe",
     externalId: sub.id,
     trialEnd: sub.trialEnd,
-    status: getStripeSubscriptionStatus(sub.status),
+    status: isOrbPaymentPastDue(license)
+      ? "past_due"
+      : getStripeSubscriptionStatus(sub.status),
     hasPaymentMethod: !!sub.hasPaymentMethod,
     nextBillDate: new Date((sub.current_period_end || 0) * 1000).toDateString(),
     dateToBeCanceled: new Date((sub.cancel_at || 0) * 1000).toDateString(),
@@ -80,6 +87,9 @@ export function getSubscriptionFromLicense(
     pendingCancelation: sub.status !== "canceled" && !!sub.cancel_at_period_end,
     isVercelIntegration: !!license.vercelInstallationId,
     stripeCustomerId: license.stripeCustomerId,
+    pastDueUntil: license.paymentFailure?.downgradeAt
+      ? new Date(license.paymentFailure.downgradeAt).toISOString()
+      : undefined,
   };
 }
 
@@ -124,7 +134,7 @@ export function isActiveSubscriptionStatus(
   return ["active", "trialing", "past_due"].includes(status || "");
 }
 
-// This returns the actual plan the organzation is on.  If you would prefer to know
+// This returns the actual plan the organization is on.  If you would prefer to know
 // what plan the organization is effectively on (taking into account downgrades)
 // use getEffectiveAccountPlan() instead.
 export function getAccountPlan(org: MinimalOrganization): AccountPlan {
@@ -416,6 +426,22 @@ export async function getPortalUrlFromServer(
     url,
     body: JSON.stringify({
       organizationId,
+      cloudSecret: process.env.CLOUD_SECRET,
+    }),
+  });
+}
+
+export async function postNpsResponseToLicenseServer(response: {
+  email: string;
+  score: number;
+  feedback: string;
+  respondedAt: string;
+}) {
+  const url = `${LICENSE_SERVER_URL}nps/response`;
+  return callLicenseServer({
+    url,
+    body: JSON.stringify({
+      ...response,
       cloudSecret: process.env.CLOUD_SECRET,
     }),
   });
@@ -808,7 +834,7 @@ export async function licenseInit(
         new Date(mongoCache.dateUpdated) < oneWeekAgo
       ) {
         // It is time to update the license data from the server.
-        // However when hitting a page we often make many simulataneous requests
+        // However when hitting a page we often make many simultaneous requests
         // By acquiring a lock we make sure to only call the license server once, the remaining
         // calls will be able to read from the cache.
         await lock.acquire(key, async () => {
@@ -1064,13 +1090,20 @@ export function getEffectiveAccountPlan(org: MinimalOrganization): AccountPlan {
 // Raw plan limits only — does NOT honor the pricing-limits flag's kill switch.
 // Enforcement paths must use getEffectiveOrgLimits (services/plan-limits.ts).
 export function getOrgLimits(
-  org: MinimalOrganization & Pick<OrganizationInterface, "limits">,
+  org: MinimalOrganization &
+    Pick<OrganizationInterface, "limits" | "dateCreated">,
+  planLimitsOverride?: OrgLimits,
 ): OrgLimitsAccessor {
+  const effectivePlan = getEffectiveAccountPlan(org);
+  const tier = planTierFor(effectivePlan);
   return makeOrgLimits({
-    effectivePlan: getEffectiveAccountPlan(org),
+    effectivePlan,
     orgLimits: org.limits,
+    orgDateCreated: org.dateCreated,
     licenseLimits: getLicense(org.licenseKey || process.env.LICENSE_KEY)
       ?.limits,
+    planLimits:
+      planLimitsOverride ?? (tier ? DEFAULT_ORG_LIMITS[tier] : undefined),
   });
 }
 
@@ -1137,34 +1170,21 @@ type EventForwarderLicenseProvisionBaseParams = {
   organizationId: string;
   datasourceId: string;
   topic: string;
-  attributeSchema: SDKAttributeSchema;
   connectorName?: string;
   connectorId?: string;
 };
 
 export type EventForwarderLicenseProvisionParams =
   | (EventForwarderLicenseProvisionBaseParams & {
-      sinkType: "bigquery";
-      bigqueryProjectId: string;
-      tablePrefix: string;
-      bigqueryDataset: string;
-      serviceAccountKeyJson: string;
+      sinkType: "bigquery" | "snowflake";
     })
-  | (EventForwarderLicenseProvisionBaseParams & {
-      sinkType: "snowflake";
-      snowflake: {
-        tablePrefix: string;
-        account: string;
-        accessUrl?: string;
-        username: string;
-        database: string;
-        schema: string;
-        privateKey: string;
-        privateKeyPassword?: string;
-        role?: string;
-        warehouse?: string;
-      };
-    });
+  // Zerobus sink: creds stay in the encrypted config doc.
+  | {
+      sinkType: "databricks";
+      organizationId: string;
+      datasourceId: string;
+      region: "us-east-1" | "eu-west-1";
+    };
 
 export async function postProvisionEventForwarderToLicenseServer(
   params: EventForwarderLicenseProvisionParams,
@@ -1182,27 +1202,12 @@ export async function postProvisionEventForwarderToLicenseServer(
 export async function postTeardownEventForwarderToLicenseServer(params: {
   organizationId: string;
   datasourceId: string;
-  sinkType: "bigquery" | "snowflake";
+  sinkType: EventForwarderSinkType;
   topic?: string;
   connectorName?: string;
   connectorId?: string;
 }): Promise<{ ok: true }> {
   const url = `${LICENSE_SERVER_URL}event-forwarder/teardown`;
-  return callLicenseServer({
-    url,
-    body: JSON.stringify({
-      ...params,
-      cloudSecret: process.env.CLOUD_SECRET,
-    }),
-  });
-}
-
-export async function postPauseEventForwarderToLicenseServer(params: {
-  organizationId: string;
-  datasourceId: string;
-  connectorName: string;
-}): Promise<{ ok: true }> {
-  const url = `${LICENSE_SERVER_URL}event-forwarder/pause`;
   return callLicenseServer({
     url,
     body: JSON.stringify({
@@ -1234,11 +1239,16 @@ export type EventForwarderLicenseConnectorPhase =
   | "paused";
 
 export type EventForwarderLicenseConnectorStatus = {
-  confluentState: string;
   phase: EventForwarderLicenseConnectorPhase;
   message?: string;
-  taskErrors?: { id: number; state: string; trace?: string }[];
-};
+} & Pick<
+  EventForwarderStatusResponse,
+  | "backlogCount"
+  | "replaying"
+  | "replayedCount"
+  | "erroredAt"
+  | "backlogCountedAt"
+>;
 
 export async function postRestartEventForwarderToLicenseServer(params: {
   organizationId: string;
@@ -1271,35 +1281,12 @@ export async function postEventForwarderStatusToLicenseServer(params: {
 }
 
 /** Payload for central-license-server `POST .../event-forwarder/update-credentials`. */
-export type EventForwarderLicenseUpdateCredentialsParams =
-  | {
-      organizationId: string;
-      datasourceId: string;
-      connectorName: string;
-      sinkType: "bigquery";
-      bigqueryProjectId: string;
-      bigqueryDataset: string;
-      tablePrefix: string;
-      serviceAccountKeyJson: string;
-    }
-  | {
-      organizationId: string;
-      datasourceId: string;
-      connectorName: string;
-      sinkType: "snowflake";
-      snowflake: {
-        tablePrefix: string;
-        account: string;
-        accessUrl?: string;
-        username: string;
-        database: string;
-        schema: string;
-        privateKey: string;
-        privateKeyPassword?: string;
-        role?: string;
-        warehouse?: string;
-      };
-    };
+export type EventForwarderLicenseUpdateCredentialsParams = {
+  organizationId: string;
+  datasourceId: string;
+  connectorName: string;
+  sinkType: EventForwarderSinkType;
+};
 
 export async function postUpdateEventForwarderCredentialsToLicenseServer(
   params: EventForwarderLicenseUpdateCredentialsParams,

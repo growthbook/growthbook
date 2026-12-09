@@ -10,6 +10,7 @@ import {
   onHidden,
   onVisible,
 } from "../src";
+import { advanceClock, useFrozenClock } from "./helpers/frozenClock";
 
 /* eslint-disable */
 const { webcrypto } = require("node:crypto");
@@ -111,6 +112,7 @@ describe("feature-repo", () => {
   });
   afterEach(async () => {
     await clearCache();
+    jest.useRealTimers();
   });
 
   it("debounces fetch requests", async () => {
@@ -160,6 +162,7 @@ describe("feature-repo", () => {
   });
 
   it("prefetches", async () => {
+    useFrozenClock();
     const apiPayload = {
       features: {
         foo: {
@@ -193,6 +196,7 @@ describe("feature-repo", () => {
   });
 
   it("uses cache and can refresh manually", async () => {
+    useFrozenClock();
     // Value from api is "initial"
     const features = {
       foo: {
@@ -255,8 +259,8 @@ describe("feature-repo", () => {
     await growthbook.refreshFeatures();
     expect(f.mock.calls.length).toEqual(1);
 
-    // Wait a bit for cache to become stale and refresh again
-    await sleep(100);
+    // Move past staleTTL so the cache is stale and refresh again
+    advanceClock(150);
     await growthbook.refreshFeatures();
     expect(f.mock.calls.length).toEqual(2);
 
@@ -293,6 +297,7 @@ describe("feature-repo", () => {
   });
 
   it("uses localStorage cache", async () => {
+    useFrozenClock();
     await seedLocalStorage();
 
     const data = {
@@ -318,8 +323,8 @@ describe("feature-repo", () => {
 
     expect(f.mock.calls.length).toEqual(0);
 
-    // Wait for localStorage entry to expire and refresh features
-    await sleep(120);
+    // Expire the localStorage entry and refresh features
+    advanceClock(120);
     await growthbook.refreshFeatures();
     expect(f.mock.calls.length).toEqual(1);
     expect(growthbook.evalFeature("foo").value).toEqual("api");
@@ -329,9 +334,9 @@ describe("feature-repo", () => {
       )[0][1].staleAt,
     ).getTime();
 
-    // Wait for localStorage entry to expire again
+    // Expire the localStorage entry again
     // Since the payload didn't change, make sure it updates localStorage staleAt flag
-    await sleep(120);
+    advanceClock(120);
     await growthbook.refreshFeatures();
     expect(f.mock.calls.length).toEqual(2);
     expect(growthbook.evalFeature("foo").value).toEqual("api");
@@ -345,7 +350,7 @@ describe("feature-repo", () => {
     // If api has a new version, refreshFeatures should pick it up
     data.features.foo.defaultValue = "new";
     data.dateUpdated = "2020-02-01T00:00:00Z";
-    await sleep(120);
+    advanceClock(120);
     await growthbook.refreshFeatures();
     expect(f.mock.calls.length).toEqual(3);
     expect(growthbook.evalFeature("foo").value).toEqual("new");
@@ -367,6 +372,7 @@ describe("feature-repo", () => {
   });
 
   it("restores SSE state from cache", async () => {
+    useFrozenClock();
     await seedLocalStorage(true);
 
     const [f, cleanup] = mockApi(
@@ -426,6 +432,7 @@ describe("feature-repo", () => {
   });
 
   it("prefetches with SSE", async () => {
+    useFrozenClock();
     const apiPayload = {
       features: {
         foo: {
@@ -1561,6 +1568,7 @@ describe("feature-repo", () => {
   });
 
   it("handles super long API requests gracefully", async () => {
+    useFrozenClock();
     const [f, cleanup] = mockApi(
       {
         features: {
@@ -1661,6 +1669,61 @@ describe("feature-repo", () => {
     cleanup();
   });
 
+  it("uses fallbackPayload when the fetch times out or fails", async () => {
+    await clearCache();
+    const fallbackPayload = { features: { foo: { defaultValue: "bundled" } } };
+    const payload = { features: { foo: { defaultValue: "api" } } };
+
+    // Timeout: the late response only updates the cache, same as without a fallback
+    const [, cleanup] = mockApi(payload, false, 100);
+    const growthbook = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+    });
+    const res = await growthbook.init({ timeout: 20, fallbackPayload });
+    expect(res.success).toEqual(false);
+    expect(res.source).toEqual("timeout");
+    expect(growthbook.getFeatureValue("foo", "")).toEqual("bundled");
+    await sleep(200);
+    expect(growthbook.getFeatureValue("foo", "")).toEqual("bundled");
+    growthbook.destroy();
+    cleanup();
+    await clearCache();
+
+    // Error, for both client types
+    const [, cleanup2] = mockApi(null);
+    const growthbook2 = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+    });
+    const res2 = await growthbook2.init({ fallbackPayload });
+    expect(res2.source).toEqual("error");
+    expect(growthbook2.getFeatureValue("foo", "")).toEqual("bundled");
+    growthbook2.destroy();
+
+    const client = new GrowthBookClient({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+    });
+    await client.init({ fallbackPayload });
+    expect(client.getFeatureValue("foo", "", {})).toEqual("bundled");
+    client.destroy();
+    cleanup2();
+    await clearCache();
+
+    // Network success: fallback is ignored
+    const [, cleanup3] = mockApi(payload);
+    const growthbook3 = new GrowthBook({
+      apiHost: "https://fakeapi.sample.io",
+      clientKey: "qwerty1234",
+    });
+    const res3 = await growthbook3.init({ fallbackPayload });
+    expect(res3.source).toEqual("network");
+    expect(growthbook3.getFeatureValue("foo", "")).toEqual("api");
+    growthbook3.destroy();
+    cleanup3();
+  });
+
   it("handles errors with init", async () => {
     const [f, cleanup] = mockApi(null);
 
@@ -1710,7 +1773,7 @@ describe("feature-repo", () => {
     cleanup();
   });
 
-  it("Handles SSE errors gracefuly", async () => {
+  it("Handles SSE errors gracefully", async () => {
     const [f, cleanup] = mockApi(
       {
         features: {

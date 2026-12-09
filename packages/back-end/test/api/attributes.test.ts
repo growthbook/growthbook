@@ -105,6 +105,32 @@ describe("attributes API", () => {
     });
   });
 
+  it("lists archived attributes only when asked", async () => {
+    setReqContext({
+      org: {
+        settings: {
+          attributeSchema: [
+            { property: "live", datatype: "string" },
+            { property: "old", datatype: "string", archived: true },
+          ],
+        },
+      },
+      permissions: {
+        canReadMultiProjectResource: () => true,
+      },
+    });
+
+    const list = async (query: string) =>
+      (
+        await request(app)
+          .get(`/api/v1/attributes${query}`)
+          .set("Authorization", "Bearer foo")
+      ).body.attributes.map((a: { property: string }) => a.property);
+
+    expect(await list("")).toEqual(["live"]);
+    expect(await list("?includeArchived=true")).toEqual(["live", "old"]);
+  });
+
   it("can delete attributes", async () => {
     setReqContext({
       models: {
@@ -953,7 +979,7 @@ describe("attributes API", () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
-      message: "Attribute property cannot empty!",
+      message: "Attribute property cannot be empty!",
     });
     expect(updateOrganization).not.toHaveBeenCalled();
     expect(auditMock).not.toHaveBeenCalled();

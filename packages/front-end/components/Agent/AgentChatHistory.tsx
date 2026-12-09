@@ -1,123 +1,138 @@
-import React, { useCallback } from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiClockCounterClockwise } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
-import useApi from "@/hooks/useApi";
+import { Box, Flex } from "@radix-ui/themes";
+import {
+  PiCaretDownBold,
+  PiChatCircleDots,
+  PiPlus,
+  PiSparkleBold,
+} from "react-icons/pi";
 import Text from "@/ui/Text";
+import Button from "@/ui/Button";
 import {
   DropdownMenu,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
-import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
-
-const MENU_WIDTH = 300;
-// Menu width minus item + viewport padding. The menu's built-in ScrollArea
-// viewport is max-content sized, so a nowrap title needs a hard cap to
-// truncate instead of widening the menu.
-const TITLE_MAX_WIDTH = MENU_WIDTH - 48;
+import { AGENT_PANEL_PORTAL_Z_INDEX } from "./AgentPanelContext";
+import ConversationHistoryList, {
+  HISTORY_MENU_WIDTH,
+  useConversationHistory,
+} from "./ConversationHistoryList";
+import styles from "./AgentChatHistory.module.scss";
 
 interface AgentChatHistoryProps {
   activeConversationId: string;
   /** Switch the panel to a previously persisted conversation. */
   onSelect: (id: string) => void;
+  onNewChat: () => void;
+  /** No new conversations (e.g. at the usage limit). */
+  newChatDisabled?: boolean;
 }
 
 /**
- * Clock-icon dropdown in the agent panel header listing the user's recent
- * conversations (newest-first). Selecting one loads it into the panel. The
- * list is refetched each time the menu opens so freshly persisted chats
- * appear without a manual refresh.
+ * The agent panel header's title: a dropdown to start a new conversation or
+ * open a recent one (newest-first). The list is refetched each time the menu
+ * opens so freshly persisted chats appear without a manual refresh.
  */
 export default function AgentChatHistory({
   activeConversationId,
   onSelect,
+  onNewChat,
+  newChatDisabled = false,
 }: AgentChatHistoryProps) {
-  const { data, mutate } = useApi<{ conversations: ConversationSummary[] }>(
-    "/agent/chat",
-  );
-  const conversations = data?.conversations ?? [];
+  const { conversations, groups, onOpenChange } = useConversationHistory();
 
-  const handleOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) void mutate();
-    },
-    [mutate],
-  );
+  const currentTitle =
+    conversations.find((c) => c.conversationId === activeConversationId)
+      ?.title || "New Conversation";
 
   return (
     <DropdownMenu
-      onOpenChange={handleOpenChange}
-      menuPlacement="end"
-      menuWidth={MENU_WIDTH}
-      menuMaxHeight={360}
+      onOpenChange={onOpenChange}
+      menuPlacement="start"
+      menuWidth={HISTORY_MENU_WIDTH}
+      menuMaxHeight={420}
+      menuZIndex={AGENT_PANEL_PORTAL_Z_INDEX}
+      variant="soft"
       trigger={
-        <IconButton
+        // Pulled left by its 12px padding, so its text lines up with the content
+        // below.
+        <Button
           variant="ghost"
-          size="1"
-          title="Chat history"
-          aria-label="Chat history"
+          color="gray"
+          size="md"
+          icon={<PiCaretDownBold size={12} />}
+          iconPosition="right"
+          className={styles.titleButton}
+          aria-label={`${currentTitle}. Conversations: start a new one or open a recent one`}
+          style={{
+            maxWidth: "100%",
+            // Shifted, not a margin: the app forces ghost buttons'
+            // margins to 0 (.rt-Button.rt-variant-ghost, !important).
+            position: "relative",
+            left: "calc(-1 * var(--space-3))",
+            color: "var(--slate-12)",
+          }}
         >
-          <PiClockCounterClockwise size={16} />
-        </IconButton>
+          {/* On one line with the title: Button wraps its children, where they'd
+            stack. */}
+          <Flex as="span" align="center" gap="2" minWidth="0">
+            <PiSparkleBold
+              size={16}
+              aria-hidden="true"
+              style={{ flexShrink: 0 }}
+            />
+            <span
+              style={{
+                display: "block",
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                fontWeight: 500,
+              }}
+            >
+              {currentTitle}
+            </span>
+          </Flex>
+        </Button>
       }
     >
-      <DropdownMenuLabel>Chat history</DropdownMenuLabel>
+      <DropdownMenuItem
+        onClick={onNewChat}
+        disabled={newChatDisabled}
+        style={{ padding: "8px 10px" }}
+      >
+        <Flex align="center" gap="2">
+          <PiPlus size={14} aria-hidden="true" />
+          New Conversation
+        </Flex>
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {conversations.length === 0 ? (
-        <Box px="3" py="2">
-          <Text size="sm" color="text-low">
-            No previous chats yet.
-          </Text>
-        </Box>
-      ) : (
-        <>
-          {conversations.map((conv, idx) => {
-            const isActive = conv.conversationId === activeConversationId;
-            const isLast = idx === conversations.length - 1;
-            return (
-              <DropdownMenuItem
-                key={conv.conversationId}
-                onClick={() => onSelect(conv.conversationId)}
-                style={{
-                  height: "auto",
-                  minWidth: 0,
-                  maxWidth: "100%",
-                  overflow: "hidden",
-                  padding: "5px 10px",
-                  borderRadius: 0,
-                  borderBottom: isLast ? undefined : "1px solid var(--gray-a3)",
-                }}
-              >
-                <Flex
-                  direction="column"
-                  gap="0"
-                  style={{ minWidth: 0, width: "100%", overflow: "hidden" }}
-                >
-                  <Box style={{ maxWidth: TITLE_MAX_WIDTH }}>
-                    <Text
-                      as="div"
-                      size="sm"
-                      weight={isActive ? "semibold" : "medium"}
-                      truncate
-                      title={conv.title || "Untitled"}
-                    >
-                      {conv.title || "Untitled"}
-                    </Text>
-                  </Box>
-                  {/* Opacity, not a text color, so it flips with the item's highlight. */}
-                  <Box style={{ marginTop: 2, opacity: 0.7 }}>
-                    <Text as="div" size="sm">
-                      {formatShortAgo(conv.createdAt)}
-                    </Text>
-                  </Box>
-                </Flex>
-              </DropdownMenuItem>
-            );
-          })}
-        </>
-      )}
+      <ConversationHistoryList
+        groups={groups}
+        activeConversationId={activeConversationId}
+        onSelect={onSelect}
+        emptyState={
+          <Flex direction="column" align="center" gap="2" px="4" py="6">
+            <PiChatCircleDots
+              size={24}
+              aria-hidden
+              style={{ color: "var(--slate-10)" }}
+            />
+            <Box style={{ color: "var(--slate-12)" }}>
+              <Text as="div" align="center" size="md" weight="medium">
+                No previous chats
+              </Text>
+            </Box>
+            {/* --slate-11, off the text tokens, so set on the wrapper. */}
+            <Box style={{ color: "var(--slate-11)", maxWidth: 240 }}>
+              <Text as="div" align="center" size="sm">
+                Your conversations will show up here.
+              </Text>
+            </Box>
+          </Flex>
+        }
+      />
     </DropdownMenu>
   );
 }

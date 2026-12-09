@@ -18,6 +18,7 @@ import { useSearch } from "@/services/search";
 import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import DashboardModal from "@/enterprise/components/Dashboards/DashboardModal";
@@ -41,8 +42,11 @@ import {
 } from "@/ui/DropdownMenu";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import Tooltip from "@/components/Tooltip/Tooltip";
+import UITooltip from "@/ui/Tooltip";
 import ShareStatusBadge from "@/components/Report/ShareStatusBadge";
 import LinkButton from "@/ui/LinkButton";
+import DefaultDashboardMenuItems from "@/enterprise/components/Dashboards/DefaultDashboardMenuItems";
+import DefaultDashboardBadge from "@/enterprise/components/Dashboards/DefaultDashboardBadge";
 
 export default function DashboardsPage() {
   const permissionsUtil = usePermissionsUtil();
@@ -249,7 +253,7 @@ export default function DashboardsPage() {
           dashboardId={selectedDashboard.id}
         />
       )}
-      <div className="p-3 container-fluid pagecontents">
+      <div className="container-fluid pagecontents">
         <Flex justify="between" align="center">
           <Flex align="center">
             <h1>Product Analytics Dashboards</h1>
@@ -342,7 +346,7 @@ export default function DashboardsPage() {
                         {items.map((d) => {
                           const isOwner = d.userId === userId;
                           const isAdmin =
-                            permissionsUtil.canManageOrgSettings();
+                            permissionsUtil.canSuperDeleteReport();
                           let canEdit =
                             permissionsUtil.canUpdateGeneralDashboards(d, {});
                           let canDelete =
@@ -385,19 +389,32 @@ export default function DashboardsPage() {
                                 )}
                               </td>
                               <td>
-                                <ShareStatusBadge
-                                  shareLevel={
-                                    d.shareLevel === "published"
-                                      ? "organization"
-                                      : "private"
-                                  }
-                                  editLevel={
-                                    d.editLevel === "private"
-                                      ? "private"
-                                      : "organization"
-                                  }
-                                  isOwner={d.userId === userId}
-                                />
+                                {d.isDraft ? (
+                                  <UITooltip content="Never published. Only you can see this dashboard.">
+                                    <Badge
+                                      variant="soft"
+                                      color="gray"
+                                      label="Draft"
+                                      radius="full"
+                                      tabIndex={0}
+                                    />
+                                  </UITooltip>
+                                ) : (
+                                  <ShareStatusBadge
+                                    shareLevel={
+                                      d.shareLevel === "published"
+                                        ? "organization"
+                                        : "private"
+                                    }
+                                    editLevel={
+                                      d.editLevel === "private"
+                                        ? "private"
+                                        : "organization"
+                                    }
+                                    isOwner={d.userId === userId}
+                                  />
+                                )}
+                                <DefaultDashboardBadge dashboard={d} />
                               </td>
                               <td>
                                 {d && (d.projects || []).length > 0 ? (
@@ -451,17 +468,23 @@ export default function DashboardsPage() {
                                           Duplicate
                                         </DropdownMenuItem>
                                       )}
-                                      <DropdownMenuItem
-                                        disabled={
-                                          !canManageSharingAndEditLevels
-                                        }
-                                        onClick={() => {
-                                          setSelectedDashboard(d);
-                                          setShareModalOpen(true);
-                                        }}
-                                      >
-                                        Share...
-                                      </DropdownMenuItem>
+                                      {!d.isDraft && (
+                                        <DropdownMenuItem
+                                          disabled={
+                                            !canManageSharingAndEditLevels
+                                          }
+                                          onClick={() => {
+                                            setSelectedDashboard(d);
+                                            setShareModalOpen(true);
+                                          }}
+                                        >
+                                          Share...
+                                        </DropdownMenuItem>
+                                      )}
+
+                                      <DefaultDashboardMenuItems
+                                        dashboard={d}
+                                      />
 
                                       {canDelete && (
                                         <>

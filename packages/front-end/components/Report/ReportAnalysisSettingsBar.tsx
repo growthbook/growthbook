@@ -1,12 +1,21 @@
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
-import { getEffectiveLookbackOverride } from "shared/experiments";
-import { getSnapshotAnalysis } from "shared/util";
-import { ago, date, datetime, getValidDate } from "shared/dates";
-import React, { RefObject, useEffect, useMemo, useState } from "react";
+import {
+  getEffectiveLookbackOverride,
+  getSnapshotDataAsOfDate,
+} from "shared/experiments";
+import {
+  resolveAnalysisIdentifierType,
+  getSnapshotAnalysis,
+} from "shared/util";
+import { ago, date, datetime } from "shared/dates";
+import React, { RefObject, useMemo, useState } from "react";
 import { PiEye } from "react-icons/pi";
-import { Box, Text } from "@radix-ui/themes";
-import { startCase } from "lodash";
+import { Box, Flex, Text } from "@radix-ui/themes";
+import {
+  getResultsSubUnitTotal,
+  getUnitDisplayName,
+} from "@/services/experiments";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import DimensionChooser from "@/components/Dimensions/DimensionChooser";
@@ -15,6 +24,7 @@ import { useAuth } from "@/services/auth";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import Metadata from "@/ui/Metadata";
+import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -23,7 +33,7 @@ const numberFormatter = Intl.NumberFormat();
 
 export default function ReportAnalysisSettingsBar({
   report,
-  snapshot: _snapshot,
+  snapshot,
   mutateReport,
   mutateSnapshot,
   ssrPolyfills,
@@ -43,19 +53,6 @@ export default function ReportAnalysisSettingsBar({
   const { apiCall } = useAuth();
 
   const [refreshError, setRefreshError] = useState("");
-  const [snapshot, setSnapshot] = useState<
-    ExperimentSnapshotInterface | undefined
-  >(_snapshot);
-  useEffect(() => {
-    if (
-      _snapshot &&
-      (!snapshot ||
-        getValidDate(_snapshot?.runStarted) >
-          getValidDate(snapshot?.runStarted))
-    ) {
-      setSnapshot(_snapshot);
-    }
-  }, [_snapshot, snapshot]);
 
   const analysis = snapshot
     ? (getSnapshotAnalysis(snapshot) ?? undefined)
@@ -72,9 +69,15 @@ export default function ReportAnalysisSettingsBar({
     report.experimentAnalysisSettings.lookbackOverride,
   );
 
-  const userIdType = datasourceSettings?.queries?.exposure?.find(
-    (e) => e.id === report.experimentAnalysisSettings.exposureQueryId,
-  )?.userIdType;
+  /** The identifier the shown snapshot ran on, not the report's current one. */
+  const userIdType =
+    snapshot?.settings.exposureQueryIdentifierType ??
+    resolveAnalysisIdentifierType(
+      datasourceSettings?.queries?.exposure?.find(
+        (e) => e.id === report.experimentAnalysisSettings.exposureQueryId,
+      ),
+      report.experimentAnalysisSettings.exposureQueryIdentifierType,
+    );
 
   const totalUnits = useMemo(() => {
     let totalUsers = 0;
@@ -84,10 +87,21 @@ export default function ReportAnalysisSettingsBar({
     return totalUsers;
   }, [analysis?.results]);
 
-  // Convert userIdType to display name (e.g. "user_id" -> "User Ids")
-  const unitDisplayName = userIdType
-    ? startCase(userIdType.split("_").join(" ")) + "s"
-    : "Units";
+  const clusterSubUnitIdentifier = snapshot?.settings.isClusterExperiment
+    ? snapshot.settings.clusterSubUnitIdentifier
+    : undefined;
+  // Each subunit falls in one breakdown slice, so summing slices is exact.
+  const totalSubUnits = useMemo(
+    () =>
+      clusterSubUnitIdentifier
+        ? getResultsSubUnitTotal(
+            (analysis?.results ?? []).flatMap((r) => r.variations),
+          )
+        : null,
+    [analysis?.results, clusterSubUnitIdentifier],
+  );
+
+  const unitDisplayName = getUnitDisplayName(userIdType);
 
   const hasData = (analysis?.results?.[0]?.variations?.length ?? 0) > 0;
   const hasMetrics =
@@ -138,14 +152,12 @@ export default function ReportAnalysisSettingsBar({
                   }
                 />
               )}
-              {snapshot.runStarted && (
-                <div className="text-right mt-3">
-                  <Metadata
-                    label="Run date"
-                    value={datetime(snapshot.runStarted)}
-                  />
-                </div>
-              )}
+              <div className="text-right mt-3">
+                <Metadata
+                  label="Run date"
+                  value={datetime(getSnapshotDataAsOfDate(snapshot))}
+                />
+              </div>
             </div>
           }
         />
@@ -206,19 +218,48 @@ export default function ReportAnalysisSettingsBar({
         </div>
         <div className="row flex-grow-1 flex-shrink-0 pt-1 px-2 justify-content-end align-items-center">
           <div className="col-auto mr-2" style={{ fontSize: "12px" }}>
-            <Metadata
-              label={unitDisplayName}
-              value={numberFormatter.format(totalUnits ?? 0)}
-            />
+            {/* A refreshing report points at a snapshot with no results yet. */}
+            {hasData ? (
+              <Flex align="center" gap="4">
+                {/* A cluster's subunits can fall into several breakdown slices,
+                    and report snapshots have no overall result to count from. */}
+                {clusterSubUnitIdentifier && snapshot.dimension ? (
+                  <Metadata
+                    label={unitDisplayName}
+                    value={
+                      <Tooltip content="Cluster counts aren't available when results are broken down by a dimension.">
+                        <span tabIndex={0} style={{ cursor: "help" }}>
+                          —
+                        </span>
+                      </Tooltip>
+                    }
+                    style={{ whiteSpace: "nowrap" }}
+                  />
+                ) : (
+                  <Metadata
+                    label={unitDisplayName}
+                    value={numberFormatter.format(totalUnits ?? 0)}
+                    style={{ whiteSpace: "nowrap" }}
+                  />
+                )}
+                {clusterSubUnitIdentifier && totalSubUnits !== null ? (
+                  <Metadata
+                    label={getUnitDisplayName(clusterSubUnitIdentifier)}
+                    value={numberFormatter.format(totalSubUnits)}
+                    style={{ whiteSpace: "nowrap" }}
+                  />
+                ) : null}
+              </Flex>
+            ) : null}
           </div>
           <div className="col-auto px-0">
-            {hasData && snapshot.runStarted ? (
+            {hasData ? (
               <Box style={{ lineHeight: 1.2, fontSize: "12px" }}>
                 <Text
                   weight="medium"
                   style={{ color: "var(--color-text-mid)" }}
                 >
-                  Updated {ago(snapshot.runStarted ?? "")}
+                  Updated {ago(getSnapshotDataAsOfDate(snapshot))}
                 </Text>
               </Box>
             ) : null}
@@ -234,20 +275,16 @@ export default function ReportAnalysisSettingsBar({
                   await mutateSnapshot();
                 }}
                 model={snapshot}
-                cancelEndpoint={`/report/${report.id}/cancel`}
-                color="outline-primary"
+                cancelEndpoint={`/snapshot/${snapshot.id}/cancel`}
                 radixVariant="soft"
                 onSubmit={async () => {
                   try {
-                    const res = await apiCall<{
-                      snapshot: ExperimentSnapshotInterface;
-                    }>(`/report/${report.id}/refresh`, {
+                    await apiCall(`/report/${report.id}/refresh`, {
                       method: "POST",
                     });
-                    if (res.snapshot) {
-                      setSnapshot(res.snapshot);
-                    }
                     setRefreshError("");
+                    await mutateReport();
+                    await mutateSnapshot();
                   } catch (e) {
                     setRefreshError(e.message);
                   }

@@ -1,8 +1,19 @@
-import type { EventUser } from "shared/validators";
+import { pick, union } from "lodash";
+import type {
+  EventUser,
+  SDKConnectionRevisionSnapshot,
+} from "shared/validators";
 import {
+  CustomHookEntityType,
+  CustomHookErrorDetail,
   CustomHookInterface,
   CustomHookType,
+  HOOK_REVISION_FIELDS,
+  customHookEntityNoun,
+  eventUserIdentity,
   hookEntityType,
+  revisionActor,
+  sdkConnectionHookArgs,
 } from "shared/validators";
 import {
   getConfigAncestorKeys,
@@ -11,7 +22,7 @@ import {
   withConfigExtends,
 } from "shared/util";
 import { CONSTANT_EXTENDS_KEY } from "shared/constants";
-import { teamsForMember } from "shared/permissions";
+import { bypassApprovalPermission, teamsForMember } from "shared/permissions";
 import { coauthorIds, toHookReviewerVerdicts } from "shared/enterprise";
 import {
   buildConstantValueMap,
@@ -21,10 +32,15 @@ import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { ConfigInterface } from "shared/types/config";
 import { ExperimentInterface } from "shared/types/experiment";
-import { SoftWarningError } from "back-end/src/util/errors";
+import { CustomHookError, SoftWarningError } from "back-end/src/util/errors";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { logger } from "back-end/src/util/logger";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { Context } from "back-end/src/models/BaseModel";
+import {
+  hookResultsToGates,
+  type PublishGate,
+} from "back-end/src/revisions/publishGates";
 import {
   expandOrgMembers,
   getContextForAgendaJobByOrgObject,
@@ -62,11 +78,16 @@ export async function runValidateFeatureHooks({
 }
 
 // For hooks that gate on team rather than identity.
-// One member expansion per hook call. Still a member = user, else an API key.
-async function memberDirectory(context: Context) {
+// One member expansion per hook call. Still a member = user, else the actor
+// the revision stored for that identity, such as a key that acted as itself.
+async function memberDirectory(
+  context: Context,
+  revision: Parameters<typeof revisionActor>[0] = {},
+) {
   const members = await expandOrgMembers(context.org.members ?? []);
   const byId = new Map(members.map((m) => [m.id, m]));
   return (userId: string) => {
+    const stored = revisionActor(revision, userId);
     const user: EventUser = byId.has(userId)
       ? {
           type: "dashboard",
@@ -74,7 +95,9 @@ async function memberDirectory(context: Context) {
           name: byId.get(userId)?.name || "",
           email: byId.get(userId)?.email || "",
         }
-      : { type: "api_key", apiKey: userId };
+      : stored?.type === "api_key"
+        ? stored
+        : { type: "api_key", apiKey: userId };
     return {
       user,
       teams: teamsForMember(userId, context.org, context.teams ?? []),
@@ -87,8 +110,9 @@ async function hookAuthorship(
   context: Context,
   authorId: string | undefined,
   contributors: string[] | undefined,
+  revision: Parameters<typeof revisionActor>[0],
 ) {
-  const resolve = await memberDirectory(context);
+  const resolve = await memberDirectory(context, revision);
   return {
     author: authorId ? { userId: authorId, ...resolve(authorId) } : null,
     coauthors: coauthorIds(authorId, contributors).map((id) => ({
@@ -107,7 +131,7 @@ async function withHookRevisionContext<
     | {
         reviews?: { userId: string }[];
         contributors?: string[];
-        createdBy?: { id?: string } | null;
+        createdBy?: EventUser | null;
       }
     | null
     | undefined,
@@ -115,8 +139,9 @@ async function withHookRevisionContext<
   if (!revision) return revision;
   const authorship = await hookAuthorship(
     context,
-    revision.createdBy?.id,
+    eventUserIdentity(revision.createdBy ?? null) ?? undefined,
     revision.contributors,
+    { createdBy: revision.createdBy ?? undefined },
   );
   return {
     ...revision,
@@ -137,6 +162,7 @@ async function hookReviewerVerdicts(
   context: Context,
   reviews: {
     userId: string;
+    user?: EventUser;
     decision: string;
     stale?: boolean;
     dateCreated: Date;
@@ -497,12 +523,33 @@ export type ConfigRevisionHookInput = {
   // Stored as-is; the prep maps them to the feature-shaped entries hooks see.
   reviews: {
     userId: string;
+    user?: EventUser;
     decision: string;
     comment?: string;
     stale?: boolean;
     dateCreated: Date;
   }[];
+  activityLog?: { user?: EventUser }[];
 };
+
+// The `revision` details a hook receives: the stored fields plus who wrote it
+// and each reviewer's verdict. Every entity's hook gets this shape, so one
+// approval policy can be written against all of them.
+async function revisionHookArg(
+  context: Context,
+  revision: ConfigRevisionHookInput,
+) {
+  return {
+    ...pick(revision, HOOK_REVISION_FIELDS),
+    ...(await hookAuthorship(
+      context,
+      revision.authorId,
+      revision.contributors,
+      revision,
+    )),
+    reviews: await hookReviewerVerdicts(context, revision.reviews),
+  };
+}
 
 type ConfigRevisionHookArgs = {
   context: Context;
@@ -525,15 +572,7 @@ async function prepareConfigRevisionHookCall({
   }
   const enriched = await prepareConfigHookArgs(context, config, original);
   const revisionArg = revision
-    ? {
-        ...revision,
-        ...(await hookAuthorship(
-          context,
-          revision.authorId,
-          revision.contributors,
-        )),
-        reviews: await hookReviewerVerdicts(context, revision.reviews),
-      }
+    ? await revisionHookArg(context, revision)
     : null;
   // Args are injected by destructuring, so `revision` must always be bound —
   // an absent key makes `if (revision)` a ReferenceError inside the hook.
@@ -612,14 +651,168 @@ export async function runValidateExperimentHooks({
   );
 }
 
+type SdkConnectionHookInput = {
+  context: Context;
+  sdkConnection: SDKConnectionRevisionSnapshot;
+  original: SDKConnectionRevisionSnapshot | null;
+};
+const sdkConnectionHookCall = ({
+  context,
+  sdkConnection,
+  original,
+}: SdkConnectionHookInput) =>
+  [
+    context,
+    "validateSdkConnection",
+    sdkConnectionHookArgs(sdkConnection),
+    // A move answers to the Projects it leaves and the ones it enters.
+    union(
+      sdkConnection.sdkConnection.projects,
+      original?.sdkConnection.projects,
+    ),
+    sdkConnection.sdkConnection.id,
+    original ? sdkConnectionHookArgs(original) : undefined,
+  ] as const;
+
+export async function runValidateSdkConnectionHooks(
+  input: SdkConnectionHookInput,
+): Promise<void> {
+  return _runCustomHooks(...sdkConnectionHookCall(input));
+}
+
+async function collectValidateSdkConnectionHookResults(
+  input: SdkConnectionHookInput,
+): Promise<CustomHookResults> {
+  return collectCustomHookResults(...sdkConnectionHookCall(input));
+}
+
+// As for Feature Flags: the live connection, and the revision being written
+// with what it proposes.
+type SdkConnectionRevisionHookInput = {
+  context: Context;
+  live: SDKConnectionRevisionSnapshot;
+  // Null for a revision this write creates, which has only its author so far:
+  // a draft, or one a direct write lands already published.
+  revision: ConfigRevisionHookInput | null;
+  direct?: boolean;
+  // The revision is being published, not saved.
+  publishing?: boolean;
+  title?: string;
+  comment?: string;
+  // What the revision proposes once this write lands, and what it proposed
+  // before: live's state, for a new draft and at publish.
+  proposed: SDKConnectionRevisionSnapshot;
+  before: SDKConnectionRevisionSnapshot;
+};
+async function sdkConnectionRevisionHookCall({
+  context,
+  live,
+  revision,
+  direct,
+  publishing,
+  title,
+  comment,
+  proposed,
+  before,
+}: SdkConnectionRevisionHookInput) {
+  if (!customHooksActive(context)) return null;
+  const details = await revisionHookArg(context, {
+    ...(revision ?? {
+      title,
+      comment,
+      authorId: context.actorId,
+      reviews: [],
+    }),
+    // As a Feature revision hook is told: published once it is landing,
+    // whatever status is stored.
+    status: direct || publishing ? "published" : (revision?.status ?? "draft"),
+  });
+  const liveArgs = sdkConnectionHookArgs(live);
+  return [
+    context,
+    "validateSdkConnectionRevision",
+    {
+      ...liveArgs,
+      revision: { ...details, ...sdkConnectionHookArgs(proposed) },
+    },
+    union(live.sdkConnection.projects, proposed.sdkConnection.projects),
+    live.sdkConnection.id,
+    { ...liveArgs, revision: { ...details, ...sdkConnectionHookArgs(before) } },
+  ] as const;
+}
+
+export async function runValidateSdkConnectionRevisionHooks(
+  input: SdkConnectionRevisionHookInput,
+): Promise<void> {
+  const call = await sdkConnectionRevisionHookCall(input);
+  if (call) await _runCustomHooks(...call);
+}
+
+async function collectValidateSdkConnectionRevisionHookResults(
+  input: SdkConnectionRevisionHookInput,
+): Promise<CustomHookResults> {
+  const call = await sdkConnectionRevisionHookCall(input);
+  return call
+    ? collectCustomHookResults(...call)
+    : { hardErrors: [], warnings: [] };
+}
+
+// Both hooks' results for a publish, as its gates.
+export async function collectSdkConnectionPublishHookGates({
+  context,
+  live,
+  revision,
+  proposed,
+}: Pick<
+  SdkConnectionRevisionHookInput,
+  "context" | "live" | "revision" | "proposed"
+>): Promise<PublishGate[]> {
+  const bypass = bypassApprovalPermission("sdk-connection");
+  return [
+    ...hookResultsToGates(
+      await collectValidateSdkConnectionHookResults({
+        context,
+        original: live,
+        sdkConnection: proposed,
+      }),
+      bypass,
+    ),
+    ...hookResultsToGates(
+      await collectValidateSdkConnectionRevisionHookResults({
+        context,
+        live,
+        revision,
+        publishing: true,
+        proposed,
+        before: live,
+      }),
+      bypass,
+    ),
+  ];
+}
+
 // The aggregated custom-hook outcome for one entity change: hard errors (a hook
 // threw — validation-class) and soft warnings (a hook called addWarning —
 // acknowledge-class). Non-throwing so the caller can either throw (the assert
 // wrappers) or emit gates (the REST publish handlers).
 export type CustomHookResults = {
-  hardErrors: string[];
+  hardErrors: CustomHookErrorDetail[];
   warnings: string[];
 };
+
+// Rejections show as written; failures collapse to one retry hint (detail stays in `details`).
+export function customHookErrorMessage(
+  errors: CustomHookErrorDetail[],
+  entityType: CustomHookEntityType,
+): string {
+  const lines = errors.filter((e) => e.rejected).map((e) => e.message);
+  if (errors.some((e) => !e.rejected)) {
+    lines.push(
+      `Validation for this ${customHookEntityNoun[entityType]} failed unexpectedly. Try again, or check with your GrowthBook admins if it keeps happening.`,
+    );
+  }
+  return lines.join("\n");
+}
 
 // Run every matching hook and collect the results without throwing. All hard
 // errors are collected (not short-circuited on the first), so a gate can list them.
@@ -627,7 +820,7 @@ export async function collectCustomHookResults(
   context: Context,
   hookType: CustomHookType,
   functionArgs: Record<string, unknown>,
-  project: string = "",
+  project: string | string[] = "",
   entityId: string = "",
   originalFunctionArgs?: Record<string, unknown>,
   configBases?: { parent?: string; extends?: string[] },
@@ -646,7 +839,7 @@ export async function collectCustomHookResults(
     configBases,
   );
 
-  const hardErrors: string[] = [];
+  const hardErrors: CustomHookErrorDetail[] = [];
   const warnings: string[] = [];
   for (const hook of hooks) {
     const { error, warnings: hookWarnings } = await _runCustomHook(
@@ -666,7 +859,7 @@ async function _runCustomHooks(
   context: Context,
   hookType: CustomHookType,
   functionArgs: Record<string, unknown>,
-  project: string = "",
+  project: string | string[] = "",
   entityId: string = "",
   originalFunctionArgs?: Record<string, unknown>,
   // Staged immediate bases of the target config (config hook types only) —
@@ -689,16 +882,21 @@ async function _runCustomHooks(
   // schema error. This is the assert-path equivalent of the custom-hook gate the
   // REST publish handlers emit.
   // Which family's bypass authority clears a hook rejection depends on WHOSE hook
-  // it is — this runner serves feature, feature-revision, experiment and config
-  // hooks. `hookEntityType` already maps that; experiment hooks have no flag
-  // family, so nothing clears them by permission alone.
+  // it is — this runner serves feature, feature-revision, experiment, config and
+  // SDK Connection hooks. `hookEntityType` already maps that; experiment hooks
+  // have no flag family, so nothing clears them by permission alone.
   const hookFamily = hookEntityType[hookType];
-  const canSkip =
+  const canSkip = () =>
     hookFamily === "feature" || hookFamily === "config"
       ? context.canSkipHooksFor(hookFamily)
-      : false;
-  if (hardErrors.length && !canSkip) {
-    throw new Error(hardErrors.join("\n"));
+      : hookFamily === "sdkConnection"
+        ? context.canSkipHooksFor("sdk-connection")
+        : false;
+  if (hardErrors.length && !canSkip()) {
+    throw new CustomHookError(
+      customHookErrorMessage(hardErrors, hookFamily),
+      hardErrors,
+    );
   }
 
   // Hook warnings are acknowledge-class: bypassable by ignoreWarnings (anyone).
@@ -778,7 +976,8 @@ export function formatCustomHookTestResult(
 
   return {
     success: false,
-    error: result.error || "Unknown error",
+    error:
+      (!result.rejected && result.stack) || result.error || "Unknown error",
     warnings: result.warnings,
     log: result.log,
     suppressed,
@@ -810,13 +1009,25 @@ async function _runCustomHook(
   hook: CustomHookInterface,
   functionArgs: Record<string, unknown>,
   originalFunctionArgs?: Record<string, unknown>,
-): Promise<{ error?: string; warnings: string[] }> {
+): Promise<{ error?: CustomHookErrorDetail; warnings: string[] }> {
   const res = await runInSandbox(hook.code, functionArgs);
 
   if (res.ok) {
     context.models.customHooks.logSuccess(hook);
   } else {
     context.models.customHooks.logFailure(hook);
+    // Users only see a generic message for crashes, so keep the real error in the server logs.
+    if (!res.rejected) {
+      logger.warn(
+        {
+          hookId: hook.id,
+          hookName: hook.name,
+          error: res.error,
+          stack: res.stack,
+        },
+        "Custom hook failed to run",
+      );
+    }
   }
 
   // Only worth a second sandbox run when there's an outcome to suppress.
@@ -833,9 +1044,16 @@ async function _runCustomHook(
       if (errorSuppressed) return { warnings: [] };
     }
 
-    const error =
-      (res.error || "Custom hook error") + (res.log ? `\n${res.log}` : "");
-    return { error, warnings: [] };
+    return {
+      error: {
+        hookName: hook.name,
+        rejected: !!res.rejected,
+        message: res.error || "Custom hook error",
+        ...(res.stack ? { stack: res.stack } : {}),
+        ...(res.log ? { log: res.log } : {}),
+      },
+      warnings: [],
+    };
   }
 
   let warnings = res.warnings;

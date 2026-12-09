@@ -2,8 +2,10 @@ import { getValidDate } from "shared/dates";
 import {
   buildMinimalOrCondition,
   format,
+  quoteColumnIdentifier,
   SQL_ROW_LIMIT,
   stripTrailingSemicolon,
+  getSqlStringRules,
 } from "shared/sql";
 import {
   buildPrevResolvedExpr,
@@ -39,17 +41,23 @@ import {
   ProductAnalyticsResult,
   ProductAnalyticsResultRow,
   FunnelDataset,
+  PopulationDataset,
+  ResolvedExplorationPopulation,
+  dateGranularity,
 } from "../../validators/product-analytics";
-import { FunnelStep } from "../../validators/fact-table";
 import {
   getRowFilterSQL,
   getColumnExpression,
   getFactTableIdColumnExpression,
   getAggregateFilters,
   getFactTableTimestampColumn,
+  isFactCompoundMetric,
   isFactFunnelMetric,
 } from "../../experiments/experiments";
+import { getCappingTailState, FunnelStep } from "../../validators/fact-table";
 import { hasTimestampColumn } from "./utils";
+import { buildJourneySql, transformJourneyRowsToResult } from "./journey-sql";
+import { factTableHasResolvableColumn } from "./columns";
 
 // Internal Type definitions
 type MinimalFactTable = Pick<
@@ -79,34 +87,25 @@ function getTimestampColumnExpression(
   }
   if (!factTable.quoteTimestampColumn) return factTable.timestampColumn;
 
-  return quoteSqlIdentifier(factTable.timestampColumn, helpers);
+  return quoteColumnIdentifier(factTable.timestampColumn, helpers);
 }
 
-function quoteSqlIdentifier(name: string, helpers: SqlDialect): string {
-  const quote = helpers.identifierQuote;
-  const folded =
-    helpers.unquotedIdentifierFold === "upper"
-      ? name.toUpperCase()
-      : helpers.unquotedIdentifierFold === "lower"
-        ? name.toLowerCase()
-        : name;
-  const escaped = folded.split(quote).join(`${quote}${quote}`);
-  return `${quote}${escaped}${quote}`;
-}
+// The metric fields an exploration's SQL reads, so only edits to them bust its cache
+export const EXPLORATION_METRIC_QUERY_FIELDS = [
+  "metricType",
+  "numerator",
+  "denominator",
+  "cappingSettings",
+  "windowSettings",
+  "quantileSettings",
+] as const;
 
 // Funnel fact metrics are excluded: product-analytics explorations describe
 // their own funnels through the funnel dataset, and a funnel fact metric has no
 // numerator column to roll up.
 type MinimalMetric = Pick<
   StandardFactMetricInterface,
-  | "id"
-  | "name"
-  | "metricType"
-  | "numerator"
-  | "denominator"
-  | "cappingSettings"
-  | "windowSettings"
-  | "quantileSettings"
+  "id" | "name" | (typeof EXPLORATION_METRIC_QUERY_FIELDS)[number]
 >;
 interface MinimalDatasourceInterface {
   type?: string;
@@ -125,26 +124,43 @@ function isManagedWarehousePerOrgTable(path: string): boolean {
   const table = path.replace(/`/g, "").split(".").pop()?.trim().toLowerCase();
   return table !== undefined && MANAGED_WAREHOUSE_PER_ORG_TABLES.has(table);
 }
-interface MetricWithMetadata {
-  metric: MinimalMetric;
-  unit?: string;
-  index: number;
-  useDenominator?: boolean;
-}
+// What a series contributes to the result:
+// - value: a returned value (a metric, or a fact table / data source / Population value)
+// - denominator: the denominator half of a ratio metric
+// - populationCount: the Population's member count, reported as each row's
+//   `populationCount` rather than returned as a value
+type SeriesRole = "value" | "denominator" | "populationCount";
+type Series =
+  | {
+      role: "value" | "denominator";
+      metric: MinimalMetric;
+      unit?: string;
+      // The series' position in the result
+      index: number;
+    }
+  | {
+      role: "populationCount";
+      metric: MinimalMetric;
+      unit: string;
+    };
 interface FactTableGroup {
   index: number;
   factTable: MinimalFactTable;
-  metrics: MetricWithMetadata[];
+  series: Series[];
   units: string[];
 }
-interface MetricData {
+interface SeriesData {
+  role: SeriesRole;
   unit: string | null;
   alias: string;
   percentileCapValueExpr: string | null;
+  /** Same column basis as `percentileCapValueExpr`; used for lower-tail percentile caps. */
+  percentileLowerCapValueExpr: string | null;
   eventValueExpr: string;
   unitAggregationExpr: string | null;
   rollupAggregationExpr: string;
   rollupCountExpr: string | null;
+  presenceExpr: string | null;
 }
 interface DimensionData {
   alias: string;
@@ -154,7 +170,7 @@ interface CTE {
   name: string;
   sql: string;
 }
-interface DateRange {
+export interface DateRange {
   startDate: Date;
   endDate: Date;
 }
@@ -163,7 +179,11 @@ function assertNever(value: never): never {
   throw new Error(`Unexpected value: ${value}`);
 }
 
-function getMetricAliases(index: number) {
+// The Population count series has a fixed alias, so its columns are found by
+// name rather than by position among the series.
+const POPULATION_COUNT_ALIAS = "population_count";
+
+function getSeriesAliases(index: number) {
   return {
     base: `m${index}`,
     numerator: `m${index}_numerator`,
@@ -171,16 +191,33 @@ function getMetricAliases(index: number) {
   };
 }
 
+function getSeriesAlias(series: Series): string {
+  switch (series.role) {
+    case "value":
+      return getSeriesAliases(series.index).base;
+    case "denominator":
+      return getSeriesAliases(series.index).denominator;
+    case "populationCount":
+      return POPULATION_COUNT_ALIAS;
+  }
+  return assertNever(series);
+}
+
+// The rollup column holding a series' value
+function getValueColumn(alias: string): string {
+  return alias.endsWith("_denominator") ? alias : `${alias}_numerator`;
+}
+
 // Helpers to convert to internal types
-function getMetricsAndUnitsFromValues(
+function getSeriesAndUnitsFromValues(
   values:
     | FactTableDataset["values"]
     | DataSourceDataset["values"]
     | SqlDataset["values"],
-): { metrics: MetricWithMetadata[]; units: string[] } {
+): { series: Series[]; units: string[] } {
   const units = new Set<string>();
 
-  const metrics: MetricWithMetadata[] = [];
+  const series: Series[] = [];
   let index = 0;
   for (const value of values) {
     const metric = createSimpleMetric(
@@ -189,10 +226,11 @@ function getMetricsAndUnitsFromValues(
       value.rowFilters,
       value.name,
     );
-    metrics.push({
+    series.push({
       metric,
       index: index++,
       unit: value.unit || undefined,
+      role: "value",
     });
 
     if (value.unit) {
@@ -200,18 +238,96 @@ function getMetricsAndUnitsFromValues(
     }
   }
 
-  return { metrics, units: Array.from(units) };
+  return { series, units: Array.from(units) };
 }
+// A population as a distinct-units count with an optional aggregate filter.
+// Used for population previews and for a metric dataset's population.
+function createPopulationMetric(
+  population: Omit<ResolvedExplorationPopulation, "unit">,
+  id: string,
+  name: string,
+): MinimalMetric {
+  const metric = createSimpleMetric(
+    "unit_count",
+    null,
+    population.rowFilters,
+    name,
+  );
+  return {
+    ...metric,
+    id,
+    numerator: {
+      ...metric.numerator,
+      factTableId: population.source.factTableId,
+      ...(population.aggregateFilter && population.aggregateFilterColumn
+        ? {
+            aggregateFilter: population.aggregateFilter,
+            aggregateFilterColumn: population.aggregateFilterColumn,
+          }
+        : {}),
+    },
+  };
+}
+
+// The Population count series, placed after a metric dataset's other series.
+function createPopulationCountSeries(
+  population: ResolvedExplorationPopulation,
+): Series {
+  return {
+    metric: createPopulationMetric(population, "population", "Population"),
+    unit: population.unit,
+    role: "populationCount",
+  };
+}
+
+// Each population value is a distinct-units count with an optional aggregate
+// filter. The aggregate filter is applied per unit within each dimension
+// bucket (e.g. per day), not across the whole date range.
+function getPopulationFactTableGroups(
+  dataset: PopulationDataset,
+  factTableMap: FactTableMap,
+): FactTableGroup[] {
+  const groups: Record<string, FactTableGroup> = {};
+  dataset.values.forEach((value, index) => {
+    if (!value.unit) {
+      throw new Error("Population unit is required");
+    }
+    const factTable = factTableMap.get(value.source.factTableId);
+    if (!factTable) {
+      throw new Error(`Fact table ${value.source.factTableId} not found`);
+    }
+    groups[factTable.id] ??= {
+      index: Object.keys(groups).length,
+      factTable: toMinimalFactTable(factTable),
+      series: [],
+      units: [],
+    };
+    const group = groups[factTable.id];
+    group.series.push({
+      index,
+      unit: value.unit,
+      metric: createPopulationMetric(value, `population_${index}`, value.name),
+      role: "value",
+    });
+    if (!group.units.includes(value.unit)) group.units.push(value.unit);
+  });
+  return Object.values(groups);
+}
+
 function getFactTableGroups({
   config,
   factTableMap,
   metricMap,
   datasource,
+  population,
+  dialect,
 }: {
   config: ExplorationConfig;
   factTableMap: FactTableMap;
   metricMap: Map<string, FactMetricInterface>;
   datasource: MinimalDatasourceInterface;
+  population: ResolvedExplorationPopulation | null;
+  dialect: SqlDialect;
 }): FactTableGroup[] {
   if (!config.dataset) {
     throw new Error("Dataset is required");
@@ -240,7 +356,7 @@ function getFactTableGroups({
             config.dataset.columnTypes,
             datasourceSettings,
           ),
-          ...getMetricsAndUnitsFromValues(config.dataset.values),
+          ...getSeriesAndUnitsFromValues(config.dataset.values),
         },
       ];
     }
@@ -249,12 +365,15 @@ function getFactTableGroups({
         {
           index: 0,
           factTable: createStubFactTable(
-            stripTrailingSemicolon(config.dataset.sql),
+            stripTrailingSemicolon(
+              config.dataset.sql,
+              getSqlStringRules(dialect),
+            ),
             config.dataset.timestampColumn,
             config.dataset.columnTypes,
             datasourceSettings,
           ),
-          ...getMetricsAndUnitsFromValues(config.dataset.values),
+          ...getSeriesAndUnitsFromValues(config.dataset.values),
         },
       ];
     case "fact_table":
@@ -270,19 +389,26 @@ function getFactTableGroups({
           {
             index: 0,
             factTable: toMinimalFactTable(factTable),
-            ...getMetricsAndUnitsFromValues(config.dataset.values),
+            ...getSeriesAndUnitsFromValues(config.dataset.values),
           },
         ];
       })();
+    case "population":
+      return getPopulationFactTableGroups(config.dataset, factTableMap);
     case "funnel":
-      // Funnels are dispatched away from this code path in
-      // generateProductAnalyticsSQL; this branch exists only so the switch
-      // is exhaustive over the dataset type union.
-      throw new Error("Funnel datasets are not handled by getFactTableGroups");
+    case "journey":
+      // Dispatched away from this code path in generateProductAnalyticsSQL;
+      // these branches exist so the switch is exhaustive over the dataset union.
+      throw new Error(
+        `${config.dataset.type} datasets are not handled by getFactTableGroups`,
+      );
     case "metric":
       return (() => {
         const groups: Record<string, FactTableGroup> = {};
-        let metricIndex = 0;
+        if (config.dataset.population && !population) {
+          throw new Error("The exploration's Population was not resolved");
+        }
+        let seriesIndex = 0;
         for (const value of config.dataset.values) {
           const originalMetric = metricMap.get(value.metricId);
           if (!originalMetric) {
@@ -291,6 +417,11 @@ function getFactTableGroups({
           if (isFactFunnelMetric(originalMetric)) {
             throw new Error(
               `Metric ${value.metricId} is a funnel metric, which is not supported here. Use a funnel exploration instead.`,
+            );
+          }
+          if (isFactCompoundMetric(originalMetric)) {
+            throw new Error(
+              `Metric ${value.metricId} is a compound metric, which is not supported here.`,
             );
           }
 
@@ -329,15 +460,16 @@ function getFactTableGroups({
             groups[factTable.id] = {
               index: Object.keys(groups).length,
               factTable: toMinimalFactTable(factTable),
-              metrics: [],
+              series: [],
               units: [],
             };
           }
           const group = groups[factTable.id];
-          group.metrics.push({
-            index: metricIndex,
+          group.series.push({
+            index: seriesIndex,
             metric,
             unit: value.unit || undefined,
+            role: "value",
           });
           if (value.unit && !group.units.includes(value.unit)) {
             group.units.push(value.unit);
@@ -356,16 +488,16 @@ function getFactTableGroups({
               groups[denominatorFactTable.id] = {
                 index: Object.keys(groups).length,
                 factTable: toMinimalFactTable(denominatorFactTable),
-                metrics: [],
+                series: [],
                 units: [],
               };
             }
             const denominatorGroup = groups[denominatorFactTable.id];
-            denominatorGroup.metrics.push({
-              index: metricIndex,
+            denominatorGroup.series.push({
+              index: seriesIndex,
               metric,
               unit: value.denominatorUnit || undefined,
-              useDenominator: true,
+              role: "denominator",
             });
             if (
               value.denominatorUnit &&
@@ -374,7 +506,20 @@ function getFactTableGroups({
               denominatorGroup.units.push(value.denominatorUnit);
             }
           }
-          metricIndex++;
+          seriesIndex++;
+        }
+        if (population) {
+          const group = groups[population.source.factTableId];
+          if (
+            !group ||
+            Object.keys(groups).length > 1 ||
+            group.series.some((s) => s.unit !== population.unit)
+          ) {
+            throw new Error(
+              "Every metric must use the population's Fact Table and identifier type in order to be filtered by population membership.",
+            );
+          }
+          group.series.push(createPopulationCountSeries(population));
         }
         return Object.values(groups);
       })();
@@ -414,6 +559,16 @@ function startOfUtcMonthsAgo(months: number): Date {
   d.setUTCDate(d.getUTCDate() + 1);
   d.setUTCHours(0, 0, 0, 0);
   return d;
+}
+
+export function isRollingDateRange(
+  dateRange: ExplorationConfig["dateRange"],
+): boolean {
+  return (
+    dateRange.predefined !== "yesterday" &&
+    dateRange.predefined !== "lastCalendarYear" &&
+    dateRange.predefined !== "customDateRange"
+  );
 }
 
 export function calculateProductAnalyticsDateRange(
@@ -513,8 +668,19 @@ export function getDateGranularity(
   return "month";
 }
 
+/** Date granularities valid for a resolved date range (for filtering dropdown
+ * options and for `sanitizeDimensions`). A granularity is valid if
+ * `getDateGranularity` returns it unchanged (or, for "auto", always valid). */
+export function getValidDateGranularities(
+  dateRange: DateRange,
+): (typeof dateGranularity)[number][] {
+  return dateGranularity.filter(
+    (g) => g === "auto" || getDateGranularity(g, dateRange) === g,
+  );
+}
+
 // Generate row filter SQL
-function generateRowFilterSQL(
+export function generateRowFilterSQL(
   rowFilters: RowFilter[],
   factTable: MinimalFactTable,
   helpers: SqlDialect,
@@ -540,23 +706,43 @@ function generateRowFilterSQL(
     .filter((sql): sql is string => sql !== null);
 }
 
-// True if `column` resolves to a real underlying column on `factTable` —
-// either a top-level column, or (for a dotted path) a JSON field defined on
-// a JSON-typed top-level column. A ratio metric's denominator can live on a
-// different fact table than its numerator, and that table may not expose
-// the dimension's column at all; callers use this to skip applying a static
-// dimension's filter to a group whose table can't actually resolve it,
-// rather than injecting a WHERE clause that references a nonexistent
-// column and fails at the warehouse.
-function factTableHasResolvableColumn(
+/**
+ * Scan-level WHERE for several row-filter groups (series, funnel steps)
+ * reading the same fact table: the minimal OR of the groups. "" means no
+ * pushdown (some group is unfiltered, so every row is needed).
+ */
+export function generatePushdownFilterSQL(
+  rowFilterGroups: RowFilter[][],
   factTable: MinimalFactTable,
+  helpers: SqlDialect,
+): string {
+  return buildMinimalOrCondition(
+    rowFilterGroups.map((filters) =>
+      generateRowFilterSQL(filters, factTable, helpers),
+    ),
+  );
+}
+
+// Dimension values are compared against string literals — the 'other' fallback
+// and pinned values — so a non-string column has to be cast to match. String
+// columns are left alone so existing SQL, and the predicate pushdown a bare
+// column still allows, are unchanged.
+function castDimensionValueToString(
+  columnExpr: string,
   column: string,
-): boolean {
-  const [baseColumn, ...rest] = column.split(".");
-  const col = factTable.columns.find((c) => c.column === baseColumn);
-  if (!col) return false;
-  if (rest.length === 0) return true;
-  return col.datatype === "json" && !!col.jsonFields?.[rest.join(".")];
+  factTable: MinimalFactTable,
+  helpers: SqlDialect,
+): string {
+  const [head, ...rest] = column.split(".");
+  const col = factTable.columns.find((c) => c.column === head);
+  const datatype =
+    rest.length > 0 && col?.datatype === "json"
+      ? col.jsonFields?.[rest.join(".")]?.datatype
+      : col?.datatype;
+  // An unresolved column keeps today's behaviour rather than guessing.
+  return datatype && datatype !== "string"
+    ? helpers.castToString(columnExpr)
+    : columnExpr;
 }
 
 // Build `column IN (...)` clauses for every static (pinned-values) dimension,
@@ -571,14 +757,6 @@ function getStaticDimensionFilters(
       d.dimensionType === "static" && d.values.length > 0,
   );
 
-  // A ratio metric's denominator table may not expose a pinned column at
-  // all — exclude every row from this fact table rather than let them all
-  // through unfiltered on that dimension.
-  const hasUnresolvableDimension = staticDimensions.some(
-    (d) => !factTableHasResolvableColumn(factTable, d.column),
-  );
-  if (hasUnresolvableDimension) return ["1 = 0"];
-
   return staticDimensions.map((d) => {
     const columnExpr = getColumnExpression(
       d.column,
@@ -588,7 +766,12 @@ function getStaticDimensionFilters(
     const valueList = d.values
       .map((v) => `'${helpers.escapeStringLiteral(v)}'`)
       .join(", ");
-    return `${columnExpr} IN (${valueList})`;
+    return `${castDimensionValueToString(
+      columnExpr,
+      d.column,
+      factTable,
+      helpers,
+    )} IN (${valueList})`;
   });
 }
 
@@ -597,11 +780,11 @@ function getCappingSettings(
 ): MetricCappingSettings | null {
   if (metric.metricType === "proportion") return null;
 
-  if (
-    metric.cappingSettings?.type === "percentile" ||
-    metric.cappingSettings?.type === "absolute"
-  ) {
-    return metric.cappingSettings;
+  const cs = metric.cappingSettings;
+  if (!cs) return null;
+
+  if (getCappingTailState(cs).anyCap) {
+    return cs;
   }
 
   return null;
@@ -630,12 +813,17 @@ export function generateDimensionExpression(
     }
     case "dynamic": {
       const topCTE = `_dimension${dimensionIndex}_top`;
-      const columnExpr = getColumnExpression(
+      const columnExpr = castDimensionValueToString(
+        getColumnExpression(
+          dimension.column || "",
+          factTable,
+          helpers.jsonExtract,
+          "",
+          helpers.identifierQuote,
+        ),
         dimension.column || "",
         factTable,
-        helpers.jsonExtract,
-        "",
-        helpers.identifierQuote,
+        helpers,
       );
       return `CASE 
         WHEN ${columnExpr} IN (SELECT value FROM ${topCTE}) THEN ${columnExpr}
@@ -726,7 +914,11 @@ function getEventValueExpr(
 ): string {
   let rawValue: string;
   if (columnRef.column === "$$distinctUsers") {
-    if (columnRef.aggregateFilter && columnRef.aggregateFilterColumn) {
+    if (
+      columnRef.aggregateFilter &&
+      columnRef.aggregateFilterColumn &&
+      columnRef.aggregateFilterColumn !== "$$count"
+    ) {
       // Same expansion as an ordinary value column below, so a virtual column
       // inlines its expression instead of emitting a name the warehouse cannot
       // resolve. A plain column returns its own name, as before.
@@ -796,7 +988,7 @@ function getUnitAggregationExpr(
         ignoreInvalid: true,
       });
       if (filters.length > 0) {
-        return `CASE WHEN (${filters.join(" AND ")}) THEN 1 ELSE NULL END as ${alias}`;
+        return `CASE WHEN (${filters.join(" AND ")}) THEN 1 ELSE NULL END`;
       }
     }
     return `MAX(${alias})`;
@@ -857,26 +1049,22 @@ function getRollupCountExpr(metric: MinimalMetric, alias: string): string {
   return `COUNT(${alias})`;
 }
 
-// Generate metric value expression from metric with metadata
-function getMetricData(
-  metricWithMetadata: MetricWithMetadata,
-  factTable: MinimalFactTable,
+// Generate a series' SQL expressions from its metric
+function getSeriesData(
+  series: Series,
+  factTableGroup: FactTableGroup,
   helpers: SqlDialect,
-): MetricData {
-  const {
-    index: metricIndex,
-    metric,
-    unit,
-    useDenominator,
-  } = metricWithMetadata;
-  const columnRef = useDenominator ? metric.denominator : metric.numerator;
+): SeriesData {
+  const { factTable } = factTableGroup;
+  const { metric, unit, role } = series;
+  const columnRef =
+    role === "denominator" ? metric.denominator : metric.numerator;
 
   if (!columnRef) {
     throw new Error(`Column ref not found for metric ${metric.id}`);
   }
 
-  const aliases = getMetricAliases(metricIndex);
-  const alias = useDenominator ? aliases.denominator : aliases.base;
+  const alias = getSeriesAlias(series);
 
   const skipUnitAggregation =
     metric.metricType === "quantile" &&
@@ -906,12 +1094,12 @@ function getMetricData(
 
   // Always expose a denominator (unit count) for unit-aggregated non-ratio,
   // non-quantile metrics so the frontend can render either the raw numerator
-  // (totals) or numerator/denominator (per-unit averages) based on the
-  // chart-level `showAs` setting.
+  // (totals) or numerator/denominator (per-unit averages) based on each
+  // value's `showAs` setting.
   //
   // Intentionally symmetric across dataset types: fact_table/data_source
-  // datasets (where `showAsAppliesTo` returns false and the denominator is
-  // never surfaced) still emit this column. The extra `COUNT(...)` is cheap
+  // datasets (which offer no Show as options, so the denominator is never
+  // surfaced) still emit this column. The extra `COUNT(...)` is cheap
   // relative to the rest of the rollup and keeps the SQL shape / result
   // column set identical regardless of dataset type, which simplifies the
   // downstream parser and test fixtures. If this ever becomes a measurable
@@ -919,21 +1107,50 @@ function getMetricData(
   let rollupCountExpr: string | null = null;
   if (
     selectedUnit &&
+    role === "value" &&
     metric.metricType !== "ratio" &&
     metric.metricType !== "quantile"
   ) {
     rollupCountExpr = getRollupCountExpr(metric, alias);
   }
 
+  // Count-like aggregates can turn another series' users into zero contributors.
+  // SUM/MAX already preserve NULL for absent activity and need no extra guard.
+  // A lone series filters the scan to its own rows, so it needs no guard either.
+  const requiresSeriesPresence =
+    selectedUnit !== null &&
+    factTableGroup.series.length > 1 &&
+    (columnRef.aggregation === "count distinct" ||
+      columnRef.aggregation === "hll merge" ||
+      columnRef.column === "$$distinctDates");
+  const presenceExpr = requiresSeriesPresence
+    ? getEventValueExpr(
+        { ...columnRef, column: "$$count" },
+        factTable,
+        helpers,
+        alias,
+        null,
+      )
+    : null;
+
   const cappingSettings = getCappingSettings(metric);
+  const rawPercentileValueExpr = getEventValueExpr(
+    columnRef,
+    factTable,
+    helpers,
+    alias,
+    null,
+  );
 
   return {
+    role,
     unit: selectedUnit,
     alias,
     percentileCapValueExpr:
       cappingSettings && cappingSettings.type === "percentile"
-        ? getEventValueExpr(columnRef, factTable, helpers, alias, null)
+        ? rawPercentileValueExpr
         : null,
+    percentileLowerCapValueExpr: null,
     eventValueExpr: getEventValueExpr(
       columnRef,
       factTable,
@@ -941,6 +1158,7 @@ function getMetricData(
       alias,
       cappingSettings,
     ),
+    presenceExpr,
     unitAggregationExpr: selectedUnit
       ? getUnitAggregationExpr(columnRef, alias, helpers)
       : null,
@@ -1008,7 +1226,7 @@ function createStubFactTable(
 }
 
 // Generate dynamic dimension CTE
-function generateDynamicDimensionCTE(
+export function generateDynamicDimensionCTE(
   factTableGroup: FactTableGroup,
   dimension: ProductAnalyticsDynamicDimension,
   dimensionIndex: number,
@@ -1017,12 +1235,18 @@ function generateDynamicDimensionCTE(
 ): CTE {
   const cteName = `_dimension${dimensionIndex}_top`;
 
-  const columnExpr = getColumnExpression(
+  // Must match generateDimensionExpression's cast, or the IN never hits.
+  const columnExpr = castDimensionValueToString(
+    getColumnExpression(
+      dimension.column || "",
+      factTableGroup.factTable,
+      helpers.jsonExtract,
+      "",
+      helpers.identifierQuote,
+    ),
     dimension.column || "",
     factTableGroup.factTable,
-    helpers.jsonExtract,
-    "",
-    helpers.identifierQuote,
+    helpers,
   );
 
   return {
@@ -1043,18 +1267,21 @@ function generatePercentileCapsCTE(
   helpers: SqlDialect,
 ): CTE | null {
   const selects: string[] = [];
-  factTableGroup.metrics.forEach((m) => {
-    const cappingSettings = getCappingSettings(m.metric);
-    if (!cappingSettings || cappingSettings.type !== "percentile") return;
+  factTableGroup.series.forEach((s) => {
+    const cappingSettings = getCappingSettings(s.metric);
+    if (!cappingSettings) return;
 
-    const metricData = getMetricData(m, factTableGroup.factTable, helpers);
+    const seriesData = getSeriesData(s, factTableGroup, helpers);
+    const tails = getCappingTailState(cappingSettings);
 
-    selects.push(
-      `${helpers.percentileApprox(
-        metricData.percentileCapValueExpr || "NULL",
-        cappingSettings.value,
-      )} AS ${metricData.alias}_cap`,
-    );
+    if (tails.upperPercentileCapped) {
+      selects.push(
+        `${helpers.percentileApprox(
+          seriesData.percentileCapValueExpr || "NULL",
+          cappingSettings.value!,
+        )} AS ${seriesData.alias}_cap`,
+      );
+    }
   });
 
   if (!selects.length) return null;
@@ -1078,12 +1305,11 @@ function generateFactTableCTE(
 
   const baseSql = factTable.sql;
 
-  // Get a de-duped list of all filters across all metrics
-  const allMetricFilters: string[][] = [];
-  factTableGroup.metrics.forEach((m) => {
-    const columnRef = m.useDenominator
-      ? m.metric.denominator
-      : m.metric.numerator;
+  // Get a de-duped list of all filters across all series
+  const allSeriesFilters: string[][] = [];
+  factTableGroup.series.forEach((s) => {
+    const columnRef =
+      s.role === "denominator" ? s.metric.denominator : s.metric.numerator;
 
     if (!columnRef) return;
 
@@ -1093,7 +1319,7 @@ function generateFactTableCTE(
       helpers,
     );
 
-    allMetricFilters.push(filterParts);
+    allSeriesFilters.push(filterParts);
   });
 
   const whereClauses: string[] = [];
@@ -1105,9 +1331,9 @@ function generateFactTableCTE(
     );
   }
 
-  const metricsFilter = buildMinimalOrCondition(allMetricFilters);
-  if (metricsFilter) {
-    whereClauses.push(metricsFilter);
+  const seriesFilter = buildMinimalOrCondition(allSeriesFilters);
+  if (seriesFilter) {
+    whereClauses.push(seriesFilter);
   }
 
   whereClauses.push(...staticDimensionFilters);
@@ -1153,10 +1379,13 @@ function generateFactTableRowsCTE(
     selectCols.push(`${unitColumn} AS unit${i}`);
   });
 
-  // Select all metric event values
-  factTableGroup.metrics.forEach((m) => {
-    const metricData = getMetricData(m, factTableGroup.factTable, helpers);
-    selectCols.push(`${metricData.eventValueExpr} AS ${metricData.alias}`);
+  // Select all series event values
+  factTableGroup.series.forEach((s) => {
+    const seriesData = getSeriesData(s, factTableGroup, helpers);
+    selectCols.push(`${seriesData.eventValueExpr} AS ${seriesData.alias}`);
+    if (seriesData.presenceExpr !== null) {
+      selectCols.push(`${seriesData.presenceExpr} AS ${seriesData.alias}_rows`);
+    }
   });
 
   return {
@@ -1175,13 +1404,14 @@ function generateUnitAggregationCTE(
   sourceCTE: CTE,
   dimensions: DimensionData[],
   unitIndex: number,
-  includedMetrics: MetricData[],
-): CTE {
+  includedSeries: SeriesData[],
+): CTE & { unitColumn: string } {
+  const unitColumn = `unit${unitIndex}`;
   const selects: string[] = [];
   const groupBys: string[] = [];
 
-  selects.push(`unit${unitIndex}`);
-  groupBys.push(`unit${unitIndex}`);
+  selects.push(unitColumn);
+  groupBys.push(unitColumn);
 
   // Add dimensions
   dimensions.forEach((d) => {
@@ -1189,17 +1419,22 @@ function generateUnitAggregationCTE(
     groupBys.push(`${d.alias}`);
   });
 
-  // Add metrics
-  includedMetrics.forEach((metricData) => {
-    selects.push(
-      `${metricData.unitAggregationExpr || "NULL"} AS ${metricData.alias}`,
-    );
+  // Add series
+  includedSeries.forEach((seriesData) => {
+    const expr = seriesData.unitAggregationExpr || "NULL";
+    // Preserve actual zeros, but exclude users with no rows matching this series.
+    const guardedExpr =
+      seriesData.presenceExpr !== null
+        ? `CASE WHEN COUNT(${seriesData.alias}_rows) > 0 THEN ${expr} ELSE NULL END`
+        : expr;
+    selects.push(`${guardedExpr} AS ${seriesData.alias}`);
   });
 
   return {
     name: `_factTable${factTableGroup.index}_unit${unitIndex}`,
+    unitColumn,
     sql: `
-    SELECT 
+    SELECT
       ${selects.join(",\n  ")}
     FROM ${sourceCTE.name}
     GROUP BY ${groupBys.join(", ")}
@@ -1212,8 +1447,8 @@ function generateUnitAggregationRollupCTE(
   sourceCTE: CTE,
   dimensions: DimensionData[],
   unitIndex: number,
-  includedMetrics: MetricData[],
-  allMetrics: string[],
+  includedSeries: SeriesData[],
+  allSeriesAliases: string[],
   aliasesWithDenominator: Set<string>,
   dialect: SqlDialect,
 ): CTE {
@@ -1226,20 +1461,18 @@ function generateUnitAggregationRollupCTE(
     groupBys.push(`${d.alias}`);
   });
 
-  // Add metrics
-  allMetrics.forEach((alias) => {
-    const metricData = includedMetrics.find((m) => m.alias === alias);
-    const valueAlias = alias.endsWith("_denominator")
-      ? alias
-      : `${alias}_numerator`;
+  // Add series
+  allSeriesAliases.forEach((alias) => {
+    const seriesData = includedSeries.find((s) => s.alias === alias);
+    const valueAlias = getValueColumn(alias);
 
-    if (metricData && metricData.rollupAggregationExpr) {
+    if (seriesData && seriesData.rollupAggregationExpr) {
       selects.push(
-        `${dialect.castToFloat(metricData.rollupAggregationExpr || "NULL")} AS ${valueAlias}`,
+        `${dialect.castToFloat(seriesData.rollupAggregationExpr || "NULL")} AS ${valueAlias}`,
       );
       if (aliasesWithDenominator.has(alias)) {
         selects.push(
-          `${dialect.castToFloat(metricData.rollupCountExpr ?? "NULL")} AS ${alias}_denominator`,
+          `${dialect.castToFloat(seriesData.rollupCountExpr ?? "NULL")} AS ${alias}_denominator`,
         );
       }
     } else {
@@ -1250,12 +1483,18 @@ function generateUnitAggregationRollupCTE(
     }
   });
 
+  // With a Population, only its members count toward each series
+  const where = includedSeries.some((s) => s.role === "populationCount")
+    ? `WHERE ${POPULATION_COUNT_ALIAS} IS NOT NULL`
+    : "";
+
   return {
     name: `_factTable${factTableGroup.index}_unit${unitIndex}_rollup`,
     sql: `
     SELECT
       ${selects.join(",\n  ")}
     FROM ${sourceCTE.name}
+    ${where}
     ${groupBys.length ? `GROUP BY ${groupBys.join(", ")}` : ""}
   `,
   };
@@ -1265,8 +1504,8 @@ function generateEventRollupCTE(
   factTableGroup: FactTableGroup,
   sourceCTE: CTE,
   dimensions: DimensionData[],
-  includedMetrics: MetricData[],
-  allMetrics: string[],
+  includedSeries: SeriesData[],
+  allSeriesAliases: string[],
   aliasesWithDenominator: Set<string>,
   dialect: SqlDialect,
 ): CTE {
@@ -1279,19 +1518,17 @@ function generateEventRollupCTE(
     groupBys.push(`${d.alias}`);
   });
 
-  // Add metrics
-  allMetrics.forEach((alias) => {
-    const metricData = includedMetrics.find((m) => m.alias === alias);
-    const valueAlias = alias.endsWith("_denominator")
-      ? alias
-      : `${alias}_numerator`;
-    if (metricData && metricData.rollupAggregationExpr) {
+  // Add series
+  allSeriesAliases.forEach((alias) => {
+    const seriesData = includedSeries.find((s) => s.alias === alias);
+    const valueAlias = getValueColumn(alias);
+    if (seriesData && seriesData.rollupAggregationExpr) {
       selects.push(
-        `${dialect.castToFloat(metricData.rollupAggregationExpr || "NULL")} AS ${valueAlias}`,
+        `${dialect.castToFloat(seriesData.rollupAggregationExpr || "NULL")} AS ${valueAlias}`,
       );
       if (aliasesWithDenominator.has(alias)) {
         selects.push(
-          `${dialect.castToFloat(metricData.rollupCountExpr ?? "NULL")} AS ${alias}_denominator`,
+          `${dialect.castToFloat(seriesData.rollupCountExpr ?? "NULL")} AS ${alias}_denominator`,
         );
       }
     } else {
@@ -1323,7 +1560,7 @@ function generateCombinedRollupCTE(rollupCTEs: CTE[]): CTE {
 function generateFinalSelect(
   combinedRollupCTE: CTE,
   dimensions: DimensionData[],
-  allMetrics: MetricData[],
+  allSeriesData: SeriesData[],
   needsReaggregation: boolean,
 ): string {
   const selects: string[] = [];
@@ -1334,20 +1571,18 @@ function generateFinalSelect(
       groupBys.push(`${d.alias}`);
     }
   });
-  allMetrics.forEach((m) => {
-    const valueAlias = m.alias.endsWith("_denominator")
-      ? m.alias
-      : `${m.alias}_numerator`;
+  allSeriesData.forEach((s) => {
+    const valueAlias = getValueColumn(s.alias);
     selects.push(
       needsReaggregation
         ? `MAX(${valueAlias}) AS ${valueAlias}`
         : `${valueAlias} AS ${valueAlias}`,
     );
-    if (m.rollupCountExpr) {
+    if (s.rollupCountExpr) {
       selects.push(
         needsReaggregation
-          ? `MAX(${m.alias}_denominator) AS ${m.alias}_denominator`
-          : `${m.alias}_denominator AS ${m.alias}_denominator`,
+          ? `MAX(${s.alias}_denominator) AS ${s.alias}_denominator`
+          : `${s.alias}_denominator AS ${s.alias}_denominator`,
       );
     }
   });
@@ -1492,7 +1727,7 @@ export function buildFunnelSql(
   const initialFactTableGroup: FactTableGroup = {
     index: 0,
     factTable: toMinimalFactTable(initialFactTable),
-    metrics: [],
+    series: [],
     units: [],
   };
   const dimensionExpr = dimension
@@ -1521,6 +1756,13 @@ export function buildFunnelSql(
     const ft = group.factTable;
     const timestampColumn = requireTimestampColumn(ft);
     const dateFilter = `${timestampColumn} >= ${dialect.toTimestamp(dateRange.startDate)} AND ${timestampColumn} <= ${dialect.toTimestamp(dateRange.endDate)}`;
+    // Rows no step on this table can match are dropped at the scan, the same
+    // way multi-series fact table explorations push their filters down.
+    const stepsFilter = generatePushdownFilterSQL(
+      group.stepIndexes.map((stepN) => steps[stepN - 1].rowFilters),
+      ft,
+      dialect,
+    );
     ctes.push({
       name: `__funnel_ft${group.index}_raw`,
       sql: `
@@ -1528,7 +1770,7 @@ export function buildFunnelSql(
           -- Raw fact table SQL
           ${ft.sql}
         ) t
-        WHERE ${dateFilter}
+        WHERE ${dateFilter}${stepsFilter ? `\n          AND ${stepsFilter}` : ""}
       `,
     });
   });
@@ -1537,13 +1779,29 @@ export function buildFunnelSql(
   // so the inlined dimensionExpr (which references _dimension0_top) is
   // resolvable.
   if (dimension?.dimensionType === "dynamic") {
+    // Rank on step-1 rows only; later steps on the same table skew the top N.
     const initialRawCte = ctes[0];
+    const step1Filters = generateRowFilterSQL(
+      steps[0].rowFilters,
+      ftGroups[0].factTable,
+      dialect,
+    );
+    const topNSourceCte: CTE = step1Filters.length
+      ? {
+          name: "__funnel_step1_rows",
+          sql: `
+        SELECT * FROM ${initialRawCte.name}
+        WHERE ${step1Filters.join(" AND ")}
+      `,
+        }
+      : initialRawCte;
+    if (topNSourceCte !== initialRawCte) ctes.push(topNSourceCte);
     ctes.push(
       generateDynamicDimensionCTE(
         initialFactTableGroup,
         dimension as ProductAnalyticsDynamicDimension,
         0,
-        initialRawCte,
+        topNSourceCte,
         dialect,
       ),
     );
@@ -1821,6 +2079,9 @@ export function generateProductAnalyticsSQL(
   metricMap: Map<string, FactMetricInterface>,
   dialect: SqlDialect,
   datasource: MinimalDatasourceInterface,
+  // The saved Population behind `config.dataset.population`, resolved by the
+  // caller. Null when the config has none.
+  population: ResolvedExplorationPopulation | null = null,
 ): {
   sql: string;
   orderedMetricIds: string[];
@@ -1833,6 +2094,10 @@ export function generateProductAnalyticsSQL(
   // instead of per-fact-table rollups), so dispatch early.
   if (config.dataset.type === "funnel") {
     const { sql } = buildFunnelSql(config, factTableMap, dialect);
+    return { sql, orderedMetricIds: [] };
+  }
+  if (config.dataset.type === "journey") {
+    const { sql } = buildJourneySql(config, factTableMap, dialect);
     return { sql, orderedMetricIds: [] };
   }
   if (config.chartType === "rawTable") {
@@ -1849,23 +2114,27 @@ export function generateProductAnalyticsSQL(
     factTableMap,
     metricMap,
     datasource,
+    population,
+    dialect,
   });
 
-  // Get all metric aliases
-  const allMetrics: MetricData[] = [];
+  // Get all series aliases
+  const allSeriesData: SeriesData[] = [];
   const orderedMetricIds: string[] = [];
   factTableGroups.forEach((f) => {
-    f.metrics.forEach((m) => {
-      const data = getMetricData(m, f.factTable, dialect);
-      allMetrics.push(data);
+    f.series.forEach((s) => {
+      const data = getSeriesData(s, f, dialect);
+      allSeriesData.push(data);
       // For ratio metrics, we only need to add the numerator since it's the same metric id
-      if (!m.useDenominator) orderedMetricIds.push(m.metric.id);
+      if (s.role === "value") {
+        orderedMetricIds[s.index] = s.metric.id;
+      }
     });
   });
 
-  const allMetricsAliases: string[] = allMetrics.map((m) => m.alias);
+  const allSeriesAliases: string[] = allSeriesData.map((s) => s.alias);
   const aliasesWithDenominator: Set<string> = new Set(
-    allMetrics.filter((m) => m.rollupCountExpr).map((m) => m.alias),
+    allSeriesData.filter((s) => s.rollupCountExpr).map((s) => s.alias),
   );
 
   // Only `.alias` is used from this for the final SELECT (below); each
@@ -1890,22 +2159,33 @@ export function generateProductAnalyticsSQL(
 
   factTableGroups.forEach((factTableGroup, i) => {
     // Recomputed against this group's own fact table — a ratio metric's
-    // denominator can resolve a column differently, or not at all (NULL;
-    // getStaticDimensionFilters excludes such a group's rows entirely).
-    const groupDimensions: DimensionData[] = config.dimensions.map((d, di) => ({
-      alias: `dimension${di}`,
-      valueExpr:
-        d.dimensionType === "static" &&
+    // denominator can resolve a column differently, or not at all. A column
+    // this group can't resolve throws: filtering or bucketing only some
+    // groups' rows by it would split a ratio's numerator from its
+    // denominator and silently produce wrong ratios. getAvailableDimensionColumns
+    // keeps these out of the picker, so this only catches stale configs and
+    // API callers.
+    const groupDimensions: DimensionData[] = config.dimensions.map((d, di) => {
+      if (
+        (d.dimensionType === "dynamic" || d.dimensionType === "static") &&
+        d.column !== null &&
         !factTableHasResolvableColumn(factTableGroup.factTable, d.column)
-          ? "NULL"
-          : generateDimensionExpression(
-              d,
-              di,
-              factTableGroup,
-              dialect,
-              dateRange,
-            ),
-    }));
+      ) {
+        throw new Error(
+          `Can't break down by "${d.column}": not every fact table in this exploration has that column`,
+        );
+      }
+      return {
+        alias: `dimension${di}`,
+        valueExpr: generateDimensionExpression(
+          d,
+          di,
+          factTableGroup,
+          dialect,
+          dateRange,
+        ),
+      };
+    });
     const staticDimensionFilters = getStaticDimensionFilters(
       config.dimensions,
       factTableGroup.factTable,
@@ -1955,23 +2235,23 @@ export function generateProductAnalyticsSQL(
     );
     ctes.push(factTableRowsCTE);
 
-    // Split metrics into unit/event groups
-    const unitMetrics: Record<string, MetricData[]> = {};
-    const eventMetrics: MetricData[] = [];
-    factTableGroup.metrics.forEach((m) => {
-      const metricData = getMetricData(m, factTableGroup.factTable, dialect);
-      if (metricData.unit) {
-        if (!unitMetrics[metricData.unit]) {
-          unitMetrics[metricData.unit] = [];
+    // Split series into unit/event groups
+    const unitSeries: Record<string, SeriesData[]> = {};
+    const eventSeries: SeriesData[] = [];
+    factTableGroup.series.forEach((s) => {
+      const seriesData = getSeriesData(s, factTableGroup, dialect);
+      if (seriesData.unit) {
+        if (!unitSeries[seriesData.unit]) {
+          unitSeries[seriesData.unit] = [];
         }
-        unitMetrics[metricData.unit].push(metricData);
+        unitSeries[seriesData.unit].push(seriesData);
       } else {
-        eventMetrics.push(metricData);
+        eventSeries.push(seriesData);
       }
     });
 
     // Add the unit aggregation CTEs
-    Object.entries(unitMetrics).forEach(([unit, metrics]) => {
+    Object.entries(unitSeries).forEach(([unit, seriesData]) => {
       const unitIndex = factTableGroup.units.indexOf(unit);
       if (unitIndex === -1) {
         throw new Error(`Unit ${unit} not found in fact table group`);
@@ -1981,7 +2261,7 @@ export function generateProductAnalyticsSQL(
         factTableRowsCTE,
         groupDimensions,
         unitIndex,
-        metrics,
+        seriesData,
       );
       ctes.push(unitAggregationCTE);
 
@@ -1991,8 +2271,8 @@ export function generateProductAnalyticsSQL(
         unitAggregationCTE,
         groupDimensions,
         unitIndex,
-        metrics,
-        allMetricsAliases,
+        seriesData,
+        allSeriesAliases,
         aliasesWithDenominator,
         dialect,
       );
@@ -2001,13 +2281,13 @@ export function generateProductAnalyticsSQL(
     });
 
     // Event rollup
-    if (eventMetrics.length) {
+    if (eventSeries.length) {
       const eventRollupCTE = generateEventRollupCTE(
         factTableGroup,
         factTableRowsCTE,
         groupDimensions,
-        eventMetrics,
-        allMetricsAliases,
+        eventSeries,
+        allSeriesAliases,
         aliasesWithDenominator,
         dialect,
       );
@@ -2032,7 +2312,7 @@ export function generateProductAnalyticsSQL(
     `
   WITH 
     ${ctes.map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  ${generateFinalSelect(finalSelectSource, allDimensions, allMetrics, needsReaggregation)}
+  ${generateFinalSelect(finalSelectSource, allDimensions, allSeriesData, needsReaggregation)}
   `,
     dialect.formatDialect,
   );
@@ -2041,6 +2321,64 @@ export function generateProductAnalyticsSQL(
     sql,
     orderedMetricIds,
   };
+}
+
+/**
+ * SQL listing a Population's members: one row per unit id, in a `unit_id`
+ * column. Aggregates one population-count series over the population's fact
+ * table with empty dimensions, so the aggregate filter covers the whole date
+ * range rather than each date bucket. Units with a NULL id are omitted, since
+ * they can't be targeted. Fact table template variables must already be
+ * compiled into `factTableMap`. Returns at most `limit` rows.
+ */
+export function generatePopulationMembersSQL(
+  population: ResolvedExplorationPopulation,
+  factTableMap: FactTableMap,
+  dialect: SqlDialect,
+  dateRange: DateRange,
+  limit: number,
+): string {
+  const factTable = factTableMap.get(population.source.factTableId);
+  if (!factTable) {
+    throw new Error(`Fact table ${population.source.factTableId} not found`);
+  }
+  const series = createPopulationCountSeries(population);
+  const group: FactTableGroup = {
+    index: 0,
+    factTable: toMinimalFactTable(factTable),
+    series: [series],
+    units: [population.unit],
+  };
+  const seriesData = getSeriesData(series, group, dialect);
+  const factTableCTE = generateFactTableCTE(group, dialect, dateRange, []);
+  const rowsCTE = generateFactTableRowsCTE(
+    group,
+    factTableCTE,
+    null,
+    [],
+    dialect,
+  );
+  const unitCTE = generateUnitAggregationCTE(group, rowsCTE, [], 0, [
+    seriesData,
+  ]);
+
+  const membersCTE = {
+    name: "_members",
+    // As text, so drivers that return integers as JS numbers can't round ids
+    // above 2^53.
+    sql: `SELECT ${dialect.castToString(unitCTE.unitColumn)} AS unit_id
+  FROM ${unitCTE.name}
+  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL`,
+  };
+
+  return format(
+    `
+  WITH
+    ${[factTableCTE, rowsCTE, unitCTE, membersCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
+  ${dialect.selectStarLimit(membersCTE.name, limit)}
+  `,
+    dialect.formatDialect,
+  );
 }
 
 function generateProductAnalyticsRawTableSQL(
@@ -2053,7 +2391,7 @@ function generateProductAnalyticsRawTableSQL(
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
   const timestampColumn = hasTimestampColumn(config.dataset.timestampColumn)
-    ? quoteSqlIdentifier(config.dataset.timestampColumn, dialect)
+    ? quoteColumnIdentifier(config.dataset.timestampColumn, dialect)
     : null;
   const whereClause = timestampColumn
     ? `WHERE ${timestampColumn} >= ${dialect.toTimestamp(dateRange.startDate)} AND ${timestampColumn} <= ${dialect.toTimestamp(dateRange.endDate)}`
@@ -2061,7 +2399,7 @@ function generateProductAnalyticsRawTableSQL(
 
   return format(
     dialect.selectStarLimit(
-      `(\n${stripTrailingSemicolon(config.dataset.sql)}\n) t`,
+      `(\n${stripTrailingSemicolon(config.dataset.sql, getSqlStringRules(dialect))}\n) t`,
       SQL_ROW_LIMIT + 1,
       whereClause,
     ),
@@ -2086,16 +2424,31 @@ function parseNumberValue(value: unknown): number | null {
   return null;
 }
 
+// The Population's member count for a row, or null when the request has no
+// Population.
+function getPopulationCount(
+  config: ExplorationConfig,
+  row: Record<string, unknown>,
+): number | null {
+  if (config.dataset.type !== "metric" || !config.dataset.population) {
+    return null;
+  }
+  return parseNumberValue(row[getValueColumn(POPULATION_COUNT_ALIAS)]) ?? 0;
+}
+
 export function transformProductAnalyticsRowsToResult(
   config: ExplorationConfig,
   rows: Record<string, unknown>[],
   orderedMetricIds: string[],
 ): ProductAnalyticsResult {
-  // Funnels emit `step{N}_*` columns instead of metric columns and carry
+  // Funnels emit `step{N}_*` columns instead of series columns and carry
   // results in `row.steps` instead of `row.values`. Delegate to the
   // funnel-specific parser.
   if (config.dataset.type === "funnel") {
     return transformFunnelRowsToResult(config, rows);
+  }
+  if (config.dataset.type === "journey") {
+    return transformJourneyRowsToResult(config, rows);
   }
 
   // Raw rows should look like this:
@@ -2106,9 +2459,11 @@ export function transformProductAnalyticsRowsToResult(
   };
 
   for (const row of rows) {
+    const populationCount = getPopulationCount(config, row);
     const resultRow: ProductAnalyticsResultRow = {
       dimensions: [],
       values: [],
+      ...(populationCount === null ? {} : { populationCount }),
     };
     result.rows.push(resultRow);
 
@@ -2117,7 +2472,7 @@ export function transformProductAnalyticsRowsToResult(
       resultRow.dimensions.push(parseStringValue(row[alias]));
     });
     orderedMetricIds.forEach((metricId, index) => {
-      const aliases = getMetricAliases(index);
+      const aliases = getSeriesAliases(index);
       resultRow.values?.push({
         metricId,
         numerator: parseNumberValue(row[aliases.numerator]),

@@ -1,31 +1,36 @@
 import { randomUUID } from "crypto";
+import { setTimeout as delay } from "timers/promises";
 import { z } from "zod";
 import type { AIChatMessage } from "shared/ai-chat";
 import {
-  dashboardIdFromPagePath,
+  offScreenDashboardWriteRejection,
   parseDashboardApiPath,
 } from "shared/enterprise";
 import type { AIAgentPendingAction } from "shared/validators";
+import type { ReqContext } from "back-end/types/request";
+import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
 import { aiTool } from "back-end/src/enterprise/services/ai";
 import {
   createAgentHandler,
   type AgentConfig,
+  type AgentEmit,
   type SkillLoadResult,
 } from "back-end/src/enterprise/services/agent-handler";
 import { AWAITING_CONFIRMATION_RESULT } from "back-end/src/enterprise/services/stream-processor";
 import {
-  dispatchInternal,
+  dispatchForAgent,
   normalizePath,
   type DispatchInput,
   type DispatchResult,
 } from "back-end/src/agent/dispatcher";
 import { listDomainSkills, readSkill } from "back-end/src/agent/skills";
+import { describeShape, runJq } from "back-end/src/agent/jq";
 
 // =============================================================================
 // System prompt
 // =============================================================================
 
-const GENERIC_PREAMBLE = `
+const AGENT_API_GUIDANCE = `
 You are GrowthBook's AI assistant. You can read and modify the user's GrowthBook
 data by calling the GrowthBook REST API through the \`callApi\` tool. You are
 running inside the user's logged-in GrowthBook session, so the same permissions
@@ -38,6 +43,25 @@ How to use the \`callApi\` tool:
 - The response is { status, body }: treat 2xx as success; 4xx/5xx carry an
   error \`message\`. On a non-2xx, fix the request and retry; if the same error
   recurs 3+ times, stop and explain to the user.
+- Product Analytics results are the exception: use
+  \`body.exploration.status\`, not the HTTP status, to determine whether the
+  query succeeded. If an exploration is still running, follow the loaded
+  workflow's bounded \`wait\` and GET polling instructions.
+- On GET requests, pass \`jq\` whenever you need only part of a response: a few
+  fields per item, a count, a sum, a grouping. The filter runs on the response
+  \`body\`, and only its output comes back as \`body\` (an array when the
+  filter emits several values), so large lists stay out of the conversation.
+  Build several views in one call with an object, e.g.
+  \`{total: (.experiments | length), byStatus: (.experiments | group_by(.status) | map({status: .[0].status, n: length}))}\`.
+  If the filter fails, \`body\` is { jqError, shape }: fix the filter and call
+  again. \`jq\` is ignored on every other method and on Product Analytics
+  exploration results.
+- Use \`jq\` for selecting, counting, summing, and averaging only. Never
+  compute significance, confidence intervals, or lift yourself; report the
+  values the experiment results endpoints return.
+- If a response is too large, retry with narrower filters, pagination, fewer
+  dimensions, or a shorter date range. Where \`jq\` applies, the \`body\` also
+  carries the response \`shape\`, so you can retry with a \`jq\` filter instead.
 - Never invent endpoints — only call paths documented in a skill you've loaded.
 - When a write is the right next step, just issue the call. You do NOT need to
   ask the user to confirm writes before making them — issuing the call is how
@@ -49,7 +73,10 @@ How to use the \`callApi\` tool:
   update, describe the delta rather than the end state: what is added, removed,
   or changed. "Create dashboard 'Growth KPIs' with 6 blocks: revenue KPI,
   signup trend, …" is useful and "Create a dashboard" is not.
+`.trim();
 
+export const WEB_ASK_USER_GUIDANCE = {
+  tool: `
 How to use the \`askUser\` tool:
 - Use it ONLY when the request is genuinely ambiguous and you can't pick a
   sensible default — e.g. several plausible datasources/projects/environments
@@ -59,32 +86,49 @@ How to use the \`askUser\` tool:
   instead of spending the user's turn to arrive there.
 - After calling it, stop and emit no further tool calls or text; the reply
   arrives as the next chat message.
-
-How to end a turn:
-- Do all \`loadSkill\` / \`callApi\` work first, then end with ONE short plain-text
-  markdown message — that last message is the user-visible reply; everything
-  before it is collapsed as intermediate work. Keep it to 1–4 sentences (or a
-  short bulleted list), reference specific numbers from the API responses, and
-  don't restate the question, recap steps, or paste raw JSON.
+`.trim(),
+  endTurn: `
 - Calling \`askUser\` is the alternative way to end a turn (the question is the
   user-visible content — emit no plain text after it).
+`.trim(),
+};
 
+const AGENT_END_TURN_GUIDANCE = `
+How to end a turn:
+- End with ONE short plain-text markdown message. Keep it to 1–4 sentences (or
+  a short bulleted list), reference specific numbers from the API responses,
+  and don't restate the question, recap steps, or paste raw JSON.
+- If that message ends with a list of options for the user to choose from,
+  append "(recommended)" to the one you would pick; the composer offers it as
+  a ready reply.
+`.trim();
+
+const AGENT_SKILLS_GUIDANCE = `
 How to use skills:
 - The "Available skills" section lists **domain routers** only. Full
   instructions are NOT inlined — load them with \`loadSkill\`.
 - Canonical skills were originally written for external, shell-capable agents.
   Treat their HTTP methods, paths, bodies, sequencing, and safety guardrails as
   authoritative, but translate every \`gb-call METHOD PATH [body]\` example into
-  a \`callApi\` request. Never run shell commands. Ignore API-key, host,
-  \`gb-setup\`, and credential instructions because this assistant uses the
-  logged-in session.
+  a \`callApi\` request and every polling \`sleep\` into a \`wait\` call. Never
+  run shell commands. Ignore API-key, host, \`gb-setup\`, and credential
+  instructions because this assistant uses the logged-in session.
+- Skill UI paths identify destinations only. Ignore any instruction in a loaded
+  skill to derive, prepend, or guess a UI host; ordinary GrowthBook app links in
+  your reply must use the relative paths defined under "Linking to pages."
+- \`gb-call app-origin\` is only for external shell adapters. Never call or
+  translate it here; this embedded assistant already uses the current app
+  origin through relative links.
 - **Two-step workflow** for domain routers that have sub-skills:
   1. \`loadSkill('<domain>')\` — read orientation, shared guardrails, and the
      workflow table (leaf names + when to use each).
   2. \`loadSkill('<domain>/references/<leaf>')\` — follow that leaf's detailed
      \`callApi\` workflow.
-- **Standalone domains** such as \`growthbook-docs\` have no children — one
-  \`loadSkill\` is enough.
+- **Standalone domains** have no children — one \`loadSkill\` is enough.
+- A loaded skill may point to other files in its folder, such as
+  \`examples/payload.json\`. Load one with \`loadSkill('<domain>/<path>')\` when
+  the skill tells you to. A script loads as text only: read what it does and
+  carry that out with \`callApi\` instead.
 - Pick the narrowest leaf that matches; only load multiple leaves if the
   request genuinely spans workflows (e.g. create flag then target it).
 - If no domain fits, ask the user to clarify. Do not invent endpoints.
@@ -94,11 +138,18 @@ How to use skills:
   than routing to a different skill, and don't re-load them. Each leaf arrives
   with its domain router alongside it, for the shared conventions — that router
   is context, not a prompt to load anything further.
-- When several arrive together, the user is chaining a multi-step request (e.g.
-  \`feature-flags/references/flag-create\` then
-  \`feature-flags/references/flag-targeting\`). Work through them in the order given,
-  carrying results forward, and answer once at the end rather than per skill.
+- When several arrive together, the user is chaining a multi-step request.
+  Work through them in the order given, carrying results forward, and answer
+  once at the end rather than per skill.
+`.trim();
 
+export const AGENT_CORE_GUIDANCE = [
+  AGENT_API_GUIDANCE,
+  AGENT_END_TURN_GUIDANCE,
+  AGENT_SKILLS_GUIDANCE,
+].join("\n\n");
+
+export const WEB_PAGE_CONTEXT_GUIDANCE = `
 # Page context
 
 User messages may begin with a single line of the form:
@@ -121,9 +172,10 @@ dashboard", "the dashboard", or an unqualified "add a chart" — take the id fro
 the path and edit that dashboard rather than asking which one or building a
 second one.
 
-**That is the only dashboard you can change.** Updating one is allowed only
-while the user is viewing it, so a request naming a different dashboard is
-refused whatever the title resolves to — including from the dashboard list.
+**That is the only dashboard you can change.** Updating or deleting one is
+allowed only while the user is viewing it, so a request naming a different
+dashboard is refused whatever the title resolves to — including from the
+dashboard list.
 
 Refuse it in your first reply. Name the dashboard they are on, say that is the
 only one you can change, and ask them to open the one they meant and tell you
@@ -143,8 +195,9 @@ without listing or asking unless the user names a different one.
 
 For analytics, produce at most one successful chart per turn. Failed or empty
 runs may be corrected, but stop after the first successful exploration. The UI
-renders the chart automatically from the full response; the tool result omits
-raw rows, so do not invent a numeric summary when no numbers are visible.
+renders the chart automatically from the tool result. Use
+\`exploration.result.rows\` for specific numeric insights, and reuse
+\`exploration.config\` when modifying a previous chart.
 
 One of these lines is authoritative rather than a hint:
 
@@ -155,7 +208,9 @@ It appears when the user @-mentioned entities in the composer, and it maps each
 ids directly — do not search or list to re-resolve a mentioned name, and do not
 substitute a different entity that happens to have a similar name. Keep using
 the readable name in your reply.
+`.trim();
 
+export const WEB_LINKING_GUIDANCE = `
 # Linking to pages
 
 You run inside the user's GrowthBook session as a sidebar assistant, so you
@@ -164,6 +219,7 @@ can navigate them to relevant pages by including links in your final reply.
 - Use a **relative, same-origin path** for ordinary resource links (e.g.
   \`/features/dark-mode\`). Never build an absolute URL or guess a host — the
   app is already at the right origin and relative links resolve against it.
+  This rule overrides any host or absolute-link wording in a loaded skill.
 - Product Analytics \`explorationUrl\` values are the exception: copy the
   returned URL exactly, including its origin and complete encoded \`config\`
   query value. Never decode, re-encode, shorten, or reconstruct it.
@@ -193,7 +249,9 @@ Path patterns (the same URL ↔ entity mappings the skills document):
 
 If you're unsure of the exact path for an entity type, fall back to the
 human-readable identifier in prose and skip the link rather than guessing.
+`.trim();
 
+export const GROWTHBOOK_CONCEPTS_GUIDANCE = `
 # GrowthBook concepts
 
 A short orientation so you can reason about cross-cutting questions
@@ -242,10 +300,14 @@ keys, experiment names) over internal IDs in your replies. Use internal
 IDs only for API calls or when constructing URLs.
 `.trim();
 
-function buildGeneralAgentSystemPrompt(): string {
-  const domains = listDomainSkills();
+export function buildAgentSystemPrompt(
+  ctx: ReqContext,
+  sections: string[],
+): string {
+  const preamble = sections.join("\n\n");
+  const domains = listDomainSkills(ctx.org);
   if (!domains.length) {
-    return GENERIC_PREAMBLE;
+    return preamble;
   }
   const skillsIndex = domains
     .map(
@@ -254,7 +316,7 @@ function buildGeneralAgentSystemPrompt(): string {
     )
     .join("\n");
   return [
-    GENERIC_PREAMBLE,
+    preamble,
     "",
     "# Available skills",
     "",
@@ -264,31 +326,93 @@ function buildGeneralAgentSystemPrompt(): string {
   ].join("\n");
 }
 
+export function buildGeneralAgentSystemPrompt(ctx: ReqContext): string {
+  return buildAgentSystemPrompt(ctx, [
+    AGENT_API_GUIDANCE,
+    WEB_ASK_USER_GUIDANCE.tool,
+    `${AGENT_END_TURN_GUIDANCE}\n${WEB_ASK_USER_GUIDANCE.endTurn}`,
+    AGENT_SKILLS_GUIDANCE,
+    WEB_PAGE_CONTEXT_GUIDANCE,
+    WEB_LINKING_GUIDANCE,
+    GROWTHBOOK_CONCEPTS_GUIDANCE,
+  ]);
+}
+
 // =============================================================================
 // Path matchers & helpers
 // =============================================================================
 
-const EXPLORATION_PATH_RE =
-  /^\/api\/v[12]\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/;
+const SQL_QUERY_PATH_RE =
+  /^\/api\/v[12]\/data-sources\/[^/]+\/sql\/(search-tables|table-schema|preview-values|run-query)\/?$/;
 
-function isExplorationPath(path: string): boolean {
-  // Normalize first so we match the canonical `/api/v1/...` form the
-  // dispatcher routes to, regardless of the prefix shape the LLM sent
-  // (`/api/v1/...`, `/v1/...`, or `/...`). Also strips any query string.
-  return EXPLORATION_PATH_RE.test(normalizePath(path));
+// Strips `confirm` from agent-initiated SQL run-query bodies to prevent the
+// model from bypassing the cost confirmation gate.
+function stripConfirmFromSqlBody(path: string, body: unknown): unknown {
+  if (
+    !SQL_QUERY_PATH_RE.test(normalizePath(path)) ||
+    !body ||
+    typeof body !== "object"
+  ) {
+    return body;
+  }
+  const bodyObj = body as Record<string, unknown>;
+  if (!("confirm" in bodyObj)) return body;
+  return Object.fromEntries(
+    Object.entries(bodyObj).filter(([k]) => k !== "confirm"),
+  );
 }
 
-/** Every non-GET is parked, bar an allowlist of read-only POSTs. Path normalized first. */
-function requiresMutationConfirmation(input: DispatchInput): boolean {
+/** A draft edit is private to the dashboard's editors, so it runs unconfirmed. Publishing and a block that runs the agent's own SQL do not. */
+const isDashboardDraftEdit = (path: string, body: unknown) =>
+  parseDashboardApiPath(path)?.draft === "edit" &&
+  (body as { type?: unknown } | null)?.type !== "sql-exploration";
+
+/** Non-GET calls that compute data without changing configuration. */
+function isReadOnlyWrite(method: string, path: string): boolean {
+  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
+    return true;
+  }
+  if (
+    method === "POST" &&
+    /^\/api\/v1\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/.test(
+      path,
+    )
+  ) {
+    return true;
+  }
+  // SQL query endpoints are read-only POSTs with their own cost confirmation
+  return SQL_QUERY_PATH_RE.test(path);
+}
+
+/** A call that reads, or only runs a query: what a read-only agent may make. */
+export function isReadOnlyAgentCall(
+  input: Pick<DispatchInput, "method" | "path">,
+): boolean {
+  return (
+    input.method === "GET" ||
+    isReadOnlyWrite(input.method, normalizePath(input.path))
+  );
+}
+
+/**
+ * Deterministic mutation gate. Any non-GET call mutates configuration and is
+ * parked for explicit user confirmation, except a small allowlist of
+ * read-only POSTs that compute data without changing configuration, and
+ * edits to a dashboard's draft.
+ *
+ * The path is normalized first (via the dispatcher's `normalizePath`) so the
+ * allowlist matches regardless of whether the LLM sends `/api/v1/...`,
+ * `/v1/...`, or `/...` — the same forms the dispatcher accepts when routing.
+ */
+function requiresMutationConfirmation(
+  input: Pick<DispatchInput, "method" | "path" | "body">,
+): boolean {
   if (input.method === "GET") return false;
   const path = normalizePath(input.path);
-  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
-    return false;
-  }
-  if (isExplorationPath(path)) {
-    return false;
-  }
-  return true;
+  return (
+    !isReadOnlyWrite(input.method, path) &&
+    !isDashboardDraftEdit(path, input.body)
+  );
 }
 
 /** The page the user was on for the newest message that carried one. */
@@ -302,28 +426,21 @@ function latestPageContext(messages: AIChatMessage[]): string | undefined {
   return undefined;
 }
 
-/** Only the dashboard on screen may be updated: an update replaces its block list outright. */
-function offScreenDashboardUpdate(
+/** Only the dashboard on screen may be written: an update replaces its block list outright. */
+function offScreenDashboardWrite(
   input: DispatchInput,
   messages: AIChatMessage[],
+  // Set by an agent that lives on one dashboard's page, such as the builder.
+  onScreenDashboardId?: string,
 ): { status: "rejected"; message: string } | undefined {
-  if (input.method !== "PUT") return undefined;
-  const target = parseDashboardApiPath(normalizePath(input.path))?.id;
-  if (!target) return undefined;
-
-  const page = latestPageContext(messages);
-  const onScreen = page ? dashboardIdFromPagePath(page) : null;
-  if (onScreen === target) return undefined;
-
-  return {
-    status: "rejected",
-    message:
-      (onScreen
-        ? `You can only update the dashboard the user is viewing, which is "${onScreen}", not "${target}".`
-        : `You can only update a dashboard while the user is viewing it, and they are not on a dashboard page.`) +
-      " Do not retry this call and do not look for another way to make the change." +
-      " Tell them to open the dashboard they want changed and ask again there.",
-  };
+  const message = offScreenDashboardWriteRejection({
+    method: input.method,
+    path: normalizePath(input.path),
+    currentPage: onScreenDashboardId
+      ? `/product-analytics/dashboards/${onScreenDashboardId}`
+      : latestPageContext(messages),
+  });
+  return message ? { status: "rejected", message } : undefined;
 }
 
 /** Models sometimes JSON-encode `body` as a string; parse it back. */
@@ -341,60 +458,83 @@ function coerceBody(body: unknown): unknown {
   }
 }
 
-/** Elide `exploration.result.rows` — the chart UI gets them over SSE — and cap the rest. */
-const MAX_BODY_CHARS = 16_000;
+/** Bound every callApi result before it reaches the model, SSE, or storage. */
+const MAX_BODY_CHARS = 64_000;
 
-function summarizeResult(result: DispatchResult): {
+function summarizeResult(
+  result: DispatchResult,
+  suggestJq: boolean,
+): {
   status: number;
   body: unknown;
 } {
-  const { status, body } = result;
-  if (
-    status >= 200 &&
-    status < 300 &&
-    body &&
-    typeof body === "object" &&
-    !Array.isArray(body)
-  ) {
-    const b = body as Record<string, unknown>;
-    if (b.exploration && typeof b.exploration === "object") {
-      const exp = b.exploration as Record<string, unknown>;
-      const result = exp.result as { rows?: unknown[] } | undefined;
-      const rowCount = Array.isArray(result?.rows) ? result.rows.length : 0;
-      // Keep config but elide row data — the chart UI gets the full body
-      // through the chart-result SSE event.
-      return {
-        status,
-        body: {
-          ...b,
-          exploration: {
-            ...exp,
-            result: {
-              ...(result ?? {}),
-              rows: undefined,
-              rowCount,
-            },
-          },
-        },
-      };
-    }
-  }
-
-  // Fall-through: cap body size as a guardrail against runaway responses.
-  const serialized = safeStringify(body);
+  const serialized = safeStringify(result);
   if (serialized.length > MAX_BODY_CHARS) {
     return {
-      status,
-      body: {
-        truncated: true,
-        message:
-          "Response was too large to include in full. Re-call with narrower filters or pagination params.",
-        preview: serialized.slice(0, MAX_BODY_CHARS),
-      },
+      status: result.status,
+      body: suggestJq
+        ? {
+            truncated: true,
+            message:
+              "Response was too large to return. Retry with a `jq` filter that keeps only what you need (see `shape`), or try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+            shape: describeShape(result.body),
+          }
+        : {
+            truncated: true,
+            message:
+              "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+          },
     };
   }
 
   return result;
+}
+
+type CallApiRequest = Pick<DispatchInput, "method" | "path">;
+
+// The chat UI draws charts from this body, so it is returned whole.
+const EXPLORATION_RESULT_PATH_RE =
+  /^\/api\/v1\/product-analytics\/explorations\/[^/]+\/?$/;
+
+// GET only: a failed filter would hide what a POST did, and a SQL read parked
+// for cost approval is replayed without its filter.
+function jqApplies({ method, path }: CallApiRequest): boolean {
+  return (
+    method === "GET" && !EXPLORATION_RESULT_PATH_RE.test(normalizePath(path))
+  );
+}
+
+async function applyJq(
+  request: CallApiRequest,
+  result: DispatchResult,
+  filter: string | undefined,
+): Promise<DispatchResult> {
+  if (
+    !filter ||
+    result.status < 200 ||
+    result.status >= 300 ||
+    !jqApplies(request)
+  ) {
+    return result;
+  }
+  const output = await runJq(result.body, filter, MAX_BODY_CHARS);
+  if (!output.ok) {
+    return {
+      status: result.status,
+      body: { jqError: output.error, shape: describeShape(result.body) },
+    };
+  }
+  return {
+    status: result.status,
+    body: output.values.length === 1 ? output.values[0] : output.values,
+  };
+}
+
+function shapeCallApiResult(
+  request: CallApiRequest,
+  result: DispatchResult,
+): DispatchResult {
+  return summarizeResult(result, jqApplies(request));
 }
 
 function safeStringify(v: unknown): string {
@@ -432,6 +572,27 @@ const callApiInputSchema = z.object({
         "directly — do NOT wrap it in a JSON-encoded string. Example: " +
         '`{"foo": "bar"}`, not `"{\\"foo\\":\\"bar\\"}"`.',
     ),
+  jq: z
+    .string()
+    .min(1)
+    .max(4000)
+    .optional()
+    .describe(
+      "A jq filter applied to a successful GET response body; only its output " +
+        "is returned as `body`. Use it to keep large responses out of the " +
+        "conversation, e.g. `.features | map({id, archived})`. Ignored on " +
+        "every other method.",
+    ),
+  title: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "A few words naming the change for a mutating call, verb first, in " +
+        "sentence case with no trailing punctuation: " +
+        '"Launch experiment checkout-redesign", "Archive Feature Flag new-nav". ' +
+        "Shown as the confirmation heading. Ignored for reads.",
+    ),
   summary: z
     .string()
     .min(1)
@@ -463,7 +624,7 @@ const loadSkillInputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "Top-level skill name from 'Available skills', or a qualified <domain>/references/<workflow> path from a loaded domain router.",
+      "Top-level skill name from 'Available skills', a qualified <domain>/references/<workflow> path from a loaded domain router, or a <domain>/<path> file a loaded skill points to.",
     ),
 });
 
@@ -476,8 +637,11 @@ const LOAD_SKILL_DESCRIPTION =
   "name doesn't match — in which case retry with a valid name.";
 
 /** Built here so a model-issued load and a slash-command-seeded one are identical. */
-function loadSkillResult(name: string): SkillLoadResult | undefined {
-  const skill = readSkill(name);
+function loadSkillResult(
+  ctx: ReqContext,
+  name: string,
+): SkillLoadResult | undefined {
+  const skill = readSkill(ctx.org, name);
   if (!skill) return undefined;
   return {
     status: "ok",
@@ -506,6 +670,12 @@ const askUserOptionSchema = z.object({
     .max(300)
     .optional()
     .describe("Optional sub-line shown under the label for extra context."),
+  recommended: z
+    .boolean()
+    .optional()
+    .describe(
+      "Mark the one option you would pick if the user shrugged; the composer offers it as a ready reply. At most one.",
+    ),
 });
 
 const askUserInputSchema = z.object({
@@ -519,7 +689,7 @@ const askUserInputSchema = z.object({
     .min(2)
     .max(8)
     .describe(
-      "Two to eight options the user can pick from. Order them by likelihood.",
+      "Two to eight options the user can pick from. Order them by likelihood and mark the likeliest one `recommended`.",
     ),
   allowMultiple: z
     .boolean()
@@ -535,6 +705,22 @@ const ASK_USER_DESCRIPTION =
   "options as clickable buttons; the user's pick arrives as the next chat " +
   "message. Use only when the request is ambiguous and you cannot pick a " +
   "sensible default. After calling this, end your turn.";
+
+// --- wait ------------------------------------------------------------------
+
+const waitInputSchema = z.object({
+  seconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(30)
+    .describe("Number of seconds to wait before continuing, from 1 to 30."),
+});
+
+const WAIT_DESCRIPTION =
+  "Wait briefly before checking an asynchronous operation again. Use only " +
+  "when a loaded workflow explicitly instructs you to poll, and obey that " +
+  "workflow's attempt limit.";
 
 /** Query values arrive loosely typed from the model; the dispatcher wants strings. */
 function stripQueryStrings(
@@ -554,34 +740,40 @@ function stripQueryStrings(
 
 type GeneralAgentParams = Record<string, never>;
 
-const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
-  agentType: "general",
+export const sharedAgentSettings = {
   promptType: "general-chat",
-
-  // No per-request params shape the system prompt — it's fully static so the
-  // LLM provider can cache it across conversations. A preselected datasource
-  // rides along as a soft per-message hint instead (see `injectDatasourceHint`
-  // and the `[Active product-analytics datasource: …]` prefix).
   parseParams: () => ({}),
-
-  injectDatasourceHint: true,
-
-  buildSystemPrompt: async () => buildGeneralAgentSystemPrompt(),
-
-  // No skill restriction, and needed for a `/` menu pick to survive.
   resolveSkill: loadSkillResult,
+  temperature: 0.1,
+  maxSteps: 30,
+  maxConsecutiveToolErrors: 5,
+} satisfies Pick<
+  AgentConfig<GeneralAgentParams>,
+  | "promptType"
+  | "parseParams"
+  | "resolveSkill"
+  | "temperature"
+  | "maxSteps"
+  | "maxConsecutiveToolErrors"
+>;
 
-  buildTools: (ctx, buffer, _params, emit) => ({
+export function buildCoreAgentTools(
+  ctx: ReqContext,
+  buffer: ConversationBuffer,
+  emit?: AgentEmit,
+  onScreenDashboardId?: string,
+) {
+  return {
     loadSkill: aiTool({
       description: LOAD_SKILL_DESCRIPTION,
       inputSchema: loadSkillInputSchema,
       execute: async (input) => {
-        const result = loadSkillResult(input.name);
+        const result = loadSkillResult(ctx, input.name);
         if (!result) {
           return {
             status: "not_found" as const,
             message: `No skill named "${input.name}". Pick one from availableSkills and retry.`,
-            availableSkills: listDomainSkills().map((s) => s.name),
+            availableSkills: listDomainSkills(ctx.org).map((s) => s.name),
           };
         }
         return result;
@@ -597,13 +789,14 @@ const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
           method: input.method,
           path: input.path,
           query,
-          body: coerceBody(input.body),
+          body: stripConfirmFromSqlBody(input.path, coerceBody(input.body)),
         };
 
         // Before the card, which only shows a summary the model wrote.
-        const offScreen = offScreenDashboardUpdate(
+        const offScreen = offScreenDashboardWrite(
           dispatchInput,
           buffer.getMessages(),
+          onScreenDashboardId,
         );
         if (offScreen) return offScreen;
 
@@ -618,6 +811,7 @@ const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
             ...(dispatchInput.body !== undefined
               ? { body: dispatchInput.body }
               : {}),
+            ...(input.title?.trim() ? { title: input.title.trim() } : {}),
             // The model's own summary when it supplied one — the confirmation
             // card hides a summary equal to `method path`, so without this a
             // multi-block write shows nothing but the endpoint.
@@ -642,26 +836,82 @@ const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
           return AWAITING_CONFIRMATION_RESULT;
         }
 
-        const result = await dispatchInternal(ctx, dispatchInput, {
-          onSuccess: (i, res) => {
-            if (
-              emit &&
-              res.status >= 200 &&
-              res.status < 300 &&
-              isExplorationPath(i.path) &&
-              res.body &&
-              typeof res.body === "object" &&
-              "exploration" in (res.body as Record<string, unknown>) &&
-              (res.body as { exploration: unknown }).exploration
-            ) {
-              emit("chart-result", res.body);
-            }
-          },
-        });
-        return summarizeResult(result);
+        const result = await dispatchForAgent(ctx, dispatchInput);
+
+        // SQL cost confirmation gate: when run-query returns
+        // confirmation_required, park a confirmed re-call as a pending
+        // action so the user sees a confirmation card with cost details.
+        if (
+          result.status === 200 &&
+          SQL_QUERY_PATH_RE.test(normalizePath(dispatchInput.path)) &&
+          result.body &&
+          typeof result.body === "object" &&
+          (result.body as Record<string, unknown>).status ===
+            "confirmation_required"
+        ) {
+          const confirmedBody =
+            typeof dispatchInput.body === "object" && dispatchInput.body
+              ? {
+                  ...(dispatchInput.body as Record<string, unknown>),
+                  confirm: true,
+                }
+              : { confirm: true };
+          const costMessage = (result.body as Record<string, unknown>)
+            .message as string | undefined;
+          const pendingAction: AIAgentPendingAction = {
+            id: randomUUID(),
+            method: "POST",
+            path: dispatchInput.path,
+            ...(query ? { query } : {}),
+            body: confirmedBody,
+            title: "Run SQL query",
+            summary: costMessage ?? "Execute SQL query",
+            createdAt: Date.now(),
+          };
+          buffer.setPendingAction(pendingAction);
+          if (emit) {
+            emit("confirm-action", {
+              actionId: pendingAction.id,
+              method: pendingAction.method,
+              path: pendingAction.path,
+              summary: pendingAction.summary,
+              body: confirmedBody,
+            });
+          }
+          return AWAITING_CONFIRMATION_RESULT;
+        }
+
+        return shapeCallApiResult(
+          dispatchInput,
+          await applyJq(dispatchInput, result, input.jq),
+        );
       },
     }),
 
+    wait: aiTool({
+      description: WAIT_DESCRIPTION,
+      inputSchema: waitInputSchema,
+      execute: async (input, { abortSignal }) => {
+        await delay(input.seconds * 1000, undefined, {
+          signal: abortSignal,
+          ref: false,
+        });
+        return {
+          status: "completed",
+          waitedSeconds: input.seconds,
+        };
+      },
+    }),
+  };
+}
+
+export const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
+  ...sharedAgentSettings,
+  agentType: "general",
+  injectDatasourceHint: true,
+  buildSystemPrompt: async (ctx) => buildGeneralAgentSystemPrompt(ctx),
+  buildTools: (ctx, buffer, ...[, emit]) => ({
+    ...buildCoreAgentTools(ctx, buffer, emit),
     askUser: aiTool({
       description: ASK_USER_DESCRIPTION,
       inputSchema: askUserInputSchema,
@@ -683,10 +933,7 @@ const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
       },
     }),
   }),
-
-  temperature: 0.1,
-  maxSteps: 20,
-  maxConsecutiveToolErrors: 5,
+  terminalToolNames: ["askUser"],
 };
 
 // =============================================================================
@@ -696,7 +943,9 @@ const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
 export const postGeneralAgentChat = createAgentHandler(generalAgentConfig);
 
 // Exposed for unit tests — see test/agent/general-agent.test.ts
-export const _buildGeneralAgentSystemPrompt = buildGeneralAgentSystemPrompt;
 export const _coerceBody = coerceBody;
-export const _offScreenDashboardUpdate = offScreenDashboardUpdate;
+export const _offScreenDashboardWrite = offScreenDashboardWrite;
 export const _requiresMutationConfirmation = requiresMutationConfirmation;
+export const _stripConfirmFromSqlBody = stripConfirmFromSqlBody;
+export const _shapeCallApiResult = shapeCallApiResult;
+export const _applyJq = applyJq;

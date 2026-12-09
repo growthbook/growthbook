@@ -20,9 +20,11 @@ import {
 import { evaluateRampScheduleAfterSafeRolloutSnapshot } from "back-end/src/services/rampScheduleEvaluator";
 import { MakeModelClass } from "./BaseModel";
 
+const COLLECTION_NAME = "saferolloutsnapshots";
+
 const BaseClass = MakeModelClass({
   schema: safeRolloutSnapshotInterface,
-  collectionName: "saferolloutsnapshots",
+  collectionName: COLLECTION_NAME,
   idPrefix: "srsnp_",
   globallyUniquePrimaryKeys: true,
   additionalIndexes: [
@@ -31,6 +33,15 @@ const BaseClass = MakeModelClass({
         organization: 1,
         safeRolloutId: 1,
         dimension: 1,
+        status: 1,
+        dateCreated: -1,
+      },
+    },
+    // Backs the cross-org stalled-snapshot reaper scan in expireOldQueries,
+    // which runs every minute: status equality, then the dateCreated window
+    // and sort. Mirrors the interleavingsnapshots index.
+    {
+      fields: {
         status: 1,
         dateCreated: -1,
       },
@@ -88,12 +99,13 @@ export class SafeRolloutSnapshotModel extends BaseClass {
       {
         sort: { dateCreated: -1 },
         limit: 1,
+        // Bypassing pages in Mongo instead of loading every snapshot; permissions are checked below.
+        bypassReadPermissionChecks: true,
       },
     );
 
-    if (all[0]) {
-      return all[0];
-    }
+    const [latest] = await this.filterByReadPermissions(all);
+    return latest;
   }
 
   protected async afterUpdate(

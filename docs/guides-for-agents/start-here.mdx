@@ -1,0 +1,51 @@
+---
+title: "Start Here"
+description: "Find a coding-agent guide for feature flags, rollouts, A/B tests, search ranking experiments, migration planning, self-hosting, or troubleshooting."
+sidebarTitle: "Start here"
+---
+
+These guides are written for AI coding agents and the engineers working with them. Choose the task you want to complete, then give your agent the guide's URL and the copyable prompt near the top of the page.
+
+Use an empty scratch directory for standalone examples and a branch or worktree for changes to your application.
+
+## Choose your task
+
+### Ship and operate features
+
+| Task                                                             | Guide                                                                                                 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Add targeted flags and rollouts without an account or client key | [Local flags.ts](/guides-for-agents/local-feature-flags-typescript)                                   |
+| Add feature flags to a Next.js App Router application            | [Production feature flags for Next.js](/guides-for-agents/nextjs-app-router-production-feature-flags) |
+| Pilot a backend change with two customer workspaces              | [Pilot a FastAPI change](/guides-for-agents/roll-out-a-fastapi-change)                                |
+| Remove a release flag after rollout                              | [Remove a release flag](/guides-for-agents/remove-a-release-flag)                                     |
+| Replace environment-variable, file, or database flags            | [Migrate DIY feature flags](/guides-for-agents/migrate-diy-feature-flags)                             |
+| Operate GrowthBook on your own Kubernetes infrastructure         | [Self-host on Kubernetes](/guides-for-agents/self-host-growthbook-kubernetes)                         |
+
+### Run and measure an experiment
+
+| Task                                                        | Guide                                                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Run a code-based A/B test with a free GrowthBook plan       | [Run a free JavaScript A/B test](/guides-for-agents/free-ab-test-javascript)                            |
+| Measure a signup test with existing GA4 events              | [Measure signups with GA4](/guides-for-agents/measure-signups-with-ga4)                                 |
+| Compare two search rankers using real interactions          | [Compare search rankers with interleaving](/guides-for-agents/compare-search-rankers-with-interleaving) |
+| Test a shorter onboarding flow across app versions          | [Test React Native onboarding](/guides-for-agents/test-onboarding-in-react-native)                      |
+| Serve the assigned headline in the first HTML response      | [Fix a flashing headline](/guides-for-agents/fix-landing-page-test-flicker)                             |
+| Keep teammates in the same experiment variation             | [Experiment by workspace](/guides-for-agents/experiment-by-workspace)                                   |
+| Compare a new LLM prompt or model with the current behavior | [Test an LLM change](/guides-for-agents/test-llm-prompt-model-change)                                   |
+
+### Investigate an existing system
+
+| Task                                                         | Guide                                                                                         |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Find what would need to change before a LaunchDarkly renewal | [Audit LaunchDarkly dependencies](/guides-for-agents/assess-launchdarkly-migration)           |
+| Locate a missing experiment exposure                         | [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users) |
+| Explain an unexpected experiment traffic split               | [Investigate a sample ratio mismatch](/guides-for-agents/investigate-sample-ratio-mismatch)   |
+
+## Hand a guide to your agent
+
+1. Open the guide that matches your task. Read its TL;DR and guide map to confirm the scope.
+2. Copy the prompt under **Give this guide to your coding agent**. Replace the repository and guide-URL placeholders.
+3. Give the agent access to your repository in a branch, worktree, or disposable clone. Start with a non-production environment.
+4. Review the changed files, test results, assumptions, and remaining steps. The prompt identifies which production actions need your authorization.
+
+Use **Copy page** to supply the content if your agent cannot open the URL. You can also append `.md` to a guide URL to retrieve its Markdown version. Give the agent the complete guide so it has the implementation, failure, and rollback details.

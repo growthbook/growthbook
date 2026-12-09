@@ -11,6 +11,9 @@ import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import {
   getEffectiveLookbackOverride,
   getLatestPhaseVariations,
+  getSnapshotDataAsOfDate,
+  getAnalysisPValueCorrection,
+  getAnalysisPValueThreshold,
 } from "shared/experiments";
 import { SignificanceThresholds } from "shared/types/stats";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -19,6 +22,7 @@ import usePValueThreshold from "@/hooks/usePValueThreshold";
 import ResultsTable from "@/components/Experiment/ResultsTable";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { excludeFunnelSliceRows } from "@/services/experiments";
 import { useExperimentTableRows } from "@/hooks/useExperimentTableRows";
 import { getRenderLabelColumn } from "@/components/Experiment/CompactResults";
 import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
@@ -55,8 +59,10 @@ export default function ExperimentMetricBlock({
   const { getExperimentMetricById, getFactTableById } = useDefinitions();
 
   const statsEngine = analysis.settings.statsEngine;
-  const pValueCorrection =
-    ssrPolyfills?.useOrgSettings()?.pValueCorrection || hookPValueCorrection;
+  const pValueCorrection = getAnalysisPValueCorrection(
+    analysis,
+    ssrPolyfills?.useOrgSettings()?.pValueCorrection || hookPValueCorrection,
+  );
   const sequentialTestingEnabled = analysis?.settings?.sequentialTesting;
 
   const _confidenceLevels = useConfidenceLevels(experiment.project);
@@ -68,7 +74,7 @@ export default function ExperimentMetricBlock({
     ssrPolyfills?.usePValueThreshold?.(experiment.project) || _pValueThreshold;
   const significanceThresholds: SignificanceThresholds = {
     bayesianConfidenceLevels,
-    pValueThreshold,
+    pValueThreshold: getAnalysisPValueThreshold(analysis, pValueThreshold),
   };
 
   const queryStatusData = getQueryStatus(
@@ -132,8 +138,6 @@ export default function ExperimentMetricBlock({
     metricTagFilter: blockMetricTagFilter,
     metricsFilter: blockMetricIds,
     sliceTagsFilter: blockSliceTagsFilter,
-    statsEngine,
-    pValueCorrection,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
     enableExpansion: true,
@@ -144,19 +148,19 @@ export default function ExperimentMetricBlock({
       blockSortBy === "metrics" && blockMetricIds && blockMetricIds.length > 0
         ? blockMetricIds
         : undefined,
-    pValueThreshold,
   });
 
   // Filter rows based on expansion state when there's no slice filter
   const hasSliceFilter =
     blockSliceTagsFilter && blockSliceTagsFilter.length > 0;
   const filteredRows = useMemo(() => {
+    const visibleRows = excludeFunnelSliceRows(rows);
     if (hasSliceFilter) {
       // When filter is active, use isHiddenByFilter from the hook
-      return rows;
+      return visibleRows;
     }
     // When no filter, filter out slice rows that aren't expanded
-    return rows.filter((row) => {
+    return visibleRows.filter((row) => {
       if (!row.isChildRow) return true; // Always include parent rows
       // For slice rows, check if parent metric is expanded
       if (row.parentRowId) {
@@ -187,7 +191,7 @@ export default function ExperimentMetricBlock({
       pValueCorrection={pValueCorrection}
       startDate={latestPhase?.dateStarted || ""}
       endDate={latestPhase?.dateEnded || ""}
-      reportDate={snapshot.dateCreated}
+      reportDate={getSnapshotDataAsOfDate(snapshot)}
       isLatestPhase={true}
       sequentialTestingEnabled={sequentialTestingEnabled}
       differenceType={differenceType}
@@ -199,8 +203,8 @@ export default function ExperimentMetricBlock({
       variationFilter={variationFilter}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
-        {Object.entries(rowGroups).map(([resultGroup, rows]) =>
-          !rows.length ? null : (
+        {Object.entries(rowGroups).map(([resultGroup, groupRows]) =>
+          !groupRows.length ? null : (
             <ResultsTable
               noStickyHeader
               key={resultGroup}
@@ -218,7 +222,7 @@ export default function ExperimentMetricBlock({
               isLatestPhase={true}
               startDate={latestPhase?.dateStarted || ""}
               endDate={latestPhase?.dateEnded || ""}
-              rows={rows}
+              rows={groupRows}
               tableRowAxis="metric"
               resultGroup={resultGroup as "goal" | "secondary" | "guardrail"}
               labelHeader={`${resultGroup.charAt(0).toUpperCase() + resultGroup.slice(1)} Metrics`}
@@ -231,7 +235,7 @@ export default function ExperimentMetricBlock({
                 getChildRowCounts,
                 sliceTagsFilter: blockSliceTagsFilter,
               })}
-              dateCreated={snapshot.dateCreated}
+              dateCreated={getSnapshotDataAsOfDate(snapshot)}
               statsEngine={statsEngine}
               sequentialTestingEnabled={sequentialTestingEnabled}
               pValueCorrection={pValueCorrection}
