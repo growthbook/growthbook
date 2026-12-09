@@ -56,9 +56,10 @@ function PickedDashboard({
 
   const failed = !!error && !dashboards.length;
   const settled = !loading && !failed;
-  const shown = settled
+  const resolved = settled
     ? resolveHomeDashboard({ dashboards, project: currentProject, pickId })
     : null;
+  const shown = resolved?.dashboard ?? null;
   // The card shows a dashboard that resolves, or a header for Project
   // editors. Until dashboards load, a pick or a Project default stands in for
   // "resolves".
@@ -71,7 +72,6 @@ function PickedDashboard({
     !!shown &&
     currentProject !== null &&
     isProjectDefaultDashboard(currentProject, shown);
-  const pickActive = !!pickId && shown?.id === pickId;
   const projectNames = !shown
     ? []
     : shown.projects?.length
@@ -99,7 +99,7 @@ function PickedDashboard({
               project={currentProject}
               projects={projects}
               selected={shown}
-              pickActive={pickActive}
+              source={resolved?.source ?? null}
               onPick={setPickId}
               onClearPick={() => setPickId(null)}
               onSetDefault={onSetDefault}
