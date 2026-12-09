@@ -70,7 +70,7 @@ export function DetailsPageTitleBar({
   // Before the actions, or short of room, on a row of its own above them
   // and the menu, e.g. the experiment page's dates.
   aside?: ReactNode;
-  // After the actions, on their row whether or not the title shares it.
+  // After the actions, or at the top right once they wrap under the title.
   menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
@@ -95,9 +95,6 @@ export function DetailsPageTitleBar({
         gap="4"
         mt={{ initial: "-2", sm: "0" }}
         className="details-title-bar"
-        // The menu's row is the buttons', never the badges'; without buttons
-        // it has one of its own (global.scss).
-        data-menu-alone={lineBadges && !actions && menu ? "" : undefined}
         ref={titleBarRef}
       >
         {/* Narrow, the actions take a row of their own: the title sits
@@ -143,7 +140,7 @@ export function DetailsPageTitleBar({
               align="center"
               gapX="4"
               gapY="2"
-              minHeight="var(--space-6)"
+              minHeight={lineBadges ? undefined : "var(--space-6)"}
               {...(lineBadges
                 ? // Always under the title, the badges' line above the rest.
                   { flexBasis: "100%", minWidth: "0" }

@@ -9,15 +9,6 @@ export default function useStackedTitleBar() {
     if (!bar) return;
     const update = () => {
       bar.removeAttribute("data-stacked");
-      // What the buttons leave the menu once stacked, so anything above them
-      // can run on over it.
-      const menu = bar.querySelector(".details-title-menu");
-      bar.style.setProperty(
-        "--details-menu-room",
-        menu
-          ? `${bar.getBoundingClientRect().right - menu.getBoundingClientRect().left + parseFloat(getComputedStyle(bar).columnGap)}px`
-          : "0px",
-      );
       const title = bar.querySelector(".details-title");
       const buttons = bar.querySelector(
         ".details-title-row > :not(.details-title)",
