@@ -44,6 +44,7 @@ export class SavedQueryDataModel extends BaseClass {
   // old rows stored under a fresh dateLastRan. So a save over a masked doc
   // always writes its results, keeps the expired marker unless the update sets
   // its own, and only lands if no run has replaced the results since the read.
+  // A save from a newer run carries fresh results, so overlapping runs both land.
   protected async _updateOne(
     doc: UpdateOneArgs[0],
     updates: UpdateOneArgs[1],
@@ -52,6 +53,9 @@ export class SavedQueryDataModel extends BaseClass {
     if (!doc.resultsExpiredAt || !("results" in updates)) {
       return super._updateOne(doc, updates, options);
     }
+    const freshRun =
+      !!updates.dateLastRan &&
+      (!doc.dateLastRan || new Date(updates.dateLastRan) > doc.dateLastRan);
     return super._updateOne(
       // Diffed without these, so the update always writes both
       omit(doc, ["results", "resultsExpiredAt"]) as SavedQuery,
@@ -59,10 +63,12 @@ export class SavedQueryDataModel extends BaseClass {
         resultsExpiredAt: doc.resultsExpiredAt,
         ...updates,
       },
-      {
-        ...options,
-        guard: { ...options?.guard, dateLastRan: doc.dateLastRan },
-      },
+      freshRun
+        ? options
+        : {
+            ...options,
+            guard: { ...options?.guard, dateLastRan: doc.dateLastRan },
+          },
     );
   }
 

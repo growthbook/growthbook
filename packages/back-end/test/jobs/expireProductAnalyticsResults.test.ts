@@ -500,6 +500,30 @@ describe("expireProductAnalyticsResults", () => {
     expect(stored?.results.results).toHaveLength(1);
   });
 
+  it("saves both of two overlapping runs of an expired saved query", async () => {
+    const savedQuery = await seedSavedQuery(OLD());
+    // Both runs read the expired doc before either finishes
+    const [firstRead, secondRead] = await Promise.all([
+      context.models.savedQueries.getById(savedQuery.id),
+      context.models.savedQueries.getById(savedQuery.id),
+    ]);
+    const run = (read: typeof firstRead, n: number) =>
+      context.models.savedQueries.update(read!, {
+        results: { results: [{ n }], sql: "SELECT 1 AS n" },
+        dateLastRan: new Date(),
+        resultsExpiredAt: null,
+      });
+
+    await run(firstRead, 1);
+    await run(secondRead, 2);
+
+    const stored = await collection("savedqueries").findOne({
+      id: savedQuery.id,
+    });
+    expect(stored?.results.results).toEqual([{ n: 2 }]);
+    expect(stored?.resultsExpiredAt).toBeNull();
+  });
+
   it("does not overwrite a newer run with a save based on the expired read", async () => {
     const savedQuery = await seedSavedQuery(OLD());
     const staleRead = await context.models.savedQueries.getById(savedQuery.id);
