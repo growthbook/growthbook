@@ -101,6 +101,7 @@ export default function EditPrecomputeModal({
       }
       if (
         checked(row) ||
+        row.precompute ||
         hasIncrementalRefresh ||
         queriesWithValues(row).length
       ) {
@@ -122,7 +123,8 @@ export default function EditPrecomputeModal({
     if (!permissionsUtil.canUpdateDimension(dimension, dimension)) {
       return "You don't have permission to edit this dimension.";
     }
-    if (checked(row)) return null;
+    // Only turning on an unsaved dimension is blocked, so a change can be undone
+    if (checked(row) || row.precompute) return null;
     if (!hasPipeline) {
       if (!datasource.properties?.supportsWritingTables) {
         return `${datasource.name} doesn't support Pipeline Mode, so its SQL dimensions can't be pre-computed.`;
