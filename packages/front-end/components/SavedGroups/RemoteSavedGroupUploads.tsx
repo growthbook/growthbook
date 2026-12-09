@@ -3,6 +3,7 @@ import { ago, datetime } from "shared/dates";
 import { checkRemoteGroupCsvSample } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   formatByteSizeString,
+  getUsedUploadVersions,
   REMOTE_SAVED_GROUP_SAMPLE_BYTES,
 } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
@@ -12,23 +13,19 @@ import {
   SavedGroupUploadUrlResponse,
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
-import {
-  PiCheckCircleFill,
-  PiDownloadSimple,
-  PiTrash,
-  PiUploadSimple,
-} from "react-icons/pi";
+import { PiDownloadSimple, PiTrash, PiUploadSimple } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
 import { uploadToSignedUrl } from "@/services/files";
-import { useAttributeSchema } from "@/services/features";
+import { useAttributeSchema, useEnvironments } from "@/services/features";
 import { DocLink } from "@/components/DocLink";
 import RemoteSavedGroupUploadDetailsModal, {
   LoadSummary,
   LOAD_REPORT_POLL_MS,
   isAwaitingLoads,
   Uploader,
+  DefaultUploadBadge,
   UploadStatusBadge,
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
@@ -37,7 +34,6 @@ import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
-import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -405,28 +401,17 @@ function UploadModal({
  * a "Use" button that switches to them.
  */
 
-function VersionMark({
-  inUse,
-  inUseLabel,
+function UseVersionButton({
+  version,
   canUse,
   useDisabledReason,
   onUse,
 }: {
-  inUse: boolean;
-  inUseLabel: string;
+  version: number;
   canUse: boolean;
   useDisabledReason: string | null;
   onUse: () => void;
 }) {
-  if (inUse) {
-    return (
-      <Tooltip content={inUseLabel}>
-        <span style={{ display: "flex", color: "var(--green-10)" }}>
-          <PiCheckCircleFill size={20} aria-label={inUseLabel} />
-        </span>
-      </Tooltip>
-    );
-  }
   if (!canUse) return null;
   return (
     <Tooltip content={useDisabledReason ?? "Use this version"}>
@@ -435,7 +420,7 @@ function VersionMark({
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Use this version"
+          aria-label={`Use version ${version}`}
           disabled={!!useDisabledReason}
           onClick={onUse}
         >
@@ -448,9 +433,8 @@ function VersionMark({
 
 /**
  * A remote group's uploaded versions, newest first, with an upload button.
- * The version the viewed revision uses is checked, and the live group's
- * version is marked Live; switching versions goes through `onUseVersion` (the
- * normal edit flow).
+ * The viewed revision's default is marked Default; switching versions goes
+ * through `onUseVersion` (the normal edit flow).
  */
 export default function RemoteSavedGroupUploads({
   savedGroup,
@@ -480,15 +464,19 @@ export default function RemoteSavedGroupUploads({
     savedGroup.id,
   );
   const [page, setPage] = useState(1);
-  const liveVersion = savedGroup.currentUploadVersion;
+  const defaultVersion = savedGroup.currentUploadVersion;
+  // The live default and each environment's chosen upload
+  const environmentIds = useEnvironments().map((e) => e.id);
+  // Overrides on deleted environments aren't loaded, so they don't count
+  const usedVersions = getUsedUploadVersions(savedGroup, environmentIds);
   // Uploads are checked in the background, and data stores report on the
-  // live version after that, so poll until both are done. Only the live
-  // version waits for loads; loaders skip the others.
+  // versions in use after that, so poll until both are done. Only versions in
+  // use wait for loads; loaders skip the others.
   const pollInterval = (latest: UploadsPage | undefined) =>
     latest?.uploads.some((u) => u.status.type === "pending")
       ? 5000
       : latest?.uploads.some(
-            (u) => u.version === liveVersion && isAwaitingLoads(u),
+            (u) => usedVersions.includes(u.version) && isAwaitingLoads(u),
           )
         ? LOAD_REPORT_POLL_MS
         : 0;
@@ -505,12 +493,12 @@ export default function RemoteSavedGroupUploads({
     if (data && page > lastPage) setPage(lastPage);
   }, [data, page, lastPage]);
 
-  // The live and viewed versions are fetched on every page, to tell whether
-  // the viewed one was deleted. On the first page they're also listed when
-  // they're on another page, so they stay easy to find; later pages read
+  // The versions in use and the viewed one are fetched on every page, to tell
+  // whether the viewed one was deleted. On the first page they're also listed
+  // when they're on another page, so they stay easy to find; later pages read
   // newest first.
   const pageUploads = data?.uploads ?? [];
-  const keyVersions = [liveVersion, viewedVersion].filter(
+  const keyVersions = [...usedVersions, viewedVersion].filter(
     (v, i, all): v is number => v !== undefined && all.indexOf(v) === i,
   );
   const { data: keyData, mutate: mutateKey } = useApi<UploadsPage>(
@@ -546,11 +534,13 @@ export default function RemoteSavedGroupUploads({
   const deleteDisabledReason = (version: number) =>
     !canUpload
       ? "You don't have permission to publish this Saved Group."
-      : version === liveVersion
-        ? "This is the group's current version."
-        : viewing === "draft" && version === viewedVersion
-          ? "The draft you're viewing uses this version."
-          : null;
+      : version === defaultVersion
+        ? "The live group uses this version as its default."
+        : usedVersions.includes(version)
+          ? "The live group uses this version in an environment."
+          : viewing === "draft" && version === viewedVersion
+            ? "The draft you're viewing uses this version."
+            : null;
 
   return (
     <Box mb="4">
@@ -665,17 +655,9 @@ export default function RemoteSavedGroupUploads({
               >
                 {/* Its own click target, so it doesn't open the details */}
                 <TableCell onClick={(e) => e.stopPropagation()}>
-                  {/* Centers the check and the Use button on each other */}
                   <Flex justify="center">
-                    <VersionMark
-                      inUse={upload.version === viewedVersion}
-                      inUseLabel={
-                        viewing === "live"
-                          ? "The group uses this version."
-                          : viewing === "draft"
-                            ? "This draft uses this version."
-                            : "This revision uses this version."
-                      }
+                    <UseVersionButton
+                      version={upload.version}
                       canUse={upload.status.type === "valid"}
                       useDisabledReason={useVersionDisabledReason}
                       onUse={() => onUseVersion(upload.version)}
@@ -696,14 +678,7 @@ export default function RemoteSavedGroupUploads({
                     >
                       {upload.version}
                     </Link>
-                    {upload.version === liveVersion && (
-                      <Badge
-                        label="Live"
-                        color="green"
-                        variant="solid"
-                        radius="full"
-                      />
-                    )}
+                    {upload.version === viewedVersion && <DefaultUploadBadge />}
                   </Flex>
                 </TableCell>
                 <TableCell>
