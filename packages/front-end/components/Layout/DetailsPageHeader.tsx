@@ -43,7 +43,7 @@ export function DetailsPageTitleBar({
   onRenamingChange,
   badges,
   actions,
-  actionsGrow = false,
+  aside,
   menu,
   children,
 }: {
@@ -65,9 +65,9 @@ export function DetailsPageTitleBar({
   // The page's buttons, e.g. New draft: after the title, or under it when
   // they don't fit side by side.
   actions?: ReactNode;
-  // The actions take what the title leaves rather than their own width, for
-  // actions that wrap within it, as the experiment page's dates do.
-  actionsGrow?: boolean;
+  // Before the actions, or short of room, on a row of its own above them
+  // and the menu, e.g. the experiment page's dates.
+  aside?: ReactNode;
   // After the actions, on their row whether or not the title shares it.
   menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
@@ -109,7 +109,7 @@ export function DetailsPageTitleBar({
           <Flex
             align="center"
             mt="-3px"
-            flexGrow={actionsGrow ? "0" : "1"}
+            flexGrow={aside ? "0" : "1"}
             minWidth="0"
             className={clsx(
               "details-title",
@@ -129,20 +129,44 @@ export function DetailsPageTitleBar({
               {badges ? <TitleBadges>{badges}</TitleBadges> : null}
             </EditableTitle>
           </Flex>
-          {actions ? (
-            // Ends over the revision picker: into the menu button's gap, then
-            // back by a border as wide as a card's, which zoom rounds the same way.
-            // Stacked, its buttons stay at the end, by the menu.
+          {actions || aside ? (
             <Flex
+              direction="row-reverse"
+              wrap="wrap-reverse"
               align="center"
-              justify="end"
+              gapX="4"
+              gapY="2"
               minHeight="var(--space-6)"
-              {...(actionsGrow
-                ? { flexGrow: "1", flexBasis: "0", minWidth: "0" }
+              {...(aside
+                ? // Takes what the title leaves; narrow, as much as it'd like,
+                  // so it takes a row of its own rather than wrap beside it.
+                  {
+                    flexGrow: "1",
+                    flexBasis: { initial: "auto", sm: "0" },
+                    minWidth: "0",
+                  }
                 : { flexShrink: "0" })}
-              style={{ marginRight: -9, borderRight: "1px solid transparent" }}
             >
-              {actions}
+              {actions ? (
+                // Ends over the revision picker: into the menu button's gap,
+                // then back by a border as wide as a card's, which zoom rounds
+                // the same way.
+                <Flex
+                  align="center"
+                  className="details-title-buttons"
+                  style={{
+                    marginRight: -9,
+                    borderRight: "1px solid transparent",
+                  }}
+                >
+                  {actions}
+                </Flex>
+              ) : null}
+              {aside ? (
+                <Flex align="center" minWidth="0">
+                  {aside}
+                </Flex>
+              ) : null}
             </Flex>
           ) : null}
         </Flex>

@@ -1030,138 +1030,119 @@ export default function ExperimentHeader({
             ) : null}
           </>
         }
-        actionsGrow
+        // Without the tab row, or narrow, the dates sit by the buttons.
+        aside={showDashboardView ? datesLine(false) : narrow ? dateItem : null}
         actions={
-          // The dates start the row the buttons end, or short of room, take
-          // a row of their own above them.
+          // Unwrapped, so the column never narrows past the buttons.
           <Flex
-            direction="row-reverse"
-            wrap="wrap-reverse"
             align="center"
-            gapX="4"
-            gapY="2"
-            flexGrow="1"
+            minHeight="var(--space-6)"
+            style={{ whiteSpace: "nowrap" }}
           >
-            {/* Unwrapped, so the column never narrows past the buttons. */}
-            <Flex
-              align="center"
-              minHeight="var(--space-6)"
-              style={{ whiteSpace: "nowrap" }}
-            >
-              {isHoldout && holdout?.nextScheduledStatusUpdate ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => setTab("overview", "holdout-schedule")}
-                >
-                  {
-                    HOLDOUT_SCHEDULED_UPDATE_TYPE_MAP[
-                      holdout.nextScheduledStatusUpdate.type
-                    ]
-                  }
-                  {format(
-                    new Date(holdout.nextScheduledStatusUpdate.date),
-                    "MMM d, yyyy 'at' h:mm a",
-                  )}
-                </Button>
-              ) : (
-                <div>
-                  {experiment.status === "running" ? (
-                    <ExperimentActionButtons
-                      editResult={canRunExperiment ? editResult : undefined}
-                      editTargeting={
-                        canRunExperiment
-                          ? (makeChanges ?? editTargeting)
-                          : undefined
-                      }
-                      blockedReason={editsBlocked}
-                      isBandit={isBandit}
-                      runningExperimentStatus={runningExperimentStatus}
-                      holdoutStage={holdoutStage}
-                    />
-                  ) : experiment.status === "draft" &&
-                    nextScheduledStartDate ? (
-                    <Tooltip
-                      content={
-                        editsBlocked ??
-                        (canRunExperiment
-                          ? scheduledTime(nextScheduledStartDate)
-                          : `${scheduledTime(nextScheduledStartDate)}. ${RUN_PERMISSION_REASON}`)
-                      }
+            {isHoldout && holdout?.nextScheduledStatusUpdate ? (
+              <Button
+                variant="ghost"
+                onClick={() => setTab("overview", "holdout-schedule")}
+              >
+                {
+                  HOLDOUT_SCHEDULED_UPDATE_TYPE_MAP[
+                    holdout.nextScheduledStatusUpdate.type
+                  ]
+                }
+                {format(
+                  new Date(holdout.nextScheduledStatusUpdate.date),
+                  "MMM d, yyyy 'at' h:mm a",
+                )}
+              </Button>
+            ) : (
+              <div>
+                {experiment.status === "running" ? (
+                  <ExperimentActionButtons
+                    editResult={canRunExperiment ? editResult : undefined}
+                    editTargeting={
+                      canRunExperiment
+                        ? (makeChanges ?? editTargeting)
+                        : undefined
+                    }
+                    blockedReason={editsBlocked}
+                    isBandit={isBandit}
+                    runningExperimentStatus={runningExperimentStatus}
+                    holdoutStage={holdoutStage}
+                  />
+                ) : experiment.status === "draft" && nextScheduledStartDate ? (
+                  <Tooltip
+                    content={
+                      editsBlocked ??
+                      (canRunExperiment
+                        ? scheduledTime(nextScheduledStartDate)
+                        : `${scheduledTime(nextScheduledStartDate)}. ${RUN_PERMISSION_REASON}`)
+                    }
+                  >
+                    <Button
+                      variant="ghost"
+                      disabled={!canRunExperiment || !!editsBlocked}
+                      onClick={() => editSchedule?.()}
                     >
-                      <Button
-                        variant="ghost"
-                        disabled={!canRunExperiment || !!editsBlocked}
-                        onClick={() => editSchedule?.()}
-                      >
-                        Starts {format(nextScheduledStartDate, "MMM d")}{" "}
-                        {editSchedule && <PiPencilSimple className="ml-1" />}
-                      </Button>
-                    </Tooltip>
-                  ) : experiment.status === "draft" &&
-                    !experiment.archived &&
-                    !canRunExperiment ? (
-                    <Tooltip content={RUN_PERMISSION_REASON}>
-                      {startButton}
-                    </Tooltip>
-                  ) : experiment.status === "draft" && canRunExperiment ? (
-                    <Tooltip
-                      enabled={!!editsBlocked}
-                      content={editsBlocked}
-                      side="bottom"
-                    >
-                      <span style={{ display: "inline-flex" }}>
-                        {/* One reason at a time: unsaved edits come first,
+                      Starts {format(nextScheduledStartDate, "MMM d")}{" "}
+                      {editSchedule && <PiPencilSimple className="ml-1" />}
+                    </Button>
+                  </Tooltip>
+                ) : experiment.status === "draft" &&
+                  !experiment.archived &&
+                  !canRunExperiment ? (
+                  <Tooltip content={RUN_PERMISSION_REASON}>
+                    {startButton}
+                  </Tooltip>
+                ) : experiment.status === "draft" && canRunExperiment ? (
+                  <Tooltip
+                    enabled={!!editsBlocked}
+                    content={editsBlocked}
+                    side="bottom"
+                  >
+                    <span style={{ display: "inline-flex" }}>
+                      {/* One reason at a time: unsaved edits come first,
                             and saving them can change what blocks a start. */}
-                        {isHoldout ? (
-                          startButton
-                        ) : startBlocked && !editsBlocked ? (
-                          <Popover
-                            openOnHover
-                            side="bottom"
-                            align="end"
-                            contentStyle={{ maxWidth: 360 }}
-                            content={
-                              <StartBlockers
-                                items={startGate.blockers}
-                                upgrade={startGate.upgrade}
-                                notEnabled={startGate.notEnabled}
-                              />
-                            }
-                            trigger={
-                              // Still opens on request, as the status modal does.
-                              <span style={{ display: "inline-flex" }}>
-                                {startPopover}
-                              </span>
-                            }
-                          />
-                        ) : (
-                          startPopover
-                        )}
-                      </span>
-                    </Tooltip>
-                  ) : null}
-                  {experiment.status === "stopped" && experiment.results ? (
-                    <>
-                      {showShareButton ? (
-                        <Button onClick={() => setShareModalOpen(true)}>
-                          Share...
-                        </Button>
-                      ) : shareLevel === "public" ? (
-                        shareLinkButton
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-              )}
-            </Flex>
-            {/* Without the tab row, or narrow, the date item sits here. */}
-            {showDashboardView ? (
-              datesLine(false)
-            ) : narrow ? (
-              <Flex flexGrow="1" minWidth="0">
-                {dateItem}
-              </Flex>
-            ) : null}
+                      {isHoldout ? (
+                        startButton
+                      ) : startBlocked && !editsBlocked ? (
+                        <Popover
+                          openOnHover
+                          side="bottom"
+                          align="end"
+                          contentStyle={{ maxWidth: 360 }}
+                          content={
+                            <StartBlockers
+                              items={startGate.blockers}
+                              upgrade={startGate.upgrade}
+                              notEnabled={startGate.notEnabled}
+                            />
+                          }
+                          trigger={
+                            // Still opens on request, as the status modal does.
+                            <span style={{ display: "inline-flex" }}>
+                              {startPopover}
+                            </span>
+                          }
+                        />
+                      ) : (
+                        startPopover
+                      )}
+                    </span>
+                  </Tooltip>
+                ) : null}
+                {experiment.status === "stopped" && experiment.results ? (
+                  <>
+                    {showShareButton ? (
+                      <Button onClick={() => setShareModalOpen(true)}>
+                        Share...
+                      </Button>
+                    ) : shareLevel === "public" ? (
+                      shareLinkButton
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            )}
           </Flex>
         }
         menu={
