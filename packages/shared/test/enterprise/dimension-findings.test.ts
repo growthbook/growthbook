@@ -470,6 +470,75 @@ describe("getDimensionFindingRows", () => {
       testsByMetric: { goal: 4, guard: 2 },
     });
   });
+
+  it("stores the value's own result against the baseline", () => {
+    const withStats = (
+      lift: number,
+      se: number,
+      extra: Partial<SnapshotMetric>,
+    ) => ({ goal: { ...stat(lift, se), ...extra } });
+
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, withStats(9.8, 1.13, { pValue: 0.004 })),
+        slice("UK", 0.25, withStats(4.6, 1.6, { chanceToWin: 0.87 })),
+        slice("Germany", 0.15, withStats(-5, 2.07, {})),
+        slice("Brazil", 0.1, withStats(13.5, 2.53, { pValue: 0.62 })),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US, UK, Germany, Brazil } = rowsByValue(findings);
+
+    // Frequentist and Bayesian are exclusive; a row can carry neither.
+    expect(US).toMatchObject({ pValue: 0.004, chanceToWin: undefined });
+    expect(UK).toMatchObject({ pValue: undefined, chanceToWin: 0.87 });
+    expect(Germany.pValue).toBeUndefined();
+    expect(Germany.chanceToWin).toBeUndefined();
+    // Stored as given, not re-derived from the slice-against-rest test.
+    expect(Brazil.pValue).toBe(0.62);
+  });
+
+  it("stores the metric totals a reader needs to size the row", () => {
+    const { findings } = findingRows({
+      results: country,
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US, Germany } = rowsByValue(findings);
+
+    // `slice` gives both arms the value's own unit count.
+    expect(US.metricValue).toBe(0.5 * UNITS);
+    expect(US.baselineMetricValue).toBe(0.5 * UNITS);
+    expect(Germany.metricValue).toBe(0.15 * UNITS);
+    expect(Germany.baselineMetricValue).toBe(0.15 * UNITS);
+    // Only ratio and denominator-sized metrics carry one.
+    expect(US.denominator).toBeUndefined();
+    expect(US.baselineDenominator).toBeUndefined();
+  });
+
+  it("stores the denominator of a ratio metric", () => {
+    const ratio = (lift: number, se: number, denominator: number) => ({
+      goal: { ...stat(lift, se), denominator },
+    });
+    const { findings } = findingRows({
+      results: [
+        slice("US", 0.5, ratio(9.8, 1.13, 400)),
+        slice("UK", 0.25, ratio(4.6, 1.6, 200)),
+        slice("Germany", 0.15, ratio(-5, 2.07, 120)),
+        slice("Brazil", 0.1, ratio(13.5, 2.53, 80)),
+      ],
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    const { Germany } = rowsByValue(findings);
+
+    expect(Germany.denominator).toBe(120);
+    // The baseline arm of `slice` carries no denominator of its own.
+    expect(Germany.baselineDenominator).toBeUndefined();
+  });
 });
 
 describe("combineDimensionFindings", () => {

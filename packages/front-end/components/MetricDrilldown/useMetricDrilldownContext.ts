@@ -3,6 +3,7 @@ import { ExperimentTableRow } from "@/services/experiments";
 
 export type MetricDrilldownTab =
   | "overview"
+  | "findings"
   | "slices"
   | "debug"
   | "funnel"

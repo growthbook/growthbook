@@ -30,6 +30,19 @@ export const dimensionFindingRow = z
     // A null bound is an open side.
     ciLower: z.number().nullable(),
     ciUpper: z.number().nullable(),
+    pValue: z.number().optional(),
+    chanceToWin: z.number().optional(),
+    metricValue: z.number().optional(),
+    baselineMetricValue: z.number().optional(),
+    denominator: z.number().optional(),
+    baselineDenominator: z.number().optional(),
+    uplift: z
+      .object({
+        dist: z.string(),
+        mean: z.number().optional(),
+        stddev: z.number().optional(),
+      })
+      .optional(),
   })
   .strict();
 export type DimensionFindingRow = z.infer<typeof dimensionFindingRow>;

@@ -159,6 +159,8 @@ export type ResultsTableProps = {
   oneSided?: boolean;
   sampleSizeFrom?: SampleSizeSource;
   redesign?: { showValue: boolean };
+  continuousRowRules?: boolean;
+  dimensionColumnMaxWidth?: number;
 };
 
 export const ROW_HEIGHT = 46;
@@ -251,6 +253,8 @@ export default function ResultsTable({
   oneSided = false,
   sampleSizeFrom,
   redesign,
+  continuousRowRules,
+  dimensionColumnMaxWidth,
 }: ResultsTableProps) {
   // A baseline switch can leave every compared variation filtered out.
   const noVariationShown =
@@ -532,14 +536,15 @@ export default function ResultsTable({
   const baseDimensionColumnWidth = crowded ? 128 : rowsLayout ? 160 : 200;
   const fixedLeadWidth = labelColumnWidth + leadVariationWidth;
   // Dimension values and the slices under them run long, so their column
-  // takes what the graph has beyond a comfortable width.
-  const dimensionColumnWidth =
+  const dimensionColumnWidth = Math.min(
     baseDimensionColumnWidth +
-    graphSpare(
-      fixedLeadWidth + baseDimensionColumnWidth,
-      COMFORTABLE_GRAPH_WIDTH,
-      160,
-    );
+      graphSpare(
+        fixedLeadWidth + baseDimensionColumnWidth,
+        COMFORTABLE_GRAPH_WIDTH,
+        160,
+      ),
+    dimensionColumnMaxWidth ?? Infinity,
+  );
   // Sized with the columns before it, not measured after them: a graph drawn
   // at its old width beside a wider column overflows the table.
   const graphCellWidth =
@@ -972,13 +977,19 @@ export default function ResultsTable({
 
     return groups.map((group, g) => {
       const entries = (rowsLayout ? compared : compared.slice(0, 1)).flatMap(
-        ({ v, j }) =>
-          group.values.map((value, k) => ({
+        ({ v, j }) => {
+          const values = group.values.filter(
+            ({ row }) =>
+              !row.variationIndexes || row.variationIndexes.includes(v.index),
+          );
+          return values.map((value, k) => ({
             ...value,
             v,
             j,
             firstOfVariation: k === 0,
-          })),
+            variationRowCount: values.length,
+          }));
+        },
       );
       const metricRowSpan =
         Math.max(entries.length, 1) + (group.showAll ? 1 : 0);
@@ -1011,104 +1022,116 @@ export default function ResultsTable({
               <td colSpan={columnCount - 1} />
             </tr>
           ) : null}
-          {entries.map(({ row, i, v, j, firstOfVariation }, n) => {
-            const rowResults = rowsResults[i]?.[j];
-            const stats = row.variations[v.index] || {
-              value: 0,
-              cr: 0,
-              users: 0,
-            };
-            const baseline = row.variations[baselineRow] || {
-              value: 0,
-              cr: 0,
-              users: 0,
-            };
-            const computeError =
-              getComputeErrorMessage(stats) || getComputeErrorMessage(baseline);
-            const issue = row.newMetricState ? (
-              <NewMetricRowStatus
-                state={row.newMetricState}
-                onViewQueries={onViewNewMetricsUpdateQueries}
-              />
-            ) : rowResults === "query error" ? (
-              "Query error"
-            ) : rowResults === RowError.QUANTILE_AGGREGATION_ERROR ? (
-              "Quantile metrics not available for pre-computed dimensions. Use a custom report instead."
-            ) : computeError && !stats.users ? (
-              computeError
-            ) : null;
-            const rowOnClick =
-              effectiveOnRowClick && !row.newMetricState
-                ? effectiveOnRowClick
-                : undefined;
-            return (
-              <tr
-                key={`${row.sliceId ?? ""}-${i}-${j}`}
-                className={clsx("results-variation-row", styles.dimensionRow, {
-                  [styles.childRow]: row.isChildRow,
-                  [styles.variationStart]: firstOfVariation && n > 0,
-                  [styles.clickableCells]: !!rowOnClick,
-                })}
-                style={{ height: variationRowHeight }}
-                onClick={
-                  rowOnClick
-                    ? (e) => {
-                        cancelTooltip();
-                        if (!isInteractiveElement(e.target as HTMLElement)) {
-                          rowOnClick(row);
-                        }
-                      }
-                    : undefined
-                }
-                onMouseMove={rowOnClick ? onRowMouseMove : undefined}
-                onMouseLeave={onRowMouseLeave}
-              >
-                {n === 0 ? metricCell : null}
-                {rowsLayout && firstOfVariation
-                  ? variationCell(v, group.values.length)
-                  : null}
-                <td className={styles.dimensionCell}>
-                  {renderLabelColumn({
-                    label: row.label,
-                    metric: row.metric,
-                    row,
-                    location: resultGroup,
+          {entries.map(
+            ({ row, i, v, j, firstOfVariation, variationRowCount }, n) => {
+              const rowResults = rowsResults[i]?.[j];
+              const stats = row.variations[v.index] || {
+                value: 0,
+                cr: 0,
+                users: 0,
+              };
+              const baseline = row.variations[baselineRow] || {
+                value: 0,
+                cr: 0,
+                users: 0,
+              };
+              const computeError =
+                getComputeErrorMessage(stats) ||
+                getComputeErrorMessage(baseline);
+              const issue = row.newMetricState ? (
+                <NewMetricRowStatus
+                  state={row.newMetricState}
+                  onViewQueries={onViewNewMetricsUpdateQueries}
+                />
+              ) : rowResults === "query error" ? (
+                "Query error"
+              ) : rowResults === RowError.QUANTILE_AGGREGATION_ERROR ? (
+                "Quantile metrics not available for pre-computed dimensions. Use a custom report instead."
+              ) : computeError && !stats.users ? (
+                computeError
+              ) : null;
+              const rowOnClick =
+                effectiveOnRowClick && !row.newMetricState
+                  ? effectiveOnRowClick
+                  : undefined;
+              return (
+                <tr
+                  key={`${row.sliceId ?? ""}-${i}-${j}`}
+                  className={clsx("results-variation-row", {
+                    [styles.dimensionRow]: !row.isOverallRow,
+                    [styles.overallRow]: row.isOverallRow,
+                    [styles.childRow]: row.isChildRow,
+                    [styles.variationStart]: firstOfVariation && n > 0,
+                    [styles.clickableCells]: !!rowOnClick,
                   })}
-                </td>
-                {issue || !rowResults || typeof rowResults !== "object" ? (
-                  <>
-                    <td colSpan={dataColumnCount}>
-                      {typeof issue === "string" ? (
-                        <HelperText status="error" size="sm">
-                          {issue}
-                        </HelperText>
-                      ) : (
-                        issue
-                      )}
-                    </td>
-                    {columnsToDisplay.includes("CI Graph") && (
-                      <td className="graph-cell">
-                        <AlignedGraph
-                          id={`${id}_axis`}
-                          domain={domain}
-                          significant={true}
-                          showAxis={false}
-                          axisOnly={true}
-                          graphWidth={graphCellWidth}
-                          height={variationRowHeight}
-                          fillRowHeight
-                          ssrPolyfills={ssrPolyfills}
-                        />
+                  style={{ height: variationRowHeight }}
+                  onClick={
+                    rowOnClick
+                      ? (e) => {
+                          cancelTooltip();
+                          if (!isInteractiveElement(e.target as HTMLElement)) {
+                            rowOnClick(row);
+                          }
+                        }
+                      : undefined
+                  }
+                  onMouseMove={rowOnClick ? onRowMouseMove : undefined}
+                  onMouseLeave={onRowMouseLeave}
+                >
+                  {n === 0 ? metricCell : null}
+                  {rowsLayout && firstOfVariation
+                    ? variationCell(v, variationRowCount)
+                    : null}
+                  <td className={styles.dimensionCell}>
+                    {renderLabelColumn({
+                      label: row.label,
+                      metric: row.metric,
+                      row,
+                      location: resultGroup,
+                    })}
+                  </td>
+                  {issue || !rowResults || typeof rowResults !== "object" ? (
+                    <>
+                      <td colSpan={dataColumnCount}>
+                        {typeof issue === "string" ? (
+                          <HelperText status="error" size="sm">
+                            {issue}
+                          </HelperText>
+                        ) : (
+                          issue
+                        )}
                       </td>
-                    )}
-                    {columnsToDisplay.includes("Lift") && <td />}
-                  </>
-                ) : (
-                  renderResultCells({ row, i, j, stats, baseline, rowResults })
-                )}
-              </tr>
-            );
-          })}
+                      {columnsToDisplay.includes("CI Graph") && (
+                        <td className="graph-cell">
+                          <AlignedGraph
+                            id={`${id}_axis`}
+                            domain={domain}
+                            significant={true}
+                            showAxis={false}
+                            axisOnly={true}
+                            graphWidth={graphCellWidth}
+                            height={variationRowHeight}
+                            fillRowHeight
+                            ssrPolyfills={ssrPolyfills}
+                          />
+                        </td>
+                      )}
+                      {columnsToDisplay.includes("Lift") && <td />}
+                    </>
+                  ) : (
+                    renderResultCells({
+                      row,
+                      i,
+                      j,
+                      stats,
+                      baseline,
+                      rowResults,
+                    })
+                  )}
+                </tr>
+              );
+            },
+          )}
           {group.showAll ? (
             <tr style={{ height: REDESIGN_SHOW_ALL_ROW_HEIGHT }}>
               <td colSpan={columnCount - 1}>
@@ -1137,6 +1160,7 @@ export default function ResultsTable({
           className={clsx("position-relative", {
             [styles.sectionCard]: !!redesign,
             [styles.spanningNames]: rowsLayout || dimensionColumn,
+            [styles.continuousRules]: continuousRowRules,
           })}
         >
           <div

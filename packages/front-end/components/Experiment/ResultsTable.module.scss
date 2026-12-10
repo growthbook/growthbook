@@ -87,6 +87,10 @@
     &.childRow {
       background-color: var(--slate-a3);
     }
+
+    &.overallRow {
+      background-color: var(--color-panel-solid);
+    }
   }
 
   // The shade of a slice or funnel step's row shows through its name.
@@ -147,6 +151,41 @@
     tr:first-child
     > td {
     border-top: 1px solid var(--slate-a2);
+  }
+}
+
+.sectionCard.spanningNames.continuousRules :global(table.experiment-results) {
+  // Composed, so the row rule never discards the column rule the spanning
+  // name cells draw down their right edge.
+  --gb-row-rule: inset 0 0 0 0 transparent;
+  --gb-col-rule: inset 0 0 0 0 transparent;
+
+  tbody:global(.results-group-row) {
+    tr > td {
+      border-top: none;
+      --gb-row-rule: inset 0 1px 0 0 var(--slate-a2);
+    }
+
+    tr:first-child > td {
+      --gb-row-rule: inset 0 2px 0 0 var(--slate-a3);
+    }
+
+    tr.variationStart > td {
+      --gb-row-rule: inset 0 1px 0 0 var(--slate-a4);
+    }
+  }
+
+  tbody:first-of-type tr:first-child > td {
+    --gb-row-rule: inset 0 0 0 0 transparent;
+  }
+
+  td.nameCell,
+  td.variationCell:not(.singleRow) {
+    --gb-col-rule: inset -1px 0 0 0 var(--slate-a4);
+  }
+
+  tbody tr > td {
+    box-shadow: var(--gb-row-rule), var(--gb-col-rule);
   }
 }
 

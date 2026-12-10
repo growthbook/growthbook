@@ -1,0 +1,468 @@
+import {
+  Fragment,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import {
+  ExperimentReportResultDimension,
+  ExperimentReportVariation,
+  MetricSnapshotSettings,
+} from "shared/types/report";
+import {
+  ExperimentSnapshotInterface,
+  ExperimentSnapshotAnalysis,
+} from "shared/types/experiment-snapshot";
+import {
+  DifferenceType,
+  PValueCorrection,
+  SignificanceThresholds,
+  StatsEngine,
+} from "shared/types/stats";
+import { ExperimentStatus, MetricOverride } from "shared/types/experiment";
+import { expandMetricGroups } from "shared/experiments";
+import { useDefinitions } from "@/services/DefinitionsContext";
+import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
+import track, { parseSnapshotDimension } from "@/services/track";
+import ResultsTable, {
+  REDESIGN_CHILD_INDENT,
+  REDESIGN_DIMENSION_CHEVRON_INDENT,
+  REDESIGN_DIMENSION_VALUE_INDENT,
+} from "@/components/Experiment/ResultsTable";
+import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
+import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
+import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import PremiumEmptyState from "@/components/PremiumEmptyState";
+import { ExperimentTableRow } from "@/services/experiments";
+import { ResolvedDimensionFindings } from "@/types/dimension-findings";
+import useFindingsRows from "./useFindingsRows";
+import useDimensionBreakdownSnapshot from "./useDimensionBreakdownSnapshot";
+import FindingsEmptyState from "./FindingsEmptyState";
+
+const RESULT_GROUP_LABELS = {
+  goal: "Goal Metrics",
+  secondary: "Secondary Metrics",
+  guardrail: "Guardrail Metrics",
+} as const;
+
+const RESULT_GROUPS = ["goal", "secondary", "guardrail"] as const;
+
+const METRIC_NAME_INDENT = 6;
+
+const FINDINGS_DIMENSION_COLUMN_WIDTH = 160;
+
+export type FindingsResultsProps = {
+  experimentId: string;
+  findings: ResolvedDimensionFindings | null;
+  enabled: boolean;
+  isLoading: boolean;
+  loadError?: Error;
+  snapshot: ExperimentSnapshotInterface;
+  analysis: ExperimentSnapshotAnalysis;
+  overallResult: ExperimentReportResultDimension | undefined;
+  variations: ExperimentReportVariation[];
+  variationFilter?: number[];
+  baselineRow: number;
+  goalMetrics: string[];
+  secondaryMetrics: string[];
+  guardrailMetrics: string[];
+  metricOverrides?: MetricOverride[];
+  settingsForSnapshotMetrics?: MetricSnapshotSettings[];
+  significanceThresholds: SignificanceThresholds;
+  // The engine the page is configured for. The one a finding was measured
+  // with comes off the rows, and the two differing is what the notice says.
+  statsEngine: StatsEngine;
+  pValueCorrection?: PValueCorrection;
+  sequentialTestingEnabled?: boolean;
+  differenceType: DifferenceType;
+  status?: ExperimentStatus;
+  phase: number;
+  isLatestPhase: boolean;
+  startDate: string;
+  endDate: string;
+  reportDate: Date;
+  isTabActive: boolean;
+  editMetrics?: () => void;
+  metricIdFilter?: string;
+  expandAll?: boolean;
+  hideGroupHeader?: boolean;
+};
+
+export default function FindingsResults({
+  experimentId,
+  findings,
+  enabled,
+  isLoading,
+  loadError,
+  snapshot,
+  analysis,
+  overallResult,
+  variations,
+  variationFilter,
+  baselineRow,
+  goalMetrics,
+  secondaryMetrics,
+  guardrailMetrics,
+  metricOverrides,
+  settingsForSnapshotMetrics,
+  significanceThresholds,
+  statsEngine,
+  pValueCorrection,
+  sequentialTestingEnabled,
+  differenceType,
+  status,
+  phase,
+  isLatestPhase,
+  startDate,
+  endDate,
+  reportDate,
+  isTabActive,
+  editMetrics,
+  metricIdFilter,
+  expandAll = false,
+  hideGroupHeader = false,
+}: FindingsResultsProps) {
+  const { getExperimentMetricById, dimensions, metricGroups } =
+    useDefinitions();
+  const resolveDimensionName = useCallback(
+    (id: string) => dimensions.find((d) => d.id === id)?.name,
+    [dimensions],
+  );
+
+  const expandedMetrics = useMemo(
+    () => ({
+      goal: expandMetricGroups(goalMetrics, metricGroups),
+      secondary: expandMetricGroups(secondaryMetrics, metricGroups),
+      guardrail: expandMetricGroups(guardrailMetrics, metricGroups),
+    }),
+    [goalMetrics, secondaryMetrics, guardrailMetrics, metricGroups],
+  );
+
+  const findingsBaselineRow = 0;
+  const findingsDifferenceType: DifferenceType = "relative";
+  const analysisStatsEngine: StatsEngine =
+    analysis.settings?.statsEngine ?? statsEngine;
+  const findingsStatsEngine: StatsEngine = (findings?.rows ?? []).some(
+    (r) => r.chanceToWin !== undefined,
+  )
+    ? "bayesian"
+    : (findings?.rows ?? []).some((r) => r.pValue !== undefined)
+      ? "frequentist"
+      : analysisStatsEngine;
+  const analysisBaselineRow = analysis.settings?.baselineVariationIndex ?? 0;
+  const analysisDifferenceType =
+    analysis.settings?.differenceType ?? "relative";
+  const overallIsComparable =
+    analysisBaselineRow === findingsBaselineRow &&
+    analysisDifferenceType === findingsDifferenceType &&
+    analysisStatsEngine === findingsStatsEngine;
+  const differsFromPage =
+    baselineRow !== findingsBaselineRow ||
+    differenceType !== findingsDifferenceType ||
+    statsEngine !== findingsStatsEngine;
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const breakdowns = useDimensionBreakdownSnapshot();
+
+  const { getSnapshot } = breakdowns;
+  const dimensionEntries = findings?.dimensions;
+  const breakdownSnapshotId = useCallback(
+    (dimensionId: string) => dimensionEntries?.[dimensionId]?.snapshotId,
+    [dimensionEntries],
+  );
+  const getBreakdownResults = useCallback(
+    (dimensionId: string) => {
+      const snapshot = getSnapshot(
+        dimensionId,
+        breakdownSnapshotId(dimensionId),
+      );
+      if (!snapshot) return undefined;
+      const analyses = snapshot.analyses ?? [];
+      const match = analyses.find(
+        (a) =>
+          (a.settings?.differenceType ?? "relative") ===
+            findingsDifferenceType &&
+          (a.settings?.baselineVariationIndex ?? 0) === findingsBaselineRow &&
+          (a.settings?.statsEngine ?? findingsStatsEngine) ===
+            findingsStatsEngine,
+      );
+      return match?.results ?? undefined;
+    },
+    [getSnapshot, breakdownSnapshotId, findingsStatsEngine],
+  );
+
+  const visibleFindings = useMemo(() => {
+    const all = findings?.rows ?? [];
+    return metricIdFilter
+      ? all.filter((row) => row.metricId === metricIdFilter)
+      : all;
+  }, [findings?.rows, metricIdFilter]);
+
+  const { tables, findingsByRowId } = useFindingsRows({
+    findings: visibleFindings,
+    overallResult: overallIsComparable ? overallResult : undefined,
+    variations,
+    baselineRow: findingsBaselineRow,
+    goalMetrics: expandedMetrics.goal,
+    secondaryMetrics: expandedMetrics.secondary,
+    guardrailMetrics: expandedMetrics.guardrail,
+    getExperimentMetricById,
+    metricOverrides,
+    settingsForSnapshotMetrics,
+    getBreakdownResults,
+  });
+
+  const { load } = breakdowns;
+  useEffect(() => {
+    if (!expandAll || !findings) return;
+    const seen = new Set<string>();
+    visibleFindings.forEach((row) => {
+      if (seen.has(row.dimensionId)) return;
+      seen.add(row.dimensionId);
+      const snapshotId = breakdownSnapshotId(row.dimensionId);
+      if (snapshotId && !getSnapshot(row.dimensionId, snapshotId)) {
+        load(row.dimensionId, snapshotId);
+      }
+    });
+  }, [
+    expandAll,
+    findings,
+    visibleFindings,
+    getSnapshot,
+    breakdownSnapshotId,
+    load,
+  ]);
+
+  if (!enabled) {
+    return (
+      <PremiumEmptyState
+        title="Findings"
+        description="Surface the dimension values whose results differ most from the overall result, checked on every update."
+        commercialFeature="dimension-findings"
+      />
+    );
+  }
+
+  // A failed fetch is not an empty result.
+  if (loadError) {
+    return (
+      <Callout status="error" mx="3" my="4">
+        Could not load findings. {loadError.message}
+      </Callout>
+    );
+  }
+
+  if (isLoading && !findings) {
+    return (
+      <Flex justify="center" py="7">
+        <LoadingSpinner />
+      </Flex>
+    );
+  }
+
+  const analyzing = findings?.status === "analyzing";
+  const dimensionIds = Object.keys(findings?.dimensions ?? {});
+
+  if (!tables.length) {
+    return analyzing ? (
+      <Flex align="center" justify="center" gap="2" py="7">
+        <LoadingSpinner />
+        <Text color="text-mid">Checking dimensions for findings…</Text>
+      </Flex>
+    ) : (
+      <FindingsEmptyState dimensionIds={dimensionIds} dimensions={dimensions} />
+    );
+  }
+
+  const toggleRow = (rowId: string) => {
+    const finding = findingsByRowId.get(rowId);
+    const opening = !expanded[rowId];
+    setExpanded((prev) => ({ ...prev, [rowId]: opening }));
+    if (!opening || !finding) return;
+    track("Experiment Results: expand finding", {
+      dimensionType: parseSnapshotDimension(finding.dimensionId).type,
+    });
+    const snapshotId = breakdownSnapshotId(finding.dimensionId);
+    if (snapshotId && !getSnapshot(finding.dimensionId, snapshotId)) {
+      breakdowns.load(finding.dimensionId, snapshotId);
+    }
+  };
+
+  const groups = RESULT_GROUPS.map((resultGroup) => ({
+    resultGroup,
+    rows: tables
+      .filter((t) => t.resultGroup === resultGroup)
+      .flatMap((t) => t.rows)
+      // A sibling value only shows while its finding is open.
+      .filter(
+        (row) =>
+          !row.isChildRow ||
+          expandAll ||
+          (row.parentRowId && expanded[row.parentRowId]),
+      ),
+  })).filter((g) => g.rows.length > 0);
+
+  const dimensionLabel = (row: ExperimentTableRow, label: ReactNode) => {
+    const dimensionId = row.parentRowId
+      ? findingsByRowId.get(row.parentRowId)?.dimensionId
+      : undefined;
+    const name = dimensionId
+      ? getDimensionDisplayName(dimensionId, resolveDimensionName)
+      : "";
+    return (
+      <Text size="sm" weight="medium" truncate>
+        {name && name !== "None" ? `${name}: ` : ""}
+        <Text weight="semibold">{label}</Text>
+      </Text>
+    );
+  };
+
+  const renderLabel = ({
+    label,
+    row,
+  }: {
+    label: ReactNode;
+    row: ExperimentTableRow;
+  }) => {
+    if (row.isChildRow) {
+      return (
+        <Box pl={`${REDESIGN_CHILD_INDENT}px`}>
+          {dimensionLabel(row, label)}
+        </Box>
+      );
+    }
+    if (row.labelOnly) {
+      return (
+        <Box pl={`${METRIC_NAME_INDENT}px`}>
+          <Text size="sm" weight="semibold">
+            {label}
+          </Text>
+        </Box>
+      );
+    }
+    if (!row.parentRowId) {
+      return (
+        <Box pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
+          <Text size="sm" weight="semibold">
+            {label}
+          </Text>
+        </Box>
+      );
+    }
+    const rowId = row.parentRowId;
+    const open = expandAll || !!expanded[rowId];
+    const dimensionId = findingsByRowId.get(rowId)?.dimensionId ?? "";
+    return (
+      <Flex
+        align="center"
+        gap="1"
+        pl={`${REDESIGN_DIMENSION_CHEVRON_INDENT}px`}
+      >
+        {!expandAll && (
+          <IconButton
+            variant="ghost"
+            color="gray"
+            size="1"
+            radius="full"
+            className={resultsTableStyles.expandButton}
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} the other values of this dimension`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleRow(rowId);
+            }}
+          >
+            <ResultsRowCaret open={open} redesign size={11} />
+          </IconButton>
+        )}
+        {dimensionLabel(row, label)}
+        {open &&
+          breakdowns.isLoading(
+            dimensionId,
+            breakdownSnapshotId(dimensionId),
+          ) && <LoadingSpinner />}
+        {open &&
+          !!breakdowns.getError(
+            dimensionId,
+            breakdownSnapshotId(dimensionId),
+          ) && (
+            <Text size="sm" color="text-low">
+              {breakdowns.getError(
+                dimensionId,
+                breakdownSnapshotId(dimensionId),
+              )}
+            </Text>
+          )}
+      </Flex>
+    );
+  };
+
+  const baselineName =
+    variations[findingsBaselineRow]?.name ?? "the first variation";
+
+  return (
+    <Box mb="3">
+      {differsFromPage && (
+        <Callout status="info" mx="3" mb="3">
+          Findings are relative changes against {baselineName}, measured when
+          the update ran. Changing the baseline, the difference type or the
+          stats engine does not re-compute them.
+        </Callout>
+      )}
+      {groups.map((group) => (
+        <Fragment key={group.resultGroup}>
+          <ResultsTable
+            id={`${experimentId}_findings_${group.resultGroup}`}
+            experimentId={experimentId}
+            redesign={{ showValue: false }}
+            continuousRowRules
+            dimensionColumnMaxWidth={FINDINGS_DIMENSION_COLUMN_WIDTH}
+            rows={group.rows}
+            resultGroup={group.resultGroup}
+            editMetrics={editMetrics}
+            labelHeader={
+              hideGroupHeader ? (
+                ""
+              ) : (
+                <Flex align="center" gap="2">
+                  {RESULT_GROUP_LABELS[group.resultGroup]}
+                  {analyzing && <LoadingSpinner />}
+                </Flex>
+              )
+            }
+            tableRowAxis="dimension"
+            renderLabelColumn={({ label, row }) => renderLabel({ label, row })}
+            variations={variations}
+            variationFilter={variationFilter}
+            baselineRow={findingsBaselineRow}
+            significanceThresholds={significanceThresholds}
+            statsEngine={findingsStatsEngine}
+            pValueCorrection={pValueCorrection}
+            sequentialTestingEnabled={sequentialTestingEnabled}
+            differenceType={findingsDifferenceType}
+            status={status}
+            phase={phase}
+            isLatestPhase={isLatestPhase}
+            startDate={startDate}
+            endDate={endDate}
+            dateCreated={reportDate}
+            isTabActive={isTabActive}
+            snapshot={snapshot}
+            analysis={analysis}
+          />
+        </Fragment>
+      ))}
+      {analyzing && (
+        <Box px="3" py="2">
+          <Text size="sm" color="text-low">
+            More findings may appear when ready
+          </Text>
+        </Box>
+      )}
+    </Box>
+  );
+}

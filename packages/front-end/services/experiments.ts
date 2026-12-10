@@ -251,6 +251,8 @@ export type ExperimentTableRow = {
   // parent row this equals its label; child rows (e.g. funnel steps) carry it
   // because their label is the step name, not the dimension value.
   dimensionValue?: string;
+  variationIndexes?: number[];
+  isOverallRow?: boolean;
   isHiddenByFilter?: boolean;
   labelOnly?: boolean;
   showAllValues?: number;

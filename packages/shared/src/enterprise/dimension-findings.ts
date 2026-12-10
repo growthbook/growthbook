@@ -200,6 +200,7 @@ export function getDimensionFindingRows({
         if (result.srm < srmThreshold) return;
         const stats = result.variations[variationIndex]?.metrics[metricId];
         if (!stats || stats.errorMessage) return;
+        const baselineStats = result.variations[0]?.metrics[metricId];
 
         const bounds = getBounds(stats.ci);
         const k = tested.findIndex(
@@ -228,6 +229,13 @@ export function getDimensionFindingRows({
           lift: stats.expected ?? null,
           ciLower: bounds[0],
           ciUpper: bounds[1],
+          pValue: stats.pValue,
+          chanceToWin: stats.chanceToWin,
+          metricValue: stats.value,
+          baselineMetricValue: baselineStats?.value,
+          denominator: stats.denominator,
+          baselineDenominator: baselineStats?.denominator,
+          uplift: stats.uplift,
         });
       });
     }

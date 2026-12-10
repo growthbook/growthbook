@@ -92,6 +92,9 @@ import UsersTable from "@/components/Experiment/UsersTable";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
+import SegmentedControl from "@/ui/SegmentedControl";
+import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
+import NewFindingsDot from "@/components/Experiment/Findings/NewFindingsDot";
 import Badge from "@/ui/Badge";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
@@ -137,6 +140,13 @@ export interface Props {
   setVariationFilter?: (variationFilter: number[]) => void;
   dimensionValuesFilter?: string[];
   setDimensionValuesFilter?: (dimensionValuesFilter: string[]) => void;
+  resultsView?: "all" | "findings";
+  setResultsView?: (view: "all" | "findings") => void;
+  showFindings?: boolean;
+  findingsEnabled?: boolean;
+  findingCount?: number;
+  findingsAnalyzing?: boolean;
+  hasNewFindings?: boolean;
 }
 
 const numberFormatter = Intl.NumberFormat();
@@ -222,6 +232,13 @@ export default function AnalysisSettingsSummary({
   setVariationFilter,
   dimensionValuesFilter,
   setDimensionValuesFilter,
+  resultsView = "all",
+  setResultsView,
+  showFindings = false,
+  findingsEnabled = true,
+  findingCount = 0,
+  findingsAnalyzing = false,
+  hasNewFindings = false,
 }: Props) {
   const resultsRedesign = useResultsRedesign();
   const {
@@ -1069,80 +1086,115 @@ export default function AnalysisSettingsSummary({
         </Box>
 
         <Box style={{ flex: "1 0 auto", order: -1, whiteSpace: "nowrap" }}>
-          <ToolbarGroup joined={resultsRedesign}>
-            {setDimension && (
-              <DimensionChooser
-                buttonTrigger={resultsRedesign}
-                value={dimension ?? ""}
-                setValue={setDimension}
-                precomputedDimensions={precomputedDimensions}
-                activationMetric={!!experiment.activationMetric}
-                datasourceId={experiment.datasource}
-                exposureQueryId={experiment.exposureQueryId}
-                userIdType={userIdType as "user" | "anonymous" | undefined}
-                analysis={analysis}
-                snapshot={snapshot}
-                // DimensionChooser appends a new analysis to the existing
-                // snapshot in place — pass `inPlace: true` so the heavy
-                // fetch refreshes (the id-keyed auto-upgrade won't fire).
-                mutate={() => mutate({ inPlace: true })}
-                setAnalysisSettings={setAnalysisSettings}
-                setSnapshotDimension={setSnapshotDimension}
+          <Flex align="center">
+            {resultsRedesign && showFindings && setResultsView && (
+              <SegmentedControl
+                aria-label="Results view"
+                size="md"
+                mr="3"
+                value={resultsView}
+                setValue={setResultsView}
+                options={[
+                  { value: "all", label: "All Results" },
+                  {
+                    value: "findings",
+                    label: (
+                      <Flex align="center" gap="1" asChild>
+                        <span>
+                          Findings
+                          {!findingsEnabled && (
+                            <PaidFeatureBadge
+                              commercialFeature="dimension-findings"
+                              useTip={false}
+                            />
+                          )}
+                          {/* No count while dimensions are still being checked. */}
+                          {!findingsAnalyzing && findingCount > 0 && (
+                            <Text color="text-low">{findingCount}</Text>
+                          )}
+                          {hasNewFindings && <NewFindingsDot />}
+                        </span>
+                      </Flex>
+                    ),
+                  },
+                ]}
               />
             )}
-            {(shouldRenderMetricFilter || resultsRedesign) && (
-              <>
-                {setDimension && !resultsRedesign && (
-                  <Separator orientation="vertical" ml="5" mr="2" />
-                )}
-                <ResultsFilter
-                  availableMetricTags={availableMetricTags}
-                  metricTagFilter={metricTagFilter}
-                  setMetricTagFilter={setMetricTagFilter}
-                  availableMetricsFilters={availableMetricsFilters}
-                  metricsFilter={metricsFilter}
-                  setMetricsFilter={setMetricsFilter}
-                  availableSliceTags={availableSliceTags}
-                  sliceTagsFilter={sliceTagsFilter}
-                  setSliceTagsFilter={setSliceTagsFilter}
-                  showMetricFilter={showMetricFilter}
-                  setShowMetricFilter={setShowMetricFilter}
-                  dimension={dimension}
-                  {...(resultsRedesign
-                    ? {
-                        variations,
-                        baselineRow: baselineRow ?? 0,
-                        variationFilter,
-                        setVariationFilter: isDateCohort
-                          ? undefined
-                          : setVariationFilter,
-                        dimensionValues: breakdownDimensionId
-                          ? (analysis?.results ?? []).map((r) => r.name)
-                          : [],
-                        dimensionValuesFilter,
-                        setDimensionValuesFilter,
-                        trigger: (activeFilterCount: number) => (
-                          <ViewOptionsButton
-                            activeFilterCount={activeFilterCount}
-                          />
-                        ),
-                        viewOptions: (
-                          <ResultsViewOptions
-                            variations={variations}
-                            baselineRow={baselineRow ?? 0}
-                            setBaselineRow={setBaselineRow}
-                            differenceType={differenceType ?? "relative"}
-                            setDifferenceType={setDifferenceType}
-                            showValue={showValue}
-                            setShowValue={setShowValue}
-                          />
-                        ),
-                      }
-                    : {})}
+            <ToolbarGroup joined={resultsRedesign}>
+              {setDimension && (
+                <DimensionChooser
+                  buttonTrigger={resultsRedesign}
+                  value={dimension ?? ""}
+                  setValue={setDimension}
+                  precomputedDimensions={precomputedDimensions}
+                  activationMetric={!!experiment.activationMetric}
+                  datasourceId={experiment.datasource}
+                  exposureQueryId={experiment.exposureQueryId}
+                  userIdType={userIdType as "user" | "anonymous" | undefined}
+                  analysis={analysis}
+                  snapshot={snapshot}
+                  // DimensionChooser appends a new analysis to the existing
+                  // snapshot in place — pass `inPlace: true` so the heavy
+                  // fetch refreshes (the id-keyed auto-upgrade won't fire).
+                  mutate={() => mutate({ inPlace: true })}
+                  setAnalysisSettings={setAnalysisSettings}
+                  setSnapshotDimension={setSnapshotDimension}
                 />
-              </>
-            )}
-          </ToolbarGroup>
+              )}
+              {(shouldRenderMetricFilter || resultsRedesign) && (
+                <>
+                  {setDimension && !resultsRedesign && (
+                    <Separator orientation="vertical" ml="5" mr="2" />
+                  )}
+                  <ResultsFilter
+                    availableMetricTags={availableMetricTags}
+                    metricTagFilter={metricTagFilter}
+                    setMetricTagFilter={setMetricTagFilter}
+                    availableMetricsFilters={availableMetricsFilters}
+                    metricsFilter={metricsFilter}
+                    setMetricsFilter={setMetricsFilter}
+                    availableSliceTags={availableSliceTags}
+                    sliceTagsFilter={sliceTagsFilter}
+                    setSliceTagsFilter={setSliceTagsFilter}
+                    showMetricFilter={showMetricFilter}
+                    setShowMetricFilter={setShowMetricFilter}
+                    dimension={dimension}
+                    {...(resultsRedesign
+                      ? {
+                          variations,
+                          baselineRow: baselineRow ?? 0,
+                          variationFilter,
+                          setVariationFilter: isDateCohort
+                            ? undefined
+                            : setVariationFilter,
+                          dimensionValues: breakdownDimensionId
+                            ? (analysis?.results ?? []).map((r) => r.name)
+                            : [],
+                          dimensionValuesFilter,
+                          setDimensionValuesFilter,
+                          trigger: (activeFilterCount: number) => (
+                            <ViewOptionsButton
+                              activeFilterCount={activeFilterCount}
+                            />
+                          ),
+                          viewOptions: (
+                            <ResultsViewOptions
+                              variations={variations}
+                              baselineRow={baselineRow ?? 0}
+                              setBaselineRow={setBaselineRow}
+                              differenceType={differenceType ?? "relative"}
+                              setDifferenceType={setDifferenceType}
+                              showValue={showValue}
+                              setShowValue={setShowValue}
+                            />
+                          ),
+                        }
+                      : {})}
+                  />
+                </>
+              )}
+            </ToolbarGroup>
+          </Flex>
         </Box>
       </Flex>
 
