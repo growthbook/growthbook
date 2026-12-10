@@ -6,7 +6,9 @@ import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
 import { encryptParams } from "back-end/src/services/datasource";
 import {
+  dismissWarehouseImport,
   expireDeadImportsAndCount,
+  getShownWarehouseImports,
   getWarehouseImport,
   runWarehouseImport,
   startWarehouseImport,
@@ -26,7 +28,7 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 let mongo: MongoMemoryServer;
-const makeContext = () =>
+const makeContext = (role = "admin") =>
   new ReqContextClass({
     org: {
       id: "org_1",
@@ -36,7 +38,7 @@ const makeContext = () =>
       dateCreated: new Date(),
       // Remote groups need an Enterprise plan
       enterprise: true,
-      members: [{ id: "u_1", role: "admin" }],
+      members: [{ id: "u_1", role }],
       settings: {
         attributeSchema: [{ property: "user_id", datatype: "string" }],
       },
@@ -193,6 +195,96 @@ const insertImport = (
     dateUpdated: now,
   });
 };
+
+describe("getShownWarehouseImports", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const setImport = (id: string, fields: Record<string, unknown>) =>
+    getCollection("savedgroupwarehouseimports").updateOne(
+      { id },
+      { $set: fields },
+    );
+
+  it("lists the running import and recent failures nobody dismissed, newest first", async () => {
+    const now = Date.now();
+    await insertImport("sgwimp_running", "grp_1", new Date(), 0);
+    await insertImport("sgwimp_failed", "grp_1", new Date(), 0);
+    await setImport("sgwimp_failed", {
+      status: "error",
+      error: "Query failed.",
+      dateCreated: new Date(now - DAY_MS),
+    });
+    await insertImport("sgwimp_dismissed", "grp_1", new Date(), 0);
+    await setImport("sgwimp_dismissed", {
+      status: "error",
+      dateDismissed: new Date(),
+    });
+    await insertImport("sgwimp_old", "grp_1", new Date(), 0);
+    await setImport("sgwimp_old", {
+      status: "error",
+      dateCreated: new Date(now - 8 * DAY_MS),
+    });
+    // Its version is listed instead
+    await insertImport("sgwimp_done", "grp_1", new Date(), 0);
+    await setImport("sgwimp_done", { status: "success", uploadVersion: 1 });
+    await insertImport("sgwimp_other_group", "grp_2", new Date(), 0);
+
+    const shown = await getShownWarehouseImports(makeContext(), "grp_1");
+
+    expect(shown.map((i) => i.id)).toEqual(["sgwimp_running", "sgwimp_failed"]);
+  });
+
+  it("shows an import whose process died as failed", async () => {
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(),
+      WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+
+    const [shown] = await getShownWarehouseImports(makeContext(), "grp_1");
+
+    expect(shown.status).toBe("error");
+  });
+});
+
+describe("dismissWarehouseImport", () => {
+  it("hides a failed import from the list", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      { $set: { status: "error", error: "Query failed." } },
+    );
+    const context = makeContext();
+
+    await dismissWarehouseImport(context, "grp_1", "sgwimp_1");
+
+    expect(await getShownWarehouseImports(context, "grp_1")).toEqual([]);
+  });
+
+  it("refuses an import that hasn't failed", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+
+    await expect(
+      dismissWarehouseImport(makeContext(), "grp_1", "sgwimp_1"),
+    ).rejects.toThrow("Only a failed import can be dismissed.");
+  });
+
+  it("refuses someone who can't add versions to the group", async () => {
+    await insertImport("sgwimp_1", "grp_1", new Date(), 0);
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      { $set: { status: "error" } },
+    );
+
+    await expect(
+      dismissWarehouseImport(makeContext("readonly"), "grp_1", "sgwimp_1"),
+    ).rejects.toThrow("You do not have permission");
+    const stored = await getCollection("savedgroupwarehouseimports").findOne({
+      id: "sgwimp_1",
+    });
+    expect(stored?.dateDismissed).toBeUndefined();
+  });
+});
 
 describe("expireDeadImportsAndCount", () => {
   it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {

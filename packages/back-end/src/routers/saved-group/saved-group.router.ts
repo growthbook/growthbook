@@ -181,6 +181,22 @@ router.post(
 );
 
 router.get(
+  "/:id/warehouse-imports",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+  }),
+  savedGroupController.getSavedGroupWarehouseImports,
+);
+
+router.post(
+  "/:id/warehouse-imports/:importId/dismiss",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), importId: z.string() }).strict(),
+  }),
+  savedGroupController.postSavedGroupWarehouseImportDismiss,
+);
+
+router.get(
   "/:id/warehouse-imports/:importId",
   validateRequestMiddleware({
     params: z.object({ id: z.string(), importId: z.string() }).strict(),

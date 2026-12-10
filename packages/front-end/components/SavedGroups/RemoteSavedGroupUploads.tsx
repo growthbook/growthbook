@@ -37,6 +37,10 @@ import RemoteSavedGroupUploadDetailsModal, {
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
 import PopulationImportModal from "@/components/SavedGroups/PopulationImportModal";
+import {
+  useShownWarehouseImports,
+  WarehouseImportRow,
+} from "@/components/SavedGroups/WarehouseImportRows";
 import NewVersionModal, {
   NewVersionContext,
 } from "@/components/SavedGroups/NewVersionModal";
@@ -358,6 +362,16 @@ export default function RemoteSavedGroupUploads({
   const refresh = async () => {
     await Promise.all([mutate(), mutateKey()]);
   };
+  const {
+    warehouseImports,
+    mutate: mutateImports,
+    dismiss: dismissImport,
+    dismissError,
+  } = useShownWarehouseImports({
+    savedGroupId: savedGroup.id,
+    enabled: populationsFlag,
+    onFinished: refresh,
+  });
 
   const localStorage = getUploadMethod() === "local";
   const uploadDisabledReason = localStorage
@@ -409,7 +423,11 @@ export default function RemoteSavedGroupUploads({
         <PopulationImportModal
           savedGroup={savedGroup}
           canUseVersion={!useVersionDisabledReason}
-          close={() => setImportModal(false)}
+          close={() => {
+            setImportModal(false);
+            // Shows the import it may have left running
+            mutateImports();
+          }}
           onImported={refresh}
           onUseVersion={onUseVersion}
         />
@@ -506,6 +524,11 @@ export default function RemoteSavedGroupUploads({
           {downloadError}
         </Callout>
       )}
+      {dismissError && (
+        <Callout status="error" size="sm" mb="3">
+          {dismissError}
+        </Callout>
+      )}
       {viewedVersionDeleted && (
         <Callout status="warning" size="sm" mb="3">
           This revision uses version {viewedVersion}, which has been deleted.
@@ -523,7 +546,7 @@ export default function RemoteSavedGroupUploads({
         <Callout status="error" size="sm">
           Could not load uploads: {error.message}
         </Callout>
-      ) : !data ? null : !data.total ? (
+      ) : !data ? null : !data.total && !warehouseImports.length ? (
         <Callout status="info" size="sm">
           No uploads yet. Upload a CSV of IDs
           {populationsEnabled && ", import them from a Population,"} or manage
@@ -546,6 +569,14 @@ export default function RemoteSavedGroupUploads({
             </TableRow>
           </TableHeader>
           <TableBody>
+            {warehouseImports.map((warehouseImport) => (
+              <WarehouseImportRow
+                key={warehouseImport.id}
+                warehouseImport={warehouseImport}
+                dismissDisabledReason={uploadDisabledReason}
+                onDismiss={() => dismissImport(warehouseImport.id)}
+              />
+            ))}
             {uploads.map((upload) => (
               <TableRow
                 key={upload.version}

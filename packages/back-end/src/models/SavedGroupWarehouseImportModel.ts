@@ -85,6 +85,34 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     return this._find({ status: "running" });
   }
 
+  /**
+   * The imports to show beside a group's versions, newest first: the running
+   * one, and failures since `since` that nobody has dismissed.
+   */
+  public getShownForGroup(savedGroupId: string, since: Date, limit: number) {
+    return this._find(
+      {
+        savedGroupId,
+        $or: [
+          { status: "running" },
+          {
+            status: "error",
+            dateDismissed: { $exists: false },
+            dateCreated: { $gte: since },
+          },
+        ],
+      },
+      { sort: { dateCreated: -1 }, limit },
+    );
+  }
+
+  /** Hides a failed import from its group's list. Null unless it failed. */
+  public dismissFailed(id: string) {
+    return this.updateWithCas(id, ["status"], (existing) =>
+      existing.status === "error" ? { dateDismissed: new Date() } : null,
+    );
+  }
+
   /** Applies the updates if the import is still running, else returns null. */
   public updateIfRunning(
     id: string,

@@ -5,6 +5,7 @@ import type {
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { getPopulationFactTableIds } from "shared/populations";
+import { isDefined } from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
@@ -308,6 +309,59 @@ export async function getWarehouseImport(
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
   return (await expireIfDead(context, found.id)) ?? found;
+}
+
+// A failed import stays listed this long, unless someone dismisses it first.
+const SHOWN_FAILED_IMPORT_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_SHOWN_IMPORTS = 10;
+
+/**
+ * A remote Saved Group's imports that have no version to show: the running
+ * one, and recent failures nobody has dismissed. Newest first.
+ */
+export async function getShownWarehouseImports(
+  context: ReqContext,
+  savedGroupId: string,
+): Promise<SavedGroupWarehouseImportInterface[]> {
+  const group = await getRemoteSavedGroup(context, savedGroupId);
+  const found =
+    await context.models.savedGroupWarehouseImports.getShownForGroup(
+      group.id,
+      new Date(Date.now() - SHOWN_FAILED_IMPORT_MS),
+      MAX_SHOWN_IMPORTS,
+    );
+  const shown = await Promise.all(
+    found.map(async (warehouseImport) => {
+      // As with a single import: hidden when its Population can't be read
+      const population = await context.models.populations.getById(
+        warehouseImport.source.populationId,
+      );
+      if (!population) return null;
+      if (warehouseImport.status !== "running") return warehouseImport;
+      return (
+        (await expireIfDead(context, warehouseImport.id)) ?? warehouseImport
+      );
+    }),
+  );
+  return shown.filter(isDefined);
+}
+
+/** Hides a failed import from its group's list, for those who can import. */
+export async function dismissWarehouseImport(
+  context: ReqContext,
+  savedGroupId: string,
+  importId: string,
+): Promise<void> {
+  const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
+  const imports = context.models.savedGroupWarehouseImports;
+  const found = await imports.getById(importId);
+  if (!found || found.savedGroupId !== group.id) {
+    throw new NotFoundError("Could not find that warehouse import.");
+  }
+  await getImportPopulation(context, found.source.populationId);
+  if (!(await imports.dismissFailed(found.id))) {
+    throw new BadRequestError("Only a failed import can be dismissed.");
+  }
 }
 
 /**

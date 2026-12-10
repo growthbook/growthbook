@@ -49,6 +49,8 @@ export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
   memberCount: z.number().int().nonnegative().nullable(),
   // The group's upload version created from the import, set when it succeeds
   uploadVersion: z.number().int().positive().nullable(),
+  // Set when someone dismisses a failed import from the group's versions list
+  dateDismissed: z.date().optional(),
 });
 
 export type SavedGroupWarehouseImportInterface = z.infer<

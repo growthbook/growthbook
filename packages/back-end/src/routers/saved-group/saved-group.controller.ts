@@ -46,6 +46,8 @@ import { validatePagination } from "back-end/src/util/handler";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import {
+  dismissWarehouseImport,
+  getShownWarehouseImports,
   getWarehouseImport,
   startWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
@@ -1374,6 +1376,30 @@ export const postSavedGroupWarehouseImport = async (
     status: 200,
     warehouseImport: toSavedGroupWarehouseImportResponse(started),
   });
+};
+
+export const getSavedGroupWarehouseImports = async (
+  req: AuthRequest<never, { id: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImports: SavedGroupWarehouseImportResponse[];
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const shown = await getShownWarehouseImports(context, req.params.id);
+  return res.status(200).json({
+    status: 200,
+    warehouseImports: shown.map(toSavedGroupWarehouseImportResponse),
+  });
+};
+
+export const postSavedGroupWarehouseImportDismiss = async (
+  req: AuthRequest<never, { id: string; importId: string }>,
+  res: Response<{ status: 200 }>,
+) => {
+  const context = getContextFromReq(req);
+  await dismissWarehouseImport(context, req.params.id, req.params.importId);
+  return res.status(200).json({ status: 200 });
 };
 
 export const getSavedGroupWarehouseImport = async (
