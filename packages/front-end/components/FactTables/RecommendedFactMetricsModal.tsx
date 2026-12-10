@@ -185,13 +185,15 @@ export default function RecommendedFactMetricsModal({
           <TableBody>
             {groups.map((group) => (
               <Fragment key={group.label}>
-                <TableRow data-no-hover>
-                  <TableRowHeaderCell colSpan={3}>
-                    <Text weight="semibold" size="sm">
-                      {group.label}
-                    </Text>
-                  </TableRowHeaderCell>
-                </TableRow>
+                {groups.length > 1 && (
+                  <TableRow data-no-hover>
+                    <TableRowHeaderCell colSpan={3}>
+                      <Text weight="semibold" size="sm">
+                        {group.label}
+                      </Text>
+                    </TableRowHeaderCell>
+                  </TableRow>
+                )}
                 {group.rows.map((metric) => (
                   <TableRow key={metric.key}>
                     <TableCell>
