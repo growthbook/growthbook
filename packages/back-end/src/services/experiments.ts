@@ -7465,11 +7465,10 @@ export function getMetricUsageFromExperiments(
   for (const exp of experiments) {
     const metricIds = new Set<string>();
     for (const id of [
-      ...(exp.goalMetrics || []),
-      ...(exp.secondaryMetrics || []),
-      ...(exp.guardrailMetrics || []),
-      ...(exp.metrics || []),
-      ...(exp.guardrails || []),
+      // Legacy fields only when the new ones are unset, as upgradeExperimentDoc does
+      ...(exp.goalMetrics ?? exp.metrics ?? []),
+      ...(exp.secondaryMetrics ?? []),
+      ...(exp.guardrailMetrics ?? exp.guardrails ?? []),
       ...(exp.activationMetric ? [exp.activationMetric] : []),
     ]) {
       for (const metricId of groupMetrics.get(id) || [id]) {

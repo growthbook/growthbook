@@ -2540,6 +2540,23 @@ describe("getMetricUsageFromExperiments", () => {
     expect(usage.get("met_1")?.usageCount).toBe(1);
   });
 
+  it("ignores stale legacy fields once the new metric fields are set", () => {
+    const usage = getMetricUsageFromExperiments(
+      [
+        {
+          id: "exp_a",
+          goalMetrics: [],
+          metrics: ["met_1"],
+          guardrailMetrics: [],
+          guardrails: ["met_2"],
+        },
+      ],
+      [],
+    );
+    expect(usage.get("met_1")).toBeUndefined();
+    expect(usage.get("met_2")).toBeUndefined();
+  });
+
   it("counts an activation-metric-only experiment", () => {
     const usage = getMetricUsageFromExperiments(
       [{ id: "exp_a", activationMetric: "met_1" }],
