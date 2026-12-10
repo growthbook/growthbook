@@ -2586,14 +2586,37 @@ describe("getMetricUsageFromExperiments", () => {
     expect(usage.get("met_2")?.lastUsed).toBeNull();
   });
 
-  it("does not report group ids or unused metrics", () => {
+  it("counts each experiment once under every Metric Group it references", () => {
     const usage = getMetricUsageFromExperiments(
-      [{ id: "exp_a", goalMetrics: ["mg_1"] }],
+      [
+        {
+          id: "exp_a",
+          goalMetrics: ["mg_1"],
+          guardrailMetrics: ["mg_1"],
+          lastSnapshotAttempt: new Date("2026-02-01"),
+        },
+        { id: "exp_b", secondaryMetrics: ["mg_1", "mg_2"] },
+      ],
       [
         { id: "mg_1", metrics: ["met_1"] },
         { id: "mg_2", metrics: ["met_2"] },
       ],
     );
-    expect([...usage.keys()]).toEqual(["met_1"]);
+    expect(usage.get("mg_1")).toEqual({
+      usageCount: 2,
+      lastUsed: new Date("2026-02-01"),
+    });
+    expect(usage.get("mg_2")?.usageCount).toBe(1);
+  });
+
+  it("does not report unused metrics or groups the viewer can't read", () => {
+    const usage = getMetricUsageFromExperiments(
+      [{ id: "exp_a", goalMetrics: ["mg_1", "mg_hidden"] }],
+      [
+        { id: "mg_1", metrics: ["met_1"] },
+        { id: "mg_2", metrics: ["met_2"] },
+      ],
+    );
+    expect([...usage.keys()].sort()).toEqual(["met_1", "mg_1"]);
   });
 });

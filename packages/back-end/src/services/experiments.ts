@@ -101,6 +101,7 @@ import {
   getSnapshotSideEffects,
   getNewMetricsUpdate,
   getResultsDateEnd,
+  isMetricGroupId,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -7450,8 +7451,9 @@ export type ExperimentMetricRefs = Pick<
 >;
 
 // Experiment count and latest snapshot attempt for every metric the
-// experiments use, directly or through a Metric Group. Each experiment counts
-// once per metric.
+// experiments use, directly or through a Metric Group, and for every Metric
+// Group they use. Each experiment counts once per id. Groups not in
+// `metricGroups` (the ones the viewer can read) are skipped.
 export function getMetricUsageFromExperiments(
   experiments: ExperimentMetricRefs[],
   metricGroups: Pick<MetricGroupInterface, "id" | "metrics">[],
@@ -7471,8 +7473,12 @@ export function getMetricUsageFromExperiments(
       ...(exp.guardrailMetrics ?? exp.guardrails ?? []),
       ...(exp.activationMetric ? [exp.activationMetric] : []),
     ]) {
-      for (const metricId of groupMetrics.get(id) || [id]) {
-        metricIds.add(metricId);
+      const members = groupMetrics.get(id);
+      if (members) {
+        metricIds.add(id);
+        members.forEach((metricId) => metricIds.add(metricId));
+      } else if (!isMetricGroupId(id)) {
+        metricIds.add(id);
       }
     }
 
