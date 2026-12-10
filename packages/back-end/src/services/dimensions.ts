@@ -76,6 +76,7 @@ import {
   getDimensionSlicesById,
   getDimensionSlicesByIds,
   getLatestDimensionSlicesByQuery,
+  getRecentDimensionSlicesForQuery,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import {
@@ -1484,6 +1485,25 @@ export function assertCanStartDimensionValuesRun(
 }
 
 export const DIMENSION_VALUES_CANCELLED = "Cancelled";
+
+// Only recent refreshes are looked at, so a long run of failed ones means the
+// saved values are kept
+const LATEST_FINISHED_RUN_LOOKBACK = 20;
+
+export async function getLatestFinishedDimensionValuesRun(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  exposureQueryId: string,
+): Promise<DimensionSlicesInterface | null> {
+  const runs = await getRecentDimensionSlicesForQuery(
+    context.org.id,
+    datasource.id,
+    exposureQueryId,
+    LATEST_FINISHED_RUN_LOOKBACK,
+  );
+  const statuses = await getDimensionValuesRunStatuses(context, runs);
+  return runs.find((r) => statuses.get(r.id) === "succeeded") ?? null;
+}
 
 // Values runs from the Dimensions page look back 14 days, like Auto Slices
 const DIMENSION_VALUES_LOOKBACK_DAYS = 14;

@@ -22049,9 +22049,10 @@ paths:
         and post-stratified, within the Data Source's breakdown budget.
 
 
-        To use the most common values: start a refresh with `POST
+        To use fresh most common values: start a refresh with `POST
         /dimensions/values/{datasourceId}/refresh`, poll it until it succeeds,
-        then send `topValues` with its `runId`.
+        then send `topValues`. A refresh still running is skipped in favor of
+        the latest one that finished.
 
 
         Every problem is checked before anything is saved. If any update can't
@@ -22086,19 +22087,15 @@ paths:
                           key:
                             type: string
                             description: The column's key, `exp:<column>`
-                          runId:
-                            type: string
-                            description: >-
-                              A finished refresh of this assignment query to
-                              save with the update. Its top values replace those
-                              of every `topValues` column of the query.
                           mode:
                             type: string
                             const: topValues
                             description: >-
-                              Use the column's most common values from `runId`,
-                              or from the refresh the query's values were last
-                              saved from when `runId` is left out
+                              Use the column's most common values from the
+                              assignment query's latest finished refresh. Saving
+                              that refresh updates every `topValues` column of
+                              the query. If no refresh has finished since the
+                              values were last saved, they're kept
                         required:
                           - assignmentQueryId
                           - key
@@ -22112,12 +22109,6 @@ paths:
                           key:
                             type: string
                             description: The column's key, `exp:<column>`
-                          runId:
-                            type: string
-                            description: >-
-                              A finished refresh of this assignment query to
-                              save with the update. Its top values replace those
-                              of every `topValues` column of the query.
                           mode:
                             type: string
                             const: custom
@@ -22195,7 +22186,7 @@ paths:
             'https://api.growthbook.io/api/v1/dimensions/values/ds_abc123' \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"updates":[{"assignmentQueryId":"user_id","key":"exp:country","mode":"custom","values":["US","CA","GB"]},{"assignmentQueryId":"user_id","key":"exp:browser","mode":"topValues","runId":"dimslice_123"}],"dryRun":true}'
+              -d '{"updates":[{"assignmentQueryId":"user_id","key":"exp:country","mode":"custom","values":["US","CA","GB"]},{"assignmentQueryId":"user_id","key":"exp:browser","mode":"topValues"}],"dryRun":true}'
   /v1/dimensions/values/{datasourceId}/refresh:
     post:
       operationId: postDimensionValuesRefresh
@@ -22203,9 +22194,9 @@ paths:
       description: >-
         Runs a query on the warehouse that finds the most common values of each
         of the assignment query's columns over the last 14 days. Saves nothing:
-        once it succeeds, save its values with `PUT
-        /dimensions/values/{datasourceId}` and its `runId`. If a refresh of the
-        query is already running, returns that one.
+        once it succeeds, save its values by sending `topValues` to `PUT
+        /dimensions/values/{datasourceId}`. If a refresh of the query is already
+        running, returns that one.
       tags:
         - dimensions
       parameters:

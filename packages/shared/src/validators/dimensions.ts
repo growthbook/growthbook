@@ -571,12 +571,6 @@ export const getDimensionValuesValidator = {
 const dimensionValuesTarget = {
   assignmentQueryId: z.string().describe("The assignment query's id"),
   key: z.string().describe("The column's key, `exp:<column>`"),
-  runId: z
-    .string()
-    .describe(
-      "A finished refresh of this assignment query to save with the update. Its top values replace those of every `topValues` column of the query.",
-    )
-    .optional(),
 };
 
 const putDimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
@@ -586,7 +580,7 @@ const putDimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
       mode: z
         .literal("topValues")
         .describe(
-          "Use the column's most common values from `runId`, or from the refresh the query's values were last saved from when `runId` is left out",
+          "Use the column's most common values from the assignment query's latest finished refresh. Saving that refresh updates every `topValues` column of the query. If no refresh has finished since the values were last saved, they're kept",
         ),
     })
     .strict(),
@@ -629,7 +623,7 @@ export const putDimensionValuesValidator = {
   description: [
     "Replaces the values of each listed column. A pre-computed column only runs once it has values.",
     "A column's first values turn its pre-compute on, unless it was turned off with `POST /dimensions/settings/{datasourceId}`. Until a Data Source's settings are first saved, a column with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
-    "To use the most common values: start a refresh with `POST /dimensions/values/{datasourceId}/refresh`, poll it until it succeeds, then send `topValues` with its `runId`.",
+    "To use fresh most common values: start a refresh with `POST /dimensions/values/{datasourceId}/refresh`, poll it until it succeeds, then send `topValues`. A refresh still running is skipped in favor of the latest one that finished.",
     "Every problem is checked before anything is saved. If any update can't be made, nothing is saved and one 400 lists each problem with its key.",
   ].join("\n\n"),
   confirmation: ["settings.dataSources"] as const,
@@ -653,7 +647,6 @@ export const putDimensionValuesValidator = {
           assignmentQueryId: "user_id",
           key: "exp:browser",
           mode: "topValues" as const,
-          runId: "dimslice_123",
         },
       ],
       dryRun: true,
@@ -683,7 +676,7 @@ export const postDimensionValuesRefreshValidator = {
     .strict(),
   summary: "Start a refresh of an assignment query's most common values",
   description:
-    "Runs a query on the warehouse that finds the most common values of each of the assignment query's columns over the last 14 days. Saves nothing: once it succeeds, save its values with `PUT /dimensions/values/{datasourceId}` and its `runId`. If a refresh of the query is already running, returns that one.",
+    "Runs a query on the warehouse that finds the most common values of each of the assignment query's columns over the last 14 days. Saves nothing: once it succeeds, save its values by sending `topValues` to `PUT /dimensions/values/{datasourceId}`. If a refresh of the query is already running, returns that one.",
   confirmation: ["settings.dataSources"] as const,
   operationId: "postDimensionValuesRefresh",
   tags: ["dimensions"],

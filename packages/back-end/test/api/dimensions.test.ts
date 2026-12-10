@@ -471,6 +471,61 @@ describe("dimension settings and values REST endpoints", () => {
     expect((await precomputeByKey())["exp:browser"]).toBe(true);
   });
 
+  it("saves Top Values from the latest finished refresh", async () => {
+    contextFor("u_admin");
+    const run = (id: string, runStarted: string, error: string) => ({
+      id,
+      organization: org.id,
+      datasource: "ds_shared",
+      exposureQueryId: "eq_users",
+      runStarted: new Date(runStarted),
+      error,
+      queries: [
+        {
+          query: `qry_${id}`,
+          status: error ? "failed" : "succeeded",
+          name: "dimensionSlices",
+        },
+      ],
+      results: error
+        ? []
+        : [
+            {
+              dimension: "browser",
+              dimensionSlices: [
+                { name: "chrome", percent: 70 },
+                { name: "safari", percent: 20 },
+              ],
+            },
+          ],
+    });
+    await mongoose.connection
+      .db!.collection("dimensionslices")
+      .insertMany([
+        run("dimslice_done", "2026-12-01", ""),
+        run("dimslice_failed", "2026-12-02", "Warehouse timed out"),
+      ]);
+
+    const res = await put("/api/v1/dimensions/values/ds_shared", {
+      updates: [
+        {
+          assignmentQueryId: "eq_users",
+          key: "exp:browser",
+          mode: "topValues",
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    const saved = (await storedSettings())?.queries.exposure[0];
+    expect(saved.dimensionSlicesId).toBe("dimslice_done");
+    expect(
+      saved.dimensionMetadata.find(
+        (m: { dimension: string }) => m.dimension === "browser",
+      ).specifiedSlices,
+    ).toEqual(["chrome", "safari"]);
+  });
+
   it("sets a SQL dimension's pre-compute through its own endpoint, within the cap", async () => {
     contextFor("u_admin");
     for (const id of ["dim_1", "dim_2", "dim_3"]) {

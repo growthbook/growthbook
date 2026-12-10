@@ -14,6 +14,7 @@ import {
   getDimensionValuesRunColumns,
   getDimensionValuesRunStatuses,
   getEditableDataSource,
+  getLatestFinishedDimensionValuesRun,
   planDimensionValues,
   startDimensionValuesRun,
   toDimensionValuesApiInterface,
@@ -54,15 +55,39 @@ export const putDimensionValues = createApiRequestHandler(
     req.context,
     req.params.datasourceId,
   );
+  const latestRuns = new Map(
+    await Promise.all(
+      [
+        ...new Set(
+          req.body.updates
+            .filter((u) => u.mode === "topValues")
+            .map((u) => u.assignmentQueryId),
+        ),
+      ].map(
+        async (id) =>
+          [
+            id,
+            await getLatestFinishedDimensionValuesRun(
+              req.context,
+              datasource,
+              id,
+            ),
+          ] as const,
+      ),
+    ),
+  );
   const updates = req.body.updates.map((u): DimensionValuesUpdate => {
     const target = {
       source: { type: "exposureQuery" as const, id: u.assignmentQueryId },
       dimension: u.key,
-      run: u.runId,
     };
     return u.mode === "custom"
       ? { ...target, mode: "custom", values: u.values }
-      : { ...target, mode: "topValues" };
+      : {
+          ...target,
+          mode: "topValues",
+          run: latestRuns.get(u.assignmentQueryId)?.id,
+        };
   });
   const plan = await planDimensionValues(req.context, datasource, updates);
   assertNoDimensionProblems(req.context, plan.problems);

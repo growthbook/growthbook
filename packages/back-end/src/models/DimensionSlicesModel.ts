@@ -95,6 +95,23 @@ export async function getLatestDimensionSlicesByQuery(
   return new Map(docs.map((d) => [d.exposureQueryId, d]));
 }
 
+// Newest first
+export async function getRecentDimensionSlicesForQuery(
+  organization: string,
+  datasource: string,
+  exposureQueryId: string,
+  limit: number,
+): Promise<DimensionSlicesInterface[]> {
+  const docs = await DimensionSlicesModel.find({
+    organization,
+    datasource,
+    exposureQueryId,
+  })
+    .sort({ runStarted: -1 })
+    .limit(limit);
+  return docs.map(toInterface);
+}
+
 export async function getDimensionSlicesByIds(
   organization: string,
   ids: string[],
