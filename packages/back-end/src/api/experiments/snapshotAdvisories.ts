@@ -260,13 +260,15 @@ function toDimensionFindingAdvisory(
     },
     evidence: {
       tier,
-      ...finiteOnly({
-        percentChangeInSlice: row.lift,
-        ciLowInSlice: row.ciLower,
-        ciHighInSlice: row.ciUpper,
-        pValueAdjusted,
+      // The effect within the slice and the test of the slice against the
+      // rest are different quantities, so each has its own object.
+      slice: finiteOnly({
         unitShare: row.unitShare,
+        percentChange: row.lift,
+        ciLow: row.ciLower,
+        ciHigh: row.ciUpper,
       }),
+      sliceVsRest: finiteOnly({ pValueAdjusted }),
     },
   };
 }

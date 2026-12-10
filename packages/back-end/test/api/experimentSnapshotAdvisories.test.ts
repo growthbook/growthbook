@@ -653,11 +653,13 @@ describe("toDimensionFindingAdvisories", () => {
     });
     expect(advisory.evidence).toEqual({
       tier: "high",
-      percentChangeInSlice: 0.12,
-      ciLowInSlice: 0.05,
-      ciHighInSlice: 0.2,
-      pValueAdjusted: 0.004,
-      unitShare: 0.25,
+      slice: {
+        unitShare: 0.25,
+        percentChange: 0.12,
+        ciLow: 0.05,
+        ciHigh: 0.2,
+      },
+      sliceVsRest: { pValueAdjusted: 0.004 },
     });
     // The p-value is the slice against the rest; the effect is within the
     // slice, and the message must not read as one against the rest.
@@ -707,9 +709,7 @@ describe("toDimensionFindingAdvisories", () => {
       rows: [computedRow({ ciLower: null, lift: null })],
     });
 
-    expect(advisory.evidence).not.toHaveProperty("ciLowInSlice");
-    expect(advisory.evidence).not.toHaveProperty("percentChangeInSlice");
-    expect(advisory.evidence).toHaveProperty("ciHighInSlice");
+    expect(advisory.evidence?.slice).toEqual({ unitShare: 0.25, ciHigh: 0.2 });
   });
 
   it("never emits internal fields", () => {
