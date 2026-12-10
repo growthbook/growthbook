@@ -263,9 +263,7 @@ it("suggests a pattern used by 2 Fact Metrics on other Fact Tables", () => {
   const amount = result.filter((m) => m.name === "amount per User");
   expect(amount).toHaveLength(1);
   expect(amount[0].reason).toEqual({ kind: "orgPattern", count: 2 });
-  expect(getReasonLabel(amount[0].reason)).toBe(
-    "Used by 2 Fact Metrics on other Fact Tables",
-  );
+  expect(getReasonLabel(amount[0].reason)).toBe("Used by 2 other Fact Metrics");
 });
 
 it("ignores patterns used once or from another data source", () => {
