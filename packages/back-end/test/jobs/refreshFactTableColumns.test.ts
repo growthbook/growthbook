@@ -1,5 +1,8 @@
 import Agenda from "agenda";
-import addRefreshFactTableColumnsJob from "back-end/src/jobs/refreshFactTableColumns";
+import addRefreshFactTableColumnsJob, {
+  queueFactTableColumnsRefresh,
+  queueFactTableColumnsRefreshAt,
+} from "back-end/src/jobs/refreshFactTableColumns";
 import { testMongoUri } from "../test-helpers";
 
 let mockRefreshHours = 168;
@@ -11,6 +14,7 @@ jest.mock("back-end/src/util/secrets", () => ({
 }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const factTable = { id: "ftb_1", organization: "org_1" };
 
 let agenda: Agenda;
 
@@ -55,5 +59,43 @@ describe("the weekly fact table refresh sweep", () => {
 
     const jobs = await sweepJobs();
     expect(jobs.map((j) => j.repeatInterval)).toEqual(["24 hours"]);
+  });
+});
+
+describe("queueFactTableColumnsRefreshAt", () => {
+  const refreshJobs = () =>
+    agenda._collection.find({ name: "refreshFactTableColumns" }).toArray();
+
+  beforeEach(async () => {
+    await addRefreshFactTableColumnsJob(agenda);
+  });
+
+  it("doesn't delay a refresh that is already due sooner", async () => {
+    await queueFactTableColumnsRefresh(factTable);
+    const [due] = await refreshJobs();
+
+    await queueFactTableColumnsRefreshAt(
+      factTable,
+      new Date(Date.now() + 3 * DAY_MS),
+    );
+
+    const jobs = await refreshJobs();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].nextRunAt).toEqual(due.nextRunAt);
+  });
+
+  it("schedules a refresh that already ran or is due later", async () => {
+    await queueFactTableColumnsRefresh(factTable);
+    await agenda._collection.updateMany(
+      { name: "refreshFactTableColumns" },
+      { $set: { nextRunAt: null } },
+    );
+    const runAt = new Date(Date.now() + 3 * DAY_MS);
+    await queueFactTableColumnsRefreshAt(factTable, runAt);
+    expect((await refreshJobs()).map((j) => j.nextRunAt)).toEqual([runAt]);
+
+    const sooner = new Date(Date.now() + DAY_MS);
+    await queueFactTableColumnsRefreshAt(factTable, sooner);
+    expect((await refreshJobs()).map((j) => j.nextRunAt)).toEqual([sooner]);
   });
 });

@@ -150,6 +150,19 @@ export async function queueFactTableColumnsRefreshAt(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,
 ) {
+  // Don't push back a refresh that's due sooner, such as after a SQL edit
+  const [sooner] = await agenda.jobs(
+    {
+      name: JOB_NAME,
+      organization: factTable.organization,
+      factTableId: factTable.id,
+      nextRunAt: { $lte: runAt },
+    },
+    {},
+    1,
+  );
+  if (sooner) return;
+
   const job = agenda.create(JOB_NAME, {
     organization: factTable.organization,
     factTableId: factTable.id,
