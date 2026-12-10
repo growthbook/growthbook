@@ -17,25 +17,52 @@ export type UploadStage =
 
 type ApiCall = <T>(url: string, options?: RequestInit) => Promise<T>;
 
+// Checks are reads, so a few dropped requests in a row are retried rather
+// than ending the wait.
+const MAX_CHECK_ATTEMPTS = 5;
+
+/**
+ * Runs `check` every CHECK_INTERVAL_MS until it returns a result. Throws the
+ * last error after MAX_CHECK_ATTEMPTS failed checks in a row. Null once
+ * `isClosed` says the modal waiting for it has closed.
+ */
+export async function pollUntilDone<T>(
+  check: () => Promise<T | null>,
+  isClosed: () => boolean,
+): Promise<T | null> {
+  for (let failures = 0; ; ) {
+    await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
+    if (isClosed()) return null;
+    let result: T | null;
+    try {
+      result = await check();
+      failures = 0;
+    } catch (e) {
+      if (isClosed()) return null;
+      if (++failures >= MAX_CHECK_ATTEMPTS) throw e;
+      continue;
+    }
+    if (isClosed()) return null;
+    if (result !== null) return result;
+  }
+}
+
 /**
  * Waits for the background check of a new version. Null once `isClosed`
  * says the modal waiting for it has closed.
  */
-export async function waitForUploadCheck(
+export function waitForUploadCheck(
   apiCall: ApiCall,
   savedGroupId: string,
   version: number,
   isClosed: () => boolean,
 ) {
-  for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-    if (isClosed()) return null;
+  return pollUntilDone(async () => {
     const { upload } = await apiCall<SavedGroupUploadDetails>(
       `/saved-groups/${savedGroupId}/uploads/${version}`,
     );
-    if (isClosed()) return null;
-    if (upload.status.type !== "pending") return upload.status;
-  }
+    return upload.status.type === "pending" ? null : upload.status;
+  }, isClosed);
 }
 
 /**

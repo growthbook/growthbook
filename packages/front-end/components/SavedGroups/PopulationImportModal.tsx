@@ -9,7 +9,7 @@ import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import {
-  CHECK_INTERVAL_MS,
+  pollUntilDone,
   UploadProgress,
   UploadStage,
   waitForUploadCheck,
@@ -38,9 +38,12 @@ function asSentence(text: string) {
   return text.replace(/\.?$/, ".");
 }
 
-// Checks on a running import are reads, so a few dropped requests in a row
-// are retried rather than ending the wait.
-const MAX_CHECK_ATTEMPTS = 5;
+/** A check on the import that kept failing, with what to do next. */
+function checkFailed(e: Error): never {
+  throw new Error(
+    `Couldn't check on the import: ${asSentence(e.message)} It may still be running. Close this and look for a new version in a few minutes. If none appears, start a new import.`,
+  );
+}
 
 /** The rule the picker applies, so a missing Population can be fixed. */
 function ListedPopulationsRule({ attributeKey }: { attributeKey: string }) {
@@ -108,44 +111,27 @@ export default function PopulationImportModal({
     close();
   };
 
-  // Gives up after MAX_CHECK_ATTEMPTS failures in a row. The import keeps
-  // running on the server either way.
-  const checkCall = async <T,>(url: string): Promise<T> => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await apiCall<T>(url);
-      } catch (e) {
-        if (attempt >= MAX_CHECK_ATTEMPTS || closed.current) {
-          throw new Error(
-            `Couldn't check on the import: ${asSentence(e.message)} It may still be running. Close this and look for a new version in a few minutes. If none appears, start a new import.`,
-          );
+  const waitForImport = (importId: string) =>
+    pollUntilDone(
+      async () => {
+        const { warehouseImport } = await apiCall<{
+          warehouseImport: SavedGroupWarehouseImportResponse;
+        }>(`/saved-groups/${savedGroup.id}/warehouse-imports/${importId}`);
+        // Every import ends in one of these: the server fails one that dies
+        if (
+          warehouseImport.status === "success" ||
+          warehouseImport.status === "error"
+        ) {
+          return warehouseImport;
         }
-        await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-      }
-    }
-  };
-
-  const waitForImport = async (importId: string) => {
-    for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-      if (closed.current) return null;
-      const { warehouseImport } = await checkCall<{
-        warehouseImport: SavedGroupWarehouseImportResponse;
-      }>(`/saved-groups/${savedGroup.id}/warehouse-imports/${importId}`);
-      if (closed.current) return null;
-      // Every import ends in one of these: the server fails one that dies
-      if (
-        warehouseImport.status === "success" ||
-        warehouseImport.status === "error"
-      ) {
-        return warehouseImport;
-      }
-      // A queued import is running but has no start time yet
-      setStage({
-        type: warehouseImport.runStarted === null ? "queued" : "importing",
-      });
-    }
-  };
+        // A queued import is running but has no start time yet
+        setStage({
+          type: warehouseImport.runStarted === null ? "queued" : "importing",
+        });
+        return null;
+      },
+      () => closed.current,
+    );
 
   const importAndCheck = async () => {
     // Only what's on screen can be imported; the form hides while loading
@@ -164,7 +150,7 @@ export default function PopulationImportModal({
         },
       }),
     });
-    const finished = await waitForImport(warehouseImport.id);
+    const finished = await waitForImport(warehouseImport.id).catch(checkFailed);
     if (!finished) return;
     if (finished.status === "error" || finished.uploadVersion === null) {
       // A failed or expired import can't be picked up again. The server says
@@ -179,11 +165,11 @@ export default function PopulationImportModal({
 
     setStage({ type: "validating" });
     const status = await waitForUploadCheck(
-      checkCall,
+      apiCall,
       savedGroup.id,
       version,
       () => closed.current,
-    );
+    ).catch(checkFailed);
     if (!status) return;
     await onImported();
     if (closed.current) return;
