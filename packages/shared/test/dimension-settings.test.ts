@@ -363,6 +363,23 @@ describe("applyDimensionConfigChanges", () => {
     ]);
   });
 
+  it("stores an explicit off flag for a column with no stored setting", () => {
+    const { settings, changes } = applyDimensionConfigChanges(
+      { ...current, exposureDimensionSettings: [] },
+      [{ dimension: "exp:off", precompute: false }],
+    );
+    expect(settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:off", precompute: false },
+    ]);
+    expect(changes).toEqual([
+      {
+        dimension: "exp:off",
+        precompute: false,
+        postStratificationExposureQueryIds: [],
+      },
+    ]);
+  });
+
   it("drops unchanged flags and rejects unknown dimensions", () => {
     expect(
       applyDimensionConfigChanges(current, [

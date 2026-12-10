@@ -54,9 +54,13 @@ export const postDimensionSettings = createApiRequestHandler(
   );
   assertNoDimensionProblems(req.context, plan);
 
-  if (!dryRun) {
+  const actions = [
+    ...(plan.changes.length ? (["settings.dataSources"] as const) : []),
+    ...(plan.sqlUpdates.length ? (["dimension.edit"] as const) : []),
+  ];
+  if (!dryRun && actions.length) {
     await requireConfirmation(req.context, {
-      actions: ["settings.dataSources"],
+      actions,
       summary: `Set which dimensions ${datasource.name} pre-computes`,
       links: [],
       pin: null,

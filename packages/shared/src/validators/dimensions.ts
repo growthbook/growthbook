@@ -84,7 +84,14 @@ export const getDimensionValuesQueryValidator = z
   .object({ query: z.string().optional(), dimension: z.string().optional() })
   .strict();
 
-export type DimensionValuesRunStatus = "running" | "succeeded" | "failed";
+export const dimensionValuesRunStatusValidator = z.enum([
+  "running",
+  "succeeded",
+  "failed",
+]);
+export type DimensionValuesRunStatus = z.infer<
+  typeof dimensionValuesRunStatusValidator
+>;
 
 // A column's traffic from one values run
 export type DimensionValuesTraffic = {
@@ -491,7 +498,7 @@ export const postDimensionSettingsValidator = {
     "Once a Data Source's settings have been saved through this endpoint or the Dimensions page, columns stop following their saved values automatically, except that a column's first values still turn its pre-compute on. Columns not listed keep the settings they had then.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem with its key.",
   ].join("\n\n"),
-  confirmation: ["settings.dataSources"] as const,
+  confirmation: ["settings.dataSources", "dimension.edit"] as const,
   confirmationInHandler: true,
   possibleErrors: ["invalid_dimension_changes"] as const,
   operationId: "postDimensionSettings",
@@ -659,9 +666,10 @@ export const putDimensionValuesValidator = {
   },
 };
 
-const dimensionValuesRefreshStatusValidator = z
-  .enum(["running", "succeeded", "failed"])
-  .describe("Poll until it's no longer `running`");
+const dimensionValuesRefreshStatusValidator =
+  dimensionValuesRunStatusValidator.describe(
+    "Poll until it's no longer `running`",
+  );
 
 export const postDimensionValuesRefreshValidator = {
   bodySchema: z

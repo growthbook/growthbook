@@ -1031,7 +1031,10 @@ export async function writeDimensionConfig(
     );
   }
   for (const { dimension, precompute } of plan.sqlUpdates) {
-    await updateDimension(context, dimension, { precompute });
+    await updateDimension(context, dimension, {
+      precompute,
+      dateUpdated: new Date(),
+    });
   }
 }
 

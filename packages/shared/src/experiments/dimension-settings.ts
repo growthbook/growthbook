@@ -235,7 +235,7 @@ export type DimensionConfigChange = {
 
 // Applies pre-compute flags from the Dimensions list and returns confirmed
 // settings, plus what each flag change does to post-stratification. Flags that
-// match the current settings are dropped.
+// match the stored settings are dropped.
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
   columnSettings: ExposureDimensionSetting[],
@@ -265,9 +265,12 @@ export function applyDimensionConfigChanges(
       if (!keys.has(dimension)) {
         throw new Error(`Unknown dimension: ${dimension}`);
       }
-      if (flags.has(dimension) === precompute) return;
-
       const index = stored.findIndex((s) => s.dimension === dimension);
+      // An off flag with nothing stored is still saved, so the column's first
+      // values don't turn it on
+      if (flags.has(dimension) === precompute && (precompute || index !== -1)) {
+        return;
+      }
       if (index === -1) stored.push({ dimension, precompute });
       else stored[index] = { dimension, precompute };
 
