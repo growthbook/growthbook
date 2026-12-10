@@ -98,9 +98,10 @@
   }
 }
 
-// Below 1180px the current page keeps a few letters before the others give way.
+// Below 1180px the current page, also the page's heading, keeps a letter
+// before the others give way.
 @media (max-width: 1180px) {
   .currentCrumb {
-    min-width: min(72px, calc(var(--crumb-chars) + 2 * var(--space-2)));
+    min-width: min(36px, calc(var(--crumb-chars) + 2 * var(--space-2)));
   }
 }
