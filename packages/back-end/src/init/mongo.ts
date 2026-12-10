@@ -1,3 +1,4 @@
+import { readFileSync } from "fs";
 import mongoose, { ConnectOptions } from "mongoose";
 import { MONGODB_URI } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
@@ -49,6 +50,7 @@ export default async (): Promise<void> => {
         success,
         remapped,
         dropped,
+        tlsFiles,
         unsupported,
       } = getConnectionStringWithDeprecatedKeysMigrated(uri);
       if (!success) {
@@ -65,10 +67,19 @@ export default async (): Promise<void> => {
         );
       }
       if (dropped.length) {
-        logger.warn(`mongodb no-op fields removed: ${dropped.join(", ")}`);
+        logger.warn(
+          `mongodb fields the driver no longer supports, removed: ${dropped.join(", ")}`,
+        );
       }
 
-      await mongoose.connect(modifiedUri, mongooseOpts);
+      await mongoose.connect(modifiedUri, {
+        ...mongooseOpts,
+        ...(tlsFiles && {
+          cert: readFileSync(tlsFiles.cert),
+          key: readFileSync(tlsFiles.key),
+          passphrase: tlsFiles.passphrase,
+        }),
+      });
     } catch (e) {
       throwIfServerTooOld(e);
       logger.error(e, "Failed to connect to MongoDB after retrying");

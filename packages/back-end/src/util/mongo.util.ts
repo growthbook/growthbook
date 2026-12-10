@@ -38,12 +38,12 @@ import { promiseAllChunks } from "./promise";
  *  - domainsEnabled: is no longer documented
  *  - bufferMaxEntries: is no longer documented
  *  - promiseLibrary: still exists but is marked as deprecated.
- *  - loggerLevel: still exists but is marked as deprecated.
- *  - logger: still exists but is marked as deprecated.
  *
- * Drivers 6 and 7 removed the ssl* aliases and some no-op options, rejecting URIs that still use them.
- * The ssl* options map to their tls* names. sslCert and sslKey can only map when they name the same
- * file, since tlsCertificateKeyFile takes one PEM holding both; otherwise sslKey is reported unsupported.
+ * Drivers 6 and 7 reject URIs that driver 4 accepted: the ssl* aliases, the legacy logger options,
+ * some no-ops, and boolean values other than an exact `true`/`false`. Option names match in any case,
+ * as the driver reads them. The ssl* options map to their tls* names. Separate sslCert and sslKey files
+ * come back as `tlsFiles` for the caller to pass as connect options, since tlsCertificateKeyFile takes
+ * one PEM holding both.
  */
 export const getConnectionStringWithDeprecatedKeysMigrated = (
   uri: string,
@@ -59,7 +59,6 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     "connectWithNoPrimary",
     "domainsEnabled",
     "bufferMaxEntries",
-    "sslKey",
   ];
   const v3to4Mappings: Record<string, string> = {
     minSize: "minPoolSize",
@@ -85,8 +84,44 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     sslCert: "tlsCertificateKeyFile",
     tlsCertificateFile: "tlsCertificateKeyFile",
   };
-  // No-ops since driver 4 that drivers 6 and 7 reject
-  const removedNoOps = ["keepAlive", "useNewUrlParser", "useUnifiedTopology"];
+  // Driver 4 accepted these; drivers 6 and 7 reject them. Losing them only drops legacy logging.
+  const removedKeys = [
+    "keepAlive",
+    "useNewUrlParser",
+    "useUnifiedTopology",
+    "loggerLevel",
+    "logger",
+  ];
+  // Options driver 4 parsed as booleans, accepting t/1/y/yes and f/0/n/no/-1 in any case
+  const booleanKeys = [
+    "ssl",
+    "tls",
+    "tlsInsecure",
+    "tlsAllowInvalidCertificates",
+    "tlsAllowInvalidHostnames",
+    "sslValidate",
+    "retryWrites",
+    "retryReads",
+    "directConnection",
+    "loadBalanced",
+    "journal",
+    "j",
+    "fsync",
+    "monitorCommands",
+    "noDelay",
+    "bsonRegExp",
+    "checkKeys",
+    "enableUtf8Validation",
+    "forceServerObjectId",
+    "ignoreUndefined",
+    "promoteBuffers",
+    "promoteLongs",
+    "promoteValues",
+    "raw",
+    "serializeFunctions",
+  ];
+  const truths = new Set(["true", "t", "1", "y", "yes"]);
+  const falsehoods = new Set(["false", "f", "0", "n", "no", "-1"]);
 
   try {
     const remapped: string[] = [];
@@ -94,51 +129,82 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
     const [originalUrl, queryString] = uri.split("?");
 
     const searchParams = new URLSearchParams(queryString);
+    // The key as written in the URI, matched case-insensitively like the driver does
+    const keyOf = (name: string) =>
+      [...searchParams.keys()].find(
+        (k) => k.toLowerCase() === name.toLowerCase(),
+      );
+    const get = (name: string) => {
+      const key = keyOf(name);
+      return key === undefined ? null : searchParams.get(key);
+    };
+    const remove = (name: string) => {
+      const key = keyOf(name);
+      if (key !== undefined) searchParams.delete(key);
+    };
 
-    const sslKey = searchParams.get("sslKey");
-    const cert =
-      searchParams.get("sslCert") ?? searchParams.get("tlsCertificateFile");
-    if (sslKey && (!cert || cert === sslKey)) {
+    booleanKeys.forEach((name) => {
+      const key = keyOf(name);
+      const value = key === undefined ? null : searchParams.get(key);
+      if (key === undefined || value === null) return;
+      const lower = value.toLowerCase();
+      const normalized = truths.has(lower)
+        ? "true"
+        : falsehoods.has(lower)
+          ? "false"
+          : value;
+      if (normalized !== value) searchParams.set(key, normalized);
+    });
+
+    let tlsFiles: ResultDeprecatedKeysMigration["tlsFiles"];
+    const sslKey = get("sslKey");
+    const cert = get("sslCert") ?? get("tlsCertificateFile");
+    if (sslKey && cert && cert !== sslKey) {
+      const passphrase = get("sslPass");
+      tlsFiles = { cert, key: sslKey, ...(passphrase ? { passphrase } : {}) };
+      ["sslCert", "tlsCertificateFile", "sslKey", "sslPass"].forEach((name) => {
+        if (keyOf(name) !== undefined) remapped.push(name);
+        remove(name);
+      });
+    } else if (sslKey) {
       remapped.push("sslKey");
       searchParams.set("tlsCertificateKeyFile", sslKey);
-      searchParams.delete("sslKey");
+      remove("sslKey");
     }
 
     // Inverted: sslValidate=false means don't validate. tlsInsecure already implies it, and the driver rejects both together.
-    const sslValidate = searchParams.get("sslValidate");
+    const sslValidate = get("sslValidate");
     if (sslValidate) {
       remapped.push("sslValidate");
-      const insecure =
-        searchParams.has("tlsInsecure") || searchParams.has("tlsinsecure");
-      if (sslValidate === "false" && !insecure) {
+      if (sslValidate === "false" && keyOf("tlsInsecure") === undefined) {
         searchParams.set("tlsAllowInvalidCertificates", "true");
       }
-      searchParams.delete("sslValidate");
+      remove("sslValidate");
     }
 
-    removedNoOps.forEach((key) => {
-      if (searchParams.has(key)) {
-        dropped.push(key);
-        searchParams.delete(key);
+    removedKeys.forEach((name) => {
+      if (keyOf(name) !== undefined) {
+        dropped.push(name);
+        remove(name);
       }
     });
 
     // Replacements
     const entries = Object.entries(v3to4Mappings);
     entries.forEach(([oldKey, newKey]) => {
-      const value = searchParams.get(oldKey);
-      if (value) {
-        remapped.push(oldKey);
-        searchParams.set(newKey, value);
-        searchParams.delete(oldKey);
-      }
+      const key = keyOf(oldKey);
+      const value = key === undefined ? null : searchParams.get(key);
+      // Skip a key already spelled as its replacement, e.g. tlsInsecure for tlsinsecure
+      if (key === undefined || key === newKey || !value) return;
+      remapped.push(oldKey);
+      searchParams.delete(key);
+      searchParams.set(newKey, value);
     });
 
     // Validation
     const unsupported: string[] = [];
     unsupportedKeys.forEach((oldKey) => {
-      const value = searchParams.get(oldKey);
-      if (value) {
+      if (get(oldKey)) {
         unsupported.push(oldKey);
       }
     });
@@ -154,6 +220,7 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       success: true,
       remapped,
       dropped,
+      tlsFiles,
       unsupported,
     };
   } catch (e) {
@@ -188,9 +255,14 @@ type ResultDeprecatedKeysMigration = {
   remapped: string[];
 
   /**
-   * No-op keys that newer drivers reject, removed from the URL
+   * Keys newer drivers reject and that have no replacement, removed from the URL
    */
   dropped: string[];
+
+  /**
+   * Separate client cert and key files, to pass as the driver's cert/key connect options
+   */
+  tlsFiles?: { cert: string; key: string; passphrase?: string };
 
   /**
    * Old keys that do not have a suitable equivalent and/or require manual remapping.

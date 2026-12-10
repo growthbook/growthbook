@@ -193,14 +193,62 @@ describe("mongo utils", () => {
         expectDriverAccepts(url);
       });
 
-      it("reports a separate sslKey file as unsupported", () => {
-        const { url, unsupported } =
+      it("returns separate sslCert and sslKey files for the cert/key connect options", () => {
+        const { url, tlsFiles, unsupported } =
           getConnectionStringWithDeprecatedKeysMigrated(
-            `${base}&ssl=true&sslCert=/cert.pem&sslKey=/key.pem`,
+            `${base}&ssl=true&sslCert=/cert.pem&sslKey=/key.pem&sslPass=secret`,
           );
 
-        expect(url).toContain("sslKey=%2Fkey.pem");
-        expect(unsupported).toEqual(["sslKey"]);
+        expect(url).toEqual(`${base}&ssl=true`);
+        expect(tlsFiles).toEqual({
+          cert: "/cert.pem",
+          key: "/key.pem",
+          passphrase: "secret",
+        });
+        expect(unsupported).toEqual([]);
+        expect(
+          () =>
+            new MongoClient(url, {
+              cert: Buffer.from("cert"),
+              key: Buffer.from("key"),
+              passphrase: "secret",
+            }),
+        ).not.toThrow();
+      });
+
+      it("matches option names in any case, as the driver does", () => {
+        const { url, remapped, dropped } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            `${base}&SSL=true&sslvalidate=false&SSLCA=/ca.pem&usenewurlparser=true&KEEPALIVE=true`,
+          );
+
+        expect(url).toEqual(
+          `${base}&SSL=true&tlsAllowInvalidCertificates=true&tlsCAFile=%2Fca.pem`,
+        );
+        expect(remapped).toEqual(["sslValidate", "sslCA"]);
+        expect(dropped).toEqual(["keepAlive", "useNewUrlParser"]);
+        expectDriverAccepts(url);
+      });
+
+      it("rewrites legacy boolean values as true or false", () => {
+        const { url } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&ssl=True&retryWrites=1&directConnection=no&sslValidate=0`,
+        );
+
+        expect(url).toEqual(
+          `${base}&ssl=true&retryWrites=true&directConnection=false&tlsAllowInvalidCertificates=true`,
+        );
+        expectDriverAccepts(url);
+      });
+
+      it("drops the legacy logger options", () => {
+        const { url, dropped } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&loggerLevel=debug&logger=x`,
+        );
+
+        expect(url).toEqual(base);
+        expect(dropped).toEqual(["loggerLevel", "logger"]);
+        expectDriverAccepts(url);
       });
 
       it("removes no-op options the driver now rejects", () => {
