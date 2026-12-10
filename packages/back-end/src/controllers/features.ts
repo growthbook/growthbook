@@ -570,10 +570,15 @@ export async function getPayloadParamsFromApiKey(
   // Reject a foreign key before side effects run.
   expectedOrganization?: string,
 ): Promise<SDKPayloadParams> {
-  const connection = await findSDKConnectionByKey(key);
+  // Archived included, so a moved legacy key whose connection was archived
+  // isn't served from a leftover apikeys doc.
+  const connection = await findSDKConnectionByKey(key, {
+    includeArchived: true,
+  });
   // SDK Connection key, or a legacy SDK key already moved to sdkconnections
   if (connection || key.match(/^sdk-/)) {
-    if (!connection) {
+    // An archived connection serves nothing.
+    if (!connection || connection.archived) {
       throw new UnrecoverableApiError("Invalid API key");
     }
     if (

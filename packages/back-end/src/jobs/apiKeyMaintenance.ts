@@ -15,7 +15,11 @@ const LEGACY_SDK_KEY_BATCH_SIZE = 1000;
 
 const moveLegacySdkKey = async (apiKey: ApiKeyInterface) => {
   // An earlier run may have created the connection but not deleted the key.
-  const created = (await findSDKConnectionByKey(apiKey.key))
+  // It may since have been archived, and still holds the key.
+  const existing = await findSDKConnectionByKey(apiKey.key, {
+    includeArchived: true,
+  });
+  const created = existing
     ? null
     : await dangerousCreateLegacySDKConnection(apiKey);
   const deleted = await ApiKeyModel.dangerousDeleteLegacySdkKey(apiKey.key);
