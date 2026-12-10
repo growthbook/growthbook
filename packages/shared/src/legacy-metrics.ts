@@ -999,7 +999,7 @@ function linkColumnRef(link: ChainLink): ColumnRef {
   }
   if (!factMetric.numerator) {
     fail(
-      `Denominator metric ${legacyIdOf(factMetric) || factMetric.id} was already migrated and cannot be used as a ratio denominator`,
+      `Denominator metric "${factMetric.name}" was already migrated and cannot be used as a ratio denominator`,
     );
   }
   return factMetric.numerator;
@@ -1018,6 +1018,7 @@ function denominatorChain(
   metric: MetricInterface,
   lookup: Map<string, Placed>,
   options: LegacyMetricConversionOptions,
+  names: Map<string, string>,
 ): ChainLink[] {
   const chain: ChainLink[] = [];
   let id = metric.denominator;
@@ -1030,7 +1031,11 @@ function denominatorChain(
       continue;
     }
     const factMetric = options.getMigratedFactMetric?.(id);
-    if (!factMetric) fail(`Denominator metric ${id} could not be converted`);
+    if (!factMetric) {
+      fail(
+        `Denominator metric "${names.get(id) ?? id}" could not be converted`,
+      );
+    }
     // Already migrated: its Fact Metric covers the rest of the chain
     chain.unshift({ kind: "migrated", factMetric });
     break;
@@ -1077,7 +1082,7 @@ function migratedFunnelStep(factMetric: FactMetricInterface): FunnelStep {
   const { numerator, name, windowSettings } = factMetric;
   if (!numerator) {
     fail(
-      `Denominator metric ${legacyIdOf(factMetric) || factMetric.id} was already migrated and cannot be used as a funnel step`,
+      `Denominator metric "${factMetric.name}" was already migrated and cannot be used as a funnel step`,
     );
   }
   return toFunnelStep(
@@ -1105,10 +1110,12 @@ function buildFactMetric(
   lookup: Map<string, Placed>,
   options: LegacyMetricConversionOptions,
   now: Date,
+  // Legacy metric names by id, for messages
+  names: Map<string, string>,
 ): FactMetricInterface {
   const { member, group } = placed;
   const { metric } = member;
-  const chain = denominatorChain(metric, lookup, options);
+  const chain = denominatorChain(metric, lookup, options, names);
 
   const base = {
     id: options.generateFactMetricId(metric),
@@ -1210,36 +1217,40 @@ function buildFactMetric(
     }
     metricType = "ratio";
     denominator = linkColumnRef(immediate);
+    const denominatorName =
+      immediate.kind === "migrated"
+        ? immediate.factMetric.name
+        : immediate.placed.member.metric.name;
     // A denominator that is not converted may leave no table to read it from
     let converted: FactMetricInterface;
     try {
       converted =
         immediate.kind === "migrated"
           ? immediate.factMetric
-          : buildFactMetric(immediate.placed, lookup, options, now);
+          : buildFactMetric(immediate.placed, lookup, options, now, names);
     } catch (e) {
       if (!isConversionError(e)) throw e;
-      fail(`Denominator metric ${metric.denominator} could not be converted`);
+      fail(`Denominator metric "${denominatorName}" could not be converted`);
     }
     if (immediate.kind === "pending" && converted.metricType === "ratio") {
       fail(
-        `Denominator metric ${metric.denominator} uses ignoreNulls, which is not supported on ratio metrics`,
+        `Denominator metric "${denominatorName}" uses "ignore nulls", which is not supported on ratio metrics`,
       );
     }
     // The legacy engine read each metric under its own settings
     if (valueSettings(converted) !== valueSettings(base)) {
       fail(
-        `Denominator metric ${metric.denominator} has a different conversion window, delay or cap, and a Fact Metric ratio applies one to both sides`,
+        `Denominator metric "${denominatorName}" has a different conversion window, delay or cap, and a Fact Metric ratio applies one to both sides`,
       );
     }
   }
 
   // ignoreNulls is exactly SUM(value) over users with a non-zero value
   if (metric.ignoreNulls && metric.type !== "binomial") {
-    if (denominator) fail("ignoreNulls is not supported on ratio metrics");
+    if (denominator) fail('"Ignore nulls" is not supported on ratio metrics');
     // A Fact Metric caps the count of converted users along with the value
     if (hasActiveCappingTails(metric)) {
-      fail("ignoreNulls is not supported together with capping");
+      fail('"Ignore nulls" is not supported together with capping');
     }
     metricType = "ratio";
     denominator =
@@ -1354,6 +1365,7 @@ export function groupLegacyMetricsIntoFactTables(
     group.id = group.existing?.id ?? options.generateFactTableId();
   }
 
+  const names = new Map(metrics.map((m) => [m.id, m.name]));
   const result: LegacyMetricGroup[] = [];
   // Taken by existing tables and earlier groups; case-insensitive
   const usedNames = new Set(
@@ -1366,7 +1378,7 @@ export function groupLegacyMetricsIntoFactTables(
     for (const member of group.members) {
       try {
         converted.push(
-          buildFactMetric({ member, group }, lookup, options, now),
+          buildFactMetric({ member, group }, lookup, options, now, names),
         );
       } catch (e) {
         if (!isConversionError(e)) throw e;

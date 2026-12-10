@@ -666,6 +666,9 @@ describe("groupLegacyMetricsIntoFactTables", () => {
         legacy("overnn", "SELECT user_id, timestamp, v AS value FROM t", {
           denominator: "nn",
         }),
+        legacy("overbad", "SELECT user_id, timestamp, v AS value FROM t", {
+          denominator: "bad",
+        }),
       ],
       options(),
     );
@@ -717,21 +720,26 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       { metricId: "bad", error: "Unsupported custom aggregation: AVG(value)" },
       {
         metricId: "nncap",
-        error: "ignoreNulls is not supported together with capping",
+        error: '"Ignore nulls" is not supported together with capping',
       },
       {
         metricId: "overcap",
-        error: "Denominator metric nncap could not be converted",
+        error: 'Denominator metric "Metric nncap" could not be converted',
       },
       {
         metricId: "overwin",
         error:
-          "Denominator metric win has a different conversion window, delay or cap, and a Fact Metric ratio applies one to both sides",
+          'Denominator metric "Metric win" has a different conversion window, delay or cap, and a Fact Metric ratio applies one to both sides',
       },
       {
         metricId: "overnn",
         error:
-          "Denominator metric nn uses ignoreNulls, which is not supported on ratio metrics",
+          'Denominator metric "Metric nn" uses "ignore nulls", which is not supported on ratio metrics',
+      },
+      // Named as the user knows it, not by its id
+      {
+        metricId: "overbad",
+        error: 'Denominator metric "Metric bad" could not be converted',
       },
     ]);
   });
@@ -1235,7 +1243,7 @@ describe("groupLegacyMetricsIntoFactTables", () => {
     expect(errors).toEqual([
       {
         metricId: "buy",
-        error: "Denominator metric cart could not be converted",
+        error: 'Denominator metric "cart" could not be converted',
       },
     ]);
   });
