@@ -42,6 +42,7 @@ import {
   getMultipleExposureHealthData,
   getSRMHealthData,
 } from "../../health";
+import { scheduleProgressMatches } from "../schedule-progress";
 import {
   PRESET_DECISION_CRITERIA,
   PRESET_DECISION_CRITERIAS,
@@ -929,7 +930,14 @@ export function getExperimentResultStatus({
   // 6a. A data-driven scheduled end counts down to its own estimate, capped by
   // the scheduled stop; an unknown estimate falls through to the date.
   const scheduleProgress = analysisSummary?.scheduleProgress;
-  if (experimentData.status === "running" && scheduleProgress) {
+  if (
+    experimentData.status === "running" &&
+    scheduleProgress &&
+    scheduleProgressMatches(
+      scheduleProgress,
+      experimentData.statusUpdateSchedule?.endCondition,
+    )
+  ) {
     const status = getScheduleProgressStatus(
       scheduleProgress,
       scheduledDaysLeft,

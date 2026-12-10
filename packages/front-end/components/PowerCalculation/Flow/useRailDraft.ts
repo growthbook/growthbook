@@ -6,6 +6,7 @@ import {
 import {
   getDaysToPower,
   getPowerResults,
+  mergeStoredDraft,
   parseDraft,
   RailDraft,
   toDraft,
@@ -13,37 +14,6 @@ import {
 
 // The settings rail's draft: what is typed, what of it is valid, and the
 // result those values give. Each change saves on commit.
-// Takes each stored value unless the draft has moved away from the value it
-// was last synced to.
-export function mergeStoredDraft(
-  draft: RailDraft,
-  previous: RailDraft,
-  next: RailDraft,
-): RailDraft {
-  const untouched = <T>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
-  const effectSizes = { ...draft.effectSizes };
-  Object.keys(next.effectSizes).forEach((id) => {
-    if (
-      !(id in effectSizes) ||
-      untouched(draft.effectSizes[id], previous.effectSizes[id])
-    ) {
-      effectSizes[id] = next.effectSizes[id];
-    }
-  });
-  Object.keys(effectSizes).forEach((id) => {
-    if (!(id in next.effectSizes)) delete effectSizes[id];
-  });
-  return {
-    effectSizes,
-    coverage: untouched(draft.coverage, previous.coverage)
-      ? next.coverage
-      : draft.coverage,
-    weights: untouched(draft.weights, previous.weights)
-      ? next.weights
-      : draft.weights,
-  };
-}
-
 export default function useRailDraft(
   calc: PowerCalculationInterface,
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>,
@@ -58,7 +28,7 @@ export default function useRailDraft(
   const [seenCalc, setSeenCalc] = useState(calc);
   if (seenCalc !== calc) {
     setSeenCalc(calc);
-    setDraft(mergeStoredDraft(draft, toDraft(seenCalc), toDraft(calc)));
+    setDraft(mergeStoredDraft(draft, seenCalc, calc));
   }
 
   const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);

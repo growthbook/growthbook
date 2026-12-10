@@ -6,6 +6,7 @@ import {
   getOutOfSyncRows,
   hasOverrides,
   getPowerResults,
+  mergeStoredDraft,
   parseDraft,
   parseNumberInput,
   toDraft,
@@ -112,6 +113,46 @@ describe("powerFlowUtils", () => {
     expect(off.body.variationWeights).toBeUndefined();
   });
 
+  it("follows a newer calculation only for fields the user has not moved", () => {
+    const draft = toDraft(calc);
+    const saved = {
+      ...calc,
+      metrics: { conv: { ...calc.metrics.conv, effectSize: 0.08 } },
+      coverage: 0.5,
+    } as PowerCalculationInterface;
+
+    // Untouched fields take the stored values.
+    expect(mergeStoredDraft(draft, calc, saved)).toEqual(toDraft(saved));
+
+    // A field being typed into keeps what was typed, even mid-edit or invalid.
+    expect(
+      mergeStoredDraft({ ...draft, effectSizes: { conv: "" } }, calc, saved)
+        .effectSizes.conv,
+    ).toBe("");
+    expect(
+      mergeStoredDraft({ ...draft, coverage: "12" }, calc, saved).coverage,
+    ).toBe("12");
+
+    // A value the server normalised still counts as untouched, so a later
+    // reset to two variations wins over the old three-way split.
+    const three = {
+      ...calc,
+      variationWeights: [0.3333, 0.3333, 0.3334],
+    } as PowerCalculationInterface;
+    expect(
+      mergeStoredDraft(
+        { ...draft, weights: ["33.33", "33.33", "33.34"] },
+        three,
+        calc,
+      ).weights,
+    ).toEqual(["50", "50"]);
+    // ...but a split the user is actually changing is kept.
+    expect(
+      mergeStoredDraft({ ...draft, weights: ["60", "40"] }, calc, saved)
+        .weights,
+    ).toEqual(["60", "40"]);
+  });
+
   it("lists what differs from the experiment, and how to resolve it", () => {
     const experiment = {
       phases: [{ coverage: 1, variationWeights: [0.5, 0.5] }],
@@ -148,7 +189,7 @@ describe("powerFlowUtils", () => {
         resolve: "rerun",
       },
       {
-        setting: "Traffic Included",
+        setting: "Traffic included",
         analysis: "80%",
         experiment: "100%",
         resolve: "experiment",

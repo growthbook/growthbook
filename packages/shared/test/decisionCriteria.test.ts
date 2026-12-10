@@ -2009,6 +2009,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary,
     status = "running",
     isClusterExperiment,
+    endCondition,
   }: {
     stopAt?: Date;
     dateStarted?: Date;
@@ -2018,6 +2019,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary?: ExperimentDataForStatus["analysisSummary"];
     status?: ExperimentDataForStatus["status"];
     isClusterExperiment?: boolean;
+    endCondition?: { type: "sample-size"; units: number } | { type: "powered" };
   } = {}): ExperimentDataForStatus {
     return {
       type: "standard",
@@ -2032,7 +2034,14 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       secondaryMetrics,
       guardrailMetrics,
       datasource: "ds_1",
-      ...(stopAt ? { statusUpdateSchedule: { stopAt } } : {}),
+      ...(stopAt || endCondition
+        ? {
+            statusUpdateSchedule: {
+              ...(stopAt ? { stopAt } : {}),
+              ...(endCondition ? { endCondition } : {}),
+            },
+          }
+        : {}),
       ...(analysisSummary ? { analysisSummary } : {}),
       ...(isClusterExperiment ? { isClusterExperiment } : {}),
     } as unknown as ExperimentDataForStatus;
@@ -2525,15 +2534,38 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       scheduleProgress,
     });
 
+    // The schedule's end condition is the one the progress was computed for
+    // unless a test says otherwise.
+    const conditionFor = (
+      scheduleProgress: NonNullable<
+        ExperimentDataForStatus["analysisSummary"]
+      >["scheduleProgress"],
+    ) =>
+      scheduleProgress?.type === "sample-size"
+        ? { type: "sample-size" as const, units: scheduleProgress.target ?? 0 }
+        : { type: "powered" as const };
     const statusFor = (
       scheduleProgress: NonNullable<
         ExperimentDataForStatus["analysisSummary"]
       >["scheduleProgress"],
-      stopAt?: Date,
-    ) =>
-      getExperimentResultStatus({
+      stopAtOrOverrides?:
+        | Date
+        | {
+            stopAt?: Date;
+            endCondition?:
+              | { type: "sample-size"; units: number }
+              | { type: "powered" };
+          },
+    ) => {
+      const overrides =
+        stopAtOrOverrides instanceof Date
+          ? { stopAt: stopAtOrOverrides }
+          : (stopAtOrOverrides ?? {});
+      return getExperimentResultStatus({
         experimentData: makeExperimentData({
-          stopAt,
+          stopAt: overrides.stopAt,
+          endCondition:
+            overrides.endCondition ?? conditionFor(scheduleProgress),
           analysisSummary: healthyScheduleSummary(scheduleProgress),
         }),
         healthSettings: {
@@ -2543,6 +2575,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
         decisionCriteria: PRESET_DECISION_CRITERIA,
         metricGroups: [],
       });
+    };
 
     it("counts down to the sample-size estimate ahead of the scheduled stop", () => {
       const result = statusFor(
@@ -2585,6 +2618,33 @@ describe("getExperimentResultStatus schedule-driven states", () => {
         scheduleWarning: "unlikely-to-reach-target",
       });
       expect(result?.tooltip).toContain("40 more days");
+    });
+
+    it("ignores a stored progress for a condition the schedule no longer has", () => {
+      const progress = {
+        type: "sample-size" as const,
+        target: 5000,
+        collected: 1000,
+        estimatedDaysRemaining: 3,
+        unreachable: false,
+        met: false,
+        minRuntimeMet: true,
+        minRuntimeDaysRemaining: 0,
+        daysToMax: 20,
+        exceedsMax: false,
+      };
+      // Same condition: the progress drives the countdown.
+      expect(statusFor(progress)).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+      });
+      // The target was raised since the refresh: fall back to the stop date.
+      expect(
+        statusFor(progress, {
+          stopAt: hoursFromNow(480),
+          endCondition: { type: "sample-size", units: 9000 },
+        }),
+      ).toMatchObject({ status: "days-left", daysLeft: 20 });
     });
 
     it("counts down to the end of the minimum runtime when it is the later of the two", () => {

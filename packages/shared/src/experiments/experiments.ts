@@ -662,16 +662,23 @@ export const MATCH_NO_ROWS_SQL = "(1 = 0)";
  * interpolates `sql_expr` values and column names verbatim, so a caller that
  * is not trusted to write SQL may only reference the fact table's own columns.
  * A saved filter is the fact table owner's SQL, so it only has to exist.
+ * `allowSql` is for filters that were authored under a permission that
+ * allows SQL, such as a saved Population's; a request's filters never get it.
  */
 export function getRowFilterViolations(
   factTable: Pick<FactTableInterface, "columns" | "filters">,
   rowFilters: RowFilter[],
+  { allowSql = false }: { allowSql?: boolean } = {},
 ): string[] {
   const violations: string[] = [];
   rowFilters.forEach((f, i) => {
     const label = `Filter ${i + 1}`;
     if (f.operator === "sql_expr") {
-      violations.push(`${label}: SQL expressions are not allowed here`);
+      if (!allowSql) {
+        violations.push(`${label}: SQL expressions are not allowed here`);
+      } else if (!f.values?.[0]?.trim()) {
+        violations.push(`${label}: the SQL expression is empty`);
+      }
       return;
     }
     if (f.operator === "saved_filter") {

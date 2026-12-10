@@ -227,4 +227,7 @@ export type PopulationDataQuerySettings = Pick<
   | "userIdType"
   | "rowFilters"
   | "trackingKey"
+  // Set when the row filters come from a saved Population, whose author was
+  // allowed to write SQL; a request's filters are not.
+  | "populationId"
 >;

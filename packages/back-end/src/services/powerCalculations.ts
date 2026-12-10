@@ -23,6 +23,7 @@ import type { PopulationDataQuerySettings } from "shared/types/query";
 import { UpdateProps } from "shared/types/base-model";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getExperimentByTrackingKey } from "back-end/src/models/ExperimentModel";
 import {
   FactTableMap,
   getFactTableMap,
@@ -123,11 +124,11 @@ export async function startPopulationDataRun(
     sourceId,
     ...(rowFilters?.length ? { rowFilters } : {}),
     ...(trackingKey ? { trackingKey } : {}),
+    ...(populationId ? { populationId } : {}),
   };
 
   const model = await context.models.populationData.create({
     ...populationSettings,
-    ...(populationId ? { populationId } : {}),
 
     datasourceId,
     queries: [],
@@ -306,6 +307,26 @@ export async function buildPowerCalculationSettings(
         return context.throwBadRequestError(
           `Experiment assignment query "${exposureQuery.name}" does not have identifier type "${population.userIdType}"`,
         );
+      }
+      // The key names a past experiment, and it reaches the assignment
+      // query's template verbatim, so it must be one of the org's own that
+      // the caller can read, not free text. Without one the query covers
+      // every experiment the assignment query knows.
+      if (population.trackingKey) {
+        const pastExperiment = await getExperimentByTrackingKey(
+          context,
+          population.trackingKey,
+        );
+        if (!pastExperiment) {
+          return context.throwBadRequestError(
+            `No experiment with tracking key "${population.trackingKey}" was found`,
+          );
+        }
+        if (pastExperiment.datasource !== datasourceId) {
+          return context.throwBadRequestError(
+            "The past experiment uses a different Data Source",
+          );
+        }
       }
       break;
     }
@@ -653,43 +674,54 @@ export async function runPowerCalculation(
   return finalizePowerCalculation(context, running);
 }
 
+/**
+ * Stops the warehouse queries of a population run. Needs the query permission
+ * on the Data Source, checked before anything is killed. Writes nothing.
+ */
+export async function cancelPopulationDataQueries(
+  context: ReqContext,
+  populationDataId: string,
+): Promise<void> {
+  const populationData =
+    await context.models.populationData.getById(populationDataId);
+  if (!populationData) return;
+  const datasource = await getDataSourceById(
+    context,
+    populationData.datasourceId,
+  );
+  if (!datasource) {
+    return context.throwNotFoundError(
+      "Could not cancel query, Data Source not found",
+    );
+  }
+  if (!context.permissions.canRunPopulationDataQueries(datasource)) {
+    context.permissions.throwPermissionError();
+  }
+  const integration = getSourceIntegrationObject(context, datasource);
+  const queryRunner = new PopulationDataQueryRunner(
+    context,
+    populationData,
+    integration,
+  );
+  await queryRunner.cancelQueries();
+}
+
 export async function cancelPowerCalculation(
   context: ReqContext,
   calc: PowerCalculationInterface,
 ): Promise<PowerCalculationInterface> {
   if (calc.status !== "running" || !calc.populationDataId) return calc;
 
-  const populationData = await context.models.populationData.getById(
-    calc.populationDataId,
-  );
-  if (populationData) {
-    const datasource = await getDataSourceById(
-      context,
-      populationData.datasourceId,
-    );
-    if (!datasource) {
-      return context.throwNotFoundError(
-        "Could not cancel query, Data Source not found",
-      );
-    }
-    // Checked before the warehouse queries are killed, not at the write after.
-    if (!context.permissions.canRunPopulationDataQueries(datasource)) {
-      context.permissions.throwPermissionError();
-    }
-    const integration = getSourceIntegrationObject(context, datasource);
-    const queryRunner = new PopulationDataQueryRunner(
-      context,
-      populationData,
-      integration,
-    );
-    await queryRunner.cancelQueries();
-  }
+  await cancelPopulationDataQueries(context, calc.populationDataId);
 
   const latest =
     (await context.models.powerCalculations.getById(calc.id)) ?? calc;
   if (latest.status !== "running") return latest;
-  return context.models.powerCalculations.update(latest, {
-    status: "error",
-    error: "The queries were cancelled",
-  });
+  // Bookkeeping for a cancellation the query permission above allowed; the
+  // calculation's own edit permission (experiment edit, for a linked one)
+  // is deliberately not required to stop queries.
+  return context.models.powerCalculations.dangerousUpdateBypassPermission(
+    latest,
+    { status: "error", error: "The queries were cancelled" },
+  );
 }

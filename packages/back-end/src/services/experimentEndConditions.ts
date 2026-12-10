@@ -1,5 +1,8 @@
 import { ExperimentInterface } from "shared/types/experiment";
-import { scheduleProgressShouldStop } from "shared/enterprise";
+import {
+  scheduleProgressMatches,
+  scheduleProgressShouldStop,
+} from "shared/enterprise";
 import { CasConflictError, Context } from "back-end/src/models/BaseModel";
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import { logger } from "back-end/src/util/logger";
@@ -26,6 +29,12 @@ export async function markScheduledEndConditionMet({
     schedule.endConditionMetAt ||
     // Past its stop date the schedule has already ended.
     (schedule.stopAt && schedule.stopAt <= now) ||
+    // The stored progress is only as new as the last refresh; after an edit
+    // it may still describe the previous condition.
+    !scheduleProgressMatches(
+      experiment.analysisSummary?.scheduleProgress,
+      schedule.endCondition,
+    ) ||
     !scheduleProgressShouldStop(
       experiment.analysisSummary?.scheduleProgress ?? null,
     )

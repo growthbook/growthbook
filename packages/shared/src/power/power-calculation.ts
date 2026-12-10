@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import type { PopulationInterface, PopulationStep } from "shared/validators";
 import type {
   PowerCalculationInterface,
@@ -391,7 +392,7 @@ export function getDetachedTargetMDEOverrides(
       : o.id in calc.metrics;
   return targetMDEOverrides.flatMap((o) => {
     if (!wasAttached(o)) return [o];
-    const { targetMDE: _dropped, ...rest } = o;
+    const rest = omit(o, "targetMDE");
     return Object.keys(rest).length > 1 ? [rest] : [];
   });
 }

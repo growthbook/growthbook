@@ -199,6 +199,7 @@ import {
   getHealthSettings,
   getDailyExposure,
   getPoweredDaysNeeded,
+  snapshotMatchesExperimentPlan,
   getScheduleProgress,
   ScheduleProgress,
 } from "shared/enterprise";
@@ -7179,6 +7180,14 @@ export function getExperimentScheduleProgress(
   const schedule = experiment.statusUpdateSchedule;
   if (!schedule?.endCondition) return null;
 
+  // A powered estimate from a snapshot of a different plan (a goal metric
+  // added, a target lowered while the refresh ran) says nothing about this
+  // one: unknown, never met.
+  const planMatches = snapshotMatchesExperimentPlan(
+    experiment,
+    experimentSnapshot,
+  );
+
   const unitsCollected =
     getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
       (acc, a) => acc + a,
@@ -7195,11 +7204,13 @@ export function getExperimentScheduleProgress(
     phaseStart: phaseStart ? getValidDate(phaseStart) : null,
     unitsCollected,
     dailyExposure: getDailyExposure(experimentSnapshot.health?.traffic, now),
-    additionalDaysNeeded: getPoweredDaysNeeded(
-      power,
-      experimentSnapshot.settings.goalMetrics,
-      experimentSnapshot.settings.variations.length,
-    ),
+    additionalDaysNeeded: planMatches
+      ? getPoweredDaysNeeded(
+          power,
+          experimentSnapshot.settings.goalMetrics,
+          experimentSnapshot.settings.variations.length,
+        )
+      : undefined,
     targetMDEs: getSnapshotTargetMDEs(experimentSnapshot),
     now,
   });

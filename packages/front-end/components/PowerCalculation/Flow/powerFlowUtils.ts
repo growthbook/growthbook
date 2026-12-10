@@ -83,6 +83,54 @@ export function toDraft(calc: PowerCalculationInterface): RailDraft {
   };
 }
 
+// Whether a rail input still means the stored value it was last synced to,
+// under the same tolerances a save uses, so a value the server normalised
+// (33.33 → 0.3333) still counts as untouched. An input that does not parse is
+// an edit in progress and never counts as untouched.
+const sameFraction = (input: string, stored: number, tolerance = 1e-9) => {
+  const parsed = parseNumberInput(input);
+  return parsed !== null && Math.abs(parsed / 100 - stored) < tolerance;
+};
+
+/**
+ * The draft after a newer calculation arrives: each field takes the stored
+ * value unless the user has moved it away from the value it was last synced
+ * to, so a save of one field never undoes what is being typed in another.
+ */
+export function mergeStoredDraft(
+  draft: RailDraft,
+  previous: PowerCalculationInterface,
+  next: PowerCalculationInterface,
+): RailDraft {
+  const stored = toDraft(next);
+  const effectSizes = Object.fromEntries(
+    Object.entries(stored.effectSizes).map(([id, value]) => {
+      const typed = draft.effectSizes[id];
+      const before = previous.metrics[id]?.effectSize;
+      const untouched =
+        typed === undefined ||
+        before === undefined ||
+        sameFraction(typed, before);
+      return [id, untouched ? value : typed];
+    }),
+  );
+  const coverage = sameFraction(draft.coverage, previous.coverage)
+    ? stored.coverage
+    : draft.coverage;
+  const previousTotal =
+    previous.variationWeights.reduce((sum, w) => sum + w, 0) || 1;
+  const weightsUntouched =
+    draft.weights.length === previous.variationWeights.length &&
+    draft.weights.every((w, i) =>
+      sameFraction(w, previous.variationWeights[i] / previousTotal, 1e-4),
+    );
+  return {
+    effectSizes,
+    coverage,
+    weights: weightsUntouched ? stored.weights : draft.weights,
+  };
+}
+
 export function parseDraft(
   calc: PowerCalculationInterface,
   draft: RailDraft,

@@ -214,6 +214,24 @@ describe("Experiments", () => {
         ).toEqual([]);
       });
 
+      it("allows a saved Population's SQL expressions when told to", () => {
+        const filters = [
+          { operator: "sql_expr" as const, values: ["amount > 10"] },
+          { operator: "=" as const, column: "event_name", values: ["login"] },
+        ];
+        expect(getRowFilterViolations(factTable, filters)).toHaveLength(1);
+        expect(
+          getRowFilterViolations(factTable, filters, { allowSql: true }),
+        ).toEqual([]);
+        expect(
+          getRowFilterViolations(
+            factTable,
+            [{ operator: "sql_expr", values: ["  "] }],
+            { allowSql: true },
+          ),
+        ).toHaveLength(1);
+      });
+
       it("rejects raw SQL, unknown columns and missing saved filters", () => {
         expect(
           getRowFilterViolations(factTable, [

@@ -12,8 +12,12 @@ import {
   getPowerSyncStatus,
 } from "shared/power";
 import { ExperimentMetricInterface } from "shared/experiments";
+import type { ExperimentInterface } from "shared/types/experiment";
 import { ReqContext } from "back-end/types/request";
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import { validateExperimentChange } from "back-end/src/services/experimentChanges/changeExperimentStatus";
+import { auditDetailsUpdate } from "back-end/src/services/audit";
+import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { POWER_CALCULATION_EXPERIMENT_INDEX } from "back-end/src/models/PowerCalculationModel";
 import {
@@ -26,6 +30,7 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { computePowerCalculation } from "back-end/src/services/power";
 import {
   buildPowerCalculationSettings,
+  cancelPopulationDataQueries,
   cancelPowerCalculation,
   finalizePowerCalculation,
   runPowerCalculation,
@@ -161,25 +166,16 @@ async function applyUpdate(
     forceRun?: boolean;
   },
 ): Promise<PowerCalculationInterface> {
-  const { settings, needsRun, factTableMap } =
-    await buildPowerCalculationSettings(context, {
-      body,
-      existing,
-      experimentContext,
-      metricMap,
-    });
-  assertCanUsePopulation(context, settings.population, existing.experimentId);
-
-  const run = needsRun || forceRun;
-
-  // Stop the queries of a run this update replaces.
-  if (run && existing.status === "running") {
-    await cancelPowerCalculation(context, existing);
-  }
-
-  // The body is merged into the stored settings, so it is resolved again
-  // against the calculation as it is at write time: two saves in flight (the
-  // rail saves each field on blur) must not both start from the same copy.
+  // The body is merged into the stored settings, so it is resolved against
+  // the calculation as it is at write time: two saves in flight (the rail
+  // saves each field on blur) must not both start from the same copy, and
+  // whether the change needs new queries is decided from the same copy the
+  // write lands on. When it does, the write itself takes the calculation out
+  // of the previous run (status running, no PopulationData), so that run's
+  // results can no longer complete it, before its queries are stopped below.
+  let run = forceRun;
+  let factTableMap: FactTableMap | undefined;
+  let replacedRun: string | undefined;
   const updated = await context.models.powerCalculations.updateWithCas(
     existing.id,
     [
@@ -190,16 +186,32 @@ async function applyUpdate(
       "overrides",
       "statsEngineSettings",
       "alpha",
+      "status",
+      "populationDataId",
     ],
     async (fresh) => {
-      const { settings: merged } = await buildPowerCalculationSettings(
+      const built = await buildPowerCalculationSettings(context, {
+        body,
+        existing: fresh,
+        experimentContext,
+        metricMap,
+      });
+      assertCanUsePopulation(
         context,
-        { body, existing: fresh, experimentContext, metricMap },
+        built.settings.population,
+        fresh.experimentId,
       );
+      run = built.needsRun || forceRun;
+      factTableMap = built.factTableMap;
+      replacedRun =
+        run && fresh.status === "running" ? fresh.populationDataId : undefined;
       return {
-        ...merged,
-        project: merged.project,
-        datasourceId: merged.datasourceId,
+        ...built.settings,
+        project: built.settings.project,
+        datasourceId: built.settings.datasourceId,
+        ...(run
+          ? { status: "running", error: undefined, populationDataId: undefined }
+          : {}),
       };
     },
   );
@@ -207,7 +219,10 @@ async function applyUpdate(
     return context.throwNotFoundError("Power Calculation not found");
   }
 
-  if (run || settings.population.type === "manual") {
+  if (replacedRun) {
+    await cancelPopulationDataQueries(context, replacedRun);
+  }
+  if (run || updated.population.type === "manual") {
     return runPowerCalculation(context, updated, { metricMap, factTableMap });
   }
   // Settings-only change: the stored measurements still apply, and results
@@ -422,24 +437,53 @@ export const postPowerCalculationAttach = async (
   }
 
   const { experiment, sync } = experimentContext;
-  await updateExperiment({
-    context,
-    experiment,
-    changes: {
-      decisionFrameworkSettings: {
-        ...experiment.decisionFrameworkSettings,
-        decisionFrameworkMetricOverrides: getAttachedTargetMDEOverrides(
-          calc,
-          sync,
-        ),
-      },
+  await writeExperimentTargetMDEs(req, context, experiment, {
+    decisionFrameworkSettings: {
+      ...experiment.decisionFrameworkSettings,
+      decisionFrameworkMetricOverrides: getAttachedTargetMDEOverrides(
+        calc,
+        sync,
+      ),
     },
   });
-  const attached = await context.models.powerCalculations.update(calc, {
+  const attached = await recordAttachment(context, calc, {
     attachedTargetMDEs: getAttachedTargetMDEs(calc, sync),
   });
   res.status(200).json(await getResponseBody(context, attached));
 };
+
+// An experiment write like any other: the org's validation hooks run first
+// and the change is audited. The caller has already checked edit permission.
+async function writeExperimentTargetMDEs(
+  req: AuthRequest<null, { id: string }>,
+  context: ReqContext,
+  experiment: ExperimentInterface,
+  changes: Pick<ExperimentInterface, "decisionFrameworkSettings">,
+) {
+  await validateExperimentChange({ context, experiment, changes });
+  const updated = await updateExperiment({ context, experiment, changes });
+  await req.audit({
+    event: "experiment.update",
+    entity: { object: "experiment", id: experiment.id },
+    details: auditDetailsUpdate(experiment, updated),
+  });
+}
+
+// What Attach wrote to the experiment, kept on the calculation. Its authority
+// is the experiment edit the caller was just allowed, so the calculation's own
+// permission (which also needs runQueries) is not asked again: otherwise an
+// experiment editor without query rights would change the experiment and
+// then fail to record it.
+function recordAttachment(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+  changes: Pick<PowerCalculationInterface, "attachedTargetMDEs">,
+) {
+  return context.models.powerCalculations.dangerousUpdateBypassPermission(
+    calc,
+    changes,
+  );
+}
 
 export const postPowerCalculationDetach = async (
   req: AuthRequest<null, { id: string }>,
@@ -455,20 +499,16 @@ export const postPowerCalculationDetach = async (
   }
 
   const { experiment, sync } = experimentContext;
-  await updateExperiment({
-    context,
-    experiment,
-    changes: {
-      decisionFrameworkSettings: {
-        ...experiment.decisionFrameworkSettings,
-        decisionFrameworkMetricOverrides: getDetachedTargetMDEOverrides(
-          calc,
-          sync.targetMDEOverrides,
-        ),
-      },
+  await writeExperimentTargetMDEs(req, context, experiment, {
+    decisionFrameworkSettings: {
+      ...experiment.decisionFrameworkSettings,
+      decisionFrameworkMetricOverrides: getDetachedTargetMDEOverrides(
+        calc,
+        sync.targetMDEOverrides,
+      ),
     },
   });
-  const detached = await context.models.powerCalculations.update(calc, {
+  const detached = await recordAttachment(context, calc, {
     attachedTargetMDEs: undefined,
   });
   res.status(200).json(await getResponseBody(context, detached));

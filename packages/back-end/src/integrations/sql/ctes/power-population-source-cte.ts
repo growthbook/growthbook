@@ -71,6 +71,9 @@ export function getPowerPopulationSourceCTE(
           dialect,
           factTable,
           settings.rowFilters ?? [],
+          // A saved Population's filters were written by someone allowed to
+          // write SQL; a request's were not.
+          { allowSql: !!settings.populationId },
         );
         return compileSqlTemplate(
           `
@@ -133,7 +136,12 @@ export function getPowerPopulationSourceCTE(
                   endDate: settings.endDate ?? undefined,
                   // Without it the template's {{experimentId}} becomes a
                   // match-all, and a query that filters on it returns nothing.
-                  experimentId: settings.trackingKey,
+                  // Escaped because the template interpolates it verbatim,
+                  // normally inside a string literal; the key was also
+                  // resolved to a real experiment before the run was stored.
+                  experimentId: settings.trackingKey
+                    ? dialect.escapeStringLiteral(settings.trackingKey)
+                    : undefined,
                 },
                 dialect,
               )}
@@ -159,9 +167,10 @@ function getPopulationRowFilterSQL(
   dialect: SqlDialect,
   factTable: FactTableInterface,
   rowFilters: RowFilter[],
+  options: { allowSql: boolean },
 ): string[] {
   if (!rowFilters.length) return [];
-  if (getRowFilterViolations(factTable, rowFilters).length) {
+  if (getRowFilterViolations(factTable, rowFilters, options).length) {
     return [MATCH_NO_ROWS_SQL];
   }
   const compiled = rowFilters.map((rowFilter) =>

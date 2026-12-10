@@ -185,6 +185,76 @@ export function getScheduleProgress({
 }
 
 // Only a met condition past its minimum may stop the experiment.
+/**
+ * Whether a stored progress record belongs to this end condition. The record
+ * lives in the analysis summary and is only rewritten on a results refresh,
+ * so after the schedule is edited it describes the previous condition until
+ * then; a countdown or a stop must not use it meanwhile.
+ */
+export function scheduleProgressMatches(
+  progress: Pick<ScheduleProgress, "type" | "target"> | null | undefined,
+  endCondition: ScheduledEndCondition | null | undefined,
+): boolean {
+  if (!progress || !endCondition) return false;
+  if (progress.type !== endCondition.type) return false;
+  return (
+    endCondition.type !== "sample-size" ||
+    progress.target === endCondition.units
+  );
+}
+
+/**
+ * Whether the snapshot a `powered` estimate came from still describes the
+ * experiment's plan: the same goal metrics and variations, and the target
+ * MDE the experiment sets for each goal metric. Only what the experiment
+ * itself controls is compared; a target changed on the metric definition is
+ * picked up by the next refresh.
+ */
+export function snapshotMatchesExperimentPlan(
+  experiment: {
+    goalMetrics: string[];
+    variations: { id: string }[];
+    decisionFrameworkSettings?: {
+      decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
+    };
+  },
+  snapshot: {
+    settings: {
+      goalMetrics: string[];
+      variations: { id: string }[];
+      metricSettings: {
+        id: string;
+        computedSettings?: { targetMDE?: number };
+      }[];
+    };
+  },
+): boolean {
+  const sameSet = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((id) => b.includes(id));
+  if (!sameSet(experiment.goalMetrics, snapshot.settings.goalMetrics)) {
+    return false;
+  }
+  if (
+    !sameSet(
+      experiment.variations.map((v) => v.id),
+      snapshot.settings.variations.map((v) => v.id),
+    )
+  ) {
+    return false;
+  }
+  const overrides =
+    experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
+    [];
+  return experiment.goalMetrics.every((metricId) => {
+    const override = overrides.find((o) => o.id === metricId);
+    if (override?.targetMDE === undefined) return true;
+    const evaluated = snapshot.settings.metricSettings.find(
+      (m) => m.id === metricId,
+    )?.computedSettings?.targetMDE;
+    return evaluated !== undefined && evaluated === override.targetMDE;
+  });
+}
+
 export const scheduleProgressShouldStop = (
   p: Pick<ScheduleProgress, "met" | "minRuntimeMet"> | null,
 ) => !!p && p.met && p.minRuntimeMet;

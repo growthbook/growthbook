@@ -170,6 +170,28 @@ describe("markScheduledEndConditionMet", () => {
     ).toBeUndefined();
   });
 
+  it("ignores a progress record computed for a previous end condition", async () => {
+    // The target was raised to 5000 after the last refresh, whose progress
+    // (target 1000, met) is still in the summary.
+    await seedExperiment({
+      schedule: {
+        endCondition: { type: "sample-size", units: 5000, scheduledBy: "u_1" },
+      },
+    });
+    const experiment = await loadExperiment();
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
+    ).toBe(false);
+    expect(
+      (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
+    ).toBeUndefined();
+  });
+
   it("never records the same end twice", async () => {
     const metAt = new Date("2026-01-09T00:00:00Z");
     await seedExperiment({ schedule: { endConditionMetAt: metAt } });

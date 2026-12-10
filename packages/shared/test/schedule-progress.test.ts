@@ -4,7 +4,9 @@ import {
   getDailyExposure,
   getPoweredDaysNeeded,
   getScheduleProgress,
+  scheduleProgressMatches,
   scheduleProgressShouldStop,
+  snapshotMatchesExperimentPlan,
 } from "../src/enterprise/schedule-progress";
 
 const now = new Date("2026-01-10T12:00:00Z");
@@ -234,5 +236,89 @@ describe("getScheduleProgress", () => {
     expect(
       getScheduleProgress({ ...base, additionalDaysNeeded: undefined }),
     ).toMatchObject({ estimatedDaysRemaining: null, met: false });
+  });
+});
+
+describe("scheduleProgressMatches", () => {
+  const progress = { type: "sample-size" as const, target: 5000 };
+
+  it("only trusts a stored progress for the condition it was computed for", () => {
+    expect(
+      scheduleProgressMatches(progress, { type: "sample-size", units: 5000 }),
+    ).toBe(true);
+    expect(
+      scheduleProgressMatches(progress, { type: "sample-size", units: 8000 }),
+    ).toBe(false);
+    expect(scheduleProgressMatches(progress, { type: "powered" })).toBe(false);
+    expect(
+      scheduleProgressMatches(
+        { type: "powered", target: null },
+        {
+          type: "powered",
+        },
+      ),
+    ).toBe(true);
+    expect(scheduleProgressMatches(progress, null)).toBe(false);
+    expect(scheduleProgressMatches(null, { type: "powered" })).toBe(false);
+  });
+});
+
+describe("snapshotMatchesExperimentPlan", () => {
+  const snapshot = {
+    settings: {
+      goalMetrics: ["m1", "m2"],
+      variations: [{ id: "0" }, { id: "1" }],
+      metricSettings: [
+        { id: "m1", computedSettings: { targetMDE: 0.05 } },
+        { id: "m2", computedSettings: { targetMDE: 0.1 } },
+      ],
+    },
+  };
+  const experiment = {
+    goalMetrics: ["m2", "m1"],
+    variations: [{ id: "0" }, { id: "1" }],
+    decisionFrameworkSettings: {
+      decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.05 }],
+    },
+  };
+
+  it("accepts the plan the snapshot was computed for", () => {
+    expect(snapshotMatchesExperimentPlan(experiment, snapshot)).toBe(true);
+    // A metric with no override on the experiment is not compared.
+    expect(
+      snapshotMatchesExperimentPlan(
+        { ...experiment, decisionFrameworkSettings: {} },
+        snapshot,
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects a snapshot from before the plan changed", () => {
+    expect(
+      snapshotMatchesExperimentPlan(
+        { ...experiment, goalMetrics: ["m1", "m2", "m3"] },
+        snapshot,
+      ),
+    ).toBe(false);
+    expect(
+      snapshotMatchesExperimentPlan(
+        {
+          ...experiment,
+          variations: [{ id: "0" }, { id: "1" }, { id: "2" }],
+        },
+        snapshot,
+      ),
+    ).toBe(false);
+    expect(
+      snapshotMatchesExperimentPlan(
+        {
+          ...experiment,
+          decisionFrameworkSettings: {
+            decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.02 }],
+          },
+        },
+        snapshot,
+      ),
+    ).toBe(false);
   });
 });
