@@ -18,10 +18,15 @@ import {
   destroyGrowthBookClient,
 } from "./services/growthbook";
 import { shutdownIngestorTraces } from "./services/ingestorTraces";
+import { startEcsTaskProtection } from "./services/ecsTaskProtection";
 
 // Initialize GrowthBook singleton before starting server
 initializeGrowthBookClient().catch((error) => {
   logger.error({ err: error }, "Failed to initialize GrowthBook at startup");
+});
+
+startEcsTaskProtection().catch((error) => {
+  logger.error({ err: error }, "Failed to start ECS task protection");
 });
 
 const server = app.listen(app.get("port"), () => {
