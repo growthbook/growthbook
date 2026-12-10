@@ -1424,7 +1424,8 @@ export function toFactTableColumnApiInterface(
     description: column.description,
     alwaysInlineFilter: column.alwaysInlineFilter ?? false,
     conditionalInlineFilters: column.conditionalInlineFilters,
-    disableTopValues: column.disableTopValues ?? false,
+    // Unset stays unset so a managed warehouse preset still applies
+    disableTopValues: column.disableTopValues,
     deleted: column.deleted,
     isAutoSliceColumn: column.isAutoSliceColumn ?? false,
     autoSlices: column.autoSlices,
