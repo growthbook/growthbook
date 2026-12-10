@@ -59,7 +59,7 @@ describe("SnapshotProvider helpers", () => {
     ).toEqual(["dim_ds"]);
     expect(
       getPrecomputedUnitDimensionIds(
-        experiment(["dim_x"]),
+        experiment(["dim_x"], true),
         snapshot,
         undefined,
       ),

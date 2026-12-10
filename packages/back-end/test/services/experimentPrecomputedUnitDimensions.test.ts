@@ -297,6 +297,7 @@ describe("planSnapshotDimensions", () => {
           type: experimentType,
           exposureQueryId: "exposure",
           precomputedUnitDimensionIds: ["dim_country"],
+          overridePrecomputedUnitDimensions: true,
           variations: [{ name: "Control" }, { name: "Treatment" }],
           phases: [{}],
         } as unknown as ExperimentInterface,

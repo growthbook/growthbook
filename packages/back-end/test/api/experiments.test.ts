@@ -2264,6 +2264,8 @@ describe("experiments API", () => {
         (getExperimentById as jest.Mock).mockResolvedValue({
           ...withSelection,
           precomputedUnitDimensionIds: ["dim_old"],
+          // As read: the upgrade derives the override from the list
+          overridePrecomputedUnitDimensions: true,
         });
         const res = await request(app)
           .post("/api/v1/experiments/exp_123")

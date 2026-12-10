@@ -2001,6 +2001,7 @@ describe("Experiment Migration", () => {
     uid: "1234",
     shareLevel: "organization",
     decisionFrameworkSettings: {},
+    overridePrecomputedUnitDimensions: false,
   };
 
   it("upgrades experiment objects", () => {
@@ -2219,6 +2220,23 @@ describe("Experiment Migration", () => {
         },
       ],
     });
+  });
+
+  it("overrides the Data Source's unit dimensions for an experiment saved with its own", () => {
+    const upgrade = (fields: {
+      precomputedUnitDimensionIds: string[];
+      overridePrecomputedUnitDimensions?: boolean;
+    }) =>
+      upgradeExperimentDoc({ ...exp, ...fields })
+        .overridePrecomputedUnitDimensions;
+    expect(upgrade({ precomputedUnitDimensionIds: ["dim_1"] })).toBe(true);
+    expect(upgrade({ precomputedUnitDimensionIds: [] })).toBe(false);
+    expect(
+      upgrade({
+        precomputedUnitDimensionIds: ["dim_1"],
+        overridePrecomputedUnitDimensions: false,
+      }),
+    ).toBe(false);
   });
 
   it("drops target MDE overrides saved without a value", () => {

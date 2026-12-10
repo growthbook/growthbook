@@ -644,7 +644,7 @@ export async function planExperimentUpdate(
   // whether the experiment overrides counts
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
-    overrides !== overridesPrecomputedUnitDimensions(experiment) ||
+    overrides !== !!experiment.overridePrecomputedUnitDimensions ||
     changes.datasource !== undefined ||
     changes.exposureQueryId !== undefined ||
     changes.exposureQueryIdentifierType !== undefined;
@@ -669,7 +669,7 @@ export async function planExperimentUpdate(
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
         // A list saved while the override was off was never checked
-        previousDimensionIds: overridesPrecomputedUnitDimensions(experiment)
+        previousDimensionIds: experiment.overridePrecomputedUnitDimensions
           ? experiment.precomputedUnitDimensionIds
           : [],
       });

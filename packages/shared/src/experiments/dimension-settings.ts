@@ -250,8 +250,8 @@ export function syncExposureDimensionSettingsWithSavedValues({
   };
 }
 
-// Experiments saved before the override could be turned off override when
-// they list dimensions of their own.
+// For a request that may leave the flag out: a list of dimensions turns it
+// on. A stored experiment has it set when it is read.
 export function overridesPrecomputedUnitDimensions(experiment: {
   overridePrecomputedUnitDimensions?: boolean;
   precomputedUnitDimensionIds?: string[];
@@ -291,6 +291,20 @@ export function getDatasourcePrecomputedUnitDimensions<
     .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
 }
 
+// Whether an experiment runs the dimensions its Data Source pre-computes. The
+// Data Source's follow the org's pre-compute setting, like the Dimensions page
+// that sets them.
+export function inheritsDatasourceUnitDimensions(
+  experiment: { overridePrecomputedUnitDimensions?: boolean; type?: string },
+  orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
+): boolean {
+  return (
+    experiment.type !== "multi-armed-bandit" &&
+    !experiment.overridePrecomputedUnitDimensions &&
+    orgSettings?.disablePrecomputedDimensions === false
+  );
+}
+
 export function getEffectivePrecomputedUnitDimensionIds<
   T extends Pick<
     DimensionInterface,
@@ -315,12 +329,10 @@ export function getEffectivePrecomputedUnitDimensionIds<
 ): string[] {
   // Bandits are never pre-computed
   if (experiment.type === "multi-armed-bandit") return [];
-  if (overridesPrecomputedUnitDimensions(experiment)) {
+  if (experiment.overridePrecomputedUnitDimensions) {
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
-  // The Data Source's follow the org's pre-compute setting, like the
-  // Dimensions page that sets them
-  if (orgSettings?.disablePrecomputedDimensions !== false) return [];
+  if (!inheritsDatasourceUnitDimensions(experiment, orgSettings)) return [];
   // An empty id is a legacy default query, as the results runner reads it
   const exposureQueryId =
     experiment.exposureQueryId ||

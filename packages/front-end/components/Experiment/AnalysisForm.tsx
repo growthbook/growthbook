@@ -21,7 +21,6 @@ import {
   getDatasourcePrecomputedUnitDimensions,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
-  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -265,7 +264,7 @@ const AnalysisForm: FC<{
       customMetricSlices: experiment.customMetricSlices || [],
       precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds || [],
       overridePrecomputedUnitDimensions:
-        overridesPrecomputedUnitDimensions(experiment),
+        !!experiment.overridePrecomputedUnitDimensions,
       metricOverrides: getDefaultMetricOverridesFormValue(
         experiment.metricOverrides || [],
         getExperimentMetricById,

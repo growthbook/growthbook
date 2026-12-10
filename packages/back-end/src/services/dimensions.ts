@@ -18,7 +18,7 @@ import {
   getExposureQueryDimensions,
   getLatestPhaseVariations,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
-  overridesPrecomputedUnitDimensions,
+  inheritsDatasourceUnitDimensions,
   parseDimensionId,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -502,11 +502,10 @@ export async function getRequestedPrecomputedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  // Skips the read when the helper would drop them anyway
+  // Only a pipeline that can write runs them, so skip the read without one
   const lookup =
-    !overridesPrecomputedUnitDimensions(experiment) &&
-    !!datasource.settings.pipelineSettings?.allowWriting &&
-    context.org.settings?.disablePrecomputedDimensions === false;
+    inheritsDatasourceUnitDimensions(experiment, context.org.settings) &&
+    !!datasource.settings.pipelineSettings?.allowWriting;
   return getEffectivePrecomputedUnitDimensionIds(
     experiment,
     datasource,

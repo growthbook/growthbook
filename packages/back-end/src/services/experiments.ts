@@ -4326,7 +4326,7 @@ export async function toExperimentApiInterface(
     customMetricSlices: experiment.customMetricSlices ?? [],
     precomputedUnitDimensionIds: experiment.precomputedUnitDimensionIds ?? [],
     overridePrecomputedUnitDimensions:
-      overridesPrecomputedUnitDimensions(experiment),
+      !!experiment.overridePrecomputedUnitDimensions,
     defaultDashboardId: experiment.defaultDashboardId,
     templateId: experiment.templateId || undefined,
     statusUpdateSchedule: (() => {

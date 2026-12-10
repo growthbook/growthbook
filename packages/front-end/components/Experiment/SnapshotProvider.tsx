@@ -12,7 +12,6 @@ import {
   SourceSnapshotRef,
 } from "shared/enterprise";
 import { getSnapshotAnalysis } from "shared/util";
-import { overridesPrecomputedUnitDimensions } from "shared/experiments";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import {
@@ -157,7 +156,7 @@ export function getPrecomputedUnitDimensionIds(
       snapshot.settings.precomputedUnitDimensionIds ?? [];
 
     // Otherwise the Data Source's pre-computed dimensions ran
-    return experiment && overridesPrecomputedUnitDimensions(experiment)
+    return experiment?.overridePrecomputedUnitDimensions
       ? snapshotUnitDimensionIds.filter((id) =>
           (experiment.precomputedUnitDimensionIds ?? []).includes(id),
         )

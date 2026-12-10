@@ -860,6 +860,11 @@ export function upgradeExperimentDoc(
     experiment.shareLevel = "organization";
   }
 
+  // Unset and an empty list read back the same, so an experiment saved before
+  // the flag existed overrides when it lists dimensions of its own
+  experiment.overridePrecomputedUnitDimensions ??=
+    !!experiment.precomputedUnitDimensionIds?.length;
+
   return experiment as ExperimentInterface;
 }
 

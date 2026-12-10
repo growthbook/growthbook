@@ -5,7 +5,6 @@ import {
   expandMetricGroups,
   getDatasourcePrecomputedUnitDimensions,
   isDimensionOfferedForProject,
-  overridesPrecomputedUnitDimensions,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
@@ -230,7 +229,7 @@ export default function AnalysisPlanAdvanced({
     !!experiment.skipPartialData ||
       (experiment.attributionModel || defaultAttributionModel) !==
         defaultAttributionModel ||
-      overridesPrecomputedUnitDimensions(experiment) ||
+      !!experiment.overridePrecomputedUnitDimensions ||
       !!experiment.customMetricSlices?.length,
     {
       skipPartialData: false,
@@ -559,7 +558,7 @@ export default function AnalysisPlanAdvanced({
                 content="text"
               >
                 <PrecomputedUnitDimensionsField
-                  override={overridesPrecomputedUnitDimensions(experiment)}
+                  override={!!experiment.overridePrecomputedUnitDimensions}
                   dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
                   options={unitDimensionOptions}
                   datasourceDimensions={datasourceUnitDimensions}

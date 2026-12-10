@@ -370,9 +370,12 @@ describe("getEffectivePrecomputedUnitDimensionIds", () => {
   });
 
   it("follows the override over whether the experiment lists dimensions", () => {
-    expect(ids({ precomputedUnitDimensionIds: ["dim_x", "dim_x"] })).toEqual([
-      "dim_x",
-    ]);
+    expect(
+      ids({
+        precomputedUnitDimensionIds: ["dim_x", "dim_x"],
+        overridePrecomputedUnitDimensions: true,
+      }),
+    ).toEqual(["dim_x"]);
     expect(ids({ overridePrecomputedUnitDimensions: true })).toEqual([]);
     expect(
       ids({

@@ -428,7 +428,7 @@ export const updateExperiment = createApiRequestHandler(
   // Sending the flag an experiment already derives changes nothing
   const shouldValidatePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds !== undefined ||
-    overrides !== overridesPrecomputedUnitDimensions(experiment) ||
+    overrides !== !!experiment.overridePrecomputedUnitDimensions ||
     datasourceChanged ||
     (payload.assignmentQueryId !== undefined &&
       payload.assignmentQueryId !== experiment.exposureQueryId) ||
@@ -444,7 +444,7 @@ export const updateExperiment = createApiRequestHandler(
         exposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
         // A list saved while the override was off was never checked
-        previousDimensionIds: overridesPrecomputedUnitDimensions(experiment)
+        previousDimensionIds: experiment.overridePrecomputedUnitDimensions
           ? experiment.precomputedUnitDimensionIds
           : [],
       });

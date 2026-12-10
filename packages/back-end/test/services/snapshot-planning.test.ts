@@ -1667,6 +1667,7 @@ describe("snapshot planning", () => {
         experiment: makeExperiment({
           exposureQueryId: "eq_1",
           precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
+          overridePrecomputedUnitDimensions: true,
         }),
         context,
         type,
