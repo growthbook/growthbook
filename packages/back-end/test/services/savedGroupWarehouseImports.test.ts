@@ -4,6 +4,7 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
+import { encryptParams } from "back-end/src/services/datasource";
 import {
   expireDeadImportsAndCount,
   getWarehouseImport,
@@ -325,7 +326,7 @@ describe("startWarehouseImport", () => {
       organization: "org_1",
       name: "Warehouse",
       type: "postgres",
-      params: "",
+      params: encryptParams({}),
       projects: [],
       settings: { userIdTypes: [{ userIdType: "user_id", attributes: [] }] },
       dateCreated: now,

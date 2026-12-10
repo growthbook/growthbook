@@ -9,6 +9,7 @@ import {
 const datasource = {
   id: "ds_1",
   type: "postgres" as DataSourceType,
+  properties: { queryLanguage: "sql" as const, maxColumns: 100 },
   settings: {
     userIdTypes: [
       { userIdType: "user_id", attributes: ["id"] },
@@ -46,7 +47,7 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => factTable,
       }),
-    ).toEqual({ units: ["user_id"], excluded: null });
+    ).toEqual({ units: ["user_id"], broken: false });
   });
 
   it("leaves out a Population whose Saved Filter was deleted", () => {
@@ -58,7 +59,7 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => factTable,
       }),
-    ).toEqual({ units: [], excluded: "broken" });
+    ).toEqual({ units: [], broken: true });
   });
 
   it("leaves out a Population whose Fact Table was deleted", () => {
@@ -69,10 +70,10 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => null,
       }),
-    ).toEqual({ units: [], excluded: "broken" });
+    ).toEqual({ units: [], broken: true });
   });
 
-  it("says when no identifier type is linked", () => {
+  it("isn't broken when no identifier type is linked", () => {
     expect(
       getPopulationImportUnits({
         population: population(),
@@ -80,19 +81,12 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "company",
         getFactTableById: () => factTable,
       }),
-    ).toEqual({ units: [], excluded: "link" });
+    ).toEqual({ units: [], broken: false });
   });
 });
 
 describe("getPopulationImportOptions", () => {
-  const importable = {
-    ...datasource,
-    projects: [],
-    properties: {
-      queryLanguage: "sql" as const,
-      maxColumns: 100,
-    },
-  };
+  const importable = { ...datasource, projects: [] };
   const named = (id: string, datasourceId: string, savedFilterId?: string) => ({
     ...population(savedFilterId),
     id,

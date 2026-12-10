@@ -1,5 +1,5 @@
 import type { DateRange } from "shared/enterprise";
-import { getWarehouseImportMemberLimit } from "shared/util";
+import { getWarehouseImportMemberLimit } from "shared/saved-group-warehouse-imports";
 import type {
   SavedGroupWarehouseImportInterface,
   ResolvedExplorationPopulation,

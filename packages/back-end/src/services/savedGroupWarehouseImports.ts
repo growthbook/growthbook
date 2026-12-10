@@ -1,19 +1,13 @@
-import {
-  calculateProductAnalyticsDateRange,
-  resolveSavedPopulation,
-} from "shared/enterprise";
+import { calculateProductAnalyticsDateRange } from "shared/enterprise";
+import { resolveWarehouseImportPopulation } from "shared/saved-group-warehouse-imports";
 import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
-import { getPopulationRuleViolations } from "shared/populations";
-import {
-  getDataSourceUserIdTypesForAttribute,
-  isWarehouseImportSupported,
-} from "shared/util";
+import { getPopulationFactTableIds } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getFactTable } from "back-end/src/models/FactTableModel";
+import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -166,7 +160,7 @@ export async function runWarehouseImport(
 
   let datasourceType: string | undefined;
   try {
-    const { group, population, integration, factTable } =
+    const { group, population, integration, factTables } =
       await loadImportInputs(
         context,
         record.savedGroupId,
@@ -184,7 +178,7 @@ export async function runWarehouseImport(
     );
     await runner.startAnalysis({
       population,
-      factTableMap: new Map([[factTable.id, factTable]]),
+      factTableMap: new Map(factTables.map((f) => [f.id, f])),
       dateRange: {
         startDate: new Date(record.source.dateStart),
         endDate: new Date(record.source.dateEnd),
@@ -223,13 +217,6 @@ async function loadImportInputs(
 
   const loaded = await getImportPopulation(context, populationId);
   const savedPopulation = steps ? { ...loaded, steps } : loaded;
-  const resolved = resolveSavedPopulation({
-    population: { populationId: savedPopulation.id, unit },
-    savedPopulation,
-    datasource: savedPopulation.datasource,
-  });
-  if (!resolved.ok) throw new BadRequestError(resolved.violations.join(" "));
-  const population = resolved.population;
 
   const datasource = await getDataSourceById(
     context,
@@ -244,52 +231,36 @@ async function loadImportInputs(
   ) {
     context.permissions.throwPermissionError();
   }
-  // The unit's IDs are matched against the group's attribute, so they must
-  // hold the same values; the admin's link is the only way to know. Checked
-  // after query permission so the error doesn't reveal the Data Source's links.
-  if (
-    !getDataSourceUserIdTypesForAttribute(datasource, attributeKey).includes(
-      unit,
-    )
-  ) {
-    throw new BadRequestError(
-      `The identifier type "${unit}" isn't linked to the "${attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
-    );
-  }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  if (
-    !(integration instanceof SqlIntegration) ||
-    !isWarehouseImportSupported(
-      datasource.type,
-      integration.getSourceProperties(),
-    )
-  ) {
-    throw new BadRequestError(
-      "Warehouse imports don't support this Data Source yet.",
-    );
-  }
-
-  const factTable = await getFactTable(context, population.source.factTableId);
-  if (!factTable) throw new NotFoundError("Fact table not found.");
-  // A Population can break after it's saved, e.g. when a saved filter it uses
-  // is deleted, and the SQL would then drop that filter and widen the group.
-  const ruleViolations = getPopulationRuleViolations({
-    datasource: datasource.id,
-    userIdTypes: [population.unit],
-    steps: [population],
-    factTables: [factTable],
+  const factTables = await getFactTablesByIds(
+    context,
+    getPopulationFactTableIds(savedPopulation.steps),
+  );
+  // Checked after query permission, so its message can't reveal the Data
+  // Source's links to someone who can't query it.
+  const resolved = resolveWarehouseImportPopulation({
+    population: savedPopulation,
+    unit,
+    datasource: {
+      ...datasource,
+      properties: integration.getSourceProperties(),
+    },
+    attributeKey,
+    factTables,
   });
-  if (ruleViolations.length) {
-    throw new BadRequestError(ruleViolations.join(" "));
+  if (!resolved.ok) throw new BadRequestError(resolved.message);
+  // Only SQL Data Sources pass the check above; this tells TypeScript so
+  if (!(integration instanceof SqlIntegration)) {
+    throw new Error("Warehouse imports need a SQL Data Source.");
   }
 
   return {
     group: { ...group, attributeKey },
     savedPopulation,
-    population,
+    population: resolved.population,
     datasource,
     integration,
-    factTable,
+    factTables,
   };
 }
 

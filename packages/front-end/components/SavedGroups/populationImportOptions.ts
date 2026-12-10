@@ -1,14 +1,13 @@
 import { MAX_FACT_TABLE_IDS } from "shared/constants";
-import { resolveSavedPopulation } from "shared/enterprise";
 import {
-  getPopulationRuleViolations,
+  getPopulationFactTableIds,
   PopulationRuleFactTable,
 } from "shared/populations";
 import {
-  getDataSourceUserIdTypesForAttribute,
   getWarehouseImportMemberLimit,
-  isWarehouseImportSupported,
-} from "shared/util";
+  resolveWarehouseImportPopulation,
+} from "shared/saved-group-warehouse-imports";
+import { isDefined } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
 
@@ -30,10 +29,10 @@ export type PopulationImportOption = {
 };
 
 /**
- * The identifier types a Population can be imported by: those linked to the
- * group's attribute on its Data Source, for which its definition still holds
- * (a Saved Filter or Fact Table it uses can be deleted after it's saved).
- * When none fit, says which check left them all out.
+ * The identifier types a Population can be imported by, as the server
+ * decides. Broken says its definition no longer holds for a unit that's
+ * otherwise importable (a Saved Filter or Fact Table it uses can be deleted
+ * after it's saved).
  */
 export function getPopulationImportUnits({
   population,
@@ -45,37 +44,34 @@ export function getPopulationImportUnits({
     ImportPopulation,
     "id" | "datasource" | "userIdTypes" | "steps"
   >;
-  datasource: Pick<ImportDatasource, "id" | "type" | "settings">;
+  datasource: Pick<ImportDatasource, "id" | "type" | "settings" | "properties">;
   attributeKey: string;
   getFactTableById: GetFactTable;
-}): { units: string[]; excluded: "link" | "broken" | null } {
-  const linked = getDataSourceUserIdTypesForAttribute(datasource, attributeKey);
-  const linkedUnits = population.userIdTypes.filter((u) => linked.includes(u));
-  if (!linkedUnits.length) return { units: [], excluded: "link" };
-
-  const units = linkedUnits.filter((unit) => {
-    const resolved = resolveSavedPopulation({
-      population: { populationId: population.id, unit },
-      savedPopulation: population,
-      datasource: population.datasource,
-    });
-    if (!resolved.ok) return false;
-    const factTable = getFactTableById(resolved.population.source.factTableId);
-    return !getPopulationRuleViolations({
-      datasource: datasource.id,
-      userIdTypes: [unit],
-      steps: [resolved.population],
-      factTables: factTable ? [factTable] : [],
-    }).length;
-  });
-  return { units, excluded: units.length ? null : "broken" };
+}): { units: string[]; broken: boolean } {
+  const factTables = getPopulationFactTableIds(population.steps)
+    .map(getFactTableById)
+    .filter(isDefined);
+  const results = population.userIdTypes.map((unit) => ({
+    unit,
+    resolved: resolveWarehouseImportPopulation({
+      population,
+      unit,
+      datasource,
+      attributeKey,
+      factTables,
+    }),
+  }));
+  const units = results.filter((r) => r.resolved.ok).map((r) => r.unit);
+  const broken =
+    !units.length &&
+    results.some((r) => !r.resolved.ok && r.resolved.reason === "definition");
+  return { units, broken };
 }
 
 /**
- * The Populations the server would import into the group. These are the
- * checks startWarehouseImport runs, in the order it runs them. Also returns
- * the Populations whose definitions no longer hold, so they can be checked
- * again with fuller Fact Tables.
+ * The Populations the server would import into the group. Also returns the
+ * Populations whose definitions no longer hold, so they can be checked again
+ * with fuller Fact Tables.
  */
 export function getPopulationImportOptions({
   populations,
@@ -96,19 +92,15 @@ export function getPopulationImportOptions({
   for (const population of populations) {
     const datasource = getDatasourceById(population.datasource);
     // Deleted, or in a project the user can't see
-    if (!datasource) continue;
-    if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
-      continue;
-    }
-    if (!canQuery(datasource)) continue;
-    const { units, excluded } = getPopulationImportUnits({
+    if (!datasource || !canQuery(datasource)) continue;
+    const { units, broken: isBroken } = getPopulationImportUnits({
       population,
       datasource,
       attributeKey,
       getFactTableById,
     });
-    if (excluded === "broken") broken.push(population);
-    if (excluded) continue;
+    if (isBroken) broken.push(population);
+    if (!units.length) continue;
     options.push({
       population,
       units,
