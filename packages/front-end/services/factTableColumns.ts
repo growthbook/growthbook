@@ -50,6 +50,11 @@ export function getColumnTopValues(
   };
 }
 
+// How a JSON sub-field is named in SQL and on the page, e.g. "properties.path"
+export function jsonFieldPath(column: string, field: string): string {
+  return `${column}.${field}`;
+}
+
 // The JSON sub-fields a search names, by the rules that found the column, so a
 // column found through one can list it. A word may give the full path
 // ("properties.ref"); the column's own name alone names none of them.
@@ -57,7 +62,7 @@ export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
 ): string[] {
-  const prefix = `${column.column.toLowerCase()}.`;
+  const prefix = jsonFieldPath(column.column, "").toLowerCase();
   const terms = search
     .toLowerCase()
     .split(/\s+/)
