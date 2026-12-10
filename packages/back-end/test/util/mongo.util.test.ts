@@ -216,6 +216,19 @@ describe("mongo utils", () => {
         ).not.toThrow();
       });
 
+      it("returns separate tlsCertificateFile and tlsCertificateKeyFile files for the cert/key connect options", () => {
+        const { url, tlsFiles } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&tls=true&tlsCertificateFile=/cert.pem&tlsCertificateKeyFile=/key.pem&tlsCertificateKeyFilePassword=secret`,
+        );
+
+        expect(url).toEqual(`${base}&tls=true`);
+        expect(tlsFiles).toEqual({
+          cert: "/cert.pem",
+          key: "/key.pem",
+          passphrase: "secret",
+        });
+      });
+
       it("matches option names in any case, as the driver does", () => {
         const { url, remapped, dropped } =
           getConnectionStringWithDeprecatedKeysMigrated(

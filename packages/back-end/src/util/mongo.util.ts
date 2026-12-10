@@ -158,11 +158,19 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
 
     let tlsFiles: ResultDeprecatedKeysMigration["tlsFiles"];
     const sslKey = get("sslKey");
+    const key = sslKey ?? get("tlsCertificateKeyFile");
     const cert = get("sslCert") ?? get("tlsCertificateFile");
-    if (sslKey && cert && cert !== sslKey) {
-      const passphrase = get("sslPass");
-      tlsFiles = { cert, key: sslKey, ...(passphrase ? { passphrase } : {}) };
-      ["sslCert", "tlsCertificateFile", "sslKey", "sslPass"].forEach((name) => {
+    if (key && cert && cert !== key) {
+      const passphrase = get("sslPass") ?? get("tlsCertificateKeyFilePassword");
+      tlsFiles = { cert, key, ...(passphrase ? { passphrase } : {}) };
+      [
+        "sslCert",
+        "tlsCertificateFile",
+        "sslKey",
+        "tlsCertificateKeyFile",
+        "sslPass",
+        "tlsCertificateKeyFilePassword",
+      ].forEach((name) => {
         if (keyOf(name) !== undefined) remapped.push(name);
         remove(name);
       });
