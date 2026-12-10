@@ -16,10 +16,14 @@ import type {
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { writeFileStream } from "back-end/src/services/files";
-import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
+import {
+  createRemoteSavedGroupUpload,
+  deleteStagedFile,
+} from "back-end/src/services/remoteSavedGroups";
 import {
   endImport,
   importStatusForQuery,
+  logImportEnded,
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
   MAX_STREAMED_IMPORT_MEMBERS,
@@ -115,6 +119,19 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
+  // Fails the import once it has run past MAX_WAREHOUSE_IMPORT_RUN_MS, since
+  // no request may be polling it to do so, then renews its heartbeat. False
+  // once the import is no longer running.
+  private async renewIfWithinLimit(): Promise<boolean> {
+    const imports = this.context.models.savedGroupWarehouseImports;
+    const expired = await imports.expireIfStale(this.model.id);
+    if (expired) {
+      logImportEnded(this.context, expired, "expired");
+      return false;
+    }
+    return imports.touchHeartbeat(this.model.id);
+  }
+
   // One past this cap makes the CSV writer fail the import, so the SQL limit
   // asks for that extra row. Streaming warehouses can hold the higher cap.
   private memberCap(integration: SqlIntegration): number {
@@ -157,6 +174,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         this.memberCap(integration),
       ),
     );
+    // A request can fail an import that runs past its limit while this query
+    // still runs, and that deletes the staged file before this writes it.
+    // Nothing else would delete it after this point, so the run does.
+    if (!(await this.renewIfWithinLimit())) {
+      await deleteStagedFile(this.model.stagingKey);
+      throw new Error("The warehouse import stopped before it finished.");
+    }
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),
@@ -174,11 +198,8 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     }
     // Moves the heartbeat forward before the copy. A rejected update means
     // this import was already marked failed, so the copy must not start.
-    const stillRunning =
-      await this.context.models.savedGroupWarehouseImports.touchHeartbeat(
-        this.model.id,
-      );
-    if (!stillRunning) {
+    if (!(await this.renewIfWithinLimit())) {
+      await deleteStagedFile(this.model.stagingKey);
       throw new Error("The warehouse import stopped before it finished.");
     }
     // Safe to repeat: the same staged file always returns the same upload.

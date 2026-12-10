@@ -17,6 +17,10 @@ export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000; // 2 minutes
 // job slot, so it's only given up on after this long in the queue.
 export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000; // 1 hour
 
+// A live heartbeat doesn't end an import whose warehouse query never returns,
+// so a running import is given up on after this long whatever its heartbeat.
+export const MAX_WAREHOUSE_IMPORT_RUN_MS = 60 * 60 * 1000; // 1 hour
+
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
 
@@ -96,8 +100,9 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /**
-   * Fails a running import whose heartbeat has gone stale, and returns it, or
-   * null if it's alive or already over.
+   * Fails a running import whose heartbeat has gone stale or that has run past
+   * MAX_WAREHOUSE_IMPORT_RUN_MS, and returns it, or null if it's alive or
+   * already over.
    */
   public expireIfStale(id: string) {
     // runStarted too: a queued import that starts running gets the shorter limit.
@@ -109,14 +114,26 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
         const staleAfterMs = existing.runStarted
           ? WAREHOUSE_IMPORT_STALE_MS
           : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
-        if (existing.heartbeat.getTime() >= Date.now() - staleAfterMs) {
-          return null;
+        // A dead run first, so one that died early isn't told it ran too long.
+        if (existing.heartbeat.getTime() < Date.now() - staleAfterMs) {
+          return {
+            status: "error",
+            error:
+              "The warehouse import stopped before it finished. Start a new one.",
+          };
         }
-        return {
-          status: "error",
-          error:
-            "The warehouse import stopped before it finished. Start a new one.",
-        };
+        if (
+          existing.runStarted &&
+          existing.runStarted.getTime() <
+            Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS
+        ) {
+          return {
+            status: "error",
+            error:
+              "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+          };
+        }
+        return null;
       },
     );
   }

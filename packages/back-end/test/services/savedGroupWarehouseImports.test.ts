@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -11,9 +12,14 @@ import {
   startWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
 import {
+  MAX_WAREHOUSE_IMPORT_RUN_MS,
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
+
+import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
+import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -204,6 +210,110 @@ describe("expireDeadImportsAndCount", () => {
       .toArray();
     expect(statuses).toEqual(["error", "error", "running"]);
     expect(deleteFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("expireIfStale", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("fails an import that has run too long, even with a live heartbeat", async () => {
+    // Only the clock is faked: Mongo still needs real timers
+    jest.useFakeTimers({
+      now: new Date("2026-01-01T00:00:00Z"),
+      doNotFake: [
+        "hrtime",
+        "nextTick",
+        "performance",
+        "queueMicrotask",
+        "setImmediate",
+        "setInterval",
+        "setTimeout",
+      ],
+    });
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    await insertImport("sgwimp_1", "grp_1", null, 0);
+    await imports.claimQueued("sgwimp_1");
+
+    // Its runner renews the heartbeat right up to the limit
+    jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
+    await imports.touchHeartbeat("sgwimp_1");
+    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+
+    jest.advanceTimersByTime(2000);
+    await imports.touchHeartbeat("sgwimp_1");
+    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+    });
+  });
+
+  it("tells an import that died early it stopped, not that it ran too long", async () => {
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    // Started over an hour ago, but its process died minutes in
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS - 1000),
+      MAX_WAREHOUSE_IMPORT_RUN_MS - 5 * 60 * 1000,
+    );
+
+    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import stopped before it finished. Start a new one.",
+    });
+  });
+});
+
+describe("SavedGroupWarehouseImportQueryRunner", () => {
+  it("fails an import nobody polls once it has run too long, instead of publishing it", async () => {
+    const context = makeContext();
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS - 1000),
+      0,
+    );
+    const model =
+      await context.models.savedGroupWarehouseImports.getById("sgwimp_1");
+    if (!model) throw new Error("Import not found");
+    const integration = {
+      datasource: { id: "ds_1", projects: [] },
+    } as unknown as SourceIntegrationInterface;
+    const runner = new SavedGroupWarehouseImportQueryRunner(
+      context,
+      model,
+      integration,
+      false,
+    );
+
+    // The query has returned and written its file
+    const queryMap: QueryMap = new Map([
+      [
+        "populationMembers",
+        {
+          result: [{ memberCount: 1, bytes: 10 }],
+        } as unknown as QueryInterface,
+      ],
+    ]);
+    await expect(runner.runAnalysis(queryMap)).rejects.toThrow();
+
+    expect(
+      await getCollection("savedgroupwarehouseimports").findOne({
+        id: "sgwimp_1",
+      }),
+    ).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+    });
+    expect(await getCollection("savedgroupuploads").countDocuments({})).toBe(0);
+    expect(deleteFile).toHaveBeenCalledWith(
+      "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+    );
   });
 });
 
