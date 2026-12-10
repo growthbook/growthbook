@@ -76,6 +76,7 @@ export type FindingsResultsProps = {
   overallResult: ExperimentReportResultDimension | undefined;
   variations: ExperimentReportVariation[];
   variationFilter?: number[];
+  setVariationFilter?: (variationFilter: number[]) => void;
   baselineRow: number;
   goalMetrics: string[];
   secondaryMetrics: string[];
@@ -122,6 +123,7 @@ export default function FindingsResults({
   overallResult,
   variations,
   variationFilter,
+  setVariationFilter,
   baselineRow,
   goalMetrics,
   secondaryMetrics,
@@ -375,7 +377,7 @@ export default function FindingsResults({
       );
     }
     return hiddenByFilters ? (
-      <Box py="6">
+      <Box className={resultsTableStyles.sectionCard} py="7" px="4">
         <EmptyStateMessage
           icon={<PiChartBar />}
           title={`No findings match your ${activeFilterNames}`}
@@ -594,6 +596,7 @@ export default function FindingsResults({
             renderLabelColumn={({ label, row }) => renderLabel({ label, row })}
             variations={variations}
             variationFilter={variationFilter}
+            setVariationFilter={setVariationFilter}
             baselineRow={findingsBaselineRow}
             significanceThresholds={significanceThresholds}
             statsEngine={findingsStatsEngine}

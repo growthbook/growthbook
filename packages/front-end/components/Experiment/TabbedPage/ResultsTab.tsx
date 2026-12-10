@@ -241,8 +241,10 @@ export default function ResultsTab({
     findingCount > 0 &&
     findings.snapshotId !== seenFindingsSnapshot;
 
-  const showFindingsSegment =
-    resultsRedesign && (!findingsEnabled || !!findings);
+  // The segment stays put whether or not the run produced anything: a run
+  // that found nothing is a result, and the tab says so. Hiding it would
+  // make the control appear and disappear between updates.
+  const showFindingsSegment = resultsRedesign;
   const effectiveResultsView = showFindingsSegment ? resultsView : "all";
 
   useEffect(() => {

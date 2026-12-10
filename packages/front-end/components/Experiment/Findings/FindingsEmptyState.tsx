@@ -1,8 +1,9 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import { DimensionInterface } from "shared/types/dimension";
-import Heading from "@/ui/Heading";
-import Text from "@/ui/Text";
+import EmptyStateMessage from "@/components/EmptyStateMessage";
 import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
+import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
 
 export default function FindingsEmptyState({
   dimensionIds,
@@ -16,22 +17,26 @@ export default function FindingsEmptyState({
     .map((id) => getDimensionDisplayName(id, resolve))
     .filter((name) => name && name !== "None");
 
+  // Carded like the tables it stands in for, so the view keeps its shape
+  // whether or not the run found anything.
   return (
-    <Flex direction="column" align="center" gap="2" py="7" px="4">
-      <Heading as="h3" size="md" mb="0">
-        No Findings
-      </Heading>
-      <Box maxWidth="460px">
-        <Text color="text-mid" align="center">
-          No dimension value differs enough from the overall result on any
-          metric.
-        </Text>
-      </Box>
-      {names.length > 0 && (
-        <Text size="sm" color="text-low">
-          Dimensions checked: {names.join(", ")}
-        </Text>
-      )}
-    </Flex>
+    <Box className={resultsTableStyles.sectionCard} py="7" px="4">
+      <EmptyStateMessage
+        icon={<PiMagnifyingGlass />}
+        title="No findings"
+        description={
+          <>
+            No dimension value differs enough from the overall result on any
+            metric.
+            {names.length > 0 ? (
+              <>
+                <br />
+                Dimensions checked: {names.join(", ")}
+              </>
+            ) : null}
+          </>
+        }
+      />
+    </Box>
   );
 }

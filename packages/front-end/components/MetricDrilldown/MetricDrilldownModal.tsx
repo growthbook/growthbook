@@ -466,6 +466,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
             overallResult={findingsAnalysis.results?.[0]}
             variations={variations}
             variationFilter={localVariationFilter}
+            setVariationFilter={setLocalVariationFilter}
             baselineRow={localBaselineRow}
             goalMetrics={goalMetrics}
             secondaryMetrics={secondaryMetrics}

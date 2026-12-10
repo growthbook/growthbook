@@ -471,6 +471,12 @@ const Results: FC<{
               overallResult={findingsAnalysis.results[0]}
               variations={variations}
               variationFilter={analysisBarSettings.variationFilter}
+              setVariationFilter={(v: number[]) =>
+                setAnalysisBarSettings({
+                  ...analysisBarSettings,
+                  variationFilter: v,
+                })
+              }
               baselineRow={analysisBarSettings.baselineRow}
               goalMetrics={experiment.goalMetrics}
               secondaryMetrics={experiment.secondaryMetrics}

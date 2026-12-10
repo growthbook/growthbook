@@ -550,6 +550,15 @@ export default function ResultsTable({
   // takes what the graph has beyond a comfortable width.
   // A table whose values are short caps it instead, leaving that width to
   // the graph.
+  // Where the variation chooser falls back into this header, the cap makes
+  // room for it out of the width a variation column would have taken.
+  // Same condition as headerVariation below, which is declared after this.
+  const dimensionChooserInHeader =
+    dimensionColumn &&
+    !!redesign &&
+    compactResults &&
+    !showValue &&
+    !showMetricNameColumn;
   const dimensionColumnWidth = Math.min(
     baseDimensionColumnWidth +
       graphSpare(
@@ -557,7 +566,8 @@ export default function ResultsTable({
         COMFORTABLE_GRAPH_WIDTH,
         160,
       ),
-    dimensionColumnMaxWidth ?? Infinity,
+    (dimensionColumnMaxWidth ?? Infinity) +
+      (dimensionChooserInHeader ? variationColumnWidth : 0),
   );
   // Sized with the columns before it, not measured after them: a graph drawn
   // at its old width beside a wider column overflows the table.
@@ -1286,16 +1296,31 @@ export default function ResultsTable({
                               noStickyHeader,
                             })}
                           >
-                            <DimensionValueChooserColumnLabel
-                              label={
-                                <OverflowText maxWidth="100%" title={dimension}>
-                                  Dimension{dimension ? ` (${dimension})` : ""}
-                                </OverflowText>
-                              }
-                              values={dimensionValues ?? []}
-                              valuesFilter={dimensionValuesFilter ?? []}
-                              setValuesFilter={setDimensionValuesFilter}
-                            />
+                            <Flex align="center" gap="2" minWidth="0">
+                              <DimensionValueChooserColumnLabel
+                                label={
+                                  <OverflowText
+                                    maxWidth="100%"
+                                    title={dimension}
+                                  >
+                                    Dimension
+                                    {dimension ? ` (${dimension})` : ""}
+                                  </OverflowText>
+                                }
+                                values={dimensionValues ?? []}
+                                valuesFilter={dimensionValuesFilter ?? []}
+                                setValuesFilter={setDimensionValuesFilter}
+                              />
+                              {/* The chooser normally heads the metric name
+                                  column. Without that column, and with too few
+                                  variations for one of their own, this is the
+                                  only header left to name and filter them. */}
+                              {dimensionChooserInHeader ? (
+                                <Box ml="auto" minWidth="0">
+                                  {variationChooser}
+                                </Box>
+                              ) : null}
+                            </Flex>
                           </th>
                         )}
                         {showBaselineColumn && (
