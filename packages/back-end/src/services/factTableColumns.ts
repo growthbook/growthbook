@@ -8,7 +8,9 @@ import {
   DEFAULT_MAX_METRIC_SLICE_LEVELS,
   DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
+  MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID,
 } from "shared/constants";
+import { applyManagedWarehouseColumnPresets } from "shared/util";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
@@ -356,7 +358,11 @@ export async function runColumnDetectionQuery(
     Object.assign(col, normalizePersistedColumn(col));
   }
 
-  return columns;
+  // Existing managed warehouses get new presets on their next refresh
+  return datasource.type === "growthbook_clickhouse" &&
+    factTable.id === MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID
+    ? applyManagedWarehouseColumnPresets(columns)
+    : columns;
 }
 
 /**

@@ -44,10 +44,12 @@ async function refreshColumns({
   column,
   result,
   loadColumns,
+  managedWarehouse = false,
 }: {
   column: ColumnInterface;
   result: TestQueryResult;
   loadColumns?: () => Promise<ColumnInterface[]>;
+  managedWarehouse?: boolean;
 }): Promise<ColumnInterface[]> {
   // @ts-expect-error - this test only needs the query methods
   const integration: SourceIntegrationInterface = {
@@ -61,14 +63,16 @@ async function refreshColumns({
     permissions: { canRunFactQueries: () => true },
     org: {},
   };
-  // @ts-expect-error - this test does not read datasource fields
-  const datasource: DataSourceInterface = {};
+  // @ts-expect-error - this test only reads the datasource type
+  const datasource: DataSourceInterface = managedWarehouse
+    ? { type: "growthbook_clickhouse" }
+    : {};
 
   return runColumnDetectionQuery(
     context,
     datasource,
     {
-      id: "ftb_1",
+      id: managedWarehouse ? "ch_events" : "ftb_1",
       sql: "SELECT * FROM fact_table",
       eventName: "",
       columns: [column],
@@ -437,6 +441,31 @@ describe("runColumnDetectionQuery", () => {
     expect(columns[0].jsonFields).toEqual({
       userid: { datatype: "number" },
     });
+  });
+
+  it("turns top values off on managed warehouse columns that preset it", async () => {
+    const result: TestQueryResult = {
+      columns: [{ name: "ip", dataType: "string" }],
+      results: [{ ip: "10.0.0.1" }],
+      duration: 1,
+    };
+    const [preset] = await refreshColumns({
+      column: makeCol("ip"),
+      result,
+      managedWarehouse: true,
+    });
+    expect(preset.disableTopValues).toBe(true);
+
+    // A choice made in the column settings stays
+    const [chosen] = await refreshColumns({
+      column: makeCol("ip", { disableTopValues: false }),
+      result,
+      managedWarehouse: true,
+    });
+    expect(chosen.disableTopValues).toBe(false);
+
+    const [other] = await refreshColumns({ column: makeCol("ip"), result });
+    expect(other.disableTopValues).toBeUndefined();
   });
 
   it("backfills a missing warehouse datatype from query metadata", async () => {
