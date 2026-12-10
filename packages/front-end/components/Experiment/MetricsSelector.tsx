@@ -15,7 +15,7 @@ import {
   isMetricJoinable,
   quantileMetricType,
 } from "shared/experiments";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import {
   FactMetricInterface,
   FactMetricType,
@@ -46,6 +46,7 @@ import MetricName from "@/components/Metrics/MetricName";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
 import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
+import { pluralize } from "@/services/factTableColumns";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
 import FieldIndicator from "@/ui/FieldIndicator";
@@ -136,11 +137,12 @@ export function OptionWithUsage({
   return (
     <Flex align="center" justify="between" gap="2" width="100%" minWidth="0">
       <Box minWidth="0">{children}</Box>
-      <Box flexShrink="0">
+      <Box flexShrink="0" aria-hidden>
         <Text size="sm" color="text-low">
           {usageCount}
         </Text>
       </Box>
+      <VisuallyHidden>{pluralize(usageCount, "experiment")}</VisuallyHidden>
     </Flex>
   );
 }

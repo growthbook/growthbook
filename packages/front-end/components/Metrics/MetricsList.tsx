@@ -34,6 +34,7 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
+import { pluralize } from "@/services/factTableColumns";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
 import AutoGenerateMetricsButton from "@/components/AutoGenerateMetricsButton";
 import {
@@ -754,6 +755,14 @@ const MetricsList = (): React.ReactElement => {
         </TableHeader>
         <TableBody>
           {items.map((metric) => {
+            const usageDetails = [
+              metric.lastUsed
+                ? `Last used ${date(metric.lastUsed)}`
+                : "Not used in any experiment",
+              ...(metric.dateCreated
+                ? [`Created ${date(metric.dateCreated)}`]
+                : []),
+            ].join(" · ");
             return (
               <TableRow
                 key={metric.id}
@@ -827,17 +836,13 @@ const MetricsList = (): React.ReactElement => {
                 </TableCell>
                 <TableCell>
                   {metric.usageCount === undefined ? null : (
-                    <Tooltip
-                      content={[
-                        metric.lastUsed
-                          ? `Last used ${date(metric.lastUsed)}`
-                          : "Not used in any experiment",
-                        ...(metric.dateCreated
-                          ? [`Created ${date(metric.dateCreated)}`]
-                          : []),
-                      ].join(" · ")}
-                    >
-                      <span tabIndex={0}>{metric.usageCount}</span>
+                    <Tooltip content={usageDetails}>
+                      <span
+                        tabIndex={0}
+                        aria-label={`${pluralize(metric.usageCount, "experiment")}. ${usageDetails}`}
+                      >
+                        {metric.usageCount}
+                      </span>
                     </Tooltip>
                   )}
                 </TableCell>
