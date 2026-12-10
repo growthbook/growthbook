@@ -259,6 +259,12 @@ export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
   { min: 1, name: "MAX_WEBHOOK_TIMEOUT_SECONDS" },
 );
 
+export const ECS_TASK_PROTECTION = stringToBoolean(
+  process.env.ECS_TASK_PROTECTION,
+);
+export const ECS_CONTAINER_METADATA_URI_V4 =
+  process.env.ECS_CONTAINER_METADATA_URI_V4 || "";
+
 // How long shutdown waits for running jobs and queries; keep it under the orchestrator's kill timeout.
 export const SHUTDOWN_DRAIN_TIMEOUT_MS = parseEnvInt(
   process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,

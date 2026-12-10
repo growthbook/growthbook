@@ -1,3 +1,5 @@
+import http from "node:http";
+import { AddressInfo } from "node:net";
 import {
   DescribeServicesCommand,
   DescribeTasksCommand,
@@ -5,27 +7,45 @@ import {
   UpdateTaskProtectionCommand,
 } from "@aws-sdk/client-ecs";
 import { startEcsTaskProtection } from "back-end/src/services/ecsTaskProtection";
+import { getAgendaInstance } from "back-end/src/services/queueing";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
 
 const OWN_DEPLOYMENT = "ecs-svc/111";
+const TASK_ARN = "arn:aws:ecs:us-east-1:123456789012:task/prod-api-jobs/abc";
 
 describe("startEcsTaskProtection", () => {
-  let primary: { id: string; runningCount: number; desiredCount: number };
+  // Stands in for the ECS task metadata endpoint
+  let metadataServer: http.Server;
+  let metadataUri: string;
+  let primaryId: string;
+  let failNextRelease: boolean;
   let send: jest.SpyInstance;
 
-  const protectionCalls = () =>
-    send.mock.calls
-      .map(([command]) => command)
-      .filter((command) => command instanceof UpdateTaskProtectionCommand)
-      .map((command) => command.input);
+  beforeAll(async () => {
+    await connectTestMongo();
+    metadataServer = http.createServer((req, res) => {
+      res.end(JSON.stringify({ Cluster: "prod-api-jobs", TaskARN: TASK_ARN }));
+    });
+    await new Promise<void>((resolve) => metadataServer.listen(0, resolve));
+    const { port } = metadataServer.address() as AddressInfo;
+    metadataUri = `http://127.0.0.1:${port}/v4/x`;
+  });
+
+  afterAll(async () => {
+    await getAgendaInstance().stop();
+    metadataServer.close();
+    await disconnectTestMongo();
+  });
 
   beforeEach(() => {
-    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
-    process.env.ECS_TASK_PROTECTION = "true";
-    process.env.ECS_CONTAINER_METADATA_URI_V4 = "http://169.254.170.2/v4/x";
-    jest.spyOn(global, "fetch").mockResolvedValue({
-      json: async () => ({ Cluster: "prod-api-jobs", TaskARN: "task/1" }),
-    } as Response);
-    primary = { id: OWN_DEPLOYMENT, runningCount: 8, desiredCount: 8 };
+    jest.useFakeTimers({
+      doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+    });
+    primaryId = OWN_DEPLOYMENT;
+    failNextRelease = false;
     send = jest
       .spyOn(ECSClient.prototype, "send")
       .mockImplementation(async (command: unknown) => {
@@ -38,8 +58,16 @@ describe("startEcsTaskProtection", () => {
         }
         if (command instanceof DescribeServicesCommand) {
           return {
-            services: [{ deployments: [{ status: "PRIMARY", ...primary }] }],
+            services: [{ deployments: [{ status: "PRIMARY", id: primaryId }] }],
           };
+        }
+        if (
+          command instanceof UpdateTaskProtectionCommand &&
+          !command.input.protectionEnabled &&
+          failNextRelease
+        ) {
+          failNextRelease = false;
+          throw new Error("ThrottlingException");
         }
         return {};
       });
@@ -51,36 +79,47 @@ describe("startEcsTaskProtection", () => {
     jest.restoreAllMocks();
   });
 
-  const start = async () => {
-    await startEcsTaskProtection();
-    await jest.advanceTimersByTimeAsync(30 * 1000);
-  };
+  const protectionCalls = () =>
+    send.mock.calls
+      .map(([command]) => command)
+      .filter((command) => command instanceof UpdateTaskProtectionCommand)
+      .map((command) => command.input.protectionEnabled);
 
-  it("protects the task while its deployment is current", async () => {
-    await start();
-    expect(protectionCalls()).toEqual([
-      expect.objectContaining({
-        protectionEnabled: true,
-        expiresInMinutes: 20,
-      }),
-    ]);
-  });
+  const start = () => startEcsTaskProtection({ enabled: true, metadataUri });
+  const poll = () => jest.advanceTimersByTimeAsync(30 * 1000);
 
-  it("drops protection once a newer deployment is fully running", async () => {
+  it("protects the task at startup and renews it while its deployment is primary", async () => {
     await start();
-    primary = { id: "ecs-svc/222", runningCount: 8, desiredCount: 8 };
-    await jest.advanceTimersByTimeAsync(30 * 1000);
-    expect(protectionCalls().at(-1)).toEqual(
-      expect.objectContaining({ protectionEnabled: false }),
-    );
-  });
+    expect(protectionCalls()).toEqual([true]);
 
-  it("keeps protection while the newer deployment is still starting", async () => {
-    await start();
-    primary = { id: "ecs-svc/222", runningCount: 3, desiredCount: 8 };
     await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-    expect(protectionCalls().every((input) => input.protectionEnabled)).toBe(
-      true,
-    );
+    expect(protectionCalls()).toEqual([true, true]);
+  });
+
+  it("drops protection as soon as another deployment is primary, retrying a failed release", async () => {
+    await start();
+    primaryId = "ecs-svc/222";
+    failNextRelease = true;
+
+    // Start draining, try the release (fails), retry it
+    await poll();
+    await poll();
+    await poll();
+    expect(protectionCalls()).toEqual([true, false, false]);
+
+    // Released: no more calls
+    await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(protectionCalls()).toEqual([true, false, false]);
+  });
+
+  it("keeps protection when its deployment becomes primary again", async () => {
+    await start();
+    primaryId = "ecs-svc/222";
+    await poll();
+    primaryId = OWN_DEPLOYMENT;
+    await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
+
+    expect(protectionCalls().filter((enabled) => !enabled)).toHaveLength(0);
+    expect(protectionCalls().length).toBeGreaterThan(1);
   });
 });
