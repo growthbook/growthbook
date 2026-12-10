@@ -167,7 +167,6 @@ const revision = (overrides: Partial<RevisionInput> = {}): RevisionInput => ({
   version: 4,
   status: "pending-review",
   createdBy: { type: "dashboard", id: "u_jake", email: "j@x.io", name: "Jake" },
-  dateCreated: new Date("2026-11-01T00:00:00.000Z"),
   dateUpdated: new Date("2026-11-02T00:00:00.000Z"),
   ...overrides,
 });
@@ -216,18 +215,11 @@ describe("fromRevision", () => {
     ).toBeNull();
   });
 
-  it("skips archived, unreadable, and re-created Feature Flags", () => {
+  it("skips archived and unreadable Feature Flags", () => {
     expect(
       fromRevision(revision(), { ...meta, archived: true }, ME),
     ).toBeNull();
     expect(fromRevision(revision(), undefined, ME)).toBeNull();
-    expect(
-      fromRevision(
-        revision(),
-        { ...meta, dateCreated: new Date("2026-11-15T00:00:00.000Z") },
-        ME,
-      ),
-    ).toBeNull();
   });
 });
 

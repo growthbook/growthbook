@@ -157,18 +157,15 @@ export function fromExperiment(
 
 type RevisionInput = Pick<
   FeatureRevisionInterface,
-  | "featureId"
-  | "version"
-  | "status"
-  | "createdBy"
-  | "dateCreated"
-  | "dateUpdated"
+  "featureId" | "version" | "status" | "createdBy" | "dateUpdated"
 >;
 type FlagMeta = Pick<
   FeatureMetaInfo,
   "owner" | "project" | "archived" | "version" | "dateCreated"
 >;
 
+// Deleting a flag keeps its Safe Rollouts, so a flag re-created with the same
+// key would inherit them. Remove once deleteFeature deletes them.
 function predatesCurrentFlag(
   meta: Pick<FeatureMetaInfo, "dateCreated">,
   created: Date | string,
@@ -190,7 +187,6 @@ export function fromRevision(
   userId: string | null,
 ): NeedsAttentionItem | null {
   if (!meta || meta.archived) return null;
-  if (predatesCurrentFlag(meta, r.dateCreated)) return null;
 
   const ownReason =
     userId !== null && eventUserPersonId(r.createdBy) === userId
