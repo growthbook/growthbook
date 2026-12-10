@@ -55,9 +55,18 @@ export const putDimensionValues = createApiRequestHandler(
     req.context,
     req.params.datasourceId,
   );
+  const queryIds = new Set(
+    (datasource.settings.queries?.exposure ?? []).map((q) => q.id),
+  );
   const latestRuns = new Map<string, string | undefined>();
   for (const u of req.body.updates) {
-    if (u.mode !== "topValues" || latestRuns.has(u.assignmentQueryId)) continue;
+    if (
+      u.mode !== "topValues" ||
+      !queryIds.has(u.assignmentQueryId) ||
+      latestRuns.has(u.assignmentQueryId)
+    ) {
+      continue;
+    }
     const run = await getLatestFinishedDimensionValuesRun(
       req.context,
       datasource,

@@ -21917,6 +21917,7 @@ paths:
               properties:
                 dimensions:
                   minItems: 1
+                  maxItems: 200
                   type: array
                   items:
                     type: object
@@ -22076,6 +22077,7 @@ paths:
               properties:
                 updates:
                   minItems: 1
+                  maxItems: 200
                   type: array
                   items:
                     oneOf:

@@ -330,6 +330,9 @@ export const deleteDimensionValidator = {
   exampleRequest: { params: { id: "abc123" } },
 };
 
+// Well above the columns and SQL dimensions a Data Source has
+const MAX_DIMENSION_CHANGES = 200;
+
 const DIMENSION_KEY_DESCRIPTION =
   "Identifies the dimension in writes. Send it back exactly as returned: `exp:<column>` for an assignment query column, or the SQL dimension's id.";
 
@@ -459,6 +462,7 @@ export const postDimensionSettingsValidator = {
             .strict(),
         )
         .min(1)
+        .max(MAX_DIMENSION_CHANGES)
         .describe(
           "The dimensions to change. Dimensions not listed keep their settings.",
         ),
@@ -603,6 +607,7 @@ export const putDimensionValuesValidator = {
       updates: z
         .array(putDimensionValuesUpdateValidator)
         .min(1)
+        .max(MAX_DIMENSION_CHANGES)
         .describe(
           "Replaces the values of each listed column. Columns not listed keep their values.",
         ),
