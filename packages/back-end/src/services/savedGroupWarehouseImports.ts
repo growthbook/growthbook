@@ -254,14 +254,12 @@ async function loadImportInputs(
     );
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Populations only support SQL Data Sources.");
-  }
-  // Athena's runQuery returns only the first page (999 rows), which would
-  // import a partial group. Lift this once services/athena.ts pages results.
-  if (datasource.type === "athena") {
+  if (
+    !(integration instanceof SqlIntegration) ||
+    !integration.getSourceProperties().supportsWarehouseImports
+  ) {
     throw new BadRequestError(
-      "Warehouse imports don't support Athena Data Sources yet.",
+      "Warehouse imports don't support this Data Source yet.",
     );
   }
 

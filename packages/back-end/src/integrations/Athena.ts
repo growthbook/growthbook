@@ -34,4 +34,9 @@ export default class Athena extends SqlIntegration {
   getDefaultDatabase() {
     return this.params.catalog || "";
   }
+  // runQuery returns only the first page (999 rows), which would import a
+  // partial group. Lift this once services/athena.ts pages results.
+  isWarehouseImportSupported(): boolean {
+    return false;
+  }
 }
