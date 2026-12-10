@@ -1710,7 +1710,6 @@ export function toDimensionSettingsApiInterface(
         return {
           type: "column" as const,
           column,
-          key,
           precompute: !!settings.exposureDimensionSettings?.find(
             (s) => s.dimension === key,
           )?.precompute,
@@ -1744,12 +1743,10 @@ export function toDimensionSettingsApiInterface(
 }
 
 export function getDimensionValuesRunColumns(run: DimensionSlicesInterface): {
-  key: string;
   column: string;
   topValues: { value: string; share: number }[];
 }[] {
   return run.results.map((r) => ({
-    key: getExperimentDimensionKey(r.dimension),
     column: r.dimension,
     topValues: getColumnTraffic(run, r.dimension).topValues,
   }));

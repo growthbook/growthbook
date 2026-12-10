@@ -353,11 +353,6 @@ const apiDimensionSettingsColumnValidator = z
       .literal("column")
       .describe("A dimension column of assignment queries"),
     column: z.string().describe("The column name"),
-    key: z
-      .string()
-      .describe(
-        "Read-only. The id experiment snapshots take as `dimension` for this column, `exp:<column>`",
-      ),
     precompute: z
       .boolean()
       .describe(
@@ -627,9 +622,6 @@ export const apiTopValuesRunValidator = namedSchema(
           z
             .object({
               column: z.string(),
-              key: z
-                .string()
-                .describe("The id experiment snapshots take as `dimension`"),
               topValues: dimensionTrafficValidator,
             })
             .strict(),

@@ -80775,11 +80775,6 @@ components:
                   column:
                     type: string
                     description: The column name
-                  key:
-                    type: string
-                    description: >-
-                      Read-only. The id experiment snapshots take as `dimension`
-                      for this column, `exp:<column>`
                   precompute:
                     type: boolean
                     description: >-
@@ -80848,7 +80843,6 @@ components:
                 required:
                   - type
                   - column
-                  - key
                   - precompute
                   - assignmentQueries
                 additionalProperties: false
@@ -80915,9 +80909,6 @@ components:
             properties:
               column:
                 type: string
-              key:
-                type: string
-                description: The id experiment snapshots take as `dimension`
               topValues:
                 type: array
                 items:
@@ -80935,7 +80926,6 @@ components:
                 description: The most common values, most common first
             required:
               - column
-              - key
               - topValues
             additionalProperties: false
           description: The most common values per column. Empty until the refresh succeeds
