@@ -8,8 +8,8 @@ import { Popover } from "@/ui/Popover";
 
 /**
  * Text cut off with an ellipsis where it runs out of room, with all of it in a
- * tooltip once it is. Focusable then, so a keyboard can open it too. Styled
- * as `Text` is, on Radix's own so the tooltip can hold it.
+ * tooltip or popover once it is. Focusable then, so a keyboard can open it
+ * too. Styled as `Text` is, on Radix's own so the tooltip can hold it.
  */
 export default function TruncatedText({
   text,
@@ -21,6 +21,7 @@ export default function TruncatedText({
   className,
   style,
   popover,
+  openPopoverOn = "hover",
   focusable = true,
 }: {
   text: string;
@@ -36,12 +37,18 @@ export default function TruncatedText({
   style?: CSSProperties;
   /** Shown on hover or Enter once cut off, in place of the tooltip. */
   popover?: ReactNode;
+  /**
+   * "click" opens the popover only on a click, Enter, or Space and moves focus
+   * into it, for content to act on, such as a copy button.
+   */
+  openPopoverOn?: "hover" | "click";
   /** Off inside a button or link, which is already the tab stop. */
   focusable?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const wraps = maxLines > 1;
   const truncated = useIsOverflowingAxis(ref, wraps ? "y" : "x", true, text);
+  const opensOnClick = !!popover && truncated && openPopoverOn === "click";
   const line = (
     <RadixText
       ref={ref}
@@ -50,6 +57,7 @@ export default function TruncatedText({
       size={size === "inherit" ? undefined : radixSize(size)}
       weight={radixWeightMap[weight]}
       tabIndex={truncated && focusable ? 0 : undefined}
+      role={opensOnClick ? "button" : undefined}
       // The popover opens on hover or a click; these keys click it.
       onKeyDown={
         popover && truncated
@@ -76,6 +84,7 @@ export default function TruncatedText({
         minWidth: 0,
         verticalAlign: "bottom",
         color: color && `var(--color-${color})`,
+        cursor: opensOnClick ? "pointer" : undefined,
         ...style,
       }}
     >
@@ -85,7 +94,10 @@ export default function TruncatedText({
   if (popover && truncated) {
     return (
       <Popover
-        openOnHover
+        openOnHover={!opensOnClick}
+        // Opened to read or copy a whole value, so a long one scrolls instead
+        // of covering the page
+        maxHeight={opensOnClick ? 320 : undefined}
         side="bottom"
         align="start"
         trigger={line}

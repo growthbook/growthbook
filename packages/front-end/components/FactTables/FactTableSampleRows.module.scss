@@ -88,14 +88,6 @@
   font-size: 0.9em;
 }
 
-.clickable {
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline dotted;
-  }
-}
-
 // The full value of a cut-off cell; long values wrap instead of scrolling
 // sideways
 .cellPopover {

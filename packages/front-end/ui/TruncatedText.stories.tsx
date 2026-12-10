@@ -1,5 +1,6 @@
 import { Box, Flex } from "@radix-ui/themes";
 import ValueDisplay from "@/components/Features/ValueDisplay";
+import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import Button from "./Button";
 import TruncatedText from "./TruncatedText";
 
@@ -52,6 +53,15 @@ export default function TruncatedTextStories() {
             }
           />
         </code>
+      </Box>
+      <Box width="200px">
+        <TruncatedText
+          text="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55"
+          openPopoverOn="click"
+          popover={
+            <CopyableValue value="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55" />
+          }
+        />
       </Box>
     </Flex>
   );

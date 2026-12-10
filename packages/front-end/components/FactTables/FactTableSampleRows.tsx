@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
 import {
@@ -16,8 +16,7 @@ import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import { Popover } from "@/ui/Popover";
-import { useIsOverflowingAxis } from "@/hooks/useIsOverflowing";
+import TruncatedText from "@/ui/TruncatedText";
 import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import styles from "./FactTableSampleRows.module.scss";
 
@@ -57,44 +56,17 @@ function renderSampleCell(key: string, value: unknown) {
       </Tooltip>
     );
   }
-  return <TruncatedCell text={text} />;
-}
-
-// Click, Enter, or Space on a cut-off value shows all of it with a copy button.
-// Only cut-off cells get the popover, so the rest stay plain text.
-function TruncatedCell({ text }: { text: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const truncated = useIsOverflowingAxis(ref, "x", true, text);
-  if (!truncated) {
-    return (
-      <span ref={ref} className={styles.cell}>
-        {text}
-      </span>
-    );
-  }
+  // Only a cut-off value opens, so the rest stay plain text
   return (
-    <Popover
-      side="bottom"
-      align="start"
-      maxHeight={320}
-      contentClassName={styles.cellPopover}
-      trigger={
-        <span
-          ref={ref}
-          className={`${styles.cell} ${styles.clickable}`}
-          role="button"
-          tabIndex={0}
-          aria-label={`Show full value: ${text}`}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" && e.key !== " ") return;
-            e.preventDefault();
-            e.currentTarget.click();
-          }}
-        >
-          {text}
-        </span>
+    <TruncatedText
+      text={text}
+      className={styles.cell}
+      openPopoverOn="click"
+      popover={
+        <Box className={styles.cellPopover}>
+          <CopyableValue value={text} />
+        </Box>
       }
-      content={<CopyableValue value={text} />}
     />
   );
 }
