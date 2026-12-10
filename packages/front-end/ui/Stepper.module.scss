@@ -1,0 +1,95 @@
+@use "../styles/colors";
+
+$connector-max: 120px;
+
+.stepper {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0.3rem 1.2rem;
+  border: none;
+  background: none;
+  color: var(--text-color-main);
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+    border-radius: var(--radius-2);
+  }
+
+  @media (max-width: 520px) {
+    padding: 0.3rem 0.4rem;
+  }
+}
+
+.number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: rgba(colors.$highlight-purple, 0.15);
+}
+
+.active .number {
+  background-color: var(--step-color);
+  color: var(--text-color-on-bright);
+}
+
+.completed .number {
+  background-color: var(--step-completed-background);
+  color: var(--step-completed-color);
+}
+
+@media only screen and (min-width: 502px) {
+  .stepper {
+    flex-wrap: nowrap;
+  }
+
+  .step {
+    // Steps keep their own width; the connector stretches up to a cap, so a
+    // wide modal doesn't spread its steps apart.
+    &:not(:last-of-type) {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+
+    &:not(:last-of-type)::after {
+      content: "";
+      flex: 0 1 auto;
+      width: $connector-max;
+      min-width: 24px;
+      border-bottom: 1px dashed var(--step-color);
+      height: 1px;
+    }
+
+    &.completed:not(:last-of-type)::after {
+      border-bottom: 1px solid var(--step-color);
+    }
+  }
+}

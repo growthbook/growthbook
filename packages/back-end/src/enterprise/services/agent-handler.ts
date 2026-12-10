@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import type { Response } from "express";
-import type { ToolSet, TextStreamPart } from "ai";
+import type { ModelMessage, ToolSet, TextStreamPart } from "ai";
 import type { AIModel, AIPromptType } from "shared/ai";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText, stringifyToolResultForStorage } from "shared/ai-chat";
@@ -28,6 +28,13 @@ import {
   persistConversation,
 } from "back-end/src/enterprise/services/conversation-buffer";
 import { toModelMessages } from "back-end/src/enterprise/services/ai-chat-to-model";
+import {
+  SUMMARY_INSTRUCTIONS,
+  nextCompaction,
+  planCompaction,
+  summaryMessage,
+  summaryPrompt,
+} from "back-end/src/enterprise/services/conversation-compaction";
 import { logger } from "back-end/src/util/logger";
 import {
   runAIEnabledGates,
@@ -73,6 +80,9 @@ export interface AgentConfig<TParams = unknown> {
 
   /** Parse agent-specific params from the full request body */
   parseParams: (body: Record<string, unknown>) => TParams;
+
+  /** The page an agent that lives on one page is on, when the request carries none. */
+  currentPage?: (params: TParams) => string;
 
   /** Build the system prompt for the current request */
   buildSystemPrompt: (ctx: ReqContext, params: TParams) => Promise<string>;
@@ -427,7 +437,8 @@ async function executeAgentTurn<TParams>({
           method: pendingAction.method,
           path: pendingAction.path,
           currentPage:
-            typeof body.currentPage === "string" ? body.currentPage : null,
+            config.currentPage?.(params) ??
+            (typeof body.currentPage === "string" ? body.currentPage : null),
         })
       : undefined;
     await resolvePendingAction(
@@ -485,8 +496,6 @@ async function executeAgentTurn<TParams>({
     logger.error(err, "Failed to persist user message");
   });
 
-  const messagesForLLM = toModelMessages(buffer.getMessages());
-
   const titlePromise: Promise<void> = isFirstMessage
     ? generateTitle(context, config, message, overrideModel, buffer, emit)
     : Promise.resolve();
@@ -523,6 +532,16 @@ async function executeAgentTurn<TParams>({
   onBeforeStream?.(heartbeats.stopSseKeepalive);
 
   try {
+    // Inside the turn's heartbeats and cancellation, as a summary can take a while.
+    const messagesForLLM = await compactedModelMessages(
+      context,
+      buffer,
+      overrideModel,
+      abortController.signal,
+    );
+    // The signal, not the stored flag: the save that marks this turn streaming may not have landed.
+    if (abortController.signal.aborted) return;
+
     const stream = await streamingChatCompletion({
       context,
       system,
@@ -564,6 +583,9 @@ async function executeAgentTurn<TParams>({
 
       try {
         await stream.result.response;
+        // The last step's request is the closest to what the next turn sends.
+        const { inputTokens } = await stream.result.usage;
+        if (inputTokens) buffer.setLastInputTokens(inputTokens);
       } catch {
         // Provider errors after stream close — already handled
       }
@@ -944,6 +966,62 @@ async function resolvePendingAction(
       ],
     },
   ]);
+}
+
+// Long chats: older turns go to the model as a summary; the stored chat keeps them all.
+async function compactedModelMessages(
+  context: ReqContext,
+  buffer: ConversationBuffer,
+  overrideModel: AIModel | undefined,
+  abortSignal: AbortSignal,
+): Promise<ModelMessage[]> {
+  const plan = planCompaction(
+    buffer.getMessages(),
+    buffer.getCompaction(),
+    buffer.getLastInputTokens(),
+    buffer.getCompactionFailedThrough(),
+  );
+  const { summary, skills, recent, old } = plan;
+  const withSummary = (
+    text: string | undefined,
+    loaded: string[],
+    rest: AIChatMessage[],
+  ) => [
+    ...(text ? [summaryMessage(text, loaded)] : []),
+    ...toModelMessages(rest),
+  ];
+  if (!old.length) return withSummary(summary, skills, recent);
+  try {
+    const written = await simpleCompletion({
+      context,
+      instructions: SUMMARY_INSTRUCTIONS,
+      prompt: summaryPrompt(summary, old),
+      type: "chat-compaction",
+      isDefaultPrompt: true,
+      overrideModel,
+      lowEffort: true,
+      maxOutputTokens: 4_000,
+      rejectCutOff: true,
+      abortSignal,
+    });
+    if (!written.trim()) throw new Error("Empty summary");
+    const next = nextCompaction(plan, written.trim());
+    await context.models.aiConversations.updateById(buffer.conversationId, {
+      compaction: next,
+    });
+    buffer.setCompaction(next);
+    buffer.setCompactionFailedThrough(null);
+    // Stale until this turn's first step reports, so don't fold again on it.
+    buffer.setLastInputTokens(0);
+    return withSummary(next.summary, next.skills ?? [], recent);
+  } catch (err) {
+    logger.warn(err, "Conversation compaction failed; sending it uncompacted");
+    // A Stop isn't the summary failing.
+    if (!abortSignal.aborted) {
+      buffer.setCompactionFailedThrough(old[old.length - 1].id);
+    }
+    return withSummary(summary, skills, [...old, ...recent]);
+  }
 }
 
 async function generateTitle<TParams>(

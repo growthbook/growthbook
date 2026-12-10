@@ -6,6 +6,7 @@ import { UserLoginInterface } from "shared/validators";
 import { getUserByEmail, updateUser } from "back-end/src/models/UserModel";
 import { findOrganizationsByMemberId } from "back-end/src/models/OrganizationModel";
 import { createEventWithPayload } from "back-end/src/models/EventModel";
+import { recordUserLogin } from "back-end/src/models/UserLoginModel";
 import { logger } from "back-end/src/util/logger";
 import { validatePasswordFormat } from "./auth";
 
@@ -56,7 +57,7 @@ export async function updatePassword(userId: string, password: string) {
  * @param req
  */
 export const getUserLoginPropertiesFromRequest = (
-  req: Request,
+  req: Pick<Request, "headers" | "ip">,
 ): Pick<UserLoginInterface, "userAgent" | "device" | "ip" | "os"> => {
   const userAgent = (req.headers["user-agent"] as string) || "";
   const device = (req.headers["sec-ch-ua"] as string) || "";
@@ -94,6 +95,8 @@ export async function trackLoginForUser({
     if (!user) {
       return;
     }
+
+    await recordUserLogin(user.id, { ip, userAgent });
 
     const organizations = await findOrganizationsByMemberId(user.id);
     if (!organizations) {

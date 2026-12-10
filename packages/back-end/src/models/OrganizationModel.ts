@@ -2,7 +2,11 @@ import mongoose, { FilterQuery } from "mongoose";
 import uniqid from "uniqid";
 import escapeRegExp from "lodash/escapeRegExp";
 import { z } from "zod";
-import { OWNER_JOB_TITLES, USAGE_INTENTS } from "shared/constants";
+import {
+  NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
+  OWNER_JOB_TITLES,
+  USAGE_INTENTS,
+} from "shared/constants";
 import { POLICIES, RESERVED_ROLE_IDS } from "shared/permissions";
 import {
   DemographicData,
@@ -224,6 +228,7 @@ export async function createOrganization({
     id: uniqid("org_"),
     dateCreated: new Date(),
     settings: {
+      confidenceLevel: NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
       environments: [
         {
           id: "production",
@@ -242,7 +247,12 @@ export async function createOrganization({
       },
       // Default to the same attributes as the auto-wrapper for the Javascript SDK
       attributeSchema: [
-        { property: "id", datatype: "string", hashAttribute: true },
+        {
+          property: "id",
+          datatype: "string",
+          hashAttribute: true,
+          description: "Anonymous device ID",
+        },
         { property: "url", datatype: "string" },
         { property: "path", datatype: "string" },
         { property: "host", datatype: "string" },
@@ -260,6 +270,7 @@ export async function createOrganization({
         { property: "utmContent", datatype: "string" },
       ],
       disablePrecomputedDimensions: false,
+      showExperimentResultsValues: false,
       restApiBypassesReviews: false,
       requireRebaseBeforePublish: false,
       revertsBypassApproval: false,
@@ -575,6 +586,7 @@ export async function findOrganizationByInviteKey(key: string) {
   const doc = await OrganizationModel.findOne({
     "invites.key": key,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return doc ? toInterface(doc) : null;
 }
@@ -604,6 +616,7 @@ export async function findOrganizationsByDomain(domain: string) {
   const docs = await OrganizationModel.find({
     verifiedDomain: domain,
     disabled: { $ne: true },
+    suspended: { $ne: true },
   });
   return docs.map(toInterface);
 }

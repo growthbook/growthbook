@@ -195,6 +195,7 @@
   flex-direction: column;
   gap: 5px;
   min-height: 22px;
+  flex-shrink: 0;
 }
 
 .activityCaret {

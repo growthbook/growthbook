@@ -11,6 +11,7 @@ import Tooltip from "@/ui/Tooltip";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
 import { ROOT_CLASS, setRootClass } from "@/components/Layout/rootState";
+import RailResizeHandle from "@/components/Layout/RailResizeHandle";
 import {
   PANEL_DEFAULT_WIDTH,
   PANEL_MIN_WIDTH,
@@ -202,19 +203,13 @@ export default function AgentPanelResizeHandle({
   if (!canResizePanel(max) && !dragging) return null;
 
   return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize AI assistant panel"
-      aria-valuemin={PANEL_MIN_WIDTH}
-      aria-valuemax={max}
-      aria-valuenow={shown}
-      tabIndex={0}
-      className={clsx(
-        styles.handle,
-        dragging && styles.dragging,
-        snapping && styles.snapping,
-      )}
+    <RailResizeHandle
+      label="Resize AI assistant panel"
+      min={PANEL_MIN_WIDTH}
+      max={max}
+      value={shown}
+      dragging={dragging}
+      className={clsx(snapping && styles.snapping)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -227,6 +222,6 @@ export default function AgentPanelResizeHandle({
       <Tooltip content="Release to expand" side="left" open={snapping}>
         <span className={styles.snapAnchor} aria-hidden="true" />
       </Tooltip>
-    </div>
+    </RailResizeHandle>
   );
 }

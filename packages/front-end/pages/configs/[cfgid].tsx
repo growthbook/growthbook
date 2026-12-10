@@ -8,11 +8,18 @@ import {
   canLandRevertToTarget,
   canPublishRevisionEntity,
   canReviewRevisionEntity,
+  holdsFlagFamilyBypass,
   holdsRevisionDestination,
   revisionPublishFootprint,
   serveFootprint,
 } from "shared/permissions";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/router";
 import { ConstantInterface } from "shared/types/constant";
 import { ConfigInterface } from "shared/types/config";
@@ -34,12 +41,14 @@ import {
   computeConfigReconciliationPreview,
   configPublishEnvironments,
   constantRequiresReview,
+  diffMergePatch,
   evaluateInvariants,
   fieldsToGolang,
   fieldsToProto,
   fieldsToPython,
   fieldsToRust,
   fieldsToTsType,
+  formatConfigValuePath,
   collectConfigValueIssuesByKey,
   getConfigSubtree,
   getReviewSetting,
@@ -47,6 +56,7 @@ import {
   isScopedConfig,
   parsePlainJSONObject,
   resolveConfigChain,
+  resolveConfigMergeBase,
   restoredProjectScope,
   simpleToJSONSchema,
 } from "shared/util";
@@ -110,7 +120,11 @@ import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -207,6 +221,8 @@ type ResolvedResponse = {
   fieldCounts?: Record<string, number>;
   configNames?: Record<string, string>;
   archivedByKey?: Record<string, boolean>;
+  // The chain's Configs that reach the payload.
+  servedKeys: string[];
   draftByKey?: Record<string, boolean>;
   // The editor and JSON view keep references raw; this drives `@const:` squashing in the table.
   constants: (Pick<
@@ -232,9 +248,13 @@ type LiveEdit =
   | { kind: "addField" | "addMixin" | "json" }
   | { kind: "rule"; rule: RuleRequest };
 const FIELDS_TABLE_MIN_WIDTH_PX = 850;
-// The Fields card and page padding around the table. The details rail floats
-// before the table would have to scroll beside it.
-const FIELDS_TABLE_CHROME_PX = 100;
+// Short of room, the Key column gives its width up before the Value column
+// goes under its own.
+const KEY_COLUMN_MIN_PX = 140;
+const VALUE_COLUMN_MIN_PX = 224;
+// The Fields card and page padding around the table, at their widest beside a
+// docked panel. A panel floats before the table would have to scroll beside it.
+const FIELDS_TABLE_CHROME_PX = 106;
 // Two usage badges side by side (a two-digit count and its dots each), and at
 // least its header's width, so it renders at exactly this.
 const USAGE_COLUMN_PX = 136;
@@ -265,8 +285,15 @@ type ConfigExportPayloads = {
   validationMongrule: string;
 };
 
-// "Resolved" variants walk the inheritance tree (and resolve constants for the value).
-function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
+// The full schema and the resolved value walk the inheritance tree. Resolved
+// also swaps Constant references for what's served.
+function ConfigExportMenu({
+  payloads,
+  inheritsValue,
+}: {
+  payloads: ConfigExportPayloads;
+  inheritsValue: boolean;
+}) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
   });
@@ -320,10 +347,15 @@ function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
         </Button>
       }
     >
-      {item("Copy Config", null, payloads.ownValue, VALUE_ITEM_HEIGHT_PX)}
+      {item(
+        "Copy Config",
+        inheritsValue ? "Sparse: only what this Config sets" : null,
+        payloads.ownValue,
+        VALUE_ITEM_HEIGHT_PX,
+      )}
       {item(
         "Copy resolved Config",
-        "Inheritance + Constants resolved",
+        "Full value, with Constants resolved",
         payloads.resolvedValue,
         VALUE_ITEM_HEIGHT_PX,
       )}
@@ -341,7 +373,7 @@ function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
           </React.Fragment>
         ))}
       </DropdownSubMenu>
-      <DropdownSubMenu trigger="Copy resolved schema">
+      <DropdownSubMenu trigger="Copy full schema">
         {SCHEMA_EXPORT_FORMATS.map((f) => (
           <React.Fragment key={f.id}>
             {item(f.label, null, payloads.effectiveSchema[f.id])}
@@ -401,9 +433,7 @@ export default function ConfigDetailPage(): React.ReactElement {
     "overview",
   );
   // Inner content view shown under the Overview tab.
-  const [activeTab, setActiveTab] = useState<"form" | "json" | "resolved">(
-    "form",
-  );
+  const [activeTab, setActiveTab] = useState<"form" | "json">("form");
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -437,17 +467,19 @@ export default function ConfigDetailPage(): React.ReactElement {
   // The key whose field definition is open, or a blank form for a new field.
   const [schemaEdit, setSchemaEdit] = useState<string | null>(null);
   const [addingField, setAddingField] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [fieldDirty, setFieldDirty] = useState(false);
   // An open edit holds the page, as other pages' edit ribbons do: other edits
   // wait. Leaving, or switching away from it, asks first if it has changes.
   const [jsonDirty, setJsonDirty] = useState(false);
   const editOpen =
     editKey !== null || schemaEdit !== null || addingField || jsonDirty;
-  const editsBlocked = editOpen
-    ? EDITS_BLOCKED_REASON
-    : openingDraft
-      ? "Opening a draft…"
-      : null;
+  const editsBlocked =
+    editOpen || renaming
+      ? EDITS_BLOCKED_REASON
+      : openingDraft
+        ? "Opening a draft…"
+        : null;
   const valueDirty =
     editKey !== null &&
     (editText !== editSeed.text || editKind !== editSeed.kind);
@@ -737,8 +769,8 @@ export default function ConfigDetailPage(): React.ReactElement {
     return set;
   }, [config, displayedConfig]);
 
-  // Substitute this node's displayed (possibly draft) value so the table reflects the revision.
-  // The chain with the displayed revision standing in for this Config.
+  // The chain as it's served, with the displayed revision standing in for this
+  // Config. A base the payload skips keeps its schema and supplies no values.
   const displayChain = useMemo(
     () =>
       !data || !displayedConfig
@@ -750,7 +782,9 @@ export default function ConfigDetailPage(): React.ReactElement {
                   value: displayedConfig.value,
                   schema: displayedConfig.schema,
                 }
-              : n,
+              : data.servedKeys.includes(n.key)
+                ? n
+                : { ...n, value: undefined, variantPatch: undefined },
           ),
     [data, displayedConfig],
   );
@@ -765,37 +799,54 @@ export default function ConfigDetailPage(): React.ReactElement {
     [displayChain],
   );
 
-  // What the chain's `$extends` Constant layers supply, under its own keys as
-  // when served. Checks that skipped them would miss the fields they fill. An
-  // archived base isn't served, so neither are its layers.
-  const layerValues = useMemo(() => {
-    const out: Record<string, unknown> = {};
-    for (const node of displayChain) {
-      if (node.key !== config?.key && data?.archivedByKey?.[node.key]) {
-        continue;
-      }
+  // What a Config in the chain gets from its `$extends` Constant layers.
+  const layerOf = useCallback(
+    (node: ConfigChainNode): Record<string, unknown> | null => {
       const refs = parsePlainJSONObject(node.value ?? "")?.[
         CONSTANT_EXTENDS_KEY
       ];
-      if (!Array.isArray(refs) || !refs.length) continue;
+      if (!Array.isArray(refs) || !refs.length) return null;
       const layer = squashConstants({ [CONSTANT_EXTENDS_KEY]: refs });
-      if (layer && typeof layer === "object" && !Array.isArray(layer)) {
-        Object.assign(out, layer);
-      }
-    }
-    return out;
-  }, [displayChain, squashConstants, config?.key, data?.archivedByKey]);
-
-  // For the read-only Resolved tab (inheritance *and* constants); the Form tab squashes per-row.
-  const resolvedFieldsResolved = useMemo(
-    () =>
-      resolved.fields.map((f) => ({
-        ...f,
-        value:
-          f.value === undefined ? layerValues[f.key] : squashConstants(f.value),
-      })),
-    [resolved.fields, squashConstants, layerValues],
+      return layer && typeof layer === "object" && !Array.isArray(layer)
+        ? { ...layer }
+        : null;
+    },
+    [squashConstants],
   );
+
+  // What the chain's layers supply, under its own keys as when served. Checks
+  // that skipped them would miss the fields they fill.
+  const layerValues = useMemo(() => {
+    const out: Record<string, unknown> = {};
+    for (const node of displayChain) Object.assign(out, layerOf(node));
+    return out;
+  }, [displayChain, layerOf]);
+
+  // What this Config's own keys merge onto when served.
+  const mergeBase = useMemo(
+    () =>
+      !data || !displayedConfig
+        ? []
+        : resolveConfigMergeBase(displayChain, displayedConfig.key, layerOf),
+    [data, displayedConfig, displayChain, layerOf],
+  );
+
+  // What this Config inherits, which the JSON view's Full merges onto, and the
+  // Configs that supply it. Its own layers stay raw, as they're edited there.
+  const inherited = useMemo(() => {
+    const others = displayChain.filter((n) => n.key !== displayedConfig?.key);
+    const fields = mergeBase.filter((f) => f.source !== displayedConfig?.key);
+    const valueSources = new Set(fields.map((f) => f.source));
+    const name = (n: ConfigChainNode) =>
+      n.name ?? data?.configNames?.[n.key] ?? n.key;
+    return {
+      valueJson: JSON.stringify(
+        Object.fromEntries(fields.map((f) => [f.key, f.value])),
+      ),
+      valueFrom: others.filter((n) => valueSources.has(n.key)).map(name),
+      schemaFrom: others.filter((n) => n.schema?.fields.length).map(name),
+    };
+  }, [displayChain, displayedConfig?.key, data?.configNames, mergeBase]);
 
   // The resolved (inherited+own) value cross-field rules run against, with
   // Constant references resolved to what's served. Present keys only.
@@ -888,23 +939,15 @@ export default function ConfigDetailPage(): React.ReactElement {
   // the inherited value it replaces.
   const parentFieldValues = useMemo(() => {
     const map = new Map<string, unknown>();
-    if (!data || !displayedConfig || !parentKey) return map;
-    const parentChain = data.chain
-      .map((n) =>
-        n.key === displayedConfig.key
-          ? {
-              ...n,
-              value: displayedConfig.value,
-              schema: displayedConfig.schema,
-            }
-          : n,
-      )
-      .filter((n) => n.key !== displayedConfig.key);
+    if (!data || !displayedConfig) return map;
+    const parentChain = displayChain.filter(
+      (n) => n.key !== displayedConfig.key,
+    );
     for (const f of resolveConfigChain(parentChain).fields) {
       map.set(f.key, f.value);
     }
     return map;
-  }, [data, displayedConfig, parentKey]);
+  }, [data, displayedConfig, displayChain]);
 
   // Descendants declaring a key this config also declares; publishing strips the
   // redundant definitions ("base wins"). Above the loading guard for stable hook order.
@@ -1278,6 +1321,7 @@ export default function ConfigDetailPage(): React.ReactElement {
   const canStartEdits = canEditInline || editsFromLive;
   // No row has a menu while editing or where nothing can be edited.
   const hideRowMenus = editOpen || !canStartEdits;
+  const usageColumnWidth = `${USAGE_COLUMN_PX + (hideRowMenus ? MENU_COLUMN_PX : 0)}px`;
   const canBypassApproval = permissionsUtil.canBypassFlagApprovalChecks(
     {
       project: config.project || "",
@@ -1315,6 +1359,17 @@ export default function ConfigDetailPage(): React.ReactElement {
     );
     await mutate();
     if (res?.revision) await onRevisionCreated(res.revision);
+  };
+
+  const renameConfig = async (name: string) => {
+    const revision = await putInDraft(
+      apiCall,
+      `/configs/${config.id}`,
+      selectedRevision,
+      { name },
+    );
+    await mutate();
+    if (revision) await onRevisionCreated(revision);
   };
 
   const removePropertyValue = async (property: string) => {
@@ -1360,22 +1415,46 @@ export default function ConfigDetailPage(): React.ReactElement {
       setEditKey(f.key);
     });
 
+  // What saving the open row keeps as this Config's own value for its key: the
+  // whole value if left as shown, else only what differs from what's beneath it.
+  const overrideEdit = (() => {
+    const shown = resolved.fields.find((f) => f.key === editKey);
+    if (!editKey || !shown) return null;
+    const result = parseFieldValueInput(
+      editText,
+      shown.field,
+      editKind === "null",
+    );
+    if (result.kind === "error") return null;
+    if (!valueDirty || isEqual(result.value, shown.value)) {
+      return {
+        value: result.value,
+        removed: [],
+        saves: editSeed.savesUntouched,
+      };
+    }
+    const { patch, removed } = diffMergePatch(
+      mergeBase.find((f) => f.key === editKey)?.value,
+      result.value,
+      ownValue()[editKey],
+    );
+    return {
+      value: patch,
+      removed,
+      saves: !removed.length || !isEqual(patch, {}) || editKey in ownValue(),
+    };
+  })();
+
+  // Save is disabled while the value can't be parsed.
   const submitOverride = async () => {
-    if (!editKey || savingValue) return;
-    if (!valueDirty && !editSeed.savesUntouched) {
+    if (!editKey || savingValue || !overrideEdit) return;
+    if (!overrideEdit.saves) {
       closeEdits();
       return;
     }
-    const result = parseFieldValueInput(
-      editText,
-      resolved.fields.find((f) => f.key === editKey)?.field ?? null,
-      editKind === "null",
-    );
-    // Save is disabled while the value can't be parsed.
-    if (result.kind === "error") return;
     setSavingValue(true);
     try {
-      await savePropertyValue(editKey, result.value);
+      await savePropertyValue(editKey, overrideEdit.value);
       closeEdits();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Failed to save value");
@@ -1639,7 +1718,10 @@ export default function ConfigDetailPage(): React.ReactElement {
   // An override is an inherited field re-valued here, not one of this config's own fields.
   const isOverrideField = (f: ResolvedField) =>
     f.source === config.key && !ownSchemaKeys.includes(f.key);
-  const overrideCount = resolved.fields.filter(isOverrideField).length;
+  // Only the ones with an inherited value to show.
+  const overrideCount = resolved.fields.filter(
+    (f) => isOverrideField(f) && parentFieldValues.has(f.key),
+  ).length;
   const parentNode = parentKey
     ? data.lineage.find((n) => n.key === parentKey)
     : null;
@@ -2028,8 +2110,15 @@ export default function ConfigDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConfig.name}
-        onRename={canEditInfo ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason ?? editsBlocked}
+        name={displayedConfig.name}
+        renameTarget={`${config.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={canDraft ? renameConfig : null}
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision) ??
+          editLockReason ??
+          editsBlocked
+        }
         badges={
           <>
             {/* Live state, like the menu's Archive/Unarchive. */}
@@ -2083,16 +2172,20 @@ export default function ConfigDetailPage(): React.ReactElement {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={config.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-            disabled={!!editsBlocked}
-          />
+          <Tooltip content={editsBlocked} enabled={!!editsBlocked}>
+            <div>
+              <RevisionDropdown
+                entityId={config.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={!!editsBlocked}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
@@ -2209,21 +2302,16 @@ export default function ConfigDetailPage(): React.ReactElement {
                       <SegmentedControl
                         aria-label="View"
                         value={activeTab}
-                        setValue={(v) => {
-                          // JSON and Resolved share one editor, which keeps its buffer.
-                          if (v !== "form" && activeTab !== "form") {
-                            setActiveTab(v);
-                          } else {
-                            discardThen(() => setActiveTab(v));
-                          }
-                        }}
+                        setValue={(v) => discardThen(() => setActiveTab(v))}
                         options={[
                           { value: "form", label: "Form" },
                           { value: "json", label: "JSON" },
-                          { value: "resolved", label: "Resolved" },
                         ]}
                       />
-                      <ConfigExportMenu payloads={exportPayloads} />
+                      <ConfigExportMenu
+                        payloads={exportPayloads}
+                        inheritsValue={inherited.valueFrom.length > 0}
+                      />
                     </>
                   }
                 >
@@ -2257,10 +2345,15 @@ export default function ConfigDetailPage(): React.ReactElement {
                         >
                           <TableHeader>
                             <TableRow>
-                              <TableColumnHeader width="200px">
+                              <TableColumnHeader
+                                width="200px"
+                                minWidth={`${KEY_COLUMN_MIN_PX}px`}
+                              >
                                 Key
                               </TableColumnHeader>
-                              <TableColumnHeader>
+                              <TableColumnHeader
+                                minWidth={`${VALUE_COLUMN_MIN_PX}px`}
+                              >
                                 <Flex align="baseline" gap="5">
                                   Value
                                   {overrideCount > 0 && (
@@ -2270,6 +2363,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                                         htmlFor="config-show-overrides"
                                         size="sm"
                                         color="text-low"
+                                        mb="0"
                                       >
                                         Show overrides
                                       </Text>
@@ -2290,7 +2384,8 @@ export default function ConfigDetailPage(): React.ReactElement {
                                 Source
                               </TableColumnHeader>
                               <TableColumnHeader
-                                width={`${USAGE_COLUMN_PX + (hideRowMenus ? MENU_COLUMN_PX : 0)}px`}
+                                width={usageColumnWidth}
+                                minWidth={usageColumnWidth}
                               >
                                 <LabelWithHelp
                                   label="Usage"
@@ -2351,6 +2446,9 @@ export default function ConfigDetailPage(): React.ReactElement {
                                     startEdit({ kind: "value", key: f.key })
                                   }
                                   onSubmit={submitOverride}
+                                  keptKeys={(overrideEdit?.removed ?? []).map(
+                                    formatConfigValuePath,
+                                  )}
                                   onCancelEdit={closeEdits}
                                   onEditDefinition={() =>
                                     startEdit({ kind: "field", key: f.key })
@@ -2426,22 +2524,19 @@ export default function ConfigDetailPage(): React.ReactElement {
                       </Box>
                     )}
 
-                    {/* JSON and Resolved share ONE editor instance (only the `view` prop
-                    flips), so the component stays mounted and edit buffers survive. */}
-                    {(activeTab === "json" || activeTab === "resolved") && (
+                    {activeTab === "json" && (
                       <ConfigJsonEditor
                         // A revision switch starts it afresh, even when the values match.
                         key={selectedRevisionId ?? "live"}
                         valueJson={displayedConfig.value ?? "{}"}
                         schemaJson={JSON.stringify(ownSchema().fields)}
                         ancestorOwnedKeys={ancestorOwnedKeys}
-                        resolvedFields={resolvedFieldsResolved}
+                        inherited={inherited}
                         effectiveSchema={resolved.effectiveSchema}
                         schemaType={ownSchema().type}
                         extensible={effectiveExtensible}
                         constantContext={constantContext}
                         canEdit={canEditInline}
-                        view={activeTab === "resolved" ? "preview" : "edit"}
                         parentKey={parentKey}
                         parentName={parentName}
                         renderProjections={displayedConfig.renderProjections}
@@ -2611,6 +2706,10 @@ export default function ConfigDetailPage(): React.ReactElement {
                   configPublishEnvironments(config),
                 )}
                 canBypassApproval={canBypassApproval}
+                canSkipSchemaValidation={holdsFlagFamilyBypass(
+                  permissionsUtil,
+                  "config",
+                )}
                 publishBlockedReason={
                   config.lock
                     ? `Locked at v${config.lock.version}. Unlock to publish.`

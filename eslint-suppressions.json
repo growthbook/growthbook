@@ -888,31 +888,7 @@
       "count": 1
     }
   },
-  "packages/front-end/components/FactTables/ColumnList.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/ColumnModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 6
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/FactTables/DeferredField.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/FactFilterList.tsx": {
     "no-restricted-syntax": {
       "count": 1
     },
@@ -922,14 +898,6 @@
   },
   "packages/front-end/components/FactTables/FactFilterModal.tsx": {
     "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/FactMetricList.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1096,9 +1064,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/EnvironmentSelect.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -1127,12 +1092,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -1158,9 +1117,6 @@
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 19
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -1283,9 +1239,6 @@
     }
   },
   "packages/front-end/components/Features/RuleModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -1825,11 +1778,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Modal/PagedModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Modal/Portal.tsx": {
     "react-hooks/refs": {
       "count": 2
@@ -1840,11 +1788,6 @@
   },
   "packages/front-end/components/NPSSurvey/NPSSurvey.tsx": {
     "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/OfficialResourceModal.tsx": {
-    "no-restricted-imports": {
       "count": 1
     }
   },
@@ -2474,11 +2417,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Settings/RestoreConfigYamlButton.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Settings/SSLConnectionFields.tsx": {
     "no-restricted-syntax": {
       "count": 1
@@ -2749,7 +2687,7 @@
   },
   "packages/front-end/enterprise/components/Billing/CloudProUpgradeModal.tsx": {
     "no-restricted-imports": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-syntax": {
       "count": 3
@@ -2866,9 +2804,6 @@
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardWorkspace.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 5
     },

@@ -16,7 +16,14 @@ export default function FunnelStepDragHandle({
       {...handleProps}
       title="Drag to reorder"
       aria-label={`Drag to reorder ${label}`}
-      style={{ flexShrink: 0, cursor: "grab", display: "flex" }}
+      // A larger target than the icon, without moving it.
+      style={{
+        flexShrink: 0,
+        cursor: "grab",
+        display: "flex",
+        padding: "8px 4px",
+        margin: "-8px -4px",
+      }}
     >
       <PiDotsSixVertical size={14} color="var(--gray-a9)" />
     </Box>

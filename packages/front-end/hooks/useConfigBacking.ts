@@ -34,28 +34,29 @@ export function useConfigBacking(feature: FeatureInterface | undefined): {
   return { defaultConfigKey, isConfigBacked, configBackingOptionKeys };
 }
 
-// When a rule's feature is config-backed, its per-variation values must be sparse
-// patches seeded with the backing. Forces `sparse` on and normalizes each
-// variation value once the backing is known. Shared by the experiment-ref and
-// MAB rule editors (both react-hook-form with a `variations` array + `sparse`).
+// A config-backed rule's variation values are sparse patches seeded with the
+// backing: forces `sparse` on and seeds each value as variations are added.
 export function useSeedConfigBackedVariations(
   form: UseFormReturn<FieldValues>,
   {
     isConfigBacked,
     defaultConfigKey,
   }: { isConfigBacked: boolean; defaultConfigKey: string | null },
+  field: "variations" | "values" = "variations",
 ): void {
+  const count = ((form.watch(field) as unknown[] | undefined) ?? []).length;
   useEffect(() => {
     if (!isConfigBacked || !defaultConfigKey) return;
     if (!form.watch("sparse")) form.setValue("sparse", true);
-    const vars = (form.getValues("variations") as { value: string }[]) || [];
+    const vars = (form.getValues(field) as { value: string }[]) || [];
     vars.forEach((v, i) => {
       const normalized = ensureConfigBacking(v.value, defaultConfigKey);
       if (normalized !== v.value) {
-        form.setValue(`variations.${i}.value`, normalized);
+        form.setValue(`${field}.${i}.value`, normalized);
       }
     });
-    // Re-run only when the backing config changes; `form` is stable.
+    // Re-run only when the backing config or the number of variations changes;
+    // `form` is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConfigBacked, defaultConfigKey]);
+  }, [isConfigBacked, defaultConfigKey, count]);
 }

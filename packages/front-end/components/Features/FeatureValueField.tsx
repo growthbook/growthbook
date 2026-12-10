@@ -11,6 +11,7 @@ import {
   ReactNode,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,6 +19,7 @@ import type { Ace } from "ace-builds";
 import { ConstantWithoutValue } from "shared/types/constant";
 import {
   getValidation,
+  parsePlainJSONObject,
   stripDefaultsForSparse,
   expandSparseToFull,
   getConfigBackingKey,
@@ -28,10 +30,9 @@ import {
 } from "shared/util";
 import { FaRegTrashAlt } from "react-icons/fa";
 import stringify from "json-stringify-pretty-compact";
-import clsx from "clsx";
 // eslint-disable-next-line no-restricted-imports -- the bare checkbox, inline beside a field label; @/ui/Checkbox brings its own label and layout
 import { Box, Checkbox as RadixCheckbox, Flex } from "@radix-ui/themes";
-import { PiCaretDownFill } from "react-icons/pi";
+import { PiCaretDownFill, PiPlusBold } from "react-icons/pi";
 import Link from "@/ui/Link";
 import {
   DropdownMenu,
@@ -48,10 +49,15 @@ import Modal from "@/components/Modal";
 import { GBAddCircle } from "@/components/Icons";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import TextField from "@/ui/TextField";
-import RadioGroup from "@/ui/RadioGroup";
-import ConfigOverrideEditor from "@/components/Features/ConfigOverrideEditor";
+import ConfigOverrideEditor, {
+  hasNoOverrides,
+} from "@/components/Features/ConfigOverrideEditor";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
+import SchemaValueForm from "@/components/Features/SchemaValueForm";
+import SegmentedControl from "@/ui/SegmentedControl";
 import CodeTextArea, {
   FIVE_LINES_HEIGHT,
+  LineMark,
 } from "@/components/Forms/CodeTextArea";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import FieldIndicator, {
@@ -61,9 +67,10 @@ import FieldIndicator, {
 import { EditIcon } from "@/ui/ActionIcons";
 import UITooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
+import useEasedHeight from "@/hooks/useEasedHeight";
 import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
 import EmptyStringConfirm from "@/components/Features/EmptyStringConfirm";
-import SparseTabbedEditor from "@/components/Features/SparseTabbedEditor";
+import SparseValueEditor from "@/components/Features/SparseValueEditor";
 import InsertConstantButton, {
   UsedConstantTags,
 } from "@/components/Constants/InsertConstantButton";
@@ -73,6 +80,11 @@ import {
 } from "@/components/Constants/jsonConstantInsert";
 import { ConfigEnvironmentsBadge } from "./ConfigValueBadges";
 import { useEditorDiffLines } from "./ValueDiffContext";
+
+const BOOLEAN_OPTIONS = [
+  { label: "TRUE", value: "true" },
+  { label: "FALSE", value: "false" },
+];
 
 export interface Props {
   valueType?: FeatureValueType;
@@ -92,22 +104,31 @@ export interface Props {
   constantContext?: { project?: string; excludeKeys?: string[] };
   renderJSONInline?: boolean;
   disabled?: boolean;
-  useDropdown?: boolean;
   codeInputDefaultHeight?: number;
   // Number fields fill their container rather than sitting at a fixed width.
   fullWidth?: boolean;
-  // A JSON editor opens focused with its text selected.
-  autoSelect?: boolean;
+  // A JSON editor opens focused.
+  autoFocus?: boolean;
+  // Marks in a JSON editor's gutter.
+  lineMarks?: LineMark[];
+  // A slim bar inside a JSON editor, above its first line.
+  editorHeader?: ReactNode;
+  // Which form of the value a JSON editor's text is, when it switches.
+  editorView?: string;
+  // Lines of a JSON editor's text that a sparse value changes, highlighted.
+  patchLines?: number[];
   // In a table cell: smaller constant tags.
   compact?: boolean;
   size?: ComponentProps<typeof Field>["size"];
   // JSON features only. Whether this rule value is a sparse patch (merged onto
   // the feature default). When `setSparse` is provided and the feature default
-  // is a plain object, a "Sparse patch" toggle renders on the label row.
+  // is a plain object, the sparse switch renders in the editor's bar.
   sparse?: boolean;
   setSparse?: (sparse: boolean) => void;
   // Tighter sparse editor layout for embedded contexts (e.g. ramp step editors).
   condensed?: boolean;
+  // A sparse value opens showing the full value, for one that's being created.
+  sparseStartsFull?: boolean;
   // JSON features only. Offers a "Use a config" picker: instead of authoring the
   // value directly, back it with a config (its base JSON + schema), with the
   // value acting as an override patch. Serializes to an internal `@config:` ref.
@@ -122,41 +143,53 @@ export interface Props {
   // Rule mode: require a config (no "None" option) — a rule on a config-backed
   // feature always serves the default's config or a compatible child.
   lockConfigBacking?: boolean;
+  // Among other values (variations): a Config's override editor waits behind
+  // an "Add overrides" link until there's an override to show.
+  collapseEmptyOverrides?: boolean;
   confirmEmptyString?: boolean;
   emptyStringConfirmed?: boolean;
   setEmptyStringConfirmed?: (confirmed: boolean) => void;
+  // False to edit a value as JSON even where its schema has a form.
+  schemaForm?: boolean;
 }
 
-export default function FeatureValueField({
-  valueType,
-  label,
-  value,
-  setValue,
-  id,
-  helpText,
-  placeholder,
-  feature,
-  project,
-  constantContext,
-  renderJSONInline,
-  disabled = false,
-  useDropdown = false,
-  codeInputDefaultHeight,
-  fullWidth = false,
-  autoSelect = false,
-  compact = false,
-  size,
-  sparse,
-  setSparse,
-  condensed = false,
-  allowConfigBacking = false,
-  configBackingOptionKeys,
-  configBackingShowPatch = false,
-  lockConfigBacking = false,
-  confirmEmptyString = false,
-  emptyStringConfirmed = false,
-  setEmptyStringConfirmed,
-}: Props) {
+export default function FeatureValueField(props: Props) {
+  const {
+    valueType,
+    label,
+    value,
+    setValue,
+    id,
+    helpText,
+    placeholder,
+    feature,
+    project,
+    constantContext,
+    renderJSONInline,
+    disabled = false,
+    codeInputDefaultHeight,
+    fullWidth = false,
+    autoFocus = false,
+    lineMarks,
+    editorHeader,
+    editorView,
+    patchLines,
+    compact = false,
+    size,
+    sparse,
+    setSparse,
+    condensed = false,
+    sparseStartsFull = false,
+    allowConfigBacking = false,
+    configBackingOptionKeys,
+    configBackingShowPatch = false,
+    lockConfigBacking = false,
+    collapseEmptyOverrides = false,
+    confirmEmptyString = false,
+    emptyStringConfirmed = false,
+    setEmptyStringConfirmed,
+    schemaForm = true,
+  } = props;
   const { hasCommercialFeature } = useUser();
   const { configs } = useDefinitions();
   const hasJsonValidator = hasCommercialFeature("json-validation");
@@ -185,6 +218,9 @@ export default function FeatureValueField({
       />
     ) : null;
   const jsonEditorRef = useRef<Ace.Editor | null>(null);
+  const [schemaView, setSchemaView] = useState<"form" | "json">("form");
+  // The sparse switch swaps a tall editor for a short one, or back.
+  const jsonEditorBox = useEasedHeight<HTMLDivElement>(!!sparse);
   const stringInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Insert `{{ @const:key }}` at the cursor of the plain string field. Uses
@@ -251,12 +287,15 @@ export default function FeatureValueField({
   // buffer preserves exactly what the user typed and is only re-derived when the
   // stored value changes from outside this editor (e.g. switching configs).
   const [configPatchDraft, setConfigPatchDraft] = useState<string | null>(null);
-  const lastComposedValueRef = useRef<string | null>(null);
+  const [overridesOpen, setOverridesOpen] = useState(false);
+  const [lastComposedValue, setLastComposedValue] = useState<string | null>(
+    null,
+  );
   // The config the value was last backed by. While editing, a momentarily
   // invalid-JSON patch makes getConfigBackingKey(value) return null; without
   // this, a locked rule would silently fall back to the subtree root (the base)
   // and recompose against it — changing the served value on a keystroke.
-  const lastBackingKeyRef = useRef<string | null>(null);
+  const [lastBackingKey, setLastBackingKey] = useState<string | null>(null);
 
   // A config-backed default value serves the config as-is — this mode has no
   // patch editor (configBackingShowPatch off). Strip any orphaned override keys
@@ -271,22 +310,93 @@ export default function FeatureValueField({
     const existingPatch = getConfigBackingPatch(value);
     if (existingPatch === "{}" || existingPatch === "") return;
     const cleaned = setConfigBacking(key, "{}");
-    if (cleaned !== value) {
-      lastComposedValueRef.current = cleaned;
-      setValue(cleaned);
-    }
+    if (cleaned !== value) setValue(cleaned);
   }, [value, valueType, allowConfigBacking, configBackingShowPatch, setValue]);
 
+  // Sparse patch mode: the value is a partial object merged onto the default.
+  // Without an object default there's nothing to merge onto, so it replaces it.
+  const defaultValue = feature?.defaultValue ?? "";
+  const defaultObject = useMemo(
+    () => parsePlainJSONObject(defaultValue),
+    [defaultValue],
+  );
+  const defaultIsObject = defaultObject !== null;
+  const sparseToggle =
+    valueType === "json" && setSparse && !disabled ? (
+      <SparsePatchToggle
+        checked={!!sparse}
+        defaultIsObject={defaultIsObject}
+        onChange={(checked) => {
+          // Switching modes rewrites the value, so the editor isn't left with a
+          // default-laden patch (on) or a bare patch shown as the full value (off).
+          const def = feature?.defaultValue ?? "";
+          setValue(
+            checked
+              ? stripDefaultsForSparse(value, def)
+              : expandSparseToFull(value, def),
+          );
+          setSparse(checked);
+        }}
+      />
+    ) : null;
+
+  // A sparse value is a patch of an object, which only an object's form shows.
+  const sparseBase =
+    sparse && simpleSchema?.type === "object" ? defaultObject : null;
   if (
+    schemaForm &&
     validationEnabled &&
     hasJsonValidator &&
     valueType === "json" &&
-    simpleSchema
+    simpleSchema &&
+    (!sparse || simpleSchema.type === "object")
   ) {
+    if (simpleSchema.type === "object" && renderJSONInline) {
+      return (
+        <>
+          <SchemaFormFrame
+            label={label}
+            // The JSON editor holds the switch in its own bar.
+            start={
+              schemaView === "form" && defaultIsObject ? sparseToggle : null
+            }
+            view={schemaView}
+            setView={setSchemaView}
+          >
+            {schemaView === "form" ? (
+              <SchemaValueForm
+                fields={simpleSchema.fields}
+                value={value}
+                setValue={setValue}
+                base={sparseBase}
+                disabled={disabled}
+              />
+            ) : (
+              <FeatureValueField
+                {...props}
+                schemaForm={false}
+                label={undefined}
+                helpText={undefined}
+              />
+            )}
+          </SchemaFormFrame>
+          {helpText && (
+            <Text as="p" size="sm" color="text-low">
+              {helpText}
+            </Text>
+          )}
+        </>
+      );
+    }
     return (
       <>
+        {/* The schema's form has no bar to hold the switch. */}
+        {sparseToggle && defaultIsObject ? (
+          <Box mb="1">{sparseToggle}</Box>
+        ) : null}
         <SimpleSchemaEditor
           schema={simpleSchema}
+          base={sparseBase}
           value={value}
           setValue={setValue}
           renderInline={renderJSONInline}
@@ -302,60 +412,23 @@ export default function FeatureValueField({
       </>
     );
   }
-  if (valueType === "boolean" && useDropdown) {
+  if (valueType === "boolean") {
     return (
       <SelectField
-        options={[
-          { label: "TRUE", value: "true" },
-          { label: "FALSE", value: "false" },
-        ]}
+        options={BOOLEAN_OPTIONS}
         isSearchable={false}
         value={value}
-        onChange={(v) => {
-          setValue(v);
-        }}
+        onChange={setValue}
         label={label}
         disabled={disabled}
         size={size}
+        helpText={helpText}
       />
     );
   }
 
-  if (valueType === "boolean" && !useDropdown) {
-    return (
-      <div className={clsx("form-group", { "mb-0": label === undefined })}>
-        {label !== undefined && (
-          <Text as="label" weight="semibold">
-            {label}
-          </Text>
-        )}
-        <div>
-          <RadioGroup
-            disabled={disabled}
-            options={[
-              {
-                label: "TRUE",
-                value: "true",
-              },
-              {
-                label: "FALSE",
-                value: "false",
-              },
-            ]}
-            value={value}
-            setValue={(v) => {
-              setValue(v);
-            }}
-          />
-        </div>
-        {helpText && (
-          <Text as="p" size="sm" color="text-low">
-            {helpText}
-          </Text>
-        )}
-      </div>
-    );
-  }
+  // A table row supplies its own spacing.
+  const jsonMargin = compact ? "0" : label === undefined ? "3" : "4";
 
   if (valueType === "json" && allowConfigBacking) {
     // Configs eligible to back this value: JSON-typed, in scope, not archived,
@@ -390,8 +463,8 @@ export default function FeatureValueField({
       // silently re-point to the base. Only trust it while this editor owns the
       // value (our own compose round-trip), else the value changed from outside.
       const editingOwnValue =
-        configPatchDraft !== null && value === lastComposedValueRef.current;
-      const preservedKey = editingOwnValue ? lastBackingKeyRef.current : null;
+        configPatchDraft !== null && value === lastComposedValue;
+      const preservedKey = editingOwnValue ? lastBackingKey : null;
       const configKey =
         backedKey ?? preservedKey ?? (lockConfigBacking ? baseOptionKey : null);
       const isBacked = configKey !== null;
@@ -409,7 +482,7 @@ export default function FeatureValueField({
       // recompose round-trip); fall back to the stored patch when the value
       // changed from outside this editor.
       const patch =
-        configPatchDraft !== null && value === lastComposedValueRef.current
+        configPatchDraft !== null && value === lastComposedValue
           ? configPatchDraft
           : storedPatch;
       // Compose the patch back with the config ref and emit, buffering raw text.
@@ -417,14 +490,25 @@ export default function FeatureValueField({
         setConfigPatchDraft(p);
         // Remember the backing as-of-emit so the next render can hold it if `p`
         // is momentarily unparseable (getConfigBackingKey would read null).
-        lastBackingKeyRef.current = configKey;
+        setLastBackingKey(configKey);
         const composed = isBacked ? setConfigBacking(configKey, p) : p;
-        lastComposedValueRef.current = composed;
+        setLastComposedValue(composed);
         setValue(composed);
       };
       // Rule mode keeps the patch editor visible alongside the config picker;
       // default-value mode hides it once a config is chosen.
       const showPatchEditor = configBackingShowPatch || !isBacked;
+      // With no overrides to add, the value is the Config itself, so the
+      // picker sits on the field's own label.
+      const isExactConfig = isBacked && !configBackingShowPatch;
+      const overridesEmpty = isBacked && hasNoOverrides(patch);
+      // Once shown, the editor stays, so removing the last override doesn't
+      // fold it away mid-edit.
+      if (collapseEmptyOverrides && !overridesEmpty && !overridesOpen) {
+        setOverridesOpen(true);
+      }
+      const overridesCollapsed =
+        collapseEmptyOverrides && overridesEmpty && !overridesOpen;
 
       // Selecting a config wraps the current patch as the override; clearing it
       // (unlocked only) unwraps the patch back into a plain value. In default-value
@@ -433,7 +517,7 @@ export default function FeatureValueField({
       const selectConfig = (key: string | null) => {
         const nextPatch = key && !configBackingShowPatch ? "{}" : patch;
         const composed = key ? setConfigBacking(key, nextPatch) : patch;
-        lastComposedValueRef.current = composed;
+        setLastComposedValue(composed);
         setValue(composed);
       };
       // The current backing config may be archived (or out of scope), so it's
@@ -450,8 +534,8 @@ export default function FeatureValueField({
         : "None";
 
       return (
-        <Box mb="4">
-          {label !== undefined && (
+        <Box mb={compact ? "0" : "4"}>
+          {label !== undefined && !isExactConfig && (
             <Box mb="1" mt="3">
               <Text as="label" weight="semibold">
                 {label}
@@ -463,11 +547,20 @@ export default function FeatureValueField({
               configBackingShowPatch ? "bg-highlight rounded" : undefined
             }
             p={configBackingShowPatch ? "3" : undefined}
+            mt={isExactConfig && label !== undefined ? "3" : undefined}
           >
             <Flex align="center" gap="2">
-              <Text as="label" weight="medium" mb="0">
-                Based on Config:
-              </Text>
+              {isExactConfig ? (
+                <Text as="label" weight="semibold" mb="0">
+                  {typeof label === "string"
+                    ? `${label}:`
+                    : (label ?? "Config:")}
+                </Text>
+              ) : (
+                <Text as="label" weight="medium" mb="0">
+                  Based on Config:
+                </Text>
+              )}
               {disabled ? (
                 <Text>{selectedConfigLabel}</Text>
               ) : (
@@ -498,26 +591,11 @@ export default function FeatureValueField({
                           key={c.key}
                           onClick={() => selectConfig(c.key)}
                         >
-                          <Flex
-                            as="span"
-                            align="center"
-                            gap="2"
-                            width="100%"
-                            style={
-                              depth ? { paddingLeft: depth * 16 } : undefined
-                            }
-                          >
-                            <span>{c.name}</span>
-                            <code
-                              style={{
-                                marginLeft: "auto",
-                                paddingLeft: "var(--space-5)",
-                                color: "var(--slate-12)",
-                              }}
-                            >
-                              {c.key}
-                            </code>
-                          </Flex>
+                          <ConfigOptionLabel
+                            name={c.name}
+                            configKey={c.key}
+                            depth={depth}
+                          />
                         </DropdownMenuItem>
                       ),
                     )}
@@ -530,31 +608,29 @@ export default function FeatureValueField({
                   project={backingProject}
                 />
               ) : null}
+              {overridesCollapsed && showPatchEditor && !disabled ? (
+                <Box ml="auto">
+                  <Link type="button" onClick={() => setOverridesOpen(true)}>
+                    <Flex as="span" align="center" gap="1">
+                      <PiPlusBold /> Add overrides
+                    </Flex>
+                  </Link>
+                </Box>
+              ) : null}
             </Flex>
-            {showPatchEditor && (
+            {showPatchEditor && !overridesCollapsed && (
               <Box mt="3">
                 {isBacked && configKey && valueType === "json" ? (
-                  <>
-                    <Box mb="1">
-                      <Text as="label" weight="medium">
-                        Additional overrides
-                      </Text>
-                      <Text as="p" size="sm" color="text-low" mb="0">
-                        Nested objects deep-merge onto the Config; arrays and
-                        scalars replace.
-                      </Text>
-                    </Box>
-                    <ConfigOverrideEditor
-                      configKey={configKey}
-                      patch={patch}
-                      setPatch={emitPatch}
-                      constantContext={{
-                        project: pickerProject,
-                        excludeKeys: pickerExcludeKeys,
-                      }}
-                      disabled={disabled}
-                    />
-                  </>
+                  <ConfigOverrideEditor
+                    configKey={configKey}
+                    patch={patch}
+                    setPatch={emitPatch}
+                    constantContext={{
+                      project: pickerProject,
+                      excludeKeys: pickerExcludeKeys,
+                    }}
+                    disabled={disabled}
+                  />
                 ) : (
                   <FeatureValueField
                     valueType={valueType}
@@ -592,16 +668,10 @@ export default function FeatureValueField({
     ) : null;
 
   if (valueType === "json") {
-    // Sparse patch mode (JSON features): the value is a partial object merged
-    // onto the default. We show a toggle on the label row and, when on,
-    // Edit/Preview tabs. Offered whenever the caller wires `setSparse` — when the
-    // default isn't a plain object (array/null/primitive) there's nothing to
-    // merge onto, so the patch simply replaces the value (see the toggle tooltip).
-    const showSparseToggle = !!setSparse && !disabled;
     const isSparse = !!sparse;
 
     // Cursor-aware insertion targets the Ace editor (the whole-value editor or
-    // the sparse Edit tab), among its own buttons.
+    // the sparse one), among its own buttons.
     const editorInsertButton = showConstantPicker ? (
       <InsertConstantButton
         valueType="json"
@@ -611,67 +681,8 @@ export default function FeatureValueField({
       />
     ) : null;
 
-    const sparseHeader = showSparseToggle ? (
-      <Flex
-        align="center"
-        justify="between"
-        gap="3"
-        mb="1"
-        width="100%"
-        style={{ minHeight: "var(--space-6)" }}
-      >
-        {labelText ?? <Box />}
-        <Flex align="center" gap="3" flexShrink="0">
-          <SparsePatchToggle
-            checked={!!sparse}
-            onChange={(checked) => {
-              // Switching modes rewrites the value so the editor isn't left with
-              // a default-laden patch (on) or a bare patch shown as the full
-              // value (off). See stripDefaultsForSparse / expandSparseToFull.
-              const def = feature?.defaultValue ?? "";
-              setValue(
-                checked
-                  ? stripDefaultsForSparse(value, def)
-                  : expandSparseToFull(value, def),
-              );
-              setSparse?.(checked);
-            }}
-          />
-        </Flex>
-      </Flex>
-    ) : null;
+    const labelRow = labelText ? <Box mb="1">{labelText}</Box> : null;
 
-    if (isSparse) {
-      return (
-        <Box mb="3">
-          {sparseHeader}
-          <SparseTabbedEditor
-            headerLeft={!sparseHeader ? labelText : undefined}
-            actions={editorInsertButton}
-            value={value}
-            setValue={setValue}
-            valueType={valueType}
-            defaultValue={feature?.defaultValue}
-            label={label}
-            placeholder={placeholder}
-            disabled={disabled}
-            defaultHeight={codeInputDefaultHeight}
-            condensed={condensed}
-            onEditorLoad={(e) => (jsonEditorRef.current = e)}
-            usedConstantTags={usedConstantTags}
-          />
-        </Box>
-      );
-    }
-
-    // The sparse toggle's row carries the label when it shows.
-    const editorLabel = showSparseToggle ? undefined : label;
-    const codeEditorActions = disabled ? null : (
-      <>
-        {editorInsertButton}
-        <FormatJsonAction value={value} setValue={setValue} />
-      </>
-    );
     const codeEditorHelpText =
       helpText || usedConstantTags ? (
         <Box style={{ minWidth: 0 }}>
@@ -680,16 +691,51 @@ export default function FeatureValueField({
         </Box>
       ) : undefined;
 
+    // One editor for both states of the switch, so flipping it keeps the bar
+    // and the cursor where they are.
+    if (isSparse || sparseToggle) {
+      return (
+        <Box mb={jsonMargin} ref={jsonEditorBox}>
+          {labelRow}
+          <SparseValueEditor
+            sparse={isSparse}
+            barStart={sparseToggle}
+            actions={editorInsertButton}
+            value={value}
+            setValue={setValue}
+            defaultValue={feature?.defaultValue}
+            label={label}
+            placeholder={placeholder}
+            disabled={disabled}
+            defaultHeight={codeInputDefaultHeight}
+            condensed={condensed}
+            startFull={sparseStartsFull}
+            onEditorLoad={(e) => (jsonEditorRef.current = e)}
+            helpText={isSparse ? usedConstantTags : codeEditorHelpText}
+            highlightLines={isSparse ? undefined : codeEditorDiffLines}
+            lineMarks={lineMarks}
+            autoFocus={autoFocus}
+          />
+        </Box>
+      );
+    }
+
     return (
-      <Box mb="3">
-        {sparseHeader}
+      <Box mb={jsonMargin}>
         <CodeTextArea
-          label={editorLabel}
+          label={label}
           language="json"
           value={value}
           setValue={setValue}
           helpText={codeEditorHelpText}
-          actions={codeEditorActions}
+          actions={
+            disabled ? null : (
+              <>
+                {editorInsertButton}
+                <FormatJsonAction value={value} setValue={setValue} />
+              </>
+            )
+          }
           placeholder={placeholder}
           disabled={disabled}
           resizable={true}
@@ -698,9 +744,12 @@ export default function FeatureValueField({
           showFullscreenButton
           slimGutter
           onEditorLoad={(e) => (jsonEditorRef.current = e)}
-          highlightLines={codeEditorDiffLines}
+          highlightLines={patchLines ?? codeEditorDiffLines}
+          lineMarks={lineMarks}
+          header={editorHeader}
+          historyKey={editorView}
           matchValueDisplay
-          autoSelect={autoSelect}
+          autoFocus={autoFocus}
         />
       </Box>
     );
@@ -772,7 +821,15 @@ export default function FeatureValueField({
       <TextField
         multiline
         ref={stringInputRef}
-        label={label}
+        label={
+          label === undefined || typeof label === "string" ? (
+            label
+          ) : (
+            <Text as="label" weight="semibold">
+              {label}
+            </Text>
+          )
+        }
         value={value}
         placeholder={placeholder}
         onChange={(e) => {
@@ -822,11 +879,13 @@ export default function FeatureValueField({
       />
     );
 
-  return (
-    <>
+  return valueType === "string" ? (
+    <Box mb={label === undefined ? undefined : "4"}>
       {field}
       {emptyStringConfirmField}
-    </>
+    </Box>
+  ) : (
+    field
   );
 }
 
@@ -924,59 +983,18 @@ function SimpleSchemaPrimitiveEditor<T = unknown>({
 
   switch (field.type) {
     case "boolean":
-      return label ? (
-        <div className={clsx("form-group", containerClassName)}>
-          <label htmlFor={uuid} className={labelClassName}>
-            {label}
-          </label>
-          <div>
-            <RadioGroup
-              options={[
-                {
-                  label: "TRUE",
-                  value: "true",
-                },
-                {
-                  label: "FALSE",
-                  value: "false",
-                },
-              ]}
-              value={value ? "true" : "false"}
-              setValue={(v) => {
-                setValue((v === "true") as T);
-              }}
-              disabled={(!field.required && !isset) || disabled}
-            />
-          </div>
-          {helpText && (
-            <small className="form-text text-muted">{helpText}</small>
-          )}
-        </div>
-      ) : (
-        <>
-          <div>
-            <RadioGroup
-              options={[
-                {
-                  label: "TRUE",
-                  value: "true",
-                },
-                {
-                  label: "FALSE",
-                  value: "false",
-                },
-              ]}
-              value={value ? "true" : "false"}
-              setValue={(v) => {
-                setValue((v === "true") as T);
-              }}
-              disabled={(!field.required && !isset) || disabled}
-            />
-          </div>
-          {helpText && (
-            <small className="form-text text-muted">{helpText}</small>
-          )}
-        </>
+      return (
+        <SelectField
+          options={BOOLEAN_OPTIONS}
+          isSearchable={false}
+          value={value ? "true" : "false"}
+          onChange={(v) => setValue((v === "true") as T)}
+          containerClassName={containerClassName}
+          labelClassName={labelClassName}
+          label={label}
+          disabled={(!field.required && !isset) || disabled}
+          helpText={helpText}
+        />
       );
     case "string":
       return (
@@ -1087,8 +1105,57 @@ function NumberSchemaField<T = unknown>({
   );
 }
 
+// The Config editor's frame around a schema's form: what goes with the form on
+// the left, Form | JSON on the right.
+function SchemaFormFrame({
+  label,
+  start,
+  view,
+  setView,
+  children,
+}: {
+  label?: ReactNode;
+  start?: ReactNode;
+  view: "form" | "json";
+  setView: (view: "form" | "json") => void;
+  children: ReactNode;
+}) {
+  return (
+    <Box mb="3">
+      {label ? (
+        <Box mb="1">
+          <Text as="label" weight="semibold">
+            {label}
+          </Text>
+        </Box>
+      ) : null}
+      <Box
+        className="bg-highlight"
+        p="3"
+        style={{ borderRadius: "var(--radius-2)" }}
+      >
+        <Flex align="center" justify="between" gap="3" mb="2">
+          <Box>{start}</Box>
+          <SegmentedControl
+            aria-label="View"
+            size="normal"
+            value={view}
+            setValue={setView}
+            options={[
+              { value: "form", label: "Form" },
+              { value: "json", label: "JSON" },
+            ]}
+          />
+        </Flex>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 function SimpleSchemaEditor({
   schema,
+  base,
   value,
   setValue,
   renderInline,
@@ -1097,6 +1164,8 @@ function SimpleSchemaEditor({
   disabled = false,
 }: {
   schema: SimpleSchema;
+  // What a sparse value of an object merges onto.
+  base?: Record<string, unknown> | null;
   value: string;
   setValue: (value: string) => void;
   renderInline?: boolean;
@@ -1204,6 +1273,7 @@ function SimpleSchemaEditor({
           >
             <SimpleSchemaObjectArrayEditor
               type={schema.type}
+              base={base}
               value={tempValue}
               setValue={setTempValue}
               fields={schema.fields}
@@ -1319,6 +1389,7 @@ function JSONCodeEditor({
 
 function SimpleSchemaObjectArrayEditor({
   type,
+  base,
   value,
   fields,
   setValue,
@@ -1327,6 +1398,7 @@ function SimpleSchemaObjectArrayEditor({
   disabled = false,
 }: {
   type: "object" | "object[]";
+  base?: Record<string, unknown> | null;
   value: string;
   setValue: (value: string) => void;
   fields: SchemaField[];
@@ -1361,54 +1433,35 @@ function SimpleSchemaObjectArrayEditor({
     />
   );
 
-  if (rawJSONInput || !simpleEditorAllowed) return fallback;
-
-  // Object - Render each field as a separate input
   if (type === "object") {
-    const obj = (valueParsed as Record<string, unknown>) || {};
     return (
-      <div className="form-group">
-        <div className="d-flex">
-          <label>{label}</label>
-          {!disabled && (
-            <a
-              href="#"
-              className="ml-auto"
-              onClick={(e) => {
-                e.preventDefault();
-                setRawJSONInput(true);
-              }}
-            >
-              Edit as JSON
-            </a>
-          )}
-        </div>
-        <div className="appbox bg-light px-3 pt-3">
-          {fields.map((field) => {
-            const value = obj[field.key];
-            return (
-              <SimpleSchemaPrimitiveEditor
-                label={field.key}
-                key={field.key}
-                field={field}
-                value={value}
-                disabled={disabled}
-                setValue={(v) => {
-                  setValue(
-                    JSON.stringify({
-                      ...obj,
-                      [field.key]: v,
-                    }),
-                  );
-                }}
-                showDescription={true}
-              />
-            );
-          })}
-        </div>
-      </div>
+      <SchemaFormFrame
+        label={label}
+        view={rawJSONInput ? "json" : "form"}
+        setView={(view) => setRawJSONInput(view === "json")}
+      >
+        {rawJSONInput ? (
+          <JSONCodeEditor
+            value={value}
+            setValue={setValue}
+            placeholder={placeholder}
+            disabled={disabled}
+          />
+        ) : (
+          <SchemaValueForm
+            fields={fields}
+            value={value}
+            setValue={setValue}
+            base={base}
+            disabled={disabled}
+          />
+        )}
+      </SchemaFormFrame>
     );
   }
+
+  if (rawJSONInput || !simpleEditorAllowed) return fallback;
+
   // Array of Objects - Render as a table
   if (type === "object[]") {
     let items = (valueParsed as Record<string, unknown>[]) || [];

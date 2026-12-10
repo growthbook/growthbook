@@ -3,11 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { isFactFunnelMetric } from "shared/experiments";
 import { ExperimentWithSnapshot } from "shared/types/experiment-snapshot";
 
-import { Flex, IconButton } from "@radix-ui/themes";
-import { PiDotsThreeVertical } from "react-icons/pi";
-import Text from "@/ui/Text";
-import Heading from "@/ui/Heading";
-import Metadata from "@/ui/Metadata";
+import { Box, Flex } from "@radix-ui/themes";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
@@ -15,29 +12,33 @@ import Badge from "@/ui/Badge";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import { GBBandit, GBEdit, GBExperiment } from "@/components/Icons";
 import { useAuth } from "@/services/auth";
-import EditProjectsForm from "@/components/Projects/EditProjectsForm";
 import PageHead from "@/components/Layout/PageHead";
-import { tagLinkProps } from "@/services/search";
-import SortedTags from "@/components/Tags/SortedTags";
-import EditTagsForm from "@/components/Tags/EditTagsForm";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Tooltip from "@/ui/Tooltip";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import EditOwnerModal from "@/components/Owner/EditOwnerModal";
 import MetricExperiments from "@/components/MetricExperiments/MetricExperiments";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
+import { TabsTrigger } from "@/ui/Tabs";
+import useSessionStagedState from "@/hooks/useSessionStagedState";
+import { withViewTransition } from "@/services/viewTransition";
 import HistoryTable from "@/components/HistoryTable";
 import Modal from "@/components/Modal";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
 import {
-  DropdownMenu,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
+import {
+  DetailsPageActions,
+  DetailsPageMenu,
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+  TabCount,
+} from "@/components/Layout/DetailsPageHeader";
 import OfficialResourceModal from "@/components/OfficialResourceModal";
 import { useUser } from "@/services/UserContext";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
@@ -45,24 +46,37 @@ import {
   isMergeAggregationMetric,
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
-import {
-  ReplacedByCallout,
-  ReplacesMetadata,
-} from "@/components/Metrics/MetricReplacement";
+import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
+import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
 
 export default function FactMetricPage() {
   const router = useRouter();
   const { fmid } = router.query;
 
-  const [isEditing, setIsEditing] = useState(false);
+  // Details: the description alone, from its pencil. Full: everything.
+  // Kept for the session, with the edits themselves, so leaving keeps them.
+  const [editMode, setEditMode] = useSessionStagedState<
+    "details" | "full" | null
+  >(typeof fmid === "string" ? `factMetricEdits:${fmid}:mode` : null, null);
+  const isEditing = editMode !== null;
+  const [renaming, setRenaming] = useState(false);
+  // While editing, a rename joins the edit and shows until it's saved.
+  const [nameField, setNameField] = useState<{
+    value: string;
+    set: (name: string) => void;
+  } | null>(null);
+  // Sections grow or shrink into place as editing starts and ends.
+  const switchEditMode = useCallback(
+    (mode: "details" | "full" | null) =>
+      withViewTransition(() => setEditMode(mode)),
+    [setEditMode],
+  );
   // Tracking source for an edit started from another page's Edit link.
   const [editSource, setEditSource] = useState("fact-metric");
-  const [actionsContainer, setActionsContainer] =
-    useState<HTMLDivElement | null>(null);
+  const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
+  const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
 
-  const [editProjectsOpen, setEditProjectsOpen] = useState(false);
-  const [editOwnerModal, setEditOwnerModal] = useState(false);
-  const [editTagsOpen, setEditTagsOpen] = useState(false);
   const [auditModal, setAuditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
@@ -77,9 +91,9 @@ export default function FactMetricPage() {
     (source: string) => {
       setTab("overview");
       setEditSource(source);
-      setIsEditing(true);
+      switchEditMode("full");
     },
-    [setTab],
+    [setTab, switchEditMode],
   );
   const {
     edit: editMetric,
@@ -88,20 +102,21 @@ export default function FactMetricPage() {
   } = useFactMetricFlow("fact-metric", { onInlineEdit: enterInlineEdit });
   const activeTab =
     tab === "experiments" || tab === "bandits" ? tab : "overview";
+  const preview = useDetailsPanel({
+    openKey: "factMetricPreviewOpen",
+    widthKey: "factMetricPreviewWidth",
+    defaultWidth: PREVIEW_RAIL_WIDTH,
+    tab: activeTab,
+    homeTab: "overview",
+  });
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature, getOwnerDisplay } = useUser();
+  const { hasCommercialFeature } = useUser();
 
   const permissionsUtil = usePermissionsUtil();
 
-  const {
-    getFactMetricById,
-    ready,
-    mutateDefinitions,
-    getProjectById,
-    projects,
-    getDatasourceById,
-  } = useDefinitions();
+  const { getFactMetricById, ready, mutateDefinitions, getDatasourceById } =
+    useDefinitions();
 
   const { data: metricExperiments } = useApi<{
     data: ExperimentWithSnapshot[];
@@ -131,6 +146,10 @@ export default function FactMetricPage() {
 
   const startEditing = () => {
     if (factMetric) editMetric(factMetric);
+  };
+  const startEditingDetails = () => {
+    setEditSource("fact-metric");
+    switchEditMode("details");
   };
 
   useEffect(() => {
@@ -170,8 +189,138 @@ export default function FactMetricPage() {
       ? permissionsUtil.canRunMetricQueries(datasource)
       : false;
 
+  const editBlockedReason = editViaApiOnly
+    ? REST_API_ONLY_EDIT_MESSAGE
+    : !canEdit
+      ? "You don't have permission to edit this Fact Metric"
+      : editDisabledReason;
+  const canManageOfficial =
+    canEdit &&
+    permissionsUtil.canCreateOfficialResources(factMetric) &&
+    hasCommercialFeature("manage-official-resources");
+  // While a draft is open, a direct save would be lost under it.
+  const quickEditBlockedReason =
+    isEditing || renaming ? EDITS_BLOCKED_REASON : editBlockedReason;
+  const closeMenuAnd = (action: () => void) => () => {
+    setOpenDropdown(false);
+    action();
+  };
+
+  const menu = (
+    <DetailsPageMenu
+      open={openDropdown}
+      onOpenChange={setOpenDropdown}
+      disabledReason={isEditing || renaming ? EDITS_BLOCKED_REASON : null}
+    >
+      <DropdownMenuGroup>
+        {canManageOfficial && !factMetric.managedBy && (
+          <DropdownMenuItem
+            onClick={closeMenuAnd(() => setShowConvertToOfficialModal(true))}
+          >
+            Convert to Official Metric
+          </DropdownMenuItem>
+        )}
+        {canManageOfficial && factMetric.managedBy === "admin" && (
+          <DropdownMenuItem
+            confirmation={{
+              confirmationTitle: "Remove official status",
+              cta: "Remove",
+              getConfirmationContent: async () =>
+                "Anyone with edit access will be able to change this metric.",
+              submit: async () => {
+                await apiCall(`/fact-metrics/${factMetric.id}`, {
+                  method: "PUT",
+                  body: JSON.stringify({ managedBy: "" }),
+                });
+                await mutateDefinitions();
+              },
+              closeDropdown: () => setOpenDropdown(false),
+            }}
+          >
+            Remove official status
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={closeMenuAnd(() => setAuditModal(true))}>
+          Audit history
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      {canEdit || canDelete ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {canEdit && (
+              <DropdownMenuItem
+                onClick={async () => {
+                  setOpenDropdown(false);
+                  await apiCall(`/fact-metrics/${factMetric.id}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ archived: !factMetric.archived }),
+                  });
+                  mutateDefinitions();
+                }}
+              >
+                {factMetric.archived ? "Unarchive" : "Archive"}
+              </DropdownMenuItem>
+            )}
+            {canDelete && (
+              <DropdownMenuItem
+                color="red"
+                onClick={closeMenuAnd(() => setShowDeleteModal(true))}
+              >
+                Delete
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </>
+      ) : null}
+    </DetailsPageMenu>
+  );
+
+  const headerButtons = (
+    <Flex align="center" gap="3">
+      <OpenInExplorerButton
+        enabled={canOpenInExplorer}
+        disabledReason={
+          isEditing
+            ? "Save or discard your changes before opening Explorer."
+            : null
+        }
+        // Funnel metrics open in the Funnel Builder, which understands
+        // steps; every other type goes to the Metric Explorer as before.
+        href={
+          isFactFunnelMetric(factMetric)
+            ? `/product-analytics/explore/funnel?funnelMetricId=${encodeURIComponent(
+                factMetric.id,
+              )}`
+            : `/product-analytics/explore/metrics?metricId=${encodeURIComponent(
+                factMetric.id,
+              )}`
+        }
+        tooltip={
+          isFactFunnelMetric(factMetric)
+            ? "Open this funnel in the Funnel Builder to explore its steps, break them down by dimension, and try changes without affecting the metric."
+            : "Open this Fact Metric in the Product Analytics Explorer to view trends, compare time periods, and slice/dice a metric."
+        }
+      />
+      {isEditing ? null : quickEditBlockedReason ? (
+        <Tooltip content={quickEditBlockedReason}>
+          <span
+            tabIndex={0}
+            style={{ cursor: "not-allowed", display: "inline-flex" }}
+          >
+            <Button disabled style={{ pointerEvents: "none" }}>
+              Edit metric
+            </Button>
+          </span>
+        </Tooltip>
+      ) : (
+        <Button onClick={startEditing}>Edit metric</Button>
+      )}
+    </Flex>
+  );
+
   return (
-    <div className="pagecontents container-fluid">
+    <>
       {metricModal}
       {auditModal && (
         <Modal
@@ -226,61 +375,6 @@ export default function FactMetricPage() {
           </p>
         </Modal>
       )}
-      {editProjectsOpen && (
-        <EditProjectsForm
-          label={
-            <>
-              Projects{" "}
-              <Tooltip
-                content={
-                  "The dropdown below has been filtered to only include projects where you have permission to update Metrics"
-                }
-              />
-            </>
-          }
-          value={factMetric.projects}
-          permissionRequired={(project) =>
-            permissionsUtil.canUpdateFactMetric({ projects: [project] }, {})
-          }
-          cancel={() => setEditProjectsOpen(false)}
-          save={async (projects) => {
-            await apiCall(`/fact-metrics/${factMetric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                projects,
-              }),
-            });
-          }}
-          mutate={mutateDefinitions}
-          entityName="Metric"
-        />
-      )}
-      {editTagsOpen && canEdit && !isEditing && (
-        <EditTagsForm
-          tags={factMetric.tags || []}
-          cancel={() => setEditTagsOpen(false)}
-          mutate={mutateDefinitions}
-          save={async (tags) => {
-            await apiCall(`/fact-metrics/${factMetric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({ tags }),
-            });
-          }}
-        />
-      )}
-      {editOwnerModal && (
-        <EditOwnerModal
-          cancel={() => setEditOwnerModal(false)}
-          owner={factMetric.owner}
-          save={async (owner) => {
-            await apiCall(`/fact-metrics/${factMetric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({ owner }),
-            });
-          }}
-          mutate={mutateDefinitions}
-        />
-      )}
       <PageHead
         breadcrumb={[
           { display: "Metrics", href: "/metrics" },
@@ -288,325 +382,140 @@ export default function FactMetricPage() {
         ]}
       />
 
-      {factMetric.archived && (
-        <Callout status="info" mb="2">
-          <strong>This metric is archived.</strong> Existing references will
-          continue working, but you will be unable to add this metric to new
-          experiments.
-        </Callout>
-      )}
-      <ReplacedByCallout metricId={factMetric.id} />
-      <Flex align="start" justify="between" gap="2" wrap="wrap" mb="2">
-        <Flex align="center" gap="3" wrap="wrap">
-          <Heading size="xl" as="h1" overflowWrap="anywhere" mb="0">
-            <MetricName id={factMetric.id} officialBadgePosition="right" />
-          </Heading>
-          {isEditing && (
-            <Badge label="Editing" color="pink" variant="solid" radius="full" />
-          )}
-        </Flex>
-        <Flex align="center" gap="2" pr="2" wrap="wrap">
-          {!isEditing &&
-            (editViaApiOnly || !canEdit || editDisabledReason ? (
-              <Tooltip
-                content={
-                  editViaApiOnly
-                    ? REST_API_ONLY_EDIT_MESSAGE
-                    : !canEdit
-                      ? "You don't have permission to edit this Fact Metric."
-                      : editDisabledReason
-                }
-              >
-                <span
-                  tabIndex={0}
-                  style={{ cursor: "not-allowed", display: "inline-flex" }}
-                >
-                  <Button
-                    variant="soft"
-                    disabled
-                    style={{ pointerEvents: "none" }}
-                  >
-                    Edit metric
-                  </Button>
-                </span>
-              </Tooltip>
-            ) : (
-              <Button variant="soft" onClick={startEditing}>
-                Edit metric
-              </Button>
-            ))}
-          <OpenInExplorerButton
-            enabled={canOpenInExplorer}
-            disabledReason={
-              isEditing
-                ? "Save or discard your changes before opening Explorer."
-                : null
-            }
-            // Funnel metrics open in the Funnel Builder, which understands
-            // steps; every other type goes to the Metric Explorer as before.
-            href={
-              isFactFunnelMetric(factMetric)
-                ? `/product-analytics/explore/funnel?funnelMetricId=${encodeURIComponent(
-                    factMetric.id,
-                  )}`
-                : `/product-analytics/explore/metrics?metricId=${encodeURIComponent(
-                    factMetric.id,
-                  )}`
-            }
-            tooltip={
-              isFactFunnelMetric(factMetric)
-                ? "Open this funnel in the Funnel Builder to explore its steps, break them down by dimension, and try changes without affecting the metric."
-                : "Open this Fact Metric in the Product Analytics Explorer to view trends, compare time periods, and slice/dice a metric."
-            }
-          />
-          <DropdownMenu
-            disabled={isEditing}
-            trigger={
-              <IconButton
-                disabled={isEditing}
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="2"
-                highContrast
-                // Ghost's negative margin would eat the row gap.
-                style={{ margin: 0 }}
-              >
-                <PiDotsThreeVertical size={16} />
-              </IconButton>
-            }
-            menuPlacement="end"
-            open={openDropdown}
-            onOpenChange={setOpenDropdown}
-          >
-            <DropdownMenuItem
-              onClick={() => {
-                setOpenDropdown(false);
-                startEditing();
-              }}
-              disabled={!canEdit || editViaApiOnly || !!editDisabledReason}
-            >
-              <Tooltip
-                content={
-                  editViaApiOnly
-                    ? REST_API_ONLY_EDIT_MESSAGE
-                    : !canEdit
-                      ? "You don't have permission to edit this Fact Metric."
-                      : editDisabledReason
-                }
-                enabled={editViaApiOnly || !canEdit || !!editDisabledReason}
-              >
-                <span>Edit metric</span>
-              </Tooltip>
-            </DropdownMenuItem>
-            {canEdit &&
-            !factMetric.managedBy &&
-            permissionsUtil.canCreateOfficialResources(factMetric) &&
-            hasCommercialFeature("manage-official-resources") ? (
-              <DropdownMenuItem
-                onClick={() => {
-                  setOpenDropdown(false);
-                  setShowConvertToOfficialModal(true);
-                }}
-              >
-                Convert to Official Metric
-              </DropdownMenuItem>
-            ) : null}
-            {canEdit &&
-            factMetric.managedBy === "admin" &&
-            permissionsUtil.canCreateOfficialResources(factMetric) &&
-            hasCommercialFeature("manage-official-resources") ? (
-              <DropdownMenuItem
-                confirmation={{
-                  confirmationTitle: "Remove official status",
-                  cta: "Remove",
-                  getConfirmationContent: async () =>
-                    "Anyone with edit access will be able to change this metric.",
-                  submit: async () => {
-                    await apiCall(`/fact-metrics/${factMetric.id}`, {
-                      method: "PUT",
-                      body: JSON.stringify({ managedBy: "" }),
-                    });
-                    await mutateDefinitions();
-                  },
-                  closeDropdown: () => setOpenDropdown(false),
-                }}
-              >
-                Remove official status
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              onClick={() => {
-                setOpenDropdown(false);
-                setAuditModal(true);
-              }}
-            >
-              Audit log
-            </DropdownMenuItem>
-            {canEdit || canDelete ? <DropdownMenuSeparator /> : null}
-            {canEdit && (
-              <DropdownMenuItem
-                onClick={async () => {
-                  setOpenDropdown(false);
+      <DetailsPageTitleBar
+        title={
+          <>
+            {nameField?.value ?? factMetric.name}
+            <OfficialBadge
+              type="metric"
+              managedBy={factMetric.managedBy || ""}
+              iconSize="0.7em"
+              ml="1"
+              mr="0"
+            />
+          </>
+        }
+        name={nameField?.value ?? factMetric.name}
+        renameTarget={factMetric.id}
+        onRename={
+          !canEdit
+            ? null
+            : nameField
+              ? async (name) => nameField.set(name)
+              : async (name) => {
                   await apiCall(`/fact-metrics/${factMetric.id}`, {
                     method: "PUT",
-                    body: JSON.stringify({
-                      archived: !factMetric.archived,
-                    }),
+                    body: JSON.stringify({ name }),
                   });
-                  mutateDefinitions();
-                }}
-              >
-                {factMetric.archived ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-            )}
-            {canDelete && (
-              <DropdownMenuItem
-                color="red"
-                onClick={() => {
-                  setOpenDropdown(false);
-                  setShowDeleteModal(true);
-                }}
-              >
-                Delete
-              </DropdownMenuItem>
-            )}
-          </DropdownMenu>
-          <div
-            ref={setActionsContainer}
-            style={{ minHeight: isEditing ? 32 : 0, minWidth: 1 }}
-          />
-        </Flex>
-      </Flex>
-      <Flex gap="4" align="center" wrap="wrap">
-        {projects.length > 0 && (
-          <Metadata
-            label="Projects"
-            value={
-              <Flex gap="1" align="center">
-                {factMetric.projects.length > 0 ? (
-                  <Text weight="regular" color="text-mid">
-                    {factMetric.projects
-                      .map((p) => getProjectById(p)?.name || p)
-                      .join(", ")}
-                  </Text>
-                ) : (
-                  <Text weight="regular" color="text-mid" fontStyle="italic">
-                    All Projects
-                  </Text>
-                )}
-                {canEdit && !isEditing && (
-                  <Link
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setEditProjectsOpen(true);
-                    }}
-                  >
-                    <GBEdit />
-                  </Link>
-                )}
-              </Flex>
-            }
-          />
+                  await mutateDefinitions();
+                }
+        }
+        renameBlockedReason={nameField ? null : quickEditBlockedReason}
+        stagesRename={!!nameField}
+        nameChanged={!!nameField && nameField.value !== factMetric.name}
+        onRenamingChange={setRenaming}
+        badges={
+          factMetric.archived ? <Badge label="Archived" color="gray" /> : null
+        }
+        actions={<DetailsPageActions newDraft={headerButtons} menu={menu} />}
+      >
+        {factMetric.archived && (
+          <Callout status="info" mt="3">
+            <strong>This metric is archived.</strong> Existing references will
+            continue working, but you will be unable to add this metric to new
+            experiments.
+          </Callout>
         )}
-        <Metadata
-          label="Owner"
-          value={
-            <Flex gap="1" align="center">
-              <Text weight="regular" color="text-mid">
-                {getOwnerDisplay(factMetric.owner) || "None"}
-              </Text>
-              {canEdit && !isEditing && (
-                <Link onClick={() => setEditOwnerModal(true)}>
-                  <GBEdit />
-                </Link>
-              )}
-            </Flex>
-          }
-        />
-        <Metadata
-          label="Data source"
-          value={
-            <Link
-              href={`/datasources/${factMetric.datasource}`}
-              className="font-weight-bold"
-            >
-              {datasource?.name || "Unknown"}
-            </Link>
-          }
-        />
-        <ReplacesMetadata replaces={factMetric.replaces} />
-      </Flex>
+        <ReplacedByCallout metricId={factMetric.id} />
+      </DetailsPageTitleBar>
 
-      {!isEditing && (
-        <Flex align="center" gap="2" wrap="wrap" mt="3">
-          <Text weight="medium">Tags:</Text>
-          {factMetric.tags?.length ? (
-            <SortedTags
-              tags={factMetric.tags}
-              {...tagLinkProps("metrics")}
-              useFlex
-              shouldShowEllipsis={false}
-            />
-          ) : (
-            <Text size="sm" color="text-mid">
-              No tags
-            </Text>
-          )}
-          {canEdit && (
-            <Link aria-label="Edit tags" onClick={() => setEditTagsOpen(true)}>
-              <GBEdit />
-            </Link>
-          )}
-        </Flex>
-      )}
-
-      <Tabs value={activeTab} onValueChange={setTab} mt="4">
-        <TabsList aria-label="Metric navigation" mb="4">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="experiments">
-            <Flex align="center" gap="1">
-              <GBExperiment />
+      <DetailsPageTabs
+        value={activeTab}
+        onValueChange={setTab}
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="experiments">
               Experiments
-              <Badge label={String(experimentCount)} color="gray" ml="2" />
-            </Flex>
-          </TabsTrigger>
-          <TabsTrigger value="bandits">
-            <Flex align="center" gap="1">
-              <GBBandit />
+              <TabCount count={experimentCount} />
+            </TabsTrigger>
+            <TabsTrigger value="bandits">
               Bandits
-              <Badge label={String(banditCount)} color="gray" ml="2" />
-            </Flex>
-          </TabsTrigger>
-        </TabsList>
+              <TabCount count={banditCount} />
+            </TabsTrigger>
+          </>
+        }
+        detailsOpen={preview.open}
+        setDetailsOpen={activeTab === "overview" ? preview.toggle : null}
+        panelName="preview"
+      />
 
-        {/* Keep the form mounted so navigating tabs preserves unsaved edits. */}
-        <TabsContent value="overview" forceMount>
-          <MetricWorkspace
-            actionsContainer={actionsContainer}
-            existing={factMetric}
-            isEditing={isEditing}
-            setIsEditing={setIsEditing}
-            mutate={mutateDefinitions}
-            source={editSource}
-          />
-        </TabsContent>
-
-        <TabsContent value="experiments">
-          <MetricExperiments
-            metric={factMetric}
-            dataWithSnapshot={metricExperiments?.data}
-          />
-        </TabsContent>
-
-        <TabsContent value="bandits">
-          <MetricExperiments
-            metric={factMetric}
-            bandits={true}
-            dataWithSnapshot={metricExperiments?.data}
-          />
-        </TabsContent>
-      </Tabs>
-    </div>
+      <DetailsPanelLayout
+        details={preview}
+        footer={<div ref={setRibbonEl} />}
+        panel={
+          activeTab === "overview" ? (
+            <Flex
+              ref={setPreviewEl}
+              direction="column"
+              flexGrow="1"
+              minHeight="0"
+            />
+          ) : null
+        }
+      >
+        <Box className="details-column" pt="2">
+          {/* Stays mounted so switching tabs keeps unsaved edits. */}
+          <Box display={activeTab === "overview" ? undefined : "none"}>
+            <MetricWorkspace
+              // Its form and baseline are one metric's, never carried to the next.
+              key={factMetric.id}
+              ribbonEl={activeTab === "overview" ? ribbonEl : null}
+              previewEl={previewEl}
+              existing={factMetric}
+              isEditing={isEditing}
+              detailsOnly={editMode === "details"}
+              setIsEditing={(editing) =>
+                switchEditMode(editing ? "full" : null)
+              }
+              mutate={mutateDefinitions}
+              source={editSource}
+              railDetails={({ type, editType }) => (
+                <MetricDetailsRail
+                  metric={factMetric}
+                  type={type}
+                  onEditType={editType}
+                  canEdit={canEdit}
+                  // Tags, projects and owner save on their own, API-only or not.
+                  blockedReason={isEditing ? EDITS_BLOCKED_REASON : null}
+                />
+              )}
+              onEditDetails={
+                quickEditBlockedReason ? null : startEditingDetails
+              }
+              onEditType={
+                quickEditBlockedReason || editViaApiOnly ? null : startEditing
+              }
+              onNameField={setNameField}
+            />
+          </Box>
+          {activeTab === "experiments" && (
+            <MetricExperiments
+              metric={factMetric}
+              dataWithSnapshot={metricExperiments?.data}
+              outerClassName=""
+            />
+          )}
+          {activeTab === "bandits" && (
+            <MetricExperiments
+              metric={factMetric}
+              bandits={true}
+              dataWithSnapshot={metricExperiments?.data}
+              outerClassName=""
+            />
+          )}
+        </Box>
+      </DetailsPanelLayout>
+    </>
   );
 }
