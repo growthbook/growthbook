@@ -2,7 +2,6 @@ import { Agenda, Job } from "agenda";
 import { MongoBackend } from "@agendajs/mongo-backend";
 import { parseEnvInt } from "shared/util";
 import { getMongoDb } from "back-end/src/util/mongo.util";
-import { logger } from "back-end/src/util/logger";
 import { trackJob } from "./tracing";
 import { addJobLifecycleChecks } from "./jobLifecycle";
 import { runAsRequestSource } from "./growthbook";
@@ -10,6 +9,13 @@ import { runAsRequestSource } from "./growthbook";
 export const AGENDA_COLLECTION = "agendaJobs";
 
 let agendaInstance: Agenda;
+let agendaConnection: Promise<void> | null = null;
+
+// Rejects when agenda can't connect, e.g. no permission to build its job index.
+export async function agendaConnected(): Promise<void> {
+  getAgendaInstance();
+  await agendaConnection;
+}
 
 // What a job logs, the system did.
 const runAsSystem =
@@ -23,13 +29,12 @@ export const getAgendaInstance = (): Agenda => {
       mongo: getMongoDb(),
       collection: AGENDA_COLLECTION,
     });
-    // Agenda's constructor connects without a catch, so log why; job.save() still waits on a connect that never succeeds.
+    // Agenda's ready never settles if this fails, so keep the promise for agendaConnected().
     const connect = backend.connect.bind(backend);
-    backend.connect = () =>
-      connect().catch((e) => {
-        logger.error(e, "Agenda failed to connect to MongoDB");
-        throw e;
-      });
+    backend.connect = () => {
+      agendaConnection = connect();
+      return agendaConnection;
+    };
 
     agendaInstance = new Agenda({
       backend,
