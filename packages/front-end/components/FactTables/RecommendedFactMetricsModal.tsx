@@ -9,7 +9,7 @@ import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefa
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getDefaultFactMetricProps } from "@/services/metrics";
-import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
+import { factMetricShapeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -200,9 +200,7 @@ export default function RecommendedFactMetricsModal({
                     }}
                   />
                 </TableCell>
-                <TableCell>
-                  <FactMetricTypeDisplayName type={metric.metricType} />
-                </TableCell>
+                <TableCell>{factMetricShapeLabel(metric, factTable)}</TableCell>
                 <TableCell>{getReasonLabel(metric.reason)}</TableCell>
               </TableRow>
             ))}
