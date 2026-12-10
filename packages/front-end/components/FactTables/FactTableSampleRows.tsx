@@ -122,27 +122,36 @@ export default function FactTableSampleRows({
           </Box>
         ))}
         <Flex className={styles.overlay}>
-          {error ? <Callout status="error">{error}</Callout> : null}
-          {canRun ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                setError={setError}
-                onClick={load}
-              >
-                {error ? "Try again" : "Load sample rows"}
-              </Button>
+          <Flex
+            direction="column"
+            align="center"
+            gap="2"
+            p="4"
+            className={styles.overlayPanel}
+          >
+            {error ? <Callout status="error">{error}</Callout> : null}
+            {canRun ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  setError={setError}
+                  onClick={load}
+                >
+                  {error ? "Try again" : "Load sample rows"}
+                </Button>
+                <Text size="sm" color="text-mid">
+                  Runs a small query
+                  {datasource ? ` on ${datasource.name}` : ""}
+                </Text>
+              </>
+            ) : (
               <Text size="sm" color="text-mid">
-                Runs a small query
-                {datasource ? ` on ${datasource.name}` : ""}
+                You don&apos;t have permission to run queries on this Data
+                Source.
               </Text>
-            </>
-          ) : (
-            <Text size="sm" color="text-mid">
-              You don&apos;t have permission to run queries on this Data Source.
-            </Text>
-          )}
+            )}
+          </Flex>
         </Flex>
       </Box>
     );
