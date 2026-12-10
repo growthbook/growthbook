@@ -1,4 +1,5 @@
 import { Box, Flex } from "@radix-ui/themes";
+import ScrollArea from "@/ui/ScrollArea";
 
 export default function AreaWithHeader({
   backgroundColor = "var(--color-panel-translucent)",
@@ -28,10 +29,12 @@ export default function AreaWithHeader({
         backgroundColor,
       }}
     >
-      <Box style={headerStyles}>{header}</Box>
-      <Box flexGrow="1" style={{ overflowY: "auto" }}>
-        {children}
+      <Box flexShrink="0" style={headerStyles}>
+        {header}
       </Box>
+      <ScrollArea fill style={{ flexGrow: 1, minHeight: 0 }}>
+        {children}
+      </ScrollArea>
     </Flex>
   );
 }

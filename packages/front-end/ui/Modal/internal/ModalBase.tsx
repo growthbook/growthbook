@@ -89,7 +89,10 @@ function CloseButton({
 export type ModalBaseProps = TrackingEventModalProps & {
   open: boolean;
   close: () => void;
-  closeCta?: string;
+  // An edge-to-edge body whose children lay out and scroll their own panes.
+  flushBody?: boolean;
+  // null leaves the footer without a Close button, e.g. when the CTA moves on.
+  closeCta?: string | null;
   header: ReactNode;
   headerAction?: ReactNode;
   subheader?: ReactNode;
@@ -128,6 +131,7 @@ export default function ModalBase({
   aboveBody,
   aboveFooterContent,
   footerStart,
+  flushBody = false,
   onSubmit,
   trackOnSubmit = true,
   cta = "Save",
@@ -156,7 +160,7 @@ export default function ModalBase({
           {aboveBody}
         </Box>
       ) : null}
-      <Modal.Body>{children}</Modal.Body>
+      <Modal.Body flush={flushBody}>{children}</Modal.Body>
       {aboveFooterContent ? (
         <Box
           style={
@@ -174,7 +178,9 @@ export default function ModalBase({
       >
         {footerStart}
         <Flex gap="3" align="center" flexShrink="0">
-          <CloseButton closeCta={closeCta} close={close} />
+          {closeCta !== null && (
+            <CloseButton closeCta={closeCta} close={close} />
+          )}
           {onSubmit && (
             <SubmitButton
               cta={cta}

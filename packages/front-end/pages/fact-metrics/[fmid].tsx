@@ -9,6 +9,7 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import Badge from "@/ui/Badge";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -25,7 +26,7 @@ import { TabsTrigger } from "@/ui/Tabs";
 import useSessionStagedState from "@/hooks/useSessionStagedState";
 import { withViewTransition } from "@/services/viewTransition";
 import HistoryTable from "@/components/HistoryTable";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
 import {
   DropdownMenuGroup,
@@ -322,7 +323,7 @@ export default function FactMetricPage() {
     <>
       {metricModal}
       {auditModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Audit Log"
@@ -331,7 +332,7 @@ export default function FactMetricPage() {
           closeCta="Close"
         >
           <HistoryTable type="metric" id={factMetric.id} />
-        </Modal>
+        </ModalStandard>
       )}
       {showConvertToOfficialModal && (
         <OfficialResourceModal
@@ -350,29 +351,27 @@ export default function FactMetricPage() {
         />
       )}
       {showDeleteModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
-          header={`Delete Metric`}
+          header="Delete Metric"
           close={() => setShowDeleteModal(false)}
           open={true}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall(`/fact-metrics/${factMetric.id}`, {
               method: "DELETE",
             });
             mutateDefinitions();
-            setShowDeleteModal(false);
             router.push("/metrics");
           }}
           ctaEnabled={canDelete}
-          increasedElevation={true}
         >
-          <p>
+          <Text as="p" mb="0">
             Are you sure you want to delete this metric? This action cannot be
             undone.
-          </p>
-        </Modal>
+          </Text>
+        </ModalStandard>
       )}
       <PageHead
         breadcrumb={[

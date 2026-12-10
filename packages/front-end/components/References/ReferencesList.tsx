@@ -1,15 +1,21 @@
 import { FC, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiCaretRightFill } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import ProjectBadges from "@/components/ProjectBadges";
 import Pagination from "@/ui/Pagination";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 
-const PER_PAGE = 50;
+const PER_PAGE = 20;
 
 export type ReferenceItem = {
   id: string;
@@ -20,54 +26,35 @@ export type ReferenceItem = {
 
 export type ReferenceSection = {
   title: string;
-  resourceType: React.ComponentProps<typeof ProjectBadges>["resourceType"];
+  // Without one, the section has no Projects column.
+  resourceType?: React.ComponentProps<typeof ProjectBadges>["resourceType"];
   items: ReferenceItem[];
 };
 
-// Renders one collapsible, paginated, project-badged list per non-empty section.
-// Used by the archive and delete modals.
-const ReferencesListSection: FC<ReferenceSection> = ({
-  title,
-  resourceType,
-  items,
-}) => {
+function CountBadge({ count }: { count: number }) {
+  return <Badge label={String(count)} color="violet" ml="1" radius="full" />;
+}
+
+const ReferencesTable: FC<ReferenceSection> = ({ resourceType, items }) => {
   const [page, setPage] = useState(1);
   const start = (page - 1) * PER_PAGE;
   const pageItems = items.slice(start, start + PER_PAGE);
 
   return (
-    <Flex
-      gap="2"
-      p="3"
-      mb="4"
-      align="start"
-      className="bg-highlight rounded"
-      direction="column"
-    >
-      <Collapsible
-        trigger={
-          <Flex align="center" gap="1">
-            <PiCaretRightFill className="chevron" />
-            <Heading as="h3" size="sm" mb="0">
-              {title}
-            </Heading>
-            <Badge radius="full" label={items.length.toString()} />
-          </Flex>
-        }
-        open={true}
-        transitionTime={100}
-      >
-        <ul
-          style={{
-            margin: 0,
-            paddingLeft: "var(--space-4)",
-            marginTop: "var(--space-2)",
-            listStyle: "none",
-          }}
-        >
+    <Flex direction="column" gap="3">
+      <Table variant="list" roundedCorners>
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>Name</TableColumnHeader>
+            {resourceType ? (
+              <TableColumnHeader>Projects</TableColumnHeader>
+            ) : null}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {pageItems.map((item) => (
-            <li key={item.id}>
-              <Flex justify="between" align="center" gap="2" my="1">
+            <TableRow key={item.id} align="start">
+              <TableCell style={{ overflowWrap: "anywhere" }}>
                 {item.href ? (
                   <Link href={item.href} target="_blank">
                     {item.label}
@@ -75,39 +62,69 @@ const ReferencesListSection: FC<ReferenceSection> = ({
                 ) : (
                   <Text>{item.label}</Text>
                 )}
-                <ProjectBadges
-                  resourceType={resourceType}
-                  projectIds={item.projectIds}
-                  skipMargin
-                />
-              </Flex>
-            </li>
+              </TableCell>
+              {resourceType ? (
+                <TableCell>
+                  <ProjectBadges
+                    resourceType={resourceType}
+                    projectIds={item.projectIds}
+                    skipMargin
+                  />
+                </TableCell>
+              ) : null}
+            </TableRow>
           ))}
-        </ul>
-        {items.length > PER_PAGE && (
-          <Pagination
-            numItemsTotal={items.length}
-            perPage={PER_PAGE}
-            currentPage={page}
-            onPageChange={setPage}
-            className="mt-2"
-          />
-        )}
-      </Collapsible>
+        </TableBody>
+      </Table>
+      {items.length > PER_PAGE && (
+        <Pagination
+          numItemsTotal={items.length}
+          perPage={PER_PAGE}
+          currentPage={page}
+          onPageChange={setPage}
+        />
+      )}
     </Flex>
   );
 };
 
+// One tab per non-empty section, each a paginated list table; a lone section
+// gets a heading instead of a single tab.
 const ReferencesList: FC<{ sections: ReferenceSection[] }> = ({ sections }) => {
+  const nonEmpty = sections.filter((s) => s.items.length > 0);
+  if (!nonEmpty.length) return null;
+
+  if (nonEmpty.length === 1) {
+    const [section] = nonEmpty;
+    return (
+      <Box>
+        <Heading as="h3" size="sm" mb="2">
+          {section.title}
+          <CountBadge count={section.items.length} />
+        </Heading>
+        <ReferencesTable {...section} />
+      </Box>
+    );
+  }
+
   return (
-    <Box className="references-list">
-      <style>{`.references-list .Collapsible { width: 100%; }`}</style>
-      {sections
-        .filter((s) => s.items.length > 0)
-        .map((section) => (
-          <ReferencesListSection key={section.title} {...section} />
+    <Tabs defaultValue={nonEmpty[0].title}>
+      <TabsList>
+        {nonEmpty.map((s) => (
+          <TabsTrigger key={s.title} value={s.title}>
+            {s.title}
+            <CountBadge count={s.items.length} />
+          </TabsTrigger>
         ))}
-    </Box>
+      </TabsList>
+      {nonEmpty.map((s) => (
+        <TabsContent key={s.title} value={s.title}>
+          <Box pt="3">
+            <ReferencesTable {...s} />
+          </Box>
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 };
 

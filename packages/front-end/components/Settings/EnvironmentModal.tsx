@@ -6,6 +6,7 @@ import {
   guessIsProductionEnvironment,
   isProductionEnvironment,
 } from "shared/util";
+import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
 import { useUser } from "@/services/UserContext";
@@ -13,9 +14,10 @@ import useOrgLimits from "@/hooks/useOrgLimits";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useSDKConnections from "@/hooks/useSDKConnections";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import PremiumCallout from "@/ui/PremiumCallout";
 import SelectField from "@/components/Forms/SelectField";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
@@ -105,8 +107,9 @@ export default function EnvironmentModal({
     value: p.id,
   }));
 
+  const flush = { marginBottom: 0 };
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open={true}
       close={close}
@@ -115,7 +118,7 @@ export default function EnvironmentModal({
           ? `Edit ${existing.id} Environment`
           : "Create New Environment"
       }
-      submit={form.handleSubmit(async (value) => {
+      submit={validatedSubmit(form, async (value) => {
         const newEnvs = [...environments];
 
         if (existing.id) {
@@ -165,142 +168,144 @@ export default function EnvironmentModal({
         onSuccess();
       })}
     >
-      {!existing.id && (
-        <SelectField
-          size="legacy"
-          value={form.watch("id") || ""}
-          options={newEnvironmentOptions}
-          sort={false}
-          createable={customEnvironmentsAllowed}
-          isClearable
-          formatCreateLabel={(value) =>
-            `Use custom environment name "${value}"`
-          }
-          onChange={(value) => {
-            form.setValue("id", value);
-            if (!isProductionTouched) {
-              form.setValue(
-                "isProduction",
-                guessIsProductionEnvironment(value),
-              );
-            }
-            if (!DEFAULT_ENVIRONMENT_IDS.includes(value)) {
-              form.setValue("parent", undefined);
-            }
-          }}
-          maxLength={30}
-          required
-          pattern="^[A-Za-z][A-Za-z0-9_-]*$"
-          title="Must start with a letter. Can only contain letters, numbers, hyphens, and underscores. No spaces or special characters."
-          label="Id"
-          helpText={
-            customEnvironmentsAllowed ? (
-              <>
-                <div>
-                  Only letters, numbers, hyphens, and underscores allowed. No
-                  spaces.
-                </div>
-                <div>
-                  Valid examples: <code>prod</code>, <code>qa-1</code>,{" "}
-                  <code>john_dev</code>
-                </div>
-              </>
-            ) : undefined
-          }
-        />
-      )}
-      {!existing.id && !customEnvironmentsAllowed && (
-        <PremiumCallout
-          commercialFeature="custom-environments"
-          id="environment-plan-limit"
-          mb="3"
-        >
-          Your plan only supports the default environments.
-        </PremiumCallout>
-      )}
-      <Field
-        size="legacy"
-        label="Description"
-        {...form.register("description")}
-        placeholder=""
-        textarea
-      />
-      <Switch
-        id={"isProduction"}
-        label="This is a production environment"
-        value={!!form.watch("isProduction")}
-        onChange={(value) => {
-          setIsProductionTouched(true);
-          form.setValue("isProduction", value);
-        }}
-        mb="3"
-      />
-      {!existing.id && (
-        <div className="mb-3">
-          <SelectField
-            size="legacy"
-            label="Parent"
-            value={form.watch("parent") || ""}
-            onChange={(value) => {
-              form.setValue("parent", value || undefined);
-            }}
-            options={environments.map((e) => ({ label: e.id, value: e.id }))}
-            isClearable
-            disabled={!DEFAULT_ENVIRONMENT_IDS.includes(form.watch("id") || "")}
-            helpText={
-              <>
-                <div>
-                  Environment to inherit Feature Rules from.{" "}
-                  {`Only allowed when creating one of the default environments.`}
-                </div>
-                <div>
-                  For programmatic control of environment inheritance, use the{" "}
-                  <DocLink useRadix={false} docSection="apiPostEnvironment">
-                    API endpoint instead
-                  </DocLink>
-                </div>
-              </>
-            }
+      <Flex direction="column" gap="6">
+        <Flex direction="column" gap="4">
+          {!existing.id && (
+            <SelectField
+              value={form.watch("id") || ""}
+              options={newEnvironmentOptions}
+              sort={false}
+              createable={customEnvironmentsAllowed}
+              isClearable
+              formatCreateLabel={(value) =>
+                `Use custom environment name "${value}"`
+              }
+              onChange={(value) => {
+                form.setValue("id", value);
+                if (!isProductionTouched) {
+                  form.setValue(
+                    "isProduction",
+                    guessIsProductionEnvironment(value),
+                  );
+                }
+                if (!DEFAULT_ENVIRONMENT_IDS.includes(value)) {
+                  form.setValue("parent", undefined);
+                }
+              }}
+              maxLength={30}
+              required
+              pattern="^[A-Za-z][A-Za-z0-9_-]*$"
+              title="Must start with a letter. Can only contain letters, numbers, hyphens, and underscores. No spaces or special characters."
+              label="Id"
+              containerStyle={flush}
+              helpText={
+                customEnvironmentsAllowed ? (
+                  <>
+                    <div>
+                      Only letters, numbers, hyphens, and underscores allowed.
+                      No spaces.
+                    </div>
+                    <div>
+                      Valid examples: <code>prod</code>, <code>qa-1</code>,{" "}
+                      <code>john_dev</code>
+                    </div>
+                  </>
+                ) : undefined
+              }
+            />
+          )}
+          {!existing.id && !customEnvironmentsAllowed && (
+            <PremiumCallout
+              commercialFeature="custom-environments"
+              id="environment-plan-limit"
+            >
+              Your plan only supports the default environments.
+            </PremiumCallout>
+          )}
+          <Field
+            label="Description"
+            {...form.register("description")}
+            placeholder=""
+            textarea
+            containerStyle={flush}
           />
-        </div>
-      )}
-      <div className="mb-4">
-        <MultiSelectField
-          legacyHeight
-          label="Projects"
-          placeholder="All Projects"
-          value={form.watch("projects") || []}
-          onChange={(projects) => form.setValue("projects", projects)}
-          options={projectsOptions}
-          sort={false}
-          closeMenuOnSelect={true}
-        />
-        {hasMoreSpecificProjectFilter && sdkConnections.length > 0 && (
-          <Callout status="warning">
-            You have made the projects filter more restrictive than before.{" "}
-            {sdkConnections.length} SDK Connection
-            {sdkConnections.length === 1 ? "" : "s"} using this environment may
-            be impacted.
-          </Callout>
-        )}
-      </div>
-      <Switch
-        id={"defaultToggle"}
-        label="Default state for new features"
-        value={!!form.watch("defaultState")}
-        onChange={(value) => {
-          form.setValue("defaultState", value);
-        }}
-        mb="3"
-      />
-      <Switch
-        id={"toggle"}
-        label="Show on feature list page"
-        value={!!form.watch("toggleOnList")}
-        onChange={(value) => {
-          form.setValue("toggleOnList", value);
-        }}
-      />
-    </Modal>
+          <Checkbox
+            id="isProduction"
+            label="This is a production environment"
+            value={!!form.watch("isProduction")}
+            setValue={(value) => {
+              setIsProductionTouched(true);
+              form.setValue("isProduction", value);
+            }}
+          />
+          {!existing.id && (
+            <SelectField
+              label="Parent"
+              value={form.watch("parent") || ""}
+              onChange={(value) => {
+                form.setValue("parent", value || undefined);
+              }}
+              options={environments.map((e) => ({ label: e.id, value: e.id }))}
+              isClearable
+              containerStyle={flush}
+              disabled={
+                !DEFAULT_ENVIRONMENT_IDS.includes(form.watch("id") || "")
+              }
+              helpText={
+                <>
+                  <div>
+                    Environment to inherit Feature Rules from.{" "}
+                    {`Only allowed when creating one of the default environments.`}
+                  </div>
+                  <div>
+                    For programmatic control of environment inheritance, use the{" "}
+                    <DocLink useRadix={false} docSection="apiPostEnvironment">
+                      API endpoint instead
+                    </DocLink>
+                  </div>
+                </>
+              }
+            />
+          )}
+          <Flex direction="column" gap="2">
+            <MultiSelectField
+              legacyHeight
+              label="Projects"
+              placeholder="All Projects"
+              value={form.watch("projects") || []}
+              onChange={(projects) => form.setValue("projects", projects)}
+              options={projectsOptions}
+              sort={false}
+              closeMenuOnSelect={true}
+              containerStyle={flush}
+            />
+            {hasMoreSpecificProjectFilter && sdkConnections.length > 0 && (
+              <Callout status="warning">
+                You have made the projects filter more restrictive than before.{" "}
+                {sdkConnections.length} SDK Connection
+                {sdkConnections.length === 1 ? "" : "s"} using this environment
+                may be impacted.
+              </Callout>
+            )}
+          </Flex>
+        </Flex>
+        <Flex direction="column" gap="4">
+          <Checkbox
+            id="defaultToggle"
+            label="Enable new features here by default"
+            description="Pre-selected when someone creates a feature"
+            value={!!form.watch("defaultState")}
+            setValue={(value) => form.setValue("defaultState", value)}
+          />
+          <Checkbox
+            id="toggle"
+            label="Show on the features list"
+            description="Adds a column showing whether each feature is on in this environment"
+            value={!!form.watch("toggleOnList")}
+            setValue={(value) => form.setValue("toggleOnList", value)}
+          />
+        </Flex>
+      </Flex>
+    </ModalStandard>
   );
 }

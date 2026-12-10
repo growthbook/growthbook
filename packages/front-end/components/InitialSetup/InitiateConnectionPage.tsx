@@ -1,7 +1,10 @@
 import { UseFormReturn } from "react-hook-form";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import { SdkFormValues } from "@/pages/setup";
 import RadioGroup from "@/ui/RadioGroup";
+import {
+  SDKLanguageSelect,
+  typeLanguageGroups,
+} from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
 
 interface Props {
   connection: string | null;
@@ -13,16 +16,16 @@ const InitiateConnectionPage = ({ connection, form }: Props) => {
     <div className="mt-5" style={{ padding: "0px 57px" }}>
       <h4>Select your SDK Language</h4>
       <div className="form-group">
-        <SDKLanguageSelector
-          value={form.watch("languages")}
-          setValue={(languages) => {
+        <SDKLanguageSelect
+          size="md"
+          value={form.watch("languages")[0]}
+          setValue={(language) => {
             if (connection) return;
-            form.setValue("languages", languages);
+            form.setValue("languages", [language]);
           }}
-          limitLanguages={["react", "javascript", "nodejs", "nocode-other"]}
-          includeOther={false}
-          skipLabel
-          hideShowAllLanguages={false}
+          groups={typeLanguageGroups({
+            limit: ["react", "javascript", "nodejs", "nocode-other"],
+          })}
         />
       </div>
       <div>

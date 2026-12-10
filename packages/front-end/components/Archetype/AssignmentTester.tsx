@@ -14,7 +14,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
 import ArchetypeResults from "@/components/Archetype/ArchetypeResults";
 import AttributeForm from "@/components/Archetype/AttributeForm";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useArchetype } from "@/hooks/useArchetype";
@@ -471,17 +471,17 @@ export default function AssignmentTester({
               header="Save Archetype"
             />
           ) : (
-            <Modal
+            <ModalStandard
               trackingEventModalType=""
               open={true}
+              header="Archetypes"
               close={() => setOpenArchetypeModal(null)}
+              closeCta="Close"
             >
-              <div className="p-3">
-                Archetypes allow you to set up user attribute traits to test how
-                features will be applied to your real users. This feature is
-                part of our Pro or Enterprise plans.
-              </div>
-            </Modal>
+              Archetypes allow you to set up user attribute traits to test how
+              features will be applied to your real users. This feature is part
+              of our Pro or Enterprise plans.
+            </ModalStandard>
           )}
         </>
       )}

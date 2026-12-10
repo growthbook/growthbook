@@ -32,8 +32,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import VariationUsersTable from "@/components/Experiment/TabbedPage/VariationUsersTable";
 import Callout from "@/ui/Callout";
 import { useUser } from "@/services/UserContext";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import MetricDrilldownOverview from "@/components/MetricDrilldown/MetricDrilldownOverview";
 
 // ---------------------------------------------------------------------------
@@ -410,10 +409,10 @@ function SafeRolloutMetricDrilldownModal({
   );
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
       header={<MetricName metric={metric} officialBadgePosition="right" />}
-      subHeader={
+      subheader={
         metric.description ? (
           <Text as="div" size="sm" color="text-mid">
             {metric.description}
@@ -422,9 +421,12 @@ function SafeRolloutMetricDrilldownModal({
       }
       close={close}
       size="max"
-      cta="Close"
-      submit={close}
-      autoFocusSelector=""
+      closeCta="Close"
+      // Nothing to type into, so focus the dialog rather than the first control.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement | null)?.focus();
+      }}
       trackingEventModalType="safe-rollout-metric-drilldown"
     >
       <MetricDrilldownOverview
@@ -459,7 +461,7 @@ function SafeRolloutMetricDrilldownModal({
         labelMaxWidth={120}
         oneSided
       />
-    </Modal>
+    </ModalStandard>
   );
 }
 

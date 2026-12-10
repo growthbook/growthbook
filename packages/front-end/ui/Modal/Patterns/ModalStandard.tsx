@@ -29,7 +29,12 @@ export type Props = TrackingEventModalProps & {
   // Full-bleed strip between the body and the footer, e.g. a ModalWarningBanner.
   aboveFooterContent?: ReactNode;
   close: () => void;
-  closeCta?: string;
+  // Fixed between the header and the scrolling body, e.g. a tab bar.
+  aboveBody?: ReactNode;
+  // Edge to edge, for a takeover whose children lay out their own panes.
+  flushBody?: boolean;
+  // null removes the Close button.
+  closeCta?: string | null;
   children: ReactNode;
 };
 

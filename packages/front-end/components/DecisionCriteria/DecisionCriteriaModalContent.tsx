@@ -1,6 +1,5 @@
 import { FC, ReactNode } from "react";
 import { Box, Flex, IconButton, Separator, Text } from "@radix-ui/themes";
-import { FaPlusCircle } from "react-icons/fa";
 import {
   PiArrowDown,
   PiArrowUp,
@@ -9,6 +8,7 @@ import {
   PiMinusCircle,
   PiTrash,
 } from "react-icons/pi";
+import { AddConditionButton } from "@/components/Features/TargetingConditionsCard";
 import { Select, SelectItem } from "@/ui/Select";
 import Field from "@/components/Forms/Field";
 import Metadata from "@/ui/Metadata";
@@ -230,12 +230,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
   }
 
   // Handle add rule click with propagation prevention
-  const handleAddRuleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    addRule();
-  };
-
   return (
     <Flex direction="column" gap="2">
       <Flex direction="column" gap="1">
@@ -418,23 +412,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
           ))}
 
           <Flex justify="start" mt="1" mb="1">
-            <Text
-              as="span"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                addCondition(rule.key);
-              }}
-              color="purple"
-              style={{
-                cursor: "pointer",
-              }}
-            >
-              <Flex align="center" gap="1">
-                <FaPlusCircle size={10} />
-                <span>Add condition</span>
-              </Flex>
-            </Text>
+            <AddConditionButton onClick={() => addCondition(rule.key)} />
           </Flex>
 
           <Flex gap="4" align="center" width="100%">
@@ -468,19 +446,7 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
         </Flex>
       ))}
       <Flex justify="start" mt="1" mb="1">
-        <Text
-          as="span"
-          onClick={handleAddRuleClick}
-          color="purple"
-          style={{
-            cursor: "pointer",
-          }}
-        >
-          <Flex align="center" gap="1">
-            <FaPlusCircle size={10} />
-            <span>Add rule</span>
-          </Flex>
-        </Text>
+        <AddConditionButton onClick={addRule}>Add rule</AddConditionButton>
       </Flex>
 
       <Flex direction="column" gap="1" className="appbox bg-light p-2 mb-0">

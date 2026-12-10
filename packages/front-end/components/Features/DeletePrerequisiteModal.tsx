@@ -5,7 +5,7 @@ import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import { isActiveDraftStatus } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import track, { entityTrackingHash } from "@/services/track";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import DraftSelectorForChanges, {
   DraftMode,
 } from "@/components/Features/DraftSelectorForChanges";
@@ -47,7 +47,7 @@ export default function DeletePrerequisiteModal({
   );
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="delete-prerequisite"
       header="Delete Prerequisite"
       size="lg"
@@ -91,6 +91,6 @@ export default function DeletePrerequisiteModal({
         />
         <p>Are you sure you want to delete this prerequisite?</p>
       </Box>
-    </Modal>
+    </ModalStandard>
   );
 }

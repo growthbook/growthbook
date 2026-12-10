@@ -25,7 +25,7 @@ import { useConstantLinkify } from "@/components/Constants/useConstantLinkify";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { parseFeatureResult } from "@/hooks/useArchetype";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import ScrollArea from "@/ui/ScrollArea";
@@ -362,14 +362,13 @@ export default function ValueDisplay({
         </ScrollArea>
       </CornerActions>
       {modalOpen && (
-        <Modal
+        <ModalStandard
           header={fullscreenHeader}
           open={modalOpen}
           close={() => setModalOpen(false)}
           trackingEventModalType=""
-          size="max"
-          sizeY="max"
-          secondaryCTA={
+          size="fill"
+          secondaryAction={
             copySuccess ? (
               <Button style={{ width: 100 }} icon={<PiCheck />} color="gray">
                 Copied
@@ -401,7 +400,7 @@ export default function ValueDisplay({
             lineHeight={lineHeight}
             multiline={multiline}
           />
-        </Modal>
+        </ModalStandard>
       )}
     </>
   );

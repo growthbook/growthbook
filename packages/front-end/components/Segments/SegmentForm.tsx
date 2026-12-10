@@ -2,16 +2,17 @@ import { FC, useMemo, useState } from "react";
 import { MAX_DESCRIPTION_LENGTH } from "shared/constants";
 import { SegmentInterface } from "shared/types/segment";
 import { useForm } from "react-hook-form";
-import { FaExternalLinkAlt } from "react-icons/fa";
 import { PiArrowRight } from "react-icons/pi";
 import { isProjectListValidForProject } from "shared/util";
+import { Box, Flex } from "@radix-ui/themes";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import { validateSQL } from "@/services/datasources";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -20,6 +21,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import SelectOwner from "@/components/Owner/SelectOwner";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 import FactSegmentForm from "./FactSegmentForm";
 
 export type CursorData = {
@@ -123,6 +125,7 @@ const SegmentForm: FC<{
     );
   }
 
+  const flush = { marginBottom: 0 };
   return (
     <>
       {sqlOpen && datasource && (
@@ -139,7 +142,7 @@ const SegmentForm: FC<{
           save={async (sql) => form.setValue("sql", sql)}
         />
       )}
-      <Modal
+      <ModalStandard
         trackingEventModalType=""
         close={close}
         open={true}
@@ -147,7 +150,7 @@ const SegmentForm: FC<{
         ctaEnabled={!isReadOnly}
         cta={current.id ? "Update Segment" : "Create Segment"}
         header={current.id ? "Edit Segment" : "New Segment"}
-        submit={form.handleSubmit(async (value) => {
+        submit={validatedSubmit(form, async (value) => {
           if (supportsSQL) {
             validateSQL(value.sql, [value.userIdType, "date"]);
           }
@@ -184,80 +187,81 @@ const SegmentForm: FC<{
           mutateDefinitions({});
         })}
       >
-        {!current.id && factTables.length > 0 ? (
-          <Callout
-            status="info"
-            action={
-              <Button
-                color="inherit"
-                icon={<PiArrowRight />}
-                iconPosition="right"
-                onClick={() => setCreateFactSegment(true)}
-              >
-                Use Fact Tables
-              </Button>
-            }
-          >
-            Want to use Fact Tables to create your segments instead?
-          </Callout>
-        ) : null}
-        <Field
-          size="legacy"
-          label="Name"
-          required
-          {...form.register("name")}
-          disabled={isReadOnly}
-        />
-        <SelectOwner
-          disabled={isReadOnly}
-          value={form.watch("owner")}
-          onChange={(v) => form.setValue("owner", v)}
-        />
-        <Field
-          size="legacy"
-          label="Description"
-          maxLength={MAX_DESCRIPTION_LENGTH}
-          {...form.register("description")}
-          textarea
-          disabled={isReadOnly}
-        />
-        <SelectField
-          size="legacy"
-          label="Data Source"
-          required
-          value={form.watch("datasource")}
-          disabled={!!current.id || isReadOnly}
-          onChange={(v) => {
-            form.setValue("datasource", v);
-            // When a new data source is selected, update the projects so they equal the data source's project list
-            const newDataSourceObj = getDatasourceById(v);
-            form.setValue("projects", newDataSourceObj?.projects || []);
-          }}
-          placeholder="Choose one..."
-          options={filteredDatasources.map((d) => ({
-            value: d.id,
-            label: `${d.name}${d.description ? ` — ${d.description}` : ""}`,
-          }))}
-          className="portal-overflow-ellipsis"
-        />
-        {datasource?.properties?.userIds && (
-          <SelectField
-            size="legacy"
-            label="Identifier Type"
+        <Flex direction="column" gap="4">
+          {!current.id && factTables.length > 0 ? (
+            <Callout
+              status="info"
+              action={
+                <Button
+                  color="inherit"
+                  icon={<PiArrowRight />}
+                  iconPosition="right"
+                  onClick={() => setCreateFactSegment(true)}
+                >
+                  Use Fact Tables
+                </Button>
+              }
+            >
+              Want to use Fact Tables to create your segments instead?
+            </Callout>
+          ) : null}
+          <Field
+            label="Name"
             required
+            {...form.register("name")}
             disabled={isReadOnly}
-            value={userIdType}
-            onChange={(v) => form.setValue("userIdType", v)}
-            options={(datasource?.settings?.userIdTypes || []).map((t) => {
-              return {
-                label: t.userIdType,
-                value: t.userIdType,
-              };
-            })}
+            containerStyle={flush}
           />
-        )}
-        {projects?.length > 0 && (
-          <div className="form-group">
+          <SelectOwner
+            disabled={isReadOnly}
+            value={form.watch("owner")}
+            onChange={(v) => form.setValue("owner", v)}
+            containerStyle={flush}
+          />
+          <Field
+            label="Description"
+            maxLength={MAX_DESCRIPTION_LENGTH}
+            {...form.register("description")}
+            textarea
+            disabled={isReadOnly}
+            containerStyle={flush}
+          />
+          <SelectField
+            label="Data Source"
+            required
+            value={form.watch("datasource")}
+            disabled={!!current.id || isReadOnly}
+            onChange={(v) => {
+              form.setValue("datasource", v);
+              // When a new data source is selected, update the projects so they equal the data source's project list
+              const newDataSourceObj = getDatasourceById(v);
+              form.setValue("projects", newDataSourceObj?.projects || []);
+            }}
+            placeholder="Choose one..."
+            options={filteredDatasources.map((d) => ({
+              value: d.id,
+              label: `${d.name}${d.description ? ` — ${d.description}` : ""}`,
+            }))}
+            className="portal-overflow-ellipsis"
+            containerStyle={flush}
+          />
+          {datasource?.properties?.userIds && (
+            <SelectField
+              label="Identifier Type"
+              required
+              disabled={isReadOnly}
+              value={userIdType}
+              onChange={(v) => form.setValue("userIdType", v)}
+              options={(datasource?.settings?.userIdTypes || []).map((t) => {
+                return {
+                  label: t.userIdType,
+                  value: t.userIdType,
+                };
+              })}
+              containerStyle={flush}
+            />
+          )}
+          {projects?.length > 0 && (
             <MultiSelectField
               legacyHeight
               label={
@@ -277,46 +281,41 @@ const SegmentForm: FC<{
               onChange={(v) => form.setValue("projects", v)}
               customClassName="label-overflow-ellipsis"
               helpText="Assign this segment to specific projects"
+              containerStyle={flush}
             />
-          </div>
-        )}
-        {supportsSQL ? (
-          <div className="form-group">
-            <label>Query</label>
-            {sql && <Code language="sql" code={sql} expandable={true} />}
-            <div>
-              <button
-                className="btn btn-outline-primary"
-                type="button"
-                disabled={isReadOnly}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setSqlOpen(true);
-                }}
-              >
-                {sql ? "Edit" : "Add"} SQL <FaExternalLinkAlt />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <Field
-            size="legacy"
-            label="Event Condition"
-            required
-            {...form.register("sql")}
-            textarea
-            minRows={3}
-            disabled={isReadOnly}
-            placeholder={"event.properties.$browser === 'Chrome'"}
-            helpText={
-              <>
-                Javascript condition used to filter events. Has access to an{" "}
-                <code>event</code> variable.
-              </>
-            }
-          />
-        )}
-      </Modal>
+          )}
+          {supportsSQL ? (
+            <Box>
+              <label>Query</label>
+              {sql && <Code language="sql" code={sql} expandable={true} />}
+              <Box>
+                <EditSqlButton
+                  hasSql={!!sql}
+                  disabled={isReadOnly}
+                  onClick={() => setSqlOpen(true)}
+                />
+              </Box>
+            </Box>
+          ) : (
+            <Field
+              label="Event Condition"
+              required
+              {...form.register("sql")}
+              textarea
+              minRows={3}
+              disabled={isReadOnly}
+              containerStyle={flush}
+              placeholder={"event.properties.$browser === 'Chrome'"}
+              helpText={
+                <>
+                  Javascript condition used to filter events. Has access to an{" "}
+                  <code>event</code> variable.
+                </>
+              }
+            />
+          )}
+        </Flex>
+      </ModalStandard>
     </>
   );
 };

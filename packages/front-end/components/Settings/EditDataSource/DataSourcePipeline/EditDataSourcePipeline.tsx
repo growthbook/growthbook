@@ -17,7 +17,9 @@ import MultiSelectField from "@/ui/MultiSelectField";
 import { useExperiments } from "@/hooks/useExperiments";
 import PipelineValidationResultsView from "@/enterprise/components/DataPipeline/PipelineValidationResults";
 import { useDataSourcePipelineSettingsValidation } from "@/enterprise/components/DataPipeline/useDataSourcePipelineSettingsValidation";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import Callout from "@/ui/Callout";
 import RadioGroup from "@/ui/RadioGroup";
 import PipelineModeSelector from "./PipelineModeSelector";
@@ -131,10 +133,10 @@ export const EditDataSourcePipeline = ({
   const handleSubmit = async () => {
     const validPermissions = await validatePipelinePermissions();
     if (!validPermissions) {
-      return;
+      throw new StopSubmit();
     }
 
-    await form.handleSubmit(async (formValues) => {
+    await validatedSubmit(form, async (formValues) => {
       const copy = cloneDeep<DataSourceInterfaceWithParams>(dataSource);
       const optInIds = formValues.incrementalOptInExperimentIds;
       copy.settings.pipelineSettings = {
@@ -158,99 +160,82 @@ export const EditDataSourcePipeline = ({
             : undefined,
       };
       await onSave(copy);
-      onCancel();
     })();
   };
 
   return (
-    <Modal
+    <ModalStandard
       open={true}
-      header={
-        <Text
-          size="5"
-          weight="bold"
-          style={{ color: "var(--color-text-high)" }}
-        >
-          Edit Pipeline Settings
-        </Text>
-      }
-      showHeaderCloseButton={false}
-      bodyClassName="p-0 pb-2 pr-4 ml-0 mx-0"
+      header="Edit Pipeline Settings"
       trackingEventModalType="edit-data-source-pipeline"
       close={onCancel}
       submit={handleSubmit}
-      autoCloseOnSubmit={false}
-      borderlessHeader={true}
       cta={validateBeforeSaving ? "Validate & Save" : "Save"}
       size="lg"
-      includeCloseCta={true}
-      closeCta="Cancel"
     >
-      <Box mt="4" mb="4" mx="4">
-        <Flex direction="column" gap="6">
-          <Flex direction="column" gap="3">
-            <Text size="3" style={{ color: "var(--color-text-mid)" }}>
-              Configure write permissions for GrowthBook in order to improve the
-              performance of experiment queries, including incremental refresh.
-            </Text>
-            <PipelineModeSelector
-              value={form.watch("mode")}
-              setValue={(value) => form.setValue("mode", value)}
-              dataSourceType={dataSource.type}
-            />
-          </Flex>
-
-          {form.watch("mode") !== "disabled" ? (
-            <>
-              <Separator size="4" />
-              <DestinationInputs form={form} pathNames={pathNames} />
-            </>
-          ) : null}
-
-          {form.watch("mode") === "ephemeral" ? (
-            <EphemeralRetentionInputs form={form} />
-          ) : null}
-
-          {form.watch("mode") === "incremental" ? (
-            <>
-              <IncrementalScopeSelector
-                form={form}
-                experimentOptions={experimentOptions}
-              />
-            </>
-          ) : null}
-
-          {form.watch("mode") !== "disabled" &&
-          form.watch("mode") !== "incremental" &&
-          supportsIncremental ? (
-            <>
-              <Separator size="4" />
-              <IncrementalOptInSelector
-                form={form}
-                experimentOptions={experimentOptions}
-              />
-            </>
-          ) : null}
-
-          {form.watch("mode") !== "disabled" && (
-            <>
-              <ValidatePermissionsCheckbox
-                value={validateBeforeSaving}
-                setValue={setValidateBeforeSaving}
-              />
-
-              {validationResults && !allValidationsSucceeded && (
-                <ValidationResultsSection
-                  validationError={validationError}
-                  validationResults={validationResults}
-                  validationTableName={validationTableName}
-                />
-              )}
-            </>
-          )}
+      <Flex direction="column" gap="6">
+        <Flex direction="column" gap="3">
+          <Text size="3" style={{ color: "var(--color-text-mid)" }}>
+            Configure write permissions for GrowthBook in order to improve the
+            performance of experiment queries, including incremental refresh.
+          </Text>
+          <PipelineModeSelector
+            value={form.watch("mode")}
+            setValue={(value) => form.setValue("mode", value)}
+            dataSourceType={dataSource.type}
+          />
         </Flex>
-      </Box>
-    </Modal>
+
+        {form.watch("mode") !== "disabled" ? (
+          <>
+            <Separator size="4" />
+            <DestinationInputs form={form} pathNames={pathNames} />
+          </>
+        ) : null}
+
+        {form.watch("mode") === "ephemeral" ? (
+          <EphemeralRetentionInputs form={form} />
+        ) : null}
+
+        {form.watch("mode") === "incremental" ? (
+          <>
+            <IncrementalScopeSelector
+              form={form}
+              experimentOptions={experimentOptions}
+            />
+          </>
+        ) : null}
+
+        {form.watch("mode") !== "disabled" &&
+        form.watch("mode") !== "incremental" &&
+        supportsIncremental ? (
+          <>
+            <Separator size="4" />
+            <IncrementalOptInSelector
+              form={form}
+              experimentOptions={experimentOptions}
+            />
+          </>
+        ) : null}
+
+        {form.watch("mode") !== "disabled" && (
+          <>
+            <ValidatePermissionsCheckbox
+              value={validateBeforeSaving}
+              setValue={setValidateBeforeSaving}
+            />
+
+            {validationResults && !allValidationsSucceeded && (
+              <ValidationResultsSection
+                validationError={validationError}
+                validationResults={validationResults}
+                validationTableName={validationTableName}
+              />
+            )}
+          </>
+        )}
+      </Flex>
+    </ModalStandard>
   );
 };
 

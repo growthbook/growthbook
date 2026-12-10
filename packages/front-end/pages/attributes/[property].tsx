@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Flex, IconButton } from "@radix-ui/themes";
 import { BsThreeDotsVertical } from "react-icons/bs";
-import { FaQuestionCircle } from "react-icons/fa";
+import { PiInfo } from "react-icons/pi";
 import ReferencesLink from "@/components/References/ReferencesLink";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -16,9 +16,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import AttributeModal from "@/components/Features/AttributeModal";
 import IdentifierModal from "@/components/Features/IdentifierModal";
 import ProjectBadges from "@/components/ProjectBadges";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Callout from "@/ui/Callout";
-import Frame from "@/ui/Frame";
+import SectionFrame from "@/components/SectionFrame";
 import DataList from "@/ui/DataList";
 import { useCustomFields } from "@/hooks/useCustomFields";
 import { filterCustomFieldsForSectionAndProjects } from "@/services/customFields";
@@ -37,7 +37,7 @@ import {
   ConvertToAttributeItem,
 } from "@/components/Features/AttributeRowMenu";
 import { IDENTIFIER_DATA_TYPES } from "@/components/Features/AttributeFormLayout";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 
 export default function AttributeDetailPage() {
   const router = useRouter();
@@ -114,7 +114,7 @@ export default function AttributeDetailPage() {
   return (
     <>
       {showReferencesModal && (
-        <Modal
+        <ModalStandard
           open={true}
           header={`References: ${attribute.property}`}
           close={() => setShowReferencesModal(false)}
@@ -126,7 +126,7 @@ export default function AttributeDetailPage() {
             experiments={referencingExperiments}
             conditionGroups={referencingSavedGroups}
           />
-        </Modal>
+        </ModalStandard>
       )}
       {showEditModal &&
         (attribute.hashAttribute ? (
@@ -167,12 +167,12 @@ export default function AttributeDetailPage() {
         />
       )}
       {showDeleteModal && (
-        <Modal
+        <ModalStandard
           open={true}
           header="Delete Attribute"
           close={() => setShowDeleteModal(false)}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           trackingEventModalType=""
           submit={async () => {
             const response = await apiCall<{
@@ -193,14 +193,18 @@ export default function AttributeDetailPage() {
             router.push("/attributes");
           }}
         >
-          <p>
-            Are you sure you want to delete the{" "}
-            {attribute.hashAttribute ? "identifier " : ""}
-            {attribute.datatype} attribute:{" "}
-            <code className="font-weight-bold">{attribute.property}</code>?
-          </p>
-          <p>This action cannot be undone.</p>
-        </Modal>
+          <Flex direction="column" gap="3">
+            <Text as="p" mb="0">
+              Are you sure you want to delete the{" "}
+              {attribute.hashAttribute ? "identifier " : ""}
+              {attribute.datatype} attribute:{" "}
+              <code className="font-weight-bold">{attribute.property}</code>?
+            </Text>
+            <Text as="p" mb="0">
+              This action cannot be undone.
+            </Text>
+          </Flex>
+        </ModalStandard>
       )}
       <PageHead
         breadcrumb={[
@@ -307,10 +311,14 @@ export default function AttributeDetailPage() {
               Identifier:{" "}
               <strong>{attribute.hashAttribute ? "Yes" : "No"}</strong>
               {attribute.hashAttribute && (
-                <Tooltip body="Any attribute that uniquely identifies a user, account, device, or similar.">
-                  <FaQuestionCircle
-                    className="ml-1"
-                    style={{ position: "relative", top: "-1px" }}
+                <Tooltip content="Any attribute that uniquely identifies a user, account, device, or similar">
+                  <PiInfo
+                    aria-label="About identifiers"
+                    style={{
+                      marginLeft: 4,
+                      verticalAlign: "-2px",
+                      color: "var(--slate-9)",
+                    }}
                   />
                 </Tooltip>
               )}
@@ -339,57 +347,42 @@ export default function AttributeDetailPage() {
           </Callout>
         )}
 
-        <Box mb="4">
-          <Frame>
-            <div className="mh-350px" style={{ overflowY: "auto" }}>
-              <MarkdownInlineEdit
-                value={attribute.description || ""}
-                save={async (description) => {
-                  const payload = { ...attribute, description };
-                  // Backend expects specific types or omitted, not null
-                  if (payload.archived === null) delete payload.archived;
-                  if (payload.hashAttribute === null)
-                    delete payload.hashAttribute;
-                  if (payload.tags === null) delete payload.tags;
-                  if (payload.projects === null) delete payload.projects;
-                  if (payload.format === null) delete payload.format;
-                  if (payload.enum === null) delete payload.enum;
-                  if (payload.disableEqualityConditions === null)
-                    delete payload.disableEqualityConditions;
-                  if (payload.customFields === null)
-                    delete payload.customFields;
-                  await apiCall("/attribute", {
-                    method: "PUT",
-                    body: JSON.stringify(payload),
-                  });
-                  await refreshOrganization();
-                }}
-                canCreate={canEdit}
-                canEdit={canEdit}
-                label="description"
-                header="Description"
-                headerClassName="h4"
-                containerClassName="mb-1"
-              />
-            </div>
-          </Frame>
-        </Box>
+        <MarkdownInlineEdit
+          value={attribute.description || ""}
+          save={async (description) => {
+            const payload = { ...attribute, description };
+            // Backend expects specific types or omitted, not null
+            if (payload.archived === null) delete payload.archived;
+            if (payload.hashAttribute === null) delete payload.hashAttribute;
+            if (payload.tags === null) delete payload.tags;
+            if (payload.projects === null) delete payload.projects;
+            if (payload.format === null) delete payload.format;
+            if (payload.enum === null) delete payload.enum;
+            if (payload.disableEqualityConditions === null)
+              delete payload.disableEqualityConditions;
+            if (payload.customFields === null) delete payload.customFields;
+            await apiCall("/attribute", {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            });
+            await refreshOrganization();
+          }}
+          canCreate={canEdit}
+          canEdit={canEdit}
+          label="description"
+          header="Description"
+        />
 
         {attributeCustomFields.length > 0 && (
-          <Box mb="4">
-            <Frame>
-              <Heading as="h4" size="sm" mb="3">
-                Additional Fields
-              </Heading>
-              <DataList
-                data={customFieldDataListItems(
-                  attributeCustomFields,
-                  attribute.customFields,
-                )}
-                maxColumns={3}
-              />
-            </Frame>
-          </Box>
+          <SectionFrame title="Additional fields">
+            <DataList
+              data={customFieldDataListItems(
+                attributeCustomFields,
+                attribute.customFields,
+              )}
+              maxColumns={3}
+            />
+          </SectionFrame>
         )}
       </div>
     </>

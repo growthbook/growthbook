@@ -5,7 +5,6 @@ import { Flex } from "@radix-ui/themes";
 import { getApiBaseUrl } from "@/components/Features/CodeSnippetModal";
 import ProxyTestButton from "@/components/Features/SDKConnections/ProxyTestButton";
 import WebhookErrorDetails from "@/components/Features/SDKConnections/WebhookErrorDetails";
-import { languageMapping } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import CopyableCode from "@/components/Settings/CopyableCode";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { isCloud } from "@/services/env";
@@ -17,13 +16,6 @@ import Badge from "@/ui/Badge";
 const PROXIED = "Requests are routed through your GrowthBook Proxy.";
 const PROXY_FROM_ENV =
   "Set for the whole instance by the PROXY_ENABLED and PROXY_HOST_PUBLIC environment variables, not on this SDK Connection.";
-
-// What an SDK's configuration names it, as the implementation instructions do.
-export function configSettingsTitle(connection: SDKConnectionInterface) {
-  const language = connection.languages[0];
-  const mapping = language ? languageMapping[language] : undefined;
-  return `${mapping ? mapping.docLabel || mapping.label : "SDK"} Config Settings`;
-}
 
 // A value and what goes with it. In a flex row, not a line of text, so it
 // shares the label's baseline exactly.

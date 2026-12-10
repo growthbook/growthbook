@@ -1,6 +1,6 @@
 import { ReactElement } from "react";
 import { FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
-import { teal, red } from "@radix-ui/colors";
+import { teal, red, slate } from "@radix-ui/colors";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Callout from "@/ui/Callout";
 
@@ -10,18 +10,39 @@ export default function ConnectionStatus({
   errorTxt,
   refresh,
   canRefresh,
+  vertical,
 }: {
   connected: boolean;
   error?: boolean;
   errorTxt?: string;
   refresh?: ReactElement;
   canRefresh: boolean;
+  // Stacked between its nodes, on a break in the line between them.
+  vertical?: boolean;
 }) {
+  const showRefresh = canRefresh && !!refresh;
+  const line = (
+    <div
+      style={{
+        height: 16,
+        width: 0,
+        margin: "0 auto",
+        borderLeft: `1px ${connected ? "solid" : "dashed"} ${
+          connected ? teal.teal11 : slate.slate7
+        }`,
+      }}
+    />
+  );
   return (
     <div
-      className="mx-3 text-center"
-      style={{ zIndex: 10, marginTop: -12, whiteSpace: "nowrap" }}
+      className={vertical ? "text-center" : "mx-3 text-center"}
+      style={{
+        zIndex: 10,
+        marginTop: vertical ? 0 : -12,
+        whiteSpace: "nowrap",
+      }}
     >
+      {vertical ? <div style={{ marginBottom: 4 }}>{line}</div> : null}
       {connected ? (
         <>
           <span className="text-success" style={{ color: teal.teal11 }}>
@@ -66,9 +87,16 @@ export default function ConnectionStatus({
           )}
         </>
       )}
-      <div style={{ marginTop: 24, textAlign: "center" }}>
-        {canRefresh && refresh ? refresh : <>&nbsp;</>}
-      </div>
+      {vertical ? (
+        <>
+          {showRefresh ? <div>{refresh}</div> : null}
+          <div style={{ marginTop: 4 }}>{line}</div>
+        </>
+      ) : (
+        <div style={{ marginTop: 24, textAlign: "center" }}>
+          {showRefresh ? refresh : <>&nbsp;</>}
+        </div>
+      )}
     </div>
   );
 }

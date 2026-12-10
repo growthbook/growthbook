@@ -29,8 +29,8 @@ import ErrorDisplay from "../ErrorDisplay";
 import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
 
-// "max" and "fill" are not steps on the t-shirt scale; both fill the viewport
-// ("fill" with no chrome at all).
+// "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
+// the viewport, "fill" takes it over edge to edge.
 export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | "fill";
 
 // "gutter" leaves the content box unpadded so Modal.Body's scrollbar sits at
@@ -66,7 +66,7 @@ function getMaxWidth(size: Size) {
     case "max":
       return "95vw";
     case "fill":
-      return "calc(100vw - 32px)";
+      return "100vw";
   }
 }
 
@@ -260,7 +260,7 @@ function Root({
           styles.content,
           // Radix's scrolling wrapper is padded; at this height that overflows
           // the viewport, so global-radix-overrides drops it.
-          size === "max" && "rt-DialogContent--max",
+          (size === "max" || size === "fill") && "rt-DialogContent--max",
           (size === "max" || size === "fill") && styles.tall,
           size === "fill" && styles.fill,
         )}
@@ -270,11 +270,7 @@ function Root({
         // Claim the height too, so the body sizes against the viewport.
         height={size === "max" ? "95vh" : undefined}
         maxHeight={
-          size === "max"
-            ? "95vh"
-            : size === "fill"
-              ? "calc(100vh - 32px)"
-              : "85vh"
+          size === "max" ? "95vh" : size === "fill" ? "100dvh" : "85vh"
         }
         {...ariaDescribedBy}
         onOpenAutoFocus={onOpenAutoFocus}
@@ -365,8 +361,31 @@ function Description({ children }: { children: ReactNode }) {
 // so ModalForm consumers get error handling for free.
 // ---------------------------------------------------------------------------
 
-function Body({ children }: { children: ReactNode }) {
+function Body({
+  children,
+  flush = false,
+}: {
+  children: ReactNode;
+  // Edge to edge under a rule, filling the modal; the children lay out and
+  // scroll their own panes, e.g. an editor beside a sidebar.
+  flush?: boolean;
+}) {
   const { bodyRef, error, errorDetails } = useModalContext();
+  if (flush) {
+    return (
+      <Flex direction="column" flexGrow="1" minHeight="0" mt="5" ref={bodyRef}>
+        <Separator size="4" />
+        {error && (
+          <Box pt="4" style={{ paddingInline: "var(--modal-gutter)" }}>
+            <ErrorDisplay error={error} details={errorDetails} />
+          </Box>
+        )}
+        <Flex direction="column" flexGrow="1" minHeight="0">
+          {children}
+        </Flex>
+      </Flex>
+    );
+  }
   return (
     <ScrollArea
       type="auto"

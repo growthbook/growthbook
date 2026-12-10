@@ -9,7 +9,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import ShareModal from "@/components/Share/ShareModal";
 import ConfirmModal from "@/components/ConfirmModal";
 import { useAuth } from "@/services/auth";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Text from "@/ui/Text";
 import CopyToClipboard from "@/components/CopyToClipboard";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -285,33 +286,30 @@ const PresentationPage = (): React.ReactElement => {
         }}
       />
       {sharableLinkModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           open={true}
-          header={"Sharable link"}
+          header="Sharable link"
           close={() => setSharableLinkModal(false)}
+          closeCta="Close"
           size="md"
         >
-          <div className="text-center">
-            <div className="text-center mb-2">
-              <CopyToClipboard
-                text={`${window.location.origin}${sharableLink}?printMode=true`}
-                label="Print view"
-                className="justify-content-center"
-              />
-            </div>
-            <div className="text-center mb-2">
-              <CopyToClipboard
-                text={`${window.location.origin}${sharableLink}`}
-                label="Full presentation"
-                className="justify-content-center"
-              />
-            </div>
-            <small className="text-muted text-center">
+          <Flex direction="column" align="center" gap="3">
+            <CopyToClipboard
+              text={`${window.location.origin}${sharableLink}?printMode=true`}
+              label="Print view"
+              className="justify-content-center"
+            />
+            <CopyToClipboard
+              text={`${window.location.origin}${sharableLink}`}
+              label="Full presentation"
+              className="justify-content-center"
+            />
+            <Text size="sm" color="text-low" align="center">
               (Users will need an account on your organization to view)
-            </small>
-          </div>
-        </Modal>
+            </Text>
+          </Flex>
+        </ModalStandard>
       )}
       {deleteError}
     </>

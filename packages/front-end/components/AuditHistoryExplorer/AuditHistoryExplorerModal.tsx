@@ -9,7 +9,7 @@ import { auditUserToEventUser } from "shared/validators";
 import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
 import Link from "@/ui/Link";
 import EventUser from "@/components/Avatar/EventUser";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -279,26 +279,27 @@ export default function AuditHistoryExplorerModal<T>({
   const auditEntries = useAuditEntries<T>(config, entityId);
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="audit-history-explorer"
       open={true}
       header={`${entityName} Audit History`}
       close={onClose}
-      hideCta
-      includeCloseCta
       closeCta="Close"
-      size="max"
-      sizeY="max"
-      bodyClassName="p-0"
+      size="fill"
+      flushBody
     >
       <Tabs
         defaultValue="explore"
-        style={{ display: "flex", flexDirection: "column", height: "100%" }}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+        }}
       >
         <Box
-          px="3"
-          pt="2"
           style={{
+            paddingInline: "var(--modal-gutter)",
             borderBottom: "1px solid var(--gray-5)",
             flexShrink: 0,
             boxShadow:
@@ -330,11 +331,15 @@ export default function AuditHistoryExplorerModal<T>({
         </TabsContent>
         <TabsContent
           value="raw"
-          style={{ flex: 1, overflow: "auto", padding: "16px" }}
+          style={{
+            flex: 1,
+            overflow: "auto",
+            padding: "var(--space-4) var(--modal-gutter)",
+          }}
         >
           <RawAuditLogTab<T> auditEntries={auditEntries} />
         </TabsContent>
       </Tabs>
-    </Modal>
+    </ModalStandard>
   );
 }

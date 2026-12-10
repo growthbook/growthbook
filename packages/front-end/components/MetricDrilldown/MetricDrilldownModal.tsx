@@ -25,7 +25,7 @@ import {
   ExperimentReportVariation,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import {
   ExperimentTableRow,
   getHonoredPrecomputedUnitDimensionIds,
@@ -588,25 +588,15 @@ const MetricDrilldownModal = ({
 
   return (
     <Tabs defaultValue={initialTab}>
-      <Modal
+      <ModalStandard
         open={true}
-        close={close}
-        borderlessHeader={true}
-        backgroundlessHeader={true}
-        headerClassName={styles.metricDrilldownModalHeader}
-        bodyClassName={styles.metricDrilldownModalBody}
-        showHeaderCloseButton={false}
-        includeCloseCta={false}
-        dismissible
         header={
           <Flex align="center" gap="3">
-            <Text size="6" weight="bold">
-              <MetricName
-                metric={metric}
-                officialBadgePosition="right"
-                officialBadgeLeftGap={false}
-              />
-            </Text>
+            <MetricName
+              metric={metric}
+              officialBadgePosition="right"
+              officialBadgeLeftGap={false}
+            />
             <IconButton asChild variant="ghost" radius="full" size="2">
               <a
                 href={getMetricLink(metric.id)}
@@ -619,11 +609,16 @@ const MetricDrilldownModal = ({
             </IconButton>
           </Flex>
         }
-        subHeader={
-          <Box mt="-1">
+        close={close}
+        closeCta="Close"
+        size="fill"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        trackingEventModalType="metric-details"
+        trackingEventModalSource="results-table"
+        aboveBody={
+          <>
             {dimensionInfo ? (
               <Text
-                mb="-1"
                 size="4"
                 weight="medium"
                 style={{
@@ -639,7 +634,7 @@ const MetricDrilldownModal = ({
             ) : null}
             {metric.description ? (
               <Text
-                mt="3"
+                mt="2"
                 size="2"
                 style={{
                   color: "var(--color-text-mid)",
@@ -678,31 +673,27 @@ const MetricDrilldownModal = ({
               </TabsTrigger>
               <TabsTrigger value="debug">Stats Adjustments</TabsTrigger>
             </TabsList>
-          </Box>
+          </>
         }
-        size="max"
-        trackingEventModalType="metric-details"
-        trackingEventModalSource="results-table"
-        cta="Close"
-        submit={close}
-        autoFocusSelector=""
       >
-        <MetricDrilldownContext.Provider value={null}>
-          {effectiveSnapshot ? (
-            <LocalSnapshotProvider
-              experiment={experiment}
-              snapshot={effectiveSnapshot}
-              phase={effectivePhase}
-              dimension={effectiveDimension}
-              initialAnalysisSettings={parentAnalysisSettings}
-            >
+        <Box className={styles.metricDrilldownModalBody}>
+          <MetricDrilldownContext.Provider value={null}>
+            {effectiveSnapshot ? (
+              <LocalSnapshotProvider
+                experiment={experiment}
+                snapshot={effectiveSnapshot}
+                phase={effectivePhase}
+                dimension={effectiveDimension}
+                initialAnalysisSettings={parentAnalysisSettings}
+              >
+                <MetricDrilldownContent {...contentProps} />
+              </LocalSnapshotProvider>
+            ) : (
               <MetricDrilldownContent {...contentProps} />
-            </LocalSnapshotProvider>
-          ) : (
-            <MetricDrilldownContent {...contentProps} />
-          )}
-        </MetricDrilldownContext.Provider>
-      </Modal>
+            )}
+          </MetricDrilldownContext.Provider>
+        </Box>
+      </ModalStandard>
     </Tabs>
   );
 };

@@ -1,19 +1,15 @@
 import { ReactNode, useMemo, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import {
-  PiChartLine,
-  PiFlask,
-  PiMagnifyingGlass,
-  PiTable,
-} from "react-icons/pi";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { getMetricLink, isFactMetricId } from "shared/experiments";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import SegmentedControl from "@/ui/SegmentedControl";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import ProjectBadges from "@/components/ProjectBadges";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import Table, {
@@ -45,29 +41,7 @@ function matchesQuery(query: string, name: string, id: string) {
   );
 }
 
-function SectionIcon({ children }: { children: ReactNode }) {
-  return (
-    <Flex
-      align="center"
-      justify="center"
-      flexShrink="0"
-      style={{
-        width: 28,
-        height: 28,
-        borderRadius: "var(--radius-2)",
-        background: "var(--violet-a3)",
-        color: "var(--violet-11)",
-      }}
-    >
-      {children}
-    </Flex>
-  );
-}
-
 function ResourceSection({
-  sectionId,
-  title,
-  icon,
   total,
   filterPlaceholder,
   viewAllHref,
@@ -78,9 +52,6 @@ function ResourceSection({
   thirdColumn,
   rows,
 }: {
-  sectionId: string;
-  title: string;
-  icon: ReactNode;
   total: number;
   filterPlaceholder: string;
   viewAllHref: string;
@@ -98,37 +69,24 @@ function ResourceSection({
   );
 
   return (
-    <Frame
-      id={sectionId}
-      mb="0"
-      style={{ scrollMarginTop: "calc(var(--page-top-offset) + 24px)" }}
-    >
-      <Flex align="center" gap="3" wrap="wrap" mb="3">
-        <Flex align="center" gap="2">
-          <SectionIcon>{icon}</SectionIcon>
-          <Heading as="h3" size="sm" mb="0">
-            {title}
-          </Heading>
-          {!loading && !error ? (
-            <Badge label={String(total)} color="gray" />
-          ) : null}
-        </Flex>
-        <Flex align="center" gap="3" ml="auto" wrap="wrap">
-          {total > 0 ? (
-            <Box style={{ width: 220 }}>
-              <TextField
-                size="sm"
-                type="search"
-                placeholder={filterPlaceholder}
-                aria-label={filterPlaceholder}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                prepend={<PiMagnifyingGlass />}
-              />
-            </Box>
-          ) : null}
-          <Link href={viewAllHref}>{viewAllLabel}</Link>
-        </Flex>
+    <Box>
+      <Flex align="center" justify="between" gap="3" wrap="wrap" mb="3">
+        {total > 0 ? (
+          <Box flexGrow="1" maxWidth="260px">
+            <TextField
+              size="sm"
+              type="search"
+              placeholder={filterPlaceholder}
+              aria-label={filterPlaceholder}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              prepend={<PiMagnifyingGlass />}
+            />
+          </Box>
+        ) : (
+          <Box />
+        )}
+        <Link href={viewAllHref}>{viewAllLabel}</Link>
       </Flex>
 
       {loading ? (
@@ -145,13 +103,7 @@ function ResourceSection({
           </Button>
         </Text>
       ) : (
-        <Table
-          variant="list"
-          stickyHeader
-          roundedCorners
-          scrollX
-          maxHeight={320}
-        >
+        <Table variant="list" roundedCorners>
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Name</TableColumnHeader>
@@ -176,7 +128,7 @@ function ResourceSection({
           </TableBody>
         </Table>
       )}
-    </Frame>
+    </Box>
   );
 }
 
@@ -191,130 +143,120 @@ export default function ConnectedResources({
   experiments: ExperimentInterfaceStringDates[] | null;
   experimentsError?: string;
 }) {
-  const sections = [
-    {
-      id: "connected-fact-tables",
-      label: "Fact Tables",
-      count: factTables.length,
-    },
-    { id: "connected-metrics", label: "Metrics", count: metrics.length },
-    {
-      id: "connected-experiments",
-      label: "Experiments",
-      count: experimentsError ? undefined : experiments?.length,
-    },
-  ];
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const [section, setSection] = useState<
+    "factTables" | "metrics" | "experiments"
+  >("factTables");
+  const label = (name: string, count?: number) => (
+    <>
+      {name}
+      {count !== undefined ? (
+        <Text color="text-low" ml="1">
+          {count}
+        </Text>
+      ) : null}
+    </>
+  );
 
   return (
-    <Flex direction="column" gap="3">
-      <Flex align="center" gap="2" wrap="wrap">
-        <Text size="sm" color="text-mid">
-          Jump to
-        </Text>
-        {sections.map((section) => (
-          <Button
-            key={section.id}
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              document.getElementById(section.id)?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-              });
-            }}
-          >
-            {section.label}
-            {section.count !== undefined ? (
-              <Badge
-                label={String(section.count)}
-                color="gray"
-                variant="soft"
-                size="xs"
-                radius="medium"
-                ml="2"
-              />
-            ) : null}
-          </Button>
-        ))}
-      </Flex>
-
-      <ResourceSection
-        sectionId="connected-fact-tables"
-        title="Fact Tables"
-        icon={<PiTable size={16} />}
-        total={factTables.length}
-        filterPlaceholder="Filter fact tables"
-        viewAllHref="/fact-tables"
-        viewAllLabel="Go to Fact Tables →"
-        emptyText="No Fact Tables use this Data Source."
-        thirdColumn="Projects"
-        rows={factTables.map((factTable) => ({
-          id: factTable.id,
-          name: factTable.name,
-          href: `/fact-tables/${factTable.id}`,
-          detail: (
-            <ProjectBadges
-              resourceType="fact table"
-              projectIds={
-                factTable.projects.length ? factTable.projects : undefined
-              }
-              skipMargin
-            />
-          ),
-        }))}
+    <Box>
+      <SegmentedControl
+        value={section}
+        setValue={setSection}
+        options={[
+          {
+            value: "factTables",
+            label: label("Fact Tables", factTables.length),
+          },
+          { value: "metrics", label: label("Metrics", metrics.length) },
+          {
+            value: "experiments",
+            label: label(
+              "Experiments",
+              experimentsError ? undefined : experiments?.length,
+            ),
+          },
+        ]}
+        wrap
+        narrow={isPhone}
+        aria-label="Connected resources"
+        mb="4"
       />
 
-      <ResourceSection
-        sectionId="connected-metrics"
-        title="Metrics"
-        icon={<PiChartLine size={16} />}
-        total={metrics.length}
-        filterPlaceholder="Filter metrics"
-        viewAllHref="/metrics"
-        viewAllLabel="Go to Metrics →"
-        emptyText="No metrics use this Data Source."
-        thirdColumn="Type"
-        rows={metrics.map((metric) => {
-          const isFact = isFactMetricId(metric.id);
-          return {
-            id: metric.id,
-            name: metric.name,
-            href: getMetricLink(metric.id),
+      {section === "factTables" && (
+        <ResourceSection
+          total={factTables.length}
+          filterPlaceholder="Filter fact tables"
+          viewAllHref="/fact-tables"
+          viewAllLabel="Go to Fact Tables →"
+          emptyText="No Fact Tables use this Data Source."
+          thirdColumn="Projects"
+          rows={factTables.map((factTable) => ({
+            id: factTable.id,
+            name: factTable.name,
+            href: `/fact-tables/${factTable.id}`,
             detail: (
-              <Badge
-                label={isFact ? "Fact Metric" : "Legacy Metric"}
-                color={isFact ? "blue" : "indigo"}
-                radius="full"
+              <ProjectBadges
+                resourceType="fact table"
+                projectIds={
+                  factTable.projects.length ? factTable.projects : undefined
+                }
+                skipMargin
               />
             ),
-          };
-        })}
-      />
+          }))}
+        />
+      )}
 
-      <ResourceSection
-        sectionId="connected-experiments"
-        title="Experiments"
-        icon={<PiFlask size={16} />}
-        total={experiments?.length ?? 0}
-        filterPlaceholder="Filter experiments"
-        viewAllHref="/experiments"
-        viewAllLabel="Go to Experiments →"
-        emptyText="No experiments use this Data Source."
-        loading={experiments === null && !experimentsError}
-        error={experimentsError}
-        thirdColumn="Status"
-        rows={(experiments ?? []).map((experiment) => ({
-          id: experiment.id,
-          name: experiment.name,
-          href: `/experiment/${experiment.id}`,
-          detail: (
-            <ExperimentStatusIndicator
-              experimentData={experiment}
-              labelFormat="status-only"
-            />
-          ),
-        }))}
-      />
-    </Flex>
+      {section === "metrics" && (
+        <ResourceSection
+          total={metrics.length}
+          filterPlaceholder="Filter metrics"
+          viewAllHref="/metrics"
+          viewAllLabel="Go to Metrics →"
+          emptyText="No metrics use this Data Source."
+          thirdColumn="Type"
+          rows={metrics.map((metric) => {
+            const isFact = isFactMetricId(metric.id);
+            return {
+              id: metric.id,
+              name: metric.name,
+              href: getMetricLink(metric.id),
+              detail: (
+                <Badge
+                  label={isFact ? "Fact Metric" : "Legacy Metric"}
+                  color={isFact ? "blue" : "indigo"}
+                  radius="full"
+                />
+              ),
+            };
+          })}
+        />
+      )}
+
+      {section === "experiments" && (
+        <ResourceSection
+          total={experiments?.length ?? 0}
+          filterPlaceholder="Filter experiments"
+          viewAllHref="/experiments"
+          viewAllLabel="Go to Experiments →"
+          emptyText="No experiments use this Data Source."
+          loading={experiments === null && !experimentsError}
+          error={experimentsError}
+          thirdColumn="Status"
+          rows={(experiments ?? []).map((experiment) => ({
+            id: experiment.id,
+            name: experiment.name,
+            href: `/experiment/${experiment.id}`,
+            detail: (
+              <ExperimentStatusIndicator
+                experimentData={experiment}
+                labelFormat="status-only"
+              />
+            ),
+          }))}
+        />
+      )}
+    </Box>
   );
 }

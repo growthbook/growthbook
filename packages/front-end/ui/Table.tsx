@@ -148,6 +148,9 @@ export default function Table({
     (variant === "list" && stickyHeader !== false) || stickyHeader === true;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // A list table that scrolls sideways is its own viewport for full-row cells.
+  const [listScroller, setListScroller] = useState<HTMLDivElement | null>(null);
+  useEffect(() => setListScroller(wrapperRef.current), []);
   // Too wide for the page, the table scrolls sideways in its own box. Not
   // with scrollX, already a scroll region.
   const [autoScroll, setAutoScroll] = useState(false);
@@ -265,9 +268,17 @@ export default function Table({
     const style = getComputedStyle(header);
     // Where it sticks: --table-sticky-top, resolved to px.
     let stickTop = parseFloat(style.top);
+    // In a modal it sticks to the top of the modal's scrolling body instead.
+    const scrollBox = wrapper.closest<HTMLElement>(
+      "[role=dialog] .rt-ScrollAreaViewport",
+    );
+    const scrollTarget: HTMLElement | Window = scrollBox ?? window;
     const check = () => {
+      const line = (scrollBox?.getBoundingClientRect().top ?? 0) + stickTop;
+      // At the line and with rows scrolled under it, not just resting there.
       const isSticky =
-        Math.abs(header.getBoundingClientRect().top - stickTop) < 2;
+        Math.abs(header.getBoundingClientRect().top - line) < 2 &&
+        wrapper.getBoundingClientRect().top < line - 1;
       if (isSticky) {
         wrapper.setAttribute("data-sticky-active", "true");
       } else {
@@ -280,10 +291,10 @@ export default function Table({
     };
 
     check();
-    window.addEventListener("scroll", check, { passive: true });
+    scrollTarget.addEventListener("scroll", check, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("scroll", check);
+      scrollTarget.removeEventListener("scroll", check);
       window.removeEventListener("resize", onResize);
     };
   }, [
@@ -366,35 +377,37 @@ export default function Table({
   }
 
   return (
-    <Box
-      {...margins}
-      ref={wrapperRef}
-      className={styles.wrapper}
-      style={
-        {
-          ...(useStickyHeader && {
-            "--table-sticky-top":
-              stickyTopOffset !== undefined
-                ? `${stickyTopOffset}px`
-                : "var(--page-sticky-top, var(--page-top-offset))",
-          }),
-          ...(minTableWidth && { "--table-min-width": `${minTableWidth}px` }),
-          ...(maxHeight !== undefined && {
-            "--table-max-height":
-              typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight,
-          }),
-        } as React.CSSProperties
-      }
-      data-table-list
-      data-sticky-header={useStickyHeader ? "true" : "false"}
-      data-scroll-x={scrollX ? "true" : undefined}
-      data-sticky-last-column={
-        isScrollBox && stickyLastColumn ? "true" : undefined
-      }
-      data-auto-scroll={autoScroll ? "true" : undefined}
-    >
-      {tableElement}
-    </Box>
+    <TableScrollContext.Provider value={isScrollBox ? listScroller : null}>
+      <Box
+        {...margins}
+        ref={wrapperRef}
+        className={styles.wrapper}
+        style={
+          {
+            ...(useStickyHeader && {
+              "--table-sticky-top":
+                stickyTopOffset !== undefined
+                  ? `${stickyTopOffset}px`
+                  : "var(--page-sticky-top, var(--page-top-offset))",
+            }),
+            ...(minTableWidth && { "--table-min-width": `${minTableWidth}px` }),
+            ...(maxHeight !== undefined && {
+              "--table-max-height":
+                typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight,
+            }),
+          } as React.CSSProperties
+        }
+        data-table-list
+        data-sticky-header={useStickyHeader ? "true" : "false"}
+        data-scroll-x={scrollX ? "true" : undefined}
+        data-sticky-last-column={
+          isScrollBox && stickyLastColumn ? "true" : undefined
+        }
+        data-auto-scroll={autoScroll ? "true" : undefined}
+      >
+        {tableElement}
+      </Box>
+    </TableScrollContext.Provider>
   );
 }
 

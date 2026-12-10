@@ -823,9 +823,6 @@ export default function ConnectDataSourceLayout({
     if (needsEventForwarderEnvironment) {
       return "Select an environment to continue";
     }
-    if (existing && !dirty) {
-      return "No changes to save";
-    }
     return "";
   })();
 

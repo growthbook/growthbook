@@ -33,7 +33,7 @@ import {
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
 import { PiPlus } from "react-icons/pi";
 import clsx from "clsx";
-import { Flex, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -41,7 +41,8 @@ import { useAttributeSchema, useEnvironments } from "@/services/features";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import ConditionInput from "@/components/Features/ConditionInput";
@@ -250,7 +251,6 @@ const SavedGroupForm: FC<{
   );
   const savedGroupsLoaded = savedGroupsData !== undefined;
 
-  const [errorMessage, setErrorMessage] = useState("");
   const [showDescription, setShowDescription] = useState(focusDescription);
   const [upgradeModal, setUpgradeModal] = useState(false);
   const [adminBypassSizeLimit, setAdminBypassSizeLimit] = useState(false);
@@ -672,9 +672,10 @@ const SavedGroupForm: FC<{
     [savedGroups],
   );
 
+  const flush = { marginBottom: 0 };
   // In a variable so the provider wrapper doesn't reindent the tree.
   const modalContent = (
-    <Modal
+    <ModalStandard
       trackingEventModalType="saved-group-form"
       close={close}
       open={true}
@@ -691,15 +692,15 @@ const SavedGroupForm: FC<{
                 : `${current.id ? "Edit" : "Add"} ${SAVED_GROUP_TYPE_LABELS[type]}`
       }
       cta={current.id ? cta.label : "Submit"}
-      submitColor={current.id && cta.bypass ? "danger" : "primary"}
+      ctaColor={current.id && cta.bypass ? "red" : "violet"}
       ctaEnabled={
         isValid &&
         (editContentOnly || hasProjectPermission) &&
         !isEditBlocked &&
         conflict.resolved
       }
-      disabledMessage={ctaDisabledMessage}
-      submit={form.handleSubmit(async (value) => {
+      ctaDisabledReason={ctaDisabledMessage}
+      submit={validatedSubmit(form, async (value) => {
         if (!editInfoOnly && type === "condition") {
           const conditionRes = validateAndFixCondition(
             value.condition,
@@ -889,7 +890,6 @@ const SavedGroupForm: FC<{
           const payload: CreateSavedGroupProps = {
             ...value,
           };
-          setErrorMessage("");
           const res = await apiCall<{ savedGroup: SavedGroupInterface }>(
             `/saved-groups`,
             {
@@ -898,7 +898,7 @@ const SavedGroupForm: FC<{
             },
             (responseData) => {
               if (responseData.status === 413) {
-                setErrorMessage(
+                throw new Error(
                   "Cannot import such a large CSV. Try again with a smaller payload",
                 );
               }
@@ -913,7 +913,6 @@ const SavedGroupForm: FC<{
           await router.push(`/saved-groups/${createdId}`);
         }
       })}
-      error={errorMessage}
     >
       {current.id && (
         <SavedGroupDraftSelectorForChanges
@@ -946,10 +945,10 @@ const SavedGroupForm: FC<{
             {...largeSavedGroupSupport}
             openUpgradeModal={() => setUpgradeModal(true)}
           />
-          <div className="form-group">
+          <Text as="p" mb="4">
             Updating this group will automatically update any associated
             Features and Experiments.
-          </div>
+          </Text>
         </>
       )}
       {current.id && editEnvironment ? (
@@ -972,160 +971,167 @@ const SavedGroupForm: FC<{
           />
         )
       )}
-      {!editContentOnly && (
-        <>
-          <Field
-            size="legacy"
-            label={`${type === "list" ? "List" : "Group"} Name`}
-            labelClassName="font-weight-bold"
-            required
-            {...form.register("groupName")}
-            placeholder="e.g. beta-users or internal-team-members"
-          />
-          <ConflictCallout field="groupName" />
-          {showDescription || descriptionContested ? (
-            <>
-              <Field
-                size="legacy"
-                label="Description"
-                labelClassName="font-weight-bold"
-                required={false}
-                textarea
-                maxLength={MAX_SAVED_GROUP_DESCRIPTION_LENGTH}
-                autoFocus={focusDescription}
-                value={form.watch("description")}
-                onChange={(e) => {
-                  form.setValue("description", e.target.value);
-                }}
-              />
-              <ConflictCallout field="description" />
-            </>
-          ) : (
-            <Link
-              onClick={(e) => {
-                e.preventDefault();
-                setShowDescription(true);
-              }}
-              mb="5"
-            >
-              <Flex align="center" gap="1">
-                <PiPlus />
-                <Text weight="medium">Add a description</Text>
-              </Flex>
-            </Link>
-          )}
-          <MultiSelectField
-            legacyHeight
-            label="Projects"
-            labelClassName="font-weight-bold"
-            placeholder={
-              canCreateWithoutProject ? "All Projects" : "Select projects..."
-            }
-            value={selectedProjects}
-            onChange={(projects) => form.setValue("projects", projects)}
-            options={projectsOptions}
-            sort={false}
-            closeMenuOnSelect={true}
-          />
-          <ConflictCallout field="projects" />
-          {current.id && (
-            <SelectOwner
-              placeholder="Optional"
-              value={form.watch("owner")}
-              onChange={(v) => form.setValue("owner", v)}
-            />
-          )}
-          <ConflictCallout field="owner" />
-        </>
-      )}
-
-      {!editInfoOnly &&
-        !editUploadOnly &&
-        (type === "condition" ? (
+      <Flex direction="column" gap="4">
+        {!editContentOnly && (
           <>
-            <ConditionInput
-              defaultValue={form.watch("condition") || ""}
-              onChange={(v) => {
-                form.setValue("condition", v);
-              }}
-              project={selectedProjects[0] || ""}
-              allowNestedSavedGroups={true}
-              excludeSavedGroupId={current.id}
-              // Seeds its own state from defaultValue, so a resolved conflict
-              // has to remount it to show the value that was applied.
-              key={`${conditionKey}-${conflict.renderKey}`}
-            />
-            <ConflictCallout field="condition" />
-          </>
-        ) : (
-          <>
-            <SelectField
-              size="legacy"
-              label="Attribute Key"
+            <Field
+              label={`${type === "list" ? "List" : "Group"} Name`}
               labelClassName="font-weight-bold"
               required
-              value={form.watch("attributeKey") || ""}
-              disabled={!!current.attributeKey}
-              onChange={(v) => form.setValue("attributeKey", v)}
-              placeholder="Choose one..."
-              options={attributeSchema
-                .filter((a) => !isInternalAttributeName(a.property))
-                .map((a) => ({
-                  value: a.property,
-                  label: a.property,
-                }))}
-              isOptionDisabled={({ label }) => {
-                const attr = attributeSchema.find(
-                  (attr) => attr.property === label,
-                );
-                if (!attr) return false;
-                return !isSupportedAttribute(attr);
-              }}
-              sort={false}
-              formatOptionLabel={({ label }) => {
-                const attr = attributeSchema.find(
-                  (attr) => attr.property === label,
-                );
-                if (!attr) return label;
-                const unsupported = !isSupportedAttribute(attr);
-                return (
-                  <div className={clsx(unsupported ? "disabled" : "")}>
-                    {label}
-                    {unsupported && (
-                      <span className="float-right">
-                        <Tooltip
-                          body={
-                            type === "remote"
-                              ? "Remote Groups need a string or number attribute."
-                              : "The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
-                          }
-                          tipPosition="top"
-                        >
-                          unsupported datatype
-                        </Tooltip>
-                      </span>
-                    )}
-                  </div>
-                );
-              }}
-              helpText={current.attributeKey && "This field cannot be edited."}
+              {...form.register("groupName")}
+              placeholder="e.g. beta-users or internal-team-members"
+              containerStyle={flush}
             />
-            {!current.id && type === "list" && (
-              <IdListItemInput
-                values={form.watch("values") || []}
-                setValues={(newValues) => {
-                  form.setValue("values", newValues);
-                }}
-                openUpgradeModal={() => setUpgradeModal(true)}
-                listAboveSizeLimit={listAboveSizeLimit}
-                bypassSizeLimit={adminBypassSizeLimit}
-                setBypassSizeLimit={setAdminBypassSizeLimit}
-                projects={form.watch("projects")}
+            <ConflictCallout field="groupName" />
+            {showDescription || descriptionContested ? (
+              <>
+                <Field
+                  label="Description"
+                  labelClassName="font-weight-bold"
+                  required={false}
+                  textarea
+                  maxLength={MAX_SAVED_GROUP_DESCRIPTION_LENGTH}
+                  autoFocus={focusDescription}
+                  value={form.watch("description")}
+                  onChange={(e) => {
+                    form.setValue("description", e.target.value);
+                  }}
+                  containerStyle={flush}
+                />
+                <ConflictCallout field="description" />
+              </>
+            ) : (
+              <Box>
+                <Link
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowDescription(true);
+                  }}
+                >
+                  <Flex align="center" gap="1">
+                    <PiPlus />
+                    <Text weight="medium">Add a description</Text>
+                  </Flex>
+                </Link>
+              </Box>
+            )}
+            <MultiSelectField
+              legacyHeight
+              label="Projects"
+              labelClassName="font-weight-bold"
+              placeholder={
+                canCreateWithoutProject ? "All Projects" : "Select projects..."
+              }
+              value={selectedProjects}
+              onChange={(projects) => form.setValue("projects", projects)}
+              options={projectsOptions}
+              sort={false}
+              closeMenuOnSelect={true}
+              containerStyle={flush}
+            />
+            <ConflictCallout field="projects" />
+            {current.id && (
+              <SelectOwner
+                placeholder="Optional"
+                value={form.watch("owner")}
+                onChange={(v) => form.setValue("owner", v)}
+                containerStyle={flush}
               />
             )}
+            <ConflictCallout field="owner" />
           </>
-        ))}
-    </Modal>
+        )}
+
+        {!editInfoOnly &&
+          !editUploadOnly &&
+          (type === "condition" ? (
+            <>
+              <ConditionInput
+                defaultValue={form.watch("condition") || ""}
+                onChange={(v) => {
+                  form.setValue("condition", v);
+                }}
+                project={selectedProjects[0] || ""}
+                allowNestedSavedGroups={true}
+                excludeSavedGroupId={current.id}
+                // Seeds its own state from defaultValue, so a resolved conflict
+                // has to remount it to show the value that was applied.
+                key={`${conditionKey}-${conflict.renderKey}`}
+              />
+              <ConflictCallout field="condition" />
+            </>
+          ) : (
+            <>
+              <SelectField
+                label="Attribute Key"
+                labelClassName="font-weight-bold"
+                required
+                value={form.watch("attributeKey") || ""}
+                disabled={!!current.attributeKey}
+                onChange={(v) => form.setValue("attributeKey", v)}
+                placeholder="Choose one..."
+                options={attributeSchema
+                  .filter((a) => !isInternalAttributeName(a.property))
+                  .map((a) => ({
+                    value: a.property,
+                    label: a.property,
+                  }))}
+                isOptionDisabled={({ label }) => {
+                  const attr = attributeSchema.find(
+                    (attr) => attr.property === label,
+                  );
+                  if (!attr) return false;
+                  return !isSupportedAttribute(attr);
+                }}
+                sort={false}
+                formatOptionLabel={({ label }) => {
+                  const attr = attributeSchema.find(
+                    (attr) => attr.property === label,
+                  );
+                  if (!attr) return label;
+                  const unsupported = !isSupportedAttribute(attr);
+                  return (
+                    <div className={clsx(unsupported ? "disabled" : "")}>
+                      {label}
+                      {unsupported && (
+                        <span className="float-right">
+                          <Tooltip
+                            body={
+                              type === "remote"
+                                ? "Remote Groups need a string or number attribute."
+                                : "The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
+                            }
+                            tipPosition="top"
+                          >
+                            unsupported datatype
+                          </Tooltip>
+                        </span>
+                      )}
+                    </div>
+                  );
+                }}
+                helpText={
+                  current.attributeKey && "This field cannot be edited."
+                }
+                containerStyle={flush}
+              />
+              {!current.id && type === "list" && (
+                <IdListItemInput
+                  values={form.watch("values") || []}
+                  setValues={(newValues) => {
+                    form.setValue("values", newValues);
+                  }}
+                  openUpgradeModal={() => setUpgradeModal(true)}
+                  listAboveSizeLimit={listAboveSizeLimit}
+                  bypassSizeLimit={adminBypassSizeLimit}
+                  setBypassSizeLimit={setAdminBypassSizeLimit}
+                  projects={form.watch("projects")}
+                />
+              )}
+            </>
+          ))}
+      </Flex>
+    </ModalStandard>
   );
 
   return upgradeModal ? (

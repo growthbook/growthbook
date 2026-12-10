@@ -5,7 +5,7 @@ import { formatShortAgo } from "shared/dates";
 import track from "@/services/track";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
 import aiChatPrimitives from "./AIChatPrimitives.module.scss";
 import AIUsageWidget from "./AIUsageWidget";
@@ -55,26 +55,22 @@ export default function ConversationSidebar({
       )}
 
       {confirmDeleteId && onDelete && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
           header="Delete conversation"
           close={() => setConfirmDeleteId(null)}
           open={true}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             onDelete(confirmDeleteId);
-            setConfirmDeleteId(null);
           }}
-          increasedElevation={true}
         >
-          <Box px="4">
-            <Text as="p" color="text-mid">
-              Are you sure you want to delete this conversation? This action
-              cannot be undone.
-            </Text>
-          </Box>
-        </Modal>
+          <Text as="p" color="text-mid">
+            Are you sure you want to delete this conversation? This action
+            cannot be undone.
+          </Text>
+        </ModalStandard>
       )}
 
       {/* Inner wrapper fades out immediately so contents never look squished */}

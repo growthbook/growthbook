@@ -1,8 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiPlusBold, PiCaretDown, PiCaretUp } from "react-icons/pi";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { RiDraggable } from "react-icons/ri";
 import { HiBadgeCheck } from "react-icons/hi";
 import {
@@ -33,7 +32,7 @@ import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Field from "@/components/Forms/Field";
 import Table, {
   TableHeader,
@@ -49,6 +48,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import RampScheduleSection, {
   defaultRampSectionState,
@@ -70,7 +71,6 @@ const GENERIC_FEATURE: Pick<FeatureInterface, "id" | "valueType" | "project"> =
 
 const DRAG_HANDLE_WIDTH = 40;
 const MONITORED_WIDTH = 110;
-const MENU_WIDTH = 50;
 const OFFICIAL_SLOT_WIDTH = 17;
 
 interface EditModalProps {
@@ -84,7 +84,6 @@ function EditModal({ template, onClose, onSave }: EditModalProps) {
   const environments = useEnvironments();
   const [name, setName] = useState(template?.name ?? "");
   const [official, setOfficial] = useState(template?.official ?? false);
-  const [saving, setSaving] = useState(false);
   const [rampState, setRampState] = useState<RampSectionState>(() => {
     if (template) {
       return templateToSectionState(template, "edit");
@@ -94,74 +93,69 @@ function EditModal({ template, onClose, onSave }: EditModalProps) {
   });
 
   return (
-    <Modal
+    <ModalStandard
       open
       trackingEventModalType="ramp-schedule-template-edit"
       close={onClose}
       header={template ? "Edit Template" : "New Template"}
-      loading={saving}
       ctaEnabled={!!name.trim()}
       submit={async () => {
-        setSaving(true);
-        try {
-          const payload = {
-            ...buildTemplatePayload({ ...rampState, name }),
-            name: name.trim(),
-            official,
-          };
-          if (template) {
-            await apiCall(`/ramp-schedule-templates/${template.id}`, {
-              method: "PUT",
-              body: JSON.stringify(payload),
-            });
-          } else {
-            await apiCall("/ramp-schedule-templates", {
-              method: "POST",
-              body: JSON.stringify(payload),
-            });
-          }
-          onSave();
-        } finally {
-          setSaving(false);
+        const payload = {
+          ...buildTemplatePayload({ ...rampState, name }),
+          name: name.trim(),
+          official,
+        };
+        if (template) {
+          await apiCall(`/ramp-schedule-templates/${template.id}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await apiCall("/ramp-schedule-templates", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
         }
+        onSave();
       }}
       cta="Save"
       size="lg"
     >
-      <Box mb="5">
-        <Field
-          size="legacy"
-          label="Template name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          markRequired
+      <Flex direction="column" gap="6">
+        <Flex direction="column" gap="4">
+          <Field
+            label="Template name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            markRequired
+            containerStyle={{ marginBottom: 0 }}
+          />
+          <Checkbox
+            label="Official template"
+            value={official}
+            setValue={setOfficial}
+            description="Eligible to be used as the editor default for new ramps"
+          />
+        </Flex>
+        <RampScheduleSection
+          ruleRampSchedule={undefined}
+          hasSavedMonitoring={!!template?.monitoringConfig}
+          state={rampState}
+          setState={setRampState}
+          embedded
+          hideNameField
+          hideTemplateSave
+          feature={GENERIC_FEATURE as FeatureInterface}
+          environments={environments.map((e) => e.id)}
         />
-      </Box>
-      <Box mb="5">
-        <Checkbox
-          label="Official template"
-          value={official}
-          setValue={setOfficial}
-          description="Eligible to be used as the editor default for new ramps"
-        />
-      </Box>
-      <RampScheduleSection
-        ruleRampSchedule={undefined}
-        hasSavedMonitoring={!!template?.monitoringConfig}
-        state={rampState}
-        setState={setRampState}
-        embedded
-        hideNameField
-        hideTemplateSave
-        feature={GENERIC_FEATURE as FeatureInterface}
-        environments={environments.map((e) => e.id)}
-      />
-    </Modal>
+      </Flex>
+    </ModalStandard>
   );
 }
 
 interface TemplateRowMenuProps {
+  name: string;
   canEdit: boolean;
   canDelete: boolean;
   canMoveUp: boolean;
@@ -173,6 +167,7 @@ interface TemplateRowMenuProps {
 }
 
 function TemplateRowMenu({
+  name,
   canEdit,
   canDelete,
   canMoveUp,
@@ -186,18 +181,7 @@ function TemplateRowMenu({
 
   return (
     <DropdownMenu
-      trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-          style={{ margin: 0 }}
-        >
-          <BsThreeDotsVertical size={18} />
-        </IconButton>
-      }
+      trigger={<RowMenuTrigger label={`Actions for ${name}`} />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"
@@ -275,7 +259,7 @@ function TemplateRowCells({
   return (
     <>
       <TableCell>
-        <Flex justify="between" align="center" gap="3">
+        <Flex direction="column" gap="1">
           <Flex align="center" gap="1" style={{ minWidth: 0 }}>
             {showOfficial && (
               <Flex
@@ -305,14 +289,21 @@ function TemplateRowCells({
               </Text>
             )}
           </Flex>
-          <Text color="text-low" size="sm">
+          <Text color="text-mid" size="sm">
+            {showOfficial && (
+              <Box
+                as="span"
+                display="inline-block"
+                width={`${OFFICIAL_SLOT_WIDTH + 4}px`}
+              />
+            )}
             {formatRampStepSummary(template.steps)}
           </Text>
         </Flex>
       </TableCell>
       <TableCell style={{ width: MONITORED_WIDTH }}>
         {isMonitoredTemplate(template) && (
-          <Flex justify="center">
+          <Flex justify="center" align="center" height="24px">
             <MonitoredIcon size={16} />
           </Flex>
         )}
@@ -362,11 +353,13 @@ function SortableTemplateRow({
   };
 
   return (
-    <TableRow ref={setNodeRef} style={style}>
+    <TableRow ref={setNodeRef} style={style} align="start">
       <TableCell style={{ width: DRAG_HANDLE_WIDTH }}>
         {canUpdate && (
           <Flex
             justify="center"
+            align="center"
+            height="24px"
             style={{
               color: "var(--slate-a8)",
               cursor: isDragging ? "grabbing" : "grab",
@@ -384,19 +377,18 @@ function SortableTemplateRow({
         canUpdate={canUpdate}
         onEdit={onEdit}
       />
-      <TableCell style={{ width: MENU_WIDTH }}>
-        <Flex justify="center">
-          <TemplateRowMenu
-            canEdit={canUpdate}
-            canDelete={canDelete}
-            canMoveUp={canUpdate && canMoveUp}
-            canMoveDown={canUpdate && canMoveDown}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-          />
-        </Flex>
+      <TableCell style={{ width: ROW_MENU_COLUMN_WIDTH }} justify="end">
+        <TemplateRowMenu
+          name={template.name}
+          canEdit={canUpdate}
+          canDelete={canDelete}
+          canMoveUp={canUpdate && canMoveUp}
+          canMoveDown={canUpdate && canMoveDown}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
+        />
       </TableCell>
     </TableRow>
   );
@@ -410,9 +402,14 @@ function StaticTemplateRow({
   showOfficial: boolean;
 }) {
   return (
-    <TableRow style={{ opacity: 0.85 }}>
+    <TableRow style={{ opacity: 0.85 }} align="start">
       <TableCell style={{ width: DRAG_HANDLE_WIDTH }}>
-        <Flex justify="center" style={{ color: "var(--slate-a8)" }}>
+        <Flex
+          justify="center"
+          align="center"
+          height="24px"
+          style={{ color: "var(--slate-a8)" }}
+        >
           <RiDraggable size={16} />
         </Flex>
       </TableCell>
@@ -422,7 +419,7 @@ function StaticTemplateRow({
         canUpdate={false}
         onEdit={() => undefined}
       />
-      <TableCell style={{ width: MENU_WIDTH }} />
+      <TableCell style={{ width: ROW_MENU_COLUMN_WIDTH }} />
     </TableRow>
   );
 }
@@ -522,10 +519,10 @@ export default function RampScheduleTemplates() {
         <PremiumTooltip commercialFeature="ramp-schedules">
           <Button
             variant="outline"
+            icon={<PiPlusBold />}
             onClick={() => canCreateOrUpdate && setEditingTemplate(null)}
             disabled={!canCreateOrUpdate}
           >
-            <PiPlusBold style={{ marginRight: 4, verticalAlign: "middle" }} />
             New template
           </Button>
         </PremiumTooltip>
@@ -546,7 +543,7 @@ export default function RampScheduleTemplates() {
           onDragCancel={() => setActiveId(undefined)}
           collisionDetection={closestCenter}
         >
-          <Table variant="ghost">
+          <Table variant="list">
             <TableHeader>
               <TableRow>
                 <TableColumnHeader style={{ width: DRAG_HANDLE_WIDTH }} />
@@ -563,7 +560,7 @@ export default function RampScheduleTemplates() {
                 >
                   Monitored
                 </TableColumnHeader>
-                <TableColumnHeader style={{ width: MENU_WIDTH }} />
+                <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -591,7 +588,7 @@ export default function RampScheduleTemplates() {
           </Table>
           <DragOverlay>
             {activeId && activeTemplate ? (
-              <Table variant="ghost">
+              <Table variant="list">
                 <TableBody>
                   <StaticTemplateRow
                     template={activeTemplate}

@@ -1,0 +1,16 @@
+// Beside the form behind a rule; stacked under it, the rule is on top.
+.panel {
+  align-self: start;
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--gray-a5);
+
+  @media (min-width: 1024px) {
+    position: sticky;
+    top: 0;
+    padding-top: 0;
+    padding-left: var(--space-5);
+    border-top: none;
+    border-left: 1px solid var(--gray-a5);
+  }
+}

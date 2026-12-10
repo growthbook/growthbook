@@ -5,12 +5,13 @@ import {
 } from "shared/types/fact-table";
 import { canInlineFilterColumn } from "shared/experiments";
 import { useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Field from "@/components/Forms/Field";
 import {
   CreateStandardFactMetricProps,
@@ -21,6 +22,7 @@ import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDispla
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 
 type RecommendedMetric = Pick<
   CreateStandardFactMetricProps,
@@ -167,14 +169,14 @@ export default function RecommendedFactMetricsModal({
   }
 
   return (
-    <Modal
+    <ModalStandard
       open
       header="Review Recommended Metrics"
       cta={`Create ${checked.size} Selected Metric${
         checked.size === 1 ? "" : "s"
       }`}
       ctaEnabled={checked.size > 0}
-      disabledMessage="Select at least one metric to create"
+      ctaDisabledReason="Select at least one metric to create"
       trackingEventModalType="recommended-metrics"
       size="lg"
       close={close}
@@ -219,113 +221,99 @@ export default function RecommendedFactMetricsModal({
         }
       }}
     >
-      <p>
-        Review the metrics below and decide which ones you want to create now.
-      </p>
-      <div className="row align-items-center mb-1">
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              checkAll();
-            }}
-            className={
-              checked.size === metrics.length ? "disabled text-muted" : ""
-            }
-          >
-            Select All
-          </a>
-        </div>
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setChecked(new Set());
-            }}
-            className={checked.size === 0 ? "disabled text-muted" : ""}
-          >
-            Unselect All
-          </a>
-        </div>
-
-        <div className="col-auto ml-auto">
-          <div className="form-inline">
+      <Flex direction="column" gap="4">
+        <Text as="p" mb="0">
+          Review the metrics below and decide which ones you want to create now.
+        </Text>
+        <Flex align="end" gap="4" wrap="wrap">
+          <Flex gap="4" pb="2">
+            <Link
+              disabled={checked.size === metrics.length}
+              onClick={() => checkAll()}
+            >
+              Select All
+            </Link>
+            <Link
+              disabled={checked.size === 0}
+              onClick={() => setChecked(new Set())}
+            >
+              Unselect All
+            </Link>
+          </Flex>
+          <Box ml="auto">
             <Field
-              size="legacy"
               label="Name Prefix"
-              labelClassName="mr-2"
               value={namePrefix}
               onChange={(e) => setNamePrefix(e.target.value)}
+              containerStyle={{ marginBottom: 0 }}
+            />
+          </Box>
+        </Flex>
+        <table className="table">
+          <thead>
+            <tr>
+              <th style={{ width: 30 }} />
+              {columns.map((column) => (
+                <th key={column}>{column}</th>
+              ))}
+              <th>Type</th>
+              <th>Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            {metrics.map((metric, i) => (
+              <tr key={i}>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={checked.has(i)}
+                    onChange={(e) => {
+                      const newChecked = new Set(checked);
+                      if (e.target.checked) {
+                        newChecked.add(i);
+                      } else {
+                        newChecked.delete(i);
+                      }
+                      setChecked(newChecked);
+                    }}
+                  />
+                </td>
+                {columns.map((column) => (
+                  <td key={column}>
+                    {metric.column === column && metric.value ? (
+                      metric.value
+                    ) : (
+                      <em className="text-muted">any</em>
+                    )}
+                  </td>
+                ))}
+                <td>
+                  <Tooltip body={metric.description}>
+                    <FactMetricTypeDisplayName type={metric.metricType} />
+                    &nbsp;
+                    <GBInfo />
+                  </Tooltip>
+                </td>
+                <td>{getName(metric)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {progress > 0 ? (
+          <div
+            className="progress"
+            style={{ position: "sticky", bottom: "-1rem", height: 10 }}
+          >
+            <div
+              className="progress-bar"
+              role="progressbar"
+              style={{ width: `${100 * parseFloat(progress.toFixed(3))}%` }}
             />
           </div>
-        </div>
-      </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th style={{ width: 30 }} />
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
-            <th>Type</th>
-            <th>Name</th>
-          </tr>
-        </thead>
-        <tbody>
-          {metrics.map((metric, i) => (
-            <tr key={i}>
-              <td>
-                <input
-                  type="checkbox"
-                  checked={checked.has(i)}
-                  onChange={(e) => {
-                    const newChecked = new Set(checked);
-                    if (e.target.checked) {
-                      newChecked.add(i);
-                    } else {
-                      newChecked.delete(i);
-                    }
-                    setChecked(newChecked);
-                  }}
-                />
-              </td>
-              {columns.map((column) => (
-                <td key={column}>
-                  {metric.column === column && metric.value ? (
-                    metric.value
-                  ) : (
-                    <em className="text-muted">any</em>
-                  )}
-                </td>
-              ))}
-              <td>
-                <Tooltip body={metric.description}>
-                  <FactMetricTypeDisplayName type={metric.metricType} />
-                  &nbsp;
-                  <GBInfo />
-                </Tooltip>
-              </td>
-              <td>{getName(metric)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {progress > 0 ? (
-        <div
-          className="progress"
-          style={{ position: "sticky", bottom: "-1rem", height: 10 }}
-        >
-          <div
-            className="progress-bar"
-            role="progressbar"
-            style={{ width: `${100 * parseFloat(progress.toFixed(3))}%` }}
-          />
-        </div>
-      ) : null}
-    </Modal>
+        ) : null}
+      </Flex>
+    </ModalStandard>
   );
 }
 

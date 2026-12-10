@@ -37,12 +37,11 @@ import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
 import { TabsTrigger } from "@/ui/Tabs";
 import Avatar from "@/ui/Avatar";
-import Modal from "@/components/Modal";
 import track from "@/services/track";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
-import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
+import { planNameFromAccountPlan } from "@/services/utils";
 import { formatPercent } from "@/services/metrics";
 import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
 import {
@@ -215,7 +214,8 @@ export default function ExperimentHeader({
   editSchedule,
 }: Props) {
   const { apiCall } = useAuth();
-  const { hasCommercialFeature, settings } = useUser();
+  const { hasCommercialFeature, commercialFeatureLowestPlan, settings } =
+    useUser();
   const publicSharingDisabled = !!settings?.disablePublicSharing;
   const { watchedExperiments, refreshWatching } = useWatching();
   const router = useRouter();
@@ -384,6 +384,7 @@ export default function ExperimentHeader({
 
   const isBandit = experiment.type === "multi-armed-bandit";
   const clusterBlocksBandit = !isBandit && !!experiment.isClusterExperiment;
+  const banditPlanLevel = commercialFeatureLowestPlan?.["multi-armed-bandits"];
   const isHoldout = experiment.type === "holdout";
   const holdoutStage = holdout
     ? getHoldoutStage(holdout, experiment)
@@ -677,7 +678,7 @@ export default function ExperimentHeader({
   return (
     <>
       {showBanditModal ? (
-        <Modal
+        <ModalStandard
           open={true}
           close={() => setShowBanditModal(false)}
           trackingEventModalType=""
@@ -699,24 +700,17 @@ export default function ExperimentHeader({
               console.error(e);
             }
           }}
-          cta={
-            isBandit ? (
-              "Convert"
-            ) : (
-              <PremiumTooltip
-                body={null}
-                commercialFeature="multi-armed-bandits"
-                usePortal={true}
-              >
-                Convert
-              </PremiumTooltip>
-            )
-          }
+          cta="Convert"
           ctaEnabled={
             (isBandit || hasMultiArmedBanditFeature) && !clusterBlocksBandit
           }
+          ctaDisabledReason={
+            clusterBlocksBandit
+              ? "Cluster experiments can't be run as Bandits"
+              : `This is ${banditPlanLevel === "enterprise" ? "an" : "a"} ${planNameFromAccountPlan(banditPlanLevel)} feature`
+          }
         >
-          <div>
+          <Flex direction="column" gap="4">
             {clusterBlocksBandit ? (
               <Callout status="warning">
                 {
@@ -725,7 +719,7 @@ export default function ExperimentHeader({
               </Callout>
             ) : (
               <>
-                <p>
+                <p style={{ marginBottom: 0 }}>
                   Are you sure you want to convert this{" "}
                   {!isBandit ? "Experiment" : "Bandit"} to a{" "}
                   <strong>{isBandit ? "Experiment" : "Bandit"}</strong>?
@@ -785,8 +779,8 @@ export default function ExperimentHeader({
                 )}
               </>
             )}
-          </div>
-        </Modal>
+          </Flex>
+        </ModalStandard>
       ) : null}
       {showDeleteModal ? (
         <ModalStandard
@@ -948,15 +942,15 @@ export default function ExperimentHeader({
         />
       )}
       {shareModalOpen && (
-        <Modal
+        <ModalStandard
           open={true}
           trackingEventModalType="share-experiment-settings"
           close={() => setShareModalOpen(false)}
           closeCta="Close"
           header={`Share "${experiment.name}"`}
-          secondaryCTA={shareLinkButton}
+          secondaryAction={shareLinkButton}
         >
-          <div className="mb-3">
+          <Flex direction="column" gap="4">
             {shareLevel === "organization" ? (
               <Callout status="info" size="sm">
                 This {isBandit ? "Bandit" : "Experiment"} is only viewable
@@ -977,39 +971,36 @@ export default function ExperimentHeader({
                 </Callout>
               </>
             ) : null}
-          </div>
 
-          <SelectField
-            size="legacy"
-            label="View access"
-            value={shareLevel}
-            onChange={(v: ShareLevel) => setShareLevel(v)}
-            containerClassName="mb-2"
-            sort={false}
-            disabled={!hasUpdatePermissions}
-            options={[
-              { value: "organization", label: "Only organization members" },
-              ...(publicSharingDisabled && experiment.shareLevel !== "public"
-                ? []
-                : [{ value: "public", label: "Anyone with the link" }]),
-            ]}
-          />
-          <div className="mb-1" style={{ height: 24 }}>
-            {saveShareLevelStatus === "loading" ? (
-              <div className="position-relative" style={{ top: -6 }}>
+            <SelectField
+              label="View access"
+              value={shareLevel}
+              onChange={(v: ShareLevel) => setShareLevel(v)}
+              containerStyle={{ marginBottom: 0 }}
+              sort={false}
+              disabled={!hasUpdatePermissions}
+              options={[
+                { value: "organization", label: "Only organization members" },
+                ...(publicSharingDisabled && experiment.shareLevel !== "public"
+                  ? []
+                  : [{ value: "public", label: "Anyone with the link" }]),
+              ]}
+            />
+            <Box style={{ height: 24, marginTop: "calc(-1 * var(--space-2))" }}>
+              {saveShareLevelStatus === "loading" ? (
                 <LoadingSpinner />
-              </div>
-            ) : saveShareLevelStatus === "success" ? (
-              <HelperText status="success" size="sm">
-                Sharing status has been updated
-              </HelperText>
-            ) : saveShareLevelStatus === "fail" ? (
-              <HelperText status="error" size="sm">
-                Unable to update sharing status
-              </HelperText>
-            ) : null}
-          </div>
-        </Modal>
+              ) : saveShareLevelStatus === "success" ? (
+                <HelperText status="success" size="sm">
+                  Sharing status has been updated
+                </HelperText>
+              ) : saveShareLevelStatus === "fail" ? (
+                <HelperText status="error" size="sm">
+                  Unable to update sharing status
+                </HelperText>
+              ) : null}
+            </Box>
+          </Flex>
+        </ModalStandard>
       )}
 
       <DetailsPageTitleBar

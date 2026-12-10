@@ -21,14 +21,12 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
 import Tooltip from "@/ui/Tooltip";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import {
   languagesPatch,
   versionedLanguage,
 } from "@/components/Features/SDKConnections/sdkConnectionRules";
 import {
   getPackageRepositoryName,
-  LanguageFilter,
   languageMapping,
 } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import PayloadSecurityField, {
@@ -44,6 +42,10 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useEnvironments } from "@/services/features";
+import {
+  SDKLanguageSelect,
+  typeLanguageGroups,
+} from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
 
 export type SDKConnectionFieldsValue = PayloadSecurityValue & {
   name: string;
@@ -325,16 +327,12 @@ export function PrerequisitesField({ value, onChange, disabled }: FieldsProps) {
 export default function SDKConnectionFields({
   value,
   onChange,
-  languageFilter,
-  setLanguageFilter,
   languageError,
   environmentError,
   requireProjectSelection = false,
 }: {
   value: SDKConnectionFieldsValue;
   onChange: (patch: Partial<SDKConnectionFieldsValue>) => void;
-  languageFilter: LanguageFilter;
-  setLanguageFilter: (f: LanguageFilter) => void;
   languageError?: string | null;
   environmentError?: string | null;
   requireProjectSelection?: boolean;
@@ -362,16 +360,28 @@ export default function SDKConnectionFields({
             {languageError}
           </HelperText>
         ) : null}
-        <SDKLanguageSelector
-          value={value.languages}
-          setValue={(langs) => onChange(languagesPatch(langs))}
-          multiple={value.languages.length > 1}
-          includeOther={true}
-          skipLabel={value.languages.length <= 1}
-          hideShowAllLanguages={true}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
-        />
+        <Box maxWidth="360px">
+          <SDKLanguageSelect
+            size="md"
+            value={
+              value.languages.length === 1 ? value.languages[0] : undefined
+            }
+            placeholder={
+              value.languages.length > 1 ? "Multiple languages" : "Choose one"
+            }
+            setValue={(language) => onChange(languagesPatch([language]))}
+            groups={typeLanguageGroups({ includeOther: true })}
+          />
+        </Box>
+        {value.languages.length > 1 ? (
+          <HelperText status="info" size="sm" mt="2">
+            Uses{" "}
+            {new Intl.ListFormat("en").format(
+              value.languages.map((l) => languageMapping[l]?.label ?? l),
+            )}
+            ; picking one language replaces them
+          </HelperText>
+        ) : null}
         <SDKPackageLink languages={value.languages} />
       </Box>
 

@@ -14,7 +14,14 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
 import Callout from "@/ui/Callout";
 import UiButton from "@/ui/Button";
-import { Select, SelectItem } from "@/ui/Select";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@/ui/DropdownMenu";
+import Pagination from "@/ui/Pagination";
+import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
+import { useAuth } from "@/services/auth";
 import Table, {
   TableBody,
   TableCell,
@@ -22,7 +29,6 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import Button from "./Button";
 import Code from "./SyntaxHighlighting/Code";
 import LoadingOverlay from "./LoadingOverlay";
 import EventUser from "./Avatar/EventUser";
@@ -56,20 +62,19 @@ function EventDetails({
     return (
       <div className="diff-wrapper">
         {reason && (
-          <p>
-            <strong>Reason: </strong>
-            {reason}
-          </p>
+          <Text as="p" mb="2">
+            <Text weight="medium">Reason:</Text> {reason}
+          </Text>
         )}
         {json.context && (
-          <div className="row">
+          <Flex wrap="wrap" gapX="4" gapY="1" mb="2">
             {Object.keys(json.context).map((k) => (
-              <div className="col-auto mb-2" key={k}>
-                <strong>{k}: </strong>
+              <Text key={k}>
+                <Text weight="medium">{k}:</Text>{" "}
                 {JSON.stringify(json.context[k])}
-              </div>
+              </Text>
             ))}
-          </div>
+          </Flex>
         )}
         <LazyDiffViewer
           oldValue={JSON.stringify(json.pre || {}, null, 2)}
@@ -89,10 +94,9 @@ function EventDetails({
   return (
     <>
       {reason && (
-        <p>
-          <strong>Reason: </strong>
-          {reason}
-        </p>
+        <Text as="p" mb="2">
+          <Text weight="medium">Reason:</Text> {reason}
+        </Text>
       )}
       <Code language="json" code={JSON.stringify(json, null, 2)} />
     </>
@@ -211,20 +215,21 @@ const HistoryTable: FC<{
     | "population";
   showName?: boolean;
   showType?: boolean;
-  maxHeight?: string;
   id?: string;
-}> = ({ id, type, showName = false, showType = false, maxHeight }) => {
+}> = ({ id, type, showName = false, showType = false }) => {
+  const { apiCall } = useAuth();
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]); // Stack of cursors for each page
   const [eventFilter, setEventFilter] = useState("");
   const limit = 50;
 
-  const query = `limit=${limit}${cursor ? `&cursor=${cursor}` : ""}${
-    eventFilter ? `&event=${eventFilter}` : ""
-  }`;
-  const apiPath = id
-    ? `/history/${type}/${id}?${query}`
-    : `/history/${type}?${query}`;
+  const pathFor = (c: string | null) => {
+    const query = `limit=${limit}${c ? `&cursor=${c}` : ""}${
+      eventFilter ? `&event=${eventFilter}` : ""
+    }`;
+    return id ? `/history/${type}/${id}?${query}` : `/history/${type}?${query}`;
+  };
+  const apiPath = pathFor(cursor);
 
   const { data, error, mutate } = useApi<{
     events: AuditInterface[];
@@ -233,6 +238,7 @@ const HistoryTable: FC<{
   }>(apiPath);
 
   const [open, setOpen] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
   const { getSavedGroupById } = useDefinitions();
 
   const events: AuditInterface[] = useMemo(() => {
@@ -255,7 +261,27 @@ const HistoryTable: FC<{
 
   const currentPage = cursors.length;
   const totalPages = data ? Math.ceil(data.total / limit) : 0;
-  const hasMore = data ? currentPage < totalPages : false;
+
+  // Pages are cursor-linked, so a page past the next one is reached by
+  // walking the cursors in between.
+  const goToPage = async (page: number) => {
+    let stack = cursors.slice(0, page);
+    if (page > cursors.length) {
+      stack = [...cursors];
+      let next = data?.nextCursor ?? null;
+      while (next && stack.length < page) {
+        stack.push(next);
+        if (stack.length === page) break;
+        const res = await apiCall<{ nextCursor?: string | null }>(
+          pathFor(next),
+        );
+        next = res.nextCursor ?? null;
+      }
+    }
+    setCursors(stack);
+    setCursor(stack[stack.length - 1] ?? null);
+    setOpen("");
+  };
 
   if (error) {
     return <Callout status="error">{error.message}</Callout>;
@@ -274,23 +300,37 @@ const HistoryTable: FC<{
           {data.total} total event{data.total !== 1 ? "s" : ""}
         </Text>
         <Flex align="center" gap="2" ml="auto">
-          <Select
-            value={eventFilter || "all"}
-            setValue={(v) => {
-              setEventFilter(v === "all" ? "" : v);
-              setCursor(null);
-              setCursors([null]);
-              setOpen("");
-            }}
-            size="sm"
+          <DropdownMenu
+            trigger={FilterHeading({
+              heading: "Event",
+              open: filterOpen,
+            })}
+            variant="soft"
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+            menuPlacement="end"
           >
-            <SelectItem value="all">All events</SelectItem>
-            {[...new Set<string>(entityEvents[type])].map((e) => (
-              <SelectItem key={e} value={`${type}.${e}`}>
-                {type}.{e}
-              </SelectItem>
-            ))}
-          </Select>
+            <DropdownMenuLabel>Filter by Event</DropdownMenuLabel>
+            {["", ...new Set<string>(entityEvents[type])].map((e) => {
+              const value = e ? `${type}.${e}` : "";
+              return (
+                <DropdownMenuItem
+                  key={value || "all"}
+                  onClick={() => {
+                    setEventFilter(value);
+                    setCursor(null);
+                    setCursors([null]);
+                    setOpen("");
+                  }}
+                >
+                  <FilterItem
+                    item={value || "All events"}
+                    exists={eventFilter === value}
+                  />
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenu>
           <UiButton
             variant="ghost"
             size="sm"
@@ -301,99 +341,43 @@ const HistoryTable: FC<{
           </UiButton>
         </Flex>
       </Flex>
-      {maxHeight ? (
-        <Table variant="list" stickyHeader scrollX maxHeight={maxHeight}>
-          <TableHeader>
-            <TableRow>
-              <TableColumnHeader>Date</TableColumnHeader>
-              {showType && <TableColumnHeader>Type</TableColumnHeader>}
-              {showName && <TableColumnHeader>Name</TableColumnHeader>}
-              <TableColumnHeader>User</TableColumnHeader>
-              <TableColumnHeader>Event</TableColumnHeader>
-              <TableColumnHeader></TableColumnHeader>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((event) => (
-              <HistoryTableRow
-                event={event}
-                key={event.id}
-                showName={showName}
-                showType={showType}
-                open={open === event.id}
-                setOpen={(open) => {
-                  setOpen(open ? event.id : "");
-                }}
-                Row={TableRow}
-                Cell={TableCell}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <table className="table appbox">
-          <thead>
-            <tr>
-              <th>Date</th>
-              {showType && <th>Type</th>}
-              {showName && <th>Name</th>}
-              <th>User</th>
-              <th>Event</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((event) => (
-              <HistoryTableRow
-                event={event}
-                key={event.id}
-                showName={showName}
-                showType={showType}
-                open={open === event.id}
-                setOpen={(open) => {
-                  setOpen(open ? event.id : "");
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
-      {(currentPage > 1 || hasMore) && (
-        <div className="d-flex justify-content-between align-items-center mt-3">
-          <div>
-            Page {currentPage} of {totalPages}
-          </div>
-          <div>
-            <Button
-              color="outline-primary"
-              disabled={currentPage <= 1}
-              onClick={() => {
-                // Go back to previous cursor
-                const newCursors = cursors.slice(0, -1);
-                setCursors(newCursors);
-                setCursor(newCursors[newCursors.length - 1]);
-                setOpen("");
+      <Table variant="list">
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader>Date</TableColumnHeader>
+            {showType && <TableColumnHeader>Type</TableColumnHeader>}
+            {showName && <TableColumnHeader>Name</TableColumnHeader>}
+            <TableColumnHeader>User</TableColumnHeader>
+            <TableColumnHeader>Event</TableColumnHeader>
+            <TableColumnHeader></TableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {events.map((event) => (
+            <HistoryTableRow
+              event={event}
+              key={event.id}
+              showName={showName}
+              showType={showType}
+              open={open === event.id}
+              setOpen={(open) => {
+                setOpen(open ? event.id : "");
               }}
-              className="mr-2"
-            >
-              Previous
-            </Button>
-            <Button
-              color="outline-primary"
-              disabled={!hasMore}
-              onClick={() => {
-                // Add the next cursor to the stack
-                if (data?.nextCursor) {
-                  setCursors([...cursors, data.nextCursor]);
-                  setCursor(data.nextCursor);
-                  setOpen("");
-                }
-              }}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+              Row={TableRow}
+              Cell={TableCell}
+            />
+          ))}
+        </TableBody>
+      </Table>
+      {totalPages > 1 && (
+        <Flex justify="end" mt="3">
+          <Pagination
+            numItemsTotal={data.total}
+            perPage={limit}
+            currentPage={currentPage}
+            onPageChange={goToPage}
+          />
+        </Flex>
       )}
     </>
   );

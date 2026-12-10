@@ -2,16 +2,17 @@ import { useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { BsStars } from "react-icons/bs";
 import { computeAIUsageData } from "shared/ai";
-import HeaderWithEdit from "@/components/Layout/HeaderWithEdit";
+import SectionFrame from "@/components/SectionFrame";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import Button from "@/ui/Button";
+import HelperText from "@/ui/HelperText";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import OptInModal from "@/components/License/OptInModal";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import track from "@/services/track";
 import Markdown from "./Markdown";
-import MarkdownInput from "./MarkdownInput";
+import AIRichTextField from "./AIRichTextField";
 
 type Props = {
   value: string;
@@ -19,13 +20,11 @@ type Props = {
   canEdit?: boolean;
   canCreate?: boolean;
   label?: string;
-  containerClassName?: string;
+  // Given one, it's a page section: the header holds its title and Edit.
   header?: string | JSX.Element;
-  headerClassName?: string;
   emptyHelperText?: string;
   aiSuggestFunction?: () => Promise<string>;
   aiButtonText?: string;
-  aiSuggestionHeader?: string;
 };
 
 export default function MarkdownInlineEdit({
@@ -34,13 +33,10 @@ export default function MarkdownInlineEdit({
   canEdit = true,
   canCreate = true,
   label = "description",
-  containerClassName = "",
   header = "",
-  headerClassName = "h3",
   emptyHelperText,
   aiSuggestFunction,
   aiButtonText = "Get AI Suggestion",
-  aiSuggestionHeader = "Suggestion",
 }: Props) {
   const [edit, setEdit] = useState(false);
   const [val, setVal] = useState("");
@@ -52,8 +48,30 @@ export default function MarkdownInlineEdit({
   const { hasCommercialFeature } = useUser();
   const hasAISuggestions = hasCommercialFeature("ai-suggestions");
 
+  const startEdit = () => {
+    setVal(value || "");
+    setEdit(true);
+  };
+  const inSection = (content: JSX.Element) =>
+    header ? (
+      <SectionFrame
+        title={header}
+        actions={
+          canEdit && !edit ? (
+            <Button variant="ghost" onClick={startEdit}>
+              Edit
+            </Button>
+          ) : null
+        }
+      >
+        {content}
+      </SectionFrame>
+    ) : (
+      content
+    );
+
   if (edit) {
-    return (
+    return inSection(
       <Box position="relative">
         <form
           onSubmit={async (e) => {
@@ -78,69 +96,43 @@ export default function MarkdownInlineEdit({
             setLoading(false);
           }}
         >
-          {header && (
-            <Box className={containerClassName}>
-              <Flex align={"start"} justify="between">
-                <div className={headerClassName}>{header}</div>{" "}
-                {aiSuggestFunction && (
-                  <Flex gap="2">
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setEdit(false);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit">Save</Button>
-                  </Flex>
-                )}
-              </Flex>
-            </Box>
-          )}
           {loading && <LoadingOverlay />}
-          <MarkdownInput
+          <AIRichTextField
             value={val}
-            setValue={setVal}
-            cta={"Save"}
-            error={error ?? undefined}
-            autofocus={true}
-            onCancel={() => setEdit(false)}
-            aiSuggestFunction={aiSuggestFunction}
+            onChange={setVal}
+            autoFocus
+            height="xs"
+            collapsibleToolbar
+            aiSuggestFunction={
+              aiSuggestFunction ? () => aiSuggestFunction() : undefined
+            }
             aiButtonText={aiButtonText}
-            aiSuggestionHeader={aiSuggestionHeader}
-            showButtons={!aiSuggestFunction}
             onAISuggestionReceived={(result) => {
               aiSuggestionRef.current = result;
             }}
           />
+          {error ? (
+            <HelperText status="error" mt="2">
+              {error}
+            </HelperText>
+          ) : null}
+          <Flex justify="end" gap="3" mt="3">
+            <Button variant="ghost" onClick={() => setEdit(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
+          </Flex>
         </form>
-      </Box>
+      </Box>,
     );
   }
 
-  return (
+  return inSection(
     <Box position="relative">
       {loading && (
         <LoadingOverlay
           text={aiSuggestFunction ? "Generating..." : "Loading..."}
         />
-      )}
-      {header && (
-        <HeaderWithEdit
-          edit={
-            canEdit
-              ? () => {
-                  setVal(value || "");
-                  setEdit(true);
-                }
-              : undefined
-          }
-          className={headerClassName}
-          containerClassName={containerClassName}
-        >
-          {header}
-        </HeaderWithEdit>
       )}
       <Flex align="start" justify="between" gap="4">
         <Box className="" flexGrow="1">
@@ -150,7 +142,7 @@ export default function MarkdownInlineEdit({
             <Box className="card-text">
               {canCreate ? (
                 <>
-                  <Box pt={"3"}>
+                  <Box pt={header ? "0" : "3"}>
                     {emptyHelperText ? (
                       <em>{emptyHelperText}</em>
                     ) : (
@@ -159,8 +151,7 @@ export default function MarkdownInlineEdit({
                         className="link-purple"
                         onClick={(e) => {
                           e.preventDefault();
-                          setVal(value || "");
-                          setEdit(true);
+                          startEdit();
                         }}
                       >
                         <em>Add {label}</em>
@@ -228,8 +219,7 @@ export default function MarkdownInlineEdit({
               className="link-purple"
               onClick={(e) => {
                 e.preventDefault();
-                setVal(value || "");
-                setEdit(true);
+                startEdit();
               }}
             >
               <Button variant="ghost">Edit</Button>
@@ -240,6 +230,6 @@ export default function MarkdownInlineEdit({
       {aiAgreementModal && (
         <OptInModal agreement="ai" onClose={() => setAiAgreementModal(false)} />
       )}
-    </Box>
+    </Box>,
   );
 }

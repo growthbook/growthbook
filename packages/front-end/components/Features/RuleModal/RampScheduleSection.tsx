@@ -1471,6 +1471,7 @@ export default function RampScheduleSection({
               onRemoveEffect={() => removePatchFieldFn("savedGroups")}
               setModeLabel="Set saved group targeting"
               removeModeLabel="Remove saved group targeting"
+              hidePerformanceTip
               labelActions={removeEffectButton(() =>
                 removePatchFieldFn("savedGroups"),
               )}

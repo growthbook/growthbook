@@ -41,6 +41,7 @@ export interface Props {
   onRemoveEffect?: () => void;
   setModeLabel?: string;
   removeModeLabel?: string;
+  hidePerformanceTip?: boolean;
 }
 
 export default function SavedGroupTargetingField({
@@ -59,6 +60,7 @@ export default function SavedGroupTargetingField({
   onRemoveEffect,
   setModeLabel,
   removeModeLabel,
+  hidePerformanceTip,
 }: Props) {
   const { savedGroups, getSavedGroupById } = useDefinitions();
 
@@ -213,10 +215,12 @@ export default function SavedGroupTargetingField({
       {/* Outside the branch above: `label` has a default, so every call site
           takes the first one. The warning renders itself away when there is
           nothing to say. */}
-      <LargeSavedGroupPerformanceWarning
-        {...largeSavedGroupSupport}
-        type={targetsConditionGroup ? "condition" : "list"}
-      />
+      {!hidePerformanceTip && (
+        <LargeSavedGroupPerformanceWarning
+          {...largeSavedGroupSupport}
+          type={targetsConditionGroup ? "condition" : "list"}
+        />
+      )}
       {addRemoveSelector}
       <Box>
         {conflicts.length > 0 && (

@@ -9,10 +9,12 @@ import {
   ExperimentSnapshotInterface,
 } from "shared/types/experiment-snapshot";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import useApi from "@/hooks/useApi";
 import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
-import Modal from "@/components/Modal";
+import Modal from "@/ui/Modal";
+import Button from "@/ui/Button";
 import track, { trackSnapshot } from "@/services/track";
 import RadioGroup from "@/ui/RadioGroup";
 import {
@@ -193,39 +195,37 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
   // exit modal
   if (step === -1) {
     return (
-      <Modal
+      <Modal.Root
         trackingEventModalType=""
         open={open}
-        submit={close}
-        cta={"Confirm"}
-        includeCloseCta={false}
-        size={"md"}
-        header={`Exit without ${
-          healthTabOnboardingPurpose === "setup"
-            ? "Enabling Health Tab"
-            : "Configuring Experiment Dimensions"
-        }`}
-        secondaryCTA={
-          <>
-            <button
-              className={`btn btn-link`}
-              onClick={() => setStep(lastStep)}
-            >
-              {"Back"}
-            </button>
-          </>
-        }
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) close();
+        }}
+        size="md"
       >
-        <div className="my-2 ml-3 mr-3">
-          <div className="row mb-2">
-            {`${
+        <Modal.Header>
+          <Modal.Title>
+            {`Exit without ${
               healthTabOnboardingPurpose === "setup"
-                ? "The Health Tab will not be enabled"
-                : "Experiment Dimensions will not be configured for the health tab"
-            } until you complete setup.`}
-          </div>
-        </div>
-      </Modal>
+                ? "Enabling Health Tab"
+                : "Configuring Experiment Dimensions"
+            }`}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {`${
+            healthTabOnboardingPurpose === "setup"
+              ? "The Health Tab will not be enabled"
+              : "Experiment Dimensions will not be configured for the health tab"
+          } until you complete setup.`}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="ghost" onClick={() => setStep(lastStep)}>
+            Back
+          </Button>
+          <Button onClick={close}>Confirm</Button>
+        </Modal.Footer>
+      </Modal.Root>
     );
   }
 
@@ -240,7 +240,8 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
   const pages: {
     header: string;
     children: ReactElement;
-    secondaryCTA: ReactElement;
+    footerStart?: ReactElement;
+    footerEnd: ReactElement;
   }[] = [
     // step 0
     {
@@ -252,61 +253,43 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
           time and dimension breakdowns.
         </div>
       ),
-      secondaryCTA: (
-        <button
-          className={`btn btn-primary`}
-          type="submit"
-          onClick={() => setStep(showDimensionsPage ? 1 : 2)}
-        >
+      footerEnd: (
+        <Button onClick={() => setStep(showDimensionsPage ? 1 : 2)}>
           {"Next >"}
-        </button>
+        </Button>
       ),
     },
     // step 1
     {
       header: "Configure Experiment Dimensions for Health Tab",
       children: (
-        <>
-          <div className="my-2 ml-3 mr-3">
-            <div className="row mb-3">
-              Configure Experiment Dimension slices to pre-bin dimensions in the
-              most common values. These dimensions will then display on your
-              Health Tab for traffic and experiment balance checks.
-            </div>
-            <div className="row">
-              <DimensionSlicesRunner
-                exposureQueryId={exposureQueryId}
-                datasourceId={dataSourceId}
-                customDimensionMetadata={customDimensionMetadata}
-                setCustomDimensionMetadata={setCustomDimensionMetadata}
-                dimensionSlices={data?.dimensionSlices}
-                mutateDimensionSlices={mutateDimensionSlices}
-                setDimensionSlicesId={setId}
-              />
-            </div>
+        <Flex direction="column" gap="4">
+          <div>
+            Configure Experiment Dimension slices to pre-bin dimensions in the
+            most common values. These dimensions will then display on your
+            Health Tab for traffic and experiment balance checks.
           </div>
-        </>
+          <DimensionSlicesRunner
+            exposureQueryId={exposureQueryId}
+            datasourceId={dataSourceId}
+            customDimensionMetadata={customDimensionMetadata}
+            setCustomDimensionMetadata={setCustomDimensionMetadata}
+            dimensionSlices={data?.dimensionSlices}
+            mutateDimensionSlices={mutateDimensionSlices}
+            setDimensionSlicesId={setId}
+          />
+        </Flex>
       ),
-      secondaryCTA: (
+      footerEnd: (
         <>
           {healthTabOnboardingPurpose === "setup" ? (
-            <button
-              className={`btn btn-link`}
-              onClick={() => {
-                setStep(2);
-              }}
-            >
-              {"Skip"}
-            </button>
+            <Button variant="ghost" onClick={() => setStep(2)}>
+              Skip
+            </Button>
           ) : null}
-          <button
-            className={`btn btn-primary`}
-            type="submit"
-            disabled={!saveDimensionsEnabled}
-            onClick={() => setStep(2)}
-          >
+          <Button disabled={!saveDimensionsEnabled} onClick={() => setStep(2)}>
             {"Next >"}
-          </button>
+          </Button>
         </>
       ),
     },
@@ -314,67 +297,62 @@ export const HealthTabOnboardingModal: FC<HealthTabOnboardingModalProps> = ({
     {
       header: "Set up Health Tab",
       children: (
-        <>
-          <div className="my-2 ml-3 mr-3">
-            <div className="row mb-2">
-              Your Health Tab will display results when your data refreshes.
-            </div>
-            <div className="row">
-              <RadioGroup
-                value={setupChoice}
-                setValue={(val: RefreshTypes) => setSetupChoice(val)}
-                options={[
-                  {
-                    value: "refresh",
-                    label: "Refresh results upon setup completion",
-                  },
-                  {
-                    value: "norefresh",
-                    label: "Refresh data whenever you next update results",
-                  },
-                ]}
-              />
-            </div>
+        <Flex direction="column" gap="4">
+          <div>
+            Your Health Tab will display results when your data refreshes.
           </div>
-        </>
+          <RadioGroup
+            value={setupChoice}
+            setValue={(val: RefreshTypes) => setSetupChoice(val)}
+            options={[
+              {
+                value: "refresh",
+                label: "Refresh results upon setup completion",
+              },
+              {
+                value: "norefresh",
+                label: "Refresh data whenever you next update results",
+              },
+            ]}
+          />
+        </Flex>
       ),
-      secondaryCTA: (
-        <>
-          <button
-            className={`btn btn-link`}
-            onClick={() => setStep(showDimensionsPage ? 1 : 0)}
-          >
-            {"< Back"}
-          </button>
-          <div className="flex-1" />
-          <button
-            className={`btn btn-primary`}
-            type="submit"
-            onClick={setUpHealthTab}
-          >
-            {"Complete Setup"}
-          </button>
-        </>
+      footerStart: (
+        <Button
+          variant="ghost"
+          onClick={() => setStep(showDimensionsPage ? 1 : 0)}
+        >
+          {"< Back"}
+        </Button>
       ),
+      footerEnd: <Button onClick={setUpHealthTab}>Complete Setup</Button>,
     },
   ];
 
-  const { header, children, secondaryCTA } = pages[step];
+  const { header, children, footerStart, footerEnd } = pages[step];
 
   return (
-    <Modal
+    <Modal.Root
       trackingEventModalType=""
       open={open}
-      close={() => {
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) return;
         setLastStep(step);
         setStep(-1);
       }}
-      includeCloseCta={false}
-      secondaryCTA={secondaryCTA}
       size="lg"
-      header={header}
+      showCloseButton
     >
-      {children}
-    </Modal>
+      <Modal.Header>
+        <Modal.Title>{header}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>{children}</Modal.Body>
+      <Modal.Footer justify={footerStart ? "between" : "end"}>
+        {footerStart}
+        <Flex gap="3" align="center">
+          {footerEnd}
+        </Flex>
+      </Modal.Footer>
+    </Modal.Root>
   );
 };

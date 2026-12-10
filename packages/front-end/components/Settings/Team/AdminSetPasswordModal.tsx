@@ -1,8 +1,12 @@
 import React from "react";
 import { useForm } from "react-hook-form";
+import { Flex } from "@radix-ui/themes";
 import { ExpandedMember } from "shared/types/organization";
+import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import Callout from "@/ui/Callout";
 import { useAuth } from "@/services/auth";
 
 type Props = {
@@ -19,32 +23,45 @@ export default function AdminSetPasswordModal({ member, close }: Props) {
   });
 
   return (
-    <Modal
+    <ModalPaged
       trackingEventModalType=""
       close={close}
       header="Change Password"
       open={true}
-      autoCloseOnSubmit={false}
-      successMessage="Password successfully changed."
-      submit={form.handleSubmit(async (data) => {
+      submit={validatedSubmit(form, async (data) => {
         await apiCall(`/member/${member.id}/admin-password-reset`, {
           method: "PUT",
           credentials: "include",
           body: JSON.stringify(data),
         });
       })}
-    >
-      <p>
-        Change password for <strong>{member.name}</strong>:
-      </p>
-      <Field
-        size="legacy"
-        placeholder="Enter a new password"
-        type="password"
-        required
-        minLength={8}
-        {...form.register("updatedPassword")}
-      />
-    </Modal>
+      done={{
+        header: "Change Password",
+        content: (
+          <Callout status="success">Password successfully changed</Callout>
+        ),
+      }}
+      pages={[
+        {
+          id: "password",
+          label: "Password",
+          content: (
+            <Flex direction="column" gap="4">
+              <Text as="div">
+                Change password for <strong>{member.name}</strong>:
+              </Text>
+              <Field
+                placeholder="Enter a new password"
+                type="password"
+                required
+                minLength={8}
+                {...form.register("updatedPassword")}
+                containerStyle={{ marginBottom: 0 }}
+              />
+            </Flex>
+          ),
+        },
+      ]}
+    />
   );
 }

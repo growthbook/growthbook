@@ -1,7 +1,7 @@
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import React, { useEffect, useRef, useState } from "react";
 import { PiLink, PiCheck } from "react-icons/pi";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { getAllMetricIdsFromExperiment } from "shared/experiments";
 import { getSnapshotAnalysis } from "shared/util";
@@ -17,7 +17,8 @@ import LinkButton from "@/ui/LinkButton";
 import SplitButton from "@/ui/SplitButton";
 import HelperText from "@/ui/HelperText";
 import Markdown from "@/components/Markdown/Markdown";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import SelectField from "@/components/Forms/SelectField";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -411,7 +412,7 @@ export default function ReportMetaInfo({
       </div>
 
       {generalModalOpen && (
-        <Modal
+        <ModalStandard
           size="lg"
           open={true}
           trackingEventModalType="report-edit-name-description"
@@ -419,7 +420,7 @@ export default function ReportMetaInfo({
             generalForm.reset();
             setGeneralModalOpen(false);
           }}
-          submit={generalForm.handleSubmit(async (value) => {
+          submit={validatedSubmit(generalForm, async (value) => {
             if (!canEdit) return;
 
             const { updatedReport } = await apiCall<{
@@ -438,119 +439,118 @@ export default function ReportMetaInfo({
           })}
           header={`Edit "${report.title}"`}
         >
-          <Field
-            size="legacy"
-            label="Report Name"
-            {...generalForm.register("title")}
-          />
-
-          <label>Description</label>
-          <MarkdownInput
-            value={generalForm.watch("description") || ""}
-            setValue={(v) => generalForm.setValue("description", v)}
-          />
-        </Modal>
+          <Flex direction="column" gap="4">
+            <Field
+              label="Report Name"
+              {...generalForm.register("title")}
+              containerStyle={{ marginBottom: 0 }}
+            />
+            <Box>
+              <label>Description</label>
+              <MarkdownInput
+                value={generalForm.watch("description") || ""}
+                setValue={(v) => generalForm.setValue("description", v)}
+              />
+            </Box>
+          </Flex>
+        </ModalStandard>
       )}
 
       {shareModalOpen && (
-        <Modal
+        <ModalStandard
           open={true}
           trackingEventModalType="share-report-settings"
           close={() => setShareModalOpen(false)}
           closeCta="Close"
           header={`Share "${report.title}"`}
-          secondaryCTA={shareLinkButton}
+          secondaryAction={shareLinkButton}
         >
-          <div className="mb-3">
+          <Flex direction="column" gap="4">
             {shareLevel === "organization" ? (
               <Callout status="info" size="sm">
                 This report is discoverable within your organization.
               </Callout>
             ) : shareLevel === "public" ? (
-              <>
-                <Callout status="warning" size="sm">
-                  {publicSharingDisabled
-                    ? `Public sharing is turned off for your organization, so this link doesn't work right now. It will work again if sharing is turned back on. ${
-                        isOwner || isAdmin
-                          ? 'To revoke it, set View access to "Only organization members" or "Only me".'
-                          : "Ask the report owner or an admin to revoke it."
-                      }`
-                    : "Anyone with the link can view this report, even those outside your organization."}
-                </Callout>
-              </>
+              <Callout status="warning" size="sm">
+                {publicSharingDisabled
+                  ? `Public sharing is turned off for your organization, so this link doesn't work right now. It will work again if sharing is turned back on. ${
+                      isOwner || isAdmin
+                        ? 'To revoke it, set View access to "Only organization members" or "Only me".'
+                        : "Ask the report owner or an admin to revoke it."
+                    }`
+                  : "Anyone with the link can view this report, even those outside your organization."}
+              </Callout>
             ) : shareLevel === "private" ? (
               <Callout status="info" size="sm">
                 This report is currently unlisted
                 {editLevel === "private" ? " — only you can view or edit" : ""}.
               </Callout>
             ) : null}
-          </div>
 
-          <SelectField
-            size="legacy"
-            label="View access"
-            value={shareLevel}
-            onChange={(v: ShareLevel) => setShareLevel(v)}
-            containerClassName="mb-2"
-            sort={false}
-            disabled={!isOwner && !isAdmin}
-            options={[
-              { value: "private", label: "Only me" },
-              { value: "organization", label: "Only organization members" },
-              // Kept for an already-public report so it can be switched off.
-              ...(publicSharingDisabled && report.shareLevel !== "public"
-                ? []
-                : [{ value: "public", label: "Anyone with the link" }]),
-            ]}
-          />
-          <div className="mb-1" style={{ height: 24 }}>
-            {saveShareLevelStatus === "loading" ? (
-              <div className="position-relative" style={{ top: -6 }}>
-                <LoadingSpinner />
-              </div>
-            ) : saveShareLevelStatus === "success" ? (
-              <HelperText status="success" size="sm">
-                Sharing status has been updated
-              </HelperText>
-            ) : saveShareLevelStatus === "fail" ? (
-              <HelperText status="error" size="sm">
-                Unable to update sharing status
-              </HelperText>
-            ) : null}
-          </div>
+            <Flex direction="column" gap="2">
+              <SelectField
+                label="View access"
+                value={shareLevel}
+                onChange={(v: ShareLevel) => setShareLevel(v)}
+                containerStyle={{ marginBottom: 0 }}
+                sort={false}
+                disabled={!isOwner && !isAdmin}
+                options={[
+                  { value: "private", label: "Only me" },
+                  { value: "organization", label: "Only organization members" },
+                  // Kept for an already-public report so it can be switched off.
+                  ...(publicSharingDisabled && report.shareLevel !== "public"
+                    ? []
+                    : [{ value: "public", label: "Anyone with the link" }]),
+                ]}
+              />
+              <Box style={{ height: 24 }}>
+                {saveShareLevelStatus === "loading" ? (
+                  <LoadingSpinner />
+                ) : saveShareLevelStatus === "success" ? (
+                  <HelperText status="success" size="sm">
+                    Sharing status has been updated
+                  </HelperText>
+                ) : saveShareLevelStatus === "fail" ? (
+                  <HelperText status="error" size="sm">
+                    Unable to update sharing status
+                  </HelperText>
+                ) : null}
+              </Box>
+            </Flex>
 
-          <SelectField
-            size="legacy"
-            label="Edit access"
-            value={editLevel}
-            onChange={(v: EditLevel) => setEditLevel(v)}
-            containerClassName="mb-2"
-            sort={false}
-            disabled={!isOwner && !isAdmin}
-            options={[
-              {
-                value: "organization",
-                label: "Any organization members with editing permissions",
-              },
-              { value: "private", label: "Only me" },
-            ]}
-          />
-          <div className="mb-1" style={{ height: 24 }}>
-            {saveEditLevelStatus === "loading" ? (
-              <div className="position-relative" style={{ top: -6 }}>
-                <LoadingSpinner />
-              </div>
-            ) : saveEditLevelStatus === "success" ? (
-              <HelperText status="success" size="sm">
-                Editing status has been updated
-              </HelperText>
-            ) : saveEditLevelStatus === "fail" ? (
-              <HelperText status="error" size="sm">
-                Unable to update editing status
-              </HelperText>
-            ) : null}
-          </div>
-        </Modal>
+            <Flex direction="column" gap="2">
+              <SelectField
+                label="Edit access"
+                value={editLevel}
+                onChange={(v: EditLevel) => setEditLevel(v)}
+                containerStyle={{ marginBottom: 0 }}
+                sort={false}
+                disabled={!isOwner && !isAdmin}
+                options={[
+                  {
+                    value: "organization",
+                    label: "Any organization members with editing permissions",
+                  },
+                  { value: "private", label: "Only me" },
+                ]}
+              />
+              <Box style={{ height: 24 }}>
+                {saveEditLevelStatus === "loading" ? (
+                  <LoadingSpinner />
+                ) : saveEditLevelStatus === "success" ? (
+                  <HelperText status="success" size="sm">
+                    Editing status has been updated
+                  </HelperText>
+                ) : saveEditLevelStatus === "fail" ? (
+                  <HelperText status="error" size="sm">
+                    Unable to update editing status
+                  </HelperText>
+                ) : null}
+              </Box>
+            </Flex>
+          </Flex>
+        </ModalStandard>
       )}
     </>
   );

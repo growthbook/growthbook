@@ -1,9 +1,11 @@
 // Where columns scroll under an edge (the pinned last column, a scroll box's
-// own edges), they fade into the table's surface over 12px instead of being
-// cut off. The same fade as content scrolling under the app header.
+// own edges), they fade over 12px instead of being cut off.
 $scroll-fade-width: 12px;
+// A scroll box's edges fade toward the dividers' color, blended so only what
+// is darker than a divider (text, icons) fades: the dividers and surfaces run
+// on through it. Dark mode inverts it.
 @function scroll-fade($toward) {
-  @return linear-gradient(to $toward, transparent, var(--color-panel-solid));
+  @return linear-gradient(to $toward, transparent, var(--slate-5));
 }
 
 // What a hovered row's cells show over the table's surface: the list
@@ -52,6 +54,19 @@ $pinned-hover-tints:
   :global(.rt-TableHeader .rt-TableRow .rt-TableColumnHeaderCell) {
     box-shadow: inset 0 -1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12));
   }
+
+  // The box draws the corners. The header's own rounded top line showed
+  // inside them.
+  :global(.rt-TableHeader),
+  :global(
+    .rt-TableRootTable .rt-TableHeader .rt-TableRow .rt-TableColumnHeaderCell
+  ) {
+    border-radius: 0 !important;
+  }
+
+  :global(.rt-TableHeader) {
+    box-shadow: 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+  }
 }
 
 // List table variant: sticky header, row hover (use same solid surface as surface variant)
@@ -96,8 +111,9 @@ $pinned-hover-tints:
   :global(.rt-TableHeader) {
     --table-row-background-color: var(--color-panel-solid);
     background-color: var(--color-panel-solid);
-    border-top-left-radius: var(--radius-4);
-    border-top-right-radius: var(--radius-4);
+    // The table's inner corner: 1px narrower than tall, as it has no top border.
+    border-top-left-radius: calc(var(--radius-4) - 1px) var(--radius-4);
+    border-top-right-radius: calc(var(--radius-4) - 1px) var(--radius-4);
     box-shadow:
       inset 0 1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12)),
       0 4px 6px -2px rgba(0, 0, 0, 0.1);
@@ -133,7 +149,8 @@ $pinned-hover-tints:
       .rt-TableRow:first-child
       .rt-TableColumnHeaderCell:first-child
   ) {
-    border-top-left-radius: var(--radius-4);
+    // Matches the header's corner, so the top line meets the side border.
+    border-top-left-radius: calc(var(--radius-4) - 1px) var(--radius-4);
     overflow: visible;
   }
 
@@ -143,7 +160,7 @@ $pinned-hover-tints:
       .rt-TableRow:first-child
       .rt-TableColumnHeaderCell:last-child
   ) {
-    border-top-right-radius: var(--radius-4);
+    border-top-right-radius: calc(var(--radius-4) - 1px) var(--radius-4);
     overflow: visible;
   }
 
@@ -224,16 +241,11 @@ $pinned-hover-tints:
     :global(.rt-TableHeader) {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
-    // The table's side borders lie outside the header, under the app
-    // header's fade (TopNav.module.scss .headerFade), which hid them beside
-    // the stuck header. The header draws them over the fade, on the table's
-    // surface as the borders are.
+    // The pixel above covers rows peeking past a scroll box edge that falls
+    // between pixels (a modal body under a header of fractional height).
     box-shadow:
       inset 0 1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12)),
-      -1px 0 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12)),
-      1px 0 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12)),
-      -1px 0 0 0 var(--color-panel-solid),
-      1px 0 0 0 var(--color-panel-solid),
+      0 -1px 0 0 var(--color-panel-solid),
       0 4px 6px -2px rgba(0, 0, 0, 0.1);
   }
 
@@ -282,6 +294,13 @@ $pinned-hover-tints:
         animation: header-follows-window linear both;
         animation-timeline: --table-box;
         // From the box's top crossing that line to its bottom crossing it.
+        animation-range: exit-crossing 0% exit-crossing 100%;
+      }
+
+      // Off its box's top edge, the header draws its own top line.
+      :global(.rt-TableHeader .rt-TableRow .rt-TableColumnHeaderCell) {
+        animation: header-top-line steps(1, jump-start) both;
+        animation-timeline: --table-box;
         animation-range: exit-crossing 0% exit-crossing 100%;
       }
     }
@@ -438,6 +457,11 @@ $pinned-hover-tints:
       background:
         scroll-fade(left) left / var(--table-fade-start, 0px) 100% no-repeat,
         scroll-fade(right) right / var(--table-fade-end, 0px) 100% no-repeat;
+      mix-blend-mode: lighten;
+
+      :global(.dark-theme) & {
+        mix-blend-mode: darken;
+      }
     }
 
     &[data-more-start] {
@@ -548,8 +572,25 @@ $pinned-hover-tints:
 
 // Over that range the box scrolls up by its own height, and its header down
 // it by as much.
+@keyframes header-top-line {
+  from {
+    box-shadow: inset 0 -1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12));
+  }
+  to {
+    box-shadow:
+      inset 0 1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12)),
+      inset 0 -1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12));
+  }
+}
+
 @keyframes header-follows-window {
   to {
     translate: 0 var(--table-box-height, 0px);
   }
+}
+
+// A row's own alignment, over legacy card rules (`.appbox td`) that centre
+// every cell.
+:global(.rt-TableRow[class*="rt-r-va-"] > .rt-TableCell) {
+  vertical-align: inherit;
 }

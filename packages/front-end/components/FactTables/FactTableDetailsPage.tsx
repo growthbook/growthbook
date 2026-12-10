@@ -34,6 +34,7 @@ import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { usesEventName } from "@/components/Metrics/MetricForm";
 import { DocLink } from "@/components/DocLink";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
+import EditSqlButton from "@/components/SchemaBrowser/EditSqlButton";
 import FactTableDetailsModal from "./FactTableDetailsModal";
 import FactTableColumnsTab from "./FactTableColumnsTab";
 import FactTableFiltersTab from "./FactTableFiltersTab";
@@ -252,14 +253,7 @@ export default function FactTableDetailsPage({
           caret="start"
           action={
             canEdit ? (
-              <Button
-                variant="outline"
-                size="sm"
-                style={{ whiteSpace: "nowrap" }}
-                onClick={actions.openEditSql}
-              >
-                Edit SQL
-              </Button>
+              <EditSqlButton size="sm" onClick={actions.openEditSql} />
             ) : undefined
           }
         >

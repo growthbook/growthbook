@@ -16,7 +16,7 @@ import SqlExplorerModal from "@/components/SchemaBrowser/SqlExplorerModal";
 import { useAllDashboards } from "@/hooks/useDashboards";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Tooltip from "@/ui/Tooltip";
 import DashboardReferencesList from "@/components/SavedQueries/DashboardReferencesList";
 
@@ -111,7 +111,7 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
             .map((id) => dashboardsMap.get(id))
             .filter((d): d is NonNullable<typeof d> => d != null);
           return (
-            <Modal
+            <ModalStandard
               header={`'${selectedQuery.name}' References`}
               trackingEventModalType="show-saved-query-references"
               close={() => setShowReferencesModal(null)}
@@ -122,7 +122,7 @@ export default function SavedQueriesList({ savedQueries, mutate }: Props) {
                 This saved query is referenced by the following dashboards.
               </Text>
               <DashboardReferencesList dashboards={modalDashboards} />
-            </Modal>
+            </ModalStandard>
           );
         })()}
 

@@ -12,7 +12,10 @@ import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { validateSQL } from "@/services/datasources";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
-import Modal from "@/components/Modal";
+import UIText from "@/ui/Text";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import RadixButton from "@/ui/Button";
 import {
@@ -21,7 +24,7 @@ import {
 } from "@/components/Metrics/MetricForm";
 import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import {
   formatSql,
   canFormatSql,
@@ -34,6 +37,9 @@ import {
 } from "@/components/ResizablePanels";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Checkbox from "@/ui/Checkbox";
+import ModalWarningBanner from "@/components/Modal/ModalWarningBanner";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import AreaWithHeader from "./AreaWithHeader";
 import SchemaBrowser from "./SchemaBrowser";
 import useSqlAutocomplete from "./useSqlAutocomplete";
@@ -72,6 +78,34 @@ export interface Props {
       | "Segment"
       | "Feature Usage Query";
     objectName?: string;
+  };
+}
+
+const SCHEMA_PANEL_MIN_WIDTH = 240;
+const STACKED_PANEL_MIN_HEIGHT = 200;
+
+// Side by side, the schema panel keeps a usable width. On a phone the panels
+// stack, the editor first, each keeping a usable height. Panel sizes are
+// shares of the group, so the minimum follows the group's measured size.
+export function useSqlPanelLayout() {
+  const stacked = useMediaQuery(PHONE_QUERY);
+  const [group, setGroup] = useState<HTMLDivElement | null>(null);
+  const [length, setLength] = useState(0);
+  useEffect(() => {
+    if (!group) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setLength(stacked ? entry.contentRect.height : entry.contentRect.width);
+    });
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [group, stacked]);
+  const minPx = stacked ? STACKED_PANEL_MIN_HEIGHT : SCHEMA_PANEL_MIN_WIDTH;
+  return {
+    groupRef: setGroup,
+    direction: stacked ? ("vertical" as const) : ("horizontal" as const),
+    // Never more than half, so both panels still fit.
+    minSize: length > 0 ? Math.min(50, Math.ceil((minPx / length) * 100)) : 20,
+    stacked,
   };
 }
 
@@ -230,12 +264,18 @@ export default function EditSqlModal({
     if (!canRunQueries) setTestQueryBeforeSaving(false);
   }, [canRunQueries]);
 
+  const panelLayout = useSqlPanelLayout();
+  const requiredColumnsList = Array.from(requiredColumns);
+  const bannerStyle = {
+    borderBottom: "1px solid var(--gray-a3)",
+    backgroundColor: "var(--slate-a2)",
+  };
+
   return (
-    <Modal
-      trackingEventModalType=""
+    <ModalStandard
       open
       header={
-        <span>
+        <>
           Edit SQL for {modalInfo.objectType}
           {modalInfo.objectName && (
             <>
@@ -243,293 +283,305 @@ export default function EditSqlModal({
               <i>{modalInfo.objectName}</i>
             </>
           )}
-        </span>
+        </>
       }
-      submit={form.handleSubmit(async (value) => {
+      close={close}
+      size="fill"
+      flushBody
+      trackingEventModalType=""
+      closeCta="Back"
+      cta="Confirm Changes"
+      aboveFooterContent={
+        <ModalWarningBanner
+          status="info"
+          controls={
+            <Box style={{ color: "var(--violet-11)" }}>
+              <Checkbox
+                value={testQueryBeforeSaving}
+                setValue={setTestQueryBeforeSaving}
+                label="Test first"
+                weight="medium"
+                align="center"
+                disabled={!canRunQueries}
+                disabledMessage="You do not have permission to run test queries"
+              />
+            </Box>
+          }
+        >
+          Test the query before confirming, and stop if it returns an error
+        </ModalWarningBanner>
+      }
+      submit={validatedSubmit(form, async (value) => {
         if (testQueryBeforeSaving) {
           let res: TestQueryResults;
           try {
             res = await runTestQuery(value.sql);
           } catch (e) {
             setTestQueryResults({ sql: value.sql, error: e.message });
-            // Rejecting with a blank error as we handle the error in the
-            // DisplayTestQueryResults component rather than in the Modal component
-            return Promise.reject(new Error());
+            // The results pane shows the error.
+            throw new StopSubmit();
           }
           if (res.error) {
             setTestQueryResults(res);
-            // Rejecting with a blank error as we handle the error in the
-            // DisplayTestQueryResults component rather than in the Modal component
-            return Promise.reject(new Error());
+            throw new StopSubmit();
           }
         }
 
         await save(value.sql);
       })}
-      close={close}
-      size="max"
-      overflowAuto={false}
-      bodyClassName="p-0"
-      cta="Confirm Changes"
-      closeCta="Back"
-      secondaryCTA={
-        <Box style={{ marginLeft: 16, marginRight: 24 }}>
-          <Checkbox
-            value={testQueryBeforeSaving}
-            setValue={setTestQueryBeforeSaving}
-            label="Test query before confirming"
-            weight="medium"
-            align="center"
-            disabled={!canRunQueries}
-            disabledMessage="You do not have permission to run test queries"
-          />
-        </Box>
-      }
     >
-      <Box p="2" style={{ height: "calc(93vh - 140px)" }}>
-        <PanelGroup direction="horizontal">
-          <Panel defaultSize={supportsSchemaBrowser ? 75 : 100}>
-            <PanelGroup direction="vertical">
-              <Panel defaultSize={testQueryResults ? 60 : 100} minSize={30}>
-                <AreaWithHeader
-                  header={
-                    <Flex align="center" justify="between">
-                      <Text
-                        weight="bold"
-                        style={{ color: "var(--color-text-mid)" }}
+      <Flex
+        direction="column"
+        flexGrow="1"
+        minHeight="0"
+        style={{ padding: "var(--space-4) var(--modal-gutter) var(--space-5)" }}
+      >
+        <Box flexGrow="1" minHeight="0" ref={panelLayout.groupRef}>
+          <PanelGroup
+            key={panelLayout.direction}
+            direction={panelLayout.direction}
+          >
+            <Panel
+              defaultSize={supportsSchemaBrowser ? 75 : 100}
+              minSize={panelLayout.stacked ? panelLayout.minSize : undefined}
+            >
+              <PanelGroup direction="vertical">
+                <Panel defaultSize={testQueryResults ? 60 : 100} minSize={30}>
+                  <AreaWithHeader
+                    header={
+                      <Flex
+                        align="center"
+                        justify="between"
+                        wrap="wrap"
+                        gapX="5"
+                        gapY="2"
                       >
-                        SQL
-                      </Text>
-                      <Flex gap="3" align="center">
-                        {formatError && (
-                          <Tooltip body={formatError}>
-                            <PiWarningFill style={{ color: "var(--red-11)" }} />
-                          </Tooltip>
-                        )}
+                        <UIText weight="semibold" color="text-mid">
+                          SQL
+                        </UIText>
+                        <Flex gap="4" align="center" flexShrink="0">
+                          {formatError && (
+                            <Tooltip content={formatError}>
+                              <span>
+                                <PiWarningFill
+                                  style={{ color: "var(--red-11)" }}
+                                />
+                              </span>
+                            </Tooltip>
+                          )}
 
-                        <Tooltip
-                          className="pt-1"
-                          shouldDisplay={!!canRunQueries}
-                          body={`If unchecked, GrowthBook will automatically apply a ${SQL_ROW_LIMIT} row limit for optimal performance.`}
-                        >
-                          <Checkbox
-                            label="Limit 5"
-                            weight="regular"
-                            disabled={!canRunQueries}
-                            value={apply5RowLimit}
-                            setValue={(v) => {
-                              setApply5RowLimit(v);
-                            }}
-                            mb="0"
-                          />
-                        </Tooltip>
-                        {canFormat ? (
                           <Tooltip
-                            body={`Format SQL (${getFormatSqlShortcutLabel()})`}
+                            enabled={!!canRunQueries}
+                            content={`If unchecked, GrowthBook will automatically apply a ${SQL_ROW_LIMIT} row limit for optimal performance.`}
+                          >
+                            <Checkbox
+                              label="Limit 5"
+                              weight="regular"
+                              disabled={!canRunQueries}
+                              value={apply5RowLimit}
+                              setValue={(v) => {
+                                setApply5RowLimit(v);
+                              }}
+                              mb="0"
+                            />
+                          </Tooltip>
+                          {canFormat ? (
+                            <Tooltip
+                              content={`Format SQL (${getFormatSqlShortcutLabel()})`}
+                            >
+                              <RadixButton
+                                size="md"
+                                variant="ghost"
+                                onClick={handleFormat}
+                                disabled={!form.watch("sql")}
+                              >
+                                Format
+                              </RadixButton>
+                            </Tooltip>
+                          ) : null}
+                          <Tooltip
+                            content="You do not have permission to run test queries"
+                            enabled={!canRunQueries}
                           >
                             <RadixButton
                               size="md"
-                              variant="ghost"
-                              onClick={handleFormat}
-                              disabled={!form.watch("sql")}
+                              onClick={handleTestQuery}
+                              loading={testingQuery}
+                              disabled={!canRunQueries}
+                              type="button"
+                              icon={<PiPlayFill />}
                             >
-                              Format
+                              Test Query
                             </RadixButton>
                           </Tooltip>
-                        ) : null}
-                        <Tooltip
-                          body="You do not have permission to run test queries"
-                          shouldDisplay={!canRunQueries}
-                        >
-                          <RadixButton
-                            size="md"
-                            onClick={handleTestQuery}
-                            loading={testingQuery}
-                            disabled={!canRunQueries}
-                            type="button"
-                            icon={<PiPlayFill />}
+                          <DropdownMenu
+                            trigger={
+                              <IconButton
+                                type="button"
+                                variant="ghost"
+                                color="gray"
+                                radius="full"
+                                size="3"
+                              >
+                                <BsThreeDotsVertical size={16} />
+                              </IconButton>
+                            }
                           >
-                            Test Query
-                          </RadixButton>
-                        </Tooltip>
-                        <DropdownMenu
-                          trigger={
-                            <IconButton
-                              variant="ghost"
-                              color="gray"
-                              radius="full"
-                              size="3"
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setIsAutocompleteEnabled(
+                                  !isAutocompleteEnabled,
+                                );
+                              }}
                             >
-                              <BsThreeDotsVertical size={16} />
-                            </IconButton>
-                          }
-                        >
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setIsAutocompleteEnabled(!isAutocompleteEnabled);
-                            }}
-                          >
-                            {isAutocompleteEnabled
-                              ? "Disable Autocomplete"
-                              : "Enable Autocomplete"}
-                          </DropdownMenuItem>
-                        </DropdownMenu>
-                      </Flex>
-                    </Flex>
-                  }
-                >
-                  <Box style={{ position: "relative", height: "100%" }}>
-                    {Array.from(requiredColumns).length > 0 && (
-                      <Box
-                        p="2"
-                        style={{
-                          borderBottom: "1px solid var(--gray-a3)",
-                          backgroundColor: "var(--slate-a2)",
-                        }}
-                      >
-                        <Text size="2" weight="bold">
-                          Required Columns:
-                        </Text>
-                        {Array.from(requiredColumns).map((col) => (
-                          <code
-                            className="mx-1 border p-1"
-                            key={col}
-                            style={{
-                              backgroundColor: "var(--gray-a3)",
-                              borderRadius: "var(--radius-2)",
-                              fontSize: "12px",
-                            }}
-                          >
-                            {col}
-                          </code>
-                        ))}
-                      </Box>
-                    )}
-                    {setTemplateVariables && (hasEventName || hasValueCol) && (
-                      <Box
-                        p="2"
-                        style={{
-                          borderBottom: "1px solid var(--gray-a3)",
-                          backgroundColor: "var(--slate-a2)",
-                        }}
-                      >
-                        <Flex align="center" gap="4">
-                          <Text size="2" weight="bold">
-                            SQL Template Variables:
-                          </Text>
-                          {hasEventName && (
-                            <Field
-                              size="legacy"
-                              label="eventName"
-                              labelClassName="mr-2"
-                              value={templateVariables?.eventName || ""}
-                              onChange={(e) =>
-                                setTemplateVariables({
-                                  ...templateVariables,
-                                  eventName: e.target.value,
-                                })
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && e.ctrlKey) {
-                                  handleTestQuery();
-                                }
-                              }}
-                            />
-                          )}
-                          {hasValueCol && (
-                            <Field
-                              size="legacy"
-                              label="valueColumn"
-                              labelClassName="mr-2"
-                              value={templateVariables?.valueColumn || ""}
-                              onChange={(e) =>
-                                setTemplateVariables({
-                                  ...templateVariables,
-                                  valueColumn: e.target.value,
-                                })
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && e.ctrlKey) {
-                                  handleTestQuery();
-                                }
-                              }}
-                            />
-                          )}
+                              {isAutocompleteEnabled
+                                ? "Disable Autocomplete"
+                                : "Enable Autocomplete"}
+                            </DropdownMenuItem>
+                          </DropdownMenu>
                         </Flex>
-                      </Box>
-                    )}
-                    <CodeTextArea
-                      wrapperClassName={styles["sql-editor-wrapper"]}
-                      required
-                      language="sql"
-                      value={form.watch("sql")}
-                      setValue={(v) => {
-                        if (formatError) {
-                          // If there is a format error, clear it when the user changes the SQL
-                          setFormatError(null);
-                        }
-                        form.setValue("sql", v);
-                      }}
-                      placeholder={placeholder}
-                      helpText={""}
-                      fullHeight
-                      setCursorData={setCursorData}
-                      onCtrlEnter={handleTestQuery}
-                      onFormatShortcut={handleFormat}
-                      completions={autoCompletions}
-                    />
-                  </Box>
-                </AreaWithHeader>
-              </Panel>
-              {testQueryResults && (
-                <>
-                  <PanelResizeHandle />
-                  <Panel minSize={20}>
-                    <DisplayTestQueryResults
-                      duration={parseIntWithDefault(
-                        testQueryResults.duration,
-                        0,
+                      </Flex>
+                    }
+                  >
+                    <Flex direction="column" height="100%">
+                      {requiredColumnsList.length > 0 && (
+                        <Box p="2" flexShrink="0" style={bannerStyle}>
+                          <Text size="2" weight="bold">
+                            Required Columns:
+                          </Text>
+                          {requiredColumnsList.map((col) => (
+                            <code
+                              key={col}
+                              style={{
+                                margin: "0 var(--space-1)",
+                                padding: "var(--space-1)",
+                                border: "1px solid var(--gray-a5)",
+                                backgroundColor: "var(--gray-a3)",
+                                borderRadius: "var(--radius-2)",
+                                fontSize: "12px",
+                              }}
+                            >
+                              {col}
+                            </code>
+                          ))}
+                        </Box>
                       )}
-                      results={testQueryResults.results || []}
-                      sql={testQueryResults.sql || ""}
-                      error={testQueryResults.error || ""}
-                      close={() => setTestQueryResults(null)}
-                    />
-                  </Panel>
-                </>
-              )}
-            </PanelGroup>
-          </Panel>
-          {supportsSchemaBrowser && (
-            <>
-              <PanelResizeHandle />
-              <Panel defaultSize={25} minSize={20} maxSize={50}>
-                <AreaWithHeader
-                  header={
-                    <Text
-                      weight="bold"
-                      style={{ color: "var(--color-text-high)" }}
-                    >
-                      Schema Browser
-                    </Text>
-                  }
+                      {setTemplateVariables &&
+                        (hasEventName || hasValueCol) && (
+                          <Box p="2" flexShrink="0" style={bannerStyle}>
+                            <Flex align="center" gap="4" wrap="wrap">
+                              <Text size="2" weight="bold">
+                                SQL Template Variables:
+                              </Text>
+                              {hasEventName && (
+                                <Field
+                                  label="eventName"
+                                  value={templateVariables?.eventName || ""}
+                                  onChange={(e) =>
+                                    setTemplateVariables({
+                                      ...templateVariables,
+                                      eventName: e.target.value,
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" && e.ctrlKey) {
+                                      handleTestQuery();
+                                    }
+                                  }}
+                                  containerStyle={{ marginBottom: 0 }}
+                                />
+                              )}
+                              {hasValueCol && (
+                                <Field
+                                  label="valueColumn"
+                                  value={templateVariables?.valueColumn || ""}
+                                  onChange={(e) =>
+                                    setTemplateVariables({
+                                      ...templateVariables,
+                                      valueColumn: e.target.value,
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" && e.ctrlKey) {
+                                      handleTestQuery();
+                                    }
+                                  }}
+                                  containerStyle={{ marginBottom: 0 }}
+                                />
+                              )}
+                            </Flex>
+                          </Box>
+                        )}
+                      <Box flexGrow="1" minHeight="0">
+                        <CodeTextArea
+                          wrapperClassName={styles["sql-editor-wrapper"]}
+                          required
+                          language="sql"
+                          value={form.watch("sql")}
+                          setValue={(v) => {
+                            if (formatError) {
+                              // If there is a format error, clear it when the user changes the SQL
+                              setFormatError(null);
+                            }
+                            form.setValue("sql", v);
+                          }}
+                          placeholder={placeholder}
+                          helpText={""}
+                          fullHeight
+                          matchValueDisplay
+                          printMargin
+                          setCursorData={setCursorData}
+                          onCtrlEnter={handleTestQuery}
+                          onFormatShortcut={handleFormat}
+                          completions={autoCompletions}
+                        />
+                      </Box>
+                    </Flex>
+                  </AreaWithHeader>
+                </Panel>
+                {testQueryResults && (
+                  <>
+                    <PanelResizeHandle />
+                    <Panel minSize={20}>
+                      <DisplayTestQueryResults
+                        duration={parseIntWithDefault(
+                          testQueryResults.duration,
+                          0,
+                        )}
+                        results={testQueryResults.results || []}
+                        sql={testQueryResults.sql || ""}
+                        error={testQueryResults.error || ""}
+                        close={() => setTestQueryResults(null)}
+                      />
+                    </Panel>
+                  </>
+                )}
+              </PanelGroup>
+            </Panel>
+            {supportsSchemaBrowser && (
+              <>
+                <PanelResizeHandle />
+                <Panel
+                  defaultSize={Math.max(
+                    panelLayout.stacked ? 40 : 25,
+                    panelLayout.minSize,
+                  )}
+                  minSize={panelLayout.minSize}
+                  maxSize={panelLayout.stacked ? undefined : 50}
                 >
-                  <Flex direction="column" height="100%" p="4">
-                    <SchemaBrowser
-                      updateSqlInput={(sql: string) => {
-                        form.setValue("sql", sql);
-                      }}
-                      datasource={datasource}
-                      sql={form.watch("sql")}
-                    />
-                  </Flex>
-                  {/* </div> */}
-                </AreaWithHeader>
-              </Panel>
-            </>
-          )}
-        </PanelGroup>
-      </Box>
-    </Modal>
+                  <SchemaBrowser
+                    updateSqlInput={(sql: string) => {
+                      form.setValue("sql", sql);
+                    }}
+                    datasource={datasource}
+                    sql={form.watch("sql")}
+                  />
+                </Panel>
+              </>
+            )}
+          </PanelGroup>
+        </Box>
+      </Flex>
+    </ModalStandard>
   );
 }

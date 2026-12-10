@@ -68,6 +68,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   >["onEscapeKeyDown"];
   // False pins the popover to `side` instead of flipping it when space runs out.
   avoidCollisions?: boolean;
+  /** Room in px it keeps from the window's edges. */
+  collisionPadding?: number;
   // Open on hover of the trigger (and stay open while hovering the content)
   // instead of on click. The content does not steal focus — suitable for
   // read-only previews, including inside menus.
@@ -104,6 +106,7 @@ export function Popover({
   openOnHover = false,
   hoverDelay = 0,
   avoidCollisions,
+  collisionPadding,
   ...props
 }: PopoverProps) {
   const {
@@ -242,6 +245,7 @@ export function Popover({
               side={side}
               align={align}
               sideOffset={sideOffset}
+              collisionPadding={collisionPadding}
               alignOffset={alignOffset}
               avoidCollisions={avoidCollisions}
               className={clsx(

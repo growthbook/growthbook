@@ -50,9 +50,11 @@ import {
 } from "@/services/dataVizConfigUtilities";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { SqlExplorerDataVisualization } from "@/components/DataViz/SqlExplorerDataVisualization";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import Checkbox from "@/ui/Checkbox";
+import LoadingOverlay from "@/components/LoadingOverlay";
 import SelectField from "@/components/Forms/SelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import { filterOptions } from "@/components/DataViz/DataVizFilter";
 import Text from "@/ui/Text";
 import AiSqlGenerator from "./AiSqlGenerator";
@@ -60,6 +62,7 @@ import AreaWithHeader from "./AreaWithHeader";
 import SchemaBrowser from "./SchemaBrowser";
 import useSqlAutocomplete from "./useSqlAutocomplete";
 import styles from "./EditSqlModal.module.scss";
+import { useSqlPanelLayout } from "./EditSqlModal";
 
 export interface SqlExplorerModalInitial {
   sql?: string;
@@ -183,7 +186,6 @@ export default function SqlExplorerModal({
 
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
-  const [openAIBox, setOpenAIBox] = useState<boolean>(false);
   const aiSuggestionRef = useRef<string | undefined>(undefined);
   const permissionsUtil = usePermissionsUtil();
   const [formatError, setFormatError] = useState<string | null>(null);
@@ -480,7 +482,6 @@ export default function SqlExplorerModal({
             }),
           });
         }
-        close();
       } catch (error) {
         setLoading(false);
         throw new Error("Failed to save the query. Reason: " + error);
@@ -491,7 +492,6 @@ export default function SqlExplorerModal({
     // If nothing changed, just close without making API call
     if (!dirty) {
       setLoading(false);
-      close();
       return;
     }
 
@@ -547,7 +547,6 @@ export default function SqlExplorerModal({
           }),
         });
       }
-      close();
     } catch (error) {
       setLoading(false);
       throw new Error("Failed to save the query. Reason: " + error);
@@ -628,60 +627,52 @@ export default function SqlExplorerModal({
   );
 
   const dataVizConfig = form.watch("dataVizConfig") || [];
+  const panelLayout = useSqlPanelLayout();
+  const ctaDisabledReason = !hasCommercialFeature("saveSqlExplorerQueries")
+    ? "Upgrade to a Pro or Enterprise plan to save your queries."
+    : !hasPermission
+      ? "You don't have permission to save this query."
+      : dashboardId && !hasResults
+        ? "Run the query first before saving."
+        : undefined;
 
   return (
     <AiSqlGenerator
       datasourceId={datasourceId}
       onAgreementModalOpenChange={(open) => setShowModal(!open)}
       onLoadingChange={setLoading}
-      onOpenChange={setOpenAIBox}
       onSqlGenerated={(sql) => {
         form.setValue("sql", sql);
         aiSuggestionRef.current = sql;
         setDirty(true);
       }}
     >
-      {({ prompt, trigger }) => (
-        <Modal
-          bodyClassName="p-0"
-          borderlessHeader={true}
-          backgroundlessHeader={true}
+      {({ trigger }) => (
+        <ModalStandard
+          open={showModal}
+          header={header || `${id ? "Update" : "Create"} SQL Query`}
           close={close}
-          loading={loading}
+          size="fill"
+          flushBody={!managedWarehousePendingEvents}
+          dismissible={false}
+          trackingEventModalType="sql-explorer"
+          trackingEventModalSource={trackingEventModalSource}
           closeCta="Close"
           cta="Save & Close"
           ctaEnabled={canSave}
-          hideCta={disableSave}
-          disabledMessage={
-            !hasCommercialFeature("saveSqlExplorerQueries")
-              ? "Upgrade to a Pro or Enterprise plan to save your queries."
-              : !hasPermission
-                ? "You don't have permission to save this query."
-                : dashboardId && !hasResults
-                  ? "Run the query first before saving."
-                  : undefined
-          }
-          header={header || `${id ? "Update" : "Create"} SQL Query`}
-          open={showModal}
-          showHeaderCloseButton={true}
-          size="max"
-          autoCloseOnSubmit={false}
-          submit={async () => await handleSubmit()}
-          trackingEventModalType="sql-explorer"
-          trackingEventModalSource={trackingEventModalSource}
+          ctaDisabledReason={ctaDisabledReason}
+          submit={disableSave ? undefined : handleSubmit}
         >
+          {loading && <LoadingOverlay />}
           {managedWarehousePendingEvents ? (
-            <Box px="4" py="4">
-              <ManagedWarehouseNoEventsCallout />
-            </Box>
+            <ManagedWarehouseNoEventsCallout />
           ) : (
-            <Box
-              px="4"
-              pb="2"
+            <Flex
+              direction="column"
+              flexGrow="1"
+              minHeight="0"
               style={{
-                // 95vh is the max height of the modal
-                // 125px is the height of the header and footer + 2px for the borders
-                height: "calc(95vh - 127px)",
+                padding: "var(--space-4) var(--modal-gutter) var(--space-5)",
               }}
             >
               <Tabs
@@ -696,7 +687,8 @@ export default function SqlExplorerModal({
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  height: "100%",
+                  flexGrow: 1,
+                  minHeight: 0,
                 }}
               >
                 {!disableSave ? (
@@ -762,16 +754,17 @@ export default function SqlExplorerModal({
                               <PiFileSql size={20} />
                               {form.watch("name") || "Untitled Query..."}
                               {!readOnlyMode && tab === "sql" ? (
-                                <Box
-                                  px="2"
-                                  title="Edit Name"
-                                  onClick={() => {
-                                    setTempName(form.watch("name"));
-                                    setIsEditingName(true);
-                                  }}
-                                >
-                                  <PiPencilSimpleFill color="var(--accent-11)" />
-                                </Box>
+                                <Tooltip content="Edit name">
+                                  <Box
+                                    px="2"
+                                    onClick={() => {
+                                      setTempName(form.watch("name"));
+                                      setIsEditingName(true);
+                                    }}
+                                  >
+                                    <PiPencilSimpleFill color="var(--accent-11)" />
+                                  </Box>
+                                </Tooltip>
                               ) : null}
                             </>
                           )}
@@ -784,28 +777,44 @@ export default function SqlExplorerModal({
                           style={{ paddingRight: "0px" }}
                         >
                           <Flex align="center" gap="2">
-                            <span
-                              title={
+                            <Tooltip
+                              content={
                                 config.title || `Visualization ${index + 1}`
                               }
+                              enabled={
+                                getTruncatedTitle(
+                                  config.title || `Visualization ${index + 1}`,
+                                  dataVizConfig.length,
+                                ) !==
+                                (config.title || `Visualization ${index + 1}`)
+                              }
                             >
-                              {getTruncatedTitle(
-                                config.title || `Visualization ${index + 1}`,
-                                dataVizConfig.length,
-                              )}
-                            </span>
+                              <span>
+                                {getTruncatedTitle(
+                                  config.title || `Visualization ${index + 1}`,
+                                  dataVizConfig.length,
+                                )}
+                              </span>
+                            </Tooltip>
                             {!readOnlyMode &&
                             tab === `visualization-${index}` ? (
                               <DropdownMenu
                                 trigger={
-                                  <button className="btn btn-link pr-0">
-                                    <BsThreeDotsVertical color="var(--text-color-main" />
-                                  </button>
+                                  <IconButton
+                                    type="button"
+                                    variant="ghost"
+                                    color="gray"
+                                    radius="full"
+                                    size="1"
+                                    aria-label="Visualization options"
+                                  >
+                                    <BsThreeDotsVertical />
+                                  </IconButton>
                                 }
                               >
                                 <Tooltip
-                                  body="You can only add up to 10 visualizations to a query."
-                                  shouldDisplay={dataVizConfig.length >= 10}
+                                  content="You can only add up to 10 visualizations to a query."
+                                  enabled={dataVizConfig.length >= 10}
                                 >
                                   <DropdownMenuItem
                                     onClick={() => {
@@ -863,12 +872,17 @@ export default function SqlExplorerModal({
                     </TabsList>
                     {!readOnlyMode ? (
                       <Tooltip
-                        shouldDisplay={dataVizConfig.length >= 10}
-                        body="You can only add up to 10 visualizations to a query."
+                        enabled={dataVizConfig.length > 0}
+                        content={
+                          dataVizConfig.length >= 10
+                            ? "You can only add up to 10 visualizations to a query."
+                            : "Add Visualization"
+                        }
                       >
                         <Button
                           variant="ghost"
                           size="md"
+                          icon={<VisualizationAddIcon />}
                           onClick={() => {
                             setDirty(true);
                             const currentConfig = [...dataVizConfig];
@@ -879,27 +893,17 @@ export default function SqlExplorerModal({
                             setTab(`visualization-${currentConfig.length}`);
                             setSidePanel(true);
                           }}
-                          title={
-                            dataVizConfig.length >= 10
-                              ? ""
-                              : "Add Visualization"
-                          }
                           disabled={
                             !form.watch("results").results ||
                             form.watch("results").results.length === 0 ||
                             dataVizConfig.length >= 10
                           }
                         >
-                          <VisualizationAddIcon />{" "}
-                          {!dataVizConfig.length ? (
-                            <span className="ml-1">Add Visualization</span>
-                          ) : (
-                            ""
-                          )}
+                          {!dataVizConfig.length ? "Add Visualization" : null}
                         </Button>
                       </Tooltip>
                     ) : null}
-                    <div className="ml-auto" />
+                    <Box ml="auto" />
                     {!readOnlyMode ? (
                       <Button
                         variant="outline"
@@ -922,231 +926,230 @@ export default function SqlExplorerModal({
                   value="sql"
                   style={{ flex: 1, overflow: "hidden" }}
                 >
-                  <PanelGroup direction="horizontal">
-                    <Panel
-                      id="main"
-                      order={1}
-                      defaultSize={showSidePanel ? 70 : 100}
+                  <Box height="100%" ref={panelLayout.groupRef}>
+                    <PanelGroup
+                      key={panelLayout.direction}
+                      direction={panelLayout.direction}
                     >
-                      <PanelGroup direction="vertical">
-                        <Panel
-                          id="sql-editor"
-                          order={1}
-                          defaultSize={
-                            form.watch("results").sql
-                              ? openAIBox
-                                ? 50
-                                : 30
-                              : 100
-                          }
-                          minSize={7}
-                        >
-                          <AreaWithHeader
-                            header={
-                              <Flex align="center" justify="between">
-                                <Flex gap="4" align="center">
-                                  <Box>
-                                    <Text weight="semibold" color="text-mid">
-                                      SQL
-                                    </Text>
-                                  </Box>
-                                  {!readOnlyMode && trigger}
-                                </Flex>
-                                {!readOnlyMode ? (
-                                  <Flex gap="3" align="center">
-                                    <Tooltip body="The SQL Explorer automatically applies a 1000 row limit to ensure optimal performance.">
-                                      <Box pl="5">
-                                        <input
-                                          type="checkbox"
-                                          className="form-check-input"
-                                          id={`limit-toggle`}
-                                          checked={true}
-                                          disabled={true}
-                                        />
-                                        <Text
-                                          size="sm"
-                                          weight="regular"
-                                          color="text-low"
-                                        >
-                                          Limit to {SQL_ROW_LIMIT} rows
-                                        </Text>
-                                      </Box>
-                                    </Tooltip>
-                                    {formatError && (
-                                      <Tooltip body={formatError}>
-                                        <span>
-                                          <FaExclamationTriangle className="text-danger" />
-                                        </span>
-                                      </Tooltip>
-                                    )}
-                                    <Tooltip
-                                      body={`Format SQL (${getFormatSqlShortcutLabel()})`}
-                                    >
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={handleFormat}
-                                        disabled={
-                                          !form.watch("sql") || !canFormat
-                                        }
-                                      >
-                                        Format
-                                      </Button>
-                                    </Tooltip>
-                                    <Tooltip
-                                      body="Select a Data Source to run your query"
-                                      shouldDisplay={
-                                        !form.watch("datasourceId")
-                                      }
-                                    >
-                                      <Button
-                                        size="sm"
-                                        onClick={handleQuery}
-                                        disabled={
-                                          !form.watch("sql") ||
-                                          !form.watch("datasourceId")
-                                        }
-                                        loading={isRunningQuery}
-                                        icon={<FaPlay />}
-                                      >
-                                        Run
-                                      </Button>
-                                    </Tooltip>
-                                    <DropdownMenu
-                                      trigger={
-                                        <IconButton
-                                          variant="ghost"
-                                          color="gray"
-                                          radius="full"
-                                          size="3"
-                                        >
-                                          <BsThreeDotsVertical size={16} />
-                                        </IconButton>
-                                      }
-                                    >
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setIsAutocompleteEnabled(
-                                            !isAutocompleteEnabled,
-                                          );
-                                        }}
-                                      >
-                                        {isAutocompleteEnabled
-                                          ? "Disable Autocomplete"
-                                          : "Enable Autocomplete"}
-                                      </DropdownMenuItem>
-                                    </DropdownMenu>
-                                  </Flex>
-                                ) : null}
-                              </Flex>
-                            }
+                      <Panel
+                        id="main"
+                        order={1}
+                        defaultSize={showSidePanel ? 70 : 100}
+                        minSize={
+                          panelLayout.stacked ? panelLayout.minSize : undefined
+                        }
+                      >
+                        <PanelGroup direction="vertical">
+                          <Panel
+                            id="sql-editor"
+                            order={1}
+                            defaultSize={form.watch("results").sql ? 30 : 100}
+                            minSize={7}
                           >
-                            {prompt}
-                            <CodeTextArea
-                              wrapperClassName={styles["sql-editor-wrapper"]}
-                              required
-                              language="sql"
-                              value={form.watch("sql")}
-                              setValue={(v) => {
-                                if (formatError) {
-                                  setFormatError(null);
-                                }
-                                form.setValue("sql", v);
-                                setDirty(true);
-                              }}
-                              helpText={""}
-                              fullHeight
-                              setCursorData={setCursorData}
-                              onCtrlEnter={handleQuery}
-                              onFormatShortcut={handleFormat}
-                              disabled={readOnlyMode}
-                              completions={autoCompletions}
-                            />
-                          </AreaWithHeader>
-                        </Panel>
-                        {form.watch("results").sql && (
-                          <>
-                            <PanelResizeHandle />
-                            <Panel
-                              id="query-results"
-                              order={2}
-                              defaultSize={
-                                form.watch("results").results
-                                  ? openAIBox
-                                    ? 50
-                                    : 70
-                                  : 0
-                              }
-                              minSize={10}
-                            >
-                              <DisplayTestQueryResults
-                                duration={form.watch("results").duration || 0}
-                                results={form.watch("results").results || []}
-                                sql={form.watch("results").sql || ""}
-                                error={form.watch("results").error || ""}
-                                allowDownload={true}
-                                showSampleHeader={false}
-                              />
-                            </Panel>
-                          </>
-                        )}
-                      </PanelGroup>
-                    </Panel>
-
-                    {showSidePanel && !readOnlyMode ? (
-                      <>
-                        <PanelResizeHandle />
-                        <Panel
-                          id="sidebar"
-                          order={2}
-                          defaultSize={30}
-                          minSize={20}
-                          maxSize={80}
-                        >
-                          <AreaWithHeader
-                            header={
-                              <Flex align="center" gap="1">
-                                <Text weight="semibold" color="text-mid">
-                                  Data Sources
-                                </Text>
-                              </Flex>
-                            }
-                          >
-                            <Flex
-                              direction="column"
-                              height="100%"
-                              px="4"
-                              py="5"
-                            >
-                              <Tooltip
-                                body="You cannot change the Data Source from this view."
-                                shouldDisplay={lockDatasource}
-                              >
-                                <SelectField
-                                  className="mb-2"
-                                  disabled={lockDatasource}
-                                  value={form.watch("datasourceId")}
-                                  onChange={(value) => {
-                                    setDirty(true);
-                                    form.setValue("datasourceId", value);
-                                  }}
-                                  options={validDatasources.map((d) => ({
-                                    value: d.id,
-                                    label: `${d.name}${
-                                      d.description ? ` — ${d.description}` : ""
-                                    }`,
-                                  }))}
-                                  placeholder="Select a Data Source..."
+                            <AreaWithHeader
+                              header={
+                                <Flex
+                                  align="center"
+                                  justify="between"
+                                  wrap="wrap"
+                                  gapX="5"
+                                  gapY="2"
                                 >
-                                  {validDatasources.map((d) => (
-                                    <SelectItem key={d.id} value={d.id}>
-                                      {d.name}
-                                      {d.description
-                                        ? ` — ${d.description}`
-                                        : ""}
-                                    </SelectItem>
-                                  ))}
-                                </SelectField>
+                                  <Flex gap="4" align="center">
+                                    <Box>
+                                      <Text weight="semibold" color="text-mid">
+                                        SQL
+                                      </Text>
+                                    </Box>
+                                    {!readOnlyMode && trigger}
+                                  </Flex>
+                                  {!readOnlyMode ? (
+                                    <Flex gap="3" align="center" flexShrink="0">
+                                      <Tooltip content="The SQL Explorer automatically applies a 1000 row limit to ensure optimal performance.">
+                                        <Box pl="5">
+                                          <Checkbox
+                                            label={`Limit to ${SQL_ROW_LIMIT} rows`}
+                                            weight="regular"
+                                            value={true}
+                                            setValue={() => {}}
+                                            disabled
+                                            mb="0"
+                                          />
+                                        </Box>
+                                      </Tooltip>
+                                      {formatError && (
+                                        <Tooltip content={formatError}>
+                                          <span>
+                                            <FaExclamationTriangle
+                                              style={{
+                                                color: "var(--red-11)",
+                                              }}
+                                            />
+                                          </span>
+                                        </Tooltip>
+                                      )}
+                                      <Tooltip
+                                        content={`Format SQL (${getFormatSqlShortcutLabel()})`}
+                                      >
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          onClick={handleFormat}
+                                          disabled={
+                                            !form.watch("sql") || !canFormat
+                                          }
+                                        >
+                                          Format
+                                        </Button>
+                                      </Tooltip>
+                                      <Tooltip
+                                        content="Select a Data Source to run your query"
+                                        enabled={!form.watch("datasourceId")}
+                                      >
+                                        <Button
+                                          size="sm"
+                                          onClick={handleQuery}
+                                          disabled={
+                                            !form.watch("sql") ||
+                                            !form.watch("datasourceId")
+                                          }
+                                          loading={isRunningQuery}
+                                          icon={<FaPlay />}
+                                        >
+                                          Run
+                                        </Button>
+                                      </Tooltip>
+                                      <DropdownMenu
+                                        trigger={
+                                          <IconButton
+                                            variant="ghost"
+                                            color="gray"
+                                            radius="full"
+                                            size="3"
+                                          >
+                                            <BsThreeDotsVertical size={16} />
+                                          </IconButton>
+                                        }
+                                      >
+                                        <DropdownMenuItem
+                                          onClick={() => {
+                                            setIsAutocompleteEnabled(
+                                              !isAutocompleteEnabled,
+                                            );
+                                          }}
+                                        >
+                                          {isAutocompleteEnabled
+                                            ? "Disable Autocomplete"
+                                            : "Enable Autocomplete"}
+                                        </DropdownMenuItem>
+                                      </DropdownMenu>
+                                    </Flex>
+                                  ) : null}
+                                </Flex>
+                              }
+                            >
+                              <Flex direction="column" height="100%">
+                                <Box flexGrow="1" minHeight="0">
+                                  <CodeTextArea
+                                    wrapperClassName={
+                                      styles["sql-editor-wrapper"]
+                                    }
+                                    required
+                                    language="sql"
+                                    value={form.watch("sql")}
+                                    setValue={(v) => {
+                                      if (formatError) {
+                                        setFormatError(null);
+                                      }
+                                      form.setValue("sql", v);
+                                      setDirty(true);
+                                    }}
+                                    helpText={""}
+                                    fullHeight
+                                    setCursorData={setCursorData}
+                                    onCtrlEnter={handleQuery}
+                                    onFormatShortcut={handleFormat}
+                                    disabled={readOnlyMode}
+                                    completions={autoCompletions}
+                                    matchValueDisplay
+                                    printMargin
+                                  />
+                                </Box>
+                              </Flex>
+                            </AreaWithHeader>
+                          </Panel>
+                          {form.watch("results").sql && (
+                            <>
+                              <PanelResizeHandle />
+                              <Panel
+                                id="query-results"
+                                order={2}
+                                defaultSize={
+                                  form.watch("results").results ? 70 : 0
+                                }
+                                minSize={10}
+                              >
+                                <DisplayTestQueryResults
+                                  duration={form.watch("results").duration || 0}
+                                  results={form.watch("results").results || []}
+                                  sql={form.watch("results").sql || ""}
+                                  error={form.watch("results").error || ""}
+                                  allowDownload={true}
+                                  showSampleHeader={false}
+                                />
+                              </Panel>
+                            </>
+                          )}
+                        </PanelGroup>
+                      </Panel>
+
+                      {showSidePanel && !readOnlyMode ? (
+                        <>
+                          <PanelResizeHandle />
+                          <Panel
+                            id="sidebar"
+                            order={2}
+                            defaultSize={Math.max(
+                              panelLayout.stacked ? 40 : 30,
+                              panelLayout.minSize,
+                            )}
+                            minSize={panelLayout.minSize}
+                            maxSize={80}
+                          >
+                            <Flex direction="column" gap="3" height="100%">
+                              <Tooltip
+                                content="You cannot change the Data Source from this view."
+                                enabled={lockDatasource}
+                              >
+                                <Box>
+                                  <SelectField
+                                    disabled={lockDatasource}
+                                    containerStyle={{ marginBottom: 0 }}
+                                    value={form.watch("datasourceId")}
+                                    onChange={(value) => {
+                                      setDirty(true);
+                                      form.setValue("datasourceId", value);
+                                    }}
+                                    options={validDatasources.map((d) => ({
+                                      value: d.id,
+                                      label: `${d.name}${
+                                        d.description
+                                          ? ` — ${d.description}`
+                                          : ""
+                                      }`,
+                                    }))}
+                                    placeholder="Select a Data Source..."
+                                  >
+                                    {validDatasources.map((d) => (
+                                      <SelectItem key={d.id} value={d.id}>
+                                        {d.name}
+                                        {d.description
+                                          ? ` — ${d.description}`
+                                          : ""}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectField>
+                                </Box>
                               </Tooltip>
                               {supportsSchemaBrowser && (
                                 <SchemaBrowser
@@ -1158,11 +1161,11 @@ export default function SqlExplorerModal({
                                 />
                               )}
                             </Flex>
-                          </AreaWithHeader>
-                        </Panel>
-                      </>
-                    ) : null}
-                  </PanelGroup>
+                          </Panel>
+                        </>
+                      ) : null}
+                    </PanelGroup>
+                  </Box>
                 </TabsContent>
 
                 {dataVizConfig.map((config, index) => (
@@ -1196,9 +1199,9 @@ export default function SqlExplorerModal({
                   </TabsContent>
                 ))}
               </Tabs>
-            </Box>
+            </Flex>
           )}
-        </Modal>
+        </ModalStandard>
       )}
     </AiSqlGenerator>
   );

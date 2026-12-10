@@ -1,70 +1,24 @@
 import { FC } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiCaretRightFill } from "react-icons/pi";
-import Collapsible from "react-collapsible";
 import { DashboardInterface } from "shared/enterprise";
-import Heading from "@/ui/Heading";
-import Link from "@/ui/Link";
-import Badge from "@/ui/Badge";
+import ReferencesList from "@/components/References/ReferencesList";
 
-interface DashboardReferencesListProps {
-  dashboards: DashboardInterface[];
-}
-
-const DashboardReferencesList: FC<DashboardReferencesListProps> = ({
+const DashboardReferencesList: FC<{ dashboards: DashboardInterface[] }> = ({
   dashboards = [],
-}) => {
-  if (dashboards.length === 0) return null;
-
-  return (
-    <Box>
-      <Flex
-        gap="2"
-        p="3"
-        mb="4"
-        align="start"
-        className="bg-highlight rounded"
-        direction="column"
-      >
-        <Collapsible
-          trigger={
-            <Flex align="center" gap="1">
-              <PiCaretRightFill className="chevron" />
-              <Heading as="h3" size="sm" mb="0">
-                Dashboards
-              </Heading>
-              <Badge radius="full" label={dashboards.length.toString()} />
-            </Flex>
-          }
-          open={true}
-          transitionTime={100}
-        >
-          <ul
-            style={{
-              margin: 0,
-              paddingLeft: "var(--space-4)",
-              marginTop: "var(--space-2)",
-            }}
-          >
-            {dashboards.map((dashboard) => (
-              <li key={dashboard.id}>
-                <Link
-                  href={
-                    dashboard.experimentId
-                      ? `/experiment/${dashboard.experimentId}#dashboards/${dashboard.id}`
-                      : `/product-analytics/dashboards/${dashboard.id}`
-                  }
-                  target="_blank"
-                >
-                  {dashboard.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Collapsible>
-      </Flex>
-    </Box>
-  );
-};
+}) => (
+  <ReferencesList
+    sections={[
+      {
+        title: "Dashboards",
+        items: dashboards.map((d) => ({
+          id: d.id,
+          label: d.title,
+          href: d.experimentId
+            ? `/experiment/${d.experimentId}#dashboards/${d.id}`
+            : `/product-analytics/dashboards/${d.id}`,
+        })),
+      },
+    ]}
+  />
+);
 
 export default DashboardReferencesList;

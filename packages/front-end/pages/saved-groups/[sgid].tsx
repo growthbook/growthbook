@@ -43,7 +43,7 @@ import { useAuth } from "@/services/auth";
 import SavedGroupForm from "@/components/SavedGroups/SavedGroupForm";
 import SavedGroupArchiveModal from "@/components/SavedGroups/SavedGroupArchiveModal";
 import SavedGroupDeleteModal from "@/components/SavedGroups/SavedGroupDeleteModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { IdListItemInput } from "@/components/SavedGroups/IdListItemInput";
 import LargeSavedGroupPerformanceWarning, {
@@ -742,15 +742,15 @@ export default function EditSavedGroupPage() {
         />
       )}
       {deleteItemsModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType="delete-saved-group-items"
           close={() => setDeleteItemsModal(false)}
           open={deleteItemsModal}
           header={`Remove ${selected.size} Item${selected.size !== 1 ? "s" : ""}`}
           cta={removeCta.label}
-          submitColor={removeCta.bypass ? "danger" : "primary"}
+          ctaColor={removeCta.bypass ? "red" : "violet"}
           ctaEnabled={!deleteConflict.hasConflict}
-          disabledMessage={
+          ctaDisabledReason={
             deleteConflict.hasConflict
               ? "Reload to remove items from the current list."
               : undefined
@@ -852,10 +852,10 @@ export default function EditSavedGroupPage() {
               }
             />
           )}
-        </Modal>
+        </ModalStandard>
       )}
       {addItems && (
-        <Modal
+        <ModalStandard
           trackingEventModalType={`edit-saved-group-${importOperation}-items`}
           close={() => {
             setAddItems(false);
@@ -869,7 +869,7 @@ export default function EditSavedGroupPage() {
               : "Overwrite List Contents"
           }
           cta={addCta.label}
-          submitColor={addCta.bypass ? "danger" : "primary"}
+          ctaColor={addCta.bypass ? "red" : "violet"}
           ctaEnabled={
             itemsToAdd.length > 0 &&
             (!listAboveSizeLimit || adminBypassSizeLimit) &&
@@ -965,7 +965,7 @@ export default function EditSavedGroupPage() {
             />
             <ConflictCallout field="values" />
           </ConflictProvider>
-        </Modal>
+        </ModalStandard>
       )}
       {savedGroupForm && (
         <SavedGroupForm

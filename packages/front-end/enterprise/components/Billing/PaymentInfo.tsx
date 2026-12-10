@@ -9,7 +9,7 @@ import { useUser } from "@/services/UserContext";
 import track from "@/services/track";
 import { isCloud } from "@/services/env";
 import { growthbook } from "@/services/utils";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Button from "@/ui/Button";
 import { GBAddCircle } from "@/components/Icons";
@@ -137,7 +137,7 @@ export default function PaymentInfo() {
         </StripeProvider>
       ) : null}
       {defaultPaymentMethod ? (
-        <Modal
+        <ModalStandard
           header="Update default payment method"
           open={true}
           cta="Set as default payment method"
@@ -147,7 +147,7 @@ export default function PaymentInfo() {
         >
           Are you sure? The default payment method will be the one charged on
           future invoices.
-        </Modal>
+        </ModalStandard>
       ) : null}
       <div className="p-3 border mb-3">
         <Flex justify="between" align="center" className="pb-3">

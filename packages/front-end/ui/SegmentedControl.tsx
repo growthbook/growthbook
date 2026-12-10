@@ -68,7 +68,7 @@ export default function SegmentedControl<T extends string>({
   size?: SegmentedControlSize;
   // Drops the track and border, for inside a frame that has its own.
   borderless?: boolean;
-  // Tighter segments, for icon labels where room is short.
+  // Tighter segments, where room is short.
   narrow?: boolean;
   // A click anywhere, even on the chosen segment, moves to the next option.
   cycle?: boolean;

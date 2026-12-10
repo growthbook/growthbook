@@ -16,7 +16,7 @@ import { PiCaretRight } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
 import track from "@/services/track";
 import VariationUsersTable from "@/components/Experiment/TabbedPage/VariationUsersTable";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import SelectField from "@/components/Forms/SelectField";
 import SRMWarning from "@/components/Experiment/SRMWarning";
 import {
@@ -26,6 +26,7 @@ import {
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import { EXPERIMENT_DIMENSION_PREFIX } from "./SRMCard";
 import HealthCard from "./HealthCard";
 import { IssueTags, IssueValue } from "./IssueTags";
@@ -191,27 +192,21 @@ export const DimensionIssues = ({
 
   return (
     <>
-      <Modal
+      <ModalStandard
         trackingEventModalType="srm-dimension-issues"
         close={() => setModalOpen(false)}
         open={modalOpen}
         closeCta={"Close"}
-        header={
-          <div>
-            <h2>Explore Dimensions</h2>
-            <p className="mb-0">
-              Break down traffic by dimension to identify source of issues.
-            </p>
-          </div>
-        }
+        header="Explore Dimensions"
+        subheader="Break down traffic by dimension to identify source of issues."
         size="lg"
       >
-        <div className="m-3">
-          <div className="mb-4" style={{ maxWidth: 200 }}>
+        <Flex direction="column" gap="4">
+          <Box style={{ maxWidth: 200 }}>
             <div className="uppercase-title text-muted">Dimension</div>
             <SelectField
-              size="legacy"
               containerClassName={"select-dropdown-underline"}
+              containerStyle={{ marginBottom: 0 }}
               options={availableDimensions}
               value={selectedDimension}
               onChange={(v) => {
@@ -221,65 +216,63 @@ export const DimensionIssues = ({
               }}
               disabled={!areDimensionsAvailable}
             />
-          </div>
+          </Box>
 
-          <div className="d-flex justify-content-between">
+          <Flex justify="between" gap="4">
             <IssueTags issues={issues} />
             {!!issues?.length && (
-              <span className="col-auto ml-auto text-muted">
+              <Text color="text-low" whiteSpace="nowrap">
                 Sorted by unit counts
-              </span>
+              </Text>
             )}
-          </div>
+          </Flex>
+        </Flex>
 
-          {selectedDimension && (
-            <>
-              {dimensionSlicesWithHealth?.map((d) => {
-                return (
-                  <HealthCard
-                    id={d.name}
-                    title={d.name}
-                    helpText={`${numberFormatter.format(
-                      d.totalUsers,
-                    )} total units`}
-                    status={d.health}
-                    key={d.name}
-                  >
-                    <div className="mt-4">
-                      <div className="mb-2">
-                        <VariationUsersTable
-                          users={d.variationUnits}
-                          variations={variations}
+        {selectedDimension && (
+          <Box>
+            {dimensionSlicesWithHealth?.map((d) => {
+              return (
+                <HealthCard
+                  id={d.name}
+                  title={d.name}
+                  helpText={`${numberFormatter.format(
+                    d.totalUsers,
+                  )} total units`}
+                  status={d.health}
+                  key={d.name}
+                >
+                  <Box mt="5" mb="2">
+                    <VariationUsersTable
+                      users={d.variationUnits}
+                      variations={variations}
+                      srm={d.srm}
+                    />
+                    <Box mt="3">
+                      {d.health !== "not-enough-traffic" ? (
+                        <SRMWarning
                           srm={d.srm}
+                          variations={variations}
+                          users={d.variationUnits}
+                          showWhenHealthy
+                          type="simple"
+                          isBandit={isBandit}
                         />
-                        <Box mt="3">
-                          {d.health !== "not-enough-traffic" ? (
-                            <SRMWarning
-                              srm={d.srm}
-                              variations={variations}
-                              users={d.variationUnits}
-                              showWhenHealthy
-                              type="simple"
-                              isBandit={isBandit}
-                            />
-                          ) : (
-                            <Callout status="info">
-                              <b>
-                                More traffic is required to detect a Sample
-                                Ratio Mismatch (SRM).
-                              </b>
-                            </Callout>
-                          )}
-                        </Box>
-                      </div>
-                    </div>
-                  </HealthCard>
-                );
-              })}
-            </>
-          )}
-        </div>
-      </Modal>
+                      ) : (
+                        <Callout status="info">
+                          <b>
+                            More traffic is required to detect a Sample Ratio
+                            Mismatch (SRM).
+                          </b>
+                        </Callout>
+                      )}
+                    </Box>
+                  </Box>
+                </HealthCard>
+              );
+            })}
+          </Box>
+        )}
+      </ModalStandard>
 
       <div className="d-flex flex-column h-100">
         <div className="px-4">

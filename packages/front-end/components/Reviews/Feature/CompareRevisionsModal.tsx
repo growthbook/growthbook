@@ -39,8 +39,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
-// eslint-disable-next-line no-restricted-imports
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import { Select, SelectItem } from "@/ui/Select";
@@ -932,22 +931,26 @@ export default function CompareRevisionsModal({
   );
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType="compare-revisions"
       open={true}
       header="Compare revisions"
       close={onClose}
-      hideCta
-      includeCloseCta
       closeCta="Close"
-      size="max"
-      sizeY="max"
-      bodyClassName="p-0"
+      size="fill"
+      flushBody
     >
-      <Flex style={{ flex: 1, minHeight: 0 }}>
+      {/* On a phone the revision list stacks above the diff. */}
+      <Flex
+        direction={{ initial: "column", sm: "row" }}
+        style={{ flex: 1, minHeight: 0 }}
+      >
         <Box
-          style={{ width: 300, minWidth: 300, minHeight: 0 }}
-          className={`${styles.sidebar} ${styles.sidebarLeft} overflow-auto`}
+          flexShrink="0"
+          width={{ initial: "100%", sm: "300px" }}
+          maxHeight={{ initial: "40%", sm: "none" }}
+          style={{ minHeight: 0, overflow: "auto" }}
+          className={`${styles.sidebar} ${styles.sidebarLeft}`}
         >
           {(quickActionRanges.draftPreviewVersion !== null ||
             quickActionRanges.liveRange ||
@@ -1720,6 +1723,6 @@ export default function CompareRevisionsModal({
           )}
         </Box>
       </Flex>
-    </Modal>
+    </ModalStandard>
   );
 }

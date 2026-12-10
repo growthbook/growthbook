@@ -8,6 +8,10 @@
 
 .body {
   min-width: 0;
+  // Sticky table headers stick to the top of the modal body, not under the
+  // page's app header.
+  --page-top-offset: 0px;
+  --page-sticky-top: 0px;
   label:not(:global(.rt-Text)) {
     color: var(--text-color-main);
     font-weight: var(--font-weight-bold);
@@ -29,9 +33,11 @@
   --modal-bottom: 0px;
 }
 
+// A takeover covers the whole screen.
 .fill {
-  width: calc(100vw - 32px);
-  height: calc(100vh - 32px);
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
 }
 
 // On a phone a modal is a sheet across the bottom, under the dimmed page.
@@ -48,5 +54,12 @@
   // Sized to the viewport elsewhere, so the whole sheet here.
   .tall.tall {
     height: calc(var(--sheet-viewport-height, 100dvh) * 0.85);
+  }
+
+  .fill.fill.fill {
+    height: var(--sheet-viewport-height, 100dvh);
+    max-height: none;
+    border-radius: 0;
+    --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 }

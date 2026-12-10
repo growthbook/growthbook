@@ -7,8 +7,9 @@ import {
 } from "shared/power";
 import Collapsible from "react-collapsible";
 import { PiCaretRightFill } from "react-icons/pi";
+import { Box, Flex } from "@radix-ui/themes";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import RadioGroup from "@/ui/RadioGroup";
 import Field from "@/components/Forms/Field";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
@@ -68,29 +69,16 @@ export default function PowerCalculationStatsEngineSettingsModal({
         : "frequentist";
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       open
       size="lg"
       header="Choose Statistics Engine"
       close={close}
-      includeCloseCta={false}
       cta="Update"
-      secondaryCTA={
-        <button className="btn btn-link" onClick={close}>
-          Cancel
-        </button>
-      }
-      tertiaryCTA={
-        <button
-          className="btn btn-primary"
-          onClick={() => onSubmit(currentParams)}
-        >
-          Update
-        </button>
-      }
+      submit={() => onSubmit(currentParams)}
     >
-      <div>
+      <Flex direction="column" gap="4">
         <RadioGroup
           value={currentEngine}
           options={[
@@ -140,84 +128,81 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 : currentParams.alpha,
             });
           }}
-          mt="3"
         />
-      </div>
-      <Collapsible
-        trigger={
-          <div className="link-purple font-weight-bold mt-4 mb-2">
-            <PiCaretRightFill className="chevron mr-1" />
-            Advanced Settings
-          </div>
-        }
-        transitionTime={100}
-      >
-        <div className="rounded px-3 pt-3 pb-1 bg-highlight">
-          {currentParams.type === "frequentist" ? (
-            <Field
-              size="legacy"
-              label="P-value threshold"
-              type="number"
-              step="0.001"
-              max="0.5"
-              min="0.001"
-              className="ml-2"
-              containerClassName="mb-3"
-              value={pValueThreshold?.toString() || ""}
-              placeholder={pValueThresholdOrgDefault.toString()}
-              onChange={(e) => {
-                const value =
-                  e.target.value === ""
-                    ? undefined
-                    : parseFloat(e.target.value);
-                setPValueThreshold(value);
-                setCurrentParams({
-                  ...currentParams,
-                  alpha: value ?? defaultAlphaFor("frequentist"),
-                });
-              }}
-              helpText={
-                <span className="ml-2">
-                  ({pValueThresholdOrgDefault} is your organization default)
-                </span>
-              }
-            />
-          ) : null}
-          {currentParams.type === "bayesian" ? (
-            <Field
-              size="legacy"
-              label="Chance to win threshold"
-              type="number"
-              step="any"
-              min="70"
-              max="99.999999"
-              className="ml-2"
-              containerClassName="mb-3"
-              append="%"
-              value={ciUpperPercent?.toString() || ""}
-              placeholder={(100 * ciUpperOrgDefault).toString()}
-              onChange={(e) => {
-                const value =
-                  e.target.value === ""
-                    ? undefined
-                    : parseFloat(e.target.value);
-                setCiUpperPercent(value);
-                setCurrentParams({
-                  ...currentParams,
-                  alpha: value
-                    ? chanceToWinPercentToAlpha(value)
-                    : defaultAlphaFor("bayesian"),
-                });
-              }}
-              helpText={
-                <span className="ml-2">
-                  ({100 * ciUpperOrgDefault}% is your organization default)
-                </span>
-              }
-            />
-          ) : null}
-        </div>
-      </Collapsible>
-    </Modal>
+        <Collapsible
+          trigger={
+            <Flex
+              align="center"
+              gap="1"
+              className="link-purple font-weight-bold"
+            >
+              <PiCaretRightFill className="chevron" />
+              Advanced Settings
+            </Flex>
+          }
+          transitionTime={100}
+        >
+          <Box mt="2" p="3" className="rounded bg-highlight">
+            {currentParams.type === "frequentist" ? (
+              <Field
+                label="P-value threshold"
+                type="number"
+                step="0.001"
+                max="0.5"
+                min="0.001"
+                containerStyle={{ marginBottom: 0 }}
+                value={pValueThreshold?.toString() || ""}
+                placeholder={pValueThresholdOrgDefault.toString()}
+                onChange={(e) => {
+                  const value =
+                    e.target.value === ""
+                      ? undefined
+                      : parseFloat(e.target.value);
+                  setPValueThreshold(value);
+                  setCurrentParams({
+                    ...currentParams,
+                    alpha: value ?? defaultAlphaFor("frequentist"),
+                  });
+                }}
+                helpText={
+                  <>
+                    ({pValueThresholdOrgDefault} is your organization default)
+                  </>
+                }
+              />
+            ) : null}
+            {currentParams.type === "bayesian" ? (
+              <Field
+                label="Chance to win threshold"
+                type="number"
+                step="any"
+                min="70"
+                max="99.999999"
+                append="%"
+                containerStyle={{ marginBottom: 0 }}
+                value={ciUpperPercent?.toString() || ""}
+                placeholder={(100 * ciUpperOrgDefault).toString()}
+                onChange={(e) => {
+                  const value =
+                    e.target.value === ""
+                      ? undefined
+                      : parseFloat(e.target.value);
+                  setCiUpperPercent(value);
+                  setCurrentParams({
+                    ...currentParams,
+                    alpha: value
+                      ? chanceToWinPercentToAlpha(value)
+                      : defaultAlphaFor("bayesian"),
+                  });
+                }}
+                helpText={
+                  <>({100 * ciUpperOrgDefault}% is your organization default)</>
+                }
+              />
+            ) : null}
+          </Box>
+        </Collapsible>
+      </Flex>
+    </ModalStandard>
   );
 }

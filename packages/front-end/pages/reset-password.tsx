@@ -1,11 +1,26 @@
 import { useRouter } from "next/router";
 import { ReactElement, useEffect, useState } from "react";
+import { Flex } from "@radix-ui/themes";
+import Text from "@/ui/Text";
 import Link from "@/ui/Link";
-import LoadingOverlay from "@/components/LoadingOverlay";
-import Modal from "@/components/Modal";
+import Button from "@/ui/Button";
+import Modal from "@/ui/Modal";
+import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
+import { focusFirstField } from "@/ui/Modal/Patterns/ModalStandard";
+import Field from "@/components/Forms/Field";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import { getApiHost, usingSSO } from "@/services/env";
 import { trackPageView } from "@/services/track";
 import Callout from "@/ui/Callout";
+
+function SubmitButton() {
+  const { loading } = useModalForm();
+  return (
+    <Button type="submit" loading={loading}>
+      Save
+    </Button>
+  );
+}
 
 export default function ResetPasswordPage(): ReactElement {
   const router = useRouter();
@@ -54,82 +69,93 @@ export default function ResetPasswordPage(): ReactElement {
     );
   }
 
-  return (
-    <Modal
-      trackingEventModalType=""
-      open={true}
-      autoCloseOnSubmit={false}
-      submit={
-        success || error || loading
-          ? undefined
-          : async () => {
-              const res = await fetch(getApiHost() + "/auth/reset/" + token, {
-                credentials: "include",
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  token,
-                  password,
-                }),
-              });
-              const json: {
-                status: number;
-                message?: string;
-              } = await res.json();
-              if (json.status > 200) {
-                throw new Error(json.message || "An error occurred");
-              }
+  const canSubmit = !success && !error && !loading;
 
-              setSuccess(true);
-            }
-      }
+  return (
+    <Modal.Root
+      open={true}
+      onOpenChange={() => {}}
+      hasDescription={false}
+      onOpenAutoFocus={focusFirstField}
+      trackingEventModalType=""
     >
-      {loading && <LoadingOverlay />}
-      {error ? (
-        <Callout status="error">{error}</Callout>
-      ) : success ? (
-        <div>
-          <h3 className="mb-3">Reset Password</h3>
-          <Callout mb="3" status="success">
-            Successfully reset password for <strong>{email}</strong>
-          </Callout>
-          <button
-            className="btn btn-primary"
-            onClick={(e) => {
-              e.preventDefault();
-              setLoading(true);
-              router.push("/");
-            }}
-          >
-            Log In Now
-          </button>
-        </div>
-      ) : (
-        <div>
-          <p className="text-muted">
-            Reset password for <strong>{email}</strong>.
-          </p>
-          <input type="hidden" name="email" value={email} readOnly />
-          <div className="form-group">
-            New Password
-            <input
-              type="password"
-              className="form-control"
-              autoFocus={true}
-              minLength={8}
-              required
-              value={password}
-              name="password"
-              onChange={(e) => {
-                setPassword(e.target.value);
+      <ModalForm
+        onSubmit={async () => {
+          if (!canSubmit) return;
+          const res = await fetch(getApiHost() + "/auth/reset/" + token, {
+            credentials: "include",
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              token,
+              password,
+            }),
+          });
+          const json: {
+            status: number;
+            message?: string;
+          } = await res.json();
+          if (json.status > 200) {
+            throw new Error(json.message || "An error occurred");
+          }
+
+          setSuccess(true);
+        }}
+      >
+        <Modal.Header>
+          <Modal.Title>Reset Password</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {loading ? (
+            <LoadingSpinner />
+          ) : error ? (
+            <Callout status="error">{error}</Callout>
+          ) : success ? (
+            <Callout status="success">
+              Successfully reset password for <strong>{email}</strong>
+            </Callout>
+          ) : (
+            <Flex direction="column" gap="4">
+              <Text as="div" color="text-mid">
+                Reset password for <strong>{email}</strong>.
+              </Text>
+              <input type="hidden" name="email" value={email} readOnly />
+              <Field
+                label="New Password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={password}
+                name="password"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                }}
+                containerStyle={{ marginBottom: 0 }}
+              />
+            </Flex>
+          )}
+        </Modal.Body>
+        {success && !loading ? (
+          <Modal.Footer>
+            <Button
+              onClick={() => {
+                setLoading(true);
+                router.push("/");
               }}
-            />
-          </div>
-        </div>
-      )}
-    </Modal>
+            >
+              Log In Now
+            </Button>
+          </Modal.Footer>
+        ) : canSubmit ? (
+          <Modal.Footer>
+            <SubmitButton />
+          </Modal.Footer>
+        ) : null}
+      </ModalForm>
+    </Modal.Root>
   );
 }
 ResetPasswordPage.preAuth = true;
