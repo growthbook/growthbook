@@ -193,6 +193,9 @@ export interface SearchReturn<T> {
     onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   };
   setSearchValue: (value: string) => void;
+  sort: { field: keyof T; dir: number };
+  /** Sets the sort the way a header click does, overriding relevance sort. */
+  setSort: (sort: { field: keyof T; dir: number }) => void;
   SortableTH: FC<{
     field: keyof T;
     className?: string;
@@ -609,6 +612,11 @@ export function useSearch<T extends { id: string }>({
       onChange,
     },
     setSearchValue: setValue,
+    sort,
+    setSort: (newSort) => {
+      setDisableRelevanceSort(true);
+      setSort(newSort);
+    },
     SortableTH,
     SortableTableColumnHeader,
     page,
