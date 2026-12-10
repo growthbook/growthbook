@@ -124,8 +124,6 @@ export function getArchivedFactMetricReason(
     : ARCHIVED_METRIC_REASON;
 }
 
-// The name truncates before the suffix so "(archived)" is never clipped.
-// `tooltip` is for single selects, which don't render option tooltips.
 // A menu option with the muted count of experiments that use it, when used.
 export function OptionWithUsage({
   usageCount,
@@ -147,6 +145,8 @@ export function OptionWithUsage({
   );
 }
 
+// The name truncates before the suffix so "(archived)" is never clipped.
+// `tooltip` is for single selects, which don't render option tooltips.
 export function ArchivedLabel({
   archived,
   alignRight,
