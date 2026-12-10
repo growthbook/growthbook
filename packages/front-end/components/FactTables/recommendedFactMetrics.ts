@@ -130,6 +130,11 @@ const TIERS: Record<SuggestionKind, number> = {
   topValue: 4,
 };
 
+// Recommended suggestions start selected and list first
+export function isRecommended(metric: RecommendedMetric) {
+  return metric.reason.kind === "base" || metric.reason.kind === "orgPattern";
+}
+
 export function getReasonLabel(reason: SuggestionReason): string {
   switch (reason.kind) {
     case "base":

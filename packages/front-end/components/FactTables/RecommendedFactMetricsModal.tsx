@@ -2,7 +2,7 @@ import {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
@@ -12,6 +12,7 @@ import { getDefaultFactMetricProps } from "@/services/metrics";
 import { factMetricShapeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
@@ -23,10 +24,12 @@ import Table, {
   TableColumnHeader,
   TableHeader,
   TableRow,
+  TableRowHeaderCell,
 } from "@/ui/Table";
 import {
   getReasonLabel,
   getRecommendedFactMetrics,
+  isRecommended,
   RecommendedMetric,
 } from "./recommendedFactMetrics";
 
@@ -48,14 +51,7 @@ export default function RecommendedFactMetricsModal({
   const { datasources, project, mutateDefinitions } = useDefinitions();
 
   const [checked, setChecked] = useState(
-    () =>
-      new Set(
-        metrics.flatMap((m) =>
-          m.reason.kind === "base" || m.reason.kind === "orgPattern"
-            ? [m.key]
-            : [],
-        ),
-      ),
+    () => new Set(metrics.filter(isRecommended).map((m) => m.key)),
   );
   const [progress, setProgress] = useState(0);
   const [namePrefix, setNamePrefix] = useState(factTable.name + ":");
@@ -67,6 +63,13 @@ export default function RecommendedFactMetricsModal({
   // Keys of suggestions that a definitions refresh removed drop out here
   const selected = metrics.filter((m) => checked.has(m.key));
   const allChecked = selected.length === metrics.length;
+  const groups = [
+    { label: "Recommended", rows: metrics.filter(isRecommended) },
+    {
+      label: "More from this table's columns",
+      rows: metrics.filter((m) => !isRecommended(m)),
+    },
+  ].filter((g) => g.rows.length);
 
   return (
     <ModalStandard
@@ -180,28 +183,41 @@ export default function RecommendedFactMetricsModal({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {metrics.map((metric) => (
-              <TableRow key={metric.key}>
-                <TableCell>
-                  <Checkbox
-                    label={getName(metric)}
-                    description={metric.description}
-                    weight="regular"
-                    value={checked.has(metric.key)}
-                    setValue={(value) => {
-                      const newChecked = new Set(checked);
-                      if (value) {
-                        newChecked.add(metric.key);
-                      } else {
-                        newChecked.delete(metric.key);
-                      }
-                      setChecked(newChecked);
-                    }}
-                  />
-                </TableCell>
-                <TableCell>{factMetricShapeLabel(metric, factTable)}</TableCell>
-                <TableCell>{getReasonLabel(metric.reason)}</TableCell>
-              </TableRow>
+            {groups.map((group) => (
+              <Fragment key={group.label}>
+                <TableRow data-no-hover>
+                  <TableRowHeaderCell colSpan={3}>
+                    <Text weight="semibold" size="sm">
+                      {group.label}
+                    </Text>
+                  </TableRowHeaderCell>
+                </TableRow>
+                {group.rows.map((metric) => (
+                  <TableRow key={metric.key}>
+                    <TableCell>
+                      <Checkbox
+                        label={getName(metric)}
+                        description={metric.description}
+                        weight="regular"
+                        value={checked.has(metric.key)}
+                        setValue={(value) => {
+                          const newChecked = new Set(checked);
+                          if (value) {
+                            newChecked.add(metric.key);
+                          } else {
+                            newChecked.delete(metric.key);
+                          }
+                          setChecked(newChecked);
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {factMetricShapeLabel(metric, factTable)}
+                    </TableCell>
+                    <TableCell>{getReasonLabel(metric.reason)}</TableCell>
+                  </TableRow>
+                ))}
+              </Fragment>
             ))}
           </TableBody>
         </Table>
@@ -228,6 +244,7 @@ export function RecommendedFactMetricsCallout({
     factMetrics,
   });
   if (!recommended.length) return null;
+  const numRecommended = recommended.filter(isRecommended).length;
   return (
     <>
       {open && (
@@ -243,10 +260,23 @@ export function RecommendedFactMetricsCallout({
         id={`recommended-fact-metrics:${factTable.id}`}
         mb="3"
         action={<Link onClick={() => setOpen(true)}>Review suggestions</Link>}
+        renderWhenDismissed={() => (
+          <Flex justify="end" mb="3">
+            <Link size="sm" onClick={() => setOpen(true)}>
+              Review suggestions
+            </Link>
+          </Flex>
+        )}
       >
         We suggest <strong>{recommended.length}</strong>{" "}
         {recommended.length === 1 ? "Fact Metric" : "Fact Metrics"} for this
-        Fact Table.
+        Fact Table
+        {numRecommended > 0 && numRecommended < recommended.length ? (
+          <>
+            , <strong>{numRecommended}</strong> recommended
+          </>
+        ) : null}
+        .
       </Callout>
     </>
   );
