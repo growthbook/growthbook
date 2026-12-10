@@ -9,6 +9,8 @@ export interface UseApiOptions<Response = unknown> {
   // data returning the next interval (0 disables it). SWR supports both.
   refreshInterval?: number | ((latestData: Response | undefined) => number);
   shouldRetryOnError?: SWRConfiguration["shouldRetryOnError"];
+  // False reuses cached data on mount instead of refetching it.
+  revalidateIfStale?: boolean;
 }
 
 export default function useApi<Response = unknown>(
@@ -19,6 +21,7 @@ export default function useApi<Response = unknown>(
     orgScoped = true,
     refreshInterval,
     shouldRetryOnError,
+    revalidateIfStale,
   }: UseApiOptions<Response> = {},
 ) {
   const { apiCall, orgId } = useAuth();
@@ -41,6 +44,10 @@ export default function useApi<Response = unknown>(
 
   if (shouldRetryOnError !== undefined) {
     config.shouldRetryOnError = shouldRetryOnError;
+  }
+
+  if (revalidateIfStale !== undefined) {
+    config.revalidateIfStale = revalidateIfStale;
   }
 
   return useSWR<Response, Error>(

@@ -52,7 +52,11 @@ export type MetricUsageMap = Map<string, MetricUsageSummary>;
 export function useMetricUsage() {
   const { data, error, mutate } = useApi<{
     metricUsage: MetricUsageSummary[];
-  }>("/metrics/usage", { autoRevalidate: false });
+  }>("/metrics/usage", {
+    // Fetched once per session (until mutate); picker mounts reuse the cache.
+    autoRevalidate: false,
+    revalidateIfStale: false,
+  });
   const usage: MetricUsageMap | null = useMemo(
     () => (data ? new Map(data.metricUsage.map((u) => [u.metricId, u])) : null),
     [data],
