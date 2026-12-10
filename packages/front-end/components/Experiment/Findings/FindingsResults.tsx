@@ -31,6 +31,7 @@ import ResultsTable, {
   REDESIGN_CHILD_INDENT,
   REDESIGN_DIMENSION_CHEVRON_INDENT,
   REDESIGN_DIMENSION_VALUE_INDENT,
+  RESULTS_TABLE_COLUMNS,
 } from "@/components/Experiment/ResultsTable";
 import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
@@ -100,6 +101,11 @@ export type FindingsResultsProps = {
   hideGroupHeader?: boolean;
   // Off inside the metric drilldown, which is where a row click would lead.
   enableDrilldown?: boolean;
+  // Set where the table scrolls inside something other than the page.
+  noStickyHeader?: boolean;
+  // Drops the leading metric-name column, for a view already scoped to one
+  // metric.
+  hideMetricColumn?: boolean;
 };
 
 export default function FindingsResults({
@@ -138,12 +144,24 @@ export default function FindingsResults({
   expandAll = false,
   hideGroupHeader = false,
   enableDrilldown = true,
+  noStickyHeader = false,
+  hideMetricColumn = false,
 }: FindingsResultsProps) {
   const { getExperimentMetricById, dimensions, metricGroups } =
     useDefinitions();
   const resolveDimensionName = useCallback(
     (id: string) => dimensions.find((d) => d.id === id)?.name,
     [dimensions],
+  );
+
+  const findingsColumns = useMemo(
+    () =>
+      hideMetricColumn
+        ? RESULTS_TABLE_COLUMNS.filter(
+            (col) => col !== "Metric & Variation Names",
+          )
+        : undefined,
+    [hideMetricColumn],
   );
 
   // The same two steps the dimension breakdown takes: expand groups and apply
@@ -506,6 +524,8 @@ export default function FindingsResults({
             onRowClick={openFindingDrilldown}
             resultGroup={group.resultGroup}
             editMetrics={editMetrics}
+            noStickyHeader={noStickyHeader}
+            columnsFilter={findingsColumns}
             labelHeader={
               hideGroupHeader ? (
                 ""

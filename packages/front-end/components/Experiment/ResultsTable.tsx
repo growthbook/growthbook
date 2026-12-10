@@ -362,6 +362,9 @@ export default function ResultsTable({
   const columnsToDisplay = columnsFilter?.length
     ? columnsFilter
     : RESULTS_TABLE_COLUMNS;
+  const showMetricNameColumn = columnsToDisplay.includes(
+    "Metric & Variation Names",
+  );
 
   const { getExperimentMetricById, getFactTableById } = useDefinitions();
 
@@ -531,13 +534,15 @@ export default function ResultsTable({
           ? 240
           : 300;
   // Without the value columns the graph is far wider than it needs to be, so
-  // the metric name takes some of that.
-  const labelColumnWidth =
-    baseLabelColumnWidth +
-    (!showValue && !dimensionColumn
-      ? graphSpare(baseLabelColumnWidth + leadVariationWidth, 560, 200)
-      : 0) +
-    (variationFolded ? leadVariationWidth : 0);
+  // the metric name takes some of that. Dropped entirely where the column is
+  // not rendered, so the graph takes its width rather than leaving a gap.
+  const labelColumnWidth = !showMetricNameColumn
+    ? 0
+    : baseLabelColumnWidth +
+      (!showValue && !dimensionColumn
+        ? graphSpare(baseLabelColumnWidth + leadVariationWidth, 560, 200)
+        : 0) +
+      (variationFolded ? leadVariationWidth : 0);
   const baseDimensionColumnWidth = crowded ? 128 : rowsWidths ? 160 : 200;
   const fixedLeadWidth =
     labelColumnWidth + (rowsLayout ? leadVariationWidth : 0);
@@ -1004,7 +1009,8 @@ export default function ResultsTable({
       );
       const metricRowSpan =
         Math.max(entries.length, 1) + (group.showAll ? 1 : 0);
-      const metricCell = (
+      // Dropped with its header, for a table already scoped to one metric.
+      const metricCell = showMetricNameColumn ? (
         <td
           className={clsx("variation", styles.nameCell, {
             [styles.singleRow]: metricRowSpan === 1,
@@ -1021,7 +1027,7 @@ export default function ResultsTable({
             })}
           </div>
         </td>
-      );
+      ) : null;
       return (
         <tbody
           key={`${id}-${group.name.metric.id}-${g}`}
@@ -1030,7 +1036,7 @@ export default function ResultsTable({
           {entries.length === 0 ? (
             <tr style={{ height: variationRowHeight }}>
               {metricCell}
-              <td colSpan={columnCount - 1} />
+              <td colSpan={columnCount - (metricCell ? 1 : 0)} />
             </tr>
           ) : null}
           {entries.map(
@@ -1147,7 +1153,8 @@ export default function ResultsTable({
           )}
           {group.showAll ? (
             <tr style={{ height: REDESIGN_SHOW_ALL_ROW_HEIGHT }}>
-              <td colSpan={columnCount - 1}>
+              {/* The name cell's rowSpan covers this row, where it exists. */}
+              <td colSpan={columnCount - (showMetricNameColumn ? 1 : 0)}>
                 {renderLabelColumn({
                   label: "",
                   metric: group.showAll.metric,
