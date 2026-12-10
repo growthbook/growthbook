@@ -144,6 +144,7 @@
       "@opentelemetry/propagator-jaeger@2": "^2.9.0",
       "ip-address@10": "^10.7.4",
       "moment@2": "^2.31.0",
+      "mongodb-memory-server-core>mongodb": "7.9.1",
       "proxy-addr@2": "^2.0.8",
       "source-map-js@1": "^1.2.2",
       "nanoid@3": "^3.3.18",
