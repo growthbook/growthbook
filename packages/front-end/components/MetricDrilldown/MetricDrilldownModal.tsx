@@ -232,13 +232,28 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   const { isAuthenticated } = useAuth();
   const { hasCommercialFeature } = useUser();
   const { getDatasourceById } = useDefinitions();
-  const { analysis, experiment } = useSnapshot();
+  const {
+    analysis,
+    analysisSettings,
+    snapshot: localSnapshot,
+    experiment,
+  } = useSnapshot();
 
   const liveResults = useMemo(() => {
-    if (resultsFrom === "findings") {
-      return findingsAnalysis?.results?.[0];
+    if (
+      resultsFrom === "findings" &&
+      findingsSnapshot &&
+      localSnapshot?.id !== findingsSnapshot.id
+    ) {
+      const dimensionless = analysisSettings
+        ? getSnapshotAnalysis(findingsSnapshot, {
+            ...analysisSettings,
+            dimensions: [],
+          })
+        : null;
+      return (dimensionless ?? findingsAnalysis)?.results?.[0];
     }
-    if (!dimensionInfo) {
+    if (!dimensionInfo || resultsFrom === "findings") {
       return analysis?.results?.[0];
     }
     return analysis?.results?.find(
@@ -246,7 +261,10 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     );
   }, [
     analysis?.results,
-    findingsAnalysis?.results,
+    localSnapshot?.id,
+    findingsSnapshot,
+    findingsAnalysis,
+    analysisSettings,
     dimensionInfo,
     resultsFrom,
   ]);

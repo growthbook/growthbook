@@ -181,6 +181,15 @@ button.expandButton {
   margin: -4px;
 }
 
+// A Link that wraps a whole row label: block so a long value still truncates
+// in the column rather than pushing it wider.
+.rowLabelLink {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
 .dimensionChooserTrigger {
   cursor: pointer;
 
