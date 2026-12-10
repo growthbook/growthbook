@@ -65,7 +65,7 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
     >
       <Flex direction="column" gap="4">
         <SelectField
-          label="Select Decision Criteria"
+          label="Select decision criteria"
           legacyLabelFormatting={false}
           size="md"
           sort={false}
@@ -89,7 +89,7 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             return (
               <Box py={inField ? "2" : undefined}>
                 <Text as="div" weight="bold" style={line}>
-                  {`${criteria?.name}:`}
+                  {criteria?.name}
                 </Text>
                 {criteria?.description ? (
                   <Text as="div" color="gray" style={line}>

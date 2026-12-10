@@ -108,9 +108,6 @@ export default function CollapsiblePanelLayout({
   const layout = useRef<HTMLDivElement>(null);
   const footerBox = useRef<HTMLDivElement>(null);
   const contentBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (contentBox.current) contentBox.current.inert = busy;
-  }, [busy]);
   const [layoutWidth, setLayoutWidth] = useState(0);
   // True while something around the layout moves its width: the side nav or
   // the AI Assistant sliding, a window being dragged.
@@ -310,6 +307,22 @@ export default function CollapsiblePanelLayout({
   const docked = shown && !overlay;
 
   const sheetOpen = sheet && showPanel;
+  // An open sheet is modal: the page behind it takes no focus or clicks.
+  useEffect(() => {
+    if (contentBox.current) contentBox.current.inert = busy || sheetOpen;
+    if (footerBox.current) footerBox.current.inert = sheetOpen;
+  }, [busy, sheetOpen]);
+  // Focus moves into the sheet, and back to where it was once it closes.
+  useEffect(() => {
+    if (!sheetOpen || !sheetBox) return;
+    const before = document.activeElement;
+    sheetBox.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) {
+        before.focus({ preventScroll: true });
+      }
+    };
+  }, [sheetOpen, sheetBox]);
   useEffect(() => {
     if (!sheetOpen) return;
     const root = document.documentElement;
@@ -360,6 +373,10 @@ export default function CollapsiblePanelLayout({
   const panelBox = mounted ? (
     <Box
       ref={sheet ? setSheetBox : undefined}
+      role={sheetOpen ? "dialog" : undefined}
+      aria-modal={sheetOpen || undefined}
+      aria-label={sheetOpen ? (left ? "Side panel" : "Details") : undefined}
+      tabIndex={sheetOpen ? -1 : undefined}
       position={sheet ? "fixed" : "sticky"}
       flexShrink="0"
       width={sheet && shown ? SHEET_WIDTH : `${currentWidth}px`}
@@ -374,6 +391,7 @@ export default function CollapsiblePanelLayout({
           ? undefined
           : `calc(100vh - ${top} - ${footerClearance}px)`,
         background: "var(--color-panel-solid)",
+        outline: sheet ? "none" : undefined,
         ...(left ? { borderRight: edge } : { borderLeft: edge }),
         transition:
           resizing || !painted || reducedMotion

@@ -1,9 +1,5 @@
 @use "sheet";
 
-.trigger {
-  display: contents;
-}
-
 @include sheet.sheet-layers(".sheet");
 
 .sheet.sheet {

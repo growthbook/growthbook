@@ -1930,6 +1930,7 @@ export default function RampScheduleSection({
           size="2"
           radius="full"
           style={{ marginRight: 8 }}
+          aria-label="Remove condition"
           onClick={onClick}
         >
           <PiTrash />

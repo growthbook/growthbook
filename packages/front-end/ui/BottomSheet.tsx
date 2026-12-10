@@ -1,6 +1,7 @@
-import { ReactNode, useRef } from "react";
+import { cloneElement, isValidElement, ReactNode, useRef } from "react";
 import { Dialog, VisuallyHidden } from "@radix-ui/themes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
+import Button from "@/ui/Button";
 import styles from "./BottomSheet.module.scss";
 
 // A dialog across the bottom of a phone's screen, over a dimmed page. It rises
@@ -23,13 +24,18 @@ export default function BottomSheet({
   const sheet = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      {/* Opened here rather than by Dialog.Trigger: @/ui/Button prevents
-          the default its handler checks. */}
-      {trigger && (
-        <span className={styles.trigger} onClick={() => onOpenChange(true)}>
-          {trigger}
-        </span>
-      )}
+      {/* @/ui/Button prevents the default by default, which would stop the
+          trigger opening the sheet. */}
+      {isValidElement(trigger) ? (
+        <Dialog.Trigger>
+          {trigger.type === Button
+            ? cloneElement(trigger, { preventDefault: false } as Record<
+                string,
+                unknown
+              >)
+            : trigger}
+        </Dialog.Trigger>
+      ) : null}
       <Dialog.Content
         className={styles.sheet}
         aria-describedby={undefined}

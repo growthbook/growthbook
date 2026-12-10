@@ -12,6 +12,9 @@ import {
 import { Select, SelectItem } from "@/ui/Select";
 import Field from "@/components/Forms/Field";
 import Metadata from "@/ui/Metadata";
+import Frame from "@/ui/Frame";
+import Heading from "@/ui/Heading";
+import UIText from "@/ui/Text";
 import { EmptyValue } from "@/components/DetailsPanelFields";
 import { useDecisionCriteriaForm } from "@/hooks/useDecisionCriteriaForm";
 
@@ -151,57 +154,53 @@ function ReadOnlyCriteria({
         </>
       ) : null}
       <Flex direction="column" gap="1">
-        <Text weight="bold" size="2">
+        <Heading as="h4" size="xs">
           Rules
-        </Text>
-        <Text size="2">
+        </Heading>
+        <UIText size="md">
           Rules are evaluated in order. If a rule matches, an action is
           recommended and no further rules are evaluated.
-        </Text>
+        </UIText>
       </Flex>
       {form.watch("rules").map((rule, ruleIndex) => {
         const then = action(rule.action);
         return (
-          <Flex
-            key={rule.key}
-            className="appbox mb-0"
-            direction="column"
-            gap="1"
-            p="3"
-          >
-            <Text weight="bold" size="2">
-              Rule {ruleIndex + 1}
-            </Text>
-            {rule.conditions.map((condition, conditionIndex) => {
-              const direction = GOAL_DIRECTION_OPTIONS.find(
-                (o) => o.value === condition.direction,
-              );
-              return (
-                <Text key={condition.key} as="div" size="2">
-                  <Text color="gray">
-                    {conditionIndex === 0 ? "If" : "and"}
-                  </Text>{" "}
-                  <Text weight="medium">
-                    {lower(MATCH_OPTIONS, condition.match)}{" "}
-                    {lower(METRICS_OPTIONS, condition.metrics)}
-                  </Text>{" "}
-                  are {direction ? <Outcome option={direction} /> : null}
-                </Text>
-              );
-            })}
-            <Text as="div" size="2">
-              <Text weight="medium">Then</Text>{" "}
-              {then ? <Outcome option={then} /> : null}
-            </Text>
-          </Flex>
+          <Frame key={rule.key} mb="0" p="3">
+            <Flex direction="column" gap="1">
+              <Heading as="h5" size="xs">
+                Rule {ruleIndex + 1}
+              </Heading>
+              {rule.conditions.map((condition, conditionIndex) => {
+                const direction = GOAL_DIRECTION_OPTIONS.find(
+                  (o) => o.value === condition.direction,
+                );
+                return (
+                  <UIText key={condition.key} as="div" size="md">
+                    <UIText color="text-mid">
+                      {conditionIndex === 0 ? "If" : "and"}
+                    </UIText>{" "}
+                    <UIText weight="medium">
+                      {lower(MATCH_OPTIONS, condition.match)}{" "}
+                      {lower(METRICS_OPTIONS, condition.metrics)}
+                    </UIText>{" "}
+                    are {direction ? <Outcome option={direction} /> : null}
+                  </UIText>
+                );
+              })}
+              <UIText as="div" size="md">
+                <UIText weight="medium">Then</UIText>{" "}
+                {then ? <Outcome option={then} /> : null}
+              </UIText>
+            </Flex>
+          </Frame>
         );
       })}
-      <Flex className="appbox bg-light mb-0" p="3">
-        <Text as="div" size="2">
-          <Text weight="medium">Otherwise</Text>{" "}
+      <Frame mb="0" p="3" style={{ backgroundColor: "var(--gray-a2)" }}>
+        <UIText as="div" size="md">
+          <UIText weight="medium">Otherwise</UIText>{" "}
           {defaultAction ? <Outcome option={defaultAction} /> : null}
-        </Text>
-      </Flex>
+        </UIText>
+      </Frame>
     </Flex>
   );
 }

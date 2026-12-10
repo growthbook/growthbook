@@ -16,7 +16,7 @@ export default function BottomSheetStories() {
       trigger={<Button>Open bottom sheet</Button>}
     >
       <Heading as="h5" size="sm" mb="3">
-        Leave a note
+        Leave a Note
       </Heading>
       <Text as="p" color="text-low" mb="3">
         For phones: the sheet rises with the on-screen keyboard
