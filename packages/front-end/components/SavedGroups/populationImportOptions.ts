@@ -74,15 +74,30 @@ export function getPopulationImportCandidates({
 /**
  * The Fact Tables to fetch in full for these candidates. The definitions
  * leave out JSON sub-fields' types, so a filter on one looks invalid there.
- * Tables missing from the definitions were deleted or can't be read, so
- * fetching them can't help.
+ * Only candidates the definitions reject can gain from a full table, so the
+ * endpoint's limit goes to them. Tables missing from the definitions were
+ * deleted or can't be read, so fetching them can't help.
  */
-export function getFactTableIdsToFetch(
-  candidates: PopulationImportCandidate[],
-  getFactTableById: GetFactTable,
-): string[] {
+export function getFactTableIdsToFetch({
+  candidates,
+  attributeKey,
+  getFactTableById,
+}: {
+  candidates: PopulationImportCandidate[];
+  attributeKey: string;
+  getFactTableById: GetFactTable;
+}): string[] {
+  const rejected = candidates.filter(
+    ({ population, datasource }) =>
+      !getPopulationImportUnits({
+        population,
+        datasource,
+        attributeKey,
+        getFactTableById,
+      }).length,
+  );
   const ids = new Set(
-    candidates.flatMap((c) => getPopulationFactTableIds(c.population.steps)),
+    rejected.flatMap((c) => getPopulationFactTableIds(c.population.steps)),
   );
   return [...ids]
     .filter((id) => getFactTableById(id))

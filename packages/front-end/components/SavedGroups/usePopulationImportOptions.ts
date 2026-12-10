@@ -26,7 +26,7 @@ export function usePopulationImportOptions(attributeKey: string) {
       ),
   });
   const fullFactTables = useFullFactTables(
-    getFactTableIdsToFetch(candidates, getFactTableById),
+    getFactTableIdsToFetch({ candidates, attributeKey, getFactTableById }),
   );
   const options = getPopulationImportOptions({
     candidates,

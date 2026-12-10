@@ -129,32 +129,56 @@ describe("getPopulationImportOptions", () => {
 });
 
 describe("getFactTableIdsToFetch", () => {
+  const candidate = (
+    id: string,
+    factTableIds: string[],
+    rejected: boolean,
+  ) => ({
+    datasource: { ...datasource, projects: [] },
+    population: {
+      ...population(),
+      id,
+      name: id,
+      steps: factTableIds.map((factTableId) => ({
+        source: { type: "factTable" as const, factTableId },
+        // A filter the definitions can't vouch for, as with a JSON sub-field
+        rowFilters: rejected
+          ? [{ operator: "saved_filter" as const, values: ["flt_unknown"] }]
+          : [],
+      })),
+    },
+  });
+  const known = (id: string) => ({ ...factTable, id });
+
   it("fetches each known table once, up to the endpoint's limit", () => {
-    const candidates = Array.from({ length: 60 }, (_, i) => ({
-      datasource: { ...datasource, projects: [] },
-      population: {
-        ...population(),
-        name: `pop_${i}`,
-        steps: [
-          {
-            source: { type: "factTable" as const, factTableId: `ft_${i}` },
-            rowFilters: [],
-          },
-          // Shared by every Population
-          {
-            source: { type: "factTable" as const, factTableId: "ft_shared" },
-            rowFilters: [],
-          },
-        ],
-      },
-    }));
-    const ids = getFactTableIdsToFetch(candidates, (id) =>
-      // ft_0 was deleted, so fetching it can't help
-      id === "ft_0" ? null : { ...factTable, id },
+    const candidates = Array.from({ length: 60 }, (_, i) =>
+      candidate(`pop_${i}`, [`ft_${i}`, "ft_shared"], true),
     );
+    const ids = getFactTableIdsToFetch({
+      candidates,
+      attributeKey: "id",
+      // ft_0 was deleted, so fetching it can't help
+      getFactTableById: (id) => (id === "ft_0" ? null : known(id)),
+    });
     expect(ids).toHaveLength(50);
     expect(new Set(ids).size).toBe(50);
     expect(ids).not.toContain("ft_0");
     expect(ids).toContain("ft_shared");
+  });
+
+  it("spends the limit only on Populations the definitions reject", () => {
+    const candidates = [
+      ...Array.from({ length: 50 }, (_, i) =>
+        candidate(`pop_${i}`, [`ft_${i}`], false),
+      ),
+      candidate("pop_json", ["ft_json"], true),
+    ];
+    expect(
+      getFactTableIdsToFetch({
+        candidates,
+        attributeKey: "id",
+        getFactTableById: known,
+      }),
+    ).toEqual(["ft_json"]);
   });
 });
