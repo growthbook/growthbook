@@ -18,8 +18,9 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  badge: { label: string; color: RadixColor };
-  summary: string;
+  // Needs Attention rows set both; Jump Back In rows set neither.
+  badge?: { label: string; color: RadixColor };
+  summary?: string;
   meta?: string;
   descriptionId: string;
   children: ReactNode;
@@ -53,11 +54,15 @@ export default function ItemSummary({
                 {name}
               </Text>
             </Flex>
-            <Badge label={badge.label} color={badge.color} variant="soft" />
+            {badge ? (
+              <Badge label={badge.label} color={badge.color} variant="soft" />
+            ) : null}
           </Flex>
-          <Text size="md" weight="medium" color="text-high">
-            {summary}
-          </Text>
+          {summary ? (
+            <Text size="md" weight="medium" color="text-high">
+              {summary}
+            </Text>
+          ) : null}
           {meta ? (
             <Text size="sm" color="text-low">
               {meta}
