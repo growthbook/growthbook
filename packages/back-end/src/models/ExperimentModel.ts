@@ -1169,6 +1169,15 @@ export async function updateExperiment({
     !("scheduledStatusUpdateFailure" in changes)
       ? { scheduledStatusUpdateFailure: null }
       : {}),
+    // The flag of an experiment saved before it existed is only derived on
+    // read, from a non-empty list, so a new list must store it.
+    ...("precomputedUnitDimensionIds" in changes &&
+    !("overridePrecomputedUnitDimensions" in changes)
+      ? {
+          overridePrecomputedUnitDimensions:
+            !!experiment.overridePrecomputedUnitDimensions,
+        }
+      : {}),
     dateUpdated: new Date(),
   };
   if (allChanges.name === "")
