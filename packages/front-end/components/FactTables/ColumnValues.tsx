@@ -70,7 +70,12 @@ export default function ColumnValues({
         const connection = sdkConnections?.get(v);
         return connection ? (
           <Tooltip key={v} content={v}>
-            <Badge label={connection.name} color="gray" variant="soft" />
+            <Badge
+              label={connection.name}
+              color="gray"
+              variant="soft"
+              tabIndex={0}
+            />
           </Tooltip>
         ) : (
           <Badge key={v} label={v} color="gray" variant="soft" />
