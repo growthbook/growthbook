@@ -95,7 +95,7 @@ import {
   testRowFiltersQuery,
   testVirtualColumnQuery,
 } from "back-end/src/services/factTableTestQueries";
-import { NotFoundError } from "back-end/src/util/errors";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 // Optional `ids` narrows the list to a specific set (e.g. the Explorer's
 // dimension picker, which needs full jsonFields that definitions strip) and
@@ -922,7 +922,7 @@ export const postColumnTopValues = async (
     throw new NotFoundError("Could not find column");
   }
   if (databaseColumn.disableTopValues) {
-    throw new Error(
+    throw new BadRequestError(
       "Top values are turned off for this column. Turn them on in the column settings to load them.",
     );
   }
