@@ -449,6 +449,8 @@ export const experimentAnalysisSummaryScheduleProgress = z.object({
   unreachable: z.boolean(),
   met: z.boolean(),
   minRuntimeMet: z.boolean(),
+  // Summaries written before this field existed have none; read as unknown.
+  minRuntimeDaysRemaining: z.number().nullable().optional(),
   daysToMax: z.number().nullable(),
   exceedsMax: z.boolean(),
   // `powered` only: the target MDE each goal metric was evaluated against.

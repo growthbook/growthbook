@@ -81,11 +81,16 @@ export async function getPowerCalculationExperimentContext(
 
 /**
  * A calculation is frozen once its experiment leaves draft: it is the record
- * of what the experiment was planned with.
+ * of what the experiment was planned with. Changing it, or what it wrote to
+ * the experiment, takes the same permission as editing the experiment.
  */
-export function assertPowerCalculationEditable(
-  experiment: Pick<ExperimentInterface, "status">,
+export function assertCanEditLinkedCalculation(
+  context: ReqContext,
+  experiment: Pick<ExperimentInterface, "status" | "project">,
 ) {
+  if (!context.permissions.canUpdateExperiment(experiment, {})) {
+    context.permissions.throwPermissionError();
+  }
   if (experiment.status !== "draft") {
     throw new InvalidStatusError(
       "This Power Calculation can no longer be changed because its experiment has started",

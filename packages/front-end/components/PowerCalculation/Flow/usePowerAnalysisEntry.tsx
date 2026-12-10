@@ -19,11 +19,13 @@ export type PowerEntry = {
   mutateExperiment: () => void;
   calc: PowerCalculationInterface | null;
   days: number | null;
+  // Why a finished calculation has no result; null when it has one.
+  resultError: string | null;
   running: boolean;
   outOfSync: OutOfSyncRow[];
   // The experiment holds target MDEs this calculation set.
   attachedMDEs: boolean;
-  // Why "Add Power Analysis" is disabled; null when it can be used.
+  // Why "Add power analysis" is disabled; null when it can be used.
   blockedReason: string | null;
   refresh: () => Promise<unknown>;
   remove: () => Promise<unknown>;
@@ -91,12 +93,19 @@ export default function usePowerAnalysisEntry({
             coverage: phase.coverage,
           })
       : null;
+  // What Attach recorded, falling back to the overrides for a calculation
+  // attached before that was recorded.
+  const attached = calc?.attachedTargetMDEs;
   const attachedMDEs =
     !!calc &&
     (
       experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
       []
-    ).some((o) => o.id in calc.metrics && o.targetMDE !== undefined);
+    ).some(
+      (o) =>
+        o.targetMDE !== undefined &&
+        (attached ? o.id in attached : o.id in calc.metrics),
+    );
 
   return {
     experiment,
@@ -105,6 +114,10 @@ export default function usePowerAnalysisEntry({
     mutateExperiment: mutate,
     calc,
     days: getDaysToPower(results),
+    resultError:
+      calc?.status === "success" && results?.type === "error"
+        ? results.description
+        : null,
     running: calc?.status === "running",
     outOfSync,
     attachedMDEs,

@@ -95,6 +95,7 @@ import {
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
   carryEndConditionMetAt,
+  keepStagedEndConditionStop,
   stampEndConditionArmer,
   withScheduledBy,
   isExperimentResultsUpdateDisabled,
@@ -197,6 +198,7 @@ import {
   resolveDecisionCriteria,
   getHealthSettings,
   getDailyExposure,
+  getPoweredDaysNeeded,
   getScheduleProgress,
   ScheduleProgress,
 } from "shared/enterprise";
@@ -6075,10 +6077,9 @@ export function normalizeStatusUpdateScheduleChanges(
         //  - otherwise (draft): clear any staged start; it must be re-approved
         // A met end condition already ended the schedule: the stop date
         // ahead must not fire the stop plan a second time.
-        changes.nextScheduledStatusUpdate = withScheduledBy(
-          endConditionMetAt ? null : stagedStop,
-          by,
-        );
+        changes.nextScheduledStatusUpdate = endConditionMetAt
+          ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
+          : withScheduledBy(stagedStop, by);
       }
     }
   }
@@ -7194,8 +7195,11 @@ export function getExperimentScheduleProgress(
     phaseStart: phaseStart ? getValidDate(phaseStart) : null,
     unitsCollected,
     dailyExposure: getDailyExposure(experimentSnapshot.health?.traffic, now),
-    additionalDaysNeeded:
-      power?.type === "success" ? power.additionalDaysNeeded : undefined,
+    additionalDaysNeeded: getPoweredDaysNeeded(
+      power,
+      experimentSnapshot.settings.goalMetrics,
+      experimentSnapshot.settings.variations.length,
+    ),
     targetMDEs: getSnapshotTargetMDEs(experimentSnapshot),
     now,
   });

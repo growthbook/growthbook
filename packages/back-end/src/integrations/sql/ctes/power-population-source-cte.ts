@@ -1,7 +1,9 @@
 import {
-  getColumnRefWhereClause,
   getFactTableIdColumnExpression,
   getFactTableTimestampColumn,
+  getRowFilterSQL,
+  getRowFilterViolations,
+  MATCH_NO_ROWS_SQL,
 } from "shared/experiments";
 import {
   getExposureQueryExperimentIdColumn,
@@ -10,6 +12,7 @@ import {
   getExposureQueryTimestampColumn,
 } from "shared/util";
 import type { ExposureQuery } from "shared/types/datasource";
+import type { FactTableInterface, RowFilter } from "shared/types/fact-table";
 import type { PopulationDataQuerySettings } from "shared/types/query";
 import { SegmentInterface } from "shared/types/segment";
 import type { SqlDialect } from "shared/types/sql";
@@ -64,23 +67,11 @@ export function getPowerPopulationSourceCTE(
           settings.userIdType,
           dialect,
         );
-        // A malformed filter compiles to a condition that matches no rows.
-        const filters = settings.rowFilters?.length
-          ? getColumnRefWhereClause({
-              factTable,
-              columnRef: {
-                factTableId: factTable.id,
-                column: "",
-                rowFilters: settings.rowFilters,
-              },
-              escapeStringLiteral: dialect.escapeStringLiteral,
-              stringMatch: dialect.stringMatch,
-              jsonExtract: dialect.jsonExtract,
-              evalBoolean: dialect.evalBoolean,
-              castToTimestamp: dialect.castToTimestamp,
-              identifierQuote: dialect.identifierQuote,
-            })
-          : [];
+        const filters = getPopulationRowFilterSQL(
+          dialect,
+          factTable,
+          settings.rowFilters ?? [],
+        );
         return compileSqlTemplate(
           `
           __source AS (
@@ -140,6 +131,9 @@ export function getPowerPopulationSourceCTE(
                 {
                   startDate: settings.startDate,
                   endDate: settings.endDate ?? undefined,
+                  // Without it the template's {{experimentId}} becomes a
+                  // match-all, and a query that filters on it returns nothing.
+                  experimentId: settings.trackingKey,
                 },
                 dialect,
               )}
@@ -152,4 +146,37 @@ export function getPowerPopulationSourceCTE(
           )`;
     }
   }
+}
+
+/**
+ * A filter that cannot be compiled, or that names something not on the fact
+ * table, must narrow the population to nothing rather than be dropped:
+ * dropping it would silently measure a larger population than the one asked
+ * for. A saved Population's filters can go stale this way after a column is
+ * deleted; a request's filters are checked before they get here.
+ */
+function getPopulationRowFilterSQL(
+  dialect: SqlDialect,
+  factTable: FactTableInterface,
+  rowFilters: RowFilter[],
+): string[] {
+  if (!rowFilters.length) return [];
+  if (getRowFilterViolations(factTable, rowFilters).length) {
+    return [MATCH_NO_ROWS_SQL];
+  }
+  const compiled = rowFilters.map((rowFilter) =>
+    getRowFilterSQL({
+      rowFilter,
+      factTable,
+      escapeStringLiteral: dialect.escapeStringLiteral,
+      stringMatch: dialect.stringMatch,
+      jsonExtract: dialect.jsonExtract,
+      evalBoolean: dialect.evalBoolean,
+      castToTimestamp: dialect.castToTimestamp,
+      identifierQuote: dialect.identifierQuote,
+    }),
+  );
+  return compiled.every((sql): sql is string => sql !== null)
+    ? compiled
+    : [MATCH_NO_ROWS_SQL];
 }

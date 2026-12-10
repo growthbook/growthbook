@@ -1,0 +1,47 @@
+.card {
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+}
+
+.rail {
+  box-shadow: inset -1px 0 0 var(--gray-a5);
+}
+
+// Marks a measured value the user replaced, hanging in the gutter left of it.
+.editedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber-9);
+  flex-shrink: 0;
+}
+
+.editedDotSlot {
+  left: -12px;
+}
+
+.editedDotSlotCentered {
+  left: -12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+// The metric's line colour in the chart; the colour itself is runtime data.
+.lineSwatch {
+  width: 6px;
+  height: 2px;
+  flex-shrink: 0;
+}
+
+.shadedPanel {
+  background-color: var(--gray-a2);
+  border-radius: var(--radius-4);
+}
+
+.alignRight {
+  text-align: right;
+}

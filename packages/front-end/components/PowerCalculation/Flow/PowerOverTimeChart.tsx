@@ -5,6 +5,7 @@ import {
 } from "shared/power";
 import { PowerCalculationInterface } from "shared/types/power-calculation";
 import {
+  CHART_COLORS,
   cssColorToHex,
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
@@ -12,18 +13,8 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { formatPercent, weeksToDays } from "./powerFlowUtils";
 
 // One colour per metric, shared with the table's row markers.
-export const METRIC_COLORS = [
-  "#8b5cf6",
-  "#3b82f6",
-  "#06b6d4",
-  "#f59e0b",
-  "#ec4899",
-  "#10b981",
-  "#f97316",
-  "#64748b",
-];
 export const getMetricColor = (index: number) =>
-  METRIC_COLORS[index % METRIC_COLORS.length];
+  CHART_COLORS[index % CHART_COLORS.length];
 
 export default function PowerOverTimeChart({
   metrics,

@@ -133,9 +133,7 @@ export default function PowerAnalysisFlow({
   if (!calc) {
     return (
       <FlowMessage header={header()} close={close}>
-        <Callout status="info">
-          This experiment has no Power Calculation.
-        </Callout>
+        <Callout status="info">This experiment has no power analysis.</Callout>
       </FlowMessage>
     );
   }

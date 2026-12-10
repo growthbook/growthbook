@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import {
   CreatePowerCalculationBody,
   PowerCalculationInterface,
@@ -32,14 +32,23 @@ export default function usePowerCalculation(
     data?.powerCalculation ?? null;
   const id = powerCalculation?.id;
 
+  // Writes go one at a time, in order: the rail saves a field on every blur,
+  // and two responses landing out of order would put the older calculation
+  // back into the cache.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const send = useCallback(
-    async (path: string, method: "POST" | "PUT", body?: unknown) => {
-      const res = await apiCall<PowerCalculationResponse>(path, {
-        method,
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    (path: string, method: "POST" | "PUT", body?: unknown) => {
+      const run = queue.current.then(async () => {
+        const res = await apiCall<PowerCalculationResponse>(path, {
+          method,
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+        await mutate(res, { revalidate: false });
+        return res;
       });
-      await mutate(res, { revalidate: false });
-      return res;
+      // A failed write is the caller's to report; it does not block the next.
+      queue.current = run.catch(() => undefined);
+      return run;
     },
     [apiCall, mutate],
   );

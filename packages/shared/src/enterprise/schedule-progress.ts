@@ -1,7 +1,10 @@
 import { hoursBetween } from "shared/dates";
 import { ScheduledEndCondition, ScheduleStopAfter } from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
-import { getAverageExposureOverLastNDays } from "./power";
+import {
+  getAverageExposureOverLastNDays,
+  MidExperimentPowerCalculationResult,
+} from "./power";
 
 export const SCHEDULE_PROGRESS_EXPOSURE_DAYS = 7;
 
@@ -16,6 +19,8 @@ export interface ScheduleProgress {
   unreachable: boolean;
   met: boolean;
   minRuntimeMet: boolean;
+  /** Days until the minimum runtime is over; 0 once it is, null without one. */
+  minRuntimeDaysRemaining: number | null;
   /** Days until the scheduled stop; null without one. */
   daysToMax: number | null;
   /** The estimate runs past the scheduled stop. */
@@ -54,6 +59,43 @@ export function estimateDaysToUnits({
 const offsetMs = (o: ScheduleStopAfter) =>
   o.value * (o.unit === "days" ? 24 : 1) * 60 * 60 * 1000;
 
+/**
+ * Days until every goal metric is powered on every variation, for a
+ * `powered` end condition. The headline `additionalDaysNeeded` is meant for
+ * the status pill: it reads the best-powered variation and tolerates a share
+ * of failed metric × variation calculations. A rule that stops the
+ * experiment may do neither, so any goal metric without a usable result on
+ * any variation makes the estimate unknown.
+ */
+export function getPoweredDaysNeeded(
+  power: MidExperimentPowerCalculationResult | undefined,
+  goalMetricIds: string[],
+  variationCount: number,
+): number | undefined {
+  if (!power || power.type !== "success") return undefined;
+  const results = new Map(
+    power.metricVariationPowerResults.map((r) => [
+      `${r.metricId}:${r.variation}`,
+      r,
+    ]),
+  );
+  let daysNeeded = 0;
+  for (const metricId of goalMetricIds) {
+    for (let variation = 1; variation < variationCount; variation++) {
+      const result = results.get(`${metricId}:${variation}`);
+      if (
+        !result ||
+        result.errorMessage ||
+        result.additionalDaysNeeded === undefined
+      ) {
+        return undefined;
+      }
+      daysNeeded = Math.max(daysNeeded, result.additionalDaysNeeded);
+    }
+  }
+  return daysNeeded;
+}
+
 // Rounded up like the status pill's countdown so a partial final day never
 // reads as 0.
 const daysUntil = (date: Date, now: Date) =>
@@ -83,10 +125,18 @@ export function getScheduleProgress({
 }): ScheduleProgress | null {
   if (!endCondition) return null;
 
+  const minRuntimeEnd =
+    minRuntime && phaseStart
+      ? new Date(phaseStart.getTime() + offsetMs(minRuntime))
+      : null;
+  // No phase start means the floor cannot be placed, and so is not over.
   const minRuntimeMet =
-    !minRuntime ||
-    (!!phaseStart &&
-      now.getTime() >= phaseStart.getTime() + offsetMs(minRuntime));
+    !minRuntime || (!!minRuntimeEnd && now >= minRuntimeEnd);
+  const minRuntimeDaysRemaining = minRuntime
+    ? minRuntimeEnd
+      ? daysUntil(minRuntimeEnd, now)
+      : null
+    : null;
   const daysToMax = stopAt ? daysUntil(stopAt, now) : null;
 
   let target: number | null = null;
@@ -127,6 +177,7 @@ export function getScheduleProgress({
     unreachable,
     met,
     minRuntimeMet,
+    minRuntimeDaysRemaining,
     daysToMax,
     exceedsMax,
     ...(endCondition.type === "powered" && targetMDEs ? { targetMDEs } : {}),
@@ -134,5 +185,6 @@ export function getScheduleProgress({
 }
 
 // Only a met condition past its minimum may stop the experiment.
-export const scheduleProgressShouldStop = (p: ScheduleProgress | null) =>
-  !!p && p.met && p.minRuntimeMet;
+export const scheduleProgressShouldStop = (
+  p: Pick<ScheduleProgress, "met" | "minRuntimeMet"> | null,
+) => !!p && p.met && p.minRuntimeMet;

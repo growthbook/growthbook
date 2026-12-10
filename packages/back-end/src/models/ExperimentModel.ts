@@ -55,7 +55,6 @@ import {
   toExperimentApiInterface,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
-import { pruneRemovedGoalMetrics } from "back-end/src/services/powerCalculationSync";
 import {
   assertAutoExperimentFeatureEnabled,
   orgHasAutoExperimentFeature,
@@ -490,6 +489,7 @@ const experimentSchema = new mongoose.Schema({
       unreachable: Boolean,
       met: Boolean,
       minRuntimeMet: Boolean,
+      minRuntimeDaysRemaining: Number,
       daysToMax: Number,
       exceedsMax: Boolean,
       targetMDEs: {},
@@ -2817,11 +2817,6 @@ const onExperimentUpdate = async ({
     current: newExperiment,
     previous: oldExperiment,
   });
-
-  pruneRemovedGoalMetrics(context, oldExperiment, newExperiment).catch(
-    (error: unknown) =>
-      logger.error(error, "Failed to sync the experiment's power calculation"),
-  );
 
   // Alerts run off the request path, after the SDK payload refresh below is
   // queued: a stop or start must reach SDKs before Slack hears about it.

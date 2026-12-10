@@ -13,10 +13,12 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import FlowCard from "./FlowCard";
 import PowerOverTimeChart, { getMetricColor } from "./PowerOverTimeChart";
 import { formatCompact, formatPercent, weeksToDays } from "./powerFlowUtils";
+import styles from "./PowerFlow.module.scss";
 
 type Mode = "power" | "mde";
 
@@ -37,9 +39,9 @@ export default function PowerResultTable({
     <FlowCard gap="4">
       <Flex align="start" justify="between" gap="3">
         <Box>
-          <Text as="div" weight="semibold" color="text-high">
-            {mode === "power" ? "Power" : "Minimum detectable effect"}
-          </Text>
+          <Heading as="h4" size="xs" mb="0">
+            {mode === "power" ? "Power" : "Minimum Detectable Effect"}
+          </Heading>
           <Text size="sm" color="text-mid">
             {mode === "mde" ? (
               `The smallest effect each metric can detect with ${target} power`
@@ -75,8 +77,8 @@ export default function PowerResultTable({
                 key={i}
                 justify="end"
                 title={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} users`}
+                className={styles.nowrap}
                 style={{
-                  whiteSpace: "nowrap",
                   background: allPoweredWeek === i + 1 ? HIGHLIGHT : undefined,
                 }}
               >
@@ -95,14 +97,9 @@ export default function PowerResultTable({
               <TableRow key={id}>
                 <TableCell>
                   <Flex align="center" gap="1">
-                    {/* The metric's line colour in the chart below. */}
                     <span
-                      style={{
-                        width: 6,
-                        height: 2,
-                        flexShrink: 0,
-                        background: getMetricColor(index),
-                      }}
+                      className={styles.lineSwatch}
+                      style={{ background: getMetricColor(index) }}
                     />
                     <Text color="text-high" whiteSpace="nowrap">
                       {metric.name}

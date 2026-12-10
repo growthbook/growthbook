@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Box, BoxProps, Flex, FlexProps } from "@radix-ui/themes";
+import styles from "./PowerFlow.module.scss";
 
 export default function FlowCard({
   children,
@@ -11,13 +12,7 @@ export default function FlowCard({
   p?: BoxProps["p"];
 }) {
   return (
-    <Box
-      p={p}
-      style={{
-        border: "1px solid var(--gray-a5)",
-        borderRadius: "var(--radius-4)",
-      }}
-    >
+    <Box p={p} className={styles.card}>
       {gap ? (
         <Flex direction="column" gap={gap}>
           {children}

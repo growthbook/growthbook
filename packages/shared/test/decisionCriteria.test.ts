@@ -2587,6 +2587,23 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       expect(result?.tooltip).toContain("40 more days");
     });
 
+    it("counts down to the end of the minimum runtime when it is the later of the two", () => {
+      const result = statusFor({
+        type: "sample-size",
+        target: 5000,
+        collected: 5000,
+        estimatedDaysRemaining: 0,
+        unreachable: false,
+        met: true,
+        minRuntimeMet: false,
+        minRuntimeDaysRemaining: 6,
+        daysToMax: 20,
+        exceedsMax: false,
+      });
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 6 });
+      expect(result?.tooltip).toContain("minimum runtime ends in 6 days");
+    });
+
     it("warns without a countdown cap when the target is unreachable and no stop is set", () => {
       const result = statusFor({
         type: "powered",

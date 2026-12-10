@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiArrowClockwise, PiArrowLeft, PiInfo } from "react-icons/pi";
+import { PiArrowClockwise, PiArrowLeft } from "react-icons/pi";
 import {
   PowerCalculationInterface,
   PowerCalculationMetricValues,
@@ -8,10 +8,11 @@ import {
 } from "shared/types/power-calculation";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Checkbox from "@/ui/Checkbox";
 import Drawer from "@/ui/Drawer";
 import Heading from "@/ui/Heading";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
+import Switch from "@/ui/Switch";
 import Table, {
   TableBody,
   TableCell,
@@ -31,6 +32,7 @@ import {
   hasOverrides,
   parseNumberInput,
 } from "./powerFlowUtils";
+import styles from "./PowerFlow.module.scss";
 
 type ValueKey = keyof PowerCalculationMetricValues;
 type MetricType = "binomial" | "mean";
@@ -53,18 +55,7 @@ const NAME_COLUMN_WIDTH = 269;
 const PRIOR_COLUMN_WIDTH = 180;
 
 function EditedDot() {
-  return (
-    <span
-      title="Edited"
-      style={{
-        width: 6,
-        height: 6,
-        borderRadius: "50%",
-        background: "var(--amber-9)",
-        flexShrink: 0,
-      }}
-    />
-  );
+  return <span title="Edited" className={styles.editedDot} />;
 }
 
 const toFieldValue = (v: number, percent: boolean, integer: boolean) =>
@@ -108,10 +99,7 @@ function ValueField({
     <Flex align="center" gap="2">
       <Box width={width} position="relative">
         {overridden ? (
-          <Flex
-            position="absolute"
-            style={{ left: -12, top: "50%", transform: "translateY(-50%)" }}
-          >
+          <Flex position="absolute" className={styles.editedDotSlotCentered}>
             <EditedDot />
           </Flex>
         ) : null}
@@ -151,21 +139,6 @@ function ValueField({
               : formatNumber(measured)}
         </Text>
       ) : null}
-    </Flex>
-  );
-}
-
-function LabelWithTip({ label, tip }: { label: string; tip: string }) {
-  return (
-    <Flex align="center" gap="1">
-      <Text size="sm" color="text-mid">
-        {label}
-      </Text>
-      <Tooltip content={tip}>
-        <Flex style={{ color: "var(--color-text-mid)" }}>
-          <PiInfo />
-        </Flex>
-      </Tooltip>
     </Flex>
   );
 }
@@ -252,15 +225,17 @@ export default function PowerInputs({
                   <TableCell>
                     <Flex align="center" gap="2" position="relative">
                       {overridesPrior ? (
-                        <Flex position="absolute" style={{ left: -12 }}>
+                        <Flex
+                          position="absolute"
+                          className={styles.editedDotSlot}
+                        >
                           <EditedDot />
                         </Flex>
                       ) : null}
-                      <Checkbox
+                      <Switch
                         label="Override"
-                        weight="regular"
                         value={overridesPrior}
-                        setValue={(v) =>
+                        onChange={(v) =>
                           save({
                             metrics: {
                               // A prior typed here is always a proper one.
@@ -282,10 +257,12 @@ export default function PowerInputs({
                 <TableRow key={`${id}-prior`}>
                   <TableCell>
                     <Flex direction="column" gap="1">
-                      <LabelWithTip
-                        label="Prior mean"
-                        tip="Prior mean for the relative effect size."
-                      />
+                      <Text size="sm" color="text-mid">
+                        <LabelWithHelp
+                          label="Prior mean"
+                          help="Prior mean for the relative effect size."
+                        />
+                      </Text>
                       <ValueField
                         label={`Prior mean for ${metric.name}`}
                         percent
@@ -305,10 +282,12 @@ export default function PowerInputs({
                   </TableCell>
                   <TableCell colSpan={columns.length}>
                     <Flex direction="column" gap="1">
-                      <LabelWithTip
-                        label="Prior standard deviation"
-                        tip="Prior standard deviation for the relative effect size."
-                      />
+                      <Text size="sm" color="text-mid">
+                        <LabelWithHelp
+                          label="Prior standard deviation"
+                          help="Prior standard deviation for the relative effect size."
+                        />
+                      </Text>
                       <ValueField
                         label={`Prior standard deviation for ${metric.name}`}
                         percent

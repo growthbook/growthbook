@@ -540,16 +540,26 @@ function getScheduleProgressStatus(
   }
 
   if (progress.estimatedDaysRemaining === null) return undefined;
-  // Met but held by the minimum runtime still shows a countdown of at least a day.
-  const daysLeft = Math.max(1, progress.estimatedDaysRemaining);
+  // The stop waits for the minimum runtime as well as the target, so the
+  // countdown is to whichever comes later, and never reads 0.
+  const daysLeft = Math.max(
+    1,
+    progress.estimatedDaysRemaining,
+    progress.minRuntimeDaysRemaining ?? 0,
+  );
+  const heldByMinRuntime =
+    (progress.minRuntimeDaysRemaining ?? 0) > progress.estimatedDaysRemaining;
+  const minRuntimeNote = heldByMinRuntime
+    ? ` Its minimum runtime ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}.`
+    : "";
   return {
     status: "days-left",
     daysLeft,
     tooltip: progress.met
-      ? `This experiment has reached ${target} and will end once its minimum runtime has passed.${collected}`
-      : `At recent traffic levels this experiment will take about ${daysLeft} more ${
-          daysLeft === 1 ? "day" : "days"
-        } to reach ${target}.${collected}`,
+      ? `This experiment has reached ${target} and will end once its minimum runtime has passed.${minRuntimeNote}${collected}`
+      : `At recent traffic levels this experiment will take about ${Math.max(1, progress.estimatedDaysRemaining)} more ${
+          progress.estimatedDaysRemaining <= 1 ? "day" : "days"
+        } to reach ${target}.${minRuntimeNote}${collected}`,
   };
 }
 

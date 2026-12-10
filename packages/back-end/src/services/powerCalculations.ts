@@ -1,6 +1,9 @@
 import isEqual from "lodash/isEqual";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
-import { ExperimentMetricInterface } from "shared/experiments";
+import {
+  ExperimentMetricInterface,
+  getRowFilterViolations,
+} from "shared/experiments";
 import {
   mergePowerCalculationOverrides,
   POWER_CALCULATION_LOOKBACK_WEEKS,
@@ -17,6 +20,7 @@ import {
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
 import type { PopulationDataQuerySettings } from "shared/types/query";
+import { UpdateProps } from "shared/types/base-model";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
@@ -267,6 +271,15 @@ export async function buildPowerCalculationSettings(
           "The Fact Table is not in the selected Data Source",
         );
       }
+      // Column names reach the warehouse unquoted, and this route only
+      // requires runQueries.
+      const violations = getRowFilterViolations(
+        factTable,
+        population.rowFilters,
+      );
+      if (violations.length) {
+        return context.throwBadRequestError(violations.join(". "));
+      }
       datasourceId = factTable.datasource;
       break;
     }
@@ -495,43 +508,63 @@ export async function finalizePowerCalculation(
 ): Promise<PowerCalculationInterface> {
   if (calc.status !== "running") return calc;
 
+  // Conditioned on the run it was computed from: a refresh in between swaps
+  // in a new PopulationData, and the old results must not complete it. The
+  // permission gate is skipped because this is bookkeeping for a run that was
+  // authorized when it started, and a reader's GET has to be able to do it.
+  const updated = await context.models.powerCalculations.updateWithCas(
+    calc.id,
+    ["status", "populationDataId"],
+    (fresh) => getFinalizeChanges(context, fresh),
+    { dangerouslyBypassCanUpdate: true },
+  );
+  if (updated) return updated;
+  return (await context.models.powerCalculations.getById(calc.id)) ?? calc;
+}
+
+async function getFinalizeChanges(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<UpdateProps<PowerCalculationInterface> | null> {
+  if (calc.status !== "running") return null;
+
   if (!calc.populationDataId) {
     // Created but its queries never started, e.g. the process stopped in
     // between. Give a request in flight time to get there first.
     if (Date.now() - calc.dateUpdated.getTime() < RUN_START_GRACE_MS) {
-      return calc;
+      return null;
     }
-    return context.models.powerCalculations.update(calc, {
+    return {
       status: "error",
       error: "The queries for this calculation did not start. Run it again.",
-    });
+    };
   }
 
   const populationData = await context.models.populationData.getById(
     calc.populationDataId,
   );
   if (!populationData) {
-    return context.models.powerCalculations.update(calc, {
+    return {
       status: "error",
       error: "The query results for this calculation could not be found",
-    });
+    };
   }
-  if (populationData.status === "running") return calc;
+  if (populationData.status === "running") return null;
   if (populationData.status === "error") {
-    return context.models.powerCalculations.update(calc, {
+    return {
       status: "error",
       error: populationData.error || "Error running one or more queries",
-    });
+    };
   }
 
   const metricTypes = Object.fromEntries(
     Object.entries(calc.metrics).map(([id, m]) => [id, m.type]),
   );
-  return context.models.powerCalculations.update(calc, {
+  return {
     status: "success",
     error: undefined,
     measured: derivePopulationInputs(populationData, metricTypes),
-  });
+  };
 }
 
 /**
@@ -638,6 +671,10 @@ export async function cancelPowerCalculation(
       return context.throwNotFoundError(
         "Could not cancel query, Data Source not found",
       );
+    }
+    // Checked before the warehouse queries are killed, not at the write after.
+    if (!context.permissions.canRunPopulationDataQueries(datasource)) {
+      context.permissions.throwPermissionError();
     }
     const integration = getSourceIntegrationObject(context, datasource);
     const queryRunner = new PopulationDataQueryRunner(

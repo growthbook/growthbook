@@ -359,14 +359,38 @@ export function getAttachedTargetMDEOverrides(
   return result;
 }
 
-// The experiment's target MDE overrides with the calculation's metrics taken
-// out; an override left with nothing but an id is dropped.
-export function getDetachedTargetMDEOverrides(
+/** The target MDEs Attach writes: one per calculation metric still on the experiment. */
+export function getAttachedTargetMDEs(
   calc: Pick<PowerCalculationInterface, "metrics">,
+  experiment: Pick<PowerSyncExperiment, "goalMetricIds">,
+): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(calc.metrics)
+      .filter(([id]) => experiment.goalMetricIds.includes(id))
+      .map(([id, m]) => [id, m.effectSize]),
+  );
+}
+
+/**
+ * The experiment's target MDE overrides with the ones Attach wrote taken out.
+ * A target the user changed since is theirs and stays; so does one set by
+ * hand for a metric the calculation never attached. A calculation attached
+ * before this was recorded falls back to its metrics. An override left with
+ * nothing but an id is dropped.
+ */
+export function getDetachedTargetMDEOverrides(
+  calc: Pick<PowerCalculationInterface, "metrics" | "attachedTargetMDEs">,
   targetMDEOverrides: { id: string; targetMDE?: number }[],
 ): { id: string; targetMDE?: number }[] {
+  const attached = calc.attachedTargetMDEs;
+  const wasAttached = (o: { id: string; targetMDE?: number }) =>
+    attached
+      ? o.id in attached &&
+        o.targetMDE !== undefined &&
+        !numbersDiffer(o.targetMDE, attached[o.id])
+      : o.id in calc.metrics;
   return targetMDEOverrides.flatMap((o) => {
-    if (!(o.id in calc.metrics)) return [o];
+    if (!wasAttached(o)) return [o];
     const { targetMDE: _dropped, ...rest } = o;
     return Object.keys(rest).length > 1 ? [rest] : [];
   });

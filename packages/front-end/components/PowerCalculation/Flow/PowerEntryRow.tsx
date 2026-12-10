@@ -29,6 +29,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
     running,
     outOfSync,
     attachedMDEs,
+    resultError,
     blockedReason,
     refresh,
     remove,
@@ -67,7 +68,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
               disabled={!hasFeature || !!blockedReason}
               onClick={() => setOpen(true)}
             >
-              Add Power Analysis
+              Add power analysis
             </Button>
           </PremiumTooltip>
           {hasFeature && blockedReason ? (
@@ -85,7 +86,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
       {drawer}
       {confirmingRemove ? (
         <ConfirmDialog
-          title="Remove this Power Analysis?"
+          title="Remove this power analysis?"
           content={
             <Flex direction="column" gap="3">
               <Text>
@@ -120,7 +121,11 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
             "Calculating power…"
           ) : calc.status === "error" ? (
             <Tooltip content={calc.error || "The queries failed."}>
-              <span>The Power Calculation failed</span>
+              <span tabIndex={0}>The power analysis failed</span>
+            </Tooltip>
+          ) : resultError ? (
+            <Tooltip content={resultError}>
+              <span tabIndex={0}>Power could not be calculated</span>
             </Tooltip>
           ) : days !== null ? (
             <>
@@ -151,12 +156,12 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
           menuPlacement="end"
         >
           <DropdownMenuItem onClick={() => setOpen(true)}>
-            View Analysis
+            View analysis
           </DropdownMenuItem>
           {editable ? (
             <>
               <DropdownMenuItem disabled={running} onClick={() => run(refresh)}>
-                Re-run Analysis
+                Re-run analysis
               </DropdownMenuItem>
               <DropdownMenuItem
                 color="red"
@@ -165,7 +170,7 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
                   setConfirmingRemove(true);
                 }}
               >
-                Remove from Experiment
+                Remove from experiment
               </DropdownMenuItem>
             </>
           ) : null}

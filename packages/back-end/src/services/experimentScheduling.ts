@@ -4,6 +4,7 @@ import {
   expandMetricGroups,
   getVariationIdsInSnapshotOrder,
   carryEndConditionMetAt,
+  keepStagedEndConditionStop,
   stampEndConditionArmer,
   withScheduledBy,
 } from "shared/experiments";
@@ -657,10 +658,9 @@ export async function setExperimentSchedule({
     // way any previously-staged action is reset to match the new schedule.
     // A met end condition already ended the schedule, so the stop date ahead
     // is not staged again.
-    nextScheduledStatusUpdate: withScheduledBy(
-      endConditionMetAt ? null : stagedStop,
-      context.armer,
-    ),
+    nextScheduledStatusUpdate: endConditionMetAt
+      ? keepStagedEndConditionStop(experiment.nextScheduledStatusUpdate)
+      : withScheduledBy(stagedStop, context.armer),
   };
 
   const updated = await updateExperiment({ context, experiment, changes });

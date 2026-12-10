@@ -3,6 +3,7 @@ import { Flex } from "@radix-ui/themes";
 import { POWER_CALCULATION_LOOKBACK_WEEKS } from "shared/power";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 
 export default function PowerRunning({
@@ -30,7 +31,7 @@ export default function PowerRunning({
       >
         Cancel queries
       </Button>
-      {error ? <Text color="text-mid">{error}</Text> : null}
+      {error ? <Callout status="error">{error}</Callout> : null}
     </Flex>
   );
 }

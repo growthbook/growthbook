@@ -1840,6 +1840,26 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
       expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
     });
 
+    it("keeps the stop the met condition staged while the job has not fired it", () => {
+      const staged = { type: "stop" as const, date: metAt, scheduledBy: "u_1" };
+      const experiment = makeExperiment({
+        status: "running",
+        statusUpdateSchedule: stored,
+        nextScheduledStatusUpdate: staged,
+      });
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          stopAt: maxDate,
+          endCondition: { type: "sample-size", units: 5000 },
+          scheduledStopPlan: { mode: "stop" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(experiment, changes);
+
+      expect(changes.nextScheduledStatusUpdate).toEqual(staged);
+    });
+
     it("starts fresh when the target changes, staging the stop date again", () => {
       const experiment = makeExperiment({
         status: "running",

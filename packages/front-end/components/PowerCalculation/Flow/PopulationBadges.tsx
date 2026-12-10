@@ -11,15 +11,19 @@ export function LabelValueBadge({
   label,
   value,
   title,
+  tabIndex,
 }: {
   label: string;
   value: ReactNode;
   title?: string;
+  // Set when the badge is a tooltip trigger, so keyboard users can reach it.
+  tabIndex?: number;
 }) {
   return (
     <Badge
       color="gray"
       title={title}
+      tabIndex={tabIndex}
       label={
         <Flex align="center" gap="1">
           <Text color="text-mid">{label}</Text>
@@ -44,6 +48,7 @@ export function PopulationSourceBadge({
   return (
     <Tooltip content={description}>
       <LabelValueBadge
+        tabIndex={0}
         label="Source"
         value={
           <>

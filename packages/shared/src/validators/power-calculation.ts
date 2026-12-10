@@ -1,6 +1,29 @@
 import { z } from "zod";
 import { baseSchema } from "./base-model";
-import { rowFilterValidator } from "./fact-table";
+import {
+  isValidRowFilterRangeLength,
+  ROW_FILTER_RANGE_LENGTH_MESSAGE,
+  rowFilterOperators,
+} from "./fact-table";
+
+/**
+ * A population row filter as a client may submit it. `sql_expr` is left out
+ * because it reaches the warehouse verbatim and this endpoint only requires
+ * `runQueries`; the server additionally checks every column against the fact
+ * table before anything is queried.
+ */
+export const powerCalculationRowFilterValidator = z
+  .object({
+    operator: z.enum(rowFilterOperators).exclude(["sql_expr"]),
+    column: z.string().optional(),
+    values: z.array(z.string()).optional(),
+  })
+  .refine(isValidRowFilterRangeLength, {
+    message: ROW_FILTER_RANGE_LENGTH_MESSAGE,
+  })
+  .refine((f) => f.operator === "saved_filter" || !!f.column, {
+    message: "A column is required",
+  });
 
 export const powerCalculationStatusValidator = z.enum([
   "running",
@@ -27,7 +50,7 @@ export const powerCalculationPopulationValidator = z.discriminatedUnion(
       type: z.literal("factTable"),
       factTableId: z.string(),
       userIdType: z.string(),
-      rowFilters: z.array(rowFilterValidator),
+      rowFilters: z.array(powerCalculationRowFilterValidator),
     }),
     z.strictObject({
       type: z.literal("exposureQuery"),
@@ -98,6 +121,10 @@ export const powerCalculationValidator = baseSchema
     // Resolved by the server from org / project / experiment settings.
     statsEngineSettings: powerCalculationStatsEngineSettingsValidator,
     alpha: z.number(),
+
+    // What Attach wrote to the experiment, by metric id, so Detach only takes
+    // back the target MDEs that still match and leaves ones set by hand.
+    attachedTargetMDEs: z.record(z.string(), z.number()).optional(),
 
     status: powerCalculationStatusValidator,
     error: z.string().optional(),

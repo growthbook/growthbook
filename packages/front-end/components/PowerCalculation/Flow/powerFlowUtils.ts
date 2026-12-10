@@ -174,7 +174,7 @@ export function getOutOfSyncRows(
   if (!phase) return rows;
   if (syncStatus.coverageDiffers) {
     rows.push({
-      setting: "Traffic Included",
+      setting: "Traffic included",
       analysis: formatPercent(calc.coverage),
       experiment: formatPercent(phase.coverage),
       resolve: "experiment",

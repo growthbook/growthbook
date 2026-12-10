@@ -49,10 +49,15 @@ export async function markScheduledEndConditionMet({
         },
       },
       // Only one of two concurrent refreshes may record the end, and not
-      // after the experiment was stopped some other way.
+      // after the experiment was stopped some other way. `experiment` is the
+      // document the summary write returned, and the notifications between
+      // that write and this one do not touch the experiment, so a changed
+      // `dateUpdated` means the schedule may have been edited meanwhile: the
+      // next refresh evaluates the new one instead of writing this copy back.
       guard: {
         status: "running",
         "statusUpdateSchedule.endConditionMetAt": null,
+        dateUpdated: experiment.dateUpdated,
       },
     });
   } catch (e) {

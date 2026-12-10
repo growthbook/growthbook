@@ -7,6 +7,7 @@ import {
 } from "shared/types/power-calculation";
 import {
   getAttachedTargetMDEOverrides,
+  getAttachedTargetMDEs,
   getDetachedTargetMDEOverrides,
   getPowerSyncStatus,
 } from "shared/power";
@@ -16,7 +17,7 @@ import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { POWER_CALCULATION_EXPERIMENT_INDEX } from "back-end/src/models/PowerCalculationModel";
 import {
-  assertPowerCalculationEditable,
+  assertCanEditLinkedCalculation,
   getPowerCalculationExperimentContext,
   PowerCalculationExperimentContext,
 } from "back-end/src/services/powerCalculationExperiment";
@@ -79,15 +80,48 @@ async function getResponseBody(
       linked = undefined;
     }
   }
+  const shown = withCurrentGoalMetrics(calc, linked);
   return {
     status: 200,
-    powerCalculation: calc,
-    results: computePowerCalculation(calc),
-    syncStatus: linked ? getPowerSyncStatus(calc, linked.sync) : null,
+    powerCalculation: shown,
+    results: computePowerCalculation(shown),
+    syncStatus: linked ? getPowerSyncStatus(shown, linked.sync) : null,
   };
 }
 
-// The calculation's experiment, checked to still be a draft.
+// A goal metric removed from a draft experiment drops out of the calculation
+// as shown: its data is still stored, so nothing needs to be queried, and the
+// next save stores the calculation without it (settings always resolve to the
+// experiment's current goal metrics). Once the experiment has started the
+// calculation is the frozen plan and is shown whole.
+function withCurrentGoalMetrics(
+  calc: PowerCalculationInterface,
+  linked?: PowerCalculationExperimentContext,
+): PowerCalculationInterface {
+  if (!linked || linked.experiment.status !== "draft") return calc;
+  const goalMetricIds = linked.sync.goalMetricIds;
+  if (Object.keys(calc.metrics).every((id) => goalMetricIds.includes(id))) {
+    return calc;
+  }
+  const keep = <T>(record: Record<string, T> | undefined) =>
+    Object.fromEntries(
+      Object.entries(record ?? {}).filter(([id]) => goalMetricIds.includes(id)),
+    );
+  const { metrics: overrideMetrics, ...overrides } = calc.overrides;
+  const keptOverrideMetrics = keep(overrideMetrics);
+  return {
+    ...calc,
+    metrics: keep(calc.metrics),
+    overrides: {
+      ...overrides,
+      ...(Object.keys(keptOverrideMetrics).length
+        ? { metrics: keptOverrideMetrics }
+        : {}),
+    },
+  };
+}
+
+// The calculation's experiment, checked to still be a draft the user can edit.
 async function loadEditableContext(
   context: ReqContext,
   calc: PowerCalculationInterface,
@@ -99,7 +133,7 @@ async function loadEditableContext(
     metricMap,
   );
   if (experimentContext) {
-    assertPowerCalculationEditable(experimentContext.experiment);
+    assertCanEditLinkedCalculation(context, experimentContext.experiment);
   }
   return { metricMap, experimentContext };
 }
@@ -140,14 +174,38 @@ async function applyUpdate(
 
   // Stop the queries of a run this update replaces.
   if (run && existing.status === "running") {
-    existing = await cancelPowerCalculation(context, existing);
+    await cancelPowerCalculation(context, existing);
   }
 
-  const updated = await context.models.powerCalculations.update(existing, {
-    ...settings,
-    project: settings.project,
-    datasourceId: settings.datasourceId,
-  });
+  // The body is merged into the stored settings, so it is resolved again
+  // against the calculation as it is at write time: two saves in flight (the
+  // rail saves each field on blur) must not both start from the same copy.
+  const updated = await context.models.powerCalculations.updateWithCas(
+    existing.id,
+    [
+      "population",
+      "metrics",
+      "variationWeights",
+      "coverage",
+      "overrides",
+      "statsEngineSettings",
+      "alpha",
+    ],
+    async (fresh) => {
+      const { settings: merged } = await buildPowerCalculationSettings(
+        context,
+        { body, existing: fresh, experimentContext, metricMap },
+      );
+      return {
+        ...merged,
+        project: merged.project,
+        datasourceId: merged.datasourceId,
+      };
+    },
+  );
+  if (!updated) {
+    return context.throwNotFoundError("Power Calculation not found");
+  }
 
   if (run || settings.population.type === "manual") {
     return runPowerCalculation(context, updated, { metricMap, factTableMap });
@@ -171,7 +229,7 @@ export const postPowerCalculation = async (
     metricMap,
   );
   if (experimentContext) {
-    assertPowerCalculationEditable(experimentContext.experiment);
+    assertCanEditLinkedCalculation(context, experimentContext.experiment);
   }
 
   // An experiment has at most one calculation: posting again replaces it.
@@ -377,7 +435,10 @@ export const postPowerCalculationAttach = async (
       },
     },
   });
-  res.status(200).json(await getResponseBody(context, calc));
+  const attached = await context.models.powerCalculations.update(calc, {
+    attachedTargetMDEs: getAttachedTargetMDEs(calc, sync),
+  });
+  res.status(200).json(await getResponseBody(context, attached));
 };
 
 export const postPowerCalculationDetach = async (
@@ -407,5 +468,8 @@ export const postPowerCalculationDetach = async (
       },
     },
   });
-  res.status(200).json(await getResponseBody(context, calc));
+  const detached = await context.models.powerCalculations.update(calc, {
+    attachedTargetMDEs: undefined,
+  });
+  res.status(200).json(await getResponseBody(context, detached));
 };

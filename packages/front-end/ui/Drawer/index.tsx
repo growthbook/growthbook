@@ -243,7 +243,7 @@ function Header({
       px="6"
       pt="5"
       pb="4"
-      style={{ boxShadow: "inset 0 -1px 0 var(--gray-a5)" }}
+      className={styles.header}
     >
       <Box flexGrow="1" minWidth="0">
         <Flex justify="between" align="center" gap="3">
@@ -308,16 +308,15 @@ function Description({ children }: { children: ReactNode }) {
 function Body({ children }: { children: ReactNode }) {
   const { bodyRef, error, errorDetails } = useDrawerContext();
   return (
+    // The Radix ScrollArea, as Modal.Body uses it: the drawer scrolls exactly
+    // like a modal, and @/ui/ScrollArea adds edge fades a dialog does not want.
     <ScrollArea
       type="auto"
       ref={bodyRef}
       scrollbars="vertical"
       className={styles.bodyScrollArea}
     >
-      <Box
-        className={styles.body}
-        style={{ padding: "var(--space-5) var(--space-6)" }}
-      >
+      <Box className={styles.body}>
         {error && <ErrorDisplay error={error} details={errorDetails} mb="5" />}
         {children}
       </Box>

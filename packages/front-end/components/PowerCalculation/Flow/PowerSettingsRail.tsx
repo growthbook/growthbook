@@ -1,23 +1,29 @@
 import { ReactNode } from "react";
 import { Box, Flex, IconButton, Separator, Slider } from "@radix-ui/themes";
-import { PiInfo, PiX } from "react-icons/pi";
+import { PiX } from "react-icons/pi";
 import { PowerCalculationInterface } from "shared/types/power-calculation";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
+import VariationLabel from "@/ui/VariationLabel";
 import FlowCard from "./FlowCard";
 import { parseNumberInput, RailDraft } from "./powerFlowUtils";
+import styles from "./PowerFlow.module.scss";
 
 export const RAIL_WIDTH = "364px";
 const FIELD_WIDTH = "76px";
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <Flex align="center" justify="between" gap="3">
-      <Text color="text-high">{label}</Text>
+      {typeof label === "string" ? (
+        <Text color="text-high">{label}</Text>
+      ) : (
+        label
+      )}
       <Flex align="center" gap="2" flexShrink="0">
         {children}
       </Flex>
@@ -51,7 +57,7 @@ function PercentField({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         append="%"
-        style={{ textAlign: "right" }}
+        inputClassName={styles.alignRight}
       />
     </Box>
   );
@@ -87,16 +93,14 @@ export default function PowerSettingsRail({
   return (
     <Flex direction="column" gap="3">
       <Flex align="center" justify="between">
-        <Flex align="center" gap="1">
-          <Heading as="h3" size="xs" mb="0">
-            Settings
-          </Heading>
-          <Tooltip content="Changing these recalculates the result right away. Nothing here queries your warehouse or changes the experiment.">
-            <Flex style={{ color: "var(--color-text-mid)" }}>
-              <PiInfo />
-            </Flex>
-          </Tooltip>
-        </Flex>
+        <LabelWithHelp
+          label={
+            <Heading as="h3" size="xs" mb="0">
+              Settings
+            </Heading>
+          }
+          help="Changing these recalculates the result right away. Nothing here queries your warehouse or changes the experiment."
+        />
         {disabled ? null : resetAll ? (
           <Link size="sm" onClick={resetAll}>
             Reset all
@@ -109,9 +113,9 @@ export default function PowerSettingsRail({
       </Flex>
 
       <FlowCard gap="3">
-        <Text weight="semibold" color="text-high">
-          Expected effect size
-        </Text>
+        <Heading as="h4" size="xs" mb="0">
+          Expected Effect Size
+        </Heading>
         {Object.entries(calc.metrics).map(([id, metric]) => (
           <Row key={id} label={metric.name}>
             <PercentField
@@ -131,9 +135,9 @@ export default function PowerSettingsRail({
       </FlowCard>
 
       <FlowCard gap="3">
-        <Text weight="semibold" color="text-high">
-          Traffic included
-        </Text>
+        <Heading as="h4" size="xs" mb="0">
+          Traffic Included
+        </Heading>
         <Flex align="center" gap="3">
           <Box flexGrow="1">
             <Slider
@@ -162,9 +166,9 @@ export default function PowerSettingsRail({
         <Separator size="4" my="1" />
 
         <Flex align="center" justify="between">
-          <Text weight="semibold" color="text-high">
+          <Heading as="h4" size="xs" mb="0">
             Variations
-          </Text>
+          </Heading>
           {!disabled ? (
             <Link
               size="sm"
@@ -179,7 +183,7 @@ export default function PowerSettingsRail({
         {draft.weights.map((weight, i) => {
           const name = i === 0 ? "Control" : `Variation ${i}`;
           return (
-            <Row key={i} label={name}>
+            <Row key={i} label={<VariationLabel number={i} name={name} />}>
               {!disabled && draft.weights.length > 2 ? (
                 <IconButton
                   variant="ghost"

@@ -1,6 +1,7 @@
 import {
   computePowerCalculationResults,
   getAttachedTargetMDEOverrides,
+  getAttachedTargetMDEs,
   getDetachedTargetMDEOverrides,
   getEffectiveNumberOfVariations,
   getPowerSyncStatus,
@@ -88,6 +89,25 @@ describe("power calculation validators", () => {
     expect(powerCalculationPopulationValidator.parse(population)).toEqual(
       population,
     );
+  });
+
+  it("does not accept raw SQL as a row filter", () => {
+    expect(
+      powerCalculationPopulationValidator.safeParse({
+        type: "factTable",
+        factTableId: "ftb_1",
+        userIdType: "user_id",
+        rowFilters: [{ operator: "sql_expr", values: ["1 = 1"] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      powerCalculationPopulationValidator.safeParse({
+        type: "factTable",
+        factTableId: "ftb_1",
+        userIdType: "user_id",
+        rowFilters: [{ operator: "=", values: ["US"] }],
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects fields from another population type", () => {
@@ -383,6 +403,24 @@ describe("getPowerSyncStatus", () => {
         { id: "met_other", targetMDE: 0.3 },
       ]),
     ).toEqual([{ id: "met_other", targetMDE: 0.3 }]);
+  });
+
+  it("records what Attach wrote and leaves other targets alone on Detach", () => {
+    const attachedTargetMDEs = getAttachedTargetMDEs(settings(), {
+      goalMetricIds: ["met_rev", "met_conv"],
+    });
+    expect(attachedTargetMDEs).toEqual({ met_rev: 0.05, met_conv: 0.05 });
+    expect(
+      getDetachedTargetMDEOverrides({ ...settings(), attachedTargetMDEs }, [
+        { id: "met_rev", targetMDE: 0.05 },
+        // Changed by hand since Attach: theirs now.
+        { id: "met_conv", targetMDE: 0.1 },
+        { id: "met_other", targetMDE: 0.3 },
+      ]),
+    ).toEqual([
+      { id: "met_conv", targetMDE: 0.1 },
+      { id: "met_other", targetMDE: 0.3 },
+    ]);
   });
 });
 

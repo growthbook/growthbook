@@ -1,4 +1,4 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { PiWarning } from "react-icons/pi";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
@@ -36,18 +36,18 @@ export default function OutOfSyncPopover({
       align="start"
       contentStyle={{ width: 432 }}
       trigger={
-        <Box style={{ cursor: "pointer" }}>
+        <Button variant="ghost" size="sm" aria-label="Out of sync details">
           <Badge
             color="amber"
             variant="soft"
             label={
               <Flex align="center" gap="1">
                 <PiWarning />
-                Out of Sync
+                Out of sync
               </Flex>
             }
           />
-        </Box>
+        </Button>
       }
       content={
         <Flex direction="column" gap="3">
@@ -95,7 +95,7 @@ export default function OutOfSyncPopover({
               ) : null}
             </Flex>
             <Button variant="ghost" onClick={onView}>
-              View Analysis
+              View analysis
             </Button>
           </Flex>
         </Flex>

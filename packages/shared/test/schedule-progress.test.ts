@@ -2,6 +2,7 @@ import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
 import {
   estimateDaysToUnits,
   getDailyExposure,
+  getPoweredDaysNeeded,
   getScheduleProgress,
   scheduleProgressShouldStop,
 } from "../src/enterprise/schedule-progress";
@@ -93,15 +94,87 @@ describe("getScheduleProgress", () => {
       ...base,
       minRuntime: { value: 14, unit: "days" },
     });
-    expect(early).toMatchObject({ met: true, minRuntimeMet: false });
+    expect(early).toMatchObject({
+      met: true,
+      minRuntimeMet: false,
+      minRuntimeDaysRemaining: 5,
+    });
     expect(scheduleProgressShouldStop(early)).toBe(false);
 
     const ready = getScheduleProgress({
       ...base,
       minRuntime: { value: 7, unit: "days" },
     });
-    expect(ready).toMatchObject({ met: true, minRuntimeMet: true });
+    expect(ready).toMatchObject({
+      met: true,
+      minRuntimeMet: true,
+      minRuntimeDaysRemaining: 0,
+    });
     expect(scheduleProgressShouldStop(ready)).toBe(true);
+
+    expect(
+      getScheduleProgress({
+        ...base,
+        phaseStart: null,
+        minRuntime: { value: 7, unit: "days" },
+      }),
+    ).toMatchObject({ minRuntimeMet: false, minRuntimeDaysRemaining: null });
+  });
+
+  it("needs a power result for every goal metric on every variation", () => {
+    const result = (
+      metricId: string,
+      variation: number,
+      additionalDaysNeeded?: number,
+      errorMessage?: string,
+    ) => ({ metricId, variation, additionalDaysNeeded, errorMessage });
+    const success = (
+      metricVariationPowerResults: ReturnType<typeof result>[],
+      additionalDaysNeeded = 1,
+    ) => ({
+      type: "success" as const,
+      power: 0.5,
+      isLowPowered: false,
+      additionalDaysNeeded,
+      metricVariationPowerResults,
+    });
+
+    // Worst metric on the worst variation, not the headline's best variation.
+    expect(
+      getPoweredDaysNeeded(
+        success(
+          [
+            result("m1", 1, 2),
+            result("m2", 1, 9),
+            result("m1", 2, 4),
+            result("m2", 2, 0),
+          ],
+          2,
+        ),
+        ["m1", "m2"],
+        3,
+      ),
+    ).toEqual(9);
+    // A goal metric that never produced a result is unknown, even though the
+    // headline passed its failure threshold.
+    expect(
+      getPoweredDaysNeeded(success([result("m1", 1, 2)]), ["m1", "m2"], 2),
+    ).toBeUndefined();
+    expect(
+      getPoweredDaysNeeded(
+        success([result("m1", 1, 2), result("m2", 1, undefined, "no data")]),
+        ["m1", "m2"],
+        2,
+      ),
+    ).toBeUndefined();
+    expect(
+      getPoweredDaysNeeded(
+        { type: "error", isLowPowered: false, metricVariationPowerResults: [] },
+        ["m1"],
+        2,
+      ),
+    ).toBeUndefined();
+    expect(getPoweredDaysNeeded(undefined, ["m1"], 2)).toBeUndefined();
   });
 
   it("leaves the estimate unknown without exposure data", () => {

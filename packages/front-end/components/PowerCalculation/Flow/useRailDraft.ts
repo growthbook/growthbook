@@ -13,6 +13,37 @@ import {
 
 // The settings rail's draft: what is typed, what of it is valid, and the
 // result those values give. Each change saves on commit.
+// Takes each stored value unless the draft has moved away from the value it
+// was last synced to.
+export function mergeStoredDraft(
+  draft: RailDraft,
+  previous: RailDraft,
+  next: RailDraft,
+): RailDraft {
+  const untouched = <T>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+  const effectSizes = { ...draft.effectSizes };
+  Object.keys(next.effectSizes).forEach((id) => {
+    if (
+      !(id in effectSizes) ||
+      untouched(draft.effectSizes[id], previous.effectSizes[id])
+    ) {
+      effectSizes[id] = next.effectSizes[id];
+    }
+  });
+  Object.keys(effectSizes).forEach((id) => {
+    if (!(id in next.effectSizes)) delete effectSizes[id];
+  });
+  return {
+    effectSizes,
+    coverage: untouched(draft.coverage, previous.coverage)
+      ? next.coverage
+      : draft.coverage,
+    weights: untouched(draft.weights, previous.weights)
+      ? next.weights
+      : draft.weights,
+  };
+}
+
 export default function useRailDraft(
   calc: PowerCalculationInterface,
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>,
@@ -21,18 +52,13 @@ export default function useRailDraft(
   const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
   const [effectSizeEdited, setEffectSizeEdited] = useState(false);
 
-  // Follow the stored calculation whenever a save comes back.
-  const version = String(calc.dateUpdated);
-  const [seenVersion, setSeenVersion] = useState(version);
-  if (seenVersion !== version) {
-    setSeenVersion(version);
-    const next = toDraft(calc);
-    // Keep a traffic split that is still being typed and not yet valid.
-    setDraft(
-      parseDraft(calc, draft).weightsError
-        ? { ...next, weights: draft.weights }
-        : next,
-    );
+  // Follow the stored calculation whenever a save comes back, but only for
+  // the fields the user has not touched since the last one: a save of one
+  // field must not undo what is being typed into another.
+  const [seenCalc, setSeenCalc] = useState(calc);
+  if (seenCalc !== calc) {
+    setSeenCalc(calc);
+    setDraft(mergeStoredDraft(draft, toDraft(seenCalc), toDraft(calc)));
   }
 
   const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);

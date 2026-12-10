@@ -23,6 +23,7 @@ import {
   setAdjustedPValuesOnResults,
   chanceToWinFlatPrior,
   getRowFilterSQL,
+  getRowFilterViolations,
   getEffectiveLookbackOverride,
   getIntersectionBaseMetricIds,
   isFactMetricJoinable,
@@ -200,6 +201,32 @@ describe("Experiments", () => {
       return `${col} IS ${value ? "TRUE" : "FALSE"}`;
     };
     const castToTimestamp = (col: string) => `CAST(${col} AS TIMESTAMP)`;
+
+    describe("getRowFilterViolations", () => {
+      it("accepts filters on the fact table's own columns", () => {
+        expect(
+          getRowFilterViolations(factTable, [
+            { operator: "=", column: "event_name", values: ["login"] },
+            { operator: ">", column: "data.b", values: ["3"] },
+            { operator: "is_null", column: "page" },
+            { operator: "saved_filter", values: ["filter_2"] },
+          ]),
+        ).toEqual([]);
+      });
+
+      it("rejects raw SQL, unknown columns and missing saved filters", () => {
+        expect(
+          getRowFilterViolations(factTable, [
+            { operator: "sql_expr", values: ["1 = 1"] },
+            { operator: "=", column: "x) OR (1 = 1", values: ["a"] },
+            { operator: "=", column: "deleted_column", values: ["a"] },
+            { operator: "=", column: "data.nope", values: ["a"] },
+            { operator: "=", values: ["a"] },
+            { operator: "saved_filter", values: ["filter_nope"] },
+          ]),
+        ).toHaveLength(6);
+      });
+    });
 
     describe("canInlineFilterColumn", () => {
       it("returns true for string columns with alwaysInlineFilter", () => {

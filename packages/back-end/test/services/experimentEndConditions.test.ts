@@ -1,45 +1,100 @@
-import type { ExperimentInterface } from "shared/types/experiment";
+import mongoose from "mongoose";
+import type { Request } from "express";
+import type { OrganizationInterface } from "shared/types/organization";
+import { ReqContextClass } from "back-end/src/services/context";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { markScheduledEndConditionMet } from "back-end/src/services/experimentEndConditions";
-import { CasConflictError } from "back-end/src/models/BaseModel";
-import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import { setupApp } from "../api/api.setup";
 
-jest.mock("back-end/src/models/ExperimentModel", () => ({
-  updateExperiment: jest.fn(async ({ experiment, changes }) => ({
-    ...experiment,
-    ...changes,
-  })),
-}));
+const ORG = {
+  id: "org_end_conditions_test",
+  name: "End Conditions Test",
+  ownerEmail: "test@test.com",
+  url: "",
+  dateCreated: new Date(),
+  members: [],
+  settings: {
+    environments: [{ id: "production", description: "" }],
+  },
+} as unknown as OrganizationInterface;
 
-const context = { org: { id: "org_1" } } as unknown as Parameters<
-  typeof markScheduledEndConditionMet
->[0]["context"];
+const EXPERIMENT_ID = "exp_end_conditions";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const maxDate = new Date("2026-01-20T00:00:00Z");
 
 const progress = {
-  type: "sample-size" as const,
+  type: "sample-size",
   target: 1000,
   collected: 1000,
   estimatedDaysRemaining: 0,
   unreachable: false,
   met: true,
   minRuntimeMet: true,
+  minRuntimeDaysRemaining: 0,
   daysToMax: 10,
   exceedsMax: false,
 };
 
-const makeExperiment = (
+function makeContext() {
+  return new ReqContextClass({
+    org: ORG,
+    auditUser: { type: "api_key", apiKey: "key_test" },
+    role: "admin",
+    req: { query: {}, headers: {} } as unknown as Request,
+  });
+}
+
+async function seedExperiment(
   overrides: {
     schedule?: Record<string, unknown>;
     scheduleProgress?: Record<string, unknown>;
     status?: string;
   } = {},
-) =>
-  ({
-    id: "exp_1",
+) {
+  await mongoose.connection.collection("experiments").insertOne({
+    id: EXPERIMENT_ID,
+    uid: "uidendconditions",
+    organization: ORG.id,
+    trackingKey: "end-conditions",
+    name: "End conditions",
+    type: "standard",
+    project: "",
+    owner: "",
+    tags: [],
     status: overrides.status ?? "running",
     archived: false,
+    hashAttribute: "id",
+    hashVersion: 2,
+    shareLevel: "organization",
+    variations: [
+      { id: "0", key: "0", name: "Control", description: "", screenshots: [] },
+      {
+        id: "1",
+        key: "1",
+        name: "Variation",
+        description: "",
+        screenshots: [],
+      },
+    ],
+    phases: [
+      {
+        dateStarted: new Date("2026-01-01T00:00:00Z"),
+        name: "Main",
+        reason: "",
+        coverage: 1,
+        condition: "",
+        namespace: { enabled: false, name: "", range: [0, 1] },
+        variationWeights: [0.5, 0.5],
+        seed: "seed",
+      },
+    ],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    linkedFeatures: [],
+    hasVisualChangesets: false,
+    hasURLRedirects: false,
     statusUpdateSchedule: {
       stopAt: maxDate,
       endCondition: { type: "sample-size", units: 1000, scheduledBy: "u_1" },
@@ -55,74 +110,150 @@ const makeExperiment = (
       snapshotId: "snap_1",
       scheduleProgress: { ...progress, ...overrides.scheduleProgress },
     },
-  }) as unknown as ExperimentInterface;
+    dateCreated: new Date("2026-01-01T00:00:00Z"),
+    dateUpdated: new Date("2026-01-10T11:00:00Z"),
+  });
+}
+
+async function loadExperiment() {
+  const experiment = await getExperimentById(makeContext(), EXPERIMENT_ID);
+  if (!experiment) throw new Error("Experiment not found");
+  return experiment;
+}
+
+function storedExperiment() {
+  return mongoose.connection
+    .collection("experiments")
+    .findOne({ id: EXPERIMENT_ID });
+}
 
 describe("markScheduledEndConditionMet", () => {
-  beforeEach(() => jest.clearAllMocks());
+  setupApp();
 
   it("records when the end was met and stages the stop as the armer, leaving the stop date alone", async () => {
-    const experiment = makeExperiment();
+    await seedExperiment();
+    const experiment = await loadExperiment();
+
     expect(
-      await markScheduledEndConditionMet({ context, experiment, now }),
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
     ).toBe(true);
 
-    expect(updateExperiment).toHaveBeenCalledTimes(1);
-    const { changes, guard } = (updateExperiment as jest.Mock).mock.calls[0][0];
-    expect(changes.statusUpdateSchedule).toMatchObject({
+    const stored = await storedExperiment();
+    expect(stored?.statusUpdateSchedule).toMatchObject({
       stopAt: maxDate,
       endConditionMetAt: now,
     });
-    expect(changes.nextScheduledStatusUpdate).toEqual({
+    expect(stored?.nextScheduledStatusUpdate).toMatchObject({
       type: "stop",
       date: now,
       scheduledBy: "u_1",
     });
-    expect(guard).toEqual({
-      status: "running",
-      "statusUpdateSchedule.endConditionMetAt": null,
-    });
   });
 
   it("holds a met condition until the minimum runtime has passed", async () => {
-    const experiment = makeExperiment({
-      scheduleProgress: { minRuntimeMet: false },
-    });
-    expect(
-      await markScheduledEndConditionMet({ context, experiment, now }),
-    ).toBe(false);
-    expect(updateExperiment).not.toHaveBeenCalled();
-  });
+    await seedExperiment({ scheduleProgress: { minRuntimeMet: false } });
+    const experiment = await loadExperiment();
 
-  it("never records the same end twice", async () => {
-    const experiment = makeExperiment({
-      schedule: { endConditionMetAt: new Date("2026-01-09T00:00:00Z") },
-    });
-    expect(
-      await markScheduledEndConditionMet({ context, experiment, now }),
-    ).toBe(false);
-    expect(updateExperiment).not.toHaveBeenCalled();
-  });
-
-  it("leaves a schedule whose stop date already passed to that date", async () => {
-    const experiment = makeExperiment({
-      schedule: { stopAt: new Date("2026-01-09T00:00:00Z") },
-    });
-    expect(
-      await markScheduledEndConditionMet({ context, experiment, now }),
-    ).toBe(false);
-    expect(updateExperiment).not.toHaveBeenCalled();
-  });
-
-  it("yields when another refresh recorded the end first", async () => {
-    (updateExperiment as jest.Mock).mockRejectedValueOnce(
-      new CasConflictError(),
-    );
     expect(
       await markScheduledEndConditionMet({
-        context,
-        experiment: makeExperiment(),
+        context: makeContext(),
+        experiment,
         now,
       }),
     ).toBe(false);
+    expect(
+      (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
+    ).toBeUndefined();
+  });
+
+  it("never records the same end twice", async () => {
+    const metAt = new Date("2026-01-09T00:00:00Z");
+    await seedExperiment({ schedule: { endConditionMetAt: metAt } });
+    const experiment = await loadExperiment();
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
+    ).toBe(false);
+    expect(
+      (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
+    ).toEqual(metAt);
+  });
+
+  it("leaves a schedule whose stop date already passed to that date", async () => {
+    await seedExperiment({
+      schedule: { stopAt: new Date("2026-01-09T00:00:00Z") },
+    });
+    const experiment = await loadExperiment();
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
+    ).toBe(false);
+  });
+
+  it("yields to a schedule edited since the refresh read the experiment", async () => {
+    await seedExperiment();
+    const experiment = await loadExperiment();
+
+    // Someone raised the target between the refresh reading the experiment and
+    // the end being evaluated: this copy's "met" no longer applies.
+    await mongoose.connection.collection("experiments").updateOne(
+      { id: EXPERIMENT_ID },
+      {
+        $set: {
+          "statusUpdateSchedule.endCondition.units": 5000,
+          dateUpdated: new Date("2026-01-10T11:30:00Z"),
+        },
+      },
+    );
+
+    expect(
+      await markScheduledEndConditionMet({
+        context: makeContext(),
+        experiment,
+        now,
+      }),
+    ).toBe(false);
+
+    const stored = await storedExperiment();
+    expect(stored?.statusUpdateSchedule.endCondition.units).toEqual(5000);
+    expect(stored?.statusUpdateSchedule.endConditionMetAt).toBeUndefined();
+    expect(stored?.nextScheduledStatusUpdate).toMatchObject({
+      type: "stop",
+      date: maxDate,
+    });
+  });
+
+  it("yields when another refresh recorded the end first", async () => {
+    await seedExperiment();
+    const experiment = await loadExperiment();
+    const context = makeContext();
+
+    expect(
+      await markScheduledEndConditionMet({ context, experiment, now }),
+    ).toBe(true);
+    // The same stale copy, as a second refresh that read it before the first
+    // wrote, must not record the end again or move it.
+    expect(
+      await markScheduledEndConditionMet({
+        context,
+        experiment,
+        now: new Date("2026-01-10T13:00:00Z"),
+      }),
+    ).toBe(false);
+    expect(
+      (await storedExperiment())?.statusUpdateSchedule.endConditionMetAt,
+    ).toEqual(now);
   });
 });

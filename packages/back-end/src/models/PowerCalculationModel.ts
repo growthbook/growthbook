@@ -53,11 +53,13 @@ export class PowerCalculationModel extends BaseClass {
     // Manual calculations have no datasource to inherit projects from.
     return this.context.permissions.canReadSingleProjectResource(doc.project);
   }
+  // A linked calculation is part of its experiment's plan, so writing one
+  // takes experiment edit rights on top of the query permission.
   protected canCreate(doc: PowerCalculationInterface): boolean {
     const { datasource, experiment } = this.getForeignRefs(doc);
     if (
       experiment &&
-      !this.context.permissions.canReadSingleProjectResource(experiment.project)
+      !this.context.permissions.canUpdateExperiment(experiment, {})
     ) {
       return false;
     }

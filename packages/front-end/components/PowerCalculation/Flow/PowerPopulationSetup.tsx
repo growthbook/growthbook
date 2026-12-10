@@ -20,7 +20,6 @@ import { usePopulations } from "@/hooks/usePopulations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Drawer from "@/ui/Drawer";
@@ -28,6 +27,7 @@ import RadioGroup from "@/ui/RadioGroup";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import PopulationSentence from "./PopulationSentence";
+import styles from "./PowerFlow.module.scss";
 
 // Populations cannot read from assignment queries yet, so those stay separate.
 type PopulationChoice = "population" | "exposureQuery" | "pastExperiment";
@@ -129,15 +129,22 @@ export default function PowerPopulationSetup({
       ),
     [experiments, experiment.id, experiment.datasource, exposureQueries],
   );
-  const [pastExperimentId, setPastExperimentId] = useState(
-    () =>
-      (initialPopulation?.type === "exposureQuery" &&
-      initialPopulation.trackingKey
-        ? experiments.find(
-            (e) => e.trackingKey === initialPopulation.trackingKey,
-          )?.id
-        : "") ?? "",
+  const initialTrackingKey =
+    initialPopulation?.type === "exposureQuery"
+      ? initialPopulation.trackingKey
+      : undefined;
+  // Null until the user picks one; the saved past experiment is matched by
+  // tracking key against the experiment list, which can load after this
+  // mounts.
+  const [pickedPastExperimentId, setPastExperimentId] = useState<string | null>(
+    null,
   );
+  const pastExperimentId =
+    pickedPastExperimentId ??
+    (initialTrackingKey
+      ? (experiments.find((e) => e.trackingKey === initialTrackingKey)?.id ??
+        "")
+      : "");
   const pastExperiment = pastExperiments.find((e) => e.id === pastExperimentId);
   const pastExposureQuery = exposureQueries.find(
     (q) => q.id === pastExperiment?.exposureQueryId,
@@ -207,6 +214,16 @@ export default function PowerPopulationSetup({
   return (
     <>
       <Drawer.Body>
+        {!canRunQueries ? (
+          <Callout status="warning" mb="4">
+            Running the analysis needs permission to run queries on{" "}
+            {datasource
+              ? `the ${datasource.name} Data Source`
+              : "a Data Source"}
+            . Ask an admin for the <strong>runQueries</strong> permission, or
+            have someone with it run the analysis.
+          </Callout>
+        ) : null}
         <Grid columns={{ initial: "1", md: "3fr 2fr" }} gap="6">
           <Flex direction="column" gap="4">
             <Text color="text-mid">
@@ -333,13 +350,7 @@ export default function PowerPopulationSetup({
             </Select>
           </Flex>
 
-          <Frame
-            px="4"
-            py="4"
-            mb="0"
-            noBackground
-            style={{ backgroundColor: "var(--gray-a2)", border: "none" }}
-          >
+          <Box px="4" py="4" className={styles.shadedPanel}>
             <Flex direction="column" gap="4">
               <Heading as="h3" size="sm">
                 What Gets Measured
@@ -389,12 +400,12 @@ export default function PowerPopulationSetup({
                 Only running the analysis queries your warehouse.
               </Text>
             </Flex>
-          </Frame>
+          </Box>
         </Grid>
         {error ? (
-          <Text as="div" color="text-mid" mt="3">
+          <Callout status="error" mt="3">
             {error}
-          </Text>
+          </Callout>
         ) : null}
       </Drawer.Body>
       <Drawer.Footer justify="between" align="center">
@@ -415,6 +426,7 @@ export default function PowerPopulationSetup({
             disabled={!population || !canRunQueries}
             setError={setError}
             onClick={async () => {
+              setError(null);
               if (population) await run(population);
             }}
           >

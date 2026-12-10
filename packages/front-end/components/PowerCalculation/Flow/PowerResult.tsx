@@ -2,7 +2,7 @@ import { useState } from "react";
 import { upperFirst } from "lodash";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiChartBar } from "react-icons/pi";
-import { ago } from "shared/dates";
+import { ago, datetime } from "shared/dates";
 import { PowerSyncStatus } from "shared/power";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -26,6 +26,7 @@ import {
   weeksToDays,
 } from "./powerFlowUtils";
 import useRailDraft from "./useRailDraft";
+import styles from "./PowerFlow.module.scss";
 
 export default function PowerResult({
   experiment,
@@ -108,16 +109,24 @@ export default function PowerResult({
 
   return (
     <>
-      {/* Two columns that scroll on their own, in place of a Drawer.Body. */}
-      <Flex flexGrow="1" minHeight="0" overflow="hidden">
+      {/* Two columns that scroll on their own, in place of a Drawer.Body.
+          Below md they stack and the whole thing scrolls, so the rail
+          cannot push the result out of a narrow viewport. */}
+      <Flex
+        flexGrow="1"
+        minHeight="0"
+        direction={{ initial: "column", md: "row" }}
+        overflowX="hidden"
+        overflowY={{ initial: "auto", md: "hidden" }}
+      >
         <Box
           flexShrink="0"
           py="5"
           pl="6"
           pr="5"
-          overflowY="auto"
-          width={RAIL_WIDTH}
-          style={{ boxShadow: "inset -1px 0 0 var(--gray-a5)" }}
+          overflowY={{ initial: "visible", md: "auto" }}
+          width={{ initial: "100%", md: RAIL_WIDTH }}
+          className={styles.rail}
         >
           <PowerSettingsRail
             calc={calc}
@@ -138,7 +147,7 @@ export default function PowerResult({
           py="5"
           pl="5"
           pr="6"
-          overflowY="auto"
+          overflowY={{ initial: "visible", md: "auto" }}
         >
           <Flex align="center" justify="between" gap="3">
             <Flex align="center" gap="2" minWidth="0">
@@ -147,16 +156,20 @@ export default function PowerResult({
               </Flex>
               <Heading as="h3" size="lg" mb="0">
                 {results?.type !== "success"
-                  ? "Power could not be calculated"
+                  ? "Power Could Not Be Calculated"
                   : days !== null
-                    ? `Run for ${days} days to power every metric`
-                    : `More than ${weeksToDays(results.weeks.length)} days are needed to power every metric`}
+                    ? `Run for ${days} Days to Power Every Metric`
+                    : `More Than ${weeksToDays(results.weeks.length)} Days Needed to Power Every Metric`}
               </Heading>
             </Flex>
             <Flex align="center" gap="3" flexShrink="0">
-              <Text size="sm" color="text-low">
-                {upperFirst(ago(calc.dateUpdated))}
-              </Text>
+              <Tooltip content={datetime(calc.dateUpdated)}>
+                <span tabIndex={0}>
+                  <Text size="sm" color="text-low">
+                    {upperFirst(ago(calc.dateUpdated))}
+                  </Text>
+                </span>
+              </Tooltip>
               {editable ? (
                 <Tooltip content="Run the queries again">
                   <IconButton
@@ -174,6 +187,21 @@ export default function PowerResult({
             </Flex>
           </Flex>
 
+          {/* Inherited from the experiment's analysis settings; not editable here. */}
+          <Text size="sm" color="text-low">
+            {calc.statsEngineSettings.type === "bayesian"
+              ? "Bayesian"
+              : "Frequentist"}
+            {" · "}α {calc.alpha}
+            {calc.statsEngineSettings.type === "frequentist"
+              ? ` · sequential testing ${
+                  calc.statsEngineSettings.sequentialTesting === false
+                    ? "off"
+                    : "on"
+                }`
+              : ""}
+          </Text>
+
           <PopulationSummary
             calc={calc}
             action={
@@ -187,8 +215,8 @@ export default function PowerResult({
 
           {!editable ? (
             <Callout status="info">
-              This is the Power Calculation the experiment was planned with. It
-              can no longer be changed.
+              This is the power analysis the experiment was planned with. It can
+              no longer be changed.
             </Callout>
           ) : null}
 
