@@ -3054,6 +3054,9 @@ export default abstract class SqlIntegration
       ? clusterIdColumn
       : null;
 
+    const includeClusterSubCount =
+      isClusterLevelQuery && useSwitchbackPeriods && !!clusterSubUnit;
+
     // Multi-FT funnels flatten all sources into one table, so column refs
     // must use the bare `m` alias instead of per-source `m{i}`.
     const hasMultiFtFunnelMetrics = params.metrics.some(
@@ -3368,6 +3371,11 @@ export default abstract class SqlIntegration
             "'__multiple__'",
             "MAX(u.variation)",
           )} AS variation
+          ${
+            includeClusterSubCount
+              ? `, COUNT(DISTINCT u.${unitsIdType}) AS sub_count`
+              : ""
+          }
           , MIN(u.first_exposure_timestamp) AS first_exposure_timestamp
           ${collapsedDimensionCols
             .map(
@@ -3394,6 +3402,7 @@ export default abstract class SqlIntegration
       carriedColumns: [
         baseIdType,
         ...(useSwitchbackPeriods ? ["period_index"] : []),
+        ...(includeClusterSubCount ? ["sub_count"] : []),
         "variation",
         "first_exposure_timestamp",
         ...collapsedDimensionCols.map((c) => c.alias),
@@ -3880,6 +3889,10 @@ export default abstract class SqlIntegration
                 clusterIdColumn
                   ? `\n              , u.${clusterIdColumn} AS ${clusterIdColumn}`
                   : ""
+              }${
+                includeClusterSubCount
+                  ? `\n              , u.sub_count AS sub_count`
+                  : ""
               }`
                   : useSwitchbackPeriods
                     ? `\n              , u.period_index AS period_index`
@@ -4084,6 +4097,7 @@ export default abstract class SqlIntegration
             controlVariationId: params.settings.variations[0]?.id ?? "0",
             treatmentVariationId: params.settings.variations[1]?.id ?? "1",
             scoreClusterColumn: switchbackScoreClusterColumn,
+            includeSubCount: includeClusterSubCount,
           })}`
           : ""
       }

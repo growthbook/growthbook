@@ -16,6 +16,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
     controlVariationId,
     treatmentVariationId,
     scoreClusterColumn = null,
+    includeSubCount = false,
   }: {
     baseIdType: string;
     metricData: FactMetricData[];
@@ -25,6 +26,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
     controlVariationId: string;
     treatmentVariationId: string;
     scoreClusterColumn?: string | null;
+    includeSubCount?: boolean;
   },
 ): string {
   const meanMetrics = metricData.filter(
@@ -115,6 +117,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
         m.variation AS variation
         , m.period_index AS period_index
         , m.${scoreKey} AS ${scoreKey}
+        ${includeSubCount ? `, m.sub_count AS sub_count` : ""}
         ${dimSelect("m")}
         ${meanMetrics
           .map((d) => `, ${d.capCoalesceMetric} AS ${d.alias}_v`)
@@ -136,6 +139,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
         , period_index AS period_index
         ${dimBareSelect()}
         , ${dialect.castToFloat("COUNT(*)")} AS arm_n
+        ${includeSubCount ? `, ${dialect.castToFloat("SUM(sub_count)")} AS arm_sub_count` : ""}
         ${meanMetrics
           .map(
             (d) =>
@@ -322,6 +326,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
         variation AS variation
         ${dimBareSelect()}
         , ${dialect.castToFloat("SUM(arm_n)")} AS users
+        ${includeSubCount ? `, ${dialect.castToFloat("SUM(arm_sub_count)")} AS sub_count` : ""}
         ${meanMetrics
           .map(
             (d) =>
@@ -344,6 +349,7 @@ export function getSwitchbackStatisticsFactMetricCTE(
       disp.variation AS variation
       ${dimSelect("disp")}
       , disp.users AS users
+      ${includeSubCount ? `, disp.sub_count AS sub_count` : ""}
       ${metricData
         .map((d) => {
           const id = `, ${dialect.castToString(`'${d.id}'`)} AS ${d.alias}_id`;

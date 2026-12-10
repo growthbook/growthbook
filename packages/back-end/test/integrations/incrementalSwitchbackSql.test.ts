@@ -1,5 +1,6 @@
 import { ExposureQuery } from "shared/types/datasource";
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
+import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
@@ -281,5 +282,239 @@ describe("incremental refresh switchback - cluster (region) level", () => {
     );
     expect(sbScoreSection).toContain("GROUP BY c.region_id");
     expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cluster-LEVEL metric switchback: the metric is defined at the region grain
+// (clusterLevelMetricIds), so sub-units collapse to one (region, period) cell.
+// We count the distinct sub-units (users) behind each cell so the display can
+// show a user count alongside the region count (n_clusters), summed across
+// periods like the `users` count.
+// ---------------------------------------------------------------------------
+describe("incremental refresh switchback - cluster-level metric", () => {
+  const exposureQuery: ExposureQuery = {
+    id: "exposure",
+    name: "Cluster Exposure",
+    description: "",
+    query: "SELECT region_id, user_id, timestamp, variation_id FROM exposures",
+    userIdType: "region_id",
+    userIdTypes: ["region_id", "user_id"],
+    dimensions: [],
+  };
+  const resolvedExposureQuery = {
+    query: exposureQuery.query,
+    identifierType: "region_id",
+  };
+
+  const regionsFactTable = factTableFactory.build({
+    id: "regions",
+    name: "Regions",
+    sql: "SELECT region_id, timestamp, revenue FROM regions",
+    userIdTypes: ["region_id"],
+  });
+  const factTableMap = new Map([[regionsFactTable.id, regionsFactTable]]);
+
+  const clusterLevelMetric = factMetricFactory.build({
+    id: "fact_region_revenue",
+    metricType: "mean",
+    numerator: {
+      factTableId: "regions",
+      column: "revenue",
+      aggregation: "sum",
+    },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings: ExperimentSnapshotSettings = {
+    ...baseSettings,
+    exposureQueryIdentifierType: "region_id",
+    isClusterExperiment: true,
+    clusterSubUnitIdentifier: "user_id",
+    clusterLevelMetricIds: ["fact_region_revenue"],
+    switchbackSettings: { ...switchbackSettings, randomizationUnit: "cluster" },
+  } as ExperimentSnapshotSettings;
+
+  let integration: BigQuery;
+  beforeEach(() => {
+    // @ts-expect-error -- context not needed; the exposure list is enough.
+    integration = new BigQuery("", {
+      type: "bigquery",
+      settings: { queries: { exposure: [exposureQuery] } },
+    });
+  });
+
+  it("collapses sub-units to (region, period) and surfaces a user sub_count", () => {
+    const sql = integration
+      .getIncrementalRefreshStatisticsQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        dimensionsForPrecomputation: [],
+        dimensionsForAnalysis: [],
+        factTableMap,
+        metricSources: [
+          { factTableId: "regions", tableFullName: "proj.ds.metric_source" },
+        ],
+        unitsSourceTableFullName: "proj.ds.units",
+        metrics: [clusterLevelMetric],
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Cluster-level collapses sub-units to the region, grained by period.
+    expect(sql).toContain("__experimentUnitsCluster");
+    expect(sql).toMatch(/GROUP BY\s+u\.region_id\s*,\s*u\.period_index/);
+
+    // Distinct sub-units (users) behind each (region, period) are counted,
+    // carried into the per-cell switchback input, and summed per period arm
+    // then across periods for the display count.
+    expect(sql).toContain("COUNT(DISTINCT u.user_id) AS sub_count");
+    expect(sql).toContain("m.sub_count AS sub_count");
+    expect(sql).toContain("SUM(sub_count)");
+    expect(sql).toMatch(/SUM\(arm_sub_count\)[\s\S]*?\) AS sub_count/);
+
+    // Still a region-clustered switchback estimator, with no sub-unit rollup.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).not.toContain("__clusterRollup");
+  });
+
+  it("full refresh: collapses sub-units per (region, period) and surfaces a user sub_count", () => {
+    const sql = integration
+      .getExperimentFactMetricsQuery({
+        settings,
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        factTableMap,
+        metrics: [clusterLevelMetric],
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          settings,
+          resolvedExposureQuery,
+        ),
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The full-refresh collapse keeps the sub-unit rows so it can count the
+    // distinct users behind each region, grained by period.
+    expect(sql).toContain("__clusterSubUnitRows");
+    expect(sql).toContain("COUNT(DISTINCT user_id) AS sub_count");
+    expect(sql).toMatch(/GROUP BY\s+region_id\s*,\s*period_index/);
+
+    // sub_count is carried into the per-cell switchback input and summed per
+    // period arm, then across periods for the display count.
+    expect(sql).toContain("m.sub_count AS sub_count");
+    expect(sql).toContain("SUM(sub_count)");
+    expect(sql).toMatch(/SUM\(arm_sub_count\)[\s\S]*?\) AS sub_count/);
+
+    // Still a region-clustered switchback estimator, with no sub-unit rollup.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).not.toContain("__clusterRollup");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Switchback metric whose numerator and denominator live in two different fact
+// tables, so the statistics query spans two sources. Each source holds one row
+// per (unit, period_index), so the extra-source join MUST match on period_index
+// too — joining on the id alone cross-joins each unit's periods and inflates
+// the arm counts, sums and sandwich covariance.
+// ---------------------------------------------------------------------------
+describe("incremental refresh switchback - multi fact table ratio metric", () => {
+  const exposureQuery: ExposureQuery = {
+    id: "exposure",
+    name: "Exposure",
+    description: "",
+    query: "SELECT user_id, timestamp, variation_id FROM exposures",
+    userIdType: "user_id",
+    dimensions: [],
+  };
+  const resolvedExposureQuery = {
+    query: exposureQuery.query,
+    identifierType: exposureQuery.userIdType,
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders",
+    sql: "SELECT user_id, timestamp, amount FROM orders",
+    userIdTypes: ["user_id"],
+  });
+  const sessionsFactTable = factTableFactory.build({
+    id: "sessions",
+    name: "Sessions",
+    sql: "SELECT user_id, timestamp, duration FROM sessions",
+    userIdTypes: ["user_id"],
+  });
+  const factTableMap = new Map([
+    [ordersFactTable.id, ordersFactTable],
+    [sessionsFactTable.id, sessionsFactTable],
+  ]);
+
+  // Numerator from `orders` (source 0), denominator from `sessions` (source 1).
+  const ratioMetric = factMetricFactory.build({
+    id: "fact_spend_per_session",
+    metricType: "ratio",
+    numerator: { factTableId: "orders", column: "amount", aggregation: "sum" },
+    denominator: {
+      factTableId: "sessions",
+      column: "duration",
+      aggregation: "sum",
+    },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings: ExperimentSnapshotSettings = {
+    ...baseSettings,
+    switchbackSettings: { ...switchbackSettings, randomizationUnit: "user" },
+  };
+
+  let integration: BigQuery;
+  beforeEach(() => {
+    // @ts-expect-error -- context not needed; the exposure list is enough.
+    integration = new BigQuery("", {
+      type: "bigquery",
+      settings: { queries: { exposure: [exposureQuery] } },
+    });
+  });
+
+  it("joins the extra source on (id, period_index), not the id alone", () => {
+    const sql = integration
+      .getIncrementalRefreshStatisticsQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        dimensionsForPrecomputation: [],
+        dimensionsForAnalysis: [],
+        factTableMap,
+        metricSources: [
+          { factTableId: "orders", tableFullName: "proj.ds.orders_src" },
+          { factTableId: "sessions", tableFullName: "proj.ds.sessions_src" },
+        ],
+        unitsSourceTableFullName: "proj.ds.units",
+        metrics: [ratioMetric],
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Sanity: the query really spans two sources and runs the switchback CTE.
+    expect(sql).toContain("__userMetricAgg1");
+    expect(sql).toContain("__sbCell AS");
+
+    // The extra source's __joinedData must carry period_index so the join can
+    // match on it (the regression was that only source 0 selected it).
+    expect(sql).toMatch(
+      /__joinedData1 AS \( SELECT[\s\S]*?, u\.period_index AS period_index/,
+    );
+
+    // The source-join in __sbCell must match on period_index. Without it, a
+    // unit seen in P periods fans out to P*P rows.
+    expect(sql).toMatch(
+      /LEFT JOIN __userMetricAgg1 m1 ON \([\s\S]*?m1\.period_index = m\.period_index/,
+    );
   });
 });

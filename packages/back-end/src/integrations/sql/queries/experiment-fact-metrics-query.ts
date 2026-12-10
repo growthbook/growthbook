@@ -203,6 +203,9 @@ export function getExperimentFactMetricsQuery(
 
   const useClusterRollup = clusterIdColumn !== null && !useSwitchbackPeriods;
 
+  const includeClusterSubCount =
+    isClusterLevelQuery && useSwitchbackPeriods && !!clusterSubUnit;
+
   // TODO(sql): Separate metric start by fact table
   const raMetricSettings = metricData
     .filter((m) => m.regressionAdjusted)
@@ -314,6 +317,7 @@ export function getExperimentFactMetricsQuery(
     carriedColumns: [
       baseIdType,
       ...(useSwitchbackPeriods ? ["period_index"] : []),
+      ...(includeClusterSubCount ? ["sub_count"] : []),
       ...subUnitDimensionCols.map((c) => c.alias),
       "variation",
       "timestamp",
@@ -654,6 +658,7 @@ export function getExperimentFactMetricsQuery(
       SELECT
         ${baseIdType}
         ${clusterIdColumn ? `, ${clusterIdColumn}` : ""}
+        ${includeClusterSubCount ? `, ${clusterSubUnit}` : ""}
         ${subUnitDimensionCols.map((c) => `, ${c.value} AS ${c.alias}`).join("")}
         , variation
         ${useSwitchbackPeriods ? ", period_index" : ""}
@@ -715,6 +720,11 @@ export function getExperimentFactMetricsQuery(
           "'__multiple__'",
           "MAX(variation)",
         )} AS variation
+        ${
+          includeClusterSubCount
+            ? `, COUNT(DISTINCT ${clusterSubUnit}) AS sub_count`
+            : ""
+        }
         , MIN(timestamp) AS timestamp
         , MIN(first_exposure_date) AS first_exposure_date
         ${banditDates?.length ? ", MIN(bandit_period) AS bandit_period" : ""}
@@ -812,6 +822,13 @@ export function getExperimentFactMetricsQuery(
               .join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
             ${useSwitchbackPeriods ? `, umj.period_index` : ""}
+            ${
+              // sub_count is constant per (region, period) cell, so MAX just
+              // reads it through the per-cell GROUP BY.
+              includeClusterSubCount && f.index === 0
+                ? `, MAX(umj.sub_count) AS sub_count`
+                : ""
+            }
             , umj.${baseIdType}
             ${
               clusterIdColumn && f.index === 0
@@ -967,6 +984,11 @@ export function getExperimentFactMetricsQuery(
           ${dimensionCols.map((c) => `, d.${c.alias} AS ${c.alias}`).join("")}
           ${useBanditPeriods ? `, d.bandit_period AS bandit_period` : ""}
           ${useSwitchbackPeriods ? `, d.period_index AS period_index` : ""}
+          ${
+            includeClusterSubCount && f.index === 0
+              ? `, d.sub_count AS sub_count`
+              : ""
+          }
           , d.${baseIdType} AS ${baseIdType}
           ${
             clusterIdColumn && f.index === 0
@@ -1201,6 +1223,7 @@ export function getExperimentFactMetricsQuery(
             controlVariationId: settings.variations[0]?.id ?? "0",
             treatmentVariationId: settings.variations[1]?.id ?? "1",
             scoreClusterColumn: clusterIdColumn,
+            includeSubCount: includeClusterSubCount,
           })
         : useBanditPeriods
           ? getBanditStatisticsFactMetricCTE(dialect, {
