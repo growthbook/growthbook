@@ -26,6 +26,19 @@ const taskMetadataValidator = z.object({
   TaskARN: z.string().min(1),
 });
 
+async function describeTask(metadataUri: string) {
+  const metadata: unknown = await (await fetch(`${metadataUri}/task`)).json();
+  const { Cluster: cluster, TaskARN: taskArn } =
+    taskMetadataValidator.parse(metadata);
+  const ecs = new ECSClient({ region: taskArn.split(":")[3] });
+  const { tasks } = await ecs.send(
+    new DescribeTasksCommand({ cluster, tasks: [taskArn] }),
+  );
+  const deploymentId = tasks?.[0]?.startedBy;
+  const service = tasks?.[0]?.group?.replace(/^service:/, "");
+  return { ecs, cluster, taskArn, deploymentId, service };
+}
+
 /**
  * Keeps ECS deployments from stopping this task mid-query. Once another
  * deployment is primary, take no new jobs, let running jobs and queries
@@ -38,15 +51,17 @@ export async function startEcsTaskProtection({
 } = {}): Promise<void> {
   if (!enabled || !metadataUri) return;
 
-  const metadata: unknown = await (await fetch(`${metadataUri}/task`)).json();
-  const { Cluster: cluster, TaskARN: taskArn } =
-    taskMetadataValidator.parse(metadata);
-  const ecs = new ECSClient({ region: taskArn.split(":")[3] });
-  const { tasks } = await ecs.send(
-    new DescribeTasksCommand({ cluster, tasks: [taskArn] }),
-  );
-  const deploymentId = tasks?.[0]?.startedBy;
-  const service = tasks?.[0]?.group?.replace(/^service:/, "");
+  let task: Awaited<ReturnType<typeof describeTask>>;
+  for (;;) {
+    try {
+      task = await describeTask(metadataUri);
+      break;
+    } catch (e) {
+      logger.warn(e, "Failed to look up this ECS task; retrying");
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS).unref());
+    }
+  }
+  const { ecs, cluster, taskArn, deploymentId, service } = task;
   if (!deploymentId || !service) {
     logger.warn("ECS task protection needs a task started by a service");
     return;

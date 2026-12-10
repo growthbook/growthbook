@@ -8,6 +8,7 @@ import {
 } from "@aws-sdk/client-ecs";
 import { startEcsTaskProtection } from "back-end/src/services/ecsTaskProtection";
 import { getAgendaInstance } from "back-end/src/services/queueing";
+import { logger } from "back-end/src/util/logger";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -22,6 +23,7 @@ describe("startEcsTaskProtection", () => {
   let metadataUri: string;
   let primaryId: string;
   let failNextRelease: boolean;
+  let failNextDescribeTasks: boolean;
   let send: jest.SpyInstance;
 
   beforeAll(async () => {
@@ -46,10 +48,15 @@ describe("startEcsTaskProtection", () => {
     });
     primaryId = OWN_DEPLOYMENT;
     failNextRelease = false;
+    failNextDescribeTasks = false;
     send = jest
       .spyOn(ECSClient.prototype, "send")
       .mockImplementation(async (command: unknown) => {
         if (command instanceof DescribeTasksCommand) {
+          if (failNextDescribeTasks) {
+            failNextDescribeTasks = false;
+            throw new Error("ThrottlingException");
+          }
           return {
             tasks: [
               { startedBy: OWN_DEPLOYMENT, group: "service:prod-api-jobs" },
@@ -94,6 +101,18 @@ describe("startEcsTaskProtection", () => {
 
     await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
     expect(protectionCalls()).toEqual([true, true]);
+  });
+
+  it("retries a failed startup lookup", async () => {
+    failNextDescribeTasks = true;
+    const warn = jest.spyOn(logger, "warn");
+    const started = start();
+    while (!warn.mock.calls.length) await new Promise(setImmediate);
+    expect(protectionCalls()).toEqual([]);
+
+    await poll();
+    await started;
+    expect(protectionCalls()).toEqual([true]);
   });
 
   it("drops protection as soon as another deployment is primary, retrying a failed release", async () => {
