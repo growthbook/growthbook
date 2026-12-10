@@ -614,13 +614,12 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                       Input,
                       ClearIndicator: CustomClearIndicator,
                       GroupHeading,
-                      Menu: WindowBoundMenu,
+                      Menu: creatable && noMenu ? () => null : WindowBoundMenu,
                       ...(showCopyButton || extraIndicator
                         ? { IndicatorsContainer: IndicatorsContainerWithExtras }
                         : {}),
                       ...(creatable && noMenu
                         ? {
-                            Menu: () => null,
                             DropdownIndicator: () => null,
                             IndicatorSeparator: () => null,
                           }
