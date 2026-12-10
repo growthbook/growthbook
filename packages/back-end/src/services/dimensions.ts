@@ -1376,12 +1376,24 @@ export async function planDimensionValues(
     ...updates.flatMap((u) => (u.run ? [u.run] : [])),
   ]);
   const changed = new Map<string, ExposureQuery>();
+  const requestedRuns = new Map<string, string>();
   for (const [index, update] of updates.entries()) {
     try {
       const query = findEditableExposureQuery(settings, update.source.id);
       const column = getColumnFromKey(update.dimension);
       if (!(query.dimensions ?? []).includes(column)) {
         throw new BadRequestError(`${query.name} has no ${column} column`);
+      }
+      // A refresh is saved to every column of its query, so a second run
+      // would replace the first one's values
+      if (update.run) {
+        const requested = requestedRuns.get(query.id);
+        if (requested && requested !== update.run) {
+          throw new BadRequestError(
+            `${query.name} can only be saved from one refresh at a time`,
+          );
+        }
+        requestedRuns.set(query.id, update.run);
       }
       const previous = cloneDeep(query);
       let savedRun = false;

@@ -533,6 +533,7 @@ describe("Data Source dimension settings REST endpoints", () => {
         runStarted: "2026-12-02",
         error: "Warehouse timed out",
       },
+      { id: "dimslice_newer", runStarted: "2026-11-30", error: "" },
     ]);
     const topValues = (runId?: string) => ({
       columns: [
@@ -547,6 +548,27 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(named.status).toBe(400);
     expect(named.body.details.errors[0].path).toBe(
       "columns[0].assignmentQueries[0]",
+    );
+
+    const mixed = await api.post(settingsPath, {
+      columns: [
+        {
+          column: "browser",
+          assignmentQueries: [
+            { id: "eq_users", mode: "topValues", runId: "dimslice_done" },
+          ],
+        },
+        {
+          column: "device",
+          assignmentQueries: [
+            { id: "eq_users", mode: "topValues", runId: "dimslice_newer" },
+          ],
+        },
+      ],
+    });
+    expect(mixed.status).toBe(400);
+    expect(mixed.body.details.errors[0].path).toBe(
+      "columns[1].assignmentQueries[0]",
     );
 
     const latest = await api.post(settingsPath, topValues());
