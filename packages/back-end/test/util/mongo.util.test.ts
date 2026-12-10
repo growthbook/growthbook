@@ -1,8 +1,8 @@
-import type { Collection } from "mongodb";
+import { type Collection, MongoClient } from "mongodb";
 import mongoose from "mongoose";
 import { setupApp } from "back-end/test/api/api.setup";
 import {
-  getConnectionStringWithDeprecatedKeysMigratedForV3to4,
+  getConnectionStringWithDeprecatedKeysMigrated,
   dbSafeBulkWrite,
   ensureIndexOnce,
   isDuplicateKeyError,
@@ -10,7 +10,7 @@ import {
 } from "back-end/src/util/mongo.util";
 
 describe("mongo utils", () => {
-  describe("getConnectionStringWithDeprecatedKeysMigratedForV3to4", () => {
+  describe("getConnectionStringWithDeprecatedKeysMigrated", () => {
     it("returns the original string when no replacements are required", () => {
       const input =
         "mongodb://root:password@localhost:27017/growthbook?authSource=admin";
@@ -18,7 +18,7 @@ describe("mongo utils", () => {
         "mongodb://root:password@localhost:27017/growthbook?authSource=admin";
 
       const { url, success, remapped, unsupported } =
-        getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+        getConnectionStringWithDeprecatedKeysMigrated(input);
 
       expect(url).toEqual(expected);
       expect(success).toBe(true);
@@ -32,7 +32,7 @@ describe("mongo utils", () => {
         const expected = "mongodb://root:password@localhost:27017/growthbook";
 
         const { url, success, remapped, unsupported } =
-          getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+          getConnectionStringWithDeprecatedKeysMigrated(input);
 
         expect(url).toEqual(expected);
         expect(success).toBe(true);
@@ -48,7 +48,7 @@ describe("mongo utils", () => {
         "mongodb://root:password@localhost:27017/growthbook?maxPoolSize=50";
 
       const { url, success, remapped, unsupported } =
-        getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+        getConnectionStringWithDeprecatedKeysMigrated(input);
 
       expect(url).toEqual(expected);
       expect(success).toBe(true);
@@ -63,7 +63,7 @@ describe("mongo utils", () => {
         "mongodb://root:password@localhost:27017/growthbook?authSource=admin&maxPoolSize=50&tlsInsecure=true&wtimeoutMS=123456&appName=foobar";
 
       const { url, success, remapped, unsupported } =
-        getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+        getConnectionStringWithDeprecatedKeysMigrated(input);
 
       expect(url).toEqual(expected);
       expect(success).toBe(true);
@@ -84,7 +84,7 @@ describe("mongo utils", () => {
         "mongodb://root:password@localhost:27017/growthbook?authSource=admin&autoReconnect=true&reconnectRetries=3&reconnectInterval=300&ha=true&haInterval=300&secondaryAcceptableLatencyMS=1000&acceptableLatencyMS=1000&connectWithNoPrimary=true&domainsEnabled=false&bufferMaxEntries=10&foo=1&bar=2&baz=3&maxPoolSize=50&tlsInsecure=true&wtimeoutMS=123456&journal=true&appName=foobar";
 
       const { url, success, remapped, unsupported } =
-        getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+        getConnectionStringWithDeprecatedKeysMigrated(input);
 
       expect(url).toEqual(expected);
       expect(success).toBe(true);
@@ -116,7 +116,7 @@ describe("mongo utils", () => {
           "mongodb://mongodb0.example.com:27017,mongodb1.example.com:27017,mongodb2.example.com:27017/?replicaSet=myReplicaSet&autoReconnect=false&nope=0&maxPoolSize=50&tlsInsecure=true&wtimeoutMS=123456&appName=foobar";
 
         const { url, success, remapped, unsupported } =
-          getConnectionStringWithDeprecatedKeysMigratedForV3to4(input);
+          getConnectionStringWithDeprecatedKeysMigrated(input);
 
         expect(url).toEqual(expected);
         expect(success).toBe(true);
@@ -127,6 +127,87 @@ describe("mongo utils", () => {
           "appname",
         ]);
         expect(unsupported).toEqual(["autoReconnect"]);
+      });
+    });
+
+    describe("options removed in drivers 6 and 7", () => {
+      const base = "mongodb://h1:27017,h2:27017/growthbook?replicaSet=rs0";
+      const expectDriverAccepts = (url: string) =>
+        expect(() => new MongoClient(url)).not.toThrow();
+
+      it("maps the ssl* options to their tls* names", () => {
+        const { url, remapped, unsupported } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            `${base}&ssl=true&sslCA=/ca.pem&sslCRL=/crl.pem&sslCert=/client.pem&sslPass=secret`,
+          );
+
+        expect(url).toEqual(
+          `${base}&ssl=true&tlsCAFile=%2Fca.pem&tlsCRLFile=%2Fcrl.pem&tlsCertificateKeyFilePassword=secret&tlsCertificateKeyFile=%2Fclient.pem`,
+        );
+        expect(remapped).toEqual(["sslCA", "sslCRL", "sslPass", "sslCert"]);
+        expect(unsupported).toEqual([]);
+        expectDriverAccepts(url);
+      });
+
+      it("inverts sslValidate=false to tlsAllowInvalidCertificates=true", () => {
+        const { url, remapped } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&ssl=true&sslValidate=false`,
+        );
+
+        expect(url).toEqual(
+          `${base}&ssl=true&tlsAllowInvalidCertificates=true`,
+        );
+        expect(remapped).toEqual(["sslValidate"]);
+        expectDriverAccepts(url);
+      });
+
+      it("drops sslValidate=true, which is the default", () => {
+        const { url } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&ssl=true&sslValidate=true`,
+        );
+
+        expect(url).toEqual(`${base}&ssl=true`);
+        expectDriverAccepts(url);
+      });
+
+      it("maps sslCert and sslKey to one tlsCertificateKeyFile when they name the same file", () => {
+        const { url, remapped, unsupported } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            `${base}&ssl=true&sslCert=/client.pem&sslKey=/client.pem`,
+          );
+
+        expect(url).toEqual(
+          `${base}&ssl=true&tlsCertificateKeyFile=%2Fclient.pem`,
+        );
+        expect(remapped).toEqual(["sslKey", "sslCert"]);
+        expect(unsupported).toEqual([]);
+        expectDriverAccepts(url);
+      });
+
+      it("reports a separate sslKey file as unsupported", () => {
+        const { url, unsupported } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            `${base}&ssl=true&sslCert=/cert.pem&sslKey=/key.pem`,
+          );
+
+        expect(url).toContain("sslKey=%2Fkey.pem");
+        expect(unsupported).toEqual(["sslKey"]);
+      });
+
+      it("removes no-op options the driver now rejects", () => {
+        const { url, dropped, remapped } =
+          getConnectionStringWithDeprecatedKeysMigrated(
+            `${base}&keepAlive=true&useNewUrlParser=true&useUnifiedTopology=true&retryWrites=true`,
+          );
+
+        expect(url).toEqual(`${base}&retryWrites=true`);
+        expect(dropped).toEqual([
+          "keepAlive",
+          "useNewUrlParser",
+          "useUnifiedTopology",
+        ]);
+        expect(remapped).toEqual([]);
+        expectDriverAccepts(url);
       });
     });
   });

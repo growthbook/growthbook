@@ -19,7 +19,7 @@ import { promiseAllChunks } from "./promise";
  *  - v3 fields: https://mongodb.github.io/node-mongodb-native/3.7/reference/connecting/connection-settings/
  *  - v4 fields: https://mongodb.github.io/node-mongodb-native/4.16/interfaces/MongoClientOptions.html
  *
- * @return ResultDeprecatedKeysMigrationV3to4
+ * @return ResultDeprecatedKeysMigration
  *
  * Unsupported deprecated fields that do not have 1-to-1 mappings.
  * Some fields no longer exist, while others are marked as deprecated in v4, which means they *could* be removed in the future.
@@ -40,11 +40,15 @@ import { promiseAllChunks } from "./promise";
  *  - promiseLibrary: still exists but is marked as deprecated.
  *  - loggerLevel: still exists but is marked as deprecated.
  *  - logger: still exists but is marked as deprecated.
+ *
+ * Drivers 6 and 7 removed the ssl* aliases and some no-op options, rejecting URIs that still use them.
+ * The ssl* options map to their tls* names. sslCert and sslKey can only map when they name the same
+ * file, since tlsCertificateKeyFile takes one PEM holding both; otherwise sslKey is reported unsupported.
  */
-export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
+export const getConnectionStringWithDeprecatedKeysMigrated = (
   uri: string,
-): ResultDeprecatedKeysMigrationV3to4 => {
-  const unsupportedV3FieldsInV4 = [
+): ResultDeprecatedKeysMigration => {
+  const unsupportedKeys = [
     "autoReconnect",
     "reconnectTries",
     "reconnectInterval",
@@ -55,6 +59,7 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
     "connectWithNoPrimary",
     "domainsEnabled",
     "bufferMaxEntries",
+    "sslKey",
   ];
   const v3to4Mappings: Record<string, string> = {
     minSize: "minPoolSize",
@@ -72,13 +77,49 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
     j: "journal",
 
     appname: "appName",
+
+    // Removed in driver 6
+    sslCA: "tlsCAFile",
+    sslCRL: "tlsCRLFile",
+    sslPass: "tlsCertificateKeyFilePassword",
+    sslCert: "tlsCertificateKeyFile",
+    tlsCertificateFile: "tlsCertificateKeyFile",
   };
+  // No-ops since driver 4 that drivers 6 and 7 reject
+  const removedNoOps = ["keepAlive", "useNewUrlParser", "useUnifiedTopology"];
 
   try {
     const remapped: string[] = [];
+    const dropped: string[] = [];
     const [originalUrl, queryString] = uri.split("?");
 
     const searchParams = new URLSearchParams(queryString);
+
+    const sslKey = searchParams.get("sslKey");
+    const cert =
+      searchParams.get("sslCert") ?? searchParams.get("tlsCertificateFile");
+    if (sslKey && (!cert || cert === sslKey)) {
+      remapped.push("sslKey");
+      searchParams.set("tlsCertificateKeyFile", sslKey);
+      searchParams.delete("sslKey");
+    }
+
+    // Inverted: sslValidate=false means don't validate
+    const sslValidate = searchParams.get("sslValidate");
+    if (sslValidate) {
+      remapped.push("sslValidate");
+      if (sslValidate === "false") {
+        searchParams.set("tlsAllowInvalidCertificates", "true");
+      }
+      searchParams.delete("sslValidate");
+    }
+
+    removedNoOps.forEach((key) => {
+      if (searchParams.has(key)) {
+        dropped.push(key);
+        searchParams.delete(key);
+      }
+    });
 
     // Replacements
     const entries = Object.entries(v3to4Mappings);
@@ -93,7 +134,7 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
 
     // Validation
     const unsupported: string[] = [];
-    unsupportedV3FieldsInV4.forEach((oldKey) => {
+    unsupportedKeys.forEach((oldKey) => {
       const value = searchParams.get(oldKey);
       if (value) {
         unsupported.push(oldKey);
@@ -110,6 +151,7 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
       url: modifiedUrl,
       success: true,
       remapped,
+      dropped,
       unsupported,
     };
   } catch (e) {
@@ -117,16 +159,17 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
       url: uri,
       success: false,
       remapped: [],
+      dropped: [],
       unsupported: [],
     };
   }
 };
 
 /**
- * Result object for a MongoDB URI connection string migration attempt from v3 to v4.
+ * Result object for a MongoDB URI connection string migration attempt to the current driver.
  * Includes the modified URI, the deprecated old keys list, and whether the connection string modification was successful.
  */
-type ResultDeprecatedKeysMigrationV3to4 = {
+type ResultDeprecatedKeysMigration = {
   /**
    * false when the URL fails to parse
    */
@@ -143,7 +186,12 @@ type ResultDeprecatedKeysMigrationV3to4 = {
   remapped: string[];
 
   /**
-   * Old keys that do not have a suitable v4 equivalent and/or require manual remapping.
+   * No-op keys that newer drivers reject, removed from the URL
+   */
+  dropped: string[];
+
+  /**
+   * Old keys that do not have a suitable equivalent and/or require manual remapping.
    */
   unsupported: string[];
 };
