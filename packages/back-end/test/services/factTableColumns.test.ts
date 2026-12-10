@@ -343,6 +343,51 @@ describe("runColumnsTopValueCountsQuery", () => {
       ),
     ).toEqual(["country"]);
   });
+  it("uses the fact table's saved setting when a caller's column omits it", async () => {
+    const getColumnsTopValuesQuery = jest
+      .fn()
+      .mockReturnValue("SELECT top_values");
+    // @ts-expect-error - this test only needs the top-values query methods
+    const integration: SourceIntegrationInterface = {
+      getColumnsTopValuesQuery,
+      runColumnsTopValuesQuery: jest.fn().mockResolvedValue({ rows: [] }),
+    };
+    getSourceIntegrationObjectMock.mockReturnValue(integration);
+    // @ts-expect-error - this test only needs permissions and organization settings
+    const context: ReqContext = {
+      permissions: { canRunFactQueries: () => true },
+      org: {},
+    };
+    // @ts-expect-error - this test only needs a datasource type
+    const datasource: DataSourceInterface = { type: "clickhouse" };
+
+    await runColumnsTopValueCountsQuery(
+      context,
+      datasource,
+      {
+        id: "ftb_1",
+        sql: "SELECT * FROM fact_table",
+        eventName: "",
+        columns: [
+          makeCol("ip", { disableTopValues: true }),
+          makeCol("attributes", {
+            datatype: "json",
+            disableTopValues: true,
+            jsonFields: { plan: { datatype: "string" } },
+          }),
+          makeCol("country"),
+        ],
+      },
+      // Built fresh by the caller, as the AI agent does
+      [makeCol("ip"), makeCol("attributes.plan"), makeCol("country")],
+    );
+
+    expect(
+      getColumnsTopValuesQuery.mock.calls[0][0].columns.map(
+        (c: ColumnInterface) => c.column,
+      ),
+    ).toEqual(["country"]);
+  });
 });
 
 describe("refreshColumnTopValues", () => {

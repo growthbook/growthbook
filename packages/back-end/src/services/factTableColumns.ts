@@ -168,8 +168,19 @@ export async function runColumnsTopValueCountsQuery(
   }
 
   // Every top values query runs here, so a column that turned them off (ids,
-  // PII) is never queried
-  const columns = requestedColumns.filter((c) => !c.disableTopValues);
+  // PII) is never queried. The saved setting counts too, since callers may
+  // build their own columns; a JSON field path uses its JSON column's setting.
+  const columns = requestedColumns.filter(
+    (c) =>
+      !c.disableTopValues &&
+      !factTable.columns.some(
+        (saved) =>
+          saved.disableTopValues &&
+          (columnNamesMatch(saved.column, c.column) ||
+            (saved.datatype === "json" &&
+              columnNamesMatch(saved.column, c.column.split(".")[0]))),
+      ),
+  );
   if (columns.length === 0) {
     return {};
   }
