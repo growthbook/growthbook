@@ -1,4 +1,5 @@
 import type { PopulationRuleFactTable } from "shared/populations";
+import type { DataSourceType } from "shared/types/datasource";
 import {
   getFactTableIdsToRecheck,
   getPopulationImportOptions,
@@ -7,7 +8,7 @@ import {
 
 const datasource = {
   id: "ds_1",
-  type: "postgres" as const,
+  type: "postgres" as DataSourceType,
   settings: {
     userIdTypes: [
       { userIdType: "user_id", attributes: ["id"] },
@@ -90,7 +91,6 @@ describe("getPopulationImportOptions", () => {
     properties: {
       queryLanguage: "sql" as const,
       maxColumns: 100,
-      supportsWarehouseImports: true,
     },
   };
   const named = (id: string, datasourceId: string, savedFilterId?: string) => ({
@@ -104,7 +104,7 @@ describe("getPopulationImportOptions", () => {
     ds_athena: {
       ...importable,
       id: "ds_athena",
-      properties: { ...importable.properties, supportsWarehouseImports: false },
+      type: "athena" as const,
     },
     ds_private: { ...importable, id: "ds_private" },
   };

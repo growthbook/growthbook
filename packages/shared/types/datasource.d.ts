@@ -144,8 +144,6 @@ export interface DataSourceProperties {
   hasArrayQuantileGrid?: boolean;
   // Implements streamQuery, so a result doesn't have to fit in memory
   streamsQueryResults?: boolean;
-  // Can import a Population's members into a remote Saved Group
-  supportsWarehouseImports?: boolean;
   maxColumns: number;
 }
 

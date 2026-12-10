@@ -12,7 +12,7 @@ import {
   SavedGroupInterface,
   SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
-import { DataSourceProperties } from "shared/types/datasource";
+import { DataSourceProperties, DataSourceType } from "shared/types/datasource";
 
 function getTimestamp(date: Date | string): number {
   if (typeof date === "string") {
@@ -356,6 +356,19 @@ export function savedGroupMergeResultHasChanges(
 
 /** How much of each end of an uploaded CSV is checked. */
 export const REMOTE_SAVED_GROUP_SAMPLE_BYTES = 64 * 1024;
+
+/**
+ * Whether a Population on this Data Source can be imported into a remote
+ * Saved Group. Imports run SQL, so only SQL Data Sources qualify. Athena's
+ * runQuery returns only the first page (999 rows), which would import a
+ * partial group; drop it from here once services/athena.ts pages results.
+ */
+export function isWarehouseImportSupported(
+  type: DataSourceType,
+  properties: Pick<DataSourceProperties, "queryLanguage"> | undefined,
+): boolean {
+  return properties?.queryLanguage === "sql" && type !== "athena";
+}
 
 // Warehouses that can't stream hold the whole result in memory, so their
 // imports are capped low.

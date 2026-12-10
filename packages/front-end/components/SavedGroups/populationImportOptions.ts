@@ -7,6 +7,7 @@ import {
 import {
   getDataSourceUserIdTypesForAttribute,
   getWarehouseImportMemberLimit,
+  isWarehouseImportSupported,
 } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
@@ -111,7 +112,7 @@ export function getPopulationImportOptions({
     const datasource = getDatasourceById(population.datasource);
     // Deleted, or in a project the user can't see
     if (!datasource) continue;
-    if (!datasource.properties?.supportsWarehouseImports) {
+    if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
       hidden.counts.unsupported++;
       continue;
     }

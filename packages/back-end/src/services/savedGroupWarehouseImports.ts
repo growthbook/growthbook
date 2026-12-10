@@ -7,7 +7,10 @@ import type {
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { getPopulationRuleViolations } from "shared/populations";
-import { getDataSourceUserIdTypesForAttribute } from "shared/util";
+import {
+  getDataSourceUserIdTypesForAttribute,
+  isWarehouseImportSupported,
+} from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTable } from "back-end/src/models/FactTableModel";
@@ -256,7 +259,10 @@ async function loadImportInputs(
   const integration = getSourceIntegrationObject(context, datasource, true);
   if (
     !(integration instanceof SqlIntegration) ||
-    !integration.getSourceProperties().supportsWarehouseImports
+    !isWarehouseImportSupported(
+      datasource.type,
+      integration.getSourceProperties(),
+    )
   ) {
     throw new BadRequestError(
       "Warehouse imports don't support this Data Source yet.",

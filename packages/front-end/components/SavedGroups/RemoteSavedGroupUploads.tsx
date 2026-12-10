@@ -413,11 +413,13 @@ export default function RemoteSavedGroupUploads({
   const [uploadModal, setUploadModal] = useState(false);
   const [importModal, setImportModal] = useState(false);
   const populationsFlag = useFeatureIsOn("populations");
-  const { populations } = usePopulations(undefined, {
+  const { populations, error: populationsError } = usePopulations(undefined, {
     enabled: populationsFlag,
   });
-  // With no Populations there's nothing to import from
-  const populationsEnabled = populationsFlag && populations.length > 0;
+  // With no Populations there's nothing to import from. A failed fetch keeps
+  // the picker reachable so its dialog can show the error.
+  const populationsEnabled =
+    populationsFlag && (populations.length > 0 || !!populationsError);
   const [deleteVersion, setDeleteVersion] = useState<number | null>(null);
   const [detailsVersion, setDetailsVersion] = useState<number | null>(null);
   const { download, downloadingVersion, downloadError } = useDownloadUpload(

@@ -574,7 +574,6 @@ export default abstract class SqlIntegration
       hasIncrementalRefresh: this.canRunIncrementalRefreshQueries(),
       hasArrayQuantileGrid: this.getSqlDialect().hasArrayQuantileGrid(),
       streamsQueryResults: !!this.streamQuery,
-      supportsWarehouseImports: this.isWarehouseImportSupported(),
       maxColumns: 1000,
     };
   }
@@ -623,10 +622,6 @@ export default abstract class SqlIntegration
 
   isWritingTablesSupported(): boolean {
     return false;
-  }
-
-  isWarehouseImportSupported(): boolean {
-    return true;
   }
 
   dropUnitsTable(): boolean {
