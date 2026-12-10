@@ -18,16 +18,14 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  badge?: { label: string; color: RadixColor; description: string };
-  summary?: string;
+  badge: { label: string; color: RadixColor };
+  summary: string;
   meta?: string;
   descriptionId: string;
   children: ReactNode;
 }): ReactElement {
   const { Icon, mono } = ITEM_TYPES[type];
-  // The specific reason when there is one, otherwise the badge's general one.
-  const status = summary || badge?.description;
-  const description = [status, meta].filter(Boolean).join(" ");
+  const description = [summary, meta].filter(Boolean).join(" ");
 
   return (
     <Popover
@@ -68,15 +66,11 @@ export default function ItemSummary({
                   {name}
                 </Text>
               </Flex>
-              {badge ? (
-                <Badge label={badge.label} color={badge.color} variant="soft" />
-              ) : null}
+              <Badge label={badge.label} color={badge.color} variant="soft" />
             </Flex>
-            {status ? (
-              <Text size="md" weight="medium" color="text-high">
-                {status}
-              </Text>
-            ) : null}
+            <Text size="md" weight="medium" color="text-high">
+              {summary}
+            </Text>
             {meta ? (
               <Text size="sm" color="text-low">
                 {meta}
