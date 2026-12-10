@@ -11,6 +11,9 @@ import {
   dangerousScrubStoredSavedQueryAuditResults,
   findAuditByEntity,
 } from "back-end/src/models/AuditModel";
+import { AIConversationModel } from "back-end/src/models/AIConversationModel";
+import { loadOrInitConversation } from "back-end/src/enterprise/services/conversation-buffer";
+import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import {
   BATCH_SIZE,
   RetentionJobData,
@@ -54,13 +57,27 @@ const org: OrganizationInterface = {
   ownerEmail: "test@test.com",
   members: [],
   invites: [],
-  settings: { productAnalyticsResultRetentionEnabled: true },
+  settings: {
+    productAnalyticsResultRetentionEnabled: true,
+    aiChatRetentionEnabled: true,
+  },
 };
 // Has not opted in to retention
 const otherOrg: OrganizationInterface = {
   ...org,
   id: "org_2",
   settings: {},
+};
+// One retention policy each
+const resultsOnlyOrg: OrganizationInterface = {
+  ...org,
+  id: "org_results_only",
+  settings: { productAnalyticsResultRetentionEnabled: true },
+};
+const aiChatOnlyOrg: OrganizationInterface = {
+  ...org,
+  id: "org_ai_chat_only",
+  settings: { aiChatRetentionEnabled: true },
 };
 
 let context: ReqContextClass;
@@ -113,6 +130,98 @@ async function seedSavedQuery(dateLastRan: Date) {
   return savedQuery;
 }
 
+const runExplorationResult = (snapshotId: string) =>
+  JSON.stringify({
+    status: "success",
+    summary: "Signups by country",
+    snapshotId,
+    rowCount: 1,
+    config: { type: "metric", chartType: "bar" },
+    resultCsv: "email\nperson@example.com",
+    exploration: {
+      id: "ae_1",
+      status: "success",
+      config: { type: "metric", chartType: "bar" },
+      result: { rows: [{ dimensions: ["person@example.com"], values: [] }] },
+    },
+  });
+
+const callApiResult = JSON.stringify({
+  status: 200,
+  body: {
+    exploration: {
+      status: "success",
+      config: { type: "metric" },
+      result: { rows: [{ dimensions: ["person@example.com"], values: [] }] },
+    },
+  },
+});
+
+const getSnapshotResult = JSON.stringify(
+  "Snapshot snap_1:\nSummary: Signups\nConfig: {}\nResult data (CSV):\nemail\nperson@example.com",
+);
+
+function toolMessage(
+  id: string,
+  ts: Date,
+  toolName: string,
+  result: string,
+): Record<string, unknown> {
+  return {
+    role: "tool",
+    id,
+    ts: ts.getTime(),
+    content: [{ type: "tool-result", toolCallId: id, toolName, result }],
+  };
+}
+
+async function seedConversation(
+  id: string,
+  messages: Record<string, unknown>[],
+  extra: Record<string, unknown> = {},
+) {
+  const dateUpdated = new Date(Date.now() - 20 * DAY_MS);
+  await collection("aiconversations").insertOne({
+    id,
+    organization: org.id,
+    userId: context.userId,
+    agentType: "product-analytics",
+    title: "Chat",
+    messages,
+    isStreaming: false,
+    lastStreamedAt: new Date(0),
+    lastAccessedAt: dateUpdated,
+    messageCount: messages.length,
+    preview: "",
+    dateCreated: new Date(Date.now() - 40 * DAY_MS),
+    dateUpdated,
+    ...extra,
+  });
+}
+
+function assistantMessage(
+  id: string,
+  ts: Date,
+  content: unknown,
+): Record<string, unknown> {
+  return { role: "assistant", id, ts: ts.getTime(), content };
+}
+
+const storedMessage = async (conversationId: string, messageId: string) => {
+  const doc = await collection("aiconversations").findOne({
+    id: conversationId,
+  });
+  return doc?.messages.find((m: { id: string }) => m.id === messageId);
+};
+
+const storedResults = async (id: string): Promise<string[]> => {
+  const doc = await collection("aiconversations").findOne({ id });
+  return (doc?.messages ?? []).flatMap(
+    (m: { role: string; content: { result: string }[] }) =>
+      m.role === "tool" ? m.content.map((p) => p.result) : [],
+  );
+};
+
 describe("expireRetainedData", () => {
   beforeAll(async () => {
     await connectTestMongo();
@@ -147,6 +256,7 @@ describe("expireRetainedData", () => {
         "savedqueries",
         "audits",
         "analyticsexploration",
+        "aiconversations",
       ].map((c) => collection(c).deleteMany({})),
     );
   });
@@ -532,5 +642,549 @@ describe("expireRetainedData", () => {
       expect(await details(id)).not.toContain("person@example.com");
     }
     expect(await details("aud_tie_other")).toContain("person@example.com");
+  });
+
+  it("removes result rows from old chat tool results, keeping the config", async () => {
+    await seedConversation("conv_old", [
+      toolMessage(
+        "m1",
+        OLD(),
+        "runExploration",
+        runExplorationResult("snap_1"),
+      ),
+      toolMessage("m2", OLD(), "callApi", callApiResult),
+      toolMessage("m3", OLD(), "getSnapshot", getSnapshotResult),
+      toolMessage(
+        "m4",
+        RECENT(),
+        "runExploration",
+        runExplorationResult("snap_2"),
+      ),
+      assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
+      assistantMessage("a2", OLD(), [
+        { type: "text", text: "Checking person@example.com" },
+        {
+          type: "tool-call",
+          toolCallId: "m1",
+          toolName: "runExploration",
+          args: {},
+        },
+        { type: "text", text: "Found person@example.com" },
+      ]),
+      assistantMessage("a3", RECENT(), "Top buyer: person@example.com"),
+    ]);
+    const before = await collection("aiconversations").findOne({
+      id: "conv_old",
+    });
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "aiConversationResults"),
+    ).toMatchObject({
+      outcome: "drained",
+      deleted: 3,
+      counts: { toolResults: 3, replies: 0 },
+    });
+    expect(
+      results.find((r) => r.name === "aiConversationReplies"),
+    ).toMatchObject({
+      outcome: "drained",
+      deleted: 2,
+      counts: { toolResults: 0, replies: 2 },
+    });
+    const [exploration, api, snapshot, recent] =
+      await storedResults("conv_old");
+    for (const result of [exploration, api, snapshot]) {
+      expect(result).not.toContain("person@example.com");
+    }
+    const parsed = JSON.parse(exploration);
+    expect(parsed).toMatchObject({
+      resultsExpired: true,
+      resultCsv: null,
+      summary: "Signups by country",
+      snapshotId: "snap_1",
+      config: { type: "metric", chartType: "bar" },
+      exploration: { id: "ae_1", result: { rows: [] } },
+    });
+    expect(JSON.parse(api).body.resultsExpired).toBe(true);
+    expect(JSON.parse(snapshot)).toContain("Summary: Signups");
+    expect(recent).toContain("person@example.com");
+
+    const reply = await storedMessage("conv_old", "a1");
+    expect(reply.contentExpired).toBe(true);
+    expect(JSON.stringify(reply.content)).not.toContain("person@example.com");
+    // Tool calls stay, so the chart's tool result still pairs with its call
+    const withCall = await storedMessage("conv_old", "a2");
+    expect(withCall.contentExpired).toBe(true);
+    expect(withCall.content.map((p: { type: string }) => p.type)).toEqual([
+      "text",
+      "tool-call",
+    ]);
+    expect(JSON.stringify(withCall.content)).not.toContain(
+      "person@example.com",
+    );
+    const recentReply = await storedMessage("conv_old", "a3");
+    expect(recentReply.content).toContain("person@example.com");
+    expect(recentReply.contentExpired).toBeUndefined();
+
+    const after = await collection("aiconversations").findOne({
+      id: "conv_old",
+    });
+    expect(after?.dateUpdated).toEqual(before?.dateUpdated);
+    expect(after?.toolResultsExpiredThrough).toBeInstanceOf(Date);
+  });
+
+  it("sweeps a chat again only once it has been written to", async () => {
+    // Yesterday's run recorded its cutoff
+    const swept = new Date(Date.now() - 31 * DAY_MS);
+    const idleSince = new Date(Date.now() - 32 * DAY_MS);
+    // A turn was saved since: its tool results are now past the cutoff
+    await seedConversation(
+      "conv_active",
+      [toolMessage("m1", OLD(), "runExploration", runExplorationResult("s"))],
+      { toolResultsExpiredThrough: swept },
+    );
+    // Untouched since the sweep, so nothing new can have expired. Its row is
+    // left in only to show the scrub does not load it again. (A real run
+    // deletes it first as inactive, so call the scrub on its own.)
+    await seedConversation(
+      "conv_idle",
+      [
+        toolMessage(
+          "m1",
+          idleSince,
+          "runExploration",
+          runExplorationResult("s"),
+        ),
+      ],
+      { toolResultsExpiredThrough: swept, dateUpdated: idleSince },
+    );
+
+    const res = await AIConversationModel.dangerousScrubExpiredForOrgs(
+      "results",
+      [org.id],
+      getProductAnalyticsRetentionCutoff(),
+      100,
+    );
+
+    expect(res).toMatchObject({ seen: 1, scrubbed: 1 });
+    expect((await storedResults("conv_active"))[0]).not.toContain(
+      "person@example.com",
+    );
+    expect((await storedResults("conv_idle"))[0]).toContain(
+      "person@example.com",
+    );
+  });
+
+  it("hides old chat result rows on read before the job has run", async () => {
+    await seedConversation("conv_read", [
+      toolMessage("m1", OLD(), "runExploration", runExplorationResult("s1")),
+      toolMessage("m2", RECENT(), "runExploration", runExplorationResult("s2")),
+      assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
+    ]);
+
+    const read = await context.models.aiConversations.getById("conv_read");
+    const [old, recent] = (read?.messages ?? []).flatMap((m) =>
+      m.role === "tool" ? m.content.map((p) => p.result) : [],
+    );
+    expect(old).not.toContain("person@example.com");
+    expect(JSON.parse(old).resultsExpired).toBe(true);
+    expect(recent).toContain("person@example.com");
+    const reply = read?.messages.find((m) => m.id === "a1");
+    expect(reply).toMatchObject({ role: "assistant", contentExpired: true });
+    expect(JSON.stringify(reply)).not.toContain("person@example.com");
+    expect((await storedResults("conv_read"))[0]).toContain(
+      "person@example.com",
+    );
+  });
+  it("leaves chats alone in an org that has not opted in", async () => {
+    const otherContext = new ReqContextClass({
+      org: otherOrg,
+      auditUser: { type: "api_key", apiKey: "key_other" },
+      role: "admin",
+    });
+    await seedConversation(
+      "conv_other",
+      [
+        toolMessage("m1", OLD(), "runExploration", runExplorationResult("s1")),
+        assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
+      ],
+      { organization: otherOrg.id, userId: otherContext.userId },
+    );
+    await seedConversation(
+      "conv_other_inactive",
+      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+      {
+        organization: otherOrg.id,
+        userId: otherContext.userId,
+        dateUpdated: OLD(),
+      },
+    );
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "inactiveAiConversations"),
+    ).toMatchObject({ deleted: 0 });
+    expect(
+      await otherContext.models.aiConversations.getById("conv_other_inactive"),
+    ).toMatchObject({ id: "conv_other_inactive" });
+
+    for (const step of ["aiConversationResults", "aiConversationReplies"]) {
+      expect(results.find((r) => r.name === step)).toMatchObject({
+        deleted: 0,
+      });
+    }
+    const stored = await collection("aiconversations").findOne({
+      id: "conv_other",
+    });
+    expect(stored?.toolResultsExpiredThrough).toBeUndefined();
+    expect(JSON.stringify(stored?.messages)).toContain("person@example.com");
+
+    const read =
+      await otherContext.models.aiConversations.getById("conv_other");
+    const [result, reply] = read?.messages ?? [];
+    expect(result).toMatchObject({ role: "tool" });
+    expect(JSON.stringify(result)).toContain("person@example.com");
+    expect(reply).toMatchObject({
+      role: "assistant",
+      content: "Top buyer: person@example.com",
+    });
+    expect(reply).not.toHaveProperty("contentExpired");
+  });
+  it("deletes chats with no activity for 30 days, keeping active ones", async () => {
+    await seedConversation(
+      "conv_inactive",
+      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+      { dateUpdated: OLD() },
+    );
+    // Old messages, but used since: scrubbed, not deleted
+    await seedConversation("conv_in_use", [
+      assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
+    ]);
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "inactiveAiConversations"),
+    ).toMatchObject({
+      outcome: "drained",
+      deleted: 1,
+    });
+    expect(
+      await collection("aiconversations").findOne({ id: "conv_inactive" }),
+    ).toBeNull();
+    const inUse = await storedMessage("conv_in_use", "a1");
+    expect(inUse.contentExpired).toBe(true);
+  });
+
+  it("reads an inactive chat as deleted before the job runs, and reuses its id", async () => {
+    await seedConversation(
+      "conv_stale",
+      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+      { dateUpdated: OLD() },
+    );
+    await seedConversation("conv_live", [
+      assistantMessage("a1", RECENT(), "Hello"),
+    ]);
+
+    expect(await context.models.aiConversations.getById("conv_stale")).toBe(
+      null,
+    );
+    const listed = await context.models.aiConversations.listByUser();
+    expect(listed.map((c) => c.id)).toEqual(["conv_live"]);
+
+    // A message sent to the open, now hidden chat starts a fresh one
+    const buffer = await loadOrInitConversation(
+      context.models.aiConversations,
+      "conv_stale",
+      context.userId,
+      "product-analytics",
+    );
+    expect(buffer.getMessages()).toEqual([]);
+    const fresh = await collection("aiconversations").findOne({
+      id: "conv_stale",
+    });
+    expect(JSON.stringify(fresh)).not.toContain("person@example.com");
+  });
+
+  it("does not count rating a reply as chat activity", async () => {
+    await seedConversation("conv_rated", [
+      assistantMessage("a1", RECENT(), "Hello"),
+    ]);
+    const before = await collection("aiconversations").findOne({
+      id: "conv_rated",
+    });
+
+    await context.models.aiConversations.updateById("conv_rated", {
+      feedback: [
+        {
+          messageId: "a1",
+          rating: "positive",
+          comment: "",
+          userId: context.userId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    const after = await collection("aiconversations").findOne({
+      id: "conv_rated",
+    });
+    expect(after?.feedback).toHaveLength(1);
+    expect(after?.dateUpdated).toEqual(before?.dateUpdated);
+  });
+  describe("with one retention policy", () => {
+    beforeAll(async () => {
+      await collection("organizations").insertMany([
+        { id: resultsOnlyOrg.id, settings: resultsOnlyOrg.settings },
+        { id: aiChatOnlyOrg.id, settings: aiChatOnlyOrg.settings },
+      ]);
+    });
+    afterAll(async () => {
+      await collection("organizations").deleteMany({
+        id: { $in: [resultsOnlyOrg.id, aiChatOnlyOrg.id] },
+      });
+    });
+
+    const contextFor = (o: OrganizationInterface) =>
+      new ReqContextClass({
+        org: o,
+        auditUser: { type: "api_key", apiKey: `key_${o.id}` },
+        role: "admin",
+      });
+
+    // An inactive chat, and a chat in use with old rows and an old reply
+    async function seedChats(o: OrganizationInterface, userId: string) {
+      await seedConversation(
+        `${o.id}_inactive`,
+        [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+        { organization: o.id, userId, dateUpdated: OLD() },
+      );
+      await seedConversation(
+        `${o.id}_in_use`,
+        [
+          toolMessage("m1", OLD(), "runExploration", runExplorationResult("s")),
+          assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
+        ],
+        { organization: o.id, userId },
+      );
+    }
+
+    const inUseParts = (messages: { role: string }[] | undefined) => {
+      const [result, reply] = messages ?? [];
+      return { result: JSON.stringify(result), reply: JSON.stringify(reply) };
+    };
+
+    it("under the AI chat policy only, deletes inactive chats and old replies but keeps rows", async () => {
+      const ctx = contextFor(aiChatOnlyOrg);
+      await seedChats(aiChatOnlyOrg, ctx.userId);
+
+      // Read before the job runs
+      expect(
+        await ctx.models.aiConversations.getById(
+          `${aiChatOnlyOrg.id}_inactive`,
+        ),
+      ).toBe(null);
+      const read = inUseParts(
+        (await ctx.models.aiConversations.getById(`${aiChatOnlyOrg.id}_in_use`))
+          ?.messages,
+      );
+      expect(read.result).toContain("person@example.com");
+      expect(read.reply).not.toContain("person@example.com");
+
+      const results = await run();
+
+      expect(
+        results.find((r) => r.name === "inactiveAiConversations"),
+      ).toMatchObject({ orgs: 2, deleted: 1 });
+      expect(
+        results.find((r) => r.name === "aiConversationResults"),
+      ).toMatchObject({ deleted: 0 });
+      expect(
+        await collection("aiconversations").findOne({
+          id: `${aiChatOnlyOrg.id}_inactive`,
+        }),
+      ).toBeNull();
+      const stored = await collection("aiconversations").findOne({
+        id: `${aiChatOnlyOrg.id}_in_use`,
+      });
+      const after = inUseParts(stored?.messages);
+      expect(after.result).toContain("person@example.com");
+      expect(after.reply).not.toContain("person@example.com");
+    });
+
+    it("under the product analytics policy only, removes rows but keeps replies and inactive chats", async () => {
+      const ctx = contextFor(resultsOnlyOrg);
+      await seedChats(resultsOnlyOrg, ctx.userId);
+
+      // Read before the job runs
+      expect(
+        await ctx.models.aiConversations.getById(
+          `${resultsOnlyOrg.id}_inactive`,
+        ),
+      ).toMatchObject({ id: `${resultsOnlyOrg.id}_inactive` });
+      const read = inUseParts(
+        (
+          await ctx.models.aiConversations.getById(
+            `${resultsOnlyOrg.id}_in_use`,
+          )
+        )?.messages,
+      );
+      expect(read.result).not.toContain("person@example.com");
+      expect(read.reply).toContain("person@example.com");
+
+      const results = await run();
+
+      expect(
+        results.find((r) => r.name === "inactiveAiConversations"),
+      ).toMatchObject({ deleted: 0 });
+      expect(
+        await collection("aiconversations").findOne({
+          id: `${resultsOnlyOrg.id}_inactive`,
+        }),
+      ).not.toBeNull();
+      const stored = await collection("aiconversations").findOne({
+        id: `${resultsOnlyOrg.id}_in_use`,
+      });
+      const after = inUseParts(stored?.messages);
+      expect(after.result).not.toContain("person@example.com");
+      expect(after.reply).toContain("person@example.com");
+    });
+
+    it("scrubs rows in chats an AI chat sweep already marked, once the other policy is on", async () => {
+      const ctx = contextFor(aiChatOnlyOrg);
+      await seedChats(aiChatOnlyOrg, ctx.userId);
+      await run();
+      await collection("organizations").updateOne(
+        { id: aiChatOnlyOrg.id },
+        { $set: { "settings.productAnalyticsResultRetentionEnabled": true } },
+      );
+
+      try {
+        await run();
+      } finally {
+        await collection("organizations").updateOne(
+          { id: aiChatOnlyOrg.id },
+          { $unset: { "settings.productAnalyticsResultRetentionEnabled": "" } },
+        );
+      }
+
+      const stored = await collection("aiconversations").findOne({
+        id: `${aiChatOnlyOrg.id}_in_use`,
+      });
+      expect(JSON.stringify(stored?.messages)).not.toContain(
+        "person@example.com",
+      );
+    });
+  });
+
+  it("lets config.yml turn the AI chat policy on for every org", async () => {
+    configSettingsMock.mockReturnValue({ aiChatRetentionEnabled: true });
+    await seedConversation(
+      "conv_other_inactive",
+      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+      { organization: otherOrg.id, dateUpdated: OLD() },
+    );
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "inactiveAiConversations"),
+    ).toMatchObject({ deleted: 1 });
+    expect(
+      await collection("aiconversations").findOne({
+        id: "conv_other_inactive",
+      }),
+    ).toBeNull();
+  });
+
+  it("lets config.yml turn the AI chat policy off for every org", async () => {
+    configSettingsMock.mockReturnValue({ aiChatRetentionEnabled: false });
+    await seedConversation(
+      "conv_inactive_kept",
+      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
+      { dateUpdated: OLD() },
+    );
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "inactiveAiConversations"),
+    ).toMatchObject({ orgs: 0, deleted: 0 });
+    expect(
+      await collection("aiconversations").findOne({ id: "conv_inactive_kept" }),
+    ).not.toBeNull();
+  });
+  it("removes column values, raw-table rows and preview rows from old chat results", async () => {
+    const columnValues = JSON.stringify(
+      JSON.stringify({ values: { email: ["person@example.com"] } }),
+    );
+    const rawTable = JSON.stringify({
+      status: "success",
+      snapshotId: "snap_raw",
+      config: { type: "sql", chartType: "rawTable" },
+      exploration: {
+        status: "success",
+        result: { rows: [], rawRows: [{ email: "person@example.com" }] },
+      },
+    });
+    const preview = JSON.stringify({
+      status: 200,
+      body: { rows: [{ email: "person@example.com" }] },
+    });
+    await seedConversation("conv_shapes", [
+      toolMessage("m1", OLD(), "getColumnValues", columnValues),
+      toolMessage("m2", OLD(), "runExploration", rawTable),
+      toolMessage("m3", OLD(), "callApi", preview),
+    ]);
+
+    // Hidden on read before the job runs
+    const read = await context.models.aiConversations.getById("conv_shapes");
+    expect(JSON.stringify(read?.messages)).not.toContain("person@example.com");
+
+    await run();
+
+    const [values, raw, api] = await storedResults("conv_shapes");
+    for (const result of [values, raw, api]) {
+      expect(result).not.toContain("person@example.com");
+    }
+    // Still encoded twice, as the tool stores it
+    expect(JSON.parse(JSON.parse(values))).toMatchObject({
+      values: { email: [] },
+      resultsExpired: true,
+    });
+    expect(JSON.parse(raw)).toMatchObject({
+      resultsExpired: true,
+      config: { chartType: "rawTable" },
+    });
+    expect(JSON.parse(api).body.resultsExpired).toBe(true);
+  });
+
+  it("skips malformed chat messages without failing the read or the sweep", async () => {
+    await seedConversation("conv_bad", [
+      null,
+      { role: "tool", id: "m0", ts: OLD().getTime(), content: "oops" },
+      { role: "assistant", id: "a0", ts: OLD().getTime(), content: [null] },
+      toolMessage("m1", OLD(), "runExploration", runExplorationResult("s1")),
+    ] as unknown as Record<string, unknown>[]);
+
+    await expect(
+      context.models.aiConversations.getById("conv_bad"),
+    ).resolves.toMatchObject({ id: "conv_bad" });
+
+    const results = await run();
+
+    expect(
+      results.find((r) => r.name === "aiConversationResults")?.outcome,
+    ).toBe("drained");
+    const stored = await collection("aiconversations").findOne({
+      id: "conv_bad",
+    });
+    expect(JSON.stringify(stored?.messages)).not.toContain(
+      "person@example.com",
+    );
   });
 });

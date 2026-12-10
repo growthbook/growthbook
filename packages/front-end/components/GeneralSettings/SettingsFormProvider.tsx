@@ -303,6 +303,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       requireRegisteredAttributes:
         getRequireRegisteredAttributesSettings(undefined),
       productAnalyticsResultRetentionEnabled: false,
+      aiChatRetentionEnabled: false,
       aiEnabled: false,
       aiAskDataEnabled: false,
       aiAutocompleteEnabled: true,

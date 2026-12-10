@@ -214,6 +214,7 @@ export async function loadOrInitConversation(
     });
   }
 
+  await model.deleteIfInactive(conversationId);
   await model.create({
     id: conversationId,
     userId,

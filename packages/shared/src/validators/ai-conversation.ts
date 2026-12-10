@@ -47,6 +47,7 @@ export const aiChatToolResultPartValidator = z
     toolName: z.string(),
     result: z.string(),
     isError: z.boolean().optional(),
+    contentExpired: z.boolean().optional(),
   })
   .passthrough();
 
@@ -64,6 +65,11 @@ export const aiChatStoredMentionValidator = aiChatMentionValidator.extend({
 });
 
 export const aiChatSkillsValidator = z.array(z.string().min(1).max(64));
+
+// A product analytics agent snapshot id, e.g. "snap_7863070d_2"
+export const aiChatSnapshotIdValidator = z
+  .string()
+  .regex(/^snap_[A-Za-z0-9_-]{1,96}$/);
 
 // ---------------------------------------------------------------------------
 // Message validators (discriminated on role)
@@ -97,6 +103,7 @@ const aiChatUserMessageValidator = z
     datasourceHint: z.string().max(256).optional(),
     mentions: aiChatStoredMentionValidator.array().optional(),
     skills: aiChatSkillsValidator.optional(),
+    rerunSnapshotId: aiChatSnapshotIdValidator.optional(),
   })
   .passthrough();
 
@@ -216,6 +223,13 @@ export const aiConversationValidator = z
      * confirm; `null`/absent means there is no pending action.
      */
     pendingAction: aiAgentPendingActionValidator.nullable().optional(),
+    /**
+     * Set by the result retention job: tool results older than this hold no
+     * warehouse rows. Conversations updated since need another pass.
+     */
+    toolResultsExpiredThrough: z.date().optional(),
+    /** The same, for assistant reply text (the AI chat retention policy). */
+    repliesExpiredThrough: z.date().optional(),
   })
   .strict();
 

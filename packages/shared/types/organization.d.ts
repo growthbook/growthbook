@@ -303,6 +303,9 @@ export interface OrganizationSettings {
   aiEnabled?: boolean;
   // Opt-in: removes Product Analytics query results 30 days after they run.
   productAnalyticsResultRetentionEnabled?: boolean;
+  // Opt-in: deletes AI chats after 30 days without activity, and removes AI
+  // replies older than 30 days from chats still in use.
+  aiChatRetentionEnabled?: boolean;
   aiAskDataEnabled?: boolean;
   /** Inline suggestions in the AI Assistant composer. Unset means on. */
   aiAutocompleteEnabled?: boolean;

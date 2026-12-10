@@ -8,6 +8,7 @@ const DATA_RETENTION_POLICIES = [
     setting: "productAnalyticsResultRetentionEnabled",
     policy: "productAnalyticsResults",
   },
+  { setting: "aiChatRetentionEnabled", policy: "aiChats" },
 ] as const;
 
 // Records each policy an admin turned on or off, so we can see who opted in

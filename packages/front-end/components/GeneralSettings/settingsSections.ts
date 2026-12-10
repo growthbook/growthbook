@@ -174,7 +174,10 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "topValuesLookbackValue",
     "northStar",
   ],
-  "data-retention": ["productAnalyticsResultRetentionEnabled"],
+  "data-retention": [
+    "productAnalyticsResultRetentionEnabled",
+    "aiChatRetentionEnabled",
+  ],
   features: [
     "featureKeyExample",
     "featureRegexValidator",
