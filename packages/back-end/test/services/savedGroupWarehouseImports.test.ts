@@ -249,6 +249,23 @@ describe("expireIfStale", () => {
         "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
     });
   });
+
+  it("tells an import that died early it stopped, not that it ran too long", async () => {
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    // Started over an hour ago, but its process died minutes in
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS - 1000),
+      MAX_WAREHOUSE_IMPORT_RUN_MS - 5 * 60 * 1000,
+    );
+
+    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import stopped before it finished. Start a new one.",
+    });
+  });
 });
 
 describe("SavedGroupWarehouseImportQueryRunner", () => {

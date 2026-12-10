@@ -111,6 +111,17 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
       ["status", "heartbeat", "runStarted"],
       (existing) => {
         if (existing.status !== "running") return null;
+        const staleAfterMs = existing.runStarted
+          ? WAREHOUSE_IMPORT_STALE_MS
+          : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
+        // A dead run first, so one that died early isn't told it ran too long.
+        if (existing.heartbeat.getTime() < Date.now() - staleAfterMs) {
+          return {
+            status: "error",
+            error:
+              "The warehouse import stopped before it finished. Start a new one.",
+          };
+        }
         if (
           existing.runStarted &&
           existing.runStarted.getTime() <
@@ -122,17 +133,7 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
               "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
           };
         }
-        const staleAfterMs = existing.runStarted
-          ? WAREHOUSE_IMPORT_STALE_MS
-          : QUEUED_WAREHOUSE_IMPORT_STALE_MS;
-        if (existing.heartbeat.getTime() >= Date.now() - staleAfterMs) {
-          return null;
-        }
-        return {
-          status: "error",
-          error:
-            "The warehouse import stopped before it finished. Start a new one.",
-        };
+        return null;
       },
     );
   }
