@@ -74,7 +74,8 @@ release for the next patch version.
 GitHub Actions can't open pull requests in this repo. The run's summary links to a PR into
 `release/<line>` with its title and description filled in: open it yourself, which also starts
 CI. If you open the PR some other way, run the workflow again with `branch` set, and it adds
-the "Self-hosted build impact" section to the open PR.
+the "Self-hosted build impact" section to the open PR. Set `security` as it was on the first
+run: left on, a rerun adds the security heading to a draft release that doesn't have it.
 
 The workflow can't create or push `release/<line>` either. For the first patch on a line, run
 the script locally as below: it creates the branch from the line's newest tag.

@@ -144,7 +144,10 @@ jobs:
           } > "$RUNNER_TEMP/body.md"
           tag=$(git tag --list "v$LINE.*" --sort=-v:refname | head -n1)
           title="Backport $LINE.$((${tag##*.} + 1)) release"
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/release/$LINE...$BRANCH?quick_pull=1"
+          # A branch name can hold characters that mean something in a URL or a markdown link, such as # and ).
+          refs=$(jq -rn --arg base "release/$LINE" --arg head "$BRANCH" \
+            '[$base, $head] | map(split("/") | map(@uri) | join("/")) | join("...")')
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$refs?quick_pull=1"
           url+=$(jq -rn --arg title "$title" '"&title=\($title | @uri)"')
           # A link only holds so much: a longer description is pasted in from the summary instead.
           with_body=$url$(jq -rRs '"&body=\(@uri)"' "$RUNNER_TEMP/body.md")
