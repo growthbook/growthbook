@@ -15,7 +15,7 @@ export const DEFAULT_DIMENSION_FINDINGS_SETTINGS: DimensionFindingsSettings = {
   fdrSome: 0.05,
 };
 
-export const MAX_DIMENSION_FINDING_ROWS = 10;
+export const MAX_DIMENSION_FINDING_ROWS = 20;
 
 export function compareDimensionFindingRows(
   roles?: MetricRoles,
