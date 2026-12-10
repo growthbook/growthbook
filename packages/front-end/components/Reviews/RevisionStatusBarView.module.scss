@@ -118,8 +118,10 @@
     padding-inline: 0;
     border-inline: none;
   }
+}
 
-  // On their own line, the actions span it.
+// On their own line on a phone, the actions span it.
+@media (max-width: 479px) {
   .row:not(.bareIcon):has(.actions :global(.rt-BaseButton)) .actions {
     justify-self: stretch;
   }

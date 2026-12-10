@@ -889,20 +889,24 @@ pre {
   }
   .details-title-buttons {
     flex: 1 1 100%;
+    justify-content: flex-end;
     margin-right: 0 !important;
     border-right: 0 !important;
   }
-  // Buttons that span their row, sharing it evenly; links and text-only ghost
-  // buttons keep their size. Each wrapper on the way to a button grows too.
-  .phone-full-width-buttons {
-    :has(.rt-BaseButton:not(.rt-variant-ghost)) {
-      display: flex;
-      flex: 1 1 0;
-      min-width: 0;
-      margin-left: 0;
-    }
-    .rt-BaseButton:not(.rt-variant-ghost) {
-      flex: 1 1 0;
+  // On a phone, buttons span their row, sharing it evenly; links and text-only
+  // ghost buttons keep their size. Each wrapper on the way to a button grows
+  // too. Wider, they'd stretch oddly far, so they keep their size.
+  @media (max-width: 479px) {
+    .phone-full-width-buttons {
+      :has(.rt-BaseButton:not(.rt-variant-ghost)) {
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        margin-left: 0;
+      }
+      .rt-BaseButton:not(.rt-variant-ghost) {
+        flex: 1 1 0;
+      }
     }
   }
   // The buttons at either end put their icons on the content's edges, as the
