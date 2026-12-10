@@ -51,6 +51,7 @@ import {
   assertValidExperimentPhases,
   assertValidReleasedVariationId,
   determineNextDate,
+  ExperimentMetricRefs,
   toExperimentApiInterface,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
@@ -706,6 +707,39 @@ export async function getAllExperimentListKeys(
         dateUpdated: 1,
       },
     })
+    .toArray();
+
+  return docs.filter((exp) =>
+    context.permissions.canReadSingleProjectResource(exp.project),
+  );
+}
+
+// Metric references of every readable, non-archived experiment, for counting
+// metric usage. Skips `upgradeExperimentDoc`, so legacy `metrics`/`guardrails`
+// can still be set.
+export async function getExperimentMetricRefs(
+  context: ReqContext | ApiReqContext,
+): Promise<ExperimentMetricRefs[]> {
+  const docs = await getCollection<ExperimentMetricRefs & { project?: string }>(
+    COLLECTION,
+  )
+    .find(
+      { organization: context.org.id, archived: { $ne: true } },
+      {
+        projection: {
+          _id: 0,
+          id: 1,
+          project: 1,
+          goalMetrics: 1,
+          secondaryMetrics: 1,
+          guardrailMetrics: 1,
+          metrics: 1,
+          guardrails: 1,
+          activationMetric: 1,
+          lastSnapshotAttempt: 1,
+        },
+      },
+    )
     .toArray();
 
   return docs.filter((exp) =>

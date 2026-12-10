@@ -157,6 +157,7 @@ import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/ex
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
 import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
+import { metricUsageRouter } from "./routers/metric-usage/metric-usage.router";
 import { findOrCreateGeneratedHypothesis } from "./models/GeneratedHypothesis";
 import {
   getAISettingsForOrg,
@@ -761,6 +762,7 @@ app.use(queryLogsRouter);
 
 // Metric Groups
 app.use(metricGroupRouter);
+app.use(metricUsageRouter);
 
 // Population Data for power
 app.use(populationDataRouter);
