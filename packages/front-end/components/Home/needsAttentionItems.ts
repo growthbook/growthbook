@@ -4,6 +4,7 @@ import type {
   ExperimentResultStatusData,
 } from "shared/types/experiment";
 import {
+  getSafeRolloutDaysLeft,
   getSafeRolloutResultStatus,
   type StatusIndicatorData,
 } from "shared/enterprise";
@@ -213,20 +214,9 @@ export function fromRevision(
   };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const UNIT_DAYS: Record<SafeRolloutInterface["maxDuration"]["unit"], number> = {
-  weeks: 7,
-  days: 1,
-  hours: 1 / 24,
-  minutes: 1 / 1440,
-};
-
 function safeRolloutDaysLeft(sr: SafeRolloutInterface, now: number): number {
   if (!sr.startedAt || sr.rampScheduleId) return Infinity;
-  const { amount, unit } = sr.maxDuration;
-  const end =
-    new Date(sr.startedAt).getTime() + amount * UNIT_DAYS[unit] * DAY_MS;
-  return (end - now) / DAY_MS;
+  return getSafeRolloutDaysLeft({ safeRollout: sr, now: new Date(now) });
 }
 
 type SafeRolloutOutcome =
