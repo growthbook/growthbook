@@ -25661,62 +25661,10 @@ paths:
                   dimensionSettings:
                     description: The settings after the change
                     $ref: '#/components/schemas/DimensionSettings'
-                  changes:
-                    type: array
-                    items:
-                      oneOf:
-                        - type: object
-                          properties:
-                            type:
-                              type: string
-                              const: column
-                            column:
-                              type: string
-                            precompute:
-                              type: boolean
-                              description: The new value
-                            postStratificationAddedTo:
-                              type: array
-                              items:
-                                type: string
-                              description: >-
-                                Assignment queries whose experiments start being
-                                post-stratified by the column
-                            postStratificationRemovedFrom:
-                              type: array
-                              items:
-                                type: string
-                              description: >-
-                                Assignment queries whose experiments stop being
-                                post-stratified by the column
-                          required:
-                            - type
-                            - column
-                            - precompute
-                          additionalProperties: false
-                        - type: object
-                          properties:
-                            type:
-                              type: string
-                              const: sql
-                            dimensionId:
-                              type: string
-                            precompute:
-                              type: boolean
-                              description: The new value
-                          required:
-                            - type
-                            - dimensionId
-                            - precompute
-                          additionalProperties: false
-                    description: >-
-                      The pre-compute flags that changed. Flags that already had
-                      the requested value are left out
                   dryRun:
                     type: boolean
                 required:
                   - dimensionSettings
-                  - changes
                   - dryRun
                 additionalProperties: false
         '202':

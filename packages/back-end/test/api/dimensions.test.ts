@@ -425,19 +425,14 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.dryRun).toBe(true);
-    expect(res.body.changes).toEqual([
-      {
-        type: "column",
-        column: "country",
-        precompute: false,
-        postStratificationRemovedFrom: ["eq_users"],
-      },
-    ]);
     expect(
       res.body.dimensionSettings.dimensions.find(
         (c: { column: string }) => c.column === "country",
-      ).precompute,
-    ).toBe(false);
+      ),
+    ).toMatchObject({
+      precompute: false,
+      assignmentQueries: [{ id: "eq_users", postStratified: false }],
+    });
     expect(
       (await storedSettings())?.exposureDimensionSettingsConfirmed,
     ).toBeUndefined();

@@ -1,5 +1,4 @@
 import {
-  ApiDimensionSettingsChange,
   ApiTopValuesRun,
   DimensionConfigSetting,
   DimensionValuesUpdate,
@@ -155,23 +154,6 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     await writeDimensionSettings(req.context, datasource, plan);
   }
 
-  const changes: ApiDimensionSettingsChange[] = [
-    ...plan.changes.map((c) => ({
-      type: "column" as const,
-      column: c.dimension.replace(/^exp:/, ""),
-      precompute: c.precompute,
-      ...(c.precompute
-        ? { postStratificationAddedTo: c.postStratificationExposureQueryIds }
-        : {
-            postStratificationRemovedFrom: c.postStratificationExposureQueryIds,
-          }),
-    })),
-    ...plan.sqlUpdates.map(({ dimension, precompute }) => ({
-      type: "sql" as const,
-      dimensionId: dimension.id,
-      precompute,
-    })),
-  ];
   const updated = { ...datasource, settings: plan.settings };
   return {
     dimensionSettings: toDimensionSettingsApiInterface(
@@ -179,7 +161,6 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       plan.sqlDimensions,
       await getDimensionValues(req.context, updated, {}),
     ),
-    changes,
     dryRun,
   };
 });

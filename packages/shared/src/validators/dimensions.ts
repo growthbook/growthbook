@@ -470,38 +470,6 @@ const assignmentQueryValuesValidator = z.discriminatedUnion("mode", [
     .strict(),
 ]);
 
-const dimensionSettingsChangeValidator = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("column"),
-      column: z.string(),
-      precompute: z.boolean().describe("The new value"),
-      postStratificationAddedTo: z
-        .array(z.string())
-        .describe(
-          "Assignment queries whose experiments start being post-stratified by the column",
-        )
-        .optional(),
-      postStratificationRemovedFrom: z
-        .array(z.string())
-        .describe(
-          "Assignment queries whose experiments stop being post-stratified by the column",
-        )
-        .optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("sql"),
-      dimensionId: z.string(),
-      precompute: z.boolean().describe("The new value"),
-    })
-    .strict(),
-]);
-export type ApiDimensionSettingsChange = z.infer<
-  typeof dimensionSettingsChangeValidator
->;
-
 export const postDataSourceDimensionSettingsValidator = {
   bodySchema: z
     .object({
@@ -550,11 +518,6 @@ export const postDataSourceDimensionSettingsValidator = {
       dimensionSettings: apiDimensionSettingsValidator.describe(
         "The settings after the change",
       ),
-      changes: z
-        .array(dimensionSettingsChangeValidator)
-        .describe(
-          "The pre-compute flags that changed. Flags that already had the requested value are left out",
-        ),
       dryRun: z.boolean(),
     })
     .strict(),
