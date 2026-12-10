@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import { Queries } from "shared/types/query";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
+  DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  getPendingDimensionFindingsEntry,
+} from "shared/enterprise";
+import {
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
@@ -10,10 +14,15 @@ import {
   COLLECTION_NAME,
   IncrementalRefreshModel,
 } from "back-end/src/models/IncrementalRefreshModel";
+import {
+  COLLECTION_NAME as DIMENSION_FINDINGS_COLLECTION,
+  DimensionFindingsModel,
+} from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/ExperimentSnapshotAnalysisChunkModel";
 import { SqlResultChunkModel } from "back-end/src/models/SqlResultChunkModel";
 import {
   createExperimentSnapshotModel,
+  errorSnapshotIfStillRunning,
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
@@ -28,6 +37,10 @@ import {
   SNAPSHOT_INTERRUPTED_ERROR,
 } from "back-end/src/services/snapshotCancellation";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
+import {
+  promoteDimensionFindingsForBreakdown,
+  recordDimensionFindingsForBreakdown,
+} from "back-end/src/enterprise/services/dimensionFindings";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { ReqContext } from "back-end/types/request";
 
@@ -35,9 +48,36 @@ jest.mock("back-end/src/services/datasource", () => ({
   getIntegrationFromDatasourceId: jest.fn(),
 }));
 
+// The real service runs against the in-memory database; these are wrappers so
+// a test can take the lock from inside the findings write, which happens after
+// the refresh loop's terminal check and before the status write.
+const actualDimensionFindings = jest.requireActual<
+  typeof import("back-end/src/enterprise/services/dimensionFindings")
+>("back-end/src/enterprise/services/dimensionFindings");
+
+jest.mock("back-end/src/enterprise/services/dimensionFindings", () => {
+  const actual = jest.requireActual<
+    typeof import("back-end/src/enterprise/services/dimensionFindings")
+  >("back-end/src/enterprise/services/dimensionFindings");
+  return {
+    ...actual,
+    recordDimensionFindingsForBreakdown: jest.fn(
+      actual.recordDimensionFindingsForBreakdown,
+    ),
+    markDimensionFindingsFailedForBreakdown: jest.fn(
+      actual.markDimensionFindingsFailedForBreakdown,
+    ),
+    promoteDimensionFindingsForBreakdown: jest.fn(
+      actual.promoteDimensionFindingsForBreakdown,
+    ),
+  };
+});
+
 const organization = "org_1";
 const experimentId = "exp_race";
 const settingsHash = "hash";
+const DIMENSION_ID = "dim_country";
+const mainSnapshotId = "snp_first_overall";
 
 // Keeps the real startAnalysis, updateModel, refresh loop and lock calls.
 // Only SQL generation and the stats engine are replaced.
@@ -67,7 +107,16 @@ class StartingReader extends ExperimentIncrementalRefreshExploratoryQueryRunner 
 
   override async runAnalysis(): Promise<SnapshotResult> {
     await this.beforeAnalysis();
-    return { unknownVariations: [], multipleExposures: 0, analyses: [] };
+    return {
+      unknownVariations: [],
+      multipleExposures: 0,
+      analyses: [
+        {
+          settings: { dimensions: [DIMENSION_ID], differenceType: "relative" },
+          results: [{ name: "US", srm: 1, variations: [] }],
+        },
+      ],
+    } as unknown as SnapshotResult;
   }
 }
 
@@ -84,9 +133,16 @@ describe("reader interrupted while its queries are starting", () => {
       populateForeignRefs: jest.fn().mockResolvedValue(undefined),
       permissions: {
         canRunExperimentQueries: () => true,
+        canReadSingleProjectResource: () => true,
         throwPermissionError: () => {
           throw new Error("permission denied");
         },
+      },
+      hasPremiumFeature: () => true,
+      foreignRefs: {
+        experiment: new Map([
+          [experimentId, { id: experimentId, project: "" }],
+        ]),
       },
       models: {},
       logger: {
@@ -100,6 +156,7 @@ describe("reader interrupted while its queries are starting", () => {
     context.models.experimentSnapshotAnalysisChunks =
       new ExperimentSnapshotAnalysisChunkModel(context);
     context.models.sqlResultChunks = new SqlResultChunkModel(context);
+    context.models.dimensionFindings = new DimensionFindingsModel(context);
     integration = {
       context,
       datasource: { id: "ds_1", type: "bigquery", settings: {} },
@@ -117,7 +174,18 @@ describe("reader interrupted while its queries are starting", () => {
     }
     // BaseModel collections are not registered with mongoose.
     await mongoose.connection.db!.collection(COLLECTION_NAME).deleteMany({});
+    await mongoose.connection
+      .db!.collection(DIMENSION_FINDINGS_COLLECTION)
+      .deleteMany({});
   });
+
+  // The entry this update's breakdown writes, read straight from the database.
+  const storedEntry = async () =>
+    (
+      await mongoose.connection
+        .db!.collection(DIMENSION_FINDINGS_COLLECTION)
+        .findOne({ snapshotId: mainSnapshotId })
+    )?.dimensions?.[DIMENSION_ID];
 
   async function startReader(): Promise<{
     reader: StartingReader;
@@ -128,10 +196,45 @@ describe("reader interrupted while its queries are starting", () => {
     await locks.acquireLock({
       experimentId,
       phase: 0,
-      snapshotId: "snp_first_overall",
+      snapshotId: mainSnapshotId,
       legacyExperimentSettingsHash: settingsHash,
     });
-    await locks.releaseLock(experimentId, "snp_first_overall");
+    await locks.releaseLock(experimentId, mainSnapshotId);
+
+    // The Overall Results the breakdown's rows are compared against, and the
+    // findings document that update planned. Inserted directly so the analysis
+    // stays inline rather than round-tripping through the metric chunks.
+    await mongoose.connection.db!.collection("experimentsnapshots").insertOne(
+      snapshotFactory.build({
+        id: mainSnapshotId,
+        organization,
+        experiment: experimentId,
+        status: "success",
+        analyses: [
+          {
+            settings: { dimensions: [] },
+            results: [{ name: "", srm: 1, variations: [] }],
+          },
+        ],
+      } as unknown as Partial<ExperimentSnapshotInterface>) as unknown as Record<
+        string,
+        unknown
+      >,
+    );
+    await mongoose.connection
+      .db!.collection(DIMENSION_FINDINGS_COLLECTION)
+      .insertOne({
+        id: "dfnd_race",
+        organization,
+        dateCreated: new Date(),
+        dateUpdated: new Date(),
+        experiment: experimentId,
+        phase: 0,
+        snapshotId: mainSnapshotId,
+        completedAt: null,
+        settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+        dimensions: { [DIMENSION_ID]: getPendingDimensionFindingsEntry() },
+      });
 
     const snapshot = await createExperimentSnapshotModel({
       context,
@@ -141,6 +244,8 @@ describe("reader interrupted while its queries are starting", () => {
         status: "running",
         type: "exploratory",
         dimension: "country",
+        sourceSnapshotId: mainSnapshotId,
+        triggeredBy: "dag",
       }),
     });
     expect(
@@ -205,6 +310,87 @@ describe("reader interrupted while its queries are starting", () => {
     expect(final?.error).toBe(SNAPSHOT_INTERRUPTED_ERROR);
   });
 
+  it("is not interrupted by a writer that arrives once its queries are done", async () => {
+    const { reader, snapshot } = await startReader();
+    // The lock is released before the findings are written, so this run is no
+    // longer in the reader set: the writer has nothing to cancel, and the run
+    // keeps the results it already read under the lock.
+    jest
+      .mocked(recordDimensionFindingsForBreakdown)
+      .mockImplementationOnce(async (args) => {
+        await writerTakesOver("snp_writer");
+        return actualDimensionFindings.recordDimensionFindingsForBreakdown(
+          args,
+        );
+      });
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("success");
+    expect(final?.error).toBe("");
+    expect((await storedEntry())?.status).toBe("succeeded");
+  });
+
+  it("does not overwrite a conclusion reached while its findings are written", async () => {
+    const { reader, snapshot } = await startReader();
+    // A user cancel or the stall reaper takes no lock, so ordering cannot keep
+    // it out of this window. The runner's terminal write is a claim, and
+    // losing it leaves the other actor's conclusion standing.
+    jest
+      .mocked(recordDimensionFindingsForBreakdown)
+      .mockImplementationOnce(async (args) => {
+        await errorSnapshotIfStillRunning(
+          context,
+          snapshot.id,
+          { error: "Update cancelled by user" },
+          "cancelled",
+          { concludedBy: "cancel" },
+        );
+        return actualDimensionFindings.recordDimensionFindingsForBreakdown(
+          args,
+        );
+      });
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("error");
+    expect(final?.error).toBe("Update cancelled by user");
+    // The claim was lost, so nothing is published: the entry stays prepared,
+    // which a reader counts as not yet arrived and a retry can replace.
+    expect(promoteDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    expect((await storedEntry())?.status).toBe("prepared");
+  });
+
+  it("writes nothing once another attempt owns its snapshot", async () => {
+    const { reader, snapshot } = await startReader();
+    // The reaper concluded this attempt while it was still running, and the
+    // DAG retried under a new snapshot. The dead attempt must not replace the
+    // live one's entry.
+    await errorSnapshotIfStillRunning(
+      context,
+      snapshot.id,
+      { error: "Snapshot stalled: the update did not start." },
+      "unknown",
+      { concludedBy: "reaper" },
+    );
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    expect(recordDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    expect(promoteDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    expect((await storedEntry())?.status).toBe("pending");
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("error");
+  });
+
   it("still succeeds when no writer arrives", async () => {
     const { reader, snapshot } = await startReader();
 
@@ -215,6 +401,7 @@ describe("reader interrupted while its queries are starting", () => {
     const final = await findSnapshotById(context, snapshot.id);
     expect(final?.status).toBe("success");
     expect(final?.error).toBe("");
+    expect((await storedEntry())?.status).toBe("succeeded");
     const doc =
       await context.models.incrementalRefresh.getByExperimentIdAndPhase(
         experimentId,

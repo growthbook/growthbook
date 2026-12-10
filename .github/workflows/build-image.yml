@@ -22,6 +22,9 @@ on:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    # The push credentials are environment secrets, so only the refs each environment admits can read them.
+    # cloud-production (main only) is also the identity the AWS deploy role trusts; a release needs Docker Hub alone.
+    environment: ${{ inputs.release == '' && 'cloud-production' || 'docker-publish' }}
     permissions:
       contents: read
       id-token: write
