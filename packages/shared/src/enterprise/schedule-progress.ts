@@ -1,6 +1,9 @@
 import { hoursBetween } from "shared/dates";
 import { ScheduledEndCondition, ScheduleStopAfter } from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
+import type { MetricGroupInterface } from "shared/types/metric-groups";
+import { expandMetricGroups } from "../experiments/experiments";
+import { getLatestPhaseVariations } from "../experiments/variations";
 import {
   getAverageExposureOverLastNDays,
   MidExperimentPowerCalculationResult,
@@ -206,14 +209,15 @@ export function scheduleProgressMatches(
 /**
  * Whether the snapshot a `powered` estimate came from still describes the
  * experiment's plan: the same goal metrics and variations, and the target
- * MDE the experiment sets for each goal metric. Only what the experiment
+ * MDE the experiment sets for each goal metric. Compared the way the snapshot
+ * stores them (`getSnapshotSettings`): goal metrics with metric groups
+ * expanded, variations by the latest phase's keys. Only what the experiment
  * itself controls is compared; a target changed on the metric definition is
  * picked up by the next refresh.
  */
 export function snapshotMatchesExperimentPlan(
-  experiment: {
+  experiment: Parameters<typeof getLatestPhaseVariations>[0] & {
     goalMetrics: string[];
-    variations: { id: string }[];
     decisionFrameworkSettings?: {
       decisionFrameworkMetricOverrides?: { id: string; targetMDE?: number }[];
     };
@@ -228,15 +232,20 @@ export function snapshotMatchesExperimentPlan(
       }[];
     };
   },
+  metricGroups: MetricGroupInterface[],
 ): boolean {
   const sameSet = (a: string[], b: string[]) =>
     a.length === b.length && a.every((id) => b.includes(id));
-  if (!sameSet(experiment.goalMetrics, snapshot.settings.goalMetrics)) {
+  const goalMetrics = expandMetricGroups(experiment.goalMetrics, metricGroups);
+  if (!sameSet(goalMetrics, snapshot.settings.goalMetrics)) {
     return false;
   }
+  const variationKeys = getLatestPhaseVariations(experiment).map(
+    (v, i) => v.key || i + "",
+  );
   if (
     !sameSet(
-      experiment.variations.map((v) => v.id),
+      variationKeys,
       snapshot.settings.variations.map((v) => v.id),
     )
   ) {
@@ -245,7 +254,7 @@ export function snapshotMatchesExperimentPlan(
   const overrides =
     experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
     [];
-  return experiment.goalMetrics.every((metricId) => {
+  return goalMetrics.every((metricId) => {
     const override = overrides.find((o) => o.id === metricId);
     if (override?.targetMDE === undefined) return true;
     const evaluated = snapshot.settings.metricSettings.find(

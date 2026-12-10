@@ -264,31 +264,45 @@ describe("scheduleProgressMatches", () => {
 });
 
 describe("snapshotMatchesExperimentPlan", () => {
+  // Shaped the way getSnapshotSettings stores them: goal metrics with the
+  // group expanded, variations by key.
   const snapshot = {
     settings: {
-      goalMetrics: ["m1", "m2"],
+      goalMetrics: ["m1", "m2", "m3"],
       variations: [{ id: "0" }, { id: "1" }],
       metricSettings: [
         { id: "m1", computedSettings: { targetMDE: 0.05 } },
         { id: "m2", computedSettings: { targetMDE: 0.1 } },
+        { id: "m3", computedSettings: { targetMDE: 0.1 } },
       ],
     },
   };
+  const metricGroups = [
+    { id: "mg_1", metrics: ["m2", "m3"] },
+  ] as unknown as Parameters<typeof snapshotMatchesExperimentPlan>[2];
+  const variations = [
+    { id: "var_a", key: "0", name: "Control" },
+    { id: "var_b", key: "1", name: "Variation" },
+  ];
   const experiment = {
-    goalMetrics: ["m2", "m1"],
-    variations: [{ id: "0" }, { id: "1" }],
+    goalMetrics: ["mg_1", "m1"],
+    variations,
+    phases: [{ variations: [] }],
     decisionFrameworkSettings: {
       decisionFrameworkMetricOverrides: [{ id: "m1", targetMDE: 0.05 }],
     },
-  };
+  } as unknown as Parameters<typeof snapshotMatchesExperimentPlan>[0];
 
   it("accepts the plan the snapshot was computed for", () => {
-    expect(snapshotMatchesExperimentPlan(experiment, snapshot)).toBe(true);
+    expect(
+      snapshotMatchesExperimentPlan(experiment, snapshot, metricGroups),
+    ).toBe(true);
     // A metric with no override on the experiment is not compared.
     expect(
       snapshotMatchesExperimentPlan(
         { ...experiment, decisionFrameworkSettings: {} },
         snapshot,
+        metricGroups,
       ),
     ).toBe(true);
   });
@@ -296,17 +310,28 @@ describe("snapshotMatchesExperimentPlan", () => {
   it("rejects a snapshot from before the plan changed", () => {
     expect(
       snapshotMatchesExperimentPlan(
-        { ...experiment, goalMetrics: ["m1", "m2", "m3"] },
+        { ...experiment, goalMetrics: ["mg_1", "m1", "m4"] },
         snapshot,
+        metricGroups,
       ),
+    ).toBe(false);
+    // The group gained a metric since the snapshot.
+    expect(
+      snapshotMatchesExperimentPlan(experiment, snapshot, [
+        { id: "mg_1", metrics: ["m2", "m3", "m4"] },
+      ] as unknown as typeof metricGroups),
     ).toBe(false);
     expect(
       snapshotMatchesExperimentPlan(
         {
           ...experiment,
-          variations: [{ id: "0" }, { id: "1" }, { id: "2" }],
+          variations: [
+            ...variations,
+            { id: "var_c", key: "2", name: "Variation 2" },
+          ],
         },
         snapshot,
+        metricGroups,
       ),
     ).toBe(false);
     expect(
@@ -318,6 +343,7 @@ describe("snapshotMatchesExperimentPlan", () => {
           },
         },
         snapshot,
+        metricGroups,
       ),
     ).toBe(false);
   });

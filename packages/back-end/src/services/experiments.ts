@@ -7190,6 +7190,9 @@ export async function getExperimentAnalysisSummary({
   const scheduleProgress = getExperimentScheduleProgress(
     experiment,
     experimentSnapshot,
+    experiment.statusUpdateSchedule?.endCondition?.type === "powered"
+      ? await context.models.metricGroups.getAll()
+      : [],
   );
   if (scheduleProgress) {
     analysisSummary.scheduleProgress = scheduleProgress;
@@ -7202,6 +7205,9 @@ export async function getExperimentAnalysisSummary({
 export function getExperimentScheduleProgress(
   experiment: ExperimentInterface,
   experimentSnapshot: ExperimentSnapshotInterface,
+  // Needed to compare goal metrics the way the snapshot stores them; only
+  // read for a `powered` end.
+  metricGroups: MetricGroupInterface[],
   now = new Date(),
 ): ScheduleProgress | null {
   const schedule = experiment.statusUpdateSchedule;
@@ -7210,10 +7216,9 @@ export function getExperimentScheduleProgress(
   // A powered estimate from a snapshot of a different plan (a goal metric
   // added, a target lowered while the refresh ran) says nothing about this
   // one: unknown, never met.
-  const planMatches = snapshotMatchesExperimentPlan(
-    experiment,
-    experimentSnapshot,
-  );
+  const planMatches =
+    schedule.endCondition.type !== "powered" ||
+    snapshotMatchesExperimentPlan(experiment, experimentSnapshot, metricGroups);
 
   const unitsCollected =
     getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
