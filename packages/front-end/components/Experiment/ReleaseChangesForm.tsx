@@ -7,6 +7,7 @@ import {
 import { getLatestPhaseVariations } from "shared/experiments";
 import React, { useEffect, useMemo } from "react";
 import clsx from "clsx";
+import { Box, Flex } from "@radix-ui/themes";
 import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import { BsCheckCircle, BsExclamationCircle } from "react-icons/bs";
 import { PiArrowSquareOut, PiLightbulb } from "react-icons/pi";
@@ -144,7 +145,7 @@ export default function ReleaseChangesForm({
         }}
         sort={false}
         isSearchable={false}
-        formatOptionLabel={({ value, label }) => {
+        formatOptionLabel={({ value, label }, { context }) => {
           const requiresStickyBucketing =
             !isBandit &&
             (value === "same-phase-sticky" ||
@@ -154,34 +155,51 @@ export default function ReleaseChangesForm({
               changeType !== "phase"
             : value === recommendedRolloutData.recommendedReleasePlan;
           const disabled = requiresStickyBucketing && !usingStickyBucketing;
+          // The phase, over what happens to its traffic. In the field, a line
+          // each, cut short; in the menu, in full.
+          const inField = context === "value";
+          const [phase, ...rest] = label.split(", ");
+          const traffic = rest.join(", ");
           return (
-            <div
-              className={clsx({
-                "cursor-disabled": disabled,
-              })}
+            <Box
+              py={inField ? "2" : undefined}
+              className={clsx({ "cursor-disabled": disabled })}
+              style={disabled ? { opacity: 0.5 } : undefined}
             >
-              <span style={{ opacity: disabled ? 0.5 : 1 }}>{label} </span>
-              {requiresStickyBucketing && (
-                <Tooltip
-                  body={`${
-                    usingStickyBucketing ? "Uses" : "Requires"
-                  } Sticky Bucketing`}
-                  className="mr-2"
-                >
-                  <span className="text-info small ml-2">
-                    (Sticky Bucketing)
-                  </span>
-                </Tooltip>
-              )}
-              {recommended && (
-                <span
-                  className="text-muted uppercase-title float-right position-relative"
-                  style={{ top: 3 }}
-                >
-                  recommended
-                </span>
-              )}
-            </div>
+              <Flex align="center" gapX="2" wrap="wrap">
+                <Text weight="semibold" truncate={inField}>
+                  {phase}
+                </Text>
+                {requiresStickyBucketing && (
+                  <Tooltip
+                    body={`${
+                      usingStickyBucketing ? "Uses" : "Requires"
+                    } Sticky Bucketing`}
+                  >
+                    <Text size="sm" color="text-mid" whiteSpace="nowrap">
+                      Sticky Bucketing
+                    </Text>
+                  </Tooltip>
+                )}
+                {recommended && (
+                  <Box ml="auto">
+                    <Text
+                      size="sm"
+                      color="text-low"
+                      textTransform="uppercase"
+                      whiteSpace="nowrap"
+                    >
+                      Recommended
+                    </Text>
+                  </Box>
+                )}
+              </Flex>
+              {traffic ? (
+                <Text as="div" color="text-mid" truncate={inField}>
+                  {traffic.charAt(0).toUpperCase() + traffic.slice(1)}
+                </Text>
+              ) : null}
+            </Box>
           );
         }}
       />
