@@ -887,16 +887,15 @@ pre {
     ):not(:has(.details-aside)) {
     display: none !important;
   }
-  .details-title-buttons {
-    flex: 1 1 100%;
-    justify-content: flex-end;
-    margin-right: 0 !important;
-    border-right: 0 !important;
-  }
   // On a phone, buttons span their row, sharing it evenly; links and text-only
   // ghost buttons keep their size. Each wrapper on the way to a button grows
-  // too. Wider, they'd stretch oddly far, so they keep their size.
+  // too. Wider, they keep their size, the title's beside the name.
   @media (max-width: 479px) {
+    .details-title-buttons {
+      flex: 1 1 100%;
+      margin-right: 0 !important;
+      border-right: 0 !important;
+    }
     .phone-full-width-buttons {
       :has(.rt-BaseButton:not(.rt-variant-ghost)) {
         display: flex;

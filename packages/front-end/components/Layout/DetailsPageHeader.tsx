@@ -75,8 +75,9 @@ export function DetailsPageTitleBar({
   children?: ReactNode;
 }) {
   const titleBarRef = useStackedTitleBar();
-  const narrow = useMediaQuery("(max-width: 767px)");
-  const lineBadges = narrow && badges ? badges : null;
+  // A phone's own layout; wider, even narrow, the title lays out as on desktop.
+  const phone = useMediaQuery("(max-width: 479px)");
+  const lineBadges = phone && badges ? badges : null;
   return (
     <PageBleed
       // Its background, which the app header over it takes too (global.scss).
@@ -129,7 +130,7 @@ export function DetailsPageTitleBar({
               changed={nameChanged}
               onRenamingChange={onRenamingChange}
             >
-              {badges && !narrow ? <TitleBadges>{badges}</TitleBadges> : null}
+              {badges && !phone ? <TitleBadges>{badges}</TitleBadges> : null}
             </EditableTitle>
           </Flex>
           {actions || aside || lineBadges ? (
@@ -141,7 +142,7 @@ export function DetailsPageTitleBar({
               gapY={lineBadges ? "3" : "2"}
               className="details-title-side"
               minHeight={lineBadges ? undefined : "var(--space-6)"}
-              {...(lineBadges || (narrow && actions)
+              {...(lineBadges || (phone && actions)
                 ? // Always under the title on a phone, the badges' line above
                   // the buttons, which span it.
                   { flexBasis: "100%", minWidth: "0" }
@@ -203,7 +204,7 @@ export function DetailsPageTitleBar({
                   ) : null}
                 </Flex>
               ) : aside ? (
-                <Flex align="center" minWidth="0">
+                <Flex align="center" minWidth="0" className="details-aside">
                   {aside}
                 </Flex>
               ) : null}
