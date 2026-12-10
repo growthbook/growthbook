@@ -24,6 +24,7 @@ import {
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import {
   getLatestDimensionSlicesByQuery,
+  getDimensionSlicesById,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
@@ -135,20 +136,27 @@ export const postDimensionValuesCancel = async (
     (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
       "running"
   ) {
+    // Marked first, so a run still starting either sees it and stops itself,
+    // or has saved its queries by the time they're read below
+    await updateDimensionSlices(latest, { cancelledAt: new Date() });
     const integration = await getIntegrationFromDatasourceId(
       context,
       datasource.id,
       true,
     );
-    const runner = new DimensionSlicesQueryRunner(context, latest, integration);
+    const current =
+      (await getDimensionSlicesById(context.org.id, latest.id)) ?? latest;
+    const runner = new DimensionSlicesQueryRunner(
+      context,
+      current,
+      integration,
+    );
     await runner.cancelQueries();
     // A cancelled run keeps no queries, like one that just started, so
-    // cancelledAt is what marks it as stopped. A run still starting has no
-    // queries to stop yet; the refresh request checks cancelledAt once it has.
-    await updateDimensionSlices(latest, {
+    // cancelledAt is what marks it as stopped
+    await updateDimensionSlices(current, {
       queries: [],
       error: DIMENSION_VALUES_CANCELLED,
-      cancelledAt: new Date(),
     });
   }
   res.status(200).json({ status: 200 });
