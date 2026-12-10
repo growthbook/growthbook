@@ -592,7 +592,7 @@ const MetricsSelector: FC<{
     requireDatasource,
   ]);
 
-  const usage = useMetricUsage();
+  const { usage } = useMetricUsage();
   // Official first, then most used, then by name. Re-sorts once usage loads.
   const sortedOptions = useMemo(
     () => [...filteredOptions].sort(compareMetricOptions(usage)),

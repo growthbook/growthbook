@@ -79,7 +79,7 @@ const MetricSelector: FC<
     getFactTableById,
     getDatasourceById,
   } = useDefinitions();
-  const usage = useMetricUsage();
+  const { usage } = useMetricUsage();
 
   // Keep an archived selection as an option so it still displays.
   const selectedId = selectProps.value;

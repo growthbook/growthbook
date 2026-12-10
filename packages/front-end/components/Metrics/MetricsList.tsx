@@ -56,6 +56,8 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import Text from "@/ui/Text";
+import Callout from "@/ui/Callout";
+import Button from "@/ui/Button";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import { useMetricUsage } from "@/services/metrics";
 import MetricForm from "@/components/Metrics/MetricForm";
@@ -431,7 +433,7 @@ const MetricsList = (): React.ReactElement => {
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
 
-  const usage = useMetricUsage();
+  const { usage, error: usageError, mutate: mutateUsage } = useMetricUsage();
 
   const showOfficial = hasOfficialItem(combinedMetrics);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
@@ -716,6 +718,25 @@ const MetricsList = (): React.ReactElement => {
           <strong>Metric Groups</strong> help you organize and manage your
           metrics at scale.
         </PremiumCallout>
+      ) : null}
+      {usageError ? (
+        <Callout
+          status="error"
+          size="sm"
+          contentAlign="center"
+          mb="2"
+          action={
+            <Button
+              color="inherit"
+              variant="soft"
+              onClick={() => mutateUsage()}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Couldn&apos;t load how many experiments use each metric.
+        </Callout>
       ) : null}
       <Table variant="list" stickyHeader roundedCorners className="appbox">
         <TableHeader>

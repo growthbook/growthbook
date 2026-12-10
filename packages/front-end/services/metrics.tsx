@@ -46,17 +46,18 @@ import useApi from "@/hooks/useApi";
 
 export type MetricUsageMap = Map<string, MetricUsageSummary>;
 
-// Usage of each metric across the experiments the viewer can read. Null while
-// loading or on error. A metric missing from the map is unused.
-export function useMetricUsage(): MetricUsageMap | null {
-  const { data } = useApi<{ metricUsage: MetricUsageSummary[] }>(
-    "/metrics/usage",
-    { autoRevalidate: false },
-  );
-  return useMemo(
+// Usage of each metric and Metric Group across the experiments the viewer can
+// read. `usage` is null while loading or on error. An id missing from the map
+// is unused.
+export function useMetricUsage() {
+  const { data, error, mutate } = useApi<{
+    metricUsage: MetricUsageSummary[];
+  }>("/metrics/usage", { autoRevalidate: false });
+  const usage: MetricUsageMap | null = useMemo(
     () => (data ? new Map(data.metricUsage.map((u) => [u.metricId, u])) : null),
     [data],
   );
+  return { usage, error, mutate };
 }
 
 // Official metrics first, then the most used, then by name.
