@@ -90,7 +90,7 @@ export default function ProjectModal({
         {...form.register("description")}
       />
       <MultiSelectField
-        label="Default environments on flag detail pages"
+        label="Default environments on Feature Flag detail pages"
         placeholder="All environments"
         helpText="Leave empty to show all applicable environments."
         value={form.watch("defaultVisibleFeatureEnvironments") ?? []}
