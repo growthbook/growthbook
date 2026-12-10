@@ -195,7 +195,7 @@ We use power analysis described above, except we substitute $\tilde{\sigma}^{2}$
 ### Bayesian power
 
 For Bayesian power analysis, we let users specify the prior distribution of the treatment effect.
-We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0.
+We then estimate Bayesian power, which is the probability that the $(1 - \alpha)$ credible interval does not contain 0. The power calculator sets $\alpha = 2(1 - c)$ for a chance to win threshold $c$, because a variation's chance to win exceeds $c$ exactly when its equal-tailed $(2c - 1)$ credible interval lies entirely above 0. For example, a 95% threshold uses a 90% credible interval ($\alpha = 0.1$).
 
 We assume a conjugate normal-normal model, as follows:
 
