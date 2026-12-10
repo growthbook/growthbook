@@ -154,14 +154,18 @@ jobs:
           else
             how="The description is too long for the link, so paste it in from below."
           fi
+          # The description quotes merged PRs, so the fence is one backtick longer than any run of them in it.
+          # Nothing in the description can then close the block early and render as part of the summary.
+          fence=$(awk '{ s = $0; while (match(s, /`+/)) { if (RLENGTH > m) m = RLENGTH; s = substr(s, RSTART + RLENGTH) } }
+            END { for (n = (m < 3 ? 3 : m) + 1; n > 0; n--) printf "`" }' "$RUNNER_TEMP/body.md")
           {
             echo "### Open the backport PR"
             echo
             echo "[Open \"$title\" into \`release/$LINE\`]($url). $how"
             echo
-            echo '````markdown'
+            echo "${fence}markdown"
             cat "$RUNNER_TEMP/body.md"
-            echo '````'
+            echo "$fence"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::Pushed $BRANCH. Open its PR into release/$LINE from the link in this run's summary."
 
