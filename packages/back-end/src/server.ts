@@ -73,14 +73,12 @@ process.on("SIGINT", async () => {
   onClose();
 });
 function onClose() {
-  // Take no new jobs and let running jobs and queries finish; stop() then unlocks any left for another server
+  // Take no new jobs and let running ones finish; stop() then unlocks any left for another server
   const agenda = getAgendaInstance();
-  const drained = Promise.race([
-    Promise.all([agenda.drain(), waitForActiveQueryRunners()]).then(() => true),
-    new Promise<false>((resolve) =>
-      setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
-    ),
-  ]);
+  const jobsDrained = agenda.drain();
+  const deadline = new Promise<false>((resolve) =>
+    setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
+  );
 
   // stop Express server
   server.close(async () => {
@@ -89,10 +87,12 @@ function onClose() {
     // Cleanup GrowthBook client
     destroyGrowthBookClient();
 
-    logger.info(
-      { drained: await drained },
-      "Done waiting for running jobs and queries",
-    );
+    // Only now, so runners started by requests in flight at SIGTERM are waited for too
+    const drained = await Promise.race([
+      Promise.all([jobsDrained, waitForActiveQueryRunners()]).then(() => true),
+      deadline,
+    ]);
+    logger.info({ drained }, "Done waiting for running jobs and queries");
     await agenda.stop();
     logger.info("Agenda closed");
 
