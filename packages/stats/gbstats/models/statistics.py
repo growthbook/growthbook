@@ -5,7 +5,7 @@ from typing import Optional, Union, List, Tuple
 import numpy as np
 import scipy.stats
 from pydantic.dataclasses import dataclass
-from gbstats.utils import variance_of_ratios, weighted_covariance
+from gbstats.utils import variance_of_ratios
 
 RELATIVE_VARIANCE_ZERO_TOL = float(np.sqrt(np.finfo(np.float64).eps))
 
@@ -671,6 +671,22 @@ def reverse_switchback_covariance(cov: np.ndarray) -> np.ndarray:
     return lmap.dot(cov).dot(lmap.T)
 
 
+def combine_independent_switchback_covariance(
+    *,
+    covariances: np.ndarray,
+    weights: np.ndarray,
+) -> np.ndarray:
+    """Covariance of an n_users-weighted mean of independent switchback strata.
+    Cov(mu_bar) = sum_k w_k^2 * Sigma_k.
+    """
+    w = np.asarray(weights, dtype=float)
+    total = float(w.sum())
+    if total <= 0:
+        raise ValueError("Switchback stratum weights must sum to a positive value.")
+    w_norm = w / total
+    return np.tensordot(w_norm**2, np.asarray(covariances, dtype=float), axes=(0, 0))
+
+
 @dataclass(frozen=True)
 class SwitchbackMeanStatistic(Statistic):
     """Mean-type switchback estimator carried straight from SQL."""
@@ -746,8 +762,8 @@ class SwitchbackMeanStatistic(Statistic):
             ]
         )
 
-        joint_cov = weighted_covariance(
-            means=means, covariances=covariances, weights=users_array
+        joint_cov = combine_independent_switchback_covariance(
+            covariances=covariances, weights=users_array
         )
 
         control_mean = float(np.average(means[:, 0], weights=users_array))
@@ -961,8 +977,8 @@ class SwitchbackRatioStatistic(Statistic):
 
         covariances = np.array([s._covariance_matrix() for s in (self, other)])
 
-        joint_cov = weighted_covariance(
-            means=means, covariances=covariances, weights=users_array
+        joint_cov = combine_independent_switchback_covariance(
+            covariances=covariances, weights=users_array
         )
 
         numerator_control_mean = float(np.average(means[:, 0], weights=users_array))

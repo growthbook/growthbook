@@ -703,44 +703,50 @@ class TestSwitchbackOverallGuard(TestCase):
         assert isinstance(variation, FrequentistVariationResponse)
         self.assertTrue(variation.realizedSettings.postStratificationApplied)
 
-    def test_user_switchback_overall_combines_without_post_stratification(self):
-        # With post-stratification disabled (the AnalysisSettings default), a
-        # user switchback overall still accepts its dimension strata but folds
-        # them into one block via the summable statistic's __add__ instead of
-        # post-stratifying. The result matches the directly-combined block.
+    def test_cluster_switchback_overall_rejects_dim_unit_rows(self):
+        # A cluster switchback must run its overall as a dimensionless query so
+        # the single cluster-robust block is reported as-is. Combining disjoint
+        # strata here would only be valid if the dimension were nested within
+        # the clustering unit (it generally is not for a sub-unit dimension like
+        # browser), so dimension-bearing rows on the overall are rejected rather
+        # than silently folded with sum_k w_k^2 Sigma_k.
         results = process_single_metric(
             rows=_mean_rows("dim_unit_region"),  # type: ignore
             metric=_switchback_mean_metric(),
-            analyses=[_switchback_analysis(post_stratification_enabled=False)],
+            analyses=[
+                _switchback_analysis(
+                    is_cluster_experiment=True,
+                    post_stratification_enabled=False,
+                )
+            ],
         )
         analysis_result = results.analyses[0]
-        self.assertIsNone(analysis_result.error)
-        self.assertEqual(len(analysis_result.dimensions), 1)
-        dim = analysis_result.dimensions[0]
-        self.assertEqual(dim.dimension, "")
-        variation = dim.variations[1]
-        assert isinstance(variation, FrequentistVariationResponse)
-        self.assertFalse(variation.realizedSettings.postStratificationApplied)
+        self.assertIsNotNone(analysis_result.error)
+        assert analysis_result.error is not None
+        self.assertIn("parent query must be dimensionless", analysis_result.error)
 
-        combined = reduce(
-            operator.add,
-            [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
-        )
-        reference = switchback_moments_result(
-            [combined], relative=True, post_stratify=False
-        )
-        self.assertAlmostEqual(
-            variation.expected, reference.point_estimate, places=DECIMALS
-        )
-
-    def test_cluster_switchback_overall_combines_dim_unit(self):
-        # A cluster switchback is supported: unlike a non-switchback cluster
-        # overall (which rejects dimension-bearing rows), the switchback combine
-        # path folds the per-period strata via the summable statistic's __add__.
-        # Cluster experiments always run with post-stratification off, so the
-        # overall matches the directly-combined block, not a post-stratified one.
+    def test_cluster_switchback_overall_accepts_dimensionless_rows(self):
+        # The production path: the parent query is dimensionless, so the engine
+        # receives a single cluster-robust block and reports it without any
+        # cross-strata combine.
+        rows = [
+            {
+                "variation": variation,
+                "users": MEAN_STRATA[0]["n_users"],
+                "n_clusters": MEAN_STRATA[0]["n_users"],
+                "main_sum": MEAN_STRATA[0]["control_mean"] * MEAN_STRATA[0]["n_users"],
+                "control_mean": MEAN_STRATA[0]["control_mean"],
+                "treatment_mean": MEAN_STRATA[0]["treatment_mean"],
+                "effect": MEAN_STRATA[0]["effect"],
+                "control_mean_cov": MEAN_STRATA[0]["control_mean_cov"],
+                "treatment_mean_cov": MEAN_STRATA[0]["treatment_mean_cov"],
+                "effect_cov": MEAN_STRATA[0]["effect_cov"],
+                "effect_control_mean_cov": MEAN_STRATA[0]["effect_control_mean_cov"],
+            }
+            for variation in ("0", "1")
+        ]
         results = process_single_metric(
-            rows=_mean_rows("dim_unit_region"),  # type: ignore
+            rows=rows,  # type: ignore
             metric=_switchback_mean_metric(),
             analyses=[
                 _switchback_analysis(
@@ -758,15 +764,104 @@ class TestSwitchbackOverallGuard(TestCase):
         assert isinstance(variation, FrequentistVariationResponse)
         self.assertFalse(variation.realizedSettings.postStratificationApplied)
 
+        reference = switchback_moments_result(
+            [_mean_stratum_stat(MEAN_STRATA[0], is_baseline=False)],
+            relative=True,
+            post_stratify=False,
+        )
+        self.assertAlmostEqual(
+            variation.expected, reference.point_estimate, places=DECIMALS
+        )
+
+
+class TestSwitchbackIndependentStratumCombine(TestCase):
+    """Folding disjoint strata (post_stratify=False, always for cluster
+    switchbacks) must combine the independent mean estimators as
+    sum_k w_k^2 Sigma_k, not the mixture law of total covariance
+    (sum_k w_k Sigma_k + between-strata spread of the means)."""
+
+    def test_mean_add_uses_squared_weight_covariance(self):
         combined = reduce(
             operator.add,
             [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
         )
-        reference = switchback_moments_result(
-            [combined], relative=True, post_stratify=False
-        )
+        total = sum(b["n_users"] for b in MEAN_STRATA)
+        w = [b["n_users"] / total for b in MEAN_STRATA]
+        for attr in (
+            "control_mean_cov",
+            "treatment_mean_cov",
+            "effect_cov",
+            "effect_control_mean_cov",
+        ):
+            expected = sum(wi**2 * b[attr] for wi, b in zip(w, MEAN_STRATA))
+            self.assertAlmostEqual(getattr(combined, attr), expected, places=DECIMALS)
+        # The folded means stay the n_users-weighted averages.
         self.assertAlmostEqual(
-            variation.expected, reference.point_estimate, places=DECIMALS
+            combined.control_mean,
+            sum(wi * b["control_mean"] for wi, b in zip(w, MEAN_STRATA)),
+            places=DECIMALS,
+        )
+
+    def test_mean_add_does_not_add_between_strata_spread(self):
+        # The strata means differ (10 vs 20), so a law-of-total-covariance fold
+        # would inject a large between term. Guard against that regression: the
+        # combined control-mean variance must stay below the smallest single
+        # stratum variance (shrinks with more data), never balloon past it.
+        combined = reduce(
+            operator.add,
+            [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
+        )
+        self.assertLess(
+            combined.control_mean_cov,
+            min(b["control_mean_cov"] for b in MEAN_STRATA),
+        )
+
+    def test_ratio_add_uses_squared_weight_covariance(self):
+        strata = [
+            SwitchbackRatioStatistic(
+                n=int(b["n_users"]),
+                n_users=int(b["n_users"]),
+                is_baseline=False,
+                **RATIO_BLOCK,
+            )
+            for b in MEAN_STRATA
+        ]
+        combined = reduce(operator.add, strata)
+        total = sum(b["n_users"] for b in MEAN_STRATA)
+        w = [b["n_users"] / total for b in MEAN_STRATA]
+        sq = sum(wi**2 for wi in w)
+        # Every stratum shares RATIO_BLOCK, so each combined covariance entry is
+        # (sum_k w_k^2) times the shared value.
+        for attr in (
+            "numerator_control_mean_cov",
+            "numerator_effect_cov",
+            "denominator_control_mean_cov",
+            "denominator_effect_cov",
+            "numerator_effect_numerator_control_mean_cov",
+            "numerator_control_mean_denominator_control_mean_cov",
+            "numerator_control_mean_denominator_effect_cov",
+            "numerator_effect_denominator_control_mean_cov",
+            "numerator_effect_denominator_effect_cov",
+            "denominator_effect_denominator_control_mean_cov",
+        ):
+            self.assertAlmostEqual(
+                getattr(combined, attr), sq * RATIO_BLOCK[attr], places=DECIMALS
+            )
+
+    def test_folded_se_matches_independent_combination(self):
+        # End-to-end: the folded standard error equals the one implied by the
+        # sum_k w_k^2 Sigma_k combination, not an inflated law-of-total-cov SE.
+        folded = switchback_moments_result(
+            [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
+            relative=False,
+            post_stratify=False,
+        )
+        total = sum(b["n_users"] for b in MEAN_STRATA)
+        w = [b["n_users"] / total for b in MEAN_STRATA]
+        effect_cov = sum(wi**2 * b["effect_cov"] for wi, b in zip(w, MEAN_STRATA))
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        self.assertAlmostEqual(
+            folded.standard_error, np.sqrt(effect_cov) * factor, places=DECIMALS
         )
 
 
