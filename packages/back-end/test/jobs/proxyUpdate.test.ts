@@ -195,8 +195,11 @@ beforeAll(async () => {
     auditUser: { type: "api_key", apiKey: "key_test" },
     role: "admin",
   });
-  agenda = new Agenda({ backend: new MongoBackend({ mongo: getMongoDb() }) });
-  await agenda.ready; // else its index build can outlive the connection
+  // The test runs processors directly, so agenda needs no index
+  agenda = new Agenda({
+    backend: new MongoBackend({ mongo: getMongoDb(), ensureIndex: false }),
+  });
+  await agenda.ready;
   const define = jest.spyOn(agenda, "define");
   const on = jest.spyOn(agenda, "on");
   addProxyUpdateJob(agenda);
