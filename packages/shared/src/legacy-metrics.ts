@@ -683,6 +683,30 @@ function keepsDistinct(member: ParsedLegacyMetric, exprs: Iterable<string>) {
   return [...exprs].every((expr) => own.has(expr));
 }
 
+// Calls that take text or a date. One that is missing here only costs the
+// DISTINCT metrics that filter with it a table of their own
+const TEXT_CALLS =
+  "LOWER|UPPER|TRIM|DATE|TO_DATE|REGEXP_CONTAINS|REGEXP_LIKE|STARTS_WITH|ENDS_WITH";
+const COMPARED_BEFORE = new RegExp(
+  `^(NOT\\s+)?((${TEXT_CALLS})\\s*\\(\\s*)*$`,
+  "i",
+);
+const COMPARED_AFTER = /^\s*([,)=<>]|!=|(NOT\s+)?(IN|LIKE|ILIKE|BETWEEN)\b)/i;
+
+// DISTINCT compares every column in the table, and not every warehouse can
+// compare a JSON document or an array. A plain column that a member reads some
+// other way than comparing it, or a call that takes text, may be one, so its
+// filter has to be the table's: shared by the other
+function mayNotCompare(member: SqlShape, other: SqlShape): boolean {
+  return member.filters.some(
+    ({ around, rowFilter, key }) =>
+      around &&
+      bareColumnName(rowFilter.column ?? "") !== null &&
+      !(COMPARED_BEFORE.test(around[0]) && COMPARED_AFTER.test(around[1])) &&
+      !other.filters.some((g) => g.key === key),
+  );
+}
+
 // Keywords as the parser writes them back, which say nothing in a name
 const SQL_WORDS = new Set(
   "SELECT FROM WHERE AS AND OR NOT IN IS NULL LIKE CASE WHEN THEN ELSE END CAST UNNEST".split(
@@ -1328,7 +1352,14 @@ export function groupLegacyMetricsIntoFactTables(
           ) &&
           g.members.every((m) => {
             const exprs = [...tableExprs(m, member), ...tableExprs(member, m)];
-            return keepsDistinct(m, exprs) && keepsDistinct(member, exprs);
+            return (
+              keepsDistinct(m, exprs) &&
+              keepsDistinct(member, exprs) &&
+              !(
+                (m.dedupe || member.dedupe) &&
+                (mayNotCompare(m, member) || mayNotCompare(member, m))
+              )
+            );
           }),
       );
       if (!group) {

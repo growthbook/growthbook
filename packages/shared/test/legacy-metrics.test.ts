@@ -2036,6 +2036,40 @@ describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
     expect(again.groups.map((g) => g.existing)).toEqual([true]);
   });
 
+  it("keeps a column that may not compare out of a DISTINCT table", () => {
+    const tables = (distinct: string, where: (value: string) => string) =>
+      convert(
+        ["pro", "team"].map((value) =>
+          legacy(
+            value,
+            `SELECT ${distinct}user_id, ts AS timestamp FROM events WHERE ${where(value)}`,
+            { type: "binomial" },
+          ),
+        ),
+        "bigquery",
+      ).groups.map((g) => g.factTable.sql);
+    const json = (value: string) => `json_value(props, '$.plan') = '${value}'`;
+    const shared = (distinct: string, column: string) => [
+      `SELECT ${distinct}\n  user_id,\n  ts AS timestamp,\n  ${column}\nFROM events`,
+    ];
+
+    expect(tables("", json)).toEqual(shared("", "props"));
+    // `props` may be a JSON document, which BigQuery cannot compare
+    expect(tables("DISTINCT ", json)).toEqual(
+      ["pro", "team"].map(
+        (value) =>
+          `SELECT DISTINCT \n  user_id,\n  ts AS timestamp\nFROM events\nWHERE (${json(value)})`,
+      ),
+    );
+    // Text can be compared
+    expect(
+      tables(
+        "DISTINCT ",
+        (value) => `regexp_contains(lower(plan), r'${value}')`,
+      ),
+    ).toEqual(shared("DISTINCT ", "plan"));
+  });
+
   it("gives a predicate on any other variable a table of its own", () => {
     const select =
       "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
