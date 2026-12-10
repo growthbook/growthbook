@@ -97,7 +97,12 @@ async function insertDataSource(
 
 async function insertDimension(
   id: string,
-  fields: { projects?: string[]; precompute?: boolean; userIdType?: string },
+  fields: {
+    projects?: string[];
+    precompute?: boolean;
+    userIdType?: string;
+    managedBy?: "api" | "config";
+  },
 ) {
   await createDimension({
     id,
@@ -569,6 +574,78 @@ describe("Data Source dimension settings REST endpoints", () => {
         (m: { dimension: string }) => m.dimension === "country",
       ).specifiedSlices,
     ).toEqual(["US", "CA"]);
+  });
+
+  it("derives a column's first values before confirming other flags", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      columns: [
+        { column: "country", precompute: false },
+        {
+          column: "browser",
+          assignmentQueries: [
+            { id: "eq_users", mode: "custom", values: ["chrome"] },
+          ],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(await precomputeByName()).toEqual({
+      country: false,
+      device: true,
+      browser: true,
+    });
+  });
+
+  it("lets API keys change pre-compute on API-managed SQL dimensions only", async () => {
+    contextFor("u_admin");
+    await insertDimension("dim_api", { managedBy: "api" });
+    await insertDimension("dim_config", { managedBy: "config" });
+
+    const res = await api.post(settingsPath, {
+      sqlDimensions: [
+        { dimensionId: "dim_api", precompute: true },
+        { dimensionId: "dim_config", precompute: true },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(
+      (res.body.details.errors as { path: string }[]).map((e) => e.path),
+    ).toEqual(["sqlDimensions[1].precompute"]);
+    expect(
+      (
+        await api.post(settingsPath, {
+          sqlDimensions: [{ dimensionId: "dim_api", precompute: true }],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await precomputeByName())["dim_api"]).toBe(true);
+  });
+
+  it("won't turn on applyWhenFinished for a refresh already running", async () => {
+    contextFor("u_admin");
+    await mongoose.connection.db!.collection("dimensionslices").insertOne({
+      id: "dimslice_running",
+      organization: org.id,
+      datasource: "ds_shared",
+      exposureQueryId: "eq_users",
+      runStarted: new Date(),
+      error: "",
+      queries: [],
+      results: [],
+    });
+
+    const res = await api.post(
+      "/api/v1/data-sources/ds_shared/top-values/refresh",
+      { assignmentQueryId: "eq_users", applyWhenFinished: true },
+    );
+
+    expect(res.status).toBe(409);
+    const run = await getDimensionSlicesById(org.id, "dimslice_running");
+    expect(run?.applyWhenFinished).toBeFalsy();
   });
 
   it("refuses changes the caller can't edit", async () => {

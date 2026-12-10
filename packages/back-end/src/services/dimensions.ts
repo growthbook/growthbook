@@ -30,6 +30,7 @@ import {
   getDimensionsWithSpecifiedSlices,
   getExperimentDimensionKey,
   getExposureQueryDimensions,
+  applyDerivedExposureDimensionSettings,
   getLatestPhaseVariations,
   parseDimensionId,
   syncExposureDimensionSettingsWithSavedValues,
@@ -80,6 +81,7 @@ import {
 } from "back-end/src/models/DimensionSlicesModel";
 import {
   BadRequestError,
+  ConflictError,
   InvalidDimensionChangesError,
   NotFoundError,
 } from "back-end/src/util/errors";
@@ -912,7 +914,11 @@ export async function planDimensionConfig(
       return;
     }
     if (!!dimension.precompute === precompute) return;
-    if (dimension.managedBy) {
+    // Matches updateDimension: API-managed ones are open to API keys
+    if (
+      dimension.managedBy === "config" ||
+      (dimension.managedBy === "api" && context.auditUser?.type !== "api_key")
+    ) {
       problems.push({
         key: id,
         message: `${dimension.name} is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"} and can't be changed here`,
@@ -1072,6 +1078,21 @@ export async function saveDimensionConfig(
   );
   throwFirstDimensionProblem(context, plan);
   await writeDimensionConfig(context, datasource, plan);
+}
+
+// The save runs as whoever started the refresh, once it has finished, so the
+// access it needs is checked when it's asked for
+export function assertCanApplyDimensionValuesRun(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  exposureQueryId: string,
+): void {
+  if (
+    !context.permissions.canUpdateDataSourceSettings(datasource) ||
+    !canUpdateExposureQueryById(context, datasource, exposureQueryId)
+  ) {
+    context.permissions.throwPermissionError();
+  }
 }
 
 function canUpdateExposureQueryById(
@@ -1509,6 +1530,9 @@ export async function startDimensionValuesRun(
     datasource,
     exposureQueryId,
   );
+  if (applyWhenFinished) {
+    assertCanApplyDimensionValuesRun(context, datasource, exposureQueryId);
+  }
 
   // One run per query at a time; a second click waits on the first
   const latest = (
@@ -1519,8 +1543,12 @@ export async function startDimensionValuesRun(
     (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
       "running"
   ) {
+    // Turning the save on for a run already going could miss its finish, and
+    // the save would run as whoever started it
     if (applyWhenFinished && !latest.applyWhenFinished) {
-      return updateDimensionSlices(latest, { applyWhenFinished: true });
+      throw new ConflictError(
+        "A refresh of this assignment query is already running. Once it finishes, save it with a `topValues` update that names its `runId`.",
+      );
     }
     return latest;
   }
@@ -1582,9 +1610,13 @@ export async function planDimensionSettings(
   }: { precompute: DimensionConfigSetting[]; values: DimensionValuesUpdate[] },
 ): Promise<DimensionSettingsPlan> {
   const valuesPlan = await planDimensionValues(context, datasource, values);
+  // Unconfirmed settings are derived from saved values, so derive them again
+  // from the new ones before any explicit flag confirms them
+  const settings = cloneDeep(valuesPlan.settings);
+  applyDerivedExposureDimensionSettings(settings);
   const configPlan = await planDimensionConfig(
     context,
-    { ...datasource, settings: valuesPlan.settings },
+    { ...datasource, settings },
     precompute,
   );
   return {

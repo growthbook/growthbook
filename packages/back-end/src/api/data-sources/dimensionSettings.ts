@@ -14,6 +14,7 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getDimensionSlicesById } from "back-end/src/models/DimensionSlicesModel";
 import {
+  assertCanApplyDimensionValuesRun,
   assertNoDimensionProblems,
   getDimensionValues,
   getDimensionValuesRunColumns,
@@ -196,9 +197,11 @@ export const postTopValuesRefresh = createApiRequestHandler(
   const applyWhenFinished = req.body.applyWhenFinished === true;
   const datasource = await getEditableDataSource(req.context, req.params.id);
   if (applyWhenFinished) {
-    if (!req.context.permissions.canUpdateDataSourceSettings(datasource)) {
-      req.context.permissions.throwPermissionError();
-    }
+    assertCanApplyDimensionValuesRun(
+      req.context,
+      datasource,
+      req.body.assignmentQueryId,
+    );
     await requireConfirmation(req.context, {
       actions: ["settings.dataSources"],
       summary: `Refresh and save Top Values on ${datasource.name}`,
