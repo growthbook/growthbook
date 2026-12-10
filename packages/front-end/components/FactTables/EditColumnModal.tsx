@@ -148,7 +148,10 @@ export default function EditColumnModal({
           }
         }
         if (canAutoSlice) data.isAutoSliceColumn = autoSlice;
-        if (canHaveTopValues) data.disableTopValues = !topValuesOn;
+        // Unchanged, it stays unset so a managed warehouse preset still applies
+        if (canHaveTopValues && topValuesOn === !!column.disableTopValues) {
+          data.disableTopValues = !topValuesOn;
+        }
         if (showLevels) {
           // Left empty on a new Auto Slice, the save loads the top values
           data.autoSlices = levels;

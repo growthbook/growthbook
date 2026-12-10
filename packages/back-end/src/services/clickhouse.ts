@@ -364,10 +364,13 @@ export async function syncManagedWarehouseIdentifiers(
         description: "",
         numberFormat: "",
         alwaysInlineFilter: dc.alwaysInlineFilter,
+        disableTopValues: dc.disableTopValues,
       });
       columnsMutated = true;
     } else if (existing.deleted) {
       existing.deleted = false;
+      // A saved setting wins over the preset
+      existing.disableTopValues ??= dc.disableTopValues;
       existing.dateUpdated = new Date();
       columnsMutated = true;
     }

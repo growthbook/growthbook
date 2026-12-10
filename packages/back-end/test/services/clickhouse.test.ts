@@ -269,6 +269,28 @@ describe("syncManagedWarehouseIdentifiers", () => {
     );
   });
 
+  it("turns top values off on preset columns it adds or restores", async () => {
+    const schema: SDKAttributeSchema = [
+      { property: "plan", datatype: "string" },
+    ];
+    const ft = makeManagedFactTable(schema, (cols) => {
+      cols.splice(
+        cols.findIndex((c) => c.column === "ip"),
+        1,
+      );
+      cols.find((c) => c.column === "event_uuid")!.deleted = true;
+    });
+    mockGetFactTableById.mockResolvedValue(ft);
+
+    await syncManagedWarehouseIdentifiers(context, schema);
+
+    const synced = getSyncedColumns();
+    expect(synced.find((c) => c.column === "ip")?.disableTopValues).toBe(true);
+    expect(
+      synced.find((c) => c.column === "event_uuid")?.disableTopValues,
+    ).toBe(true);
+  });
+
   it("saves pending settings in the same write as the identifiers they produce", async () => {
     mockGetFactTableById.mockResolvedValue(null);
 
