@@ -116,7 +116,8 @@ export type DimensionValuesQuery = {
   source: DimensionValuesSource;
   name: string;
   identifierTypes: string[];
-  // When the run the saved values came from started
+  // The run the saved values came from, and when it started
+  savedRunId: string | null;
   lastUpdated: Date | null;
   // The most recent values run, whether or not it was applied
   latestRun: {
@@ -371,6 +372,12 @@ const apiDimensionSettingsColumnValidator = z
             valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
             ),
+            runId: z
+              .string()
+              .nullable()
+              .describe(
+                "Read-only. For `topValues`, the refresh the values came from, or null if there's none. Always null for `custom`",
+              ),
             values: z
               .array(z.string())
               .describe(

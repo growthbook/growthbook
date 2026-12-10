@@ -1310,6 +1310,7 @@ export async function getDimensionValues(
       source: { type: "exposureQuery", id: q.id },
       name: q.name,
       identifierTypes: getExposureQueryIdentifierTypes(q),
+      savedRunId: applied?.id ?? null,
       lastUpdated: applied?.runStarted ?? null,
       latestRun:
         latest && status
@@ -1716,15 +1717,23 @@ export function toDimensionSettingsApiInterface(
           assignmentQueries: queries
             .filter((q) => (q.dimensions ?? []).includes(column))
             .map((q) => {
-              const entry = valuesQueries
-                .find((v) => v.source.id === q.id)
-                ?.dimensions.find((d) => d.column === column);
+              const valuesQuery = valuesQueries.find(
+                (v) => v.source.id === q.id,
+              );
+              const entry = valuesQuery?.dimensions.find(
+                (d) => d.column === column,
+              );
+              const valuesSource = entry?.mode ?? "topValues";
               return {
                 id: q.id,
                 postStratified: (q.postStratificationDimensions ?? []).includes(
                   key,
                 ),
-                valuesSource: entry?.mode ?? "topValues",
+                valuesSource,
+                runId:
+                  valuesSource === "topValues"
+                    ? (valuesQuery?.savedRunId ?? null)
+                    : null,
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
               };
