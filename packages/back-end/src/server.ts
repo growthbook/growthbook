@@ -67,13 +67,22 @@ process.on("SIGINT", async () => {
   logger.info("SIGINT signal received");
   onClose();
 });
-function onClose() {
+// The image's supervisor sends this for a memory-limit restart, which kills soon after
+process.on("SIGUSR2", async () => {
+  logger.info("SIGUSR2 signal received; shutting down without draining");
+  onClose(0);
+});
+function onClose(drainTimeoutMs = SHUTDOWN_DRAIN_TIMEOUT_MS) {
   // Take no new jobs and let running ones finish; stop() then unlocks any left for another server
   const agenda = getAgendaInstance();
   const jobsDrained = agenda.drain();
   const deadline = new Promise<false>((resolve) =>
-    setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
+    setTimeout(() => resolve(false), drainTimeoutMs),
   );
+  // Not after HTTP closes, which a long request can hold past the kill
+  const agendaStopped = Promise.race([jobsDrained, deadline])
+    .then(() => agenda.stop())
+    .then(() => logger.info("Agenda closed"));
 
   // stop Express server
   server.close(async () => {
@@ -85,8 +94,7 @@ function onClose() {
       deadline,
     ]);
     logger.info({ drained }, "Done waiting for running jobs and queries");
-    await agenda.stop();
-    logger.info("Agenda closed");
+    await agendaStopped;
 
     // Only after the drain, so drained work still sees loaded feature flags
     destroyGrowthBookClient();
