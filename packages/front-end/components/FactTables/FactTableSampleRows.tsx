@@ -60,35 +60,34 @@ function renderSampleCell(key: string, value: unknown) {
   return <TruncatedCell text={text} />;
 }
 
-// Click, Enter, or Space on a cut-off value shows all of it with a copy button
+// Click, Enter, or Space on a cut-off value shows all of it with a copy button.
+// Only cut-off cells get the popover, so the rest stay plain text.
 function TruncatedCell({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const truncated = useIsOverflowingAxis(ref, "x", true, text);
-  const [open, setOpen] = useState(false);
+  if (!truncated) {
+    return (
+      <span ref={ref} className={styles.cell}>
+        {text}
+      </span>
+    );
+  }
   return (
     <Popover
-      open={open && truncated}
-      onOpenChange={setOpen}
       side="bottom"
       align="start"
       trigger={
         <span
           ref={ref}
-          className={
-            truncated ? `${styles.cell} ${styles.clickable}` : styles.cell
-          }
-          role={truncated ? "button" : undefined}
-          tabIndex={truncated ? 0 : undefined}
-          aria-label={truncated ? `Show full value: ${text}` : undefined}
-          onKeyDown={
-            truncated
-              ? (e) => {
-                  if (e.key !== "Enter" && e.key !== " ") return;
-                  e.preventDefault();
-                  setOpen(true);
-                }
-              : undefined
-          }
+          className={`${styles.cell} ${styles.clickable}`}
+          role="button"
+          tabIndex={0}
+          aria-label={`Show full value: ${text}`}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.currentTarget.click();
+          }}
         >
           {text}
         </span>
