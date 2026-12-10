@@ -1,4 +1,5 @@
-import { MetricType } from "shared/types/metric";
+import { useMemo } from "react";
+import { MetricType, MetricUsageSummary } from "shared/types/metric";
 import {
   ColumnRef,
   FactTableDefinition,
@@ -41,6 +42,33 @@ import { formatByteSizeString, getNumberFormatDigits } from "shared/util";
 import { isRowFilterComplete } from "@/components/FactTables/rowFilterUtils";
 import { decimalToPercent } from "@/services/utils";
 import { getNewExperimentDatasourceDefaults } from "@/services/datasources";
+import useApi from "@/hooks/useApi";
+
+export type MetricUsageMap = Map<string, MetricUsageSummary>;
+
+// Usage of each metric across the experiments the viewer can read. Null while
+// loading or on error. A metric missing from the map is unused.
+export function useMetricUsage(): MetricUsageMap | null {
+  const { data } = useApi<{ metricUsage: MetricUsageSummary[] }>(
+    "/metrics/usage",
+    { autoRevalidate: false },
+  );
+  return useMemo(
+    () => (data ? new Map(data.metricUsage.map((u) => [u.metricId, u])) : null),
+    [data],
+  );
+}
+
+// Official metrics first, then the most used, then by name.
+export function compareMetricOptions(usage: MetricUsageMap | null) {
+  return (
+    a: { id: string; name: string; managedBy?: string },
+    b: { id: string; name: string; managedBy?: string },
+  ) =>
+    Number(!a.managedBy) - Number(!b.managedBy) ||
+    (usage?.get(b.id)?.usageCount ?? 0) - (usage?.get(a.id)?.usageCount ?? 0) ||
+    a.name.localeCompare(b.name);
+}
 
 export function duplicateFactMetric(
   metric: FactMetricInterface,
