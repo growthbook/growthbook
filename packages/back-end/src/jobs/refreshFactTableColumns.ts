@@ -118,9 +118,15 @@ export default async function (ag: Agenda) {
     queueScheduledFactTableColumnsRefreshes(),
   );
 
+  // Restarts keep the sweep's next run; a changed interval replaces the sweep
+  const repeatInterval = `${FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS} hours`;
+  await agenda.cancel({
+    name: QUEUE_JOB_NAME,
+    repeatInterval: { $ne: repeatInterval },
+  });
   const queueJob = agenda.create(QUEUE_JOB_NAME, {});
-  queueJob.unique({});
-  queueJob.repeatEvery(FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS + " hours");
+  queueJob.unique({ repeatInterval }, { insertOnly: true });
+  queueJob.repeatEvery(repeatInterval);
   await queueJob.save();
 }
 
