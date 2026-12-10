@@ -192,9 +192,9 @@ export default function NewDashboardPage() {
   const router = useRouter();
   const canUseBuilder = useDashboardBuilderEnabled();
 
+  if (!canUseBuilder) return <BlankDashboardPage />;
+  // Waits for the query, which says whether to skip the builder.
   if (!router.isReady) return null;
-  if (!canUseBuilder || router.query.blank !== undefined) {
-    return <BlankDashboardPage />;
-  }
+  if (router.query.blank !== undefined) return <BlankDashboardPage />;
   return <DashboardBuilderEmptyState />;
 }
