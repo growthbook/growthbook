@@ -159,7 +159,8 @@ export type ResultsTableProps = {
   oneSided?: boolean;
   sampleSizeFrom?: SampleSizeSource;
   redesign?: { showValue: boolean };
-  continuousRowRules?: boolean;
+  // Holds the dimension column to this width rather than letting it take
+  // what the graph has spare, for a table whose values are short.
   dimensionColumnMaxWidth?: number;
 };
 
@@ -253,7 +254,6 @@ export default function ResultsTable({
   oneSided = false,
   sampleSizeFrom,
   redesign,
-  continuousRowRules,
   dimensionColumnMaxWidth,
 }: ResultsTableProps) {
   // A baseline switch can leave every compared variation filtered out.
@@ -484,14 +484,14 @@ export default function ResultsTable({
   const filteredVariations = orderedVariations.filter(
     (v) => !variationFilter?.includes(v.index),
   );
-  // The redesign lays out by how many variations the experiment has, so
-  // filtering them never changes the table's shape.
-  const compactResults = redesign
-    ? variations.length <= 2
-    : filteredVariations.length <= 2;
-  // The redesign with 3+ variations: a row per compared variation, named in
+  const compactResults = filteredVariations.length <= 2;
+  // The redesign showing 3+ variations: a row per compared variation, named in
   // its own column beside the metric's.
   const rowsLayout = !!redesign && !compactResults;
+  // Filtered down to two, a 3+ variation table drops the variation column and
+  // the metric name takes its width, so the columns after it stay in place.
+  const variationFolded = !!redesign && compactResults && variations.length > 2;
+  const rowsWidths = rowsLayout || variationFolded;
   const dimensionColumn = !!redesign && tableRowAxis === "dimension";
   const leadColumnCount = (rowsLayout ? 1 : 0) + (dimensionColumn ? 1 : 0);
   const showValue = redesign?.showValue ?? true;
@@ -506,22 +506,23 @@ export default function ResultsTable({
       : ROW_HEIGHT;
   const headerHeight = redesign ? REDESIGN_HEADER_HEIGHT : 45;
   // Every column a layout adds narrows the ones beside it, unless the table
-  // fits them at full width (520 together) beside a comfortable graph.
+  // fits them at full width (520 together) beside a comfortable graph. Without
+  // the variation column (460) they narrow only to keep the graph's minimum.
   const crowded =
-    rowsLayout &&
     dimensionColumn &&
     showValue &&
-    leadAndGraphWidth < 520 + COMFORTABLE_GRAPH_WIDTH;
+    leadAndGraphWidth <
+      (rowsWidths ? 520 + COMFORTABLE_GRAPH_WIDTH : 460 + 200);
   // What a lead column may take from the graph: its width beyond `graphKeeps`.
   const graphSpare = (leadWidth: number, graphKeeps: number, most: number) =>
     Math.min(Math.max(leadAndGraphWidth - leadWidth - graphKeeps, 0), most);
   const variationColumnWidth = crowded ? 104 : 120;
-  const leadVariationWidth = rowsLayout ? variationColumnWidth : 0;
+  const leadVariationWidth = rowsWidths ? variationColumnWidth : 0;
   const baseLabelColumnWidth = !redesign
     ? 260
     : crowded
       ? 184
-      : dimensionColumn && !rowsLayout
+      : dimensionColumn && !rowsWidths
         ? 260
         : showValue || dimensionColumn
           ? 240
@@ -532,10 +533,15 @@ export default function ResultsTable({
     baseLabelColumnWidth +
     (!showValue && !dimensionColumn
       ? graphSpare(baseLabelColumnWidth + leadVariationWidth, 560, 200)
-      : 0);
-  const baseDimensionColumnWidth = crowded ? 128 : rowsLayout ? 160 : 200;
-  const fixedLeadWidth = labelColumnWidth + leadVariationWidth;
+      : 0) +
+    (variationFolded ? leadVariationWidth : 0);
+  const baseDimensionColumnWidth = crowded ? 128 : rowsWidths ? 160 : 200;
+  const fixedLeadWidth =
+    labelColumnWidth + (rowsLayout ? leadVariationWidth : 0);
   // Dimension values and the slices under them run long, so their column
+  // takes what the graph has beyond a comfortable width.
+  // A table whose values are short caps it instead, leaving that width to
+  // the graph.
   const dimensionColumnWidth = Math.min(
     baseDimensionColumnWidth +
       graphSpare(
@@ -987,6 +993,8 @@ export default function ResultsTable({
             v,
             j,
             firstOfVariation: k === 0,
+            // This variation's own row count, which is the whole group only
+            // when no row names the variations it belongs to.
             variationRowCount: values.length,
           }));
         },
@@ -1058,6 +1066,8 @@ export default function ResultsTable({
                 <tr
                   key={`${row.sliceId ?? ""}-${i}-${j}`}
                   className={clsx("results-variation-row", {
+                    // The overall result is what the values below it are
+                    // compared against, so it is not shaded as one of them.
                     [styles.dimensionRow]: !row.isOverallRow,
                     [styles.overallRow]: row.isOverallRow,
                     [styles.childRow]: row.isChildRow,
@@ -1160,7 +1170,6 @@ export default function ResultsTable({
           className={clsx("position-relative", {
             [styles.sectionCard]: !!redesign,
             [styles.spanningNames]: rowsLayout || dimensionColumn,
-            [styles.continuousRules]: continuousRowRules,
           })}
         >
           <div
@@ -1216,13 +1225,24 @@ export default function ResultsTable({
                               ) : null}
                               {headerVariation ? (
                                 // The cell pads its title 2px more than the
-                                // column labels this one lines up with.
-                                <Box ml="auto" pl="2" mb="-2px" minWidth="0">
-                                  <VariationLabel
-                                    number={headerVariation.index}
-                                    name={headerVariation.name}
-                                    size="sm"
-                                  />
+                                // column labels this one lines up with. Over
+                                // a folded variation column the chooser keeps
+                                // that column's place: its width, less the 4px
+                                // this cell's padding sets it further left.
+                                <Box
+                                  ml="auto"
+                                  pl="2"
+                                  mb="-2px"
+                                  minWidth="0"
+                                  flexShrink={variationFolded ? "0" : undefined}
+                                  style={{
+                                    width: variationFolded
+                                      ? variationColumnWidth * tableCellScale -
+                                        4
+                                      : undefined,
+                                  }}
+                                >
+                                  {variationChooser}
                                 </Box>
                               ) : null}
                             </div>
@@ -1242,7 +1262,9 @@ export default function ResultsTable({
                               noStickyHeader,
                             })}
                           >
-                            {variationChooser}
+                            {/* The chooser heads the value column when there
+                                is one, which outlasts filtering to two. */}
+                            {!showVariationColumn && variationChooser}
                           </th>
                         )}
                         {dimensionColumn && (
@@ -1283,7 +1305,7 @@ export default function ResultsTable({
                               noStickyHeader,
                             })}
                           >
-                            {rowsLayout ? "Value" : variationChooser}
+                            {variationChooser}
                           </th>
                         )}
                         {columnsToDisplay.includes("Chance to Win") && (

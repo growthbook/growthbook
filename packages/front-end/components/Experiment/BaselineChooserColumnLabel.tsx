@@ -151,6 +151,7 @@ export default function BaselineChooserColumnLabel({
                   : variation.name
               }
               maxWidth="400px"
+              weight="regular"
               disableTooltip
             />
           </SelectItem>

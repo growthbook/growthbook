@@ -252,6 +252,8 @@ export default function GroupBySection() {
     }));
   };
 
+  const isBigNumber = draftExploreState.chartType === "bigNumber";
+
   return (
     <Flex
       direction="column"
@@ -266,11 +268,13 @@ export default function GroupBySection() {
       <Flex justify="between" align="center">
         <Text weight="medium">Group By</Text>
         <Tooltip
-          enabled={hasPopulation || commonColumns.length === 0}
+          enabled={isBigNumber || hasPopulation || commonColumns.length === 0}
           content={
-            hasPopulation
-              ? "Charts with a Population can only be grouped by date."
-              : "No group by columns are available."
+            isBigNumber
+              ? "Big Numbers can't be grouped."
+              : hasPopulation
+                ? "Charts with a Population can only be grouped by date."
+                : "No group by columns are available."
           }
         >
           <Button
@@ -281,7 +285,7 @@ export default function GroupBySection() {
               getMaxDimensions(draftExploreState.dataset) <=
                 draftExploreState.dimensions.length ||
               availableColumns.length === 0 ||
-              draftExploreState.chartType === "bigNumber"
+              isBigNumber
             }
             onClick={handleAddDimension}
           >

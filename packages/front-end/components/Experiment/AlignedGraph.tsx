@@ -318,26 +318,13 @@ const AlignedGraph: FC<Props> = ({
                 </mask>
               </defs>
               {!showAxis && (
-                <>
-                  <GridColumns
-                    scale={xScale}
-                    width={graphWidth}
-                    height={gridHeight}
-                    stroke={gridColor}
-                    numTicks={numTicks}
-                  />
-
-                  <AxisLeft
-                    key={`test`}
-                    orientation={Orientation.left}
-                    left={xScale(0) - zeroLineWidth / 2 + zeroLineOffset}
-                    scale={yScale}
-                    tickFormat={tickFormat}
-                    stroke={zeroLineColor}
-                    strokeWidth={zeroLineWidth}
-                    numTicks={0}
-                  />
-                </>
+                <GridColumns
+                  scale={xScale}
+                  width={graphWidth}
+                  height={gridHeight}
+                  stroke={gridColor}
+                  numTicks={numTicks}
+                />
               )}
               {showAxis && (
                 <Axis
@@ -441,6 +428,21 @@ const AlignedGraph: FC<Props> = ({
                     style={{ pointerEvents: "none" }}
                   />
                 </>
+              )}
+              {/* Last, so the zero line shows over the bar. */}
+              {!showAxis && (
+                <g style={{ pointerEvents: "none" }}>
+                  <AxisLeft
+                    key={`test`}
+                    orientation={Orientation.left}
+                    left={xScale(0) - zeroLineWidth / 2 + zeroLineOffset}
+                    scale={yScale}
+                    tickFormat={tickFormat}
+                    stroke={zeroLineColor}
+                    strokeWidth={zeroLineWidth}
+                    numTicks={0}
+                  />
+                </g>
               )}
             </svg>
           );

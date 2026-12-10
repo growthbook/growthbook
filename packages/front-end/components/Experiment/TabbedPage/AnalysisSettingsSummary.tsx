@@ -1167,9 +1167,10 @@ export default function AnalysisSettingsSummary({
                           setVariationFilter: isDateCohort
                             ? undefined
                             : setVariationFilter,
-                          dimensionValues: breakdownDimensionId
-                            ? (analysis?.results ?? []).map((r) => r.name)
-                            : [],
+                          dimensionValues:
+                            breakdownDimensionId && !isDateCohort
+                              ? (analysis?.results ?? []).map((r) => r.name)
+                              : [],
                           dimensionValuesFilter,
                           setDimensionValuesFilter,
                           trigger: (activeFilterCount: number) => (

@@ -26,8 +26,10 @@
   :global(td.graph-cell) {
     position: relative;
 
+    // Outweighs the `position-relative` utility on a graph that is the cell's
+    // own child, which would leave it at its drawn height in a taller row.
     > * {
-      position: absolute;
+      position: absolute !important;
       inset: 0;
     }
 
@@ -88,6 +90,8 @@
       background-color: var(--slate-a3);
     }
 
+    // The overall result is what the values below it are compared against,
+    // so it is not shaded as one of them.
     &.overallRow {
       background-color: var(--color-panel-solid);
     }
@@ -102,6 +106,13 @@
   // would thicken the line.
   :global(table.experiment-results) tbody:last-of-type tr:last-of-type {
     box-shadow: none;
+  }
+
+  // A hovered metric's shadow falls on its neighbours, whose solid name cells
+  // would otherwise cover it.
+  .clickableRow:hover {
+    position: relative;
+    z-index: 1;
   }
 
   tr.clickableCells {
@@ -129,20 +140,29 @@
     }
 
     tr > td {
-      border-top: 1px solid var(--slate-a2);
+      --rule-width: 1px;
+      border-top: var(--rule-width) solid var(--slate-a2);
     }
 
     tr:first-child > td {
-      border-top: 2px solid var(--slate-a3);
+      --rule-width: 2px;
+      border-top-color: var(--slate-a3);
     }
 
     tr.variationStart > td {
       border-top-color: var(--slate-a4);
     }
+
+    // The rule lies outside the cell's graph, which reaches up over it so the
+    // zero line crosses unbroken.
+    tr > td:global(.graph-cell) > * {
+      top: calc(-1 * var(--rule-width));
+      height: auto;
+    }
   }
 
   tbody:first-of-type tr:first-child > td {
-    border-top: none;
+    --rule-width: 0px;
   }
 
   // A metric's first slice or funnel step follows it as its next row would.
@@ -150,42 +170,8 @@
     + tbody:global(.child-row)
     tr:first-child
     > td {
-    border-top: 1px solid var(--slate-a2);
-  }
-}
-
-.sectionCard.spanningNames.continuousRules :global(table.experiment-results) {
-  // Composed, so the row rule never discards the column rule the spanning
-  // name cells draw down their right edge.
-  --gb-row-rule: inset 0 0 0 0 transparent;
-  --gb-col-rule: inset 0 0 0 0 transparent;
-
-  tbody:global(.results-group-row) {
-    tr > td {
-      border-top: none;
-      --gb-row-rule: inset 0 1px 0 0 var(--slate-a2);
-    }
-
-    tr:first-child > td {
-      --gb-row-rule: inset 0 2px 0 0 var(--slate-a3);
-    }
-
-    tr.variationStart > td {
-      --gb-row-rule: inset 0 1px 0 0 var(--slate-a4);
-    }
-  }
-
-  tbody:first-of-type tr:first-child > td {
-    --gb-row-rule: inset 0 0 0 0 transparent;
-  }
-
-  td.nameCell,
-  td.variationCell:not(.singleRow) {
-    --gb-col-rule: inset -1px 0 0 0 var(--slate-a4);
-  }
-
-  tbody tr > td {
-    box-shadow: var(--gb-row-rule), var(--gb-col-rule);
+    --rule-width: 1px;
+    border-top-color: var(--slate-a2);
   }
 }
 
