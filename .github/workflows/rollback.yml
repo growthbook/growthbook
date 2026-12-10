@@ -21,7 +21,6 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     if: ${{ github.repository == 'growthbook/growthbook' }}
-    # cloud-production only admits main, so a run from any other ref stops here, before :latest is retagged.
     environment: cloud-production
     permissions:
       contents: read
@@ -29,6 +28,14 @@ jobs:
     outputs:
       short_sha: ${{ steps.sha.outputs.short }}
     steps:
+      # cloud-production admits only main, but that rule lives in repository settings, not in this file.
+      # Check here too, so a run from another ref fails before :latest is retagged even if the rule is widened.
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Rollback from main; production only deploys from main."
+          exit 1
+
       # Deploy tags images with the first 7 chars of the SHA, so trim the input
       # to match — a pasted full SHA would otherwise point at a tag never built.
       - name: Normalize SHA to 7 chars
