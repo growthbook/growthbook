@@ -99,9 +99,9 @@ export default function EditColumnModal({
   // Boolean levels are fixed to true and false
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
   const showMappings = canFilter && filter;
-  // Identifiers never get top values
-  const canHaveTopValues =
-    !role && (datatype === "string" || datatype === "json");
+  const canHaveTopValues = eligibility.canHaveTopValues;
+  // A new string Auto Slice fills its levels from top values
+  const topValuesOff = canHaveTopValues && !topValuesOn;
 
   const topValues = column.topValues || [];
   const mappingColumnOptions = getSecondaryFilterColumnOptions(
@@ -214,6 +214,12 @@ export default function EditColumnModal({
         {canAutoSlice && (
           <Switch
             label="Auto Slice: break experiment results down by this column"
+            description={
+              topValuesOff && !autoSlice
+                ? "Turn on top values to use Auto Slice."
+                : undefined
+            }
+            disabled={topValuesOff && !autoSlice}
             value={autoSlice}
             onChange={setAutoSlice}
           />
@@ -244,8 +250,10 @@ export default function EditColumnModal({
                       label="Auto Slice levels"
                       helpText={
                         <>
-                          Up to {maxLevels}. Leave empty to use the
-                          column&apos;s top values.{" "}
+                          Up to {maxLevels}.{" "}
+                          {topValuesOff
+                            ? "Top values are off, so enter the levels."
+                            : "Leave empty to use the column's top values."}{" "}
                           <DocLink docSection="autoSlices">Learn more</DocLink>
                         </>
                       }
