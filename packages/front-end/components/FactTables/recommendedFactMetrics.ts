@@ -133,9 +133,9 @@ const TIERS: Record<SuggestionKind, number> = {
 export function getReasonLabel(reason: SuggestionReason): string {
   switch (reason.kind) {
     case "base":
-      return "Basic metric for every Fact Table";
+      return "Standard metric";
     case "orgPattern":
-      return `Used by ${reason.count} Fact Metrics on other Fact Tables`;
+      return `Used by ${reason.count} other Fact Metrics`;
     case "currency":
       return "Currency column";
     case "numeric":

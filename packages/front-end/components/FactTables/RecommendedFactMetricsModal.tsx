@@ -71,7 +71,7 @@ export default function RecommendedFactMetricsModal({
   return (
     <ModalStandard
       open
-      header="Review Suggested Fact Metrics"
+      header="Suggested Fact Metrics"
       cta={`Create ${selected.length} Fact Metric${selected.length === 1 ? "" : "s"}`}
       ctaEnabled={selected.length > 0}
       ctaDisabledReason="Select at least one Fact Metric"
@@ -142,7 +142,6 @@ export default function RecommendedFactMetricsModal({
       <Flex direction="column" gap="3">
         <TextField
           label="Name prefix"
-          helpText="Added to the start of each Fact Metric name"
           value={namePrefix}
           onChange={(e) => setNamePrefix(e.target.value)}
         />
