@@ -53,11 +53,15 @@ import {
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
 import { getQueryableMetricsFromSnapshotSettings } from "back-end/src/services/experimentQueries/experimentQueries";
 import {
+  assertLegacyReportExperimentNotSwitchback,
   createReportSnapshot,
   getReportSnapshotSettings,
   getSnapshotSettingsFromReportArgs,
 } from "back-end/src/services/reports";
-import { updateExperiment } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentByTrackingKey,
+  updateExperiment,
+} from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import {
   createExperimentSnapshotModel,
@@ -80,6 +84,7 @@ import { factTableFactory } from "../factories/FactTable.factory";
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   updateExperiment: jest.fn(),
+  getExperimentByTrackingKey: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -1610,6 +1615,42 @@ describe("snapshot planning", () => {
       );
 
       expect(snapshotSettings.switchbackSettings).toBeUndefined();
+    });
+
+    // The production callers (report refresh, notebook export) can't pass the
+    // experiment into getSnapshotSettingsFromReportArgs — legacy args don't
+    // record isSwitchback and feeding the live experiment would change metric
+    // expansion — so they resolve it by tracking key and refuse here.
+    it("refuses a legacy report whose experiment resolves to a switchback", async () => {
+      jest
+        .mocked(getExperimentByTrackingKey)
+        .mockResolvedValue(makeExperiment(switchbackScheduleOverrides));
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(makeContext(), "my-key"),
+      ).rejects.toThrow(/aren't supported in legacy reports/);
+      expect(getExperimentByTrackingKey).toHaveBeenCalledWith(
+        expect.anything(),
+        "my-key",
+      );
+    });
+
+    it("allows a legacy report whose experiment is not a switchback", async () => {
+      jest
+        .mocked(getExperimentByTrackingKey)
+        .mockResolvedValue(makeExperiment());
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(makeContext(), "my-key"),
+      ).resolves.toBeUndefined();
+    });
+
+    it("allows a legacy report with no matching experiment", async () => {
+      jest.mocked(getExperimentByTrackingKey).mockResolvedValue(null);
+
+      await expect(
+        assertLegacyReportExperimentNotSwitchback(makeContext(), "missing"),
+      ).resolves.toBeUndefined();
     });
   });
 

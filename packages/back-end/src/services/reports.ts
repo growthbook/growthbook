@@ -85,7 +85,10 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentByTrackingKey,
+  getExperimentById,
+} from "back-end/src/models/ExperimentModel";
 import {
   canReadReport,
   dangerouslyGetReportByIdBypassPermission,
@@ -127,6 +130,25 @@ export function getAnalysisSettingsFromReportArgs(
     numGuardrailMetrics: args.guardrailMetrics.length,
   };
 }
+export function assertLegacyReportNotSwitchback(
+  experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
+): void {
+  if (experiment?.isSwitchback) {
+    throw new Error(
+      "Switchback experiments aren't supported in legacy reports. " +
+        "Create a new report to analyze a switchback experiment.",
+    );
+  }
+}
+
+export async function assertLegacyReportExperimentNotSwitchback(
+  context: ReqContext | ApiReqContext,
+  trackingKey: string,
+): Promise<void> {
+  const experiment = await getExperimentByTrackingKey(context, trackingKey);
+  assertLegacyReportNotSwitchback(experiment);
+}
+
 export function getSnapshotSettingsFromReportArgs(
   args: LegacyExperimentReportArgs,
   metricMap: Map<string, ExperimentMetricInterface>,
@@ -162,12 +184,7 @@ export function getSnapshotSettingsFromReportArgs(
     });
   }
 
-  if (experiment?.isSwitchback) {
-    throw new Error(
-      "Switchback experiments aren't supported in legacy reports. " +
-        "Create a new report to analyze a switchback experiment.",
-    );
-  }
+  assertLegacyReportNotSwitchback(experiment);
 
   const snapshotSettings: ExperimentSnapshotSettings = {
     metricSettings: getAllExpandedMetricIdsFromExperiment({

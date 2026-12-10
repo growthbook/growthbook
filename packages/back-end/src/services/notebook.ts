@@ -26,7 +26,10 @@ import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { isStandaloneBreakdownSnapshot } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import { getSnapshotSettingsFromReportArgs } from "./reports";
+import {
+  assertLegacyReportExperimentNotSwitchback,
+  getSnapshotSettingsFromReportArgs,
+} from "./reports";
 import {
   getAnalysisSettingsForStatsEngine,
   getMetricsAndQueryDataForStatsEngine,
@@ -67,6 +70,11 @@ export async function generateReportNotebook(
     const metricMap = await getMetricMap(context);
     const factTableMap = await getFactTableMap(context);
     const metricGroups = await context.models.metricGroups.getAll();
+
+    await assertLegacyReportExperimentNotSwitchback(
+      context,
+      report.args.trackingKey,
+    );
 
     const { snapshotSettings, analysisSettings } =
       getSnapshotSettingsFromReportArgs(
