@@ -751,7 +751,9 @@ const MetricsList = (): React.ReactElement => {
             const usageDetails = [
               metric.lastUsed
                 ? `Last used ${date(metric.lastUsed)}`
-                : "Not used in any experiment",
+                : metric.usageCount
+                  ? "Not analyzed yet"
+                  : "Not used in any experiment",
               ...(metric.dateCreated
                 ? [`Created ${date(metric.dateCreated)}`]
                 : []),
