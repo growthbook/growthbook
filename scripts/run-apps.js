@@ -163,6 +163,8 @@ function start(app) {
     [...toArray(app.node_args), app.script, ...toArray(app.args)],
     {
       cwd: app.cwd ? path.resolve(rootDir, app.cwd) : rootDir,
+      // The effective value, so the back-end keeps its drain under it
+      env: { ...process.env, APP_KILL_TIMEOUT_MS: String(KILL_TIMEOUT_MS) },
       stdio: "inherit",
     },
   );
@@ -213,10 +215,10 @@ function onExit(app, child, code, signal) {
 
 // The back-end's SIGTERM handler waits on `server.close()`, which never returns
 // while a long request is in flight, so every stop needs the SIGKILL fallback.
-function stop(child, killTimeoutMs = KILL_TIMEOUT_MS) {
+function stop(child, killTimeoutMs = KILL_TIMEOUT_MS, signal = "SIGTERM") {
   if (child.stopping) return;
   child.stopping = true;
-  child.kill("SIGTERM");
+  child.kill(signal);
   setTimeout(() => child.kill("SIGKILL"), killTimeoutMs).unref();
 }
 
@@ -240,7 +242,8 @@ setInterval(() => {
     if (rss !== null && rss > limit) {
       log(`${name} over max_memory_restart (${rss} > ${limit}), restarting`);
       apps.find((app) => app.name === name).forceRestart = true;
-      stop(child, MEMORY_RESTART_KILL_TIMEOUT_MS);
+      // SIGUSR2 tells the back-end to skip its drain; it's fatal to apps without a handler
+      stop(child, MEMORY_RESTART_KILL_TIMEOUT_MS, "SIGUSR2");
     }
   }
 }, MEMORY_POLL_MS).unref();
