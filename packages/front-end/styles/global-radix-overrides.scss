@@ -502,6 +502,21 @@
   }
 }
 
+// Tighter segments, for icon labels where room is short.
+.rt-SegmentedControlRoot.gb-segmented-control.gb-segmented-control--narrow
+  .rt-SegmentedControlItemLabel {
+  padding-inline: var(--space-2);
+}
+
+// Clicked anywhere, it moves to the next option.
+.rt-SegmentedControlRoot.gb-segmented-control--cycle {
+  cursor: pointer;
+
+  .rt-SegmentedControlItem {
+    cursor: inherit;
+  }
+}
+
 // No track or border of its own; the selected segment is unchanged. With no
 // track to see, the selected segment is its edge, so it lines up with the
 // boxes around it.

@@ -73,8 +73,11 @@ import {
   PiCheck,
   PiCopy,
   PiLockSimple,
+  PiRows,
+  PiBracketsCurly,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import Button from "@/ui/Button";
 import SegmentedControl from "@/ui/SegmentedControl";
@@ -432,6 +435,8 @@ export default function ConfigDetailPage(): React.ReactElement {
   );
   // Inner content view shown under the Overview tab.
   const [activeTab, setActiveTab] = useState<"form" | "json">("form");
+  // On a phone, the view switch is slim icons that cycle.
+  const phone = useMediaQuery("(max-width: 479px)");
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -2294,12 +2299,29 @@ export default function ConfigDetailPage(): React.ReactElement {
                     <>
                       <SegmentedControl
                         aria-label="View"
+                        narrow={phone}
+                        cycle={phone}
                         value={activeTab}
                         setValue={(v) => discardThen(() => setActiveTab(v))}
-                        options={[
-                          { value: "form", label: "Form" },
-                          { value: "json", label: "JSON" },
-                        ]}
+                        options={
+                          phone
+                            ? [
+                                {
+                                  value: "form",
+                                  ariaLabel: "Form",
+                                  label: <PiRows size={16} />,
+                                },
+                                {
+                                  value: "json",
+                                  ariaLabel: "JSON",
+                                  label: <PiBracketsCurly size={16} />,
+                                },
+                              ]
+                            : [
+                                { value: "form", label: "Form" },
+                                { value: "json", label: "JSON" },
+                              ]
+                        }
                       />
                       <ConfigExportMenu
                         payloads={exportPayloads}
