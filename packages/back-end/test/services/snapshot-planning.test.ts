@@ -2297,7 +2297,7 @@ describe("snapshot planning", () => {
       }),
     );
 
-    let queuedSnapshots: PlannedResultsUpdate["queuedSnapshots"] = [];
+    let queuedBreakdowns: PlannedResultsUpdate["queuedBreakdowns"] = [];
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
@@ -2331,7 +2331,7 @@ describe("snapshot planning", () => {
         factTableMap: new Map() as FactTableMap,
         cutoff,
       });
-      queuedSnapshots = update.queuedSnapshots;
+      queuedBreakdowns = update.queuedBreakdowns;
       const plan = update.main;
       const { settings } = plan.snapshot;
       return {
@@ -2340,7 +2340,7 @@ describe("snapshot planning", () => {
         health: settings.exposureDimensions?.healthQuery?.map((d) => d.id),
         postStratification: settings.exposureDimensions?.postStratification,
         dimensions: settings.dimensions,
-        queued: update.queuedSnapshots.map((s) => s.dimension),
+        queued: update.queuedBreakdowns.map((b) => b.dimension),
       };
     };
     const country = { id: "country", slices: ["US"] };
@@ -2402,7 +2402,7 @@ describe("snapshot planning", () => {
     });
     mockQueuedExposureDimensions = null;
     // Each analyzes what the update does, as of its cutoff, by one dimension
-    expect(queuedSnapshots.map((s) => s.settings)).toMatchObject(
+    expect(queuedBreakdowns.map((b) => b.snapshot.settings)).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
         dimensions: [{ id: dimension }],
         endDate: cutoff,
@@ -3209,13 +3209,18 @@ describe("planUpdateSnapshots", () => {
     const update = planWith([]);
 
     expect(update.main.snapshot.id).toBe("snp_main");
-    expect(update.queuedSnapshots).toEqual([]);
+    expect(update.queuedBreakdowns).toEqual([]);
     expect(update.dag).toBeNull();
   });
 
   it("plans each queued breakdown in full, behind a DAG the main snapshot starts", () => {
-    const { queuedSnapshots, dag } = planWith(["exp:device", "dim_a"]);
+    const { queuedBreakdowns, dag } = planWith(["exp:device", "dim_a"]);
+    const queuedSnapshots = queuedBreakdowns.map((b) => b.snapshot);
 
+    expect(queuedBreakdowns.map((b) => b.dimension)).toEqual([
+      "exp:device",
+      "dim_a",
+    ]);
     expect(queuedSnapshots).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
         organization: "org_123",
@@ -3267,7 +3272,7 @@ describe("planUpdateSnapshots", () => {
     const update = planWith(["dim_a"]);
     const baseDateCreated = new Date("2025-02-02T20:00:00.000Z");
 
-    const { main, queuedSnapshots, dag } = replaceMainSnapshot(update, {
+    const { main, queuedBreakdowns, dag } = replaceMainSnapshot(update, {
       ...update.main.snapshot,
       updateScope: {
         kind: "new_metrics",
@@ -3284,14 +3289,17 @@ describe("planUpdateSnapshots", () => {
     expect(main.snapshot.updateScope?.kind).toBe("new_metrics");
     expect(dag).toBe(update.dag);
 
-    expect(queuedSnapshots).toMatchObject([
+    expect(queuedBreakdowns).toMatchObject([
       {
-        sourceSnapshotId: "snp_main",
-        sourceSnapshotDateCreated: baseDateCreated,
-        sourceSnapshotEndDate: cutoff,
+        dimension: "dim_a",
+        snapshot: {
+          sourceSnapshotId: "snp_main",
+          sourceSnapshotDateCreated: baseDateCreated,
+          sourceSnapshotEndDate: cutoff,
+        },
       },
     ]);
-    expect(queuedSnapshots[0].updateScope).toBeUndefined();
+    expect(queuedBreakdowns[0].snapshot.updateScope).toBeUndefined();
   });
 });
 
