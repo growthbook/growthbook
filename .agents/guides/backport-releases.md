@@ -68,9 +68,16 @@ instead: `git fetch origin <branch>`, then
 
 **From GitHub Actions.** Run the Backport workflow from `main` with `line` (`5.2`) and
 `commits` (PR numbers or `main` commit SHAs, in any order). It picks them in `main`'s order
-onto a new `backport/<line>-<run id>` branch, opens a PR into `release/<line>`, and creates or
-adds to the draft release for the next patch version. GitHub doesn't start CI on a PR opened
-by Actions: close and reopen the PR to run it.
+onto a new `backport/<line>-<run id>` branch, pushes it, and creates or adds to the draft
+release for the next patch version.
+
+GitHub Actions can't open pull requests in this repo. The run's summary links to a PR into
+`release/<line>` with its title and description filled in: open it yourself, which also starts
+CI. If you open the PR some other way, run the workflow again with `branch` set, and it adds
+the "Self-hosted build impact" section to the open PR.
+
+The workflow can't create or push `release/<line>` either. For the first patch on a line, run
+the script locally as below: it creates the branch from the line's newest tag.
 
 **Locally, when a pick conflicts.** A conflict the script can't resolve fails the Actions run
 before it pushes anything. Run the same script from a clean working tree instead. It needs
@@ -95,8 +102,8 @@ bash .github/scripts/backport.sh 5.2 backport/5.2-<date> origin/main <PR numbers
   packages, so it takes a few minutes, and locally it leaves the release branch's
   `node_modules` behind: run `pnpm install` when you switch back.
 - When it finishes, `git push origin release/<line> <branch>`, then run the Backport workflow
-  with `branch` set to that branch instead of `commits`. It skips the cherry-picks and opens
-  the PR and the draft release.
+  with `branch` set to that branch instead of `commits`. It skips the cherry-picks, links to
+  the PR for you to open, and creates the draft release.
 
 **Adding picks to a backport branch that is already open.** Run the Backport workflow with both
 `commits` and `branch`. It skips commits the branch already has, appends the rest after its
@@ -184,8 +191,8 @@ Publishing a GitHub release creates the tag at the head of `release/<line>` at t
 publish only after the picks and the `Release X.Y.Z` commit are on the branch.
 
 1. Check the head is the bump: `git log -1 --format='%h %s' origin/release/<line>`.
-2. If the Backport workflow didn't leave a draft release (the PR was opened by hand), create
-   one, with the picks as its notes:
+2. If the Backport workflow didn't leave a draft release (the picks were pushed without
+   running it), create one, with the picks as its notes:
 
    ```bash
    git log --reverse --grep='^(cherry picked from' --format='- %s' \
