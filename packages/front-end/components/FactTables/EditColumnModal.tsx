@@ -24,6 +24,7 @@ import { TextField } from "@/ui/TextField";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import { DocLink } from "@/components/DocLink";
 import Button from "@/ui/Button";
@@ -212,8 +213,9 @@ export default function EditColumnModal({
           />
         )}
         {canAutoSlice && (
-          <Switch
+          <Checkbox
             label="Auto Slice: break experiment results down by this column"
+            weight="medium"
             description={
               topValuesOff && !autoSlice
                 ? "Turn on top values to use Auto Slice."
@@ -221,15 +223,16 @@ export default function EditColumnModal({
             }
             disabled={topValuesOff && !autoSlice}
             value={autoSlice}
-            onChange={setAutoSlice}
+            setValue={setAutoSlice}
           />
         )}
         {canHaveTopValues && (
-          <Switch
+          <Checkbox
             label="Top values: load this column's most common values"
+            weight="medium"
             description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
             value={topValuesOn}
-            onChange={setTopValuesOn}
+            setValue={setTopValuesOn}
           />
         )}
 
