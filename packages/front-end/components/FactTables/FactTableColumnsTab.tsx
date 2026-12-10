@@ -82,6 +82,8 @@ export default function FactTableColumnsTab({
   const sdkConnections = useSdkConnectionsByKey(
     physical.some((c) => c.column === SDK_KEY_COLUMN),
   );
+  const sdkConnectionsFor = (col: ColumnInterface) =>
+    col.column === SDK_KEY_COLUMN ? sdkConnections : undefined;
 
   // Shown even with no columns, since a failed detection is when it's needed
   const refreshButton = canEdit ? (
@@ -149,7 +151,7 @@ export default function FactTableColumnsTab({
               ) : null}
             </>
           )}
-          sdkConnections={sdkConnections}
+          sdkConnectionsFor={sdkConnectionsFor}
           onEdit={canEdit ? setEditOpen : undefined}
           renderSummary={(col) =>
             // Only string columns get top values, and never identifiers,
@@ -167,9 +169,7 @@ export default function FactTableColumnsTab({
                 onLoad={
                   canLoadCounts ? () => valueCounts.load(col.column) : undefined
                 }
-                sdkConnections={
-                  col.column === SDK_KEY_COLUMN ? sdkConnections : undefined
-                }
+                sdkConnections={sdkConnectionsFor(col)}
               />
             ) : (
               <Text color="text-mid">
@@ -239,7 +239,7 @@ function ColumnsTable({
   renderDetail,
   renderSummary,
   onEdit,
-  sdkConnections,
+  sdkConnectionsFor,
 }: {
   factTable: FactTableInterface;
   columns: ColumnInterface[];
@@ -251,7 +251,10 @@ function ColumnsTable({
   renderSummary: (column: ColumnInterface) => ReactNode;
   // Omitted when the viewer can't edit these columns
   onEdit?: (column: ColumnInterface) => void;
-  sdkConnections?: Map<string, SDKConnectionInterface>;
+  // SDK Connections to name a column's values by, for columns that hold SDK keys
+  sdkConnectionsFor?: (
+    column: ColumnInterface,
+  ) => Map<string, SDKConnectionInterface> | undefined;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -393,11 +396,7 @@ function ColumnsTable({
                     <TableCell>
                       <ColumnValues
                         column={col}
-                        sdkConnections={
-                          col.column === SDK_KEY_COLUMN
-                            ? sdkConnections
-                            : undefined
-                        }
+                        sdkConnections={sdkConnectionsFor?.(col)}
                       />
                     </TableCell>
                   </TableRow>
