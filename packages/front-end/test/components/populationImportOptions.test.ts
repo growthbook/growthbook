@@ -109,8 +109,8 @@ describe("getPopulationImportOptions", () => {
     ds_private: { ...importable, id: "ds_private" },
   };
 
-  it("lists the importable Populations and counts the rest by why", () => {
-    const { options, hidden } = getPopulationImportOptions({
+  it("lists only the Populations the server would import", () => {
+    const { options, broken } = getPopulationImportOptions({
       populations: [
         named("pop_ok", "ds_1"),
         named("pop_athena", "ds_athena"),
@@ -127,20 +127,8 @@ describe("getPopulationImportOptions", () => {
     expect(options.map((o) => [o.population.id, o.units])).toEqual([
       ["pop_ok", ["user_id"]],
     ]);
-    expect(hidden.counts).toEqual({ unsupported: 1, permission: 1, link: 0 });
-    expect(hidden.broken.map((p) => p.id)).toEqual(["pop_broken"]);
-  });
-
-  it("counts a Population with no linked identifier type", () => {
-    const { options, hidden } = getPopulationImportOptions({
-      populations: [named("pop_1", "ds_1")],
-      getDatasourceById: (id) => datasources[id] ?? null,
-      canQuery: () => true,
-      attributeKey: "company",
-      getFactTableById: () => factTable,
-    });
-    expect(options).toEqual([]);
-    expect(hidden.counts.link).toBe(1);
+    // Named so they can be checked again with fuller Fact Tables
+    expect(broken.map((p) => p.id)).toEqual(["pop_broken"]);
   });
 });
 

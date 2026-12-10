@@ -26,7 +26,7 @@ export function usePopulationImportOptions(attributeKey: string) {
 
   const firstPass = getPopulationImportOptions({ ...input, getFactTableById });
   const recheckIds = getFactTableIdsToRecheck(
-    firstPass.hidden.broken,
+    firstPass.broken,
     getFactTableById,
   );
   const fullFactTables = useFullFactTables(recheckIds);
@@ -44,7 +44,7 @@ export function usePopulationImportOptions(attributeKey: string) {
     : firstPass;
 
   return {
-    ...result,
+    options: result.options,
     populationCount: populations.length,
     // A failed request, or a table it left out, keeps the first verdict
     // rather than blocking every import

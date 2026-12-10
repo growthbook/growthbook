@@ -22,23 +22,6 @@ type ImportDatasource = Pick<
 >;
 type GetFactTable = (id: string) => PopulationRuleFactTable | null;
 
-/**
- * Why a Population can't fill the group. These are the checks
- * startWarehouseImport runs, in the order the picker applies them.
- */
-export type PopulationImportExclusion =
-  | "unsupported"
-  | "permission"
-  | "link"
-  | "broken";
-
-/** The Populations left out of the picker, counted by why. */
-export type HiddenPopulations = {
-  counts: Record<Exclude<PopulationImportExclusion, "broken">, number>;
-  /** Their definitions no longer hold. Named, so each can be fixed. */
-  broken: ImportPopulation[];
-};
-
 export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
@@ -88,7 +71,12 @@ export function getPopulationImportUnits({
   return { units, excluded: units.length ? null : "broken" };
 }
 
-/** The Populations the server would import into the group, and why the rest are left out. */
+/**
+ * The Populations the server would import into the group. These are the
+ * checks startWarehouseImport runs, in the order it runs them. Also returns
+ * the Populations whose definitions no longer hold, so they can be checked
+ * again with fuller Fact Tables.
+ */
 export function getPopulationImportOptions({
   populations,
   getDatasourceById,
@@ -101,11 +89,8 @@ export function getPopulationImportOptions({
   canQuery: (datasource: ImportDatasource) => boolean;
   attributeKey: string;
   getFactTableById: GetFactTable;
-}): { options: PopulationImportOption[]; hidden: HiddenPopulations } {
-  const hidden: HiddenPopulations = {
-    counts: { unsupported: 0, permission: 0, link: 0 },
-    broken: [],
-  };
+}): { options: PopulationImportOption[]; broken: ImportPopulation[] } {
+  const broken: ImportPopulation[] = [];
   const options: PopulationImportOption[] = [];
 
   for (const population of populations) {
@@ -113,38 +98,25 @@ export function getPopulationImportOptions({
     // Deleted, or in a project the user can't see
     if (!datasource) continue;
     if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
-      hidden.counts.unsupported++;
       continue;
     }
-    if (!canQuery(datasource)) {
-      hidden.counts.permission++;
-      continue;
-    }
+    if (!canQuery(datasource)) continue;
     const { units, excluded } = getPopulationImportUnits({
       population,
       datasource,
       attributeKey,
       getFactTableById,
     });
-    if (excluded === "link") hidden.counts.link++;
-    else if (excluded === "broken") hidden.broken.push(population);
-    else {
-      options.push({
-        population,
-        units,
-        memberLimit: getWarehouseImportMemberLimit(datasource.properties),
-      });
-    }
+    if (excluded === "broken") broken.push(population);
+    if (excluded) continue;
+    options.push({
+      population,
+      units,
+      memberLimit: getWarehouseImportMemberLimit(datasource.properties),
+    });
   }
 
-  return { options, hidden };
-}
-
-export function countHiddenPopulations({
-  counts,
-  broken,
-}: HiddenPopulations): number {
-  return counts.unsupported + counts.permission + counts.link + broken.length;
+  return { options, broken };
 }
 
 /**

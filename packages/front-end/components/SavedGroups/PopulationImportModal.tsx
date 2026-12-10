@@ -14,7 +14,6 @@ import {
   UploadStage,
   waitForUploadCheck,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadProgress";
-import { countHiddenPopulations } from "@/components/SavedGroups/populationImportOptions";
 import { usePopulationImportOptions } from "@/components/SavedGroups/usePopulationImportOptions";
 import Modal from "@/ui/Modal";
 import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
@@ -24,7 +23,6 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
-import HiddenPopulationsReasons from "@/components/SavedGroups/HiddenPopulationsReasons";
 
 function SubmitButton({
   disabled,
@@ -38,6 +36,17 @@ function SubmitButton({
     <Button type="submit" disabled={disabled} loading={loading}>
       {resume ? "Resume import" : "Import"}
     </Button>
+  );
+}
+
+/** The rule the picker applies, so a missing Population can be fixed. */
+function ListedPopulationsRule({ attributeKey }: { attributeKey: string }) {
+  return (
+    <>
+      A Population is listed when it&apos;s on a Data Source you can query with
+      an identifier type linked to this group&apos;s{" "}
+      <Text mono>{attributeKey}</Text> attribute.
+    </>
   );
 }
 
@@ -66,9 +75,8 @@ export default function PopulationImportModal({
 }) {
   const { apiCall } = useAuth();
   const attributeKey = savedGroup.attributeKey ?? "";
-  const { options, hidden, populationCount, loading, error } =
+  const { options, populationCount, loading, error } =
     usePopulationImportOptions(attributeKey);
-  const hiddenCount = countHiddenPopulations(hidden);
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -232,10 +240,7 @@ export default function PopulationImportModal({
               <Callout status="info">
                 No Population can fill this group.{" "}
                 {!populationCount && "There are no Populations yet. "}
-                <HiddenPopulationsReasons
-                  hidden={hidden}
-                  attributeKey={attributeKey}
-                />
+                <ListedPopulationsRule attributeKey={attributeKey} />{" "}
                 <Link href="/populations">View Populations</Link>
               </Callout>
             ) : (
@@ -261,18 +266,9 @@ export default function PopulationImportModal({
                       </SelectItem>
                     ))}
                   </Select>
-                  {hiddenCount > 0 && (
-                    <Text as="p" size="sm" color="text-low">
-                      {hiddenCount}{" "}
-                      {hiddenCount === 1
-                        ? "Population isn't listed."
-                        : "Populations aren't listed."}{" "}
-                      <HiddenPopulationsReasons
-                        hidden={hidden}
-                        attributeKey={attributeKey}
-                      />
-                    </Text>
-                  )}
+                  <Text as="p" size="sm" color="text-low">
+                    <ListedPopulationsRule attributeKey={attributeKey} />
+                  </Text>
                 </Flex>
                 <Flex direction="column" gap="1">
                   {selected.units.length > 1 ? (
