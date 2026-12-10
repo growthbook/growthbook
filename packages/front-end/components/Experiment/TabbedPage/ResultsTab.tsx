@@ -7,6 +7,7 @@ import {
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
   getEffectivePrecomputedUnitDimensionIds,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { useGrowthBook } from "@growthbook/growthbook-react";
@@ -342,7 +343,7 @@ export default function ResultsTab({
   const postStratificationUsed =
     hasData &&
     !!analysis?.settings?.postStratificationEnabled &&
-    !organization?.settings?.disablePrecomputedDimensions;
+    precomputedDimensionsEnabled(organization?.settings);
 
   const toolbar = (
     <AnalysisSettingsSummary
@@ -459,7 +460,7 @@ export default function ResultsTab({
                   />
                 ) : null}
               </Flex>
-              {!organization?.settings?.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(organization?.settings) ? (
                 <Flex align="center" gap="1">
                   <Metadata
                     label="Post-Stratification"

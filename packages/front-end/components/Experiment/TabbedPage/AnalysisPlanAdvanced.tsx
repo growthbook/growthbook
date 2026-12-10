@@ -5,6 +5,7 @@ import {
   expandMetricGroups,
   getDatasourcePrecomputedUnitDimensions,
   isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
@@ -304,7 +305,7 @@ export default function AnalysisPlanAdvanced({
     ],
   );
   const datasourceUnitDimensions =
-    orgSettings.disablePrecomputedDimensions === false && identifierType
+    precomputedDimensionsEnabled(orgSettings) && identifierType
       ? getDatasourcePrecomputedUnitDimensions(dimensions, {
           datasourceId,
           userIdType: identifierType,
@@ -367,7 +368,7 @@ export default function AnalysisPlanAdvanced({
                 }
                 disabled={disabled || !hasCuped}
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
                     // Upgrading wouldn't enable it, so only the cluster reason shows.
@@ -562,9 +563,7 @@ export default function AnalysisPlanAdvanced({
                   dimensionIds={experiment.precomputedUnitDimensionIds ?? []}
                   options={unitDimensionOptions}
                   datasourceDimensions={datasourceUnitDimensions}
-                  orgPrecomputeOff={
-                    orgSettings.disablePrecomputedDimensions !== false
-                  }
+                  orgPrecomputeOff={!precomputedDimensionsEnabled(orgSettings)}
                   onChange={stage}
                   disabled={disabled}
                 />

@@ -291,6 +291,14 @@ export function getDatasourcePrecomputedUnitDimensions<
     .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
 }
 
+// Orgs created before the setting existed have it unset, which reads as off,
+// as the Organization Settings page shows it
+export function precomputedDimensionsEnabled(
+  orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
+): boolean {
+  return orgSettings?.disablePrecomputedDimensions === false;
+}
+
 // Whether an experiment runs the dimensions its Data Source pre-computes. The
 // Data Source's follow the org's pre-compute setting, like the Dimensions page
 // that sets them.
@@ -301,7 +309,7 @@ export function inheritsDatasourceUnitDimensions(
   return (
     experiment.type !== "multi-armed-bandit" &&
     !experiment.overridePrecomputedUnitDimensions &&
-    orgSettings?.disablePrecomputedDimensions === false
+    precomputedDimensionsEnabled(orgSettings)
   );
 }
 
