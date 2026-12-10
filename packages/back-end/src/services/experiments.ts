@@ -164,6 +164,7 @@ import {
   StagedRefDraft,
   Variation,
   ExperimentHealthSettings,
+  LegacyExperimentInterface,
 } from "shared/types/experiment";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
@@ -7432,4 +7433,62 @@ export async function validateExperimentData(
   }
 
   return { metricIds, datasource, invalidMetricIds };
+}
+
+// The stored metric fields, read without `upgradeExperimentDoc`, so the legacy
+// `metrics`/`guardrails` fields may still be set.
+export type ExperimentMetricRefs = Pick<
+  LegacyExperimentInterface,
+  | "id"
+  | "goalMetrics"
+  | "secondaryMetrics"
+  | "guardrailMetrics"
+  | "metrics"
+  | "guardrails"
+  | "activationMetric"
+  | "lastSnapshotAttempt"
+>;
+
+// Experiment count and latest snapshot attempt for every metric the
+// experiments use, directly or through a Metric Group. Each experiment counts
+// once per metric.
+export function getMetricUsageFromExperiments(
+  experiments: ExperimentMetricRefs[],
+  metricGroups: Pick<MetricGroupInterface, "id" | "metrics">[],
+): Map<string, { usageCount: number; lastUsed: Date | null }> {
+  const groupMetrics = new Map(metricGroups.map((g) => [g.id, g.metrics]));
+  const usage = new Map<
+    string,
+    { usageCount: number; lastUsed: Date | null }
+  >();
+
+  for (const exp of experiments) {
+    const metricIds = new Set<string>();
+    for (const id of [
+      ...(exp.goalMetrics || []),
+      ...(exp.secondaryMetrics || []),
+      ...(exp.guardrailMetrics || []),
+      ...(exp.metrics || []),
+      ...(exp.guardrails || []),
+      ...(exp.activationMetric ? [exp.activationMetric] : []),
+    ]) {
+      for (const metricId of groupMetrics.get(id) || [id]) {
+        metricIds.add(metricId);
+      }
+    }
+
+    for (const metricId of metricIds) {
+      const entry = usage.get(metricId) || { usageCount: 0, lastUsed: null };
+      entry.usageCount++;
+      if (
+        exp.lastSnapshotAttempt &&
+        (!entry.lastUsed || exp.lastSnapshotAttempt > entry.lastUsed)
+      ) {
+        entry.lastUsed = exp.lastSnapshotAttempt;
+      }
+      usage.set(metricId, entry);
+    }
+  }
+
+  return usage;
 }
