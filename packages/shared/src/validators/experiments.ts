@@ -3098,7 +3098,7 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
-export const MAX_API_ADVISORIES = 10;
+export const MAX_API_ADVISORIES = 20;
 
 export const advisoryKinds = ["caution", "insight"] as const;
 

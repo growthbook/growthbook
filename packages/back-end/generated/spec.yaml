@@ -78034,7 +78034,7 @@ components:
             $ref: '#/components/schemas/Advisory'
           description: >-
             Interesting findings about these results that are worth a look, most
-            important first. At most 10 are returned, so less important findings
+            important first. At most 20 are returned, so less important findings
             may be left out. An empty list means there is nothing to surface.
       required:
         - items
