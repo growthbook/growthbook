@@ -10,7 +10,9 @@ import {
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
+  SHUTDOWN_DRAIN_TIMEOUT_MS,
 } from "./util/secrets";
+import { waitForRunningQueries } from "./queryRunners/QueryExecutor";
 import {
   initializeGrowthBookClient,
   destroyGrowthBookClient,
@@ -73,8 +75,15 @@ function onClose() {
     // Cleanup GrowthBook client
     destroyGrowthBookClient();
 
-    // Gracefully close Agenda
+    // Take no new jobs and let running jobs and queries finish; stop() then unlocks any left for another server
     const agenda = getAgendaInstance();
+    const drained = await Promise.race([
+      Promise.all([agenda.drain(), waitForRunningQueries()]).then(() => true),
+      new Promise<false>((resolve) =>
+        setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
+      ),
+    ]);
+    logger.info({ drained }, "Done waiting for running jobs and queries");
     await agenda.stop();
     logger.info("Agenda closed");
 

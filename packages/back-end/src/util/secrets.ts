@@ -259,6 +259,13 @@ export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
   { min: 1, name: "MAX_WEBHOOK_TIMEOUT_SECONDS" },
 );
 
+// How long shutdown waits for running jobs and queries; keep it under the orchestrator's kill timeout.
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = parseEnvInt(
+  process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,
+  25 * 1000,
+  { min: 0, name: "SHUTDOWN_DRAIN_TIMEOUT_MS" },
+);
+
 // Must exceed the idle timeout of any load balancer in front of us, or the LB
 // reuses connections we already closed and returns spurious 502s to clients.
 export const KEEP_ALIVE_TIMEOUT_MS = parseEnvInt(
