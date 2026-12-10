@@ -128,10 +128,24 @@ export default function ChartSettingsSection() {
               <SelectItem value="tiles">Tiles</SelectItem>
             </Select>
           )}
+          {isLineChart && (
+            <Switch
+              label="Anchor y-axis to zero"
+              value={labels?.anchorYAxisToZero ?? true}
+              onChange={(anchorYAxisToZero) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    anchorYAxisToZero,
+                  },
+                }))
+              }
+            />
+          )}
           {canSeparateValueCharts(draftExploreState) && (
             <Switch
               label={`Separate chart per ${valueNoun}`}
-              description={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
               value={separateCharts}
               onChange={(separateValueCharts) =>
                 setDraftExploreState((prev) => ({
@@ -163,22 +177,6 @@ export default function ChartSettingsSection() {
                 (isHorizontalBar ? "" : defaultValueAxisLabel)
               }
               onChange={(e) => updateAxisLabel(yAxisKey, e.target.value)}
-            />
-          )}
-          {isLineChart && (
-            <Switch
-              label="Anchor y-axis to zero"
-              description="Turn off to fit the axis to the data range."
-              value={labels?.anchorYAxisToZero ?? true}
-              onChange={(anchorYAxisToZero) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    anchorYAxisToZero,
-                  },
-                }))
-              }
             />
           )}
         </Flex>
