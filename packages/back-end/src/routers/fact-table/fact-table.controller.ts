@@ -1057,7 +1057,8 @@ export const putColumn = async (
     !col.alwaysInlineFilter &&
     data.alwaysInlineFilter &&
     canInlineFilterColumn(factTable, updatedCol.column) &&
-    updatedCol.datatype === "string"
+    updatedCol.datatype === "string" &&
+    !updatedCol.disableTopValues
   ) {
     const datasource = await getDataSourceById(context, factTable.datasource);
     if (!datasource) {

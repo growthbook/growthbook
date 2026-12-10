@@ -304,6 +304,45 @@ describe("runColumnsTopValueCountsQuery", () => {
     );
     expect(result).toEqual({ country: [{ value: "US", count: 3 }] });
   });
+  it("never queries a column that turns top values off", async () => {
+    const getColumnsTopValuesQuery = jest
+      .fn()
+      .mockReturnValue("SELECT top_values");
+    const runColumnsTopValuesQuery = jest.fn().mockResolvedValue({ rows: [] });
+    // @ts-expect-error - this test only needs the top-values query methods
+    const integration: SourceIntegrationInterface = {
+      getColumnsTopValuesQuery,
+      runColumnsTopValuesQuery,
+    };
+    getSourceIntegrationObjectMock.mockReturnValue(integration);
+    // @ts-expect-error - this test only needs permissions and organization settings
+    const context: ReqContext = {
+      permissions: { canRunFactQueries: () => true },
+      org: {},
+    };
+    // @ts-expect-error - this test only needs a datasource type
+    const datasource: DataSourceInterface = { type: "clickhouse" };
+    const factTable = {
+      id: "ftb_1",
+      sql: "SELECT * FROM fact_table",
+      eventName: "",
+      columns: [],
+    };
+    const ip = makeCol("ip", { disableTopValues: true });
+
+    await runColumnsTopValueCountsQuery(context, datasource, factTable, [
+      ip,
+      makeCol("country"),
+    ]);
+    await runColumnsTopValueCountsQuery(context, datasource, factTable, [ip]);
+
+    expect(getColumnsTopValuesQuery).toHaveBeenCalledTimes(1);
+    expect(
+      getColumnsTopValuesQuery.mock.calls[0][0].columns.map(
+        (c: ColumnInterface) => c.column,
+      ),
+    ).toEqual(["country"]);
+  });
 });
 
 describe("refreshColumnTopValues", () => {

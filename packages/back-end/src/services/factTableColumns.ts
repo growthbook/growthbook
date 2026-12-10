@@ -148,7 +148,7 @@ export async function runColumnsTopValueCountsQuery(
     // null only when the SQL isn't a saved fact table
     id: string | null;
   },
-  columns: ColumnInterface[],
+  requestedColumns: ColumnInterface[],
   options?: {
     limit?: number;
     searchTerm?: string;
@@ -167,6 +167,9 @@ export async function runColumnsTopValueCountsQuery(
     throw new Error("Top values not supported on this data source");
   }
 
+  // Every top values query runs here, so a column that turned them off (ids,
+  // PII) is never queried
+  const columns = requestedColumns.filter((c) => !c.disableTopValues);
   if (columns.length === 0) {
     return {};
   }

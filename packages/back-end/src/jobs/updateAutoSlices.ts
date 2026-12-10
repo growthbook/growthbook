@@ -123,7 +123,6 @@ async function updateAutoSlicesForColumns(
       col.isAutoSliceColumn &&
       col.datatype === "string" &&
       !col.deleted &&
-      !col.disableTopValues &&
       canInlineFilterColumn(factTable, col.column)
     ) {
       columnsNeedingUpdates.push(col);
