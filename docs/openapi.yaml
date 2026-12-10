@@ -724,6 +724,9 @@ tags:
       <SchemaDefinition
       schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
       />
+  - name: Advisories_model
+    x-displayName: Advisories
+    description: <SchemaDefinition schemaRef="#/components/schemas/Advisories" />
   - name: Advisory_model
     x-displayName: Advisory
     description: <SchemaDefinition schemaRef="#/components/schemas/Advisory" />
@@ -18000,13 +18003,9 @@ paths:
                     $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
                   advisories:
                     description: >-
-                      Interesting findings about these results that are worth a
-                      look, most important first. At most 10 are returned, so
-                      less important findings may be left out. An empty list
-                      means there is nothing to surface.
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Advisory'
+                      Interesting findings about these results, and whether the
+                      list is complete. Absent when there was nothing to check.
+                    $ref: '#/components/schemas/Advisories'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:
@@ -78043,6 +78042,31 @@ components:
         - phases
         - settings
       additionalProperties: false
+    Advisories:
+      type: object
+      properties:
+        status:
+          description: >-
+            Whether everything behind `items` has finished computing.
+            `analyzing` means more advisories may still appear for this
+            snapshot, so it is worth asking again; `done` means the list is
+            complete. Absent when nothing beyond the results themselves was
+            checked.
+          type: string
+          enum:
+            - analyzing
+            - done
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advisory'
+          description: >-
+            Interesting findings about these results that are worth a look, most
+            important first. At most 20 are returned, so less important findings
+            may be left out. An empty list means there is nothing to surface.
+      required:
+        - items
+      additionalProperties: false
     Advisory:
       type: object
       properties:
@@ -104663,6 +104687,7 @@ x-tagGroups:
   - name: Models
     tags:
       - AdobeExperiencePlatformQueryServiceConnection_model
+      - Advisories_model
       - Advisory_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model
