@@ -33,6 +33,7 @@ const dimensionSlicesSchema = new mongoose.Schema({
   ],
   error: String,
   cancelledAt: Date,
+  applyWhenFinished: Boolean,
 });
 
 // Matches and sorts the latest-run-per-query lookup
@@ -128,10 +129,12 @@ export async function createDimensionSlices({
   organization,
   dataSourceId,
   queryId,
+  applyWhenFinished = false,
 }: {
   organization: string;
   dataSourceId: string;
   queryId: string;
+  applyWhenFinished?: boolean;
 }) {
   const now = new Date();
   const doc = await DimensionSlicesModel.create({
@@ -142,6 +145,7 @@ export async function createDimensionSlices({
     runStarted: now,
     error: "",
     queries: [],
+    applyWhenFinished,
   });
 
   return toInterface(doc);

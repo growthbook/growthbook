@@ -161,7 +161,11 @@ export const apiErrorRegistry = {
     detailsSchema: z.object({
       errors: z.array(
         z.object({
-          key: z.string().describe("The dimension key the problem is about"),
+          path: z
+            .string()
+            .describe(
+              "The request field the problem is about, e.g. `columns[0].assignmentQueries[1].values`",
+            ),
           message: z.string(),
         }),
       ),

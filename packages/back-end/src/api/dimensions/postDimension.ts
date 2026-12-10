@@ -11,10 +11,7 @@ import {
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import {
-  assertDimensionWriteAllowed,
-  validateDimensionBeforeSave,
-} from "back-end/src/services/dimensions";
+import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
 
 export const postDimension = createApiRequestHandler(postDimensionValidator)(
   async (req) => {
@@ -38,12 +35,6 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       userIdType: req.body.identifierType,
       timing: req.body.timing,
     });
-    await assertDimensionWriteAllowed(req.context, datasourceDoc, {
-      datasource: req.body.datasourceId,
-      userIdType: req.body.identifierType,
-      precompute: req.body.precompute ?? false,
-      projects: [],
-    });
 
     const dimension = await createDimension({
       datasource: req.body.datasourceId,
@@ -58,7 +49,6 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       dateCreated: new Date(),
       dateUpdated: new Date(),
       managedBy: req.body.managedBy || "",
-      precompute: req.body.precompute ?? false,
       organization,
     });
 

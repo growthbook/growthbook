@@ -58,7 +58,7 @@ export class InvalidDimensionChangesError extends ApiError<"invalid_dimension_ch
       "invalid_dimension_changes",
       [
         "These dimension changes can't be made, so nothing was saved:",
-        ...errors.map((e) => `- ${e.key}: ${e.message}`),
+        ...errors.map((e) => `- ${e.path}: ${e.message}`),
       ].join("\n"),
       { errors },
     );

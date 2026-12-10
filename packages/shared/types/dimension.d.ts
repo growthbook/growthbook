@@ -39,6 +39,8 @@ export interface DimensionSlicesInterface {
   error?: string;
   // Set by a cancel; the runner never writes it, so starting can't clear it
   cancelledAt?: Date;
+  // Save the values to the query's Top Values columns once it succeeds
+  applyWhenFinished?: boolean;
 
   datasource: string;
   exposureQueryId: string;

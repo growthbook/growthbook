@@ -140,9 +140,6 @@ export type GetDimensionValuesResponse = {
 const DIMENSION_NULL_LABEL_DESCRIPTION =
   "Label used in experiment results for units with no dimension value. Leave empty to use the default null label.";
 
-const DIMENSION_PRECOMPUTE_DESCRIPTION =
-  "Whether every experiment on the Data Source gets this dimension's breakdown with each results update, instead of only on request. Requires a Data Source with Pipeline Mode, and at most 3 dimensions per identifier type can be pre-computed. Has no effect for organizations that turned pre-computed dimensions off, for bandits, or for experiments that list their own dimensions.";
-
 const DIMENSION_TIMING_DESCRIPTION =
   "What the query returns and how the value at a unit's first exposure is resolved. `none` (default): one value per unit, resolved with MAX(value). `rowTimestamp`: timestamped rows; the query also returns a `timestamp` column and the latest row at or before first exposure is used. `validityRange`: validity ranges; the query also returns `start_timestamp` and `end_timestamp` (NULL = still valid) columns and the row valid at first exposure is used. Only supported for SQL Data Sources.";
 
@@ -175,7 +172,6 @@ export const apiDimensionValidator = namedSchema(
           "Where this dimension must be managed from. If not set (empty string), it can be managed from anywhere.",
         )
         .optional(),
-      precompute: z.boolean().describe(DIMENSION_PRECOMPUTE_DESCRIPTION),
     })
     .strict(),
 );
@@ -211,12 +207,6 @@ const postDimensionBody = z
       .enum(["", "api"])
       .describe(
         "Where this dimension must be managed from. If not set (empty string), it can be managed from anywhere.",
-      )
-      .optional(),
-    precompute: z
-      .boolean()
-      .describe(
-        `${DIMENSION_PRECOMPUTE_DESCRIPTION} Defaults to false; on update, leaving it out keeps it unchanged.`,
       )
       .optional(),
   })
@@ -340,182 +330,9 @@ export const deleteDimensionValidator = {
 // Well above the columns and SQL dimensions a Data Source has
 const MAX_DIMENSION_CHANGES = 200;
 
-const DIMENSION_KEY_DESCRIPTION =
-  "Identifies the dimension in writes. Send it back exactly as returned: `exp:<column>` for an assignment query column, or the SQL dimension's id.";
-
-const datasourceIdParams = z
-  .object({
-    datasourceId: z.string().describe("The id of the Data Source"),
-  })
+const dataSourceIdParams = z
+  .object({ id: z.string().describe("The id of the Data Source") })
   .strict();
-
-const dryRunField = z
-  .boolean()
-  .describe(
-    "Run every check and return the response the write would produce, without saving anything.",
-  )
-  .optional();
-
-const apiAssignmentColumnSettingValidator = z
-  .object({
-    key: z.string().describe(DIMENSION_KEY_DESCRIPTION),
-    type: z
-      .literal("assignmentColumn")
-      .describe("A dimension column of one or more assignment queries"),
-    column: z.string().describe("The column name"),
-    precompute: z
-      .boolean()
-      .describe(
-        "Whether every experiment on the Data Source gets this column's breakdown with each results update. A column only runs once it has saved values, which are set with `PUT /dimensions/values/{datasourceId}`.",
-      ),
-    assignmentQueries: z
-      .array(
-        z
-          .object({
-            id: z.string().describe("The assignment query's id"),
-            postStratified: z
-              .boolean()
-              .describe(
-                "Whether experiments on this assignment query are post-stratified by the column. Read-only for now: it follows `precompute` for queries where the column has saved values. It may become settable on its own later.",
-              ),
-          })
-          .strict(),
-      )
-      .describe("The assignment queries that have this column"),
-  })
-  .strict();
-
-const apiSqlDimensionSettingValidator = z
-  .object({
-    key: z.string().describe(DIMENSION_KEY_DESCRIPTION),
-    type: z.literal("sql").describe("A SQL dimension"),
-    name: z.string(),
-    identifierType: z.string(),
-    precompute: z.boolean().describe(DIMENSION_PRECOMPUTE_DESCRIPTION),
-  })
-  .strict();
-
-export const apiDimensionSettingsValidator = namedSchema(
-  "DimensionSettings",
-  z
-    .object({
-      datasourceId: z.string(),
-      dimensions: z
-        .array(
-          z.discriminatedUnion("type", [
-            apiAssignmentColumnSettingValidator,
-            apiSqlDimensionSettingValidator,
-          ]),
-        )
-        .describe(
-          "Every assignment query column and SQL dimension on the Data Source, with the settings experiments get",
-        ),
-    })
-    .strict(),
-);
-export type ApiDimensionSettings = z.infer<
-  typeof apiDimensionSettingsValidator
->;
-
-const dimensionSettingsChangeValidator = z
-  .object({
-    key: z.string(),
-    precompute: z.boolean().describe("The new value"),
-    postStratificationAddedTo: z
-      .array(z.string())
-      .describe(
-        "Assignment queries whose experiments start being post-stratified by the column",
-      )
-      .optional(),
-    postStratificationRemovedFrom: z
-      .array(z.string())
-      .describe(
-        "Assignment queries whose experiments stop being post-stratified by the column",
-      )
-      .optional(),
-  })
-  .strict();
-export type ApiDimensionSettingsChange = z.infer<
-  typeof dimensionSettingsChangeValidator
->;
-
-export const getDimensionSettingsValidator = {
-  bodySchema: z.never(),
-  querySchema: z.never(),
-  paramsSchema: datasourceIdParams,
-  responseSchema: z
-    .object({ dimensionSettings: apiDimensionSettingsValidator })
-    .strict(),
-  summary: "Get which dimensions a Data Source pre-computes",
-  description:
-    "Lists every assignment query column and SQL dimension on the Data Source, with whether experiments get its breakdown with each results update. Until the settings are first saved, columns follow their saved values: a column with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
-  operationId: "getDimensionSettings",
-  tags: ["dimensions"],
-  method: "get" as const,
-  path: "/dimensions/settings/:datasourceId",
-  exampleRequest: { params: { datasourceId: "ds_abc123" } },
-};
-
-export const postDimensionSettingsValidator = {
-  bodySchema: z
-    .object({
-      dimensions: z
-        .array(
-          z
-            .object({
-              key: z.string().describe(DIMENSION_KEY_DESCRIPTION),
-              precompute: z.boolean(),
-            })
-            .strict(),
-        )
-        .min(1)
-        .max(MAX_DIMENSION_CHANGES)
-        .describe(
-          "The dimensions to change. Dimensions not listed keep their settings.",
-        ),
-      dryRun: dryRunField,
-    })
-    .strict(),
-  querySchema: z.never(),
-  paramsSchema: datasourceIdParams,
-  responseSchema: z
-    .object({
-      dimensionSettings: apiDimensionSettingsValidator.describe(
-        "The settings after the change",
-      ),
-      changes: z
-        .array(dimensionSettingsChangeValidator)
-        .describe(
-          "The dimensions whose settings changed. Dimensions that already had the requested value are left out",
-        ),
-      dryRun: z.boolean(),
-    })
-    .strict(),
-  summary: "Set which dimensions a Data Source pre-computes",
-  description: [
-    "Sets `precompute` by key for assignment query columns and SQL dimensions in one call. Dimensions not listed keep their settings, so sending the same body twice changes nothing.",
-    "For now, post-stratification follows pre-compute: turning a column on post-stratifies the experiments of every assignment query where it has saved values, and turning it off stops that. Post-stratification may become settable on its own later. Results of running experiments change at their next update.",
-    "Once a Data Source's settings have been saved through this endpoint or the Dimensions page, columns stop following their saved values automatically, except that a column's first values still turn its pre-compute on. Columns not listed keep the settings they had then.",
-    "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem with its key.",
-  ].join("\n\n"),
-  confirmation: ["settings.dataSources", "dimension.edit"] as const,
-  confirmationInHandler: true,
-  possibleErrors: ["invalid_dimension_changes"] as const,
-  operationId: "postDimensionSettings",
-  tags: ["dimensions"],
-  method: "post" as const,
-  path: "/dimensions/settings/:datasourceId",
-  exampleRequest: {
-    params: { datasourceId: "ds_abc123" },
-    body: {
-      dimensions: [
-        { key: "exp:country", precompute: true },
-        { key: "dim_456", precompute: false },
-      ],
-      dryRun: true,
-    },
-  },
-};
 
 const dimensionTrafficValidator = z
   .array(
@@ -530,74 +347,118 @@ const dimensionTrafficValidator = z
   )
   .describe("The most common values, most common first");
 
-const apiDimensionValuesEntryValidator = z
+const apiDimensionSettingsColumnValidator = z
   .object({
-    key: z.string().describe(DIMENSION_KEY_DESCRIPTION),
-    column: z.string(),
-    assignmentQueryId: z.string(),
-    mode: dimensionValuesModeValidator.describe(
-      "`topValues`: the most common values from a refresh. `custom`: a list someone set",
-    ),
-    values: z
-      .array(z.string())
+    column: z.string().describe("The column name"),
+    key: z
+      .string()
       .describe(
-        "The values experiments break down by; units with any other value are grouped together. Empty when none are saved, and a pre-computed column doesn't run without values",
+        "Read-only. The id experiment snapshots take as `dimension` for this column, `exp:<column>`",
       ),
-    traffic: dimensionTrafficValidator
-      .nullable()
+    precompute: z
+      .boolean()
       .describe(
-        "The column's most common values in the refresh the saved values come from, or null if none",
+        "Whether every experiment on the Data Source gets this column's breakdown with each results update. A column only runs on an assignment query where it has values.",
+      ),
+    assignmentQueries: z
+      .array(
+        z
+          .object({
+            id: z.string().describe("The assignment query's id"),
+            postStratified: z
+              .boolean()
+              .describe(
+                "Read-only for now. True when the column is pre-computed and has values on this assignment query",
+              ),
+            mode: dimensionValuesModeValidator.describe(
+              "`topValues`: the most common values from a refresh. `custom`: a list someone set",
+            ),
+            values: z
+              .array(z.string())
+              .describe(
+                "The values experiments break down by; units with any other value are grouped together. Empty when none are saved",
+              ),
+            traffic: dimensionTrafficValidator
+              .nullable()
+              .describe(
+                "Read-only. The column's most common values in the refresh its values come from, or null if none",
+              ),
+          })
+          .strict(),
+      )
+      .describe("The assignment queries that have this column"),
+  })
+  .strict();
+
+const apiDimensionSettingsSqlValidator = z
+  .object({
+    dimensionId: z.string().describe("The SQL dimension's id"),
+    name: z.string().describe("Read-only"),
+    identifierType: z.string().describe("Read-only"),
+    precompute: z
+      .boolean()
+      .describe(
+        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. Requires a Data Source with Pipeline Mode, and at most 3 dimensions per identifier type can be pre-computed.",
       ),
   })
   .strict();
 
-export const apiDimensionValuesValidator = namedSchema(
-  "DimensionValues",
+export const apiDimensionSettingsValidator = namedSchema(
+  "DimensionSettings",
   z
     .object({
-      datasourceId: z.string(),
-      dimensions: z
-        .array(apiDimensionValuesEntryValidator)
-        .describe("One entry per assignment query and column"),
+      columns: z
+        .array(apiDimensionSettingsColumnValidator)
+        .describe(
+          "Every dimension column of the Data Source's assignment queries",
+        ),
+      sqlDimensions: z
+        .array(apiDimensionSettingsSqlValidator)
+        .describe("Every SQL dimension on the Data Source"),
     })
     .strict(),
 );
-export type ApiDimensionValues = z.infer<typeof apiDimensionValuesValidator>;
+export type ApiDimensionSettings = z.infer<
+  typeof apiDimensionSettingsValidator
+>;
 
-export const getDimensionValuesValidator = {
+export const getDataSourceDimensionSettingsValidator = {
   bodySchema: z.never(),
   querySchema: z.never(),
-  paramsSchema: datasourceIdParams,
+  paramsSchema: dataSourceIdParams,
   responseSchema: z
-    .object({ dimensionValues: apiDimensionValuesValidator })
+    .object({ dimensionSettings: apiDimensionSettingsValidator })
     .strict(),
-  summary: "Get the values of a Data Source's assignment query columns",
-  operationId: "getDimensionValues",
+  summary: "Get a Data Source's dimension settings",
+  description:
+    "Lists every assignment query column and SQL dimension on the Data Source, with which are pre-computed, each column's values per assignment query, and where it's post-stratified. Until the settings are first saved, columns follow their saved values: a column with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
+  operationId: "getDataSourceDimensionSettings",
   tags: ["dimensions"],
   method: "get" as const,
-  path: "/dimensions/values/:datasourceId",
-  exampleRequest: { params: { datasourceId: "ds_abc123" } },
+  path: "/data-sources/:id/dimension-settings",
+  exampleRequest: { params: { id: "ds_abc123" } },
 };
 
-const dimensionValuesTarget = {
-  assignmentQueryId: z.string().describe("The assignment query's id"),
-  key: z.string().describe("The column's key, `exp:<column>`"),
-};
-
-const putDimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
+const assignmentQueryValuesValidator = z.discriminatedUnion("mode", [
   z
     .object({
-      ...dimensionValuesTarget,
+      id: z.string().describe("The assignment query's id"),
       mode: z
         .literal("topValues")
         .describe(
-          "Use the column's most common values from the assignment query's latest finished refresh. Saving that refresh updates every `topValues` column of the query. If no refresh has finished since the values were last saved, they're kept",
+          "Use the column's most common values from a refresh of this assignment query. Saving a refresh updates every `topValues` column of the query",
         ),
+      runId: z
+        .string()
+        .describe(
+          "The finished refresh to save. Leave out to save the assignment query's latest finished refresh; if none has finished, the saved values are kept",
+        )
+        .optional(),
     })
     .strict(),
   z
     .object({
-      ...dimensionValuesTarget,
+      id: z.string().describe("The assignment query's id"),
       mode: z.literal("custom").describe("Use the listed values"),
       values: z
         .array(z.string())
@@ -608,135 +469,226 @@ const putDimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
     .strict(),
 ]);
 
-export const putDimensionValuesValidator = {
+const dimensionSettingsChangeValidator = z.union([
+  z
+    .object({
+      column: z.string(),
+      precompute: z.boolean().describe("The new value"),
+      postStratificationAddedTo: z
+        .array(z.string())
+        .describe(
+          "Assignment queries whose experiments start being post-stratified by the column",
+        )
+        .optional(),
+      postStratificationRemovedFrom: z
+        .array(z.string())
+        .describe(
+          "Assignment queries whose experiments stop being post-stratified by the column",
+        )
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      dimensionId: z.string(),
+      precompute: z.boolean().describe("The new value"),
+    })
+    .strict(),
+]);
+export type ApiDimensionSettingsChange = z.infer<
+  typeof dimensionSettingsChangeValidator
+>;
+
+export const postDataSourceDimensionSettingsValidator = {
   bodySchema: z
     .object({
-      updates: z
-        .array(putDimensionValuesUpdateValidator)
-        .min(1)
+      columns: z
+        .array(
+          z
+            .object({
+              column: z.string().describe("The column name"),
+              precompute: z.boolean().optional(),
+              assignmentQueries: z
+                .array(assignmentQueryValuesValidator)
+                .max(MAX_DIMENSION_CHANGES)
+                .describe(
+                  "Replaces the column's values on each listed assignment query. Assignment queries not listed keep theirs",
+                )
+                .optional(),
+            })
+            .strict(),
+        )
+        .max(MAX_DIMENSION_CHANGES)
+        .describe("Columns to change. Columns not listed keep their settings")
+        .optional(),
+      sqlDimensions: z
+        .array(
+          z
+            .object({
+              dimensionId: z.string().describe("The SQL dimension's id"),
+              precompute: z.boolean(),
+            })
+            .strict(),
+        )
         .max(MAX_DIMENSION_CHANGES)
         .describe(
-          "Replaces the values of each listed column. Columns not listed keep their values.",
-        ),
-      dryRun: dryRunField,
+          "SQL dimensions to change. SQL dimensions not listed keep their settings",
+        )
+        .optional(),
+      dryRun: z
+        .boolean()
+        .describe(
+          "Run every check and return the response the write would produce, without saving anything",
+        )
+        .optional(),
     })
     .strict(),
   querySchema: z.never(),
-  paramsSchema: datasourceIdParams,
+  paramsSchema: dataSourceIdParams,
   responseSchema: z
     .object({
-      dimensionValues: apiDimensionValuesValidator.describe(
-        "The values after the change",
+      dimensionSettings: apiDimensionSettingsValidator.describe(
+        "The settings after the change",
       ),
+      changes: z
+        .array(dimensionSettingsChangeValidator)
+        .describe(
+          "The pre-compute flags that changed. Flags that already had the requested value are left out",
+        ),
       dryRun: z.boolean(),
     })
     .strict(),
-  summary: "Set the values of assignment query columns",
+  summary: "Change a Data Source's dimension settings",
   description: [
-    "Replaces the values of each listed column. A pre-computed column only runs once it has values.",
-    "A column's first values turn its pre-compute on, unless it was turned off with `POST /dimensions/settings/{datasourceId}`. Until a Data Source's settings are first saved, a column with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
-    "To use fresh most common values: start a refresh with `POST /dimensions/values/{datasourceId}/refresh`, poll it until it succeeds, then send `topValues`. A refresh still running is skipped in favor of the latest one that finished.",
-    "Every problem is checked before anything is saved. If any update can't be made, nothing is saved and one 400 lists each problem with its key.",
+    "Sets pre-compute for columns and SQL dimensions, and the values of columns per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
+    "Values are applied before pre-compute. A column's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
+    "For now, post-stratification follows pre-compute and values: a column is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
+    "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),
-  confirmation: ["settings.dataSources"] as const,
+  confirmation: ["settings.dataSources", "dimension.edit"] as const,
   confirmationInHandler: true,
   possibleErrors: ["invalid_dimension_changes"] as const,
-  operationId: "putDimensionValues",
+  operationId: "postDataSourceDimensionSettings",
   tags: ["dimensions"],
-  method: "put" as const,
-  path: "/dimensions/values/:datasourceId",
+  method: "post" as const,
+  path: "/data-sources/:id/dimension-settings",
   exampleRequest: {
-    params: { datasourceId: "ds_abc123" },
+    params: { id: "ds_abc123" },
     body: {
-      updates: [
+      columns: [
         {
-          assignmentQueryId: "user_id",
-          key: "exp:country",
-          mode: "custom" as const,
-          values: ["US", "CA", "GB"],
+          column: "country",
+          precompute: true,
+          assignmentQueries: [
+            {
+              id: "user_id",
+              mode: "custom" as const,
+              values: ["US", "CA", "GB"],
+            },
+          ],
         },
         {
-          assignmentQueryId: "user_id",
-          key: "exp:browser",
-          mode: "topValues" as const,
+          column: "browser",
+          assignmentQueries: [{ id: "user_id", mode: "topValues" as const }],
         },
       ],
+      sqlDimensions: [{ dimensionId: "dim_123", precompute: false }],
       dryRun: true,
     },
   },
 };
 
-const dimensionValuesRefreshStatusValidator =
-  dimensionValuesRunStatusValidator.describe(
-    "Poll until it's no longer `running`",
-  );
+export const apiTopValuesRunValidator = namedSchema(
+  "TopValuesRun",
+  z
+    .object({
+      runId: z
+        .string()
+        .describe("Poll it, or save it with a `topValues` update"),
+      assignmentQueryId: z.string(),
+      status: dimensionValuesRunStatusValidator.describe(
+        "Poll until it's no longer `running`",
+      ),
+      error: z
+        .string()
+        .describe("Why the refresh failed or was cancelled, if it did"),
+      applyWhenFinished: z
+        .boolean()
+        .describe("Whether the refresh saves its values once it succeeds"),
+      columns: z
+        .array(
+          z
+            .object({
+              column: z.string(),
+              key: z
+                .string()
+                .describe("The id experiment snapshots take as `dimension`"),
+              topValues: dimensionTrafficValidator,
+            })
+            .strict(),
+        )
+        .describe(
+          "The most common values per column. Empty until the refresh succeeds",
+        ),
+    })
+    .strict(),
+);
+export type ApiTopValuesRun = z.infer<typeof apiTopValuesRunValidator>;
 
-export const postDimensionValuesRefreshValidator = {
+const topValuesRunResponse = z
+  .object({ topValuesRun: apiTopValuesRunValidator })
+  .strict();
+
+export const postTopValuesRefreshValidator = {
   bodySchema: z
     .object({
       assignmentQueryId: z
         .string()
         .describe("The assignment query whose columns to refresh"),
+      applyWhenFinished: z
+        .boolean()
+        .describe(
+          "Save the refresh's values to every `topValues` column of the assignment query when it succeeds. Defaults to false, which saves nothing",
+        )
+        .optional(),
     })
     .strict(),
   querySchema: z.never(),
-  paramsSchema: datasourceIdParams,
-  responseSchema: z
-    .object({
-      runId: z.string(),
-      status: dimensionValuesRefreshStatusValidator,
-    })
-    .strict(),
-  summary: "Start a refresh of an assignment query's most common values",
+  paramsSchema: dataSourceIdParams,
+  responseSchema: topValuesRunResponse,
+  summary: "Start a Top Values refresh",
   description:
-    "Runs a query on the warehouse that finds the most common values of each of the assignment query's columns over the last 14 days. Saves nothing: once it succeeds, save its values by sending `topValues` to `PUT /dimensions/values/{datasourceId}`. If a refresh of the query is already running, returns that one.",
+    "Runs a warehouse query for the most common values of every dimension column on one assignment query, looking back 14 days. If a refresh of that assignment query is already running, that run is returned instead.",
   confirmation: ["settings.dataSources"] as const,
-  operationId: "postDimensionValuesRefresh",
+  confirmationInHandler: true,
+  operationId: "postTopValuesRefresh",
   tags: ["dimensions"],
   method: "post" as const,
-  path: "/dimensions/values/:datasourceId/refresh",
+  path: "/data-sources/:id/top-values/refresh",
   exampleRequest: {
-    params: { datasourceId: "ds_abc123" },
+    params: { id: "ds_abc123" },
     body: { assignmentQueryId: "user_id" },
   },
 };
 
-export const getDimensionValuesRefreshValidator = {
+export const getTopValuesRunValidator = {
   bodySchema: z.never(),
   querySchema: z.never(),
   paramsSchema: z
     .object({
-      datasourceId: z.string().describe("The id of the Data Source"),
-      refreshId: z
+      id: z.string().describe("The id of the Data Source"),
+      topValuesRunId: z
         .string()
         .describe("The `runId` that starting the refresh returned"),
     })
     .strict(),
-  responseSchema: z
-    .object({
-      runId: z.string(),
-      assignmentQueryId: z.string(),
-      status: dimensionValuesRefreshStatusValidator,
-      error: z.string().describe("Why the refresh failed, if it did"),
-      dimensions: z
-        .array(
-          z
-            .object({
-              key: z.string().describe("The column's key, `exp:<column>`"),
-              column: z.string(),
-              topValues: dimensionTrafficValidator,
-            })
-            .strict(),
-        )
-        .describe("Each column's most common values. Empty until it succeeds"),
-    })
-    .strict(),
-  summary: "Get a refresh of an assignment query's most common values",
-  operationId: "getDimensionValuesRefresh",
+  responseSchema: topValuesRunResponse,
+  summary: "Get a Top Values refresh",
+  operationId: "getTopValuesRun",
   tags: ["dimensions"],
   method: "get" as const,
-  path: "/dimensions/values/:datasourceId/refresh/:refreshId",
+  path: "/data-sources/:id/top-values/runs/:topValuesRunId",
   exampleRequest: {
-    params: { datasourceId: "ds_abc123", refreshId: "dimslice_123" },
+    params: { id: "ds_abc123", topValuesRunId: "dimslice_abc123" },
   },
 };

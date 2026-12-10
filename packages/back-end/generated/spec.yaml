@@ -855,9 +855,6 @@ tags:
   - name: DimensionSettings_model
     x-displayName: Dimension Settings
     description: <SchemaDefinition schemaRef="#/components/schemas/DimensionSettings" />
-  - name: DimensionValues_model
-    x-displayName: Dimension Values
-    description: <SchemaDefinition schemaRef="#/components/schemas/DimensionValues" />
   - name: Environment_model
     x-displayName: Environment
     description: <SchemaDefinition schemaRef="#/components/schemas/Environment" />
@@ -1211,6 +1208,9 @@ tags:
   - name: Team_model
     x-displayName: Team
     description: <SchemaDefinition schemaRef="#/components/schemas/Team" />
+  - name: TopValuesRun_model
+    x-displayName: Top Values Run
+    description: <SchemaDefinition schemaRef="#/components/schemas/TopValuesRun" />
   - name: VerticaConnection_model
     x-displayName: Vertica Connection
     description: <SchemaDefinition schemaRef="#/components/schemas/VerticaConnection" />
@@ -21797,17 +21797,6 @@ paths:
                   description: >-
                     Where this dimension must be managed from. If not set (empty
                     string), it can be managed from anywhere.
-                precompute:
-                  type: boolean
-                  description: >-
-                    Whether every experiment on the Data Source gets this
-                    dimension's breakdown with each results update, instead of
-                    only on request. Requires a Data Source with Pipeline Mode,
-                    and at most 3 dimensions per identifier type can be
-                    pre-computed. Has no effect for organizations that turned
-                    pre-computed dimensions off, for bandits, or for experiments
-                    that list their own dimensions. Defaults to false; on
-                    update, leaving it out keeps it unchanged.
               required:
                 - name
                 - datasourceId
@@ -21836,481 +21825,6 @@ paths:
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
               -d '{"name":"User Country","datasourceId":"ds_123abc","identifierType":"user","query":"SELECT country FROM users"}'
-  /v1/dimensions/settings/{datasourceId}:
-    get:
-      operationId: getDimensionSettings
-      summary: Get which dimensions a Data Source pre-computes
-      description: >-
-        Lists every assignment query column and SQL dimension on the Data
-        Source, with whether experiments get its breakdown with each results
-        update. Until the settings are first saved, columns follow their saved
-        values: a column with values is pre-computed and post-stratified, within
-        the Data Source's breakdown budget.
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  dimensionSettings:
-                    $ref: '#/components/schemas/DimensionSettings'
-                required:
-                  - dimensionSettings
-                additionalProperties: false
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X GET
-            'https://api.growthbook.io/api/v1/dimensions/settings/ds_abc123' \
-              -H 'Authorization: Bearer YOUR_API_KEY'
-    post:
-      operationId: postDimensionSettings
-      summary: Set which dimensions a Data Source pre-computes
-      description: >-
-        Sets `precompute` by key for assignment query columns and SQL dimensions
-        in one call. Dimensions not listed keep their settings, so sending the
-        same body twice changes nothing.
-
-
-        For now, post-stratification follows pre-compute: turning a column on
-        post-stratifies the experiments of every assignment query where it has
-        saved values, and turning it off stops that. Post-stratification may
-        become settable on its own later. Results of running experiments change
-        at their next update.
-
-
-        Once a Data Source's settings have been saved through this endpoint or
-        the Dimensions page, columns stop following their saved values
-        automatically, except that a column's first values still turn its
-        pre-compute on. Columns not listed keep the settings they had then.
-
-
-        Every problem is checked before anything is saved. If any change can't
-        be made, nothing is saved and one 400 lists each problem with its key.
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                dimensions:
-                  minItems: 1
-                  maxItems: 200
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      key:
-                        type: string
-                        description: >-
-                          Identifies the dimension in writes. Send it back
-                          exactly as returned: `exp:<column>` for an assignment
-                          query column, or the SQL dimension's id.
-                      precompute:
-                        type: boolean
-                    required:
-                      - key
-                      - precompute
-                    additionalProperties: false
-                  description: >-
-                    The dimensions to change. Dimensions not listed keep their
-                    settings.
-                dryRun:
-                  type: boolean
-                  description: >-
-                    Run every check and return the response the write would
-                    produce, without saving anything.
-              required:
-                - dimensions
-              additionalProperties: false
-      responses:
-        '200':
-          description: Resource created
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  dimensionSettings:
-                    description: The settings after the change
-                    $ref: '#/components/schemas/DimensionSettings'
-                  changes:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/changes'
-                    description: >-
-                      The dimensions whose settings changed. Dimensions that
-                      already had the requested value are left out
-                  dryRun:
-                    type: boolean
-                required:
-                  - dimensionSettings
-                  - changes
-                  - dryRun
-                additionalProperties: false
-        '202':
-          $ref: '#/components/responses/ConfirmationHeld'
-        '400':
-          description: Bad Request
-          content:
-            application/json:
-              schema:
-                type: object
-                description: >-
-                  One or more of the requested dimension changes can't be made.
-                  Nothing was saved
-                properties:
-                  message:
-                    type: string
-                  code:
-                    type: string
-                    enum:
-                      - invalid_dimension_changes
-                  details:
-                    $ref: >-
-                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
-                required:
-                  - message
-                  - code
-                  - details
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X POST
-            'https://api.growthbook.io/api/v1/dimensions/settings/ds_abc123' \
-              -H 'Authorization: Bearer YOUR_API_KEY' \
-              -H 'Content-Type: application/json' \
-              -d '{"dimensions":[{"key":"exp:country","precompute":true},{"key":"dim_456","precompute":false}],"dryRun":true}'
-  /v1/dimensions/values/{datasourceId}:
-    get:
-      operationId: getDimensionValues
-      summary: Get the values of a Data Source's assignment query columns
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  dimensionValues:
-                    $ref: '#/components/schemas/DimensionValues'
-                required:
-                  - dimensionValues
-                additionalProperties: false
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X GET
-            'https://api.growthbook.io/api/v1/dimensions/values/ds_abc123' \
-              -H 'Authorization: Bearer YOUR_API_KEY'
-    put:
-      operationId: putDimensionValues
-      summary: Set the values of assignment query columns
-      description: >-
-        Replaces the values of each listed column. A pre-computed column only
-        runs once it has values.
-
-
-        A column's first values turn its pre-compute on, unless it was turned
-        off with `POST /dimensions/settings/{datasourceId}`. Until a Data
-        Source's settings are first saved, a column with values is pre-computed
-        and post-stratified, within the Data Source's breakdown budget.
-
-
-        To use fresh most common values: start a refresh with `POST
-        /dimensions/values/{datasourceId}/refresh`, poll it until it succeeds,
-        then send `topValues`. A refresh still running is skipped in favor of
-        the latest one that finished.
-
-
-        Every problem is checked before anything is saved. If any update can't
-        be made, nothing is saved and one 400 lists each problem with its key.
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                updates:
-                  minItems: 1
-                  maxItems: 200
-                  type: array
-                  items:
-                    oneOf:
-                      - type: object
-                        properties:
-                          assignmentQueryId:
-                            type: string
-                            description: The assignment query's id
-                          key:
-                            type: string
-                            description: The column's key, `exp:<column>`
-                          mode:
-                            type: string
-                            const: topValues
-                            description: >-
-                              Use the column's most common values from the
-                              assignment query's latest finished refresh. Saving
-                              that refresh updates every `topValues` column of
-                              the query. If no refresh has finished since the
-                              values were last saved, they're kept
-                        required:
-                          - assignmentQueryId
-                          - key
-                          - mode
-                        additionalProperties: false
-                      - type: object
-                        properties:
-                          assignmentQueryId:
-                            type: string
-                            description: The assignment query's id
-                          key:
-                            type: string
-                            description: The column's key, `exp:<column>`
-                          mode:
-                            type: string
-                            const: custom
-                            description: Use the listed values
-                          values:
-                            minItems: 1
-                            maxItems: 20
-                            type: array
-                            items:
-                              type: string
-                            description: 1 to 20 values
-                        required:
-                          - assignmentQueryId
-                          - key
-                          - mode
-                          - values
-                        additionalProperties: false
-                  description: >-
-                    Replaces the values of each listed column. Columns not
-                    listed keep their values.
-                dryRun:
-                  type: boolean
-                  description: >-
-                    Run every check and return the response the write would
-                    produce, without saving anything.
-              required:
-                - updates
-              additionalProperties: false
-      responses:
-        '200':
-          description: Resource updated
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  dimensionValues:
-                    description: The values after the change
-                    $ref: '#/components/schemas/DimensionValues'
-                  dryRun:
-                    type: boolean
-                required:
-                  - dimensionValues
-                  - dryRun
-                additionalProperties: false
-        '202':
-          $ref: '#/components/responses/ConfirmationHeld'
-        '400':
-          description: Bad Request
-          content:
-            application/json:
-              schema:
-                type: object
-                description: >-
-                  One or more of the requested dimension changes can't be made.
-                  Nothing was saved
-                properties:
-                  message:
-                    type: string
-                  code:
-                    type: string
-                    enum:
-                      - invalid_dimension_changes
-                  details:
-                    $ref: >-
-                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
-                required:
-                  - message
-                  - code
-                  - details
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X PUT
-            'https://api.growthbook.io/api/v1/dimensions/values/ds_abc123' \
-              -H 'Authorization: Bearer YOUR_API_KEY' \
-              -H 'Content-Type: application/json' \
-              -d '{"updates":[{"assignmentQueryId":"user_id","key":"exp:country","mode":"custom","values":["US","CA","GB"]},{"assignmentQueryId":"user_id","key":"exp:browser","mode":"topValues"}],"dryRun":true}'
-  /v1/dimensions/values/{datasourceId}/refresh:
-    post:
-      operationId: postDimensionValuesRefresh
-      summary: Start a refresh of an assignment query's most common values
-      description: >-
-        Runs a query on the warehouse that finds the most common values of each
-        of the assignment query's columns over the last 14 days. Saves nothing:
-        once it succeeds, save its values by sending `topValues` to `PUT
-        /dimensions/values/{datasourceId}`. If a refresh of the query is already
-        running, returns that one.
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                assignmentQueryId:
-                  type: string
-                  description: The assignment query whose columns to refresh
-              required:
-                - assignmentQueryId
-              additionalProperties: false
-      responses:
-        '200':
-          description: Resource created
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  runId:
-                    type: string
-                  status:
-                    type: string
-                    enum:
-                      - running
-                      - succeeded
-                      - failed
-                    description: Poll until it's no longer `running`
-                required:
-                  - runId
-                  - status
-                additionalProperties: false
-        '202':
-          $ref: '#/components/responses/ConfirmationHeld'
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X POST
-            'https://api.growthbook.io/api/v1/dimensions/values/ds_abc123/refresh'
-            \
-              -H 'Authorization: Bearer YOUR_API_KEY' \
-              -H 'Content-Type: application/json' \
-              -d '{"assignmentQueryId":"user_id"}'
-  /v1/dimensions/values/{datasourceId}/refresh/{refreshId}:
-    get:
-      operationId: getDimensionValuesRefresh
-      summary: Get a refresh of an assignment query's most common values
-      tags:
-        - dimensions
-      parameters:
-        - name: datasourceId
-          in: path
-          required: true
-          description: The id of the Data Source
-          schema:
-            type: string
-            description: The id of the Data Source
-        - $ref: '#/components/parameters/refreshId'
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  runId:
-                    type: string
-                  assignmentQueryId:
-                    type: string
-                  status:
-                    type: string
-                    enum:
-                      - running
-                      - succeeded
-                      - failed
-                    description: Poll until it's no longer `running`
-                  error:
-                    type: string
-                    description: Why the refresh failed, if it did
-                  dimensions:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/dimensions'
-                    description: Each column's most common values. Empty until it succeeds
-                required:
-                  - runId
-                  - assignmentQueryId
-                  - status
-                  - error
-                  - dimensions
-                additionalProperties: false
-      x-codeSamples:
-        - lang: cURL
-          source: >-
-            curl -X GET
-            'https://api.growthbook.io/api/v1/dimensions/values/ds_abc123/refresh/dimslice_123'
-            \
-              -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/dimensions/{id}:
     get:
       operationId: getDimension
@@ -22404,17 +21918,6 @@ paths:
                   description: >-
                     Where this dimension must be managed from. If not set (empty
                     string), it can be managed from anywhere.
-                precompute:
-                  type: boolean
-                  description: >-
-                    Whether every experiment on the Data Source gets this
-                    dimension's breakdown with each results update, instead of
-                    only on request. Requires a Data Source with Pipeline Mode,
-                    and at most 3 dimensions per identifier type can be
-                    pre-computed. Has no effect for organizations that turned
-                    pre-computed dimensions off, for bandits, or for experiments
-                    that list their own dimensions. Defaults to false; on
-                    update, leaving it out keeps it unchanged.
               additionalProperties: false
       responses:
         '200':
@@ -25966,6 +25469,369 @@ paths:
           source: >-
             curl -X POST
             'https://api.growthbook.io/api/v1/data-sources/{id}/information-schema/refresh'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/data-sources/{id}/dimension-settings:
+    get:
+      operationId: getDataSourceDimensionSettings
+      summary: Get a Data Source's dimension settings
+      description: >-
+        Lists every assignment query column and SQL dimension on the Data
+        Source, with which are pre-computed, each column's values per assignment
+        query, and where it's post-stratified. Until the settings are first
+        saved, columns follow their saved values: a column with values is
+        pre-computed and post-stratified, within the Data Source's breakdown
+        budget.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dimensionSettings:
+                    $ref: '#/components/schemas/DimensionSettings'
+                required:
+                  - dimensionSettings
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X GET
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+    post:
+      operationId: postDataSourceDimensionSettings
+      summary: Change a Data Source's dimension settings
+      description: >-
+        Sets pre-compute for columns and SQL dimensions, and the values of
+        columns per assignment query, in one call. Everything merges: anything
+        not listed keeps its current value.
+
+
+        Values are applied before pre-compute. A column's first values on an
+        assignment query turn its pre-compute on, unless it was turned off, so
+        an explicit `precompute: false` in the same request wins.
+
+
+        For now, post-stratification follows pre-compute and values: a column is
+        post-stratified on an assignment query when it's pre-computed and has
+        values there. Results of running experiments change at their next
+        update.
+
+
+        Every problem is checked before anything is saved. If any change can't
+        be made, nothing is saved and one 400 lists each problem by field.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                columns:
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      column:
+                        type: string
+                        description: The column name
+                      precompute:
+                        type: boolean
+                      assignmentQueries:
+                        maxItems: 200
+                        type: array
+                        items:
+                          oneOf:
+                            - type: object
+                              properties:
+                                id:
+                                  type: string
+                                  description: The assignment query's id
+                                mode:
+                                  type: string
+                                  const: topValues
+                                  description: >-
+                                    Use the column's most common values from a
+                                    refresh of this assignment query. Saving a
+                                    refresh updates every `topValues` column of
+                                    the query
+                                runId:
+                                  type: string
+                                  description: >-
+                                    The finished refresh to save. Leave out to
+                                    save the assignment query's latest finished
+                                    refresh; if none has finished, the saved
+                                    values are kept
+                              required:
+                                - id
+                                - mode
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                id:
+                                  type: string
+                                  description: The assignment query's id
+                                mode:
+                                  type: string
+                                  const: custom
+                                  description: Use the listed values
+                                values:
+                                  minItems: 1
+                                  maxItems: 20
+                                  type: array
+                                  items:
+                                    type: string
+                                  description: 1 to 20 values
+                              required:
+                                - id
+                                - mode
+                                - values
+                              additionalProperties: false
+                        description: >-
+                          Replaces the column's values on each listed assignment
+                          query. Assignment queries not listed keep theirs
+                    required:
+                      - column
+                    additionalProperties: false
+                  description: Columns to change. Columns not listed keep their settings
+                sqlDimensions:
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      dimensionId:
+                        type: string
+                        description: The SQL dimension's id
+                      precompute:
+                        type: boolean
+                    required:
+                      - dimensionId
+                      - precompute
+                    additionalProperties: false
+                  description: >-
+                    SQL dimensions to change. SQL dimensions not listed keep
+                    their settings
+                dryRun:
+                  type: boolean
+                  description: >-
+                    Run every check and return the response the write would
+                    produce, without saving anything
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dimensionSettings:
+                    description: The settings after the change
+                    $ref: '#/components/schemas/DimensionSettings'
+                  changes:
+                    type: array
+                    items:
+                      anyOf:
+                        - type: object
+                          properties:
+                            column:
+                              type: string
+                            precompute:
+                              type: boolean
+                              description: The new value
+                            postStratificationAddedTo:
+                              type: array
+                              items:
+                                type: string
+                              description: >-
+                                Assignment queries whose experiments start being
+                                post-stratified by the column
+                            postStratificationRemovedFrom:
+                              type: array
+                              items:
+                                type: string
+                              description: >-
+                                Assignment queries whose experiments stop being
+                                post-stratified by the column
+                          required:
+                            - column
+                            - precompute
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            dimensionId:
+                              type: string
+                            precompute:
+                              type: boolean
+                              description: The new value
+                          required:
+                            - dimensionId
+                            - precompute
+                          additionalProperties: false
+                    description: >-
+                      The pre-compute flags that changed. Flags that already had
+                      the requested value are left out
+                  dryRun:
+                    type: boolean
+                required:
+                  - dimensionSettings
+                  - changes
+                  - dryRun
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                description: >-
+                  One or more of the requested dimension changes can't be made.
+                  Nothing was saved
+                properties:
+                  message:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                      - invalid_dimension_changes
+                  details:
+                    $ref: >-
+                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
+                required:
+                  - message
+                  - code
+                  - details
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X POST
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY' \
+              -H 'Content-Type: application/json' \
+              -d '{"columns":[{"column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","mode":"custom","values":["US","CA","GB"]}]},{"column":"browser","assignmentQueries":[{"id":"user_id","mode":"topValues"}]}],"sqlDimensions":[{"dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+  /v1/data-sources/{id}/top-values/refresh:
+    post:
+      operationId: postTopValuesRefresh
+      summary: Start a Top Values refresh
+      description: >-
+        Runs a warehouse query for the most common values of every dimension
+        column on one assignment query, looking back 14 days. If a refresh of
+        that assignment query is already running, that run is returned instead.
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignmentQueryId:
+                  type: string
+                  description: The assignment query whose columns to refresh
+                applyWhenFinished:
+                  type: boolean
+                  description: >-
+                    Save the refresh's values to every `topValues` column of the
+                    assignment query when it succeeds. Defaults to false, which
+                    saves nothing
+              required:
+                - assignmentQueryId
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  topValuesRun:
+                    $ref: '#/components/schemas/TopValuesRun'
+                required:
+                  - topValuesRun
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X POST
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/top-values/refresh'
+            \
+              -H 'Authorization: Bearer YOUR_API_KEY' \
+              -H 'Content-Type: application/json' \
+              -d '{"assignmentQueryId":"user_id"}'
+  /v1/data-sources/{id}/top-values/runs/{topValuesRunId}:
+    get:
+      operationId: getTopValuesRun
+      summary: Get a Top Values refresh
+      tags:
+        - dimensions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the Data Source
+          schema:
+            type: string
+            description: The id of the Data Source
+        - $ref: '#/components/parameters/topValuesRunId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  topValuesRun:
+                    $ref: '#/components/schemas/TopValuesRun'
+                required:
+                  - topValuesRun
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: >-
+            curl -X GET
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/top-values/runs/dimslice_abc123'
             \
               -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/data-sources/{id}/sql/search-tables:
@@ -72030,14 +71896,6 @@ components:
         description: >-
           Only include experiments that have a phase which ended on or before
           this date
-    refreshId:
-      name: refreshId
-      in: path
-      required: true
-      description: The `runId` that starting the refresh returned
-      schema:
-        type: string
-        description: The `runId` that starting the refresh returned
     property:
       name: property
       in: path
@@ -72089,6 +71947,14 @@ components:
       schema:
         type: string
         description: The id of the data source
+    topValuesRunId:
+      name: topValuesRunId
+      in: path
+      required: true
+      description: The `runId` that starting the refresh returned
+      schema:
+        type: string
+        description: The `runId` that starting the refresh returned
     includeExperiment:
       name: includeExperiment
       in: query
@@ -79124,15 +78990,6 @@ components:
           description: >-
             Where this dimension must be managed from. If not set (empty
             string), it can be managed from anywhere.
-        precompute:
-          type: boolean
-          description: >-
-            Whether every experiment on the Data Source gets this dimension's
-            breakdown with each results update, instead of only on request.
-            Requires a Data Source with Pipeline Mode, and at most 3 dimensions
-            per identifier type can be pre-computed. Has no effect for
-            organizations that turned pre-computed dimensions off, for bandits,
-            or for experiments that list their own dimensions.
       required:
         - id
         - dateCreated
@@ -79142,175 +78999,6 @@ components:
         - identifierType
         - name
         - query
-        - precompute
-      additionalProperties: false
-    DimensionSettings:
-      type: object
-      properties:
-        datasourceId:
-          type: string
-        dimensions:
-          type: array
-          items:
-            oneOf:
-              - type: object
-                properties:
-                  key:
-                    type: string
-                    description: >-
-                      Identifies the dimension in writes. Send it back exactly
-                      as returned: `exp:<column>` for an assignment query
-                      column, or the SQL dimension's id.
-                  type:
-                    type: string
-                    const: assignmentColumn
-                    description: A dimension column of one or more assignment queries
-                  column:
-                    type: string
-                    description: The column name
-                  precompute:
-                    type: boolean
-                    description: >-
-                      Whether every experiment on the Data Source gets this
-                      column's breakdown with each results update. A column only
-                      runs once it has saved values, which are set with `PUT
-                      /dimensions/values/{datasourceId}`.
-                  assignmentQueries:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        id:
-                          type: string
-                          description: The assignment query's id
-                        postStratified:
-                          type: boolean
-                          description: >-
-                            Whether experiments on this assignment query are
-                            post-stratified by the column. Read-only for now: it
-                            follows `precompute` for queries where the column
-                            has saved values. It may become settable on its own
-                            later.
-                      required:
-                        - id
-                        - postStratified
-                      additionalProperties: false
-                    description: The assignment queries that have this column
-                required:
-                  - key
-                  - type
-                  - column
-                  - precompute
-                  - assignmentQueries
-                additionalProperties: false
-              - type: object
-                properties:
-                  key:
-                    type: string
-                    description: >-
-                      Identifies the dimension in writes. Send it back exactly
-                      as returned: `exp:<column>` for an assignment query
-                      column, or the SQL dimension's id.
-                  type:
-                    type: string
-                    const: sql
-                    description: A SQL dimension
-                  name:
-                    type: string
-                  identifierType:
-                    type: string
-                  precompute:
-                    type: boolean
-                    description: >-
-                      Whether every experiment on the Data Source gets this
-                      dimension's breakdown with each results update, instead of
-                      only on request. Requires a Data Source with Pipeline
-                      Mode, and at most 3 dimensions per identifier type can be
-                      pre-computed. Has no effect for organizations that turned
-                      pre-computed dimensions off, for bandits, or for
-                      experiments that list their own dimensions.
-                required:
-                  - key
-                  - type
-                  - name
-                  - identifierType
-                  - precompute
-                additionalProperties: false
-          description: >-
-            Every assignment query column and SQL dimension on the Data Source,
-            with the settings experiments get
-      required:
-        - datasourceId
-        - dimensions
-      additionalProperties: false
-    DimensionValues:
-      type: object
-      properties:
-        datasourceId:
-          type: string
-        dimensions:
-          type: array
-          items:
-            type: object
-            properties:
-              key:
-                type: string
-                description: >-
-                  Identifies the dimension in writes. Send it back exactly as
-                  returned: `exp:<column>` for an assignment query column, or
-                  the SQL dimension's id.
-              column:
-                type: string
-              assignmentQueryId:
-                type: string
-              mode:
-                type: string
-                enum:
-                  - topValues
-                  - custom
-                description: >-
-                  `topValues`: the most common values from a refresh. `custom`:
-                  a list someone set
-              values:
-                type: array
-                items:
-                  type: string
-                description: >-
-                  The values experiments break down by; units with any other
-                  value are grouped together. Empty when none are saved, and a
-                  pre-computed column doesn't run without values
-              traffic:
-                anyOf:
-                  - type: array
-                    items:
-                      type: object
-                      properties:
-                        value:
-                          type: string
-                        share:
-                          type: number
-                          description: The value's share of the units, between 0 and 1
-                      required:
-                        - value
-                        - share
-                      additionalProperties: false
-                    description: The most common values, most common first
-                  - type: 'null'
-                description: >-
-                  The column's most common values in the refresh the saved
-                  values come from, or null if none
-            required:
-              - key
-              - column
-              - assignmentQueryId
-              - mode
-              - values
-              - traffic
-            additionalProperties: false
-          description: One entry per assignment query and column
-      required:
-        - datasourceId
-        - dimensions
       additionalProperties: false
     Project:
       type: object
@@ -81055,6 +80743,186 @@ components:
         - databases
         - dateCreated
         - dateUpdated
+      additionalProperties: false
+    DimensionSettings:
+      type: object
+      properties:
+        columns:
+          type: array
+          items:
+            type: object
+            properties:
+              column:
+                type: string
+                description: The column name
+              key:
+                type: string
+                description: >-
+                  Read-only. The id experiment snapshots take as `dimension` for
+                  this column, `exp:<column>`
+              precompute:
+                type: boolean
+                description: >-
+                  Whether every experiment on the Data Source gets this column's
+                  breakdown with each results update. A column only runs on an
+                  assignment query where it has values.
+              assignmentQueries:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      description: The assignment query's id
+                    postStratified:
+                      type: boolean
+                      description: >-
+                        Read-only for now. True when the column is pre-computed
+                        and has values on this assignment query
+                    mode:
+                      type: string
+                      enum:
+                        - topValues
+                        - custom
+                      description: >-
+                        `topValues`: the most common values from a refresh.
+                        `custom`: a list someone set
+                    values:
+                      type: array
+                      items:
+                        type: string
+                      description: >-
+                        The values experiments break down by; units with any
+                        other value are grouped together. Empty when none are
+                        saved
+                    traffic:
+                      anyOf:
+                        - type: array
+                          items:
+                            type: object
+                            properties:
+                              value:
+                                type: string
+                              share:
+                                type: number
+                                description: >-
+                                  The value's share of the units, between 0 and
+                                  1
+                            required:
+                              - value
+                              - share
+                            additionalProperties: false
+                          description: The most common values, most common first
+                        - type: 'null'
+                      description: >-
+                        Read-only. The column's most common values in the
+                        refresh its values come from, or null if none
+                  required:
+                    - id
+                    - postStratified
+                    - mode
+                    - values
+                    - traffic
+                  additionalProperties: false
+                description: The assignment queries that have this column
+            required:
+              - column
+              - key
+              - precompute
+              - assignmentQueries
+            additionalProperties: false
+          description: Every dimension column of the Data Source's assignment queries
+        sqlDimensions:
+          type: array
+          items:
+            type: object
+            properties:
+              dimensionId:
+                type: string
+                description: The SQL dimension's id
+              name:
+                type: string
+                description: Read-only
+              identifierType:
+                type: string
+                description: Read-only
+              precompute:
+                type: boolean
+                description: >-
+                  Whether every experiment on the Data Source gets this
+                  dimension's breakdown with each results update. Requires a
+                  Data Source with Pipeline Mode, and at most 3 dimensions per
+                  identifier type can be pre-computed.
+            required:
+              - dimensionId
+              - name
+              - identifierType
+              - precompute
+            additionalProperties: false
+          description: Every SQL dimension on the Data Source
+      required:
+        - columns
+        - sqlDimensions
+      additionalProperties: false
+    TopValuesRun:
+      type: object
+      properties:
+        runId:
+          type: string
+          description: Poll it, or save it with a `topValues` update
+        assignmentQueryId:
+          type: string
+        status:
+          type: string
+          enum:
+            - running
+            - succeeded
+            - failed
+          description: Poll until it's no longer `running`
+        error:
+          type: string
+          description: Why the refresh failed or was cancelled, if it did
+        applyWhenFinished:
+          type: boolean
+          description: Whether the refresh saves its values once it succeeds
+        columns:
+          type: array
+          items:
+            type: object
+            properties:
+              column:
+                type: string
+              key:
+                type: string
+                description: The id experiment snapshots take as `dimension`
+              topValues:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    value:
+                      type: string
+                    share:
+                      type: number
+                      description: The value's share of the units, between 0 and 1
+                  required:
+                    - value
+                    - share
+                  additionalProperties: false
+                description: The most common values, most common first
+            required:
+              - column
+              - key
+              - topValues
+            additionalProperties: false
+          description: The most common values per column. Empty until the refresh succeeds
+      required:
+        - runId
+        - assignmentQueryId
+        - status
+        - error
+        - applyWhenFinished
+        - columns
       additionalProperties: false
     VisualEditorCbExperimentStub:
       type: object
@@ -103409,13 +103277,15 @@ components:
           items:
             type: object
             properties:
-              key:
+              path:
                 type: string
-                description: The dimension key the problem is about
+                description: >-
+                  The request field the problem is about, e.g.
+                  `columns[0].assignmentQueries[1].values`
               message:
                 type: string
             required:
-              - key
+              - path
               - message
             additionalProperties: false
       required:
@@ -104744,60 +104614,6 @@ components:
         - datasourceId
         - variations
       additionalProperties: false
-    changes:
-      type: object
-      properties:
-        key:
-          type: string
-        precompute:
-          type: boolean
-          description: The new value
-        postStratificationAddedTo:
-          type: array
-          items:
-            type: string
-          description: >-
-            Assignment queries whose experiments start being post-stratified by
-            the column
-        postStratificationRemovedFrom:
-          type: array
-          items:
-            type: string
-          description: >-
-            Assignment queries whose experiments stop being post-stratified by
-            the column
-      required:
-        - key
-        - precompute
-      additionalProperties: false
-    dimensions:
-      type: object
-      properties:
-        key:
-          type: string
-          description: The column's key, `exp:<column>`
-        column:
-          type: string
-        topValues:
-          type: array
-          items:
-            type: object
-            properties:
-              value:
-                type: string
-              share:
-                type: number
-                description: The value's share of the units, between 0 and 1
-            required:
-              - value
-              - share
-            additionalProperties: false
-          description: The most common values, most common first
-      required:
-        - key
-        - column
-        - topValues
-      additionalProperties: false
     tables:
       type: object
       properties:
@@ -105439,7 +105255,6 @@ x-tagGroups:
       - DatabricksConnection_model
       - Dimension_model
       - DimensionSettings_model
-      - DimensionValues_model
       - Environment_model
       - Event_model
       - EventUser_model
@@ -105539,6 +105354,7 @@ x-tagGroups:
       - Targeting Rule_model
       - TargetingReviewRule_model
       - Team_model
+      - TopValuesRun_model
       - VerticaConnection_model
       - VisualChange_model
       - VisualChangeset_model
