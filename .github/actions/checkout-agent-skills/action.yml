@@ -36,3 +36,5 @@ runs:
         repository: ${{ steps.agent-skills.outputs.repository }}
         ref: ${{ steps.agent-skills.outputs.ref }}
         path: ${{ inputs.path }}/skills-src
+        # skills-src is copied into the Docker build context, so the job's token must not be saved in its .git/config.
+        persist-credentials: false
