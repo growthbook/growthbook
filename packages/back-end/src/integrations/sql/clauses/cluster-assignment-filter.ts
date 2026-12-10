@@ -2,7 +2,7 @@ export const MULTIPLE_VARIATION_SENTINEL = "__multiple__";
 
 const CONSISTENT_CLUSTER_INNER_ALIAS = "__cc";
 
-export function getConsistentClusterCondition({
+export function getConsistentClusterJoin({
   sourceTable,
   clusterIdColumn,
   variationColumn = "variation",
@@ -16,18 +16,19 @@ export function getConsistentClusterCondition({
   partitionColumns?: string[];
 }): string {
   const inner = CONSISTENT_CLUSTER_INNER_ALIAS;
-  const correlation = [clusterIdColumn, ...partitionColumns]
+  const keyColumns = [clusterIdColumn, ...partitionColumns];
+  const groupBy = keyColumns.join(", ");
+  const joinOn = keyColumns
     .map((col) => `${inner}.${col} = ${tableAlias}.${col}`)
     .join("\n        AND ");
-  return `NOT EXISTS (
-      SELECT 1
-      FROM ${sourceTable} ${inner}
-      WHERE ${correlation}
-        AND (
-          ${inner}.${variationColumn} <> ${tableAlias}.${variationColumn}
-          OR ${tableAlias}.${variationColumn} = '${MULTIPLE_VARIATION_SENTINEL}'
-        )
-    )`;
+  return `INNER JOIN (
+      SELECT ${groupBy}
+      FROM ${sourceTable}
+      GROUP BY ${groupBy}
+      HAVING MIN(${variationColumn}) = MAX(${variationColumn})
+        AND MAX(${variationColumn}) <> '${MULTIPLE_VARIATION_SENTINEL}'
+    ) ${inner}
+      ON ${joinOn}`;
 }
 
 export const MULTIPLE_CLUSTER_SENTINEL = "__multiple__";

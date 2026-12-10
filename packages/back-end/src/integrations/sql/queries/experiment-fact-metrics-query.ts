@@ -23,7 +23,7 @@ import { getBanditStatisticsFactMetricCTE } from "back-end/src/integrations/sql/
 import { getSwitchbackStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/switchback-statistics-fact-metric-cte";
 import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-rollup-cte";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
@@ -356,15 +356,15 @@ export function getExperimentFactMetricsQuery(
   const clusterConsistencyKey = clusterSubUnit
     ? (clusterIdColumn ?? baseIdType)
     : null;
-  if (clusterConsistencyKey) {
-    distinctUsersWhere.push(
-      getConsistentClusterCondition({
+  const clusterConsistencyJoin = clusterConsistencyKey
+    ? getConsistentClusterJoin({
         sourceTable: factMetricsUnitsSource,
         clusterIdColumn: clusterConsistencyKey,
         tableAlias: "u",
         partitionColumns: useSwitchbackPeriods ? ["period_index"] : [],
-      }),
-    );
+      })
+    : "";
+  if (clusterConsistencyKey) {
     distinctUsersWhere.push(
       getSingleClusterPerUnitCondition({
         clusterIdColumn: clusterConsistencyKey,
@@ -687,6 +687,7 @@ export function getExperimentFactMetricsQuery(
           ? `${params.unitsTableFullName}`
           : "__experimentUnits"
       }${clusterConsistencyKey ? " u" : ""}
+      ${clusterConsistencyJoin}
       ${
         distinctUsersWhere.length
           ? `WHERE ${distinctUsersWhere.join(" AND ")}`
