@@ -16,11 +16,14 @@ describe("getConsistentClusterJoin", () => {
     );
 
     // Keeps a row only when its cluster agrees on a single, real variation.
+    // The key is projected under a private alias so the derived table exposes
+    // no column name that collides with the outer query's unqualified
+    // references (which would make them ambiguous on most databases).
     expect(sql).toBe(
-      "INNER JOIN ( SELECT region_id FROM __experimentUnits " +
+      "INNER JOIN ( SELECT region_id AS __cc_region_id FROM __experimentUnits " +
         "GROUP BY region_id " +
         `HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '${MULTIPLE_VARIATION_SENTINEL}' ` +
-        ") __cc ON __cc.region_id = u.region_id",
+        ") __cc ON __cc.__cc_region_id = u.region_id",
     );
   });
 
@@ -38,10 +41,11 @@ describe("getConsistentClusterJoin", () => {
     // cluster that legitimately takes different variations across periods is
     // not dropped — only disagreement within a single period counts.
     expect(sql).toBe(
-      "INNER JOIN ( SELECT region_id, period_index FROM __experimentUnits " +
+      "INNER JOIN ( SELECT region_id AS __cc_region_id, period_index AS __cc_period_index " +
+        "FROM __experimentUnits " +
         "GROUP BY region_id, period_index " +
         `HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '${MULTIPLE_VARIATION_SENTINEL}' ` +
-        ") __cc ON __cc.region_id = u.region_id AND __cc.period_index = u.period_index",
+        ") __cc ON __cc.__cc_region_id = u.region_id AND __cc.__cc_period_index = u.period_index",
     );
   });
 
@@ -56,9 +60,9 @@ describe("getConsistentClusterJoin", () => {
     );
 
     expect(sql).toContain("GROUP BY region_id, period_index, dim_country");
-    expect(sql).toContain("__cc.region_id = u.region_id");
-    expect(sql).toContain("__cc.period_index = u.period_index");
-    expect(sql).toContain("__cc.dim_country = u.dim_country");
+    expect(sql).toContain("__cc.__cc_region_id = u.region_id");
+    expect(sql).toContain("__cc.__cc_period_index = u.period_index");
+    expect(sql).toContain("__cc.__cc_dim_country = u.dim_country");
   });
 
   it("respects a custom variation column and table alias", () => {
@@ -74,7 +78,32 @@ describe("getConsistentClusterJoin", () => {
     expect(sql).toContain("FROM units");
     expect(sql).toContain("HAVING MIN(arm) = MAX(arm)");
     expect(sql).toContain(`AND MAX(arm) <> '${MULTIPLE_VARIATION_SENTINEL}'`);
-    expect(sql).toContain("__cc.cluster_id = e.cluster_id");
+    expect(sql).toContain("__cc.__cc_cluster_id = e.cluster_id");
+  });
+
+  it("exposes no column that collides with the outer query's unqualified refs", () => {
+    // The outer CTEs select and GROUP BY the cluster id and period_index with
+    // no table qualifier. If the derived table projected those same bare names,
+    // the references would become ambiguous and BigQuery/Postgres/Snowflake and
+    // others would reject the whole query. Every projected key must be aliased.
+    const sql = squish(
+      getConsistentClusterJoin({
+        sourceTable: "__experimentUnits",
+        clusterIdColumn: "region_id",
+        tableAlias: "u",
+        partitionColumns: ["period_index"],
+      }),
+    );
+
+    const selectList = sql.slice(
+      sql.indexOf("SELECT ") + "SELECT ".length,
+      sql.indexOf(" FROM "),
+    );
+    // No projected column may be a bare key name — each must be `X AS __cc_X`.
+    expect(selectList).not.toMatch(/(^|,\s*)region_id(\s*,|$)/);
+    expect(selectList).not.toMatch(/(^|,\s*)period_index(\s*,|$)/);
+    expect(selectList).toContain("region_id AS __cc_region_id");
+    expect(selectList).toContain("period_index AS __cc_period_index");
   });
 
   it("stays portable: no correlated subquery and no tuple IN", () => {

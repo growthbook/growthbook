@@ -3295,7 +3295,7 @@ describe("cluster switchback experiment - bigquery", () => {
     // periods stays (different (region, period) groups), while a cluster that
     // disagrees WITHIN a single period is dropped for that period only.
     expect(normalized).toMatch(
-      /INNER JOIN \( SELECT region_id, period_index FROM proj\.ds\.units GROUP BY region_id, period_index HAVING MIN\(variation\) = MAX\(variation\) AND MAX\(variation\) <> '__multiple__' \) __cc ON __cc\.region_id = u\.region_id AND __cc\.period_index = u\.period_index/,
+      /INNER JOIN \( SELECT region_id AS __cc_region_id, period_index AS __cc_period_index FROM proj\.ds\.units GROUP BY region_id, period_index HAVING MIN\(variation\) = MAX\(variation\) AND MAX\(variation\) <> '__multiple__' \) __cc ON __cc\.__cc_region_id = u\.region_id AND __cc\.__cc_period_index = u\.period_index/,
     );
     // No correlated subquery (ClickHouse-safe) and no tuple IN (MSSQL-safe).
     expect(normalized).not.toContain("NOT EXISTS");

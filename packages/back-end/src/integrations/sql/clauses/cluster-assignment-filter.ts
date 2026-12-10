@@ -18,11 +18,15 @@ export function getConsistentClusterJoin({
   const inner = CONSISTENT_CLUSTER_INNER_ALIAS;
   const keyColumns = [clusterIdColumn, ...partitionColumns];
   const groupBy = keyColumns.join(", ");
+  const keyAlias = (col: string) => `${inner}_${col}`;
+  const selectKeys = keyColumns
+    .map((col) => `${col} AS ${keyAlias(col)}`)
+    .join(", ");
   const joinOn = keyColumns
-    .map((col) => `${inner}.${col} = ${tableAlias}.${col}`)
+    .map((col) => `${inner}.${keyAlias(col)} = ${tableAlias}.${col}`)
     .join("\n        AND ");
   return `INNER JOIN (
-      SELECT ${groupBy}
+      SELECT ${selectKeys}
       FROM ${sourceTable}
       GROUP BY ${groupBy}
       HAVING MIN(${variationColumn}) = MAX(${variationColumn})
