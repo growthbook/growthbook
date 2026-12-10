@@ -11,7 +11,8 @@ import {
 } from "shared/experiments";
 import { LookbackOverride } from "shared/validators";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
-import { StatsEngine } from "shared/types/stats";
+import type { DifferenceType, StatsEngine } from "shared/types/stats";
+import type { ExperimentReportVariation } from "shared/types/report";
 import { date } from "shared/dates";
 import Metadata from "@/ui/Metadata";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
@@ -22,6 +23,8 @@ import {
 } from "@/services/utils";
 import { ExperimentTableRow } from "@/services/experiments";
 
+import { MetricDrilldownPrior } from "./MetricDrilldownPrior";
+
 /** Percentile value shown as a percentage, with an optional zero-handling note. */
 function formatPercentileCap(
   value: number | undefined,
@@ -31,11 +34,15 @@ function formatPercentileCap(
 }
 
 export function MetricDrilldownMetadata({
+  differenceType,
   statsEngine,
+  variations,
   lookbackOverride,
   row,
 }: {
   statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  variations: ExperimentReportVariation[];
   lookbackOverride?: LookbackOverride;
   row: ExperimentTableRow;
 }) {
@@ -177,19 +184,33 @@ export function MetricDrilldownMetadata({
         <Metadata
           label="Bayesian Prior"
           value={
-            <>
-              {metricSnapshotSettings?.properPrior
-                ? `Mean: ${
-                    metricSnapshotSettings?.properPriorMean ?? 0
-                  }, Std. Dev.: ${
-                    metricSnapshotSettings?.properPriorStdDev ??
-                    DEFAULT_PROPER_PRIOR_STDDEV
-                  }`
-                : "Disabled"}
-              {metricOverrideFields.includes("prior") ? (
-                <small className="text-purple ml-1">(override)</small>
-              ) : null}
-            </>
+            variations.some(({ index }) => {
+              const settings = row.variations[index]?.realizedSettings;
+              return (
+                settings?.customPriorVersion || settings?.customPriorSkipped
+              );
+            }) ? (
+              <MetricDrilldownPrior
+                differenceType={differenceType}
+                priorSettings={metricSnapshotSettings}
+                variations={variations}
+                results={row.variations}
+              />
+            ) : (
+              <>
+                {metricSnapshotSettings?.properPrior
+                  ? `Mean: ${
+                      metricSnapshotSettings?.properPriorMean ?? 0
+                    }, Std. Dev.: ${
+                      metricSnapshotSettings?.properPriorStdDev ??
+                      DEFAULT_PROPER_PRIOR_STDDEV
+                    }`
+                  : "Disabled"}
+                {metricOverrideFields.includes("prior") ? (
+                  <small className="text-purple ml-1">(override)</small>
+                ) : null}
+              </>
+            )
           }
         />
       ) : null}
