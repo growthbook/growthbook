@@ -195,6 +195,7 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
+  getSnapshotRegressionAdjustmentEnabled,
   resolveDecisionCriteria,
   getHealthSettings,
 } from "shared/enterprise";
@@ -1055,9 +1056,10 @@ export function getSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled: switchbackSettings
-      ? false
-      : regressionAdjustmentEnabled,
+    regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+      isSwitchback: !!switchbackSettings,
+      regressionAdjustmentEnabled,
+    }),
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType,

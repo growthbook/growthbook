@@ -62,7 +62,11 @@ import {
 } from "shared/types/fact-table";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
-import { accountFeatures, CommercialFeature } from "shared/enterprise";
+import {
+  accountFeatures,
+  CommercialFeature,
+  getSnapshotRegressionAdjustmentEnabled,
+} from "shared/enterprise";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import {
   toPublicDimension,
@@ -857,9 +861,10 @@ export function getReportSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled: switchbackSettings
-      ? false
-      : !!analysisSettings.regressionAdjusted,
+    regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+      isSwitchback: !!switchbackSettings,
+      regressionAdjustmentEnabled: !!analysisSettings.regressionAdjusted,
+    }),
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: report.experimentAnalysisSettings.exposureQueryId,
     exposureQueryIdentifierType,

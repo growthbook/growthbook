@@ -31,6 +31,7 @@ import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
   isNewerOverallResultsDataAvailable,
   getIncrementalFullRefreshReasons,
+  getSnapshotRegressionAdjustmentEnabled,
   overallResultsBuiltWithoutIncrementalPipeline,
   OVERALL_NON_INCREMENTAL_FULL_REFRESH_REASON,
   IncrementalFullRefreshComparable,
@@ -356,10 +357,12 @@ export default function AnalysisSettingsSummary({
       exposureQueryIdentifierType: userIdType,
       isClusterExperiment: experiment.isClusterExperiment,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
-      // Match isOutdated's commercial-feature gate for regression adjustment.
-      regressionAdjustmentEnabled: hasRegressionAdjustmentFeature
-        ? !!experiment.regressionAdjustmentEnabled
-        : false,
+      regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: !!experiment.isSwitchback,
+        regressionAdjustmentEnabled: hasRegressionAdjustmentFeature
+          ? !!experiment.regressionAdjustmentEnabled
+          : false,
+      }),
       experimentId: experiment.id,
       startDate: phaseStart
         ? new Date(phaseStart)
