@@ -106,6 +106,8 @@ export interface ChatComposerProps {
   describedBy?: string;
   /** Hero only: controls shown in the box's bottom-left corner. Keep them no taller than the send button. */
   heroToolbar?: React.ReactNode;
+  /** Hero only: the text starts as far from the top border as from the side. */
+  dense?: boolean;
   /** Text on the send button, beside its arrow. Wide and hero only: compact has no room for it. */
   sendLabel?: string;
 }
@@ -173,6 +175,7 @@ function ChatComposer(
     quickSuggestions,
     describedBy,
     heroToolbar,
+    dense,
     sendLabel,
   }: ChatComposerProps,
   ref: React.ForwardedRef<ChatComposerHandle>,
@@ -587,6 +590,7 @@ function ChatComposer(
     styles.box,
     isHero ? styles.heroBox : styles.inlineBox,
     isHero ? "" : isCompact ? styles.compactBox : styles.wideBox,
+    isHero && dense ? styles.heroDense : "",
     focused
       ? isHero
         ? styles.heroBoxFocused
