@@ -436,6 +436,23 @@ export const updateExperiment = createApiRequestHandler(
       payload.activationMetric ??
       datasourceDrops.activationMetric ??
       experiment.activationMetric,
+    previous: {
+      isSwitchback: experiment.isSwitchback,
+      variationCount: experiment.variations.length,
+      phases: experiment.phases,
+      schedule: {
+        switchbackScheduleValue: experiment.switchbackScheduleValue,
+        switchbackScheduleUnit: experiment.switchbackScheduleUnit,
+        switchbackBurnInValue: experiment.switchbackBurnInValue,
+        switchbackBurnInUnit: experiment.switchbackBurnInUnit,
+        switchbackBurnOutValue: experiment.switchbackBurnOutValue,
+        switchbackBurnOutUnit: experiment.switchbackBurnOutUnit,
+      },
+      goalMetrics: experiment.goalMetrics,
+      secondaryMetrics: experiment.secondaryMetrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      activationMetric: experiment.activationMetric,
+    },
     metricMap: map,
     metricGroups,
   });

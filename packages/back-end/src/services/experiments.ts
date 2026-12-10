@@ -5724,6 +5724,82 @@ export type SwitchbackPhaseWeights = {
   trafficSplit?: { weight: number }[];
 };
 
+export type SwitchbackSchedule = {
+  switchbackScheduleValue?: number | null;
+  switchbackScheduleUnit?: "hours" | "days" | null;
+  switchbackBurnInValue?: number | null;
+  switchbackBurnInUnit?: "hours" | "days" | null;
+  switchbackBurnOutValue?: number | null;
+  switchbackBurnOutUnit?: "hours" | "days" | null;
+};
+
+export type SwitchbackExperimentConfigFields = {
+  isSwitchback?: boolean | null;
+  variationCount: number;
+  phases: SwitchbackPhaseWeights[];
+  schedule?: SwitchbackSchedule;
+  goalMetrics?: string[];
+  secondaryMetrics?: string[];
+  guardrailMetrics?: string[];
+  activationMetric?: string | null;
+};
+
+function switchbackMetricListChanged(a?: string[], b?: string[]): boolean {
+  return !isEqual([...(a ?? [])].sort(), [...(b ?? [])].sort());
+}
+
+function switchbackPhaseWeightsChanged(
+  a: SwitchbackPhaseWeights[],
+  b: SwitchbackPhaseWeights[],
+): boolean {
+  const normalize = (phases: SwitchbackPhaseWeights[]) =>
+    phases.map(
+      (phase) =>
+        phase.variationWeights ?? phase.trafficSplit?.map((t) => t.weight),
+    );
+  return !isEqual(normalize(a), normalize(b));
+}
+
+function switchbackScheduleChanged(
+  a?: SwitchbackSchedule,
+  b?: SwitchbackSchedule,
+): boolean {
+  return (
+    (a?.switchbackScheduleValue ?? null) !==
+      (b?.switchbackScheduleValue ?? null) ||
+    (a?.switchbackScheduleUnit ?? null) !==
+      (b?.switchbackScheduleUnit ?? null) ||
+    (a?.switchbackBurnInValue ?? null) !== (b?.switchbackBurnInValue ?? null) ||
+    (a?.switchbackBurnInUnit ?? null) !== (b?.switchbackBurnInUnit ?? null) ||
+    (a?.switchbackBurnOutValue ?? null) !==
+      (b?.switchbackBurnOutValue ?? null) ||
+    (a?.switchbackBurnOutUnit ?? null) !== (b?.switchbackBurnOutUnit ?? null)
+  );
+}
+
+function switchbackConfigRequiresRevalidation(
+  current: SwitchbackExperimentConfigFields,
+  previous: SwitchbackExperimentConfigFields,
+): boolean {
+  return (
+    !!current.isSwitchback !== !!previous.isSwitchback ||
+    current.variationCount !== previous.variationCount ||
+    (current.activationMetric ?? null) !==
+      (previous.activationMetric ?? null) ||
+    switchbackScheduleChanged(current.schedule, previous.schedule) ||
+    switchbackPhaseWeightsChanged(current.phases, previous.phases) ||
+    switchbackMetricListChanged(current.goalMetrics, previous.goalMetrics) ||
+    switchbackMetricListChanged(
+      current.secondaryMetrics,
+      previous.secondaryMetrics,
+    ) ||
+    switchbackMetricListChanged(
+      current.guardrailMetrics,
+      previous.guardrailMetrics,
+    )
+  );
+}
+
 export async function assertValidSwitchbackExperimentConfig({
   context,
   isSwitchback,
@@ -5734,6 +5810,7 @@ export async function assertValidSwitchbackExperimentConfig({
   secondaryMetrics,
   guardrailMetrics,
   activationMetric,
+  previous,
   metricMap,
   metricGroups,
 }: {
@@ -5741,22 +5818,32 @@ export async function assertValidSwitchbackExperimentConfig({
   isSwitchback?: boolean | null;
   variationCount: number;
   phases: SwitchbackPhaseWeights[];
-  schedule?: {
-    switchbackScheduleValue?: number | null;
-    switchbackScheduleUnit?: "hours" | "days" | null;
-    switchbackBurnInValue?: number | null;
-    switchbackBurnInUnit?: "hours" | "days" | null;
-    switchbackBurnOutValue?: number | null;
-    switchbackBurnOutUnit?: "hours" | "days" | null;
-  };
+  schedule?: SwitchbackSchedule;
   goalMetrics?: string[];
   secondaryMetrics?: string[];
   guardrailMetrics?: string[];
   activationMetric?: string | null;
+  previous?: SwitchbackExperimentConfigFields;
   metricMap?: Map<string, ExperimentMetricInterface>;
   metricGroups?: MetricGroupInterface[];
 }): Promise<void> {
   if (!isSwitchback) return;
+
+  if (previous) {
+    const current: SwitchbackExperimentConfigFields = {
+      isSwitchback,
+      variationCount,
+      phases,
+      schedule,
+      goalMetrics,
+      secondaryMetrics,
+      guardrailMetrics,
+      activationMetric,
+    };
+    if (!switchbackConfigRequiresRevalidation(current, previous)) {
+      return;
+    }
+  }
 
   if (variationCount !== 2) {
     throw new Error("Switchback experiments must have exactly 2 variations.");
