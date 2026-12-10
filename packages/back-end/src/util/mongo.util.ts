@@ -104,11 +104,13 @@ export const getConnectionStringWithDeprecatedKeysMigrated = (
       searchParams.delete("sslKey");
     }
 
-    // Inverted: sslValidate=false means don't validate
+    // Inverted: sslValidate=false means don't validate. tlsInsecure already implies it, and the driver rejects both together.
     const sslValidate = searchParams.get("sslValidate");
     if (sslValidate) {
       remapped.push("sslValidate");
-      if (sslValidate === "false") {
+      const insecure =
+        searchParams.has("tlsInsecure") || searchParams.has("tlsinsecure");
+      if (sslValidate === "false" && !insecure) {
         searchParams.set("tlsAllowInvalidCertificates", "true");
       }
       searchParams.delete("sslValidate");

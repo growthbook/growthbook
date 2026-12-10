@@ -23,7 +23,7 @@ export const getAgendaInstance = (): Agenda => {
       mongo: getMongoDb(),
       collection: AGENDA_COLLECTION,
     });
-    // Agenda's constructor connects without a catch; a failure would otherwise leave every job.save() waiting forever.
+    // Agenda's constructor connects without a catch, so log why; job.save() still waits on a connect that never succeeds.
     const connect = backend.connect.bind(backend);
     backend.connect = () =>
       connect().catch((e) => {

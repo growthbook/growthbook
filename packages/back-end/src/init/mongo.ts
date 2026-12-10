@@ -6,6 +6,20 @@ import { getConnectionStringWithDeprecatedKeysMigrated } from "back-end/src/util
 // Mongoose 7 defaults this to false; keep stripping unknown filter paths as 6 did.
 mongoose.set("strictQuery", true);
 
+// The driver names the server's version and the minimum it supports
+function throwIfServerTooOld(e: unknown) {
+  if (
+    e instanceof Error &&
+    e.message.includes("reports maximum wire version")
+  ) {
+    logger.error(
+      e,
+      "GrowthBook requires MongoDB 4.4 or later. Upgrade your MongoDB server, then restart GrowthBook.",
+    );
+    throw new Error("MongoDB 4.4 or later is required.");
+  }
+}
+
 export default async (): Promise<void> => {
   let uri = MONGODB_URI;
   if (process.env.NODE_ENV === "test") {
@@ -23,17 +37,7 @@ export default async (): Promise<void> => {
     // in Mongoose 7.x, connect will no longer return a Mongoose client
     await mongoose.connect(uri, mongooseOpts);
   } catch (e) {
-    // The driver names the server's version and the minimum it supports
-    if (
-      e instanceof Error &&
-      e.message.includes("reports maximum wire version")
-    ) {
-      logger.error(
-        e,
-        "GrowthBook requires MongoDB 4.4 or later. Upgrade your MongoDB server, then restart GrowthBook.",
-      );
-      throw new Error("MongoDB 4.4 or later is required.");
-    }
+    throwIfServerTooOld(e);
     logger.warn(
       e,
       "Failed to connect to MongoDB. Retrying with deprecated connection string options migrated",
@@ -66,6 +70,7 @@ export default async (): Promise<void> => {
 
       await mongoose.connect(modifiedUri, mongooseOpts);
     } catch (e) {
+      throwIfServerTooOld(e);
       logger.error(e, "Failed to connect to MongoDB after retrying");
       throw new Error("MongoDB connection error.");
     }

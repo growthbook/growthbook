@@ -161,6 +161,15 @@ describe("mongo utils", () => {
         expectDriverAccepts(url);
       });
 
+      it("doesn't add tlsAllowInvalidCertificates alongside tlsInsecure", () => {
+        const { url } = getConnectionStringWithDeprecatedKeysMigrated(
+          `${base}&ssl=true&sslValidate=false&tlsInsecure=true`,
+        );
+
+        expect(url).toEqual(`${base}&ssl=true&tlsInsecure=true`);
+        expectDriverAccepts(url);
+      });
+
       it("drops sslValidate=true, which is the default", () => {
         const { url } = getConnectionStringWithDeprecatedKeysMigrated(
           `${base}&ssl=true&sslValidate=true`,

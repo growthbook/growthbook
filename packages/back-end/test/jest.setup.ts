@@ -1,6 +1,10 @@
 // Polyfill web streams for Node.js test environment
 import { TransformStream } from "node:stream/web";
 import { webcrypto } from "node:crypto";
+import mongoose from "mongoose";
+
+// Mirrors src/init/mongo.ts for every suite, however it connects
+mongoose.set("strictQuery", true);
 
 global.TransformStream = TransformStream as typeof globalThis.TransformStream;
 
