@@ -64,7 +64,10 @@ function renderSampleCell(key: string, value: unknown) {
       openPopoverOn="click"
       popover={
         <Box className={styles.cellPopover}>
-          <CopyableValue value={text} />
+          {/* Copy the raw number, not the rounded, localized display */}
+          <CopyableValue
+            value={typeof value === "number" ? String(value) : text}
+          />
         </Box>
       }
     />
