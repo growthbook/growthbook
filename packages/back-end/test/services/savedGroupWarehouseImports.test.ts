@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import type { QueryInterface } from "shared/types/query";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -15,6 +16,10 @@ import {
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
+
+import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
+import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -243,6 +248,55 @@ describe("expireIfStale", () => {
       error:
         "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
     });
+  });
+});
+
+describe("SavedGroupWarehouseImportQueryRunner", () => {
+  it("fails an import nobody polls once it has run too long, instead of publishing it", async () => {
+    const context = makeContext();
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      new Date(Date.now() - MAX_WAREHOUSE_IMPORT_RUN_MS - 1000),
+      0,
+    );
+    const model =
+      await context.models.savedGroupWarehouseImports.getById("sgwimp_1");
+    if (!model) throw new Error("Import not found");
+    const integration = {
+      datasource: { id: "ds_1", projects: [] },
+    } as unknown as SourceIntegrationInterface;
+    const runner = new SavedGroupWarehouseImportQueryRunner(
+      context,
+      model,
+      integration,
+      false,
+    );
+
+    // The query has returned and written its file
+    const queryMap: QueryMap = new Map([
+      [
+        "populationMembers",
+        {
+          result: [{ memberCount: 1, bytes: 10 }],
+        } as unknown as QueryInterface,
+      ],
+    ]);
+    await expect(runner.runAnalysis(queryMap)).rejects.toThrow();
+
+    expect(
+      await getCollection("savedgroupwarehouseimports").findOne({
+        id: "sgwimp_1",
+      }),
+    ).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
+    });
+    expect(await getCollection("savedgroupuploads").countDocuments({})).toBe(0);
+    expect(deleteFile).toHaveBeenCalledWith(
+      "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+    );
   });
 });
 
