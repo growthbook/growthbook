@@ -7,6 +7,8 @@ import Field from "@/components/Forms/Field";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import SelectOwner from "@/components/Owner/SelectOwner";
+import { useEnvironments } from "@/services/features";
+import MultiSelectField from "@/ui/MultiSelectField";
 
 export default function ProjectModal({
   existing,
@@ -23,9 +25,13 @@ export default function ProjectModal({
       description: existing.description || "",
       publicId: existing.publicId || "",
       owner: existing.owner || "",
+      defaultVisibleFeatureEnvironments:
+        existing.defaultVisibleFeatureEnvironments ?? [],
     },
   });
   const restApiCall = useRestApiCall();
+  const environments = useEnvironments();
+  const { dirtyFields } = form.formState;
 
   return (
     <ModalStandard
@@ -41,6 +47,10 @@ export default function ProjectModal({
           // SDK payloads fall back to the Project ID until one is set.
           publicId: value.publicId || undefined,
           owner: value.owner,
+          defaultVisibleFeatureEnvironments:
+            dirtyFields.defaultVisibleFeatureEnvironments
+              ? value.defaultVisibleFeatureEnvironments
+              : undefined,
         };
         if (existing.id) {
           await restApiCall(putProjectValidator, {
@@ -78,6 +88,18 @@ export default function ProjectModal({
         maxRows={8}
         textarea={true}
         {...form.register("description")}
+      />
+      <MultiSelectField
+        label="Default environments on flag detail pages"
+        placeholder="All environments"
+        helpText="Leave empty to show all applicable environments."
+        value={form.watch("defaultVisibleFeatureEnvironments") ?? []}
+        options={environments.map(({ id }) => ({ label: id, value: id }))}
+        onChange={(value) =>
+          form.setValue("defaultVisibleFeatureEnvironments", value, {
+            shouldDirty: true,
+          })
+        }
       />
       {existing.id && (
         <SelectOwner

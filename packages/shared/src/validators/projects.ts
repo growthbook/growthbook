@@ -24,6 +24,13 @@ export const projectSettingsValidator = z.object({
   pValueThreshold: z.number().gt(0).max(0.5).optional(),
 });
 
+const defaultVisibleFeatureEnvironments = z
+  .array(z.string().min(1))
+  .describe(
+    "Environment cards to show by default on Feature Flag detail pages. An empty array shows all applicable environments.",
+  )
+  .optional();
+
 export const projectValidator = baseSchema
   .extend({
     name: z.string(),
@@ -33,6 +40,7 @@ export const projectValidator = baseSchema
     managedBy: managedByValidator.optional(),
     restrictAccess: z.boolean().optional(),
     allowTargeting: z.boolean().optional(),
+    defaultVisibleFeatureEnvironments,
     // Absent on projects that predate it.
     owner: ownerField.optional(),
     // The Project's default dashboard. Written only by the default-dashboard
@@ -75,6 +83,7 @@ export const apiProjectValidator = namedSchema(
           "Whether Feature Flags owned by other Projects may add this Project to their Targeting Projects. Defaults to true. Turning it off blocks new targeting (and All Projects); existing targeting is kept.",
         )
         .optional(),
+      defaultVisibleFeatureEnvironments,
       owner: ownerField,
       ownerEmail: ownerEmailField,
       settings: z
@@ -136,6 +145,7 @@ const postProjectBody = z
         "Whether Feature Flags owned by other Projects may add this Project to their Targeting Projects. Defaults to true. Turning it off blocks new targeting (and All Projects); existing targeting is kept.",
       )
       .optional(),
+    defaultVisibleFeatureEnvironments,
   })
   .strict();
 
@@ -183,6 +193,7 @@ const putProjectBody = z
         "Whether Feature Flags owned by other Projects may add this Project to their Targeting Projects. Defaults to true. Turning it off blocks new targeting (and All Projects); existing targeting is kept.",
       )
       .optional(),
+    defaultVisibleFeatureEnvironments,
   })
   .strict();
 

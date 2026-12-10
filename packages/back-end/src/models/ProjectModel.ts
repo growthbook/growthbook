@@ -379,6 +379,8 @@ export class ProjectModel extends BaseClass {
       publicId: project.publicId,
       restrictAccess: project.restrictAccess,
       allowTargeting: project.allowTargeting ?? true,
+      defaultVisibleFeatureEnvironments:
+        project.defaultVisibleFeatureEnvironments,
       owner: project.owner ?? "",
       dateCreated: project.dateCreated.toISOString(),
       dateUpdated: project.dateUpdated.toISOString(),
