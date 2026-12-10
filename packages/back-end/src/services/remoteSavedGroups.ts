@@ -58,10 +58,10 @@ import {
 } from "back-end/src/revisions/publishGates";
 import {
   IS_CLOUD,
-  REMOTE_SAVED_GROUP_MAX_CSV_UPLOAD_MB,
+  REMOTE_SAVED_GROUP_MAX_UPLOAD_MB,
 } from "back-end/src/util/secrets";
 
-const MAX_CSV_UPLOAD_BYTES = REMOTE_SAVED_GROUP_MAX_CSV_UPLOAD_MB * 1024 * 1024;
+const MAX_UPLOAD_BYTES = REMOTE_SAVED_GROUP_MAX_UPLOAD_MB * 1024 * 1024;
 
 type FullContext = ReqContext | ApiReqContext;
 
@@ -190,14 +190,14 @@ export async function getRemoteSavedGroupUploadUrl(
     "text/csv",
     expiresInMinutes,
     "private",
-    MAX_CSV_UPLOAD_BYTES,
+    MAX_UPLOAD_BYTES,
     1,
   );
   return {
     signedUrl,
     fields: fields ?? null,
     fileKey,
-    maxBytes: MAX_CSV_UPLOAD_BYTES,
+    maxBytes: MAX_UPLOAD_BYTES,
     expiresAt: new Date(Date.now() + expiresInMinutes * 60 * 1000),
   };
 }
@@ -295,7 +295,7 @@ export async function createRemoteSavedGroupUpload(
   sourceKey: string,
   fileName?: string,
   source?: SavedGroupUploadInterface["source"],
-  maxBytes: number = MAX_CSV_UPLOAD_BYTES,
+  maxBytes: number = MAX_UPLOAD_BYTES,
 ): Promise<ApiSavedGroupUpload> {
   const group = await getRemoteSavedGroupForUpload(context, id);
 
