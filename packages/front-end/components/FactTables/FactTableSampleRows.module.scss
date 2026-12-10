@@ -97,10 +97,9 @@
 }
 
 // The full value of a cut-off cell; long values wrap instead of scrolling
+// sideways
 .cellPopover {
   max-width: min(92vw, 480px);
-  max-height: 320px;
-  overflow-y: auto;
 }
 
 .null {

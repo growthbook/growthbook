@@ -76,6 +76,8 @@ function TruncatedCell({ text }: { text: string }) {
     <Popover
       side="bottom"
       align="start"
+      maxHeight={320}
+      contentClassName={styles.cellPopover}
       trigger={
         <span
           ref={ref}
@@ -92,11 +94,7 @@ function TruncatedCell({ text }: { text: string }) {
           {text}
         </span>
       }
-      content={
-        <Box className={styles.cellPopover}>
-          <CopyableValue value={text} />
-        </Box>
-      }
+      content={<CopyableValue value={text} />}
     />
   );
 }
