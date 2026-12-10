@@ -2,11 +2,19 @@ import { captureMessage as sentryCaptureMessage } from "@sentry/nextjs";
 import { useRouter } from "next/router";
 import { useEffect } from "react";
 import { isSentryEnabled } from "@/services/env";
+import { usePageHead } from "@/components/Layout/PageHead";
 
 export default function Custom404() {
   const ind = Math.ceil(Math.random() * 2);
   const router = useRouter();
   const badPath = router?.asPath;
+  const { setHideBreadcrumb } = usePageHead();
+
+  useEffect(() => {
+    setHideBreadcrumb(true);
+    return () => setHideBreadcrumb(false);
+  }, [setHideBreadcrumb]);
+
   useEffect(() => {
     if (!isSentryEnabled()) return;
     if (!badPath) return;
