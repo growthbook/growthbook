@@ -189,6 +189,7 @@ type AgentRequestBody = {
   datasourceId?: string;
   mentions?: AIChatMention[];
   skills?: string[];
+  rerunSnapshotId?: string;
 } & Record<string, unknown>;
 
 type ErrorPart = Extract<AgentStreamPart, { type: "error" }>;
@@ -476,6 +477,7 @@ async function executeAgentTurn<TParams>({
       datasourceHint,
       mentions,
       skills,
+      body.rerunSnapshotId,
     );
     const { resolveSkill } = config;
     if (resolveSkill) {
@@ -792,6 +794,7 @@ function appendUserMessage(
   datasourceHint?: string,
   mentions?: AIChatMention[],
   skills?: string[],
+  rerunSnapshotId?: string,
 ): void {
   const userMessage: AIChatMessage = {
     role: "user",
@@ -807,6 +810,7 @@ function appendUserMessage(
       : {}),
     ...(mentions && mentions.length ? { mentions } : {}),
     ...(skills && skills.length ? { skills } : {}),
+    ...(rerunSnapshotId ? { rerunSnapshotId } : {}),
   };
   buffer.appendMessages([userMessage]);
 }

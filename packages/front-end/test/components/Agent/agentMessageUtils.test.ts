@@ -39,6 +39,23 @@ describe("classifyTurn", () => {
     expect(classifyTurn(messages).replyIsError).toBe(false);
   });
 
+  it("flags a reply whose text result retention removed", () => {
+    const messages: AIChatMessage[] = [
+      {
+        role: "assistant",
+        id: "reply-1",
+        ts: 1,
+        content: "Reply removed after 30 days.",
+        contentExpired: true,
+      },
+    ];
+
+    expect(classifyTurn(messages)).toMatchObject({
+      replyMessageId: "reply-1",
+      replyExpired: true,
+    });
+  });
+
   it("shows text before an askUser call as context, without feedback", () => {
     const messages: AIChatMessage[] = [
       {

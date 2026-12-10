@@ -33,11 +33,17 @@ The first time you point an explorer at a data source, GrowthBook builds an _inf
 
 ## Result Retention
 
-Query results can contain personal data. You can have GrowthBook remove them 30 days after they are produced: an admin turns this on under **Settings → General → Data Retention** with **Delete product analytics results after 30 days**. It's off by default, and it applies to your whole organization. When it's on, it covers Explorer results, the results stored for dashboard blocks, and the result rows of Custom SQL Reports. This includes the Explorer results behind queries the AI chat or an AI agent runs for you. Your queries, charts, and dashboard settings are kept. AI chat conversations keep their own copy of the results they showed, and that copy isn't removed yet, so their charts stay visible. If you open one of those results in the Explorer after 30 days, you may need to run the query again.
+Query results can contain personal data. You can have GrowthBook remove them 30 days after they are produced: an admin turns this on under **Settings → General → Data Retention** with **Delete product analytics results after 30 days**. It's off by default, and it applies to your whole organization. When it's on, it covers Explorer results, the results stored for dashboard blocks, and the result rows of Custom SQL Reports. This includes the results the AI chat or an AI agent runs for you, and the copy of those results that AI chats keep behind their charts. Your queries, charts, and dashboard settings are kept.
 
-After results are removed, run the query again to get fresh results. Some Explorer views run it again when you open them, while others wait for you to run it. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
+After results are removed, run the query again to get fresh results. In a chat, a chart whose results were removed shows **Open in Explorer**, and charts the chat made itself also show **Run again**. Some Explorer views run it again when you open them, while others wait for you to run it. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
 
 Results are deleted by a daily background job, so they can stay visible for up to a day past 30 days. When you first turn the setting on, older results are deleted starting with the next run; a large backlog can take a few days. Deleted results can't be recovered. On self-hosted installs, the job runs only on servers that don't set `CRON_DISABLED`.
+
+### AI Chats
+
+AI chats can hold personal data too, in the AI's replies and in your own messages. A separate policy, **Delete inactive AI chats after 30 days** under **Settings → General → Data Retention**, covers the Explorer AI chat, the AI Assistant, and the AI that builds dashboards. It's off by default and applies to your whole organization.
+
+When it's on, a chat with no new messages for 30 days is deleted, including your own messages in it. In a chat that's still active, AI replies older than 30 days are replaced with a notice, because they can quote query results; your own messages are kept. Opening or rating a chat doesn't count as activity. Inactive chats are hidden when you save the setting and deleted for good on the next daily run.
 
 ## What's Next
 

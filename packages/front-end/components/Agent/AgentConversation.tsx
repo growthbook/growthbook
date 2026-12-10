@@ -27,7 +27,9 @@ import MessageTokens from "@/enterprise/components/AIChat/MessageTokens";
 import { isWaitingForMarkdownLink } from "@/enterprise/hooks/useAIChat/useTypewriter";
 import { findToolCallPart } from "@/enterprise/hooks/useAIChat/pairAIChatToolMessages";
 import { extractExplorationResultData } from "@/enterprise/hooks/useAIChat/extractExplorationResultData";
+import RetentionNote from "@/enterprise/components/AIChat/RetentionNote";
 import ExplorationBubble, {
+  type RunAgainRequest,
   chartDataFromRecord,
 } from "@/enterprise/components/ProductAnalytics/AIChat/ExplorationBubble";
 import aiChatStyles from "@/enterprise/components/AIChat/AIChatPrimitives.module.scss";
@@ -97,7 +99,8 @@ function preWorkToSteps(
   return preWork.flatMap((msg): CollapsedStepItem[] => {
     if (msg.role === "assistant") {
       const text = assistantText(msg);
-      if (!text.trim()) return [];
+      // The final reply already says it was removed
+      if (!text.trim() || msg.contentExpired) return [];
       return [{ key: msg.id, kind: "text", label: text }];
     }
     if (msg.role === "tool") {
@@ -175,7 +178,15 @@ export default function AgentConversation({
     activeTurnMinHeight,
     handleAskOption,
     handleConfirmAction,
+    handleSend,
+    limitReached,
   } = conversation;
+  // Hidden while it couldn't send: during a reply, or at the daily limit
+  const runAgain =
+    loading || limitReached
+      ? undefined
+      : ({ message, snapshotId }: RunAgainRequest) =>
+          handleSend({ text: message, mentions: [], skills: [] }, snapshotId);
 
   const latestActivityItem = [...visibleItems]
     .reverse()
@@ -246,6 +257,7 @@ export default function AgentConversation({
         <PersistedTurn
           key={idx}
           turn={turn}
+          onRunAgain={runAgain}
           toolDetailsOpenRef={toolDetailsOpenRef}
           feedbackMap={feedbackMap}
           onFeedbackSubmit={handleFeedbackSubmit}
@@ -576,6 +588,7 @@ function PersistedTurn({
   liveSteps,
   look,
   portalZIndex,
+  onRunAgain,
 }: {
   turn: MessageTurn;
   toolDetailsOpenRef: React.MutableRefObject<Record<string, boolean>>;
@@ -592,6 +605,7 @@ function PersistedTurn({
   liveSteps?: CollapsedStepItem[];
   look: AgentConversationLook;
   portalZIndex: number;
+  onRunAgain?: (request: RunAgainRequest) => void;
 }) {
   const {
     preWork,
@@ -599,6 +613,7 @@ function PersistedTurn({
     replyMessageId,
     replyIsError,
     replyAwaitsUser,
+    replyExpired,
   } = classifyTurn(turn.rest, {
     awaitingInteraction,
     continuing: liveSteps !== undefined,
@@ -623,6 +638,7 @@ function PersistedTurn({
           key={`${msg.id}-chart-${i}`}
           chartData={chartData}
           animate={false}
+          onRunAgain={onRunAgain}
           compact
           showSaveAction={false}
           truncateTitle={look.truncateChartTitles}
@@ -671,7 +687,11 @@ function PersistedTurn({
 
       {hasReply && replyIsError && <ErrorBubble>{replyContent}</ErrorBubble>}
 
-      {hasReply && !replyIsError && (
+      {hasReply && !replyIsError && replyExpired && (
+        <RetentionNote what="Reply" />
+      )}
+
+      {hasReply && !replyIsError && !replyExpired && (
         <AssistantBubble>
           <Markdown
             resolveInternalHref={resolveAgentPanelInternalHref}
@@ -683,15 +703,19 @@ function PersistedTurn({
         </AssistantBubble>
       )}
 
-      {hasReply && !replyIsError && !replyAwaitsUser && replyMessageId && (
-        <AIChatFeedback
-          messageId={replyMessageId}
-          value={feedbackMap[replyMessageId] ?? { rating: null, comment: "" }}
-          onSubmit={onFeedbackSubmit}
-          trackingEventName={feedbackTrackingEventName}
-          popoverZIndex={portalZIndex}
-        />
-      )}
+      {hasReply &&
+        !replyIsError &&
+        !replyExpired &&
+        !replyAwaitsUser &&
+        replyMessageId && (
+          <AIChatFeedback
+            messageId={replyMessageId}
+            value={feedbackMap[replyMessageId] ?? { rating: null, comment: "" }}
+            onSubmit={onFeedbackSubmit}
+            trackingEventName={feedbackTrackingEventName}
+            popoverZIndex={portalZIndex}
+          />
+        )}
     </>
   );
 }

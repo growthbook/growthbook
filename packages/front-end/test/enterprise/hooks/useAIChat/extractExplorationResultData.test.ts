@@ -36,6 +36,27 @@ describe("extractExplorationResultData", () => {
     ).toEqual(body);
   });
 
+  it("keeps the expired marker on a runExploration result whose rows were removed", () => {
+    expect(
+      extractExplorationResultData(
+        "runExploration",
+        {},
+        JSON.stringify({
+          status: "success",
+          snapshotId: "snap_1",
+          config,
+          exploration,
+          resultsExpired: true,
+        }),
+      ),
+    ).toEqual({
+      exploration,
+      snapshotId: "snap_1",
+      config,
+      resultsExpired: true,
+    });
+  });
+
   it("accepts serialized persisted callApi output", () => {
     expect(
       extractExplorationResultData(

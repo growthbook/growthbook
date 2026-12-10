@@ -155,7 +155,11 @@ export default function ExplorerAIChat() {
   // -- Handlers --------------------------------------------------------------
 
   const trackAndSend = useCallback(
-    (messageOverride?: string, mentions: AIChatMention[] = []) => {
+    (
+      messageOverride?: string,
+      mentions: AIChatMention[] = [],
+      rerunSnapshotId?: string,
+    ) => {
       const text = (messageOverride ?? input).trim();
       if (!text) return;
       pendingMentionsRef.current = mentions;
@@ -165,7 +169,7 @@ export default function ExplorerAIChat() {
         messageCount: messages.length,
         isFirstMessage: messages.length === 0,
       });
-      sendMessage(messageOverride, { mentions });
+      sendMessage(messageOverride, { mentions, rerunSnapshotId });
     },
     [input, chatModel, messages.length, sendMessage, resumeAutoScroll],
   );
@@ -309,6 +313,9 @@ export default function ExplorerAIChat() {
           scrollContainerRef={scrollContainerRef}
           messagesEndRef={messagesEndRef}
           onScroll={handleScroll}
+          onRunAgain={({ message, snapshotId }) =>
+            trackAndSend(message, [], snapshotId)
+          }
         />
 
         <ChatComposer

@@ -5,6 +5,7 @@ import {
   internalExplorationConfigValidator,
   aiChatFeedbackRatingValidator,
   aiChatMentionValidator,
+  aiChatSnapshotIdValidator,
 } from "shared/validators";
 import { aiModelValidator } from "back-end/src/routers/ai/ai.validators";
 import { wrapController } from "back-end/src/routers/wrapController";
@@ -52,6 +53,8 @@ router.post(
         datasourceId: z.string(),
         model: aiModelValidator,
         mentions: aiChatMentionValidator.array().optional(),
+        // A "Run again" on a chart whose results were removed
+        rerunSnapshotId: aiChatSnapshotIdValidator.optional(),
       })
       .strict(),
   }),
