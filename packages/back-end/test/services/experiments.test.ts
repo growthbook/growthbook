@@ -1778,6 +1778,93 @@ describe("normalizeStatusUpdateScheduleChanges", () => {
     });
   });
 
+  it("keeps an end condition with its plan and stamps the armer", () => {
+    const experiment = makeExperiment({ status: "running" });
+    const changes: Partial<ExperimentInterface> = {
+      statusUpdateSchedule: {
+        endCondition: {
+          type: "sample-size",
+          units: 5000,
+          scheduledBy: "u_spoofed",
+        },
+        minRuntime: { value: 7, unit: "days" },
+        scheduledStopPlan: { mode: "stop" },
+      },
+    };
+
+    normalizeStatusUpdateScheduleChanges(experiment, changes, {
+      userId: "u_armer",
+    });
+
+    expect(changes.statusUpdateSchedule).toEqual({
+      endCondition: {
+        type: "sample-size",
+        units: 5000,
+        scheduledBy: "u_armer",
+      },
+      minRuntime: { value: 7, unit: "days" },
+      scheduledStopPlan: { mode: "stop" },
+    });
+    // Nothing is date-staged for the clock job; the refresh evaluates it.
+    expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
+  });
+
+  describe("a met end condition", () => {
+    const metAt = new Date("2026-01-05T00:00:00Z");
+    const maxDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const stored = {
+      stopAt: maxDate,
+      endCondition: { type: "sample-size" as const, units: 5000 },
+      endConditionMetAt: metAt,
+      scheduledStopPlan: { mode: "notify" as const },
+    };
+
+    it("stays met, and does not re-stage the stop date, when the target is unchanged", () => {
+      const experiment = makeExperiment({
+        status: "running",
+        statusUpdateSchedule: stored,
+      });
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          stopAt: maxDate,
+          endCondition: { type: "sample-size", units: 5000 },
+          // A client cannot set or move this.
+          endConditionMetAt: new Date("2020-01-01T00:00:00Z"),
+          scheduledStopPlan: { mode: "stop" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(experiment, changes);
+
+      expect(changes.statusUpdateSchedule?.endConditionMetAt).toEqual(metAt);
+      expect(changes.nextScheduledStatusUpdate ?? null).toBeNull();
+    });
+
+    it("starts fresh when the target changes, staging the stop date again", () => {
+      const experiment = makeExperiment({
+        status: "running",
+        statusUpdateSchedule: stored,
+      });
+      const changes: Partial<ExperimentInterface> = {
+        statusUpdateSchedule: {
+          stopAt: maxDate,
+          endCondition: { type: "sample-size", units: 20000 },
+          scheduledStopPlan: { mode: "notify" },
+        },
+      };
+
+      normalizeStatusUpdateScheduleChanges(experiment, changes);
+
+      expect(
+        changes.statusUpdateSchedule?.endConditionMetAt ?? null,
+      ).toBeNull();
+      expect(changes.nextScheduledStatusUpdate).toMatchObject({
+        type: "stop",
+        date: maxDate,
+      });
+    });
+  });
+
   it("drops the nested scheduledStopPlan when there are no schedule dates", () => {
     const experiment = makeExperiment({ status: "running" });
     const changes: Partial<ExperimentInterface> = {
@@ -1970,6 +2057,52 @@ describe("validateScheduleUpdate", () => {
         status: "draft",
         phaseStart: start,
         incoming: { stopAfter: { value: 30, unit: "days" } },
+      }),
+    ).not.toThrow();
+  });
+
+  it("requires an end condition for a minimum runtime", () => {
+    expect(() =>
+      run({ incoming: { minRuntime: { value: 7, unit: "days" } } }),
+    ).toThrow("minRuntime requires an endCondition");
+  });
+
+  it("rejects a minimum runtime that ends after the scheduled stop", () => {
+    const start = new Date();
+    const stopAt = new Date(start.getTime() + 3 * 24 * 60 * 60 * 1000);
+    expect(() =>
+      run({
+        status: "running",
+        phaseStart: start,
+        incoming: {
+          stopAt,
+          minRuntime: { value: 7, unit: "days" },
+          endCondition: { type: "sample-size", units: 1000 },
+        },
+      }),
+    ).toThrow("ends after the scheduled stop");
+  });
+
+  it("accepts a minimum runtime under the scheduled stop, or with no stop at all", () => {
+    const start = new Date();
+    const stopAt = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+    expect(() =>
+      run({
+        status: "running",
+        phaseStart: start,
+        incoming: {
+          stopAt,
+          minRuntime: { value: 7, unit: "days" },
+          endCondition: { type: "sample-size", units: 1000 },
+        },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      run({
+        incoming: {
+          minRuntime: { value: 7, unit: "days" },
+          endCondition: { type: "powered" },
+        },
       }),
     ).not.toThrow();
   });

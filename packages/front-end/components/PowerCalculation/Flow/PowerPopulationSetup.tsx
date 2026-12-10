@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { expandMetricGroups, quantileMetricType } from "shared/experiments";
-import { resolvePowerPopulation } from "shared/power";
+import {
+  POWER_CALCULATION_LOOKBACK_WEEKS,
+  resolvePowerPopulation,
+} from "shared/power";
 import {
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
@@ -26,9 +29,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import PopulationSentence from "./PopulationSentence";
 
-// A saved Population covers fact tables. Populations cannot read from
-// assignment queries yet, so those stay as their own choices; "past
-// experiment" is an assignment query limited to one tracking key.
+// Populations cannot read from assignment queries yet, so those stay separate.
 type PopulationChoice = "population" | "exposureQuery" | "pastExperiment";
 
 function initialChoice(
@@ -43,12 +44,14 @@ function initialChoice(
 export default function PowerPopulationSetup({
   experiment,
   initialPopulation,
+  unsavedCount = 0,
   run,
   close,
 }: {
   experiment: ExperimentInterfaceStringDates;
-  // The population of the calculation being replaced, if there is one.
   initialPopulation?: PowerCalculationPopulation;
+  // Staged edits on the page that Run saves first.
+  unsavedCount?: number;
   run: (population: PowerCalculationPopulation) => Promise<void>;
   close: () => void;
 }) {
@@ -66,9 +69,7 @@ export default function PowerPopulationSetup({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Saved Populations on the experiment's Data Source and in its Project.
-  // One that cannot be used (say, it has a threshold) is listed but disabled,
-  // with the reason, by the same check the server runs.
+  // Unusable ones are listed but disabled, by the same check the server runs.
   const gb = useGrowthBook<AppFeatures>();
   const {
     populations,
@@ -105,7 +106,6 @@ export default function PowerPopulationSetup({
     (o) => o.population.id === populationId && !o.problem,
   )?.population;
 
-  // Assignment query
   const exposureQueries = useMemo(
     () => datasource?.settings?.queries?.exposure ?? [],
     [datasource],
@@ -118,8 +118,6 @@ export default function PowerPopulationSetup({
   );
   const exposureQuery = exposureQueries.find((q) => q.id === exposureQueryId);
 
-  // Past experiment: one that has run on this Data Source with a query that
-  // still exists.
   const pastExperiments = useMemo(
     () =>
       experiments.filter(
@@ -145,7 +143,6 @@ export default function PowerPopulationSetup({
     (q) => q.id === pastExperiment?.exposureQueryId,
   );
 
-  // Identifier type, chosen from what the selected source offers.
   const identifierTypes =
     choice === "population"
       ? (savedPopulation?.userIdTypes ?? [])
@@ -215,7 +212,7 @@ export default function PowerPopulationSetup({
             <Text color="text-mid">
               Pick the population that best represents the users this experiment
               will reach. Its traffic and metric values are measured over the
-              last 8 weeks.
+              last {POWER_CALCULATION_LOOKBACK_WEEKS} weeks.
             </Text>
 
             <Box>
@@ -384,7 +381,8 @@ export default function PowerPopulationSetup({
                   History
                 </Text>
                 <Text color="text-high">
-                  Last 8 weeks of traffic and metric variance
+                  Last {POWER_CALCULATION_LOOKBACK_WEEKS} weeks of traffic and
+                  metric variance
                 </Text>
               </Box>
               <Text color="text-mid" size="sm">
@@ -399,19 +397,30 @@ export default function PowerPopulationSetup({
           </Text>
         ) : null}
       </Drawer.Body>
-      <Drawer.Footer>
-        <Button variant="ghost" onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          disabled={!population || !canRunQueries}
-          setError={setError}
-          onClick={async () => {
-            if (population) await run(population);
-          }}
-        >
-          Run analysis
-        </Button>
+      <Drawer.Footer justify="between" align="center">
+        <Box>
+          {unsavedCount ? (
+            <Text size="sm" color="text-mid">
+              Saves {unsavedCount} unsaved{" "}
+              {unsavedCount === 1 ? "change" : "changes"} to the experiment,
+              then runs the analysis.
+            </Text>
+          ) : null}
+        </Box>
+        <Flex gap="3" align="center">
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!population || !canRunQueries}
+            setError={setError}
+            onClick={async () => {
+              if (population) await run(population);
+            }}
+          >
+            {unsavedCount ? "Save and run analysis" : "Run analysis"}
+          </Button>
+        </Flex>
       </Drawer.Footer>
     </>
   );

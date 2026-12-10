@@ -1,5 +1,6 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import uniqid from "uniqid";
 import {
   DEFAULT_GUARDRAIL_ALPHA,
@@ -3451,8 +3452,17 @@ type ScheduledEndLike = {
   startAt?: Date | string | null;
   stopAt?: Date | string | null;
   stopAfter?: { value: number; unit: string } | null;
+  endCondition?: { type: string } | null;
   scheduledStopPlan?: { mode?: string } | null;
 };
+
+// A scheduled end is a date, a deferred offset, or a data-driven condition;
+// any of them gives the stop plan something to fire at.
+export function scheduleHasEnd(
+  schedule: ScheduledEndLike | null | undefined,
+): boolean {
+  return !!(schedule?.stopAt || schedule?.stopAfter || schedule?.endCondition);
+}
 
 // A schedule stages a status change when it starts the experiment or ends it
 // with a plan other than "notify" (stop or ship); no stop plan means "notify".
@@ -3461,7 +3471,7 @@ export function scheduleStagesStatusChange(
 ): boolean {
   if (!schedule) return false;
   if (schedule.startAt) return true;
-  if (!(schedule.stopAt || schedule.stopAfter)) return false;
+  if (!scheduleHasEnd(schedule)) return false;
   return (schedule.scheduledStopPlan?.mode ?? "notify") !== "notify";
 }
 
@@ -3474,6 +3484,38 @@ export function withScheduledBy<T extends object>(
   if (by?.userId) return { ...staged, scheduledBy: by.userId };
   if (by?.apiKey) return { ...staged, scheduledByApiKey: by.apiKey };
   return staged;
+}
+
+// Re-stamps who armed a data-driven end, discarding any client-supplied armer.
+export function stampEndConditionArmer<
+  T extends { scheduledBy?: string; scheduledByApiKey?: string },
+>(
+  endCondition: T | null | undefined,
+  by?: { userId?: string; apiKey?: string },
+): T | null {
+  if (!endCondition) return null;
+  const bare = omit(endCondition, ["scheduledBy", "scheduledByApiKey"]) as T;
+  return withScheduledBy(bare, by);
+}
+
+// `endConditionMetAt` belongs to the server and to one condition: it survives
+// a save only while the condition it was recorded for is unchanged, so a new
+// target starts fresh.
+export function carryEndConditionMetAt<D>(
+  stored:
+    | {
+        endCondition?: { type: string; units?: number } | null;
+        endConditionMetAt?: D | null;
+      }
+    | null
+    | undefined,
+  next: { type: string; units?: number } | null | undefined,
+): D | null {
+  const prev = stored?.endCondition;
+  if (!prev || !next || !stored?.endConditionMetAt) return null;
+  const same =
+    prev.type === next.type && (prev.units ?? null) === (next.units ?? null);
+  return same ? stored.endConditionMetAt : null;
 }
 
 // True when the incoming schedule stages a status change, or a staged one is

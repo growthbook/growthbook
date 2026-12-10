@@ -3,6 +3,7 @@ import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { ExperimentMetricInterface } from "shared/experiments";
 import {
   mergePowerCalculationOverrides,
+  POWER_CALCULATION_LOOKBACK_WEEKS,
   resolvePowerPopulation,
 } from "shared/power";
 import { getExposureQueryIdentifierTypes } from "shared/util";
@@ -41,7 +42,7 @@ import { logger } from "back-end/src/util/logger";
 const RUN_START_GRACE_MS = 2 * 60 * 1000;
 
 // TODO customizable lookback window
-const POPULATION_LOOKBACK_DAYS = 7 * 8;
+const POPULATION_LOOKBACK_DAYS = 7 * POWER_CALCULATION_LOOKBACK_WEEKS;
 
 export type PopulationDataRunProps = Pick<
   PopulationDataInterface,

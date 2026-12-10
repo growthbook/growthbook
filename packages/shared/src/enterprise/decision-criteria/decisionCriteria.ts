@@ -12,6 +12,7 @@ import {
   DecisionFrameworkExperimentRecommendationStatus,
   DecisionFrameworkVariation,
   ExperimentAnalysisSummaryResultsStatus,
+  ExperimentAnalysisSummaryScheduleProgress,
   ExperimentAnalysisSummaryVariationStatus,
   ExperimentDataForStatus,
   ExperimentDataForStatusStringDates,
@@ -512,6 +513,46 @@ export function getDecisionFrameworkStatus({
   }
 }
 
+function getScheduleProgressStatus(
+  progress: ExperimentAnalysisSummaryScheduleProgress,
+  scheduledDaysLeft: number | null,
+): ExperimentResultStatusData | undefined {
+  const target =
+    progress.type === "sample-size"
+      ? `the target of ${progress.target?.toLocaleString() ?? "?"} units`
+      : "the target power for all goal metrics";
+  const collected =
+    progress.type === "sample-size" && progress.collected !== null
+      ? ` ${progress.collected.toLocaleString()} collected so far.`
+      : "";
+
+  if (progress.exceedsMax || progress.unreachable) {
+    const daysLeft = scheduledDaysLeft ?? progress.estimatedDaysRemaining;
+    if (daysLeft === null) return undefined;
+    return {
+      status: "days-left",
+      daysLeft: Math.max(1, daysLeft),
+      scheduleWarning: "unlikely-to-reach-target",
+      tooltip: progress.unreachable
+        ? `At recent traffic levels this experiment is not expected to reach ${target}.${collected}`
+        : `At recent traffic levels this experiment needs about ${progress.estimatedDaysRemaining} more days to reach ${target}, past its scheduled end in ${scheduledDaysLeft} days.${collected}`,
+    };
+  }
+
+  if (progress.estimatedDaysRemaining === null) return undefined;
+  // Met but held by the minimum runtime still shows a countdown of at least a day.
+  const daysLeft = Math.max(1, progress.estimatedDaysRemaining);
+  return {
+    status: "days-left",
+    daysLeft,
+    tooltip: progress.met
+      ? `This experiment has reached ${target} and will end once its minimum runtime has passed.${collected}`
+      : `At recent traffic levels this experiment will take about ${daysLeft} more ${
+          daysLeft === 1 ? "day" : "days"
+        } to reach ${target}.${collected}`,
+  };
+}
+
 function getDaysLeftStatus({
   daysNeeded,
 }: {
@@ -660,10 +701,12 @@ export function getExperimentResultStatus({
   // Past its scheduled end, the experiment is over regardless of power, so
   // render a decision even if the target MDE hasn't been reached.
   const scheduledStopAt = experimentData.statusUpdateSchedule?.stopAt;
+  // A met end condition ends the schedule as a passed stop date does, even
+  // while the stop date (the max) is still ahead.
   const scheduledEndPassed =
     experimentData.status === "running" &&
-    !!scheduledStopAt &&
-    getValidDate(scheduledStopAt) <= new Date();
+    ((!!scheduledStopAt && getValidDate(scheduledStopAt) <= new Date()) ||
+      !!experimentData.statusUpdateSchedule?.endConditionMetAt);
 
   // A future scheduled end date sets the remaining run time directly, instead
   // of the estimated time to reach the targeted statistical power. Round up so
@@ -871,6 +914,17 @@ export function getExperimentResultStatus({
       status: "scheduled-end-review",
       tooltip: `The scheduled end date has passed and this experiment is still running. ${reason} Review the results and decide whether to ship a variation, roll back, or keep running.`,
     };
+  }
+
+  // 6a. A data-driven scheduled end counts down to its own estimate, capped by
+  // the scheduled stop; an unknown estimate falls through to the date.
+  const scheduleProgress = analysisSummary?.scheduleProgress;
+  if (experimentData.status === "running" && scheduleProgress) {
+    const status = getScheduleProgressStatus(
+      scheduleProgress,
+      scheduledDaysLeft,
+    );
+    if (status) return status;
   }
 
   // 6. A future scheduled end date drives the days-left countdown, ahead of and

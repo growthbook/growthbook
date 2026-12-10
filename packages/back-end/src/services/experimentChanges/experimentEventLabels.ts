@@ -29,6 +29,7 @@ export const EXPERIMENT_WARNING_LABELS: Record<
   "multiple-exposures": "Health Alert - Multiple Exposures",
   "no-data": "Health Alert - No Data",
   underpowered: "Health Alert - Underpowered",
+  "schedule-target-unlikely": "Scheduled End - Target Unlikely",
   "auto-update": "Automatic Updates",
   "update-failed": "Update Failed",
   "scheduled-status-update-failed": "Scheduled Update Failed",

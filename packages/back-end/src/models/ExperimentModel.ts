@@ -24,6 +24,7 @@ import {
   ExperimentInterfaceExcludingHoldouts,
   ExperimentStatus,
   SCHEDULE_STOP_AFTER_UNITS,
+  SCHEDULED_END_CONDITION_TYPES,
   SCHEDULED_STATUS_UPDATE_TYPES,
   SCHEDULED_STOP_MODES,
   SCHEDULED_STOP_FALLBACKS,
@@ -54,6 +55,7 @@ import {
   toExperimentApiInterface,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
+import { pruneRemovedGoalMetrics } from "back-end/src/services/powerCalculationSync";
 import {
   assertAutoExperimentFeatureEnabled,
   orgHasAutoExperimentFeature,
@@ -249,6 +251,19 @@ const experimentSchema = new mongoose.Schema({
       value: Number,
       unit: { type: String, enum: [...SCHEDULE_STOP_AFTER_UNITS] },
     },
+    minRuntime: {
+      _id: false,
+      value: Number,
+      unit: { type: String, enum: [...SCHEDULE_STOP_AFTER_UNITS] },
+    },
+    endCondition: {
+      _id: false,
+      type: { type: String, enum: [...SCHEDULED_END_CONDITION_TYPES] },
+      units: Number,
+      scheduledBy: String,
+      scheduledByApiKey: String,
+    },
+    endConditionMetAt: Date,
     scheduledStopPlan: {
       _id: false,
       mode: { type: String, enum: [...SCHEDULED_STOP_MODES] },
@@ -466,6 +481,19 @@ const experimentSchema = new mongoose.Schema({
       ],
     },
     precomputedDimensions: [String],
+    scheduleProgress: {
+      _id: false,
+      type: { type: String, enum: [...SCHEDULED_END_CONDITION_TYPES] },
+      target: Number,
+      collected: Number,
+      estimatedDaysRemaining: Number,
+      unreachable: Boolean,
+      met: Boolean,
+      minRuntimeMet: Boolean,
+      daysToMax: Number,
+      exceedsMax: Boolean,
+      targetMDEs: {},
+    },
   },
   dismissedWarnings: [String],
   holdoutId: String,
@@ -2789,6 +2817,11 @@ const onExperimentUpdate = async ({
     current: newExperiment,
     previous: oldExperiment,
   });
+
+  pruneRemovedGoalMetrics(context, oldExperiment, newExperiment).catch(
+    (error: unknown) =>
+      logger.error(error, "Failed to sync the experiment's power calculation"),
+  );
 
   // Alerts run off the request path, after the SDK payload refresh below is
   // queued: a stop or start must reach SDKs before Slack hears about it.

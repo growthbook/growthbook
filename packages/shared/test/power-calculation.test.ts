@@ -1,6 +1,7 @@
 import {
   computePowerCalculationResults,
   getAttachedTargetMDEOverrides,
+  getDetachedTargetMDEOverrides,
   getEffectiveNumberOfVariations,
   getPowerSyncStatus,
   mergePowerCalculationOverrides,
@@ -373,6 +374,15 @@ describe("getPowerSyncStatus", () => {
       { id: "met_rev", targetMDE: 0.05 },
       { id: "met_other", targetMDE: 0.3 },
     ]);
+  });
+
+  it("takes its effect sizes back out of the experiment's overrides", () => {
+    expect(
+      getDetachedTargetMDEOverrides(settings(), [
+        { id: "met_rev", targetMDE: 0.05 },
+        { id: "met_other", targetMDE: 0.3 },
+      ]),
+    ).toEqual([{ id: "met_other", targetMDE: 0.3 }]);
   });
 });
 

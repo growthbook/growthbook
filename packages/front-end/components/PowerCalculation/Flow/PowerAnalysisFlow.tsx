@@ -3,6 +3,7 @@ import { Flex } from "@radix-ui/themes";
 import { PiArrowLeft } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PopulationDataInterface } from "shared/types/population-data";
+import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import useApi from "@/hooks/useApi";
@@ -17,6 +18,7 @@ import {
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
+import FlowMessage from "./FlowMessage";
 import PowerInputs from "./PowerInputs";
 import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
@@ -24,12 +26,6 @@ import PowerRunning from "./PowerRunning";
 
 type View = "result" | "setup" | "inputs" | "queries";
 
-/**
- * The steps of a Power Calculation for one experiment: set up the population,
- * wait for the queries, then read and tune the result. Which step shows
- * follows from the stored calculation; the only local state is a detour the
- * user asked for. Renders drawer sections, so it must sit inside a Drawer.Root.
- */
 export default function PowerAnalysisFlow({
   experiment,
   editable,
@@ -47,16 +43,17 @@ export default function PowerAnalysisFlow({
     error,
     powerCalculation: calc,
     syncStatus,
-    mutate,
     create,
     update,
     refresh,
     cancel,
+    attach,
   } = usePowerCalculation(experiment.id);
   const [view, setView] = useState<View>("result");
   const [actionError, setActionError] = useState<string | null>(null);
+  // The queries read the saved experiment, so staged edits are saved first.
+  const edits = useExperimentEdits();
 
-  // The queries behind the current result, for "View queries".
   const { data: populationData } = useApi<{
     populationData: PopulationDataInterface | null;
   }>(`/population-data/${calc?.populationDataId}`, {
@@ -65,9 +62,6 @@ export default function PowerAnalysisFlow({
   const queryIds =
     populationData?.populationData?.queries?.map((q) => q.query) ?? [];
 
-  // Every screen sits under the same header; the result and inputs screens
-  // add a menu to it. The footer always has the way out, so there is no
-  // corner close.
   const header = (menu?: ReactNode) => (
     <Drawer.Header
       description={`for ${experiment.name}`}
@@ -98,30 +92,19 @@ export default function PowerAnalysisFlow({
 
   if (loading) {
     return (
-      <>
-        {header()}
-        <Drawer.Body>
-          <Flex justify="center" py="9">
-            <LoadingSpinner />
-          </Flex>
-        </Drawer.Body>
-      </>
+      <FlowMessage header={header()}>
+        <Flex justify="center" py="9">
+          <LoadingSpinner />
+        </Flex>
+      </FlowMessage>
     );
   }
 
   if (error) {
     return (
-      <>
-        {header()}
-        <Drawer.Body>
-          <Callout status="error">{error.message}</Callout>
-        </Drawer.Body>
-        <Drawer.Footer>
-          <Button variant="ghost" onClick={close}>
-            Close
-          </Button>
-        </Drawer.Footer>
-      </>
+      <FlowMessage header={header()} close={close}>
+        <Callout status="error">{error.message}</Callout>
+      </FlowMessage>
     );
   }
 
@@ -132,7 +115,12 @@ export default function PowerAnalysisFlow({
         <PowerPopulationSetup
           experiment={experiment}
           initialPopulation={calc?.population}
+          unsavedCount={edits?.staged.length ?? 0}
           run={async (population) => {
+            if (edits?.dirty) {
+              const refusal = await edits.saveAll();
+              if (refusal) throw new Error(refusal.message);
+            }
             await create({ population });
             setView("result");
           }}
@@ -144,57 +132,29 @@ export default function PowerAnalysisFlow({
 
   if (!calc) {
     return (
-      <>
-        {header()}
-        <Drawer.Body>
-          <Callout status="info">
-            This experiment has no Power Calculation.
-          </Callout>
-        </Drawer.Body>
-        <Drawer.Footer>
-          <Button variant="ghost" onClick={close}>
-            Close
-          </Button>
-        </Drawer.Footer>
-      </>
+      <FlowMessage header={header()} close={close}>
+        <Callout status="info">
+          This experiment has no Power Calculation.
+        </Callout>
+      </FlowMessage>
     );
   }
 
   if (calc.status === "running") {
     return (
-      <>
-        {header()}
-        <Drawer.Body>
-          <PowerRunning cancel={cancel} />
-        </Drawer.Body>
-        <Drawer.Footer>
-          <Button variant="ghost" onClick={close}>
-            Close
-          </Button>
-        </Drawer.Footer>
-      </>
+      <FlowMessage header={header()} close={close}>
+        <PowerRunning cancel={cancel} />
+      </FlowMessage>
     );
   }
 
   if (calc.status === "error") {
     return (
-      <>
-        {header()}
-        <Drawer.Body>
-          <Flex direction="column" gap="3">
-            <Callout status="error">
-              {calc.error || "The queries for this calculation failed."}
-            </Callout>
-            {actionError ? (
-              <Callout status="error">{actionError}</Callout>
-            ) : null}
-          </Flex>
-        </Drawer.Body>
-        <Drawer.Footer>
-          <Button variant="ghost" onClick={close}>
-            Close
-          </Button>
-          {editable ? (
+      <FlowMessage
+        header={header()}
+        close={close}
+        actions={
+          editable ? (
             <>
               <Button variant="outline" onClick={() => setView("setup")}>
                 Change population
@@ -208,14 +168,20 @@ export default function PowerAnalysisFlow({
                 Run again
               </Button>
             </>
-          ) : null}
-        </Drawer.Footer>
-      </>
+          ) : null
+        }
+      >
+        <Flex direction="column" gap="3">
+          <Callout status="error">
+            {calc.error || "The queries for this calculation failed."}
+          </Callout>
+          {actionError ? <Callout status="error">{actionError}</Callout> : null}
+        </Flex>
+      </FlowMessage>
     );
   }
 
-  // Shown inside the drawer. A separate modal would open behind it: legacy
-  // modals render under anything portaled to the page body.
+  // Inline: a legacy modal would open behind the drawer.
   if (view === "queries") {
     return (
       <>
@@ -275,7 +241,9 @@ export default function PowerAnalysisFlow({
           await update(body);
         }}
         refresh={refresh}
-        mutate={mutate}
+        attach={async () => {
+          await attach();
+        }}
         mutateExperiment={mutateExperiment}
         openInputs={() => setView("inputs")}
         close={close}

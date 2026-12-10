@@ -10,6 +10,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
 import EditScheduleModal from "@/components/Experiment/EditScheduleModal";
+import PowerEntryRow from "@/components/PowerCalculation/Flow/PowerEntryRow";
 import usePowerAnalysisEntry from "@/components/PowerCalculation/Flow/usePowerAnalysisEntry";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
@@ -206,7 +207,9 @@ export default function DecisionPlan({
             </QuickEditRow>
             {/* Outside the schedule's click-to-edit row. */}
             {powerEntry ? (
-              <InnerRow label="Power">{powerEntry}</InnerRow>
+              <InnerRow label="Power">
+                <PowerEntryRow entry={powerEntry} />
+              </InnerRow>
             ) : null}
           </Flex>
         </Panel>

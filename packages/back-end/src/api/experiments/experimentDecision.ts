@@ -34,6 +34,9 @@ export function toApiExperimentDecision(
           daysLeft: Number.isFinite(resultStatus.daysLeft)
             ? resultStatus.daysLeft
             : null,
+          ...(resultStatus.scheduleWarning
+            ? { scheduleWarning: resultStatus.scheduleWarning }
+            : null),
         }
       : null),
     ...("variations" in resultStatus

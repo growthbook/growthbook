@@ -5,9 +5,14 @@ import {
   PowerCalculationResponse,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
-import { getPowerSyncStatus } from "shared/power";
+import {
+  getAttachedTargetMDEOverrides,
+  getDetachedTargetMDEOverrides,
+  getPowerSyncStatus,
+} from "shared/power";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { ReqContext } from "back-end/types/request";
+import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { POWER_CALCULATION_EXPERIMENT_INDEX } from "back-end/src/models/PowerCalculationModel";
 import {
@@ -80,6 +85,23 @@ async function getResponseBody(
     results: computePowerCalculation(calc),
     syncStatus: linked ? getPowerSyncStatus(calc, linked.sync) : null,
   };
+}
+
+// The calculation's experiment, checked to still be a draft.
+async function loadEditableContext(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+) {
+  const metricMap = await getMetricMap(context);
+  const experimentContext = await getExperimentContext(
+    context,
+    calc.experimentId,
+    metricMap,
+  );
+  if (experimentContext) {
+    assertPowerCalculationEditable(experimentContext.experiment);
+  }
+  return { metricMap, experimentContext };
 }
 
 async function getCalculationOrThrow(context: ReqContext, id: string) {
@@ -259,16 +281,10 @@ export const putPowerCalculation = async (
 ) => {
   const context = getContextFromReq(req);
   const existing = await getCalculationOrThrow(context, req.params.id);
-
-  const metricMap = await getMetricMap(context);
-  const experimentContext = await getExperimentContext(
+  const { metricMap, experimentContext } = await loadEditableContext(
     context,
-    existing.experimentId,
-    metricMap,
+    existing,
   );
-  if (experimentContext) {
-    assertPowerCalculationEditable(experimentContext.experiment);
-  }
 
   const calc = await applyUpdate(context, existing, req.body, {
     experimentContext,
@@ -283,6 +299,7 @@ export const deletePowerCalculation = async (
 ) => {
   const context = getContextFromReq(req);
   const calc = await getCalculationOrThrow(context, req.params.id);
+  await loadEditableContext(context, calc);
 
   await cancelPowerCalculation(context, calc);
   await context.models.powerCalculations.deleteById(calc.id);
@@ -297,16 +314,10 @@ export const postPowerCalculationRefresh = async (
 ) => {
   const context = getContextFromReq(req);
   const existing = await getCalculationOrThrow(context, req.params.id);
-
-  const metricMap = await getMetricMap(context);
-  const experimentContext = await getExperimentContext(
+  const { metricMap, experimentContext } = await loadEditableContext(
     context,
-    existing.experimentId,
-    metricMap,
+    existing,
   );
-  if (experimentContext) {
-    assertPowerCalculationEditable(experimentContext.experiment);
-  }
 
   // An empty update picks up the experiment's current goal metrics and the
   // current stats settings before the queries run again.
@@ -336,4 +347,65 @@ export const postPowerCalculationCancel = async (
         await cancelPowerCalculation(context, calc),
       ),
     );
+};
+
+// Writes the calculation's effect sizes to the experiment as target MDEs.
+export const postPowerCalculationAttach = async (
+  req: AuthRequest<null, { id: string }>,
+  res: Response<ResponseBody>,
+) => {
+  const context = getContextFromReq(req);
+  const calc = await getCalculationOrThrow(context, req.params.id);
+  const { experimentContext } = await loadEditableContext(context, calc);
+  if (!experimentContext) {
+    return context.throwBadRequestError(
+      "This Power Calculation is not linked to an experiment",
+    );
+  }
+
+  const { experiment, sync } = experimentContext;
+  await updateExperiment({
+    context,
+    experiment,
+    changes: {
+      decisionFrameworkSettings: {
+        ...experiment.decisionFrameworkSettings,
+        decisionFrameworkMetricOverrides: getAttachedTargetMDEOverrides(
+          calc,
+          sync,
+        ),
+      },
+    },
+  });
+  res.status(200).json(await getResponseBody(context, calc));
+};
+
+export const postPowerCalculationDetach = async (
+  req: AuthRequest<null, { id: string }>,
+  res: Response<ResponseBody>,
+) => {
+  const context = getContextFromReq(req);
+  const calc = await getCalculationOrThrow(context, req.params.id);
+  const { experimentContext } = await loadEditableContext(context, calc);
+  if (!experimentContext) {
+    return context.throwBadRequestError(
+      "This Power Calculation is not linked to an experiment",
+    );
+  }
+
+  const { experiment, sync } = experimentContext;
+  await updateExperiment({
+    context,
+    experiment,
+    changes: {
+      decisionFrameworkSettings: {
+        ...experiment.decisionFrameworkSettings,
+        decisionFrameworkMetricOverrides: getDetachedTargetMDEOverrides(
+          calc,
+          sync.targetMDEOverrides,
+        ),
+      },
+    },
+  });
+  res.status(200).json(await getResponseBody(context, calc));
 };

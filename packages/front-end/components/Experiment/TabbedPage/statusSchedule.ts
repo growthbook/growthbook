@@ -72,9 +72,11 @@ export const upcomingEnd = (
   now: Date,
 ) => {
   const schedule = experiment.statusUpdateSchedule;
-  // Archived, its schedule never fires.
+  // Archived, its schedule never fires. A met end condition has ended the
+  // schedule even with its end date still ahead.
   return experiment.status === "stopped" ||
     experiment.archived ||
+    schedule?.endConditionMetAt ||
     (schedule?.stopAt && new Date(schedule.stopAt) <= now)
     ? null
     : scheduledEnd(schedule, day);

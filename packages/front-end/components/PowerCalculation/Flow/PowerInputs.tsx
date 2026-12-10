@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiArrowLeft, PiInfo } from "react-icons/pi";
 import {
@@ -6,7 +6,6 @@ import {
   PowerCalculationMetricValues,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
-import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -23,11 +22,13 @@ import Table, {
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
-import { usePopulationSource } from "./PopulationSentence";
+import FlowCard from "./FlowCard";
+import { MeasuredOnBadge, PopulationSourceBadge } from "./PopulationBadges";
 import {
   formatInteger,
   formatNumber,
   formatPercent,
+  hasOverrides,
   parseNumberInput,
 } from "./powerFlowUtils";
 
@@ -51,7 +52,6 @@ const FIELD_WIDTH = "100px";
 const NAME_COLUMN_WIDTH = 269;
 const PRIOR_COLUMN_WIDTH = 180;
 
-// Marks a value the user has changed from what was measured.
 function EditedDot() {
   return (
     <span
@@ -67,18 +67,11 @@ function EditedDot() {
   );
 }
 
-// A number as it reads in a field: short, with no float noise.
 const toFieldValue = (v: number, percent: boolean, integer: boolean) =>
   integer
     ? String(Math.round(v))
     : String(+(percent ? v * 100 : v).toPrecision(4));
 
-/**
- * A field that shows the value in use: the override if there is one, else
- * what was measured. Typing a different number saves an override; clearing
- * the field goes back to the measured value. An overridden field is marked
- * and shows the measured value beside it.
- */
 function ValueField({
   label,
   override,
@@ -177,25 +170,6 @@ function LabelWithTip({ label, tip }: { label: string; tip: string }) {
   );
 }
 
-function Card({ children }: { children: ReactNode }) {
-  return (
-    <Box
-      p="5"
-      style={{
-        border: "1px solid var(--gray-a5)",
-        borderRadius: "var(--radius-4)",
-      }}
-    >
-      {children}
-    </Box>
-  );
-}
-
-/**
- * Lets someone apply what they know (seasonality, a rate they expect to be
- * higher) on top of what was measured, without losing sight of the measured
- * value. Each field saves when focus leaves it.
- */
 export default function PowerInputs({
   calc,
   update,
@@ -209,7 +183,6 @@ export default function PowerInputs({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const source = usePopulationSource(calc.population, calc.datasourceId);
 
   const save = (body: UpdatePowerCalculationBody) => {
     setError(null);
@@ -217,9 +190,7 @@ export default function PowerInputs({
   };
 
   const isBayesian = calc.statsEngineSettings.type === "bayesian";
-  const hasOverrides =
-    calc.overrides.usersPerWeek !== undefined ||
-    Object.keys(calc.overrides.metrics ?? {}).length > 0;
+  const edited = hasOverrides(calc);
 
   const resetAll = () =>
     save({
@@ -244,7 +215,6 @@ export default function PowerInputs({
             <TableColumnHeader style={{ width: NAME_COLUMN_WIDTH }}>
               {title}
             </TableColumnHeader>
-            <TableColumnHeader>Expected effect size</TableColumnHeader>
             {columns.map((c) => (
               <TableColumnHeader key={c.key}>{c.label}</TableColumnHeader>
             ))}
@@ -262,19 +232,6 @@ export default function PowerInputs({
               <TableRow key={id} align="center">
                 <TableCell>
                   <Text color="text-high">{metric.name}</Text>
-                </TableCell>
-                <TableCell>
-                  <ValueField
-                    label={`Expected effect size for ${metric.name}`}
-                    percent
-                    override={metric.effectSize}
-                    measured={undefined}
-                    save={(value) => {
-                      if (value !== null && value > 0) {
-                        save({ metrics: { [id]: { effectSize: value } } });
-                      }
-                    }}
-                  />
                 </TableCell>
                 {columns.map((c) => (
                   <TableCell key={c.key}>
@@ -323,7 +280,6 @@ export default function PowerInputs({
             if (isBayesian && overridesPrior) {
               rows.push(
                 <TableRow key={`${id}-prior`}>
-                  <TableCell />
                   <TableCell>
                     <Flex direction="column" gap="1">
                       <LabelWithTip
@@ -413,23 +369,10 @@ export default function PowerInputs({
 
           <Flex align="center" justify="between">
             <Flex gap="2">
-              <Badge
-                color="gray"
-                label={
-                  <span>
-                    {source.name}
-                    {source.filterCount ? (
-                      <span style={{ color: "var(--gray-10)" }}>
-                        {" "}
-                        {source.filterCount}
-                      </span>
-                    ) : null}
-                  </span>
-                }
-              />
-              <Badge color="gray" label="Measured on last 8 weeks" />
+              <PopulationSourceBadge calc={calc} />
+              <MeasuredOnBadge />
             </Flex>
-            {hasOverrides ? (
+            {edited ? (
               <Link size="sm" onClick={resetAll}>
                 Reset all
               </Link>
@@ -442,7 +385,7 @@ export default function PowerInputs({
 
           {error ? <Callout status="error">{error}</Callout> : null}
 
-          <Card>
+          <FlowCard p="5">
             <Flex align="center" gap="4" wrap="wrap">
               <Text size="lg" weight="semibold" color="text-high">
                 Estimated users per week
@@ -459,7 +402,7 @@ export default function PowerInputs({
                 />
               </Box>
             </Flex>
-          </Card>
+          </FlowCard>
 
           {metricsTable("binomial", "Conversion metrics")}
           {metricsTable("mean", "Mean metrics")}

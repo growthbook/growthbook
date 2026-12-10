@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
+import { POWER_CALCULATION_LOOKBACK_WEEKS } from "shared/power";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 
-// Shown while the population queries run. The only slow step in the flow.
 export default function PowerRunning({
   cancel,
 }: {
@@ -16,11 +16,10 @@ export default function PowerRunning({
     <Flex direction="column" align="center" justify="center" gap="3" py="9">
       <LoadingSpinner />
       <Text size="lg" weight="medium" color="text-high">
-        Querying 8 weeks of traffic and metric variance…
+        Querying {POWER_CALCULATION_LOOKBACK_WEEKS} weeks of traffic and metric
+        variance…
       </Text>
-      <Text color="text-mid">
-        The only slow step. Everything else is arithmetic over what comes back.
-      </Text>
+      <Text color="text-mid">This usually takes a minute or two.</Text>
       <Button
         variant="ghost"
         color="red"

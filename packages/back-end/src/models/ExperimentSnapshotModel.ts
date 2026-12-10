@@ -37,6 +37,7 @@ import { migrateSnapshot } from "back-end/src/util/migrations";
 import { generateId } from "back-end/src/util/uuid";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
+import { evaluateScheduledEndCondition } from "back-end/src/services/experimentEndConditions";
 import { updateExperimentTimeSeries } from "back-end/src/services/experimentTimeSeries";
 import { runEagerExperimentAndUnitDimensionsAnalyses } from "back-end/src/services/experimentDimensionAnalyses";
 import {
@@ -714,6 +715,13 @@ export async function updateSnapshot({
           "Unable to update experiment time series",
         );
       }
+
+      // After the summary and its notifications, so a stop sees the progress
+      // this snapshot produced.
+      await evaluateScheduledEndCondition({
+        context,
+        experiment: updatedExperimentModel,
+      });
 
       if (shouldRunEagerDimensionAnalyses) {
         runEagerExperimentAndUnitDimensionsAnalyses({

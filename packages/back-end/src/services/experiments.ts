@@ -94,6 +94,8 @@ import {
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
+  carryEndConditionMetAt,
+  stampEndConditionArmer,
   withScheduledBy,
   isExperimentResultsUpdateDisabled,
   EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
@@ -128,7 +130,9 @@ import {
   ApiExperimentMetric,
   ApiExperimentResults,
   ApiMetric,
+  ScheduledEndCondition,
   ScheduledStopPlan,
+  ScheduleStopAfter,
   resolveSavedGroupsInput,
   DagNode,
 } from "shared/validators";
@@ -192,6 +196,9 @@ import {
   getUnsupportedIncrementalExperimentTypeReason,
   resolveDecisionCriteria,
   getHealthSettings,
+  getDailyExposure,
+  getScheduleProgress,
+  ScheduleProgress,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { generateId } from "back-end/src/util/uuid";
@@ -4301,10 +4308,40 @@ export async function toExperimentApiInterface(
     statusUpdateSchedule: (() => {
       const s = experiment.statusUpdateSchedule;
       if (!s) return s === undefined ? undefined : null;
+      const scheduleProgress = experiment.analysisSummary?.scheduleProgress;
       const out = {
         ...(s.startAt ? { startAt: s.startAt.toISOString() } : {}),
         ...(s.stopAt ? { stopAt: s.stopAt.toISOString() } : {}),
         ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
+        ...(s.minRuntime ? { minRuntime: s.minRuntime } : {}),
+        // Who armed it is the server's record, not part of the schedule.
+        ...(s.endCondition
+          ? {
+              endCondition:
+                s.endCondition.type === "sample-size"
+                  ? { type: s.endCondition.type, units: s.endCondition.units }
+                  : { type: s.endCondition.type },
+            }
+          : {}),
+        ...(s.endConditionMetAt
+          ? { endConditionMetAt: s.endConditionMetAt.toISOString() }
+          : {}),
+        ...(s.endCondition && scheduleProgress
+          ? {
+              endConditionProgress: {
+                collected: scheduleProgress.collected,
+                target: scheduleProgress.target,
+                estimatedDaysRemaining: scheduleProgress.unreachable
+                  ? null
+                  : scheduleProgress.estimatedDaysRemaining,
+                unlikelyToReachTarget:
+                  scheduleProgress.exceedsMax || scheduleProgress.unreachable,
+                ...(scheduleProgress.targetMDEs
+                  ? { targetMDEs: scheduleProgress.targetMDEs }
+                  : {}),
+              },
+            }
+          : {}),
         ...(s.scheduledStopPlan
           ? { scheduledStopPlan: s.scheduledStopPlan }
           : {}),
@@ -5417,6 +5454,8 @@ function apiScheduleToInterface(
         startAt?: string;
         stopAt?: string;
         stopAfter?: { value: number; unit: "hours" | "days" };
+        minRuntime?: ScheduleStopAfter;
+        endCondition?: ScheduledEndCondition;
         scheduledStopPlan?: ScheduledStopPlan;
       }
     | null
@@ -5428,11 +5467,13 @@ function apiScheduleToInterface(
     ...(s.startAt ? { startAt: getValidDate(s.startAt) } : {}),
     ...(s.stopAt ? { stopAt: getValidDate(s.stopAt) } : {}),
     ...(s.stopAfter ? { stopAfter: s.stopAfter } : {}),
+    ...(s.endCondition ? { endCondition: s.endCondition } : {}),
+    ...(s.endCondition && s.minRuntime ? { minRuntime: s.minRuntime } : {}),
   };
   if (Object.keys(dates).length === 0) return null;
   // The stop plan only fires at a scheduled end, so keep it only when there is
   // one; an inert plan on a start-only schedule is dropped.
-  const hasScheduledEnd = !!(s.stopAt || s.stopAfter);
+  const hasScheduledEnd = !!(s.stopAt || s.stopAfter || s.endCondition);
   return {
     ...dates,
     ...(hasScheduledEnd && s.scheduledStopPlan
@@ -6001,13 +6042,24 @@ export function normalizeStatusUpdateScheduleChanges(
       // rejects them up front, so here we just build the normalized schedule.
       // The stop plan only fires at a scheduled end, so it's kept only when
       // there is one; an inert plan on a start-only schedule is dropped.
+      const endCondition = stampEndConditionArmer(incoming?.endCondition, by);
+      const endConditionMetAt = carryEndConditionMetAt(
+        experiment.statusUpdateSchedule,
+        endCondition,
+      );
+      const hasEnd = !!(stopAt || stopAfter || endCondition);
       changes.statusUpdateSchedule =
-        startAt || stopAt || stopAfter
+        startAt || hasEnd
           ? {
               ...(startAt ? { startAt } : {}),
               ...(stopAt ? { stopAt } : {}),
               ...(stopAfter ? { stopAfter } : {}),
-              ...((stopAt || stopAfter) && incoming?.scheduledStopPlan
+              ...(endCondition ? { endCondition } : {}),
+              ...(endConditionMetAt ? { endConditionMetAt } : {}),
+              ...(endCondition && incoming?.minRuntime
+                ? { minRuntime: incoming.minRuntime }
+                : {}),
+              ...(hasEnd && incoming?.scheduledStopPlan
                 ? { scheduledStopPlan: incoming.scheduledStopPlan }
                 : {}),
             }
@@ -6021,7 +6073,12 @@ export function normalizeStatusUpdateScheduleChanges(
         // Re-stage the single pending action from the new schedule:
         //  - running experiment: (re)stage the stop from the resolved stopAt
         //  - otherwise (draft): clear any staged start; it must be re-approved
-        changes.nextScheduledStatusUpdate = withScheduledBy(stagedStop, by);
+        // A met end condition already ended the schedule: the stop date
+        // ahead must not fire the stop plan a second time.
+        changes.nextScheduledStatusUpdate = withScheduledBy(
+          endConditionMetAt ? null : stagedStop,
+          by,
+        );
       }
     }
   }
@@ -7101,7 +7158,66 @@ export async function getExperimentAnalysisSummary({
     }
   }
 
+  const scheduleProgress = getExperimentScheduleProgress(
+    experiment,
+    experimentSnapshot,
+  );
+  if (scheduleProgress) {
+    analysisSummary.scheduleProgress = scheduleProgress;
+  }
+
   return analysisSummary;
+}
+
+// Null when the schedule has no data-driven end.
+export function getExperimentScheduleProgress(
+  experiment: ExperimentInterface,
+  experimentSnapshot: ExperimentSnapshotInterface,
+  now = new Date(),
+): ScheduleProgress | null {
+  const schedule = experiment.statusUpdateSchedule;
+  if (!schedule?.endCondition) return null;
+
+  const unitsCollected =
+    getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
+      (acc, a) => acc + a,
+      0,
+    ) ?? null;
+  const power = experimentSnapshot.health?.power;
+  const phaseStart =
+    experiment.phases[experiment.phases.length - 1]?.dateStarted;
+
+  return getScheduleProgress({
+    endCondition: schedule.endCondition,
+    minRuntime: schedule.minRuntime,
+    stopAt: schedule.stopAt ? getValidDate(schedule.stopAt) : null,
+    phaseStart: phaseStart ? getValidDate(phaseStart) : null,
+    unitsCollected,
+    dailyExposure: getDailyExposure(experimentSnapshot.health?.traffic, now),
+    additionalDaysNeeded:
+      power?.type === "success" ? power.additionalDaysNeeded : undefined,
+    targetMDEs: getSnapshotTargetMDEs(experimentSnapshot),
+    now,
+  });
+}
+
+// The target MDE the stats engine evaluated each goal metric's power against.
+function getSnapshotTargetMDEs(
+  experimentSnapshot: ExperimentSnapshotInterface,
+): Record<string, number> | undefined {
+  const variations = experimentSnapshot.analyses.find(
+    (a) => a.settings.differenceType === "relative",
+  )?.results?.[0]?.variations;
+  if (!variations) return undefined;
+
+  const targetMDEs: Record<string, number> = {};
+  for (const metricId of experimentSnapshot.settings.goalMetrics) {
+    const targetMDE = variations
+      .map((v) => v.metrics[metricId]?.power?.targetMDE)
+      .find((mde) => mde !== undefined);
+    if (targetMDE !== undefined) targetMDEs[metricId] = targetMDE;
+  }
+  return Object.keys(targetMDEs).length ? targetMDEs : undefined;
 }
 
 export async function updateExperimentAnalysisSummary({

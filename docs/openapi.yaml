@@ -16898,17 +16898,73 @@ paths:
                         Relative end offset. Deferred: resolved to a concrete
                         `stopAt` at the experiment's actual start (or off
                         `dateStarted` when already running).
+                    minRuntime:
+                      type: object
+                      properties:
+                        value:
+                          type: integer
+                          exclusiveMinimum: 0
+                        unit:
+                          type: string
+                          enum:
+                            - hours
+                            - days
+                      required:
+                        - value
+                        - unit
+                      additionalProperties: false
+                      description: >-
+                        Minimum runtime, measured from the start of the running
+                        phase. An `endCondition` never ends the experiment
+                        before it has passed. It does not delay
+                        `stopAt`/`stopAfter`.
+                    endCondition:
+                      oneOf:
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              const: sample-size
+                            units:
+                              type: integer
+                              exclusiveMinimum: 0
+                              description: >-
+                                Total units to collect across all variations,
+                                counted on the experiment's assignment
+                                identifier.
+                          required:
+                            - type
+                            - units
+                          additionalProperties: false
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              const: powered
+                          required:
+                            - type
+                          additionalProperties: false
+                      description: >-
+                        A data-driven end, checked on every results update.
+                        `sample-size` ends once `units` have been collected.
+                        `powered` ends once every goal metric is expected to
+                        detect its target minimum detectable effect. When it is
+                        met (and any `minRuntime` has passed) the
+                        `scheduledStopPlan` is applied once, as it is at a
+                        scheduled end date. A `stopAt`/`stopAfter` set alongside
+                        it is a hard cap that still applies.
                     scheduledStopPlan:
                       description: >-
                         End-of-experiment automation applied at the scheduled
-                        end. Required whenever a `stopAt` or `stopAfter` is set
-                        (any mode, including `notify`).
+                        end. Required whenever a `stopAt`, `stopAfter` or
+                        `endCondition` is set (any mode, including `notify`).
                       $ref: '#/components/schemas/ScheduledStopPlan'
                   additionalProperties: false
                   description: >-
                     Scheduled start/end for an experiment. All fields optional;
                     the end may be an absolute `stopAt` or a deferred relative
-                    `stopAfter`, but not both.
+                    `stopAfter`, but not both, and/or a data-driven
+                    `endCondition`.
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -17724,11 +17780,67 @@ paths:
                             Relative end offset. Deferred: resolved to a
                             concrete `stopAt` at the experiment's actual start
                             (or off `dateStarted` when already running).
+                        minRuntime:
+                          type: object
+                          properties:
+                            value:
+                              type: integer
+                              exclusiveMinimum: 0
+                            unit:
+                              type: string
+                              enum:
+                                - hours
+                                - days
+                          required:
+                            - value
+                            - unit
+                          additionalProperties: false
+                          description: >-
+                            Minimum runtime, measured from the start of the
+                            running phase. An `endCondition` never ends the
+                            experiment before it has passed. It does not delay
+                            `stopAt`/`stopAfter`.
+                        endCondition:
+                          oneOf:
+                            - type: object
+                              properties:
+                                type:
+                                  type: string
+                                  const: sample-size
+                                units:
+                                  type: integer
+                                  exclusiveMinimum: 0
+                                  description: >-
+                                    Total units to collect across all
+                                    variations, counted on the experiment's
+                                    assignment identifier.
+                              required:
+                                - type
+                                - units
+                              additionalProperties: false
+                            - type: object
+                              properties:
+                                type:
+                                  type: string
+                                  const: powered
+                              required:
+                                - type
+                              additionalProperties: false
+                          description: >-
+                            A data-driven end, checked on every results update.
+                            `sample-size` ends once `units` have been collected.
+                            `powered` ends once every goal metric is expected to
+                            detect its target minimum detectable effect. When it
+                            is met (and any `minRuntime` has passed) the
+                            `scheduledStopPlan` is applied once, as it is at a
+                            scheduled end date. A `stopAt`/`stopAfter` set
+                            alongside it is a hard cap that still applies.
                         scheduledStopPlan:
                           description: >-
                             End-of-experiment automation applied at the
-                            scheduled end. Required whenever a `stopAt` or
-                            `stopAfter` is set (any mode, including `notify`).
+                            scheduled end. Required whenever a `stopAt`,
+                            `stopAfter` or `endCondition` is set (any mode,
+                            including `notify`).
                           $ref: '#/components/schemas/ScheduledStopPlan'
                       additionalProperties: false
                       description: >-
@@ -18518,10 +18630,64 @@ paths:
                     - value
                     - unit
                   additionalProperties: false
+                minRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Minimum runtime, measured from the start of the running
+                    phase. An `endCondition` never ends the experiment before it
+                    has passed. It does not delay `stopAt`/`stopAfter`.
+                endCondition:
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: sample-size
+                        units:
+                          type: integer
+                          exclusiveMinimum: 0
+                          description: >-
+                            Total units to collect across all variations,
+                            counted on the experiment's assignment identifier.
+                      required:
+                        - type
+                        - units
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
+                  description: >-
+                    A data-driven end, checked on every results update.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect. When it is met (and
+                    any `minRuntime` has passed) the `scheduledStopPlan` is
+                    applied once, as it is at a scheduled end date. A
+                    `stopAt`/`stopAfter` set alongside it is a hard cap that
+                    still applies.
                 scheduledStopPlan:
                   description: >-
-                    End-of-experiment automation. Required whenever a `stopAt`
-                    or `stopAfter` is set (any mode, including `notify`).
+                    End-of-experiment automation. Required whenever a `stopAt`,
+                    `stopAfter` or `endCondition` is set (any mode, including
+                    `notify`).
                   $ref: '#/components/schemas/ScheduledStopPlan'
               additionalProperties: false
       responses:
@@ -71437,6 +71603,7 @@ components:
           - metricAnalysis
           - metricGroup
           - populationData
+          - powerCalculation
           - population
           - datasource
           - comment
@@ -76281,17 +76448,120 @@ components:
                     Relative end offset. Deferred: resolved to a concrete
                     `stopAt` at the experiment's actual start (or off
                     `dateStarted` when already running).
+                minRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Minimum runtime, measured from the start of the running
+                    phase. An `endCondition` never ends the experiment before it
+                    has passed. It does not delay `stopAt`/`stopAfter`.
+                endCondition:
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: sample-size
+                        units:
+                          type: integer
+                          exclusiveMinimum: 0
+                          description: >-
+                            Total units to collect across all variations,
+                            counted on the experiment's assignment identifier.
+                      required:
+                        - type
+                        - units
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
+                  description: >-
+                    A data-driven end, checked on every results update.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect. When it is met (and
+                    any `minRuntime` has passed) the `scheduledStopPlan` is
+                    applied once, as it is at a scheduled end date. A
+                    `stopAt`/`stopAfter` set alongside it is a hard cap that
+                    still applies.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
-                    Required whenever a `stopAt` or `stopAfter` is set (any
-                    mode, including `notify`).
+                    Required whenever a `stopAt`, `stopAfter` or `endCondition`
+                    is set (any mode, including `notify`).
                   $ref: '#/components/schemas/ScheduledStopPlan'
+                endConditionMetAt:
+                  description: >-
+                    When the `endCondition` was met and the scheduled end was
+                    reached. Set by the server; cleared when the `endCondition`
+                    is changed.
+                  type: string
+                  format: date-time
+                endConditionProgress:
+                  description: >-
+                    Where the `endCondition` stands as of the latest results
+                    update.
+                  type: object
+                  properties:
+                    collected:
+                      description: Units collected so far. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
+                    target:
+                      description: Units to collect. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
+                    estimatedDaysRemaining:
+                      description: >-
+                        Days until the condition is expected to be met at recent
+                        traffic. null when unknown or not expected to be met.
+                      type:
+                        - number
+                        - 'null'
+                    unlikelyToReachTarget:
+                      type: boolean
+                      description: >-
+                        The condition is not expected to be met before `stopAt`,
+                        or at all, at recent traffic.
+                    targetMDEs:
+                      description: >-
+                        `powered` only: the target minimum detectable effect
+                        each goal metric is evaluated against, by metric id.
+                      type: object
+                      propertyNames:
+                        type: string
+                      additionalProperties:
+                        type: number
+                  required:
+                    - collected
+                    - target
+                    - estimatedDaysRemaining
+                    - unlikelyToReachTarget
+                  additionalProperties: false
               additionalProperties: false
               description: >-
                 Scheduled start/end for an experiment. All fields optional; the
                 end may be an absolute `stopAt` or a deferred relative
-                `stopAfter`, but not both.
+                `stopAfter`, but not both, and/or a data-driven `endCondition`.
             - type: 'null'
         nextScheduledStatusUpdate:
           anyOf:
@@ -77442,17 +77712,120 @@ components:
                     Relative end offset. Deferred: resolved to a concrete
                     `stopAt` at the experiment's actual start (or off
                     `dateStarted` when already running).
+                minRuntime:
+                  type: object
+                  properties:
+                    value:
+                      type: integer
+                      exclusiveMinimum: 0
+                    unit:
+                      type: string
+                      enum:
+                        - hours
+                        - days
+                  required:
+                    - value
+                    - unit
+                  additionalProperties: false
+                  description: >-
+                    Minimum runtime, measured from the start of the running
+                    phase. An `endCondition` never ends the experiment before it
+                    has passed. It does not delay `stopAt`/`stopAfter`.
+                endCondition:
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: sample-size
+                        units:
+                          type: integer
+                          exclusiveMinimum: 0
+                          description: >-
+                            Total units to collect across all variations,
+                            counted on the experiment's assignment identifier.
+                      required:
+                        - type
+                        - units
+                      additionalProperties: false
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          const: powered
+                      required:
+                        - type
+                      additionalProperties: false
+                  description: >-
+                    A data-driven end, checked on every results update.
+                    `sample-size` ends once `units` have been collected.
+                    `powered` ends once every goal metric is expected to detect
+                    its target minimum detectable effect. When it is met (and
+                    any `minRuntime` has passed) the `scheduledStopPlan` is
+                    applied once, as it is at a scheduled end date. A
+                    `stopAt`/`stopAfter` set alongside it is a hard cap that
+                    still applies.
                 scheduledStopPlan:
                   description: >-
                     End-of-experiment automation applied at the scheduled end.
-                    Required whenever a `stopAt` or `stopAfter` is set (any
-                    mode, including `notify`).
+                    Required whenever a `stopAt`, `stopAfter` or `endCondition`
+                    is set (any mode, including `notify`).
                   $ref: '#/components/schemas/ScheduledStopPlan'
+                endConditionMetAt:
+                  description: >-
+                    When the `endCondition` was met and the scheduled end was
+                    reached. Set by the server; cleared when the `endCondition`
+                    is changed.
+                  type: string
+                  format: date-time
+                endConditionProgress:
+                  description: >-
+                    Where the `endCondition` stands as of the latest results
+                    update.
+                  type: object
+                  properties:
+                    collected:
+                      description: Units collected so far. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
+                    target:
+                      description: Units to collect. null for `powered`.
+                      type:
+                        - number
+                        - 'null'
+                    estimatedDaysRemaining:
+                      description: >-
+                        Days until the condition is expected to be met at recent
+                        traffic. null when unknown or not expected to be met.
+                      type:
+                        - number
+                        - 'null'
+                    unlikelyToReachTarget:
+                      type: boolean
+                      description: >-
+                        The condition is not expected to be met before `stopAt`,
+                        or at all, at recent traffic.
+                    targetMDEs:
+                      description: >-
+                        `powered` only: the target minimum detectable effect
+                        each goal metric is evaluated against, by metric id.
+                      type: object
+                      propertyNames:
+                        type: string
+                      additionalProperties:
+                        type: number
+                  required:
+                    - collected
+                    - target
+                    - estimatedDaysRemaining
+                    - unlikelyToReachTarget
+                  additionalProperties: false
               additionalProperties: false
               description: >-
                 Scheduled start/end for an experiment. All fields optional; the
                 end may be an absolute `stopAt` or a deferred relative
-                `stopAfter`, but not both.
+                `stopAfter`, but not both, and/or a data-driven `endCondition`.
             - type: 'null'
         nextScheduledStatusUpdate:
           anyOf:
@@ -77531,13 +77904,23 @@ components:
                   type: string
                 daysLeft:
                   description: >-
-                    Days until the scheduled end date or, without one, until the
+                    Days until the scheduled end: the `endCondition`'s estimate
+                    when one is set and expected to be met before the end date,
+                    otherwise the end date; without a schedule, until the
                     experiment is expected to reach its target power. Set when
                     `status` is `days-left`. null when the experiment is not
                     expected to reach its target power at the current traffic.
                   type:
                     - number
                     - 'null'
+                scheduleWarning:
+                  description: >-
+                    Set when `status` is `days-left` and the schedule's
+                    `endCondition` is not expected to be met before the end
+                    date, or at all, at recent traffic.
+                  type: string
+                  enum:
+                    - unlikely-to-reach-target
                 variations:
                   description: >-
                     Variations the recommendation applies to. Set for

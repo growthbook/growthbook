@@ -9,7 +9,7 @@ import {
   getChartThemeColors,
 } from "@/components/DataViz/chart-theme";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
-import { formatPercent } from "./powerFlowUtils";
+import { formatPercent, weeksToDays } from "./powerFlowUtils";
 
 // One colour per metric, shared with the table's row markers.
 export const METRIC_COLORS = [
@@ -25,8 +25,6 @@ export const METRIC_COLORS = [
 export const getMetricColor = (index: number) =>
   METRIC_COLORS[index % METRIC_COLORS.length];
 
-// Power (or the smallest detectable effect) for each metric as the experiment
-// runs: the same numbers as the table above it, drawn as lines.
 export default function PowerOverTimeChart({
   metrics,
   results,
@@ -42,9 +40,11 @@ export default function PowerOverTimeChart({
   const gridColor = cssColorToHex("var(--gray-5)");
   const markColor = cssColorToHex("var(--gray-9)");
 
-  const days = results.weeks.map((_, i) => (i + 1) * 7);
+  const days = results.weeks.map((_, i) => weeksToDays(i + 1));
   const allPoweredDay =
-    results.weekThreshold !== undefined ? results.weekThreshold * 7 : null;
+    results.weekThreshold !== undefined
+      ? weeksToDays(results.weekThreshold)
+      : null;
 
   const series = Object.entries(metrics).map(([id, metric], index) => ({
     name: metric.name,
@@ -62,41 +62,61 @@ export default function PowerOverTimeChart({
     }),
   }));
 
-  // The target and the day every metric reaches it hang off the first series.
-  const marks =
-    mode === "power" && series.length
+  // In MDE mode each metric's target is its own expected effect, drawn in its colour.
+  const dayMark =
+    allPoweredDay !== null
+      ? [
+          {
+            xAxis: String(allPoweredDay),
+            lineStyle: { type: "solid" as const, color: markColor },
+            label: {
+              formatter: `day ${allPoweredDay}`,
+              position: "end" as const,
+              color: axisLabelColor,
+            },
+          },
+        ]
+      : [];
+  const powerTargetMark =
+    mode === "power"
+      ? [
+          {
+            yAxis: POWER_CALCULATION_TARGET_POWER,
+            lineStyle: { type: "dashed" as const, color: markColor },
+            label: {
+              formatter: `${formatPercent(POWER_CALCULATION_TARGET_POWER)} target`,
+              position: "insideEndTop" as const,
+              color: axisLabelColor,
+            },
+          },
+        ]
+      : [];
+  const effectSizes = Object.values(metrics).map((m) => m.effectSize);
+  const withMarks = series.map((s, i) => {
+    const data = [
+      ...(i === 0 ? [...powerTargetMark, ...dayMark] : []),
+      ...(mode === "mde"
+        ? [
+            {
+              yAxis: effectSizes[i],
+              lineStyle: { type: "dashed" as const, color: getMetricColor(i) },
+              label: { show: false },
+            },
+          ]
+        : []),
+    ];
+    return data.length
       ? {
+          ...s,
           markLine: {
             silent: true,
             symbol: "none",
-            lineStyle: { color: markColor, width: 1 },
-            data: [
-              {
-                yAxis: POWER_CALCULATION_TARGET_POWER,
-                lineStyle: { type: "dashed" as const },
-                label: {
-                  formatter: `${formatPercent(POWER_CALCULATION_TARGET_POWER)} target`,
-                  position: "insideEndTop" as const,
-                  color: axisLabelColor,
-                },
-              },
-              ...(allPoweredDay !== null
-                ? [
-                    {
-                      xAxis: String(allPoweredDay),
-                      lineStyle: { type: "solid" as const },
-                      label: {
-                        formatter: `day ${allPoweredDay}`,
-                        position: "end" as const,
-                        color: axisLabelColor,
-                      },
-                    },
-                  ]
-                : []),
-            ],
+            lineStyle: { width: 1 },
+            data,
           },
         }
-      : {};
+      : s;
+  });
 
   return (
     <EChartsReact
@@ -143,7 +163,7 @@ export default function PowerOverTimeChart({
           },
           splitLine: { lineStyle: { color: gridColor } },
         },
-        series: series.map((s, i) => (i === 0 ? { ...s, ...marks } : s)),
+        series: withMarks,
       }}
       style={{ width: "100%", height: 320 }}
     />

@@ -57,11 +57,17 @@ export default function ScheduledEndPassedBanner({
   editSchedule,
   ...margin
 }: Props) {
-  const stopAt = experiment.statusUpdateSchedule?.stopAt;
+  const schedule = experiment.statusUpdateSchedule;
+  const stopAt = schedule?.stopAt;
+  // A met end condition ends the schedule even with its end date still ahead.
+  const targetReachedAt = schedule?.endConditionMetAt;
   const scheduledEndPassed =
     experiment.status === "running" &&
-    !!stopAt &&
-    new Date(stopAt) <= new Date();
+    (!!targetReachedAt || (!!stopAt && new Date(stopAt) <= new Date()));
+  const target =
+    schedule?.endCondition?.type === "powered"
+      ? "target power"
+      : "sample size target";
 
   // Decisive statuses are covered by RunningExperimentDecisionBanner.
   const status = runningExperimentStatus?.status;
@@ -82,7 +88,11 @@ export default function ScheduledEndPassedBanner({
             size={16}
             style={{ color: "var(--amber-11)", flexShrink: 0 }}
           />
-          <Text color="text-mid">Past its scheduled end, {date(stopAt)}</Text>
+          <Text color="text-mid">
+            {targetReachedAt
+              ? `Reached its ${target}, ${date(targetReachedAt)}`
+              : `Past its scheduled end, ${stopAt ? date(stopAt) : ""}`}
+          </Text>
           <Text color="text-low">·</Text>
           <Text color="text-low">No clear recommendation</Text>
         </>
@@ -90,8 +100,10 @@ export default function ScheduledEndPassedBanner({
       details={
         <>
           <Text as="div" mb="2">
-            The experiment kept running past its scheduled end, as its schedule
-            asks. There&apos;s no clear recommendation because:
+            {targetReachedAt
+              ? `The experiment kept running after reaching its ${target}, as its schedule asks.`
+              : "The experiment kept running past its scheduled end, as its schedule asks."}{" "}
+            There&apos;s no clear recommendation because:
           </Text>
           <Reason color="amber" icon={<PiWarningCircleBold />}>
             {getReasonText(runningExperimentStatus)}

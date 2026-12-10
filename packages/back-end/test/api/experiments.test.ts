@@ -1856,6 +1856,39 @@ describe("experiments API", () => {
         expect(viaSchedule.status).toBe(200);
       });
 
+      it("takes a data-driven end through PUT /schedule, stamped with who armed it", async () => {
+        const withoutPlan = await request(app)
+          .put("/api/v1/experiments/exp_123/schedule")
+          .send({ endCondition: { type: "sample-size", units: 5000 } })
+          .set("Authorization", "Bearer foo");
+        expect(withoutPlan.status).toBe(400);
+
+        const res = await request(app)
+          .put("/api/v1/experiments/exp_123/schedule")
+          .send({
+            endCondition: { type: "sample-size", units: 5000 },
+            minRuntime: { value: 7, unit: "days" },
+            scheduledStopPlan: { mode: "notify" },
+          })
+          .set("Authorization", "Bearer foo");
+
+        expect(res.status).toBe(200);
+        expect(updateExperiment).toHaveBeenCalledWith(
+          expect.objectContaining({
+            changes: expect.objectContaining({
+              statusUpdateSchedule: expect.objectContaining({
+                endCondition: expect.objectContaining({
+                  type: "sample-size",
+                  units: 5000,
+                }),
+                minRuntime: { value: 7, unit: "days" },
+                scheduledStopPlan: { mode: "notify" },
+              }),
+            }),
+          }),
+        );
+      });
+
       it("allows scheduling a stop with run permission", async () => {
         updateReqContext({
           permissions: {

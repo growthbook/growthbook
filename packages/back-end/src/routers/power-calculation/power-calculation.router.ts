@@ -66,4 +66,16 @@ router.post(
   powerCalculationController.postPowerCalculationCancel,
 );
 
+router.post(
+  "/power-calculation/:id/attach",
+  validateRequestMiddleware({ params: idParams }),
+  powerCalculationController.postPowerCalculationAttach,
+);
+
+router.post(
+  "/power-calculation/:id/detach",
+  validateRequestMiddleware({ params: idParams }),
+  powerCalculationController.postPowerCalculationDetach,
+);
+
 export { router as powerCalculationRouter };

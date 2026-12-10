@@ -157,6 +157,18 @@ describe("headerDates", () => {
       [started],
     ],
     [
+      "a running experiment that met its end condition before its end date",
+      {
+        ...running,
+        statusUpdateSchedule: {
+          ...futureEnd,
+          endCondition: { type: "sample-size" as const, units: 1000 },
+          endConditionMetAt: "2026-10-20T12:00:00Z",
+        },
+      },
+      [started],
+    ],
+    [
       "an archived experiment, whose end never fires",
       { ...running, archived: true, statusUpdateSchedule: futureEnd },
       [started],

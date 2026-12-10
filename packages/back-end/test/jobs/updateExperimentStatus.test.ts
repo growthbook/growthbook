@@ -129,4 +129,40 @@ describe("updateSingleExperimentStatus", () => {
       expect.objectContaining({ willRetry: true }),
     );
   });
+  it("falls back to the stop date when a stop staged by a met end condition is given up on", async () => {
+    const maxDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const running = {
+      id: "exp_1",
+      status: "running",
+      owner: "u_owner",
+      statusUpdateSchedule: {
+        stopAt: maxDate,
+        endCondition: { type: "sample-size", units: 1000 },
+        endConditionMetAt: new Date(Date.now() - 60 * 1000),
+      },
+      nextScheduledStatusUpdate: {
+        type: "stop",
+        date: new Date(Date.now() - 1000),
+        scheduledBy: "u_armer",
+      },
+    };
+    (getExperimentById as jest.Mock).mockResolvedValue(running);
+    (
+      assertCanRunExperimentInAffectedEnvironments as jest.Mock
+    ).mockRejectedValue(new PermissionError("nope"));
+
+    await updateSingleExperimentStatus(job);
+
+    expect(updateExperiment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: expect.objectContaining({
+          nextScheduledStatusUpdate: {
+            type: "stop",
+            date: maxDate,
+            scheduledBy: "u_armer",
+          },
+        }),
+      }),
+    );
+  });
 });

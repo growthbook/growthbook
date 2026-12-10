@@ -8,17 +8,12 @@ import {
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 
-// An experiment that has no calculation yet gets nulls back.
 type Response =
   | PowerCalculationResponse
   | { powerCalculation: null; results: null; syncStatus: null };
 
 const POLL_INTERVAL_MS = 2000;
 
-/**
- * The Power Calculation that belongs to an experiment, and the calls that
- * change it. Polls while the population queries are running.
- */
 export default function usePowerCalculation(
   experimentId: string,
   { enabled = true }: { enabled?: boolean } = {},
@@ -37,7 +32,6 @@ export default function usePowerCalculation(
     data?.powerCalculation ?? null;
   const id = powerCalculation?.id;
 
-  // Every write returns the calculation in its new state.
   const send = useCallback(
     async (path: string, method: "POST" | "PUT", body?: unknown) => {
       const res = await apiCall<PowerCalculationResponse>(path, {
@@ -50,7 +44,6 @@ export default function usePowerCalculation(
     [apiCall, mutate],
   );
 
-  // Creates the experiment's calculation, or replaces the one it has.
   const create = useCallback(
     (body: Omit<CreatePowerCalculationBody, "experimentId">) =>
       send("/power-calculation", "POST", { ...body, experimentId }),
@@ -75,15 +68,38 @@ export default function usePowerCalculation(
     return send(`/power-calculation/${id}/cancel`, "POST");
   }, [send, id]);
 
+  const attach = useCallback(async () => {
+    if (!id) return;
+    return send(`/power-calculation/${id}/attach`, "POST");
+  }, [send, id]);
+
+  const detach = useCallback(async () => {
+    if (!id) return;
+    return send(`/power-calculation/${id}/detach`, "POST");
+  }, [send, id]);
+
+  const remove = useCallback(async () => {
+    if (!id) return;
+    await apiCall(`/power-calculation/${id}`, { method: "DELETE" });
+    await mutate(
+      { powerCalculation: null, results: null, syncStatus: null },
+      { revalidate: false },
+    );
+  }, [apiCall, mutate, id]);
+
   return {
     loading: enabled && !data && !error,
     error,
     powerCalculation,
+    results: data?.results ?? null,
     syncStatus: data?.syncStatus ?? null,
     mutate,
     create,
     update,
     refresh,
     cancel,
+    attach,
+    detach,
+    remove,
   };
 }

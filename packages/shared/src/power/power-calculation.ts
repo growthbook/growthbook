@@ -17,6 +17,8 @@ import {
 
 export const POWER_CALCULATION_TARGET_POWER = 0.8;
 export const POWER_CALCULATION_WEEKS = 9;
+// How far back the population queries measure traffic and metric values.
+export const POWER_CALCULATION_LOOKBACK_WEEKS = 8;
 
 // The stored fields the math depends on. A full calculation satisfies this, and
 // so does an unsaved edit of one, which is how the UI previews a change.
@@ -355,6 +357,19 @@ export function getAttachedTargetMDEOverrides(
     }
   });
   return result;
+}
+
+// The experiment's target MDE overrides with the calculation's metrics taken
+// out; an override left with nothing but an id is dropped.
+export function getDetachedTargetMDEOverrides(
+  calc: Pick<PowerCalculationInterface, "metrics">,
+  targetMDEOverrides: { id: string; targetMDE?: number }[],
+): { id: string; targetMDE?: number }[] {
+  return targetMDEOverrides.flatMap((o) => {
+    if (!(o.id in calc.metrics)) return [o];
+    const { targetMDE: _dropped, ...rest } = o;
+    return Object.keys(rest).length > 1 ? [rest] : [];
+  });
 }
 
 /* ---------------------------------------------------------- saved Populations */

@@ -1,9 +1,14 @@
+import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PowerCalculationInterface } from "shared/types/power-calculation";
 import {
+  describeOutOfSync,
   getDaysToPower,
+  getOutOfSyncRows,
+  hasOverrides,
   getPowerResults,
-  getStatisticsLabel,
+  parseDraft,
   parseNumberInput,
+  toDraft,
   toPercentInput,
 } from "@/components/PowerCalculation/Flow/powerFlowUtils";
 
@@ -69,13 +74,142 @@ describe("powerFlowUtils", () => {
     expect(getDaysToPower(null)).toBeNull();
   });
 
-  it("describes the inherited statistics", () => {
-    expect(getStatisticsLabel(calc)).toContain("Frequentist");
+  it("reads a calculation into the settings draft", () => {
+    expect(toDraft(calc)).toEqual({
+      effectSizes: { conv: "5" },
+      coverage: "100",
+      weights: ["50", "50"],
+    });
+  });
+
+  it("saves only the draft fields that changed", () => {
+    const same = parseDraft(calc, toDraft(calc));
+    expect(same.body).toEqual({});
+    expect(same.weightsError).toBeNull();
+
+    const changed = parseDraft(calc, {
+      effectSizes: { conv: "7" },
+      coverage: "50",
+      weights: ["60", "40"],
+    });
+    expect(changed.body).toEqual({
+      metrics: { conv: { effectSize: 0.07 } },
+      coverage: 0.5,
+      variationWeights: [0.6, 0.4],
+    });
+    expect(changed.edits.metrics.conv.effectSize).toBe(0.07);
+    expect(changed.edits.coverage).toBe(0.5);
+  });
+
+  it("keeps the stored split while the typed one is invalid", () => {
+    const empty = parseDraft(calc, { ...toDraft(calc), weights: ["50", ""] });
+    expect(empty.weightsError).toMatch(/above 0%/);
+    expect(empty.body.variationWeights).toBeUndefined();
+    expect(empty.edits.variationWeights).toEqual([0.5, 0.5]);
+
+    const off = parseDraft(calc, { ...toDraft(calc), weights: ["60", "60"] });
+    expect(off.weightsError).toMatch(/add up to 100%/);
+    expect(off.body.variationWeights).toBeUndefined();
+  });
+
+  it("lists what differs from the experiment, and how to resolve it", () => {
+    const experiment = {
+      phases: [{ coverage: 1, variationWeights: [0.5, 0.5] }],
+    } as unknown as ExperimentInterfaceStringDates;
+    const inSync = {
+      missingMetricIds: [],
+      extraMetricIds: [],
+      stale: false,
+      variationCountDiffers: false,
+      weightsDiffer: false,
+      coverageDiffers: false,
+      targetMDEChanges: [],
+      attached: true,
+    };
+    expect(getOutOfSyncRows(null, calc, experiment)).toEqual([]);
+    expect(getOutOfSyncRows(inSync, calc, experiment)).toEqual([]);
+
+    const rows = getOutOfSyncRows(
+      {
+        ...inSync,
+        missingMetricIds: ["new"],
+        coverageDiffers: true,
+        variationCountDiffers: true,
+        weightsDiffer: true,
+      },
+      { ...calc, coverage: 0.8, variationWeights: [0.4, 0.3, 0.3] },
+      experiment,
+    );
+    expect(rows).toEqual([
+      {
+        setting: "Goal metrics",
+        analysis: "1",
+        experiment: "2",
+        resolve: "rerun",
+      },
+      {
+        setting: "Traffic Included",
+        analysis: "80%",
+        experiment: "100%",
+        resolve: "experiment",
+      },
+      {
+        setting: "Variations",
+        analysis: "3",
+        experiment: "2",
+        resolve: "experiment",
+      },
+    ]);
+
+    const split = getOutOfSyncRows(
+      { ...inSync, weightsDiffer: true },
+      { ...calc, variationWeights: [0.6, 0.4] },
+      experiment,
+    );
+    expect(split).toEqual([
+      {
+        setting: "Traffic split",
+        analysis: "60 / 40",
+        experiment: "50 / 50",
+        resolve: "experiment",
+      },
+    ]);
+  });
+
+  it("says how to resolve what differs", () => {
+    const rerun = {
+      setting: "Goal metrics",
+      analysis: "1",
+      experiment: "2",
+      resolve: "rerun" as const,
+    };
+    const reset = {
+      setting: "Variations",
+      analysis: "3",
+      experiment: "2",
+      resolve: "experiment" as const,
+    };
+    expect(describeOutOfSync([rerun]).advice).toMatch(/Re-run/);
+    expect(describeOutOfSync([reset]).advice).toMatch(/reset/);
+    expect(describeOutOfSync([rerun, reset])).toMatchObject({
+      needsRerun: true,
+      needsExperiment: true,
+    });
+  });
+
+  it("knows when measured values were overridden", () => {
+    expect(hasOverrides(calc)).toBe(true);
+    expect(hasOverrides({ overrides: {} })).toBe(false);
+    expect(hasOverrides({ overrides: { metrics: {} } })).toBe(false);
+  });
+
+  it("ignores an effect size that is not a positive number", () => {
+    const draft = toDraft(calc);
     expect(
-      getStatisticsLabel({
-        statsEngineSettings: { type: "bayesian", sequentialTesting: false },
-        alpha: 0.05,
-      }),
-    ).toBe("Bayesian · 95% chance to win");
+      parseDraft(calc, { ...draft, effectSizes: { conv: "0" } }).body,
+    ).toEqual({});
+    expect(
+      parseDraft(calc, { ...draft, effectSizes: { conv: "x" } }).body,
+    ).toEqual({});
   });
 });

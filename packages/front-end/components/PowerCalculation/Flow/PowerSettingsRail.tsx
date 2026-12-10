@@ -8,39 +8,12 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
-import {
-  formatNumber,
-  formatPercent,
-  parseNumberInput,
-} from "./powerFlowUtils";
-
-// What is being typed, as strings, so a half-typed number is not lost.
-export type RailDraft = {
-  effectSizes: Record<string, string>;
-  coverage: string;
-  weights: string[];
-};
+import FlowCard from "./FlowCard";
+import { parseNumberInput, RailDraft } from "./powerFlowUtils";
 
 export const RAIL_WIDTH = "364px";
 const FIELD_WIDTH = "76px";
 
-function Card({ children }: { children: ReactNode }) {
-  return (
-    <Box
-      p="4"
-      style={{
-        border: "1px solid var(--gray-a5)",
-        borderRadius: "var(--radius-4)",
-      }}
-    >
-      <Flex direction="column" gap="3">
-        {children}
-      </Flex>
-    </Box>
-  );
-}
-
-// A setting on one line: its name on the left, its value on the right.
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Flex align="center" justify="between" gap="3">
@@ -84,8 +57,6 @@ function PercentField({
   );
 }
 
-// The settings that can change without a new query. Each field saves when
-// focus leaves it; the result beside it updates as you type.
 export default function PowerSettingsRail({
   calc,
   draft,
@@ -98,11 +69,9 @@ export default function PowerSettingsRail({
   calc: PowerCalculationInterface;
   draft: RailDraft;
   setDraft: (draft: RailDraft) => void;
-  // Saves the draft, or the one passed in when a change saves at once.
   commit: (draft?: RailDraft) => void;
   disabled: boolean;
   weightsError: string | null;
-  // Puts traffic and variations back to the experiment's; null when they match.
   resetAll: (() => void) | null;
 }) {
   const setWeights = (weights: string[], save = false) => {
@@ -110,12 +79,10 @@ export default function PowerSettingsRail({
     setDraft(next);
     if (save) commit(next);
   };
-  // An added or removed variation re-splits traffic evenly.
   const evenSplit = (count: number) =>
     Array.from({ length: count }, () => String(+(100 / count).toFixed(2)));
 
   const coverage = parseNumberInput(draft.coverage);
-  const isBayesian = calc.statsEngineSettings.type === "bayesian";
 
   return (
     <Flex direction="column" gap="3">
@@ -141,7 +108,7 @@ export default function PowerSettingsRail({
         )}
       </Flex>
 
-      <Card>
+      <FlowCard gap="3">
         <Text weight="semibold" color="text-high">
           Expected effect size
         </Text>
@@ -161,9 +128,9 @@ export default function PowerSettingsRail({
             />
           </Row>
         ))}
-      </Card>
+      </FlowCard>
 
-      <Card>
+      <FlowCard gap="3">
         <Text weight="semibold" color="text-high">
           Traffic included
         </Text>
@@ -241,35 +208,7 @@ export default function PowerSettingsRail({
         {weightsError ? (
           <HelperText status="warning">{weightsError}</HelperText>
         ) : null}
-      </Card>
-
-      <Card>
-        <Text weight="semibold" color="text-high">
-          Statistics
-        </Text>
-        <Row label="Engine">
-          <Text color="text-high">
-            {isBayesian ? "Bayesian" : "Frequentist"}
-          </Text>
-        </Row>
-        <Row
-          label={isBayesian ? "Chance to win threshold" : "P-value threshold"}
-        >
-          <Text color="text-high">
-            {isBayesian
-              ? formatPercent(1 - calc.alpha)
-              : formatNumber(calc.alpha)}
-          </Text>
-        </Row>
-        {calc.statsEngineSettings.sequentialTesting ? (
-          <Row label="Sequential testing">
-            <Text color="text-high">On</Text>
-          </Row>
-        ) : null}
-        <Text size="sm" color="text-low">
-          Inherited from the experiment&apos;s settings.
-        </Text>
-      </Card>
+      </FlowCard>
     </Flex>
   );
 }

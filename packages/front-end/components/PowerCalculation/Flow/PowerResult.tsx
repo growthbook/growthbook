@@ -1,23 +1,15 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { upperFirst } from "lodash";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiChartBar } from "react-icons/pi";
 import { ago } from "shared/dates";
-import {
-  getAttachedTargetMDEOverrides,
-  PowerCalculationSettings,
-  PowerSyncStatus,
-} from "shared/power";
+import { PowerSyncStatus } from "shared/power";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   PowerCalculationInterface,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
-import {
-  experimentFieldChanges,
-  useEditsBlockedReason,
-} from "@/components/Experiment/TabbedPage/ExperimentEdits";
-import { useAuth } from "@/services/auth";
+import { useExperimentEdits } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
@@ -27,82 +19,13 @@ import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import PopulationSummary from "./PopulationSummary";
 import PowerResultTable from "./PowerResultTable";
-import PowerSettingsRail, { RAIL_WIDTH, RailDraft } from "./PowerSettingsRail";
+import PowerSettingsRail, { RAIL_WIDTH } from "./PowerSettingsRail";
 import {
-  getDaysToPower,
-  getPowerResults,
-  parseNumberInput,
-  toPercentInput,
+  describeOutOfSync,
+  getOutOfSyncRows,
+  weeksToDays,
 } from "./powerFlowUtils";
-
-function toDraft(calc: PowerCalculationInterface): RailDraft {
-  const total = calc.variationWeights.reduce((sum, w) => sum + w, 0) || 1;
-  return {
-    effectSizes: Object.fromEntries(
-      Object.entries(calc.metrics).map(([id, m]) => [
-        id,
-        toPercentInput(m.effectSize),
-      ]),
-    ),
-    coverage: toPercentInput(calc.coverage),
-    weights: calc.variationWeights.map((w) => toPercentInput(w / total)),
-  };
-}
-
-// The parts of the draft that are valid numbers, as calculation settings.
-function parseDraft(
-  calc: PowerCalculationInterface,
-  draft: RailDraft,
-): {
-  edits: Pick<
-    PowerCalculationSettings,
-    "metrics" | "coverage" | "variationWeights"
-  >;
-  body: UpdatePowerCalculationBody;
-  weightsError: string | null;
-} {
-  const body: UpdatePowerCalculationBody = {};
-
-  const metrics = { ...calc.metrics };
-  Object.entries(draft.effectSizes).forEach(([id, value]) => {
-    const parsed = parseNumberInput(value);
-    if (!metrics[id] || parsed === null || parsed <= 0) return;
-    const effectSize = parsed / 100;
-    if (Math.abs(effectSize - metrics[id].effectSize) < 1e-9) return;
-    metrics[id] = { ...metrics[id], effectSize };
-    body.metrics = { ...body.metrics, [id]: { effectSize } };
-  });
-
-  let coverage = calc.coverage;
-  const parsedCoverage = parseNumberInput(draft.coverage);
-  if (parsedCoverage !== null && parsedCoverage > 0 && parsedCoverage <= 100) {
-    if (Math.abs(parsedCoverage / 100 - coverage) > 1e-9) {
-      coverage = parsedCoverage / 100;
-      body.coverage = coverage;
-    }
-  }
-
-  let variationWeights = calc.variationWeights;
-  let weightsError: string | null = null;
-  const parsedWeights = draft.weights.map(parseNumberInput);
-  const total = parsedWeights.reduce<number>((sum, w) => sum + (w ?? 0), 0);
-  if (parsedWeights.some((w) => w === null || w <= 0)) {
-    weightsError = "Every variation needs a share of traffic above 0%.";
-  } else if (Math.abs(total - 100) > 0.1) {
-    weightsError = `Variations add up to ${+total.toFixed(2)}%. They must add up to 100%.`;
-  } else {
-    const next = parsedWeights.map((w) => (w ?? 0) / 100);
-    const changed =
-      next.length !== variationWeights.length ||
-      next.some((w, i) => Math.abs(w - variationWeights[i]) > 1e-4);
-    if (changed) {
-      variationWeights = next;
-      body.variationWeights = next;
-    }
-  }
-
-  return { edits: { metrics, coverage, variationWeights }, body, weightsError };
-}
+import useRailDraft from "./useRailDraft";
 
 export default function PowerResult({
   experiment,
@@ -111,7 +34,7 @@ export default function PowerResult({
   editable,
   update,
   refresh,
-  mutate,
+  attach: attachToExperiment,
   mutateExperiment,
   openInputs,
   close,
@@ -119,92 +42,49 @@ export default function PowerResult({
   experiment: ExperimentInterfaceStringDates;
   calc: PowerCalculationInterface;
   syncStatus: PowerSyncStatus | null;
-  // False once the experiment has started, or without permission to edit it.
   editable: boolean;
   update: (body: UpdatePowerCalculationBody) => Promise<unknown>;
   refresh: () => Promise<unknown>;
-  mutate: () => Promise<unknown>;
+  attach: () => Promise<unknown>;
   mutateExperiment: () => void;
   openInputs: () => void;
   close: () => void;
 }) {
-  const { apiCall } = useAuth();
-  const editsBlockedReason = useEditsBlockedReason();
-
-  const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
+  const edits = useExperimentEdits();
   const [error, setError] = useState<string | null>(null);
+  const {
+    draft,
+    setDraft,
+    commit,
+    weightsError,
+    pendingChanges,
+    results,
+    days,
+    effectSizeEdited,
+  } = useRailDraft(calc, update, setError);
 
-  // Follow the stored calculation whenever a save comes back.
-  const version = String(calc.dateUpdated);
-  const [seenVersion, setSeenVersion] = useState(version);
-  if (seenVersion !== version) {
-    setSeenVersion(version);
-    const next = toDraft(calc);
-    // Keep a traffic split that is still being typed and not yet valid.
-    setDraft(
-      parseDraft(calc, draft).weightsError
-        ? { ...next, weights: draft.weights }
-        : next,
-    );
-  }
-
-  const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);
-  // Recomputed in the browser as you type; nothing here needs a query.
-  const results = useMemo(
-    () => getPowerResults(calc, parsed.edits),
-    [calc, parsed.edits],
-  );
-  const days = getDaysToPower(results);
-
-  const commit = (next?: RailDraft) => {
-    const { body } = next ? parseDraft(calc, next) : parsed;
-    if (!Object.keys(body).length) return;
-    setError(null);
-    update(body).catch((e) => setError(e.message));
-  };
-
-  const pendingChanges = Object.keys(parsed.body).length > 0;
+  const outOfSync = getOutOfSyncRows(syncStatus, calc, experiment);
+  const { needsRerun, needsExperiment } = describeOutOfSync(outOfSync);
   const changes = syncStatus?.targetMDEChanges ?? [];
-  // Every effect size already matches the experiment's target MDE.
   const nothingToAttach = changes.length === 0;
+  const attachVerb = changes.every((c) => c.current === undefined)
+    ? "sets"
+    : "updates";
   const attachBlockedReason = !editable
     ? null
-    : editsBlockedReason
-      ? editsBlockedReason
-      : pendingChanges
-        ? "Finish editing the settings first."
-        : null;
+    : pendingChanges
+      ? "Finish editing the settings first."
+      : null;
 
   const attach = async () => {
-    const targetMDEOverrides =
-      experiment.decisionFrameworkSettings?.decisionFrameworkMetricOverrides ??
-      [];
-    const merged = getAttachedTargetMDEOverrides(calc, {
-      goalMetricIds: Object.keys(calc.metrics).filter(
-        (id) => !syncStatus?.extraMetricIds.includes(id),
-      ),
-      targetMDEOverrides,
-    });
-    // Saved at once through the page's own endpoint. The loaded value goes
-    // along as the base, so a concurrent edit fails instead of being lost.
-    await apiCall(`/experiment/${experiment.id}/changes`, {
-      method: "POST",
-      body: JSON.stringify(
-        experimentFieldChanges(experiment, {
-          decisionFrameworkSettings: {
-            ...experiment.decisionFrameworkSettings,
-            decisionFrameworkMetricOverrides: merged,
-          },
-        }),
-      ),
-    });
+    // The server reads the saved experiment, so the page's edits go first.
+    const refusal = await edits?.saveAll();
+    if (refusal) throw new Error(refusal.message);
+    await attachToExperiment();
     mutateExperiment();
-    await mutate();
-    // Done: back to the experiment, where the schedule now shows the result.
     close();
   };
 
-  // Traffic and variations go back to the experiment's own.
   const phase = experiment.phases[experiment.phases.length - 1];
   const resetAll =
     phase && (syncStatus?.weightsDiffer || syncStatus?.coverageDiffers)
@@ -245,7 +125,7 @@ export default function PowerResult({
             setDraft={setDraft}
             commit={commit}
             disabled={!editable}
-            weightsError={parsed.weightsError}
+            weightsError={weightsError}
             resetAll={resetAll}
           />
         </Box>
@@ -270,7 +150,7 @@ export default function PowerResult({
                   ? "Power could not be calculated"
                   : days !== null
                     ? `Run for ${days} days to power every metric`
-                    : `More than ${results.weeks.length * 7} days are needed to power every metric`}
+                    : `More than ${weeksToDays(results.weeks.length)} days are needed to power every metric`}
               </Heading>
             </Flex>
             <Flex align="center" gap="3" flexShrink="0">
@@ -312,11 +192,22 @@ export default function PowerResult({
             </Callout>
           ) : null}
 
-          {syncStatus?.stale ? (
+          {outOfSync.length ? (
             <Callout status="warning">
-              The experiment&apos;s goal metrics have changed since this was
-              calculated.{" "}
-              {editable ? "Run the queries again to include them." : ""}
+              This differs from the experiment:{" "}
+              {outOfSync
+                .map(
+                  (r) =>
+                    `${r.setting} (${r.analysis} here, ${r.experiment} on the experiment)`,
+                )
+                .join("; ")}
+              .
+              {needsRerun && editable
+                ? " Run the queries again to include the experiment's goal metrics."
+                : ""}
+              {needsExperiment
+                ? " Attaching does not change traffic or variations; edit the experiment to match, or reset them here."
+                : ""}
             </Callout>
           ) : null}
 
@@ -326,31 +217,20 @@ export default function PowerResult({
             <Callout status="warning">{results.description}</Callout>
           ) : null}
 
-          {syncStatus?.variationCountDiffers ? (
-            <Text size="sm" color="text-mid">
-              This calculation has {calc.variationWeights.length} variations and
-              the experiment has a different number. Variations are changed on
-              the experiment itself.
-            </Text>
-          ) : syncStatus?.weightsDiffer || syncStatus?.coverageDiffers ? (
-            <Text size="sm" color="text-mid">
-              The traffic split or traffic included here differs from the
-              experiment&apos;s. Attaching does not change them; edit the
-              experiment to match.
-            </Text>
-          ) : null}
-
           {error ? <Callout status="error">{error}</Callout> : null}
         </Flex>
       </Flex>
       <Drawer.Footer justify="between" align="center">
         <Box>
-          {editable ? (
+          {!editable || nothingToAttach ? null : attachBlockedReason ? (
             <Text size="sm" color="text-mid">
-              {nothingToAttach
-                ? "Changes here are saved as you make them. The experiment's target MDEs already match this calculation."
-                : (attachBlockedReason ??
-                  `Attaching updates the target MDE for ${changes.length} ${changes.length === 1 ? "metric" : "metrics"} on this experiment`)}
+              {attachBlockedReason}
+            </Text>
+          ) : effectSizeEdited ? (
+            <Text size="sm" color="text-mid">
+              Attaching {attachVerb} the target MDE for {changes.length}{" "}
+              {changes.length === 1 ? "metric" : "metrics"} on this experiment.
+              Nothing else here changes the experiment.
             </Text>
           ) : null}
         </Box>
@@ -360,8 +240,6 @@ export default function PowerResult({
               Close
             </Button>
           ) : nothingToAttach ? (
-            // Edits are already saved, so there is nothing to cancel or
-            // attach: one way out.
             <Button onClick={close}>Done</Button>
           ) : (
             <>
