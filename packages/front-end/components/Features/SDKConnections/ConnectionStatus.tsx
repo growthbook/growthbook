@@ -1,6 +1,7 @@
 import { ReactElement } from "react";
 import { FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
 import { teal, red, slate } from "@radix-ui/colors";
+import { Box } from "@radix-ui/themes";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Callout from "@/ui/Callout";
 
@@ -42,7 +43,7 @@ export default function ConnectionStatus({
         whiteSpace: "nowrap",
       }}
     >
-      {vertical ? <div style={{ marginBottom: 4 }}>{line}</div> : null}
+      {vertical ? <Box mb="1">{line}</Box> : null}
       {connected ? (
         <>
           <span className="text-success" style={{ color: teal.teal11 }}>
@@ -90,7 +91,7 @@ export default function ConnectionStatus({
       {vertical ? (
         <>
           {showRefresh ? <div>{refresh}</div> : null}
-          <div style={{ marginTop: 4 }}>{line}</div>
+          <Box mt="1">{line}</Box>
         </>
       ) : (
         <div style={{ marginTop: 24, textAlign: "center" }}>

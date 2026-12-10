@@ -197,7 +197,12 @@ function SubmitDoneStory({ close }: { close: () => void }) {
 
 export default function ModalStories() {
   const [pattern, setPattern] = useState<
-    "standard-blocked" | "paged" | "paged-single" | "paged-done" | null
+    | "standard-blocked"
+    | "standard-takeover"
+    | "paged"
+    | "paged-single"
+    | "paged-done"
+    | null
   >(null);
   const [size, setSize] = useState<Size | null>(null);
   const [scrolling, setScrolling] = useState(false);
@@ -292,6 +297,40 @@ export default function ModalStories() {
           <Text>The CTA explains itself in a tooltip.</Text>
         </ModalStandard>
       )}
+      {pattern === "standard-takeover" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Full takeover"
+          size="fill"
+          trackingEventModalType=""
+          closeCta={null}
+          aboveBody={
+            <Box px="5" py="2">
+              <Text color="text-mid">
+                Fixed above the body, e.g. a tab bar (aboveBody)
+              </Text>
+            </Box>
+          }
+          flushBody
+        >
+          <Flex height="100%">
+            <Box
+              p="4"
+              width="240px"
+              style={{ borderRight: "1px solid var(--gray-a5)" }}
+            >
+              <Text>Side pane</Text>
+            </Box>
+            <Box p="4" flexGrow="1">
+              <Text>
+                A flush body: edge to edge, its children lay out their own
+                panes. No Close button (closeCta=null).
+              </Text>
+            </Box>
+          </Flex>
+        </ModalStandard>
+      )}
       {pattern === "paged" && (
         <ModalPagedStory close={() => setPattern(null)} />
       )}
@@ -305,6 +344,9 @@ export default function ModalStories() {
       <Flex direction="row" gap="3" wrap="wrap">
         <Button onClick={() => setPattern("standard-blocked")}>
           Standard, disabled with reason
+        </Button>
+        <Button onClick={() => setPattern("standard-takeover")}>
+          Standard, full takeover
         </Button>
         <Button onClick={() => setPattern("paged")}>Paged Modal</Button>
         <Button onClick={() => setPattern("paged-single")}>

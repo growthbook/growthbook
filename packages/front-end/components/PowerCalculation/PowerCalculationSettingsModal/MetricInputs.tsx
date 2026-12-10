@@ -122,6 +122,7 @@ export const InputField = ({
       {c.type === "percent" && (
         <PercentField
           {...commonOptions}
+          step="any"
           value={entryValue}
           onChange={(v) => form.setValue(`metrics.${metricId}.${entry}`, v)}
           disabled={disabled}

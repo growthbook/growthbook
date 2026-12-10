@@ -24,7 +24,7 @@ import {
 } from "@/components/Experiment/MakeChangesFlow";
 import { TargetingChanges } from "@/components/Experiment/TabbedPage/TargetingInfo";
 import SelectField from "@/components/Forms/SelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import { docUrl } from "@/components/DocLink";
 import { formatPercent } from "@/services/metrics";
 import Callout from "@/ui/Callout";
@@ -169,7 +169,7 @@ export default function ReleaseChangesForm({
                 </Text>
                 {sticky && (
                   <Tooltip
-                    body={`${
+                    content={`${
                       usingStickyBucketing ? "Uses" : "Requires"
                     } Sticky Bucketing`}
                   >

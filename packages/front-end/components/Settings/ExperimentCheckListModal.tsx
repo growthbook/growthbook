@@ -107,13 +107,13 @@ export default function ExperimentCheckListModal({
           <Text as="p">
             Experiments must complete these tasks before they can start
             {projectParams?.projectName
-              ? ", in this project only"
-              : ", unless their project has its own checklist"}
+              ? ", in this Project only"
+              : ", unless their Project has its own checklist"}
           </Text>
           <Flex direction="column" gap="3">
             <Box>
               <Heading as="h4" size="sm" mb="1">
-                Built-in items
+                Built-in Items
               </Heading>
               <Text as="p" color="text-mid">
                 Uncheck any your experiments don&apos;t need
@@ -144,7 +144,7 @@ export default function ExperimentCheckListModal({
           </Flex>
           <Flex direction="column" gap="3">
             <Heading as="h4" size="sm" mb="0">
-              Custom tasks
+              Custom Tasks
             </Heading>
             {experimentLaunchChecklist.length ? (
               <SortableExperimentChecklist

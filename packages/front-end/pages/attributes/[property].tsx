@@ -374,7 +374,7 @@ export default function AttributeDetailPage() {
         />
 
         {attributeCustomFields.length > 0 && (
-          <SectionFrame title="Additional fields">
+          <SectionFrame title="Additional Fields">
             <DataList
               data={customFieldDataListItems(
                 attributeCustomFields,

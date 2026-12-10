@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import Collapsible from "react-collapsible";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretRight, PiTable } from "react-icons/pi";
 import clsx from "clsx";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
@@ -267,7 +267,7 @@ export default function SchemaBrowser({
 
   if (drillIn && currentTable) {
     return (
-      <div className="d-flex flex-column h-100">
+      <Flex direction="column" height="100%">
         <DatasourceTableData
           datasource={datasource}
           canRunQueries={canRunQueries}
@@ -282,12 +282,12 @@ export default function SchemaBrowser({
             {error}
           </Callout>
         )}
-      </div>
+      </Flex>
     );
   }
 
   return (
-    <div className="d-flex flex-column h-100">
+    <Flex direction="column" height="100%">
       <PanelGroup direction="vertical">
         <Panel
           id="schema-browser"
@@ -516,6 +516,6 @@ export default function SchemaBrowser({
           {error}
         </Callout>
       )}
-    </div>
+    </Flex>
   );
 }

@@ -61,6 +61,27 @@ export default function PopoverStories() {
 
       <Box>
         <Box mb="2">
+          <Text weight="medium">
+            Kept 24px clear of the viewport&apos;s edges (collisionPadding)
+          </Text>
+        </Box>
+        <Popover
+          trigger={<Button variant="outline">Open near an edge</Button>}
+          collisionPadding={24}
+          side="left"
+          content={
+            <Box style={{ width: 280 }}>
+              <Text>
+                Flipped or shifted to stay inside the viewport, with room to
+                spare.
+              </Text>
+            </Box>
+          }
+        />
+      </Box>
+
+      <Box>
+        <Box mb="2">
           <Text weight="medium">Open on hover, in wrapped rows</Text>
         </Box>
         <Flex wrap="wrap" gap="1" style={{ maxWidth: 280 }}>

@@ -115,7 +115,7 @@ const ImportExperimentModal: FC<{
           </a>
         </Callout>
         <Heading as="h2" size="lg">
-          Import from Data source
+          Import from Data Source
         </Heading>
         {importId && (
           <ImportExperimentList

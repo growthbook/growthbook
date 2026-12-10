@@ -123,7 +123,7 @@ export default function ResetPasswordPage(): ReactElement {
               </Text>
               <input type="hidden" name="email" value={email} readOnly />
               <Field
-                label="New Password"
+                label="New password"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
@@ -146,7 +146,7 @@ export default function ResetPasswordPage(): ReactElement {
                 router.push("/");
               }}
             >
-              Log In Now
+              Log in now
             </Button>
           </Modal.Footer>
         ) : canSubmit ? (

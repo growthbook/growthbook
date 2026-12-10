@@ -113,13 +113,20 @@ $pad-min: 0.4rem;
   white-space: nowrap;
 }
 
+// Clipped, so the hidden copy never widens what scrolls around it.
+.rulerFrame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .ruler {
   position: absolute;
   top: 0;
   left: 0;
   width: max-content;
-  visibility: hidden;
-  pointer-events: none;
 
   .step:not(:last-of-type)::after {
     width: $connector-min;

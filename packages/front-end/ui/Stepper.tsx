@@ -63,19 +63,17 @@ export default function Stepper({
           </li>
         ))}
       </ol>
-      <div
-        ref={ruler}
-        className={clsx(styles.stepper, styles.ruler)}
-        aria-hidden
-      >
-        {steps.map(({ label }, i) => (
-          <span key={i} className={styles.step}>
-            <span className={styles.button}>
-              <span className={styles.number}>{i + 1}</span>
-              <span className={styles.label}>{label}</span>
+      <div className={styles.rulerFrame} aria-hidden>
+        <div ref={ruler} className={clsx(styles.stepper, styles.ruler)}>
+          {steps.map(({ label }, i) => (
+            <span key={i} className={styles.step}>
+              <span className={styles.button}>
+                <span className={styles.number}>{i + 1}</span>
+                <span className={styles.label}>{label}</span>
+              </span>
             </span>
-          </span>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
