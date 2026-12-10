@@ -18,11 +18,14 @@ import {
   ARCHIVED_METRIC_REASON,
   ArchivedLabel,
   getArchivedFactMetricReason,
+  OptionWithUsage,
 } from "@/components/Experiment/MetricsSelector";
+import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
 
 export type MetricOption = {
   id: string;
   name: string;
+  managedBy?: string;
   datasource: string;
   tags: string[];
   projects: string[];
@@ -76,6 +79,7 @@ const MetricSelector: FC<
     getFactTableById,
     getDatasourceById,
   } = useDefinitions();
+  const usage = useMetricUsage();
 
   // Keep an archived selection as an option so it still displays.
   const selectedId = selectProps.value;
@@ -114,6 +118,7 @@ const MetricSelector: FC<
     ].map((m) => ({
       id: m.id,
       name: m.name,
+      managedBy: m.managedBy,
       datasource: m.datasource || "",
       tags: m.tags || [],
       projects: m.projects || [],
@@ -138,6 +143,7 @@ const MetricSelector: FC<
         ].map((m) => ({
           id: m.id,
           name: m.name,
+          managedBy: m.managedBy,
           datasource: m.datasource,
           tags: m.tags || [],
           projects: m.projects || [],
@@ -158,10 +164,9 @@ const MetricSelector: FC<
       : []),
   ].filter((m) => (filterMetrics ? filterMetrics(m) : true));
 
-  if (sortMetrics) {
-    options.sort(sortMetrics);
-    selectProps.sort = false;
-  }
+  // A caller's own order wins over official, then most used, then by name.
+  options.sort(sortMetrics ?? compareMetricOptions(usage));
+  selectProps.sort = false;
 
   const filteredOptions = options
     .filter((m) => !availableIds || availableIds.includes(m.id))
@@ -200,16 +205,22 @@ const MetricSelector: FC<
           label: m.name,
         };
       })}
-      formatOptionLabel={({ value, label }) => {
+      formatOptionLabel={({ value, label }, { context }) => {
         if (!value) return label;
         return (
-          <ArchivedLabel
-            archived={!!archivedReason && value === selectedId}
-            alignRight
-            tooltip={archivedReason}
+          <OptionWithUsage
+            usageCount={
+              context !== "value" ? usage?.get(value)?.usageCount : undefined
+            }
           >
-            <MetricName id={value} />
-          </ArchivedLabel>
+            <ArchivedLabel
+              archived={!!archivedReason && value === selectedId}
+              alignRight
+              tooltip={archivedReason}
+            >
+              <MetricName id={value} />
+            </ArchivedLabel>
+          </OptionWithUsage>
         );
       }}
       onPaste={onPaste}

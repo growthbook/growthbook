@@ -45,6 +45,7 @@ import UITooltip from "@/ui/Tooltip";
 import MetricName from "@/components/Metrics/MetricName";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
+import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
 import FieldIndicator from "@/ui/FieldIndicator";
@@ -125,6 +126,27 @@ export function getArchivedFactMetricReason(
 
 // The name truncates before the suffix so "(archived)" is never clipped.
 // `tooltip` is for single selects, which don't render option tooltips.
+// A menu option with the muted count of experiments that use it, when used.
+export function OptionWithUsage({
+  usageCount,
+  children,
+}: {
+  usageCount?: number;
+  children: ReactNode;
+}) {
+  if (!usageCount) return <>{children}</>;
+  return (
+    <Flex align="center" justify="between" gap="2" width="100%" minWidth="0">
+      <Box minWidth="0">{children}</Box>
+      <Box flexShrink="0">
+        <Text size="sm" color="text-low">
+          {usageCount}
+        </Text>
+      </Box>
+    </Flex>
+  );
+}
+
 export function ArchivedLabel({
   archived,
   alignRight,
@@ -568,6 +590,13 @@ const MetricsSelector: FC<{
     requireDatasource,
   ]);
 
+  const usage = useMetricUsage();
+  // Official first, then most used, then by name. Re-sorts once usage loads.
+  const sortedOptions = useMemo(
+    () => [...filteredOptions].sort(compareMetricOptions(usage)),
+    [filteredOptions, usage],
+  );
+
   // O(1) lookup map for filteredOptions by id
   const filteredOptionsMap = useMemo(() => {
     const map = new Map<string, MetricOption>();
@@ -674,21 +703,15 @@ const MetricsSelector: FC<{
             ? option.disabledReason
             : option.description,
       });
-      // Official metrics first within each analysis level, then by name.
       const byLevel = (clusterLevel: boolean) =>
-        filteredOptions
+        sortedOptions
           .filter(
             (option) =>
               !option.isGroup && !!option.clusterLevel === clusterLevel,
           )
-          .sort(
-            (a, b) =>
-              Number(!a.managedBy) - Number(!b.managedBy) ||
-              a.name.localeCompare(b.name),
-          )
           .map(toSingleValue);
       // A metric group can mix levels, so groups get their own heading.
-      const metricGroupOptions = filteredOptions
+      const metricGroupOptions = sortedOptions
         .filter((option) => option.isGroup)
         .map(toSingleValue);
       // Level labels are the identifiers; formatClusterGroupLabel renders them.
@@ -703,7 +726,7 @@ const MetricsSelector: FC<{
       const managedMetrics: SingleValue[] = [];
       const unManagedMetrics: SingleValue[] = [];
 
-      filteredOptions.forEach((option) => {
+      sortedOptions.forEach((option) => {
         const baseTooltip =
           option.disabled && option.disabledReason
             ? option.disabledReason
@@ -748,7 +771,7 @@ const MetricsSelector: FC<{
       return groupedOptions;
     }
 
-    return filteredOptions.map((m) => {
+    return sortedOptions.map((m) => {
       const baseTooltip =
         m.disabled && m.disabledReason
           ? `${m.description || ""}\n\n${m.disabledReason}`.trim()
@@ -763,7 +786,7 @@ const MetricsSelector: FC<{
         tooltip: tooltipText,
       };
     });
-  }, [filteredOptions, groupOptions, clusterIdType, userIdType]);
+  }, [sortedOptions, groupOptions, clusterIdType, userIdType]);
 
   const formatClusterGroupLabel = useCallback(
     ({ label }: GroupedValue) =>
@@ -806,7 +829,17 @@ const MetricsSelector: FC<{
           />
         </ArchivedLabel>
       );
-      if (!withCard) return name;
+      if (!withCard) {
+        return (
+          <OptionWithUsage
+            usageCount={
+              context !== "value" ? usage?.get(value)?.usageCount : undefined
+            }
+          >
+            {name}
+          </OptionWithUsage>
+        );
+      }
       return (
         <OptionPopover
           context="value"
@@ -830,6 +863,7 @@ const MetricsSelector: FC<{
     },
     [
       filteredOptionsMap,
+      usage,
       groupMetricsJoinableMap,
       filterConversionWindowMetrics,
       metricOverrides,
@@ -842,34 +876,40 @@ const MetricsSelector: FC<{
 
   const singleSelectOptions = useMemo(
     () =>
-      filteredOptions.map((m) => ({
+      sortedOptions.map((m) => ({
         value: m.id,
         label: m.name,
         tooltip: m.description,
       })),
-    [filteredOptions],
+    [sortedOptions],
   );
 
   const singleFormatOptionLabel = useCallback(
     ({ value, label }: SingleValue, { context }: { context: string }) => {
       if (!value) return label;
       return (
-        <ArchivedLabel
-          archived={!!filteredOptionsMap.get(value)?.archivedReason}
-          alignRight
-          tooltip={filteredOptionsMap.get(value)?.archivedReason}
+        <OptionWithUsage
+          usageCount={
+            context !== "value" ? usage?.get(value)?.usageCount : undefined
+          }
         >
-          <MetricName
-            id={value}
-            showDescription={context !== "value"}
-            badgeColor={
-              context !== "value" ? "var(--blue-11)" : "var(--violet-11)"
-            }
-          />
-        </ArchivedLabel>
+          <ArchivedLabel
+            archived={!!filteredOptionsMap.get(value)?.archivedReason}
+            alignRight
+            tooltip={filteredOptionsMap.get(value)?.archivedReason}
+          >
+            <MetricName
+              id={value}
+              showDescription={context !== "value"}
+              badgeColor={
+                context !== "value" ? "var(--blue-11)" : "var(--violet-11)"
+              }
+            />
+          </ArchivedLabel>
+        </OptionWithUsage>
       );
     },
-    [filteredOptionsMap],
+    [filteredOptionsMap, usage],
   );
 
   const needsDatasource = requireDatasource && !datasource;
@@ -892,8 +932,8 @@ const MetricsSelector: FC<{
           ? formatClusterGroupLabel
           : undefined
       }
-      // The analysis-level groups are already ordered, subunit first.
-      sortOptions={!(groupOptions && clusterIdType && userIdType)}
+      // Options are already ordered: official, then most used, then by name.
+      sortOptions={false}
       // The card describes the chip, so its tooltip would only cover it.
       valueTooltips={!metricOverrides}
       customStyles={
@@ -981,6 +1021,7 @@ const MetricsSelector: FC<{
       autoFocus={autoFocus}
       isOptionDisabled={isOptionDisabled}
       formatOptionLabel={singleFormatOptionLabel}
+      sort={false}
       disabled={selectorDisabled}
       helpText={helpText}
     />
