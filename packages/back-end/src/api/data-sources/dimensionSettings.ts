@@ -15,6 +15,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getDimensionSlicesById } from "back-end/src/models/DimensionSlicesModel";
 import {
   assertCanApplyDimensionValuesRun,
+  assertCanStartDimensionValuesRun,
   assertNoDimensionProblems,
   getDimensionValues,
   getDimensionValuesRunColumns,
@@ -188,12 +189,15 @@ export const postTopValuesRefresh = createApiRequestHandler(
 )(async (req) => {
   const applyWhenFinished = req.body.applyWhenFinished === true;
   const datasource = await getEditableDataSource(req.context, req.params.id);
+  const queryIds = [...new Set(req.body.assignmentQueryIds)];
+  // Checked for every query first, so a refused one starts nothing
+  for (const id of queryIds) {
+    assertCanStartDimensionValuesRun(req.context, datasource, id);
+    if (applyWhenFinished) {
+      assertCanApplyDimensionValuesRun(req.context, datasource, id);
+    }
+  }
   if (applyWhenFinished) {
-    assertCanApplyDimensionValuesRun(
-      req.context,
-      datasource,
-      req.body.assignmentQueryId,
-    );
     await requireConfirmation(req.context, {
       actions: ["settings.dataSources"],
       summary: `Refresh and save Top Values on ${datasource.name}`,
@@ -201,13 +205,14 @@ export const postTopValuesRefresh = createApiRequestHandler(
       pin: null,
     });
   }
-  const run = await startDimensionValuesRun(
-    req.context,
-    datasource,
-    req.body.assignmentQueryId,
-    { applyWhenFinished },
-  );
-  return { topValuesRun: await toTopValuesRunApiInterface(req.context, run) };
+  const topValuesRuns: ApiTopValuesRun[] = [];
+  for (const id of queryIds) {
+    const run = await startDimensionValuesRun(req.context, datasource, id, {
+      applyWhenFinished,
+    });
+    topValuesRuns.push(await toTopValuesRunApiInterface(req.context, run));
+  }
+  return { topValuesRuns };
 });
 
 export const getTopValuesRun = createApiRequestHandler(

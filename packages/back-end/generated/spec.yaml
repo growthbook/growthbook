@@ -25753,14 +25753,14 @@ paths:
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
               -d '{"dimensions":[{"type":"column","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","mode":"custom","values":["US","CA","GB"]}]},{"type":"column","column":"browser","assignmentQueries":[{"id":"user_id","mode":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
-  /v1/data-sources/{id}/top-values/refresh:
+  /v1/data-sources/{id}/dimension-settings/top-values/refresh:
     post:
       operationId: postTopValuesRefresh
-      summary: Start a Top Values refresh
+      summary: Start Top Values refreshes
       description: >-
-        Runs a warehouse query for the most common values of every dimension
-        column on one assignment query, looking back 14 days. If a refresh of
-        that assignment query is already running, that run is returned instead.
+        Runs a warehouse query per assignment query for the most common values
+        of every dimension column on it, looking back 14 days. If a refresh of
+        an assignment query is already running, that run is returned instead.
       tags:
         - dimensions
       parameters:
@@ -25778,17 +25778,21 @@ paths:
             schema:
               type: object
               properties:
-                assignmentQueryId:
-                  type: string
-                  description: The assignment query whose columns to refresh
+                assignmentQueryIds:
+                  minItems: 1
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: string
+                  description: The assignment queries whose columns to refresh
                 applyWhenFinished:
                   type: boolean
                   description: >-
-                    Save the refresh's values to every `topValues` column of the
-                    assignment query when it succeeds. Defaults to false, which
-                    saves nothing
+                    Save each refresh's values to the `topValues` columns of its
+                    assignment query when it succeeds. Columns in `custom` mode
+                    are left alone. Defaults to false, which saves nothing
               required:
-                - assignmentQueryId
+                - assignmentQueryIds
               additionalProperties: false
       responses:
         '200':
@@ -25798,10 +25802,13 @@ paths:
               schema:
                 type: object
                 properties:
-                  topValuesRun:
-                    $ref: '#/components/schemas/TopValuesRun'
+                  topValuesRuns:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TopValuesRun'
+                    description: One refresh per assignment query, in the order requested
                 required:
-                  - topValuesRun
+                  - topValuesRuns
                 additionalProperties: false
         '202':
           $ref: '#/components/responses/ConfirmationHeld'
@@ -25809,12 +25816,12 @@ paths:
         - lang: cURL
           source: >-
             curl -X POST
-            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/top-values/refresh'
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings/top-values/refresh'
             \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"assignmentQueryId":"user_id"}'
-  /v1/data-sources/{id}/top-values/runs/{topValuesRunId}:
+              -d '{"assignmentQueryIds":["user_id"]}'
+  /v1/data-sources/{id}/dimension-settings/top-values/refresh/runs/{topValuesRunId}:
     get:
       operationId: getTopValuesRun
       summary: Get a Top Values refresh
@@ -25846,7 +25853,7 @@ paths:
         - lang: cURL
           source: >-
             curl -X GET
-            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/top-values/runs/dimslice_abc123'
+            'https://api.growthbook.io/api/v1/data-sources/ds_abc123/dimension-settings/top-values/refresh/runs/dimslice_abc123'
             \
               -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/data-sources/{id}/sql/search-tables:

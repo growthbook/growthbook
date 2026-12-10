@@ -641,32 +641,40 @@ const topValuesRunResponse = z
 export const postTopValuesRefreshValidator = {
   bodySchema: z
     .object({
-      assignmentQueryId: z
-        .string()
-        .describe("The assignment query whose columns to refresh"),
+      assignmentQueryIds: z
+        .array(z.string())
+        .min(1)
+        .max(MAX_DIMENSION_CHANGES)
+        .describe("The assignment queries whose columns to refresh"),
       applyWhenFinished: z
         .boolean()
         .describe(
-          "Save the refresh's values to every `topValues` column of the assignment query when it succeeds. Defaults to false, which saves nothing",
+          "Save each refresh's values to the `topValues` columns of its assignment query when it succeeds. Columns in `custom` mode are left alone. Defaults to false, which saves nothing",
         )
         .optional(),
     })
     .strict(),
   querySchema: z.never(),
   paramsSchema: dataSourceIdParams,
-  responseSchema: topValuesRunResponse,
-  summary: "Start a Top Values refresh",
+  responseSchema: z
+    .object({
+      topValuesRuns: z
+        .array(apiTopValuesRunValidator)
+        .describe("One refresh per assignment query, in the order requested"),
+    })
+    .strict(),
+  summary: "Start Top Values refreshes",
   description:
-    "Runs a warehouse query for the most common values of every dimension column on one assignment query, looking back 14 days. If a refresh of that assignment query is already running, that run is returned instead.",
+    "Runs a warehouse query per assignment query for the most common values of every dimension column on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead.",
   confirmation: ["settings.dataSources"] as const,
   confirmationInHandler: true,
   operationId: "postTopValuesRefresh",
   tags: ["dimensions"],
   method: "post" as const,
-  path: "/data-sources/:id/top-values/refresh",
+  path: "/data-sources/:id/dimension-settings/top-values/refresh",
   exampleRequest: {
     params: { id: "ds_abc123" },
-    body: { assignmentQueryId: "user_id" },
+    body: { assignmentQueryIds: ["user_id"] },
   },
 };
 
@@ -686,7 +694,7 @@ export const getTopValuesRunValidator = {
   operationId: "getTopValuesRun",
   tags: ["dimensions"],
   method: "get" as const,
-  path: "/data-sources/:id/top-values/runs/:topValuesRunId",
+  path: "/data-sources/:id/dimension-settings/top-values/refresh/runs/:topValuesRunId",
   exampleRequest: {
     params: { id: "ds_abc123", topValuesRunId: "dimslice_abc123" },
   },

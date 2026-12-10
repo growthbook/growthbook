@@ -668,8 +668,8 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
 
     const res = await api.post(
-      "/api/v1/data-sources/ds_shared/top-values/refresh",
-      { assignmentQueryId: "eq_users", applyWhenFinished: true },
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_users"], applyWhenFinished: true },
     );
 
     expect(res.status).toBe(409);
@@ -710,10 +710,13 @@ describe("Data Source dimension settings REST endpoints", () => {
     ).toBe(403);
     expect(
       (
-        await api.post("/api/v1/data-sources/ds_shared/top-values/refresh", {
-          assignmentQueryId: "eq_users",
-          applyWhenFinished: true,
-        })
+        await api.post(
+          "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+          {
+            assignmentQueryIds: ["eq_users"],
+            applyWhenFinished: true,
+          },
+        )
       ).status,
     ).toBe(403);
     expect(await storedSettings()).toEqual(before);
