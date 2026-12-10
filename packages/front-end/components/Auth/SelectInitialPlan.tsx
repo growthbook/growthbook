@@ -500,7 +500,9 @@ const ProPaymentFormInner: FC<ProPaymentFormProps> = ({
       // A billing address is required: sales tax and VAT are worked out from it
       const addressElement = elements.getElement("address");
       if (!addressElement) {
-        throw new Error("Unable to get address element");
+        throw new Error(
+          "The billing address form didn't load. Refresh the page and try again.",
+        );
       }
       const { complete, value } = await addressElement.getValue();
       if (!complete || !value) {
