@@ -52,7 +52,7 @@ export const postDimensionSettings = createApiRequestHandler(
       precompute: d.precompute,
     })),
   );
-  assertNoDimensionProblems(req.context, plan.problems);
+  assertNoDimensionProblems(req.context, plan);
 
   if (!dryRun) {
     await requireConfirmation(req.context, {
@@ -72,10 +72,11 @@ export const postDimensionSettings = createApiRequestHandler(
     ...plan.changes.map((c) => ({
       key: c.dimension,
       precompute: c.precompute,
-      [c.precompute
-        ? "postStratificationAddedTo"
-        : "postStratificationRemovedFrom"]:
-        c.postStratificationExposureQueryIds,
+      ...(c.precompute
+        ? { postStratificationAddedTo: c.postStratificationExposureQueryIds }
+        : {
+            postStratificationRemovedFrom: c.postStratificationExposureQueryIds,
+          }),
     })),
   ];
   return {

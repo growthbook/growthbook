@@ -55,27 +55,16 @@ export const putDimensionValues = createApiRequestHandler(
     req.context,
     req.params.datasourceId,
   );
-  const latestRuns = new Map(
-    await Promise.all(
-      [
-        ...new Set(
-          req.body.updates
-            .filter((u) => u.mode === "topValues")
-            .map((u) => u.assignmentQueryId),
-        ),
-      ].map(
-        async (id) =>
-          [
-            id,
-            await getLatestFinishedDimensionValuesRun(
-              req.context,
-              datasource,
-              id,
-            ),
-          ] as const,
-      ),
-    ),
-  );
+  const latestRuns = new Map<string, string | undefined>();
+  for (const u of req.body.updates) {
+    if (u.mode !== "topValues" || latestRuns.has(u.assignmentQueryId)) continue;
+    const run = await getLatestFinishedDimensionValuesRun(
+      req.context,
+      datasource,
+      u.assignmentQueryId,
+    );
+    latestRuns.set(u.assignmentQueryId, run?.id);
+  }
   const updates = req.body.updates.map((u): DimensionValuesUpdate => {
     const target = {
       source: { type: "exposureQuery" as const, id: u.assignmentQueryId },
@@ -86,11 +75,11 @@ export const putDimensionValues = createApiRequestHandler(
       : {
           ...target,
           mode: "topValues",
-          run: latestRuns.get(u.assignmentQueryId)?.id,
+          run: latestRuns.get(u.assignmentQueryId),
         };
   });
   const plan = await planDimensionValues(req.context, datasource, updates);
-  assertNoDimensionProblems(req.context, plan.problems);
+  assertNoDimensionProblems(req.context, plan);
 
   if (!dryRun) {
     await requireConfirmation(req.context, {

@@ -813,38 +813,29 @@ export async function validateDimensionBeforeSave(
   }
 }
 
-export type DimensionChangeProblem = {
-  key: string;
-  message: string;
-  forbidden?: boolean;
+type DimensionChangeProblem = { key: string; message: string };
+
+type DimensionChangeChecks = {
+  problems: DimensionChangeProblem[];
+  // A missing permission is a 403 rather than one of the listed problems
+  forbidden: boolean;
 };
 
-// Internal endpoints report the first problem, as a 403 if it's a missing
-// permission.
+// Internal endpoints report only the first problem
 function throwFirstDimensionProblem(
   context: ReqContext,
-  problems: DimensionChangeProblem[],
+  { problems, forbidden }: DimensionChangeChecks,
 ): void {
-  const [problem] = problems;
-  if (!problem) return;
-  if (problem.forbidden) context.permissions.throwPermissionError();
-  throw new BadRequestError(problem.message);
+  if (forbidden) context.permissions.throwPermissionError();
+  if (problems.length) throw new BadRequestError(problems[0].message);
 }
 
-// REST endpoints report every problem at once, unless one is a missing
-// permission.
 export function assertNoDimensionProblems(
   context: ReqContext,
-  problems: DimensionChangeProblem[],
+  { problems, forbidden }: DimensionChangeChecks,
 ): void {
-  if (problems.some((p) => p.forbidden)) {
-    context.permissions.throwPermissionError();
-  }
-  if (problems.length) {
-    throw new InvalidDimensionChangesError(
-      problems.map(({ key, message }) => ({ key, message })),
-    );
-  }
+  if (forbidden) context.permissions.throwPermissionError();
+  if (problems.length) throw new InvalidDimensionChangesError(problems);
 }
 
 export async function getEditableDataSource(
@@ -863,8 +854,7 @@ export async function getEditableDataSource(
   return datasource;
 }
 
-export type DimensionConfigPlan = {
-  problems: DimensionChangeProblem[];
+export type DimensionConfigPlan = DimensionChangeChecks & {
   settings: DataSourceSettings;
   changes: DimensionConfigChange[];
   sqlUpdates: { dimension: DimensionInterface; precompute: boolean }[];
@@ -881,6 +871,7 @@ export async function planDimensionConfig(
   dimensionSettings: DimensionConfigSetting[],
 ): Promise<DimensionConfigPlan> {
   const problems: DimensionChangeProblem[] = [];
+  let forbidden = false;
   const isExposureDimension = (s: DimensionConfigSetting) =>
     parseDimensionId(s.dimension).kind === "experiment";
   const sqlSettings = new Map(
@@ -914,11 +905,7 @@ export async function planDimensionConfig(
       return;
     }
     if (!context.permissions.canUpdateDimension(dimension, dimension)) {
-      problems.push({
-        key: id,
-        message: "You don't have permission to edit this dimension",
-        forbidden: true,
-      });
+      forbidden = true;
       return;
     }
     sqlUpdates.push({ dimension, precompute });
@@ -983,14 +970,7 @@ export async function planDimensionConfig(
       changes.length &&
       !context.permissions.canUpdateDataSourceSettings(datasource)
     ) {
-      changes.forEach((c) =>
-        problems.push({
-          key: c.dimension,
-          message:
-            "You don't have permission to edit the Data Source's settings",
-          forbidden: true,
-        }),
-      );
+      forbidden = true;
     }
     // Without incremental refresh, only the queries with values pre-compute
     // a column, so one with no values anywhere would never run
@@ -1018,18 +998,14 @@ export async function planDimensionConfig(
             (q) => !context.permissions.canUpdateExposureQuery(q, datasource),
           )
       ) {
-        problems.push({
-          key: c.dimension,
-          message:
-            "You don't have permission to edit the assignment queries whose post-stratification this changes",
-          forbidden: true,
-        });
+        forbidden = true;
       }
     });
   }
 
   return {
     problems,
+    forbidden,
     settings,
     changes,
     sqlUpdates,
@@ -1071,7 +1047,7 @@ export async function saveDimensionConfig(
     datasource,
     dimensionSettings,
   );
-  throwFirstDimensionProblem(context, plan.problems);
+  throwFirstDimensionProblem(context, plan);
   await writeDimensionConfig(context, datasource, plan);
 }
 
@@ -1333,22 +1309,21 @@ function getColumnTraffic(
   };
 }
 
-export type DimensionValuesPlan = {
-  problems: DimensionChangeProblem[];
+export type DimensionValuesPlan = DimensionChangeChecks & {
   settings: DataSourceSettings;
   changed: boolean;
 };
 
-// Checks values updates and works out the settings saving them would store,
-// without writing. Top Values takes the values from the run the query's values
-// come from: the update's finished refresh when it has one, else the run saved
-// before.
+// Works out what saving the updates would store, without writing. Top Values
+// takes the values from the update's finished refresh when it has one, else
+// from the run saved before.
 export async function planDimensionValues(
   context: ReqContext,
   datasource: DataSourceInterface,
   updates: DimensionValuesUpdate[],
 ): Promise<DimensionValuesPlan> {
   const problems: DimensionChangeProblem[] = [];
+  let forbidden = false;
   const settings = cloneDeep(datasource.settings);
   const runs = await getDimensionSlicesByIds(context.org.id, [
     ...(settings.queries?.exposure ?? []).flatMap((q) =>
@@ -1356,10 +1331,7 @@ export async function planDimensionValues(
     ),
     ...updates.flatMap((u) => (u.run ? [u.run] : [])),
   ]);
-  const changed = new Map<
-    string,
-    { previous: ExposureQuery; keys: string[] }
-  >();
+  const changed = new Map<string, ExposureQuery>();
   for (const update of updates) {
     try {
       const query = findEditableExposureQuery(settings, update.source.id);
@@ -1402,12 +1374,11 @@ export async function planDimensionValues(
           [];
       }
       if (
-        setDimensionValues(query, column, values, update.mode === "custom") ||
-        savedRun
+        (setDimensionValues(query, column, values, update.mode === "custom") ||
+          savedRun) &&
+        !changed.has(query.id)
       ) {
-        const entry = changed.get(query.id);
-        if (entry) entry.keys.push(update.dimension);
-        else changed.set(query.id, { previous, keys: [update.dimension] });
+        changed.set(query.id, previous);
       }
     } catch (e) {
       if (!(e instanceof BadRequestError)) throw e;
@@ -1415,12 +1386,8 @@ export async function planDimensionValues(
     }
   }
 
-  for (const [id, { previous, keys }] of changed) {
-    const forbidden = (message: string) =>
-      keys.forEach((key) => problems.push({ key, message, forbidden: true }));
-    if (!canUpdateExposureQueryById(context, datasource, id)) {
-      forbidden("You don't have permission to edit this assignment query");
-    }
+  for (const [id, previous] of changed) {
+    if (!canUpdateExposureQueryById(context, datasource, id)) forbidden = true;
     const before = cloneDeep(settings.exposureDimensionSettings ?? []);
     syncDimensionSettingsWithSavedValues({
       context,
@@ -1435,12 +1402,10 @@ export async function planDimensionValues(
       !isEqual(before, settings.exposureDimensionSettings ?? []) &&
       !context.permissions.canUpdateDataSourceSettings(datasource)
     ) {
-      forbidden(
-        "You don't have permission to edit the Data Source's settings, which a column's first values change",
-      );
+      forbidden = true;
     }
   }
-  return { problems, settings, changed: changed.size > 0 };
+  return { problems, forbidden, settings, changed: changed.size > 0 };
 }
 
 export async function writeDimensionValues(
@@ -1464,7 +1429,7 @@ export async function saveDimensionValues(
   updates: DimensionValuesUpdate[],
 ): Promise<void> {
   const plan = await planDimensionValues(context, datasource, updates);
-  throwFirstDimensionProblem(context, plan.problems);
+  throwFirstDimensionProblem(context, plan);
   await writeDimensionValues(context, datasource, plan);
 }
 
@@ -1508,7 +1473,7 @@ export async function getLatestFinishedDimensionValuesRun(
 // Values runs from the Dimensions page look back 14 days, like Auto Slices
 const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
-// Its values are saved only with the values save.
+// Saves nothing: a values save applies the run once it has finished
 export async function startDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
