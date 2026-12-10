@@ -888,31 +888,7 @@
       "count": 1
     }
   },
-  "packages/front-end/components/FactTables/ColumnList.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/ColumnModal.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 6
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/FactTables/DeferredField.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/FactFilterList.tsx": {
     "no-restricted-syntax": {
       "count": 1
     },
@@ -922,14 +898,6 @@
   },
   "packages/front-end/components/FactTables/FactFilterModal.tsx": {
     "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/FactTables/FactMetricList.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
