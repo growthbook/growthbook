@@ -1025,10 +1025,10 @@ export async function createExperiment({
     // If this is a sample experiment, we'll override the id with data.id
     ...data,
     uid: uuidv4().replace(/-/g, ""),
-    // A new experiment starts from the org's CUPED setting.
-    regressionAdjustmentEnabled:
-      data.regressionAdjustmentEnabled ??
-      !!context.org.settings?.regressionAdjustmentEnabled,
+    regressionAdjustmentEnabled: data.isSwitchback
+      ? false
+      : (data.regressionAdjustmentEnabled ??
+        !!context.org.settings?.regressionAdjustmentEnabled),
     // set the default phase seed to uuid
     phases: data.phases
       ? data.phases.map(({ ...phase }) => {
@@ -1177,6 +1177,33 @@ export async function updateExperiment({
       : {}),
     dateUpdated: new Date(),
   };
+
+  const resultIsSwitchback =
+    "isSwitchback" in allChanges
+      ? !!allChanges.isSwitchback
+      : !!experiment.isSwitchback;
+
+  if (
+    "isSwitchback" in allChanges &&
+    resultIsSwitchback !== !!experiment.isSwitchback &&
+    experiment.status !== "draft"
+  ) {
+    throw new Error(
+      "Cannot change the switchback setting after an experiment has started. " +
+        "Create a new experiment to run a switchback.",
+    );
+  }
+
+  if (resultIsSwitchback) {
+    const resultRegressionAdjustmentEnabled =
+      "regressionAdjustmentEnabled" in allChanges
+        ? allChanges.regressionAdjustmentEnabled
+        : experiment.regressionAdjustmentEnabled;
+    if (resultRegressionAdjustmentEnabled) {
+      allChanges.regressionAdjustmentEnabled = false;
+    }
+  }
+
   if (allChanges.name === "")
     throw new Error("Cannot set empty name for experiment!");
   if (allChanges.trackingKey) {

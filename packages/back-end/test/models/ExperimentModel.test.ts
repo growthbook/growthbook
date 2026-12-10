@@ -189,5 +189,104 @@ describe("ExperimentModel", () => {
       expect(raw).toMatchObject({ exposureQueryId: "eq_b" });
       expect(raw).not.toHaveProperty("exposureQueryIdentifierType");
     });
+
+    const switchbackContext = {
+      org: { id: experiment.organization },
+      models: { projects: { getById: async () => null } },
+    } as unknown as ReqContext;
+
+    it("forces CUPED off when an experiment is switched to a switchback", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_on",
+        type: "holdout",
+        datasource: "ds_1",
+        // The switchback flag can only be set while still a draft.
+        status: "draft",
+        regressionAdjustmentEnabled: true,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: switchbackContext,
+        experiment: stored,
+        changes: { isSwitchback: true, regressionAdjustmentEnabled: true },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw).toMatchObject({
+        isSwitchback: true,
+        regressionAdjustmentEnabled: false,
+      });
+    });
+
+    it("refuses to turn a started experiment into a switchback", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_started",
+        type: "holdout",
+        datasource: "ds_1",
+        status: "running",
+        isSwitchback: false,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await expect(
+        updateExperiment({
+          context: switchbackContext,
+          experiment: stored,
+          changes: { isSwitchback: true },
+          bypassWebhooks: true,
+        }),
+      ).rejects.toThrow(/after an experiment has started/);
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw?.isSwitchback).toBe(false);
+    });
+
+    it("allows setting the switchback flag while an experiment is still a draft", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_draft",
+        type: "holdout",
+        datasource: "ds_1",
+        status: "draft",
+        isSwitchback: false,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: switchbackContext,
+        experiment: stored,
+        changes: { isSwitchback: true },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw?.isSwitchback).toBe(true);
+    });
+
+    it("keeps CUPED off for an existing switchback even if an update turns it on", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_existing",
+        type: "holdout",
+        datasource: "ds_1",
+        isSwitchback: true,
+        regressionAdjustmentEnabled: false,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: switchbackContext,
+        experiment: stored,
+        changes: { regressionAdjustmentEnabled: true },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw).toMatchObject({ regressionAdjustmentEnabled: false });
+    });
   });
 });

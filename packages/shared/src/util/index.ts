@@ -236,7 +236,7 @@ export function isAnalysisAllowed(
     return false;
   }
 
-  // CUPED only available if available in snapshot
+  // CUPED available only if available in snapshot
   if (
     !snapshotSettings.regressionAdjustmentEnabled &&
     analysisSettings.regressionAdjusted
