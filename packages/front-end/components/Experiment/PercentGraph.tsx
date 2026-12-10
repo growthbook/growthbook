@@ -32,6 +32,7 @@ interface Props
   disabled?: boolean;
   graphWidth?: number;
   height?: number;
+  fillRowHeight?: boolean;
   className?: string;
   isHovered?: boolean;
   percent?: boolean;
@@ -68,6 +69,7 @@ export default function PercentGraph({
   disabled,
   graphWidth,
   height,
+  fillRowHeight,
   className,
   isHovered = false,
   percent = true,
@@ -164,6 +166,7 @@ export default function PercentGraph({
         significant={significant}
         graphWidth={graphWidth}
         height={height}
+        fillRowHeight={fillRowHeight}
         inverse={!!metric?.inverse}
         className={className}
         isHovered={isHovered}

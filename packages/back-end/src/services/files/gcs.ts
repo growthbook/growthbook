@@ -1,3 +1,5 @@
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { Storage } from "@google-cloud/storage";
 import { logger } from "back-end/src/util/logger";
 import { joinUrl } from "./config";
@@ -50,6 +52,22 @@ export const gcsFileStorage: FileStorage = {
       .bucket(cfg.gcsBucket)
       .file(key)
       .createReadStream() as AsyncIterable<Uint8Array>;
+  },
+
+  // A resumable upload, which GCS never finishes if the body throws.
+  async writeStream(key, contentType, body, cfg) {
+    await pipeline(
+      Readable.from(body),
+      new Storage()
+        .bucket(cfg.gcsBucket)
+        .file(key)
+        .createWriteStream({
+          contentType,
+          ...(cfg.cacheControl
+            ? { metadata: { cacheControl: cfg.cacheControl } }
+            : {}),
+        }),
+    );
   },
 
   async readRange(key, start, end, cfg) {

@@ -697,6 +697,8 @@ export function getRevisionUpdatableFields(
 const NESTED_MERGE_BRANCHES: Record<string, "byKey" | "byId"> = {
   sdkConnection: "byKey",
   sdkWebhooks: "byId",
+  // Saved groups: drafts changing different environments merge
+  environmentOverrides: "byKey",
 };
 
 export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
