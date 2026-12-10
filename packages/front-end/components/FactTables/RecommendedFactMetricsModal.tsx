@@ -18,6 +18,9 @@ import {
 } from "@/services/metrics";
 import { GBInfo } from "@/components/Icons";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import Callout from "@/ui/Callout";
+import Link from "@/ui/Link";
 
 type RecommendedMetric = Pick<
   CreateStandardFactMetricProps,
@@ -323,5 +326,41 @@ export default function RecommendedFactMetricsModal({
         </div>
       ) : null}
     </Modal>
+  );
+}
+
+export function RecommendedFactMetricsCallout({
+  factTable,
+  metrics,
+}: {
+  factTable: FactTableInterface;
+  // Every metric on the table, archived ones too, so none is suggested twice
+  metrics: FactMetricInterface[];
+}) {
+  const [open, setOpen] = useState(false);
+  const permissionsUtil = usePermissionsUtil();
+  if (!permissionsUtil.canCreateFactMetric({ projects: factTable.projects }))
+    return null;
+  const recommended = getRecommendedFactMetrics(factTable, metrics);
+  if (!recommended.length) return null;
+  return (
+    <>
+      {open && (
+        <RecommendedFactMetricsModal
+          factTable={factTable}
+          metrics={recommended}
+          close={() => setOpen(false)}
+        />
+      )}
+      <Callout
+        status="info"
+        mb="3"
+        action={<Link onClick={() => setOpen(true)}>View recommendations</Link>}
+      >
+        We recommend creating <strong>{recommended.length}</strong>{" "}
+        {recommended.length === 1 ? "Fact Metric" : "Fact Metrics"} for this
+        Fact Table.
+      </Callout>
+    </>
   );
 }
