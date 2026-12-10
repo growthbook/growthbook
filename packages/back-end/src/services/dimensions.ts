@@ -846,9 +846,18 @@ export function assertNoDimensionProblems(
   if (forbidden) context.permissions.throwPermissionError();
   if (problems.length) {
     throw new InvalidDimensionChangesError(
-      problems.map((p) => ({ path: getPath(p), message: p.message })),
+      sortByPath(
+        problems.map((p) => ({ path: getPath(p), message: p.message })),
+      ),
     );
   }
+}
+
+// In request order: plain string order would put [10] before [2]
+export function sortByPath<T extends { path: string }>(errors: T[]): T[] {
+  const key = (path: string) =>
+    path.replace(/\[(\d+)\]/g, (_, n: string) => `[${n.padStart(6, "0")}]`);
+  return [...errors].sort((a, b) => key(a.path).localeCompare(key(b.path)));
 }
 
 export async function getEditableDataSource(
@@ -976,11 +985,12 @@ export async function planDimensionConfig(
     saved.flatMap((q) => (q.dimensions ?? []).map(getExperimentDimensionKey)),
   );
   const exposureDimensionSettings = dimensionSettings.filter((s) => {
-    if (!isExposureDimension(s)) return false;
+    const parsed = parseDimensionId(s.dimension);
+    if (parsed.kind !== "experiment") return false;
     if (columnKeys.has(s.dimension)) return true;
     problems.push({
       key: s.dimension,
-      message: `Unknown dimension: ${s.dimension}`,
+      message: `Unknown column: ${parsed.column}`,
       unknown: true,
     });
     return false;
@@ -1405,7 +1415,16 @@ export async function planDimensionValues(
             r.datasource === datasource.id &&
             r.exposureQueryId === query.id,
         );
-        if (!run) throw new BadRequestError(`Unknown refresh: ${update.run}`);
+        if (!run) {
+          const elsewhere = runs.some(
+            (r) => r.id === update.run && r.datasource === datasource.id,
+          );
+          throw new BadRequestError(
+            elsewhere
+              ? `${update.run} is a refresh of another assignment query`
+              : `Unknown refresh: ${update.run}`,
+          );
+        }
         if (getDimensionValuesRunStatus(run) !== "succeeded") {
           throw new BadRequestError("Only a finished refresh can be saved");
         }

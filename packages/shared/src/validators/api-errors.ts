@@ -157,7 +157,7 @@ export const apiErrorRegistry = {
   invalid_dimension_changes: {
     status: 400,
     description:
-      "One or more of the requested dimension changes can't be made. Nothing was saved",
+      "One or more of the requested dimension changes or refreshes can't be made. Nothing was saved or started",
     detailsSchema: z.object({
       errors: z.array(
         z.object({

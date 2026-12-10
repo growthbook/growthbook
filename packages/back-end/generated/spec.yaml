@@ -25676,8 +25676,8 @@ paths:
               schema:
                 type: object
                 description: >-
-                  One or more of the requested dimension changes can't be made.
-                  Nothing was saved
+                  One or more of the requested dimension changes or refreshes
+                  can't be made. Nothing was saved or started
                 properties:
                   message:
                     type: string
@@ -25709,6 +25709,8 @@ paths:
         Runs a warehouse query per assignment query for the most common values
         of every dimension column on it, looking back 14 days. If a refresh of
         an assignment query is already running, that run is returned instead.
+        Every assignment query is checked first: if any can't be refreshed, none
+        are, and one 400 lists each problem by field.
       tags:
         - dimensions
       parameters:
@@ -25761,6 +25763,29 @@ paths:
                 additionalProperties: false
         '202':
           $ref: '#/components/responses/ConfirmationHeld'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                description: >-
+                  One or more of the requested dimension changes or refreshes
+                  can't be made. Nothing was saved or started
+                properties:
+                  message:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                      - invalid_dimension_changes
+                  details:
+                    $ref: >-
+                      #/components/schemas/ApiErrorInvalidDimensionChangesDetails
+                required:
+                  - message
+                  - code
+                  - details
       x-codeSamples:
         - lang: cURL
           source: >-

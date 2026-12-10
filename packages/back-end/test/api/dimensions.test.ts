@@ -479,9 +479,13 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("invalid_dimension_changes");
-    expect(
-      (res.body.details.errors as { path: string }[]).map((e) => e.path).sort(),
-    ).toEqual(["dimensions[1].column", "dimensions[2].precompute"]);
+    expect(res.body.details.errors).toEqual([
+      { path: "dimensions[1].column", message: "Unknown column: missing" },
+      {
+        path: "dimensions[2].precompute",
+        message: expect.stringContaining("A maximum of 3"),
+      },
+    ]);
     expect(
       (await storedSettings())?.exposureDimensionSettingsConfirmed,
     ).toBeUndefined();
@@ -688,6 +692,32 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.status).toBe(409);
     const run = await getDimensionSlicesById(org.id, "dimslice_running");
     expect(run?.applyWhenFinished).toBeFalsy();
+  });
+
+  it("lists every assignment query that can't be refreshed and starts none", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_users", "eq_missing", "eq_gone"] },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "assignmentQueryIds[1]",
+        message: "Unknown assignment query: eq_missing",
+      },
+      {
+        path: "assignmentQueryIds[2]",
+        message: "Unknown assignment query: eq_gone",
+      },
+    ]);
+    expect(
+      await mongoose.connection
+        .db!.collection("dimensionslices")
+        .countDocuments({ datasource: "ds_shared" }),
+    ).toBe(0);
   });
 
   it("refuses changes the caller can't edit", async () => {

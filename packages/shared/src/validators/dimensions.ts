@@ -637,9 +637,10 @@ export const postTopValuesRefreshValidator = {
     .strict(),
   summary: "Start Top Values refreshes",
   description:
-    "Runs a warehouse query per assignment query for the most common values of every dimension column on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead.",
+    "Runs a warehouse query per assignment query for the most common values of every dimension column on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead. Every assignment query is checked first: if any can't be refreshed, none are, and one 400 lists each problem by field.",
   confirmation: ["settings.dataSources"] as const,
   confirmationInHandler: true,
+  possibleErrors: ["invalid_dimension_changes"] as const,
   operationId: "postTopValuesRefresh",
   tags: ["dimensions"],
   method: "post" as const,

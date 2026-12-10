@@ -27,7 +27,11 @@ import {
   writeDimensionSettings,
 } from "back-end/src/services/dimensions";
 import { requireConfirmation } from "back-end/src/services/confirmations";
-import { NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  InvalidDimensionChangesError,
+  NotFoundError,
+} from "back-end/src/util/errors";
 import { ApiReqContext } from "back-end/types/api";
 
 async function toTopValuesRunApiInterface(
@@ -172,11 +176,27 @@ export const postTopValuesRefresh = createApiRequestHandler(
   const datasource = await getEditableDataSource(req.context, req.params.id);
   const queryIds = [...new Set(req.body.assignmentQueryIds)];
   // Checked for every query first, so a refused one starts nothing
+  const errors: { path: string; message: string }[] = [];
   for (const id of queryIds) {
-    assertCanStartDimensionValuesRun(req.context, datasource, id);
+    try {
+      assertCanStartDimensionValuesRun(req.context, datasource, id);
+    } catch (e) {
+      if (!(e instanceof BadRequestError)) throw e;
+      errors.push({
+        path: `assignmentQueryIds[${req.body.assignmentQueryIds.indexOf(id)}]`,
+        message: e.message,
+      });
+      continue;
+    }
     if (applyWhenFinished) {
       assertCanApplyDimensionValuesRun(req.context, datasource, id);
     }
+  }
+  if (errors.length) {
+    throw new InvalidDimensionChangesError(
+      errors,
+      "These refreshes can't be started, so none were:",
+    );
   }
   if (applyWhenFinished) {
     await requireConfirmation(req.context, {
