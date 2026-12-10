@@ -34,7 +34,11 @@ export function useTopValuesLookbackDays(): number {
 }
 
 // Compact chips for the collapsed row; the full list lives in ColumnValuesPanel
-export default function ColumnValues({ column }: { column: ColumnInterface }) {
+export default function ColumnValues({
+  column,
+}: {
+  column: Pick<ColumnInterface, "column" | "topValues">;
+}) {
   const values = column.topValues || [];
   if (!values.length) return null;
 

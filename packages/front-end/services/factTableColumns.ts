@@ -49,6 +49,25 @@ export function getColumnTopValues(
   };
 }
 
+// The JSON sub-fields a search names, by part of the field name or of its
+// full path ("properties.ref"), so a column found through one can list it.
+// The column's own name alone matches none of them.
+export function getMatchingJsonFields(
+  column: Pick<ColumnInterface, "column" | "jsonFields">,
+  search: string,
+): string[] {
+  const prefix = `${column.column.toLowerCase()}.`;
+  const terms = search
+    .toLowerCase()
+    .split(/\s+/)
+    .map((t) => (t.startsWith(prefix) ? t.slice(prefix.length) : t))
+    .filter((t) => t && t !== column.column.toLowerCase());
+  if (!terms.length) return [];
+  return Object.keys(column.jsonFields || {}).filter((field) =>
+    terms.some((t) => field.toLowerCase().includes(t)),
+  );
+}
+
 // "1 event", "2 events"; nouns here are regular, so "s" is enough
 export function pluralize(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;

@@ -5,6 +5,7 @@ import {
 } from "shared/types/fact-table";
 import {
   getColumnTopValues,
+  getMatchingJsonFields,
   getTopValuesNote,
   isRowCountStale,
   pluralize,
@@ -461,5 +462,41 @@ describe("isRowCountStale", () => {
   it("is fresh without counts or a recorded SQL change", () => {
     expect(isRowCountStale(new Date(), null)).toBe(false);
     expect(isRowCountStale(undefined, run)).toBe(false);
+  });
+});
+
+describe("getMatchingJsonFields", () => {
+  const column = {
+    column: "properties",
+    jsonFields: {
+      path: { datatype: "string" as const },
+      "page.title": { datatype: "string" as const },
+      referrer: { datatype: "string" as const },
+    },
+  };
+
+  it("finds sub-fields by part of their name, ignoring case", () => {
+    expect(getMatchingJsonFields(column, "PA")).toEqual(["path", "page.title"]);
+    expect(getMatchingJsonFields(column, "title")).toEqual(["page.title"]);
+  });
+
+  it("finds sub-fields by their full path under the column", () => {
+    expect(getMatchingJsonFields(column, "properties.ref")).toEqual([
+      "referrer",
+    ]);
+  });
+
+  it("matches any of several words", () => {
+    expect(getMatchingJsonFields(column, "title referrer")).toEqual([
+      "page.title",
+      "referrer",
+    ]);
+  });
+
+  it("matches nothing for the column's own name or an empty search", () => {
+    expect(getMatchingJsonFields(column, "properties")).toEqual([]);
+    expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
+    expect(getMatchingJsonFields(column, "  ")).toEqual([]);
+    expect(getMatchingJsonFields({ column: "x" }, "path")).toEqual([]);
   });
 });
