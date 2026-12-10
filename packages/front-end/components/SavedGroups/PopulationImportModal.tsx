@@ -24,20 +24,23 @@ import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
 
-function SubmitButton({
-  disabled,
-  resume,
-}: {
-  disabled: boolean;
-  resume: boolean;
-}) {
+function SubmitButton({ disabled }: { disabled: boolean }) {
   const { loading } = useModalForm();
   return (
     <Button type="submit" disabled={disabled} loading={loading}>
-      {resume ? "Resume import" : "Import"}
+      Import
     </Button>
   );
 }
+
+/** Ends server or browser error text with a period, to follow it with a next step. */
+function asSentence(text: string) {
+  return text.replace(/\.?$/, ".");
+}
+
+// Checks on a running import are reads, so a few dropped requests in a row
+// are retried rather than ending the wait.
+const MAX_CHECK_ATTEMPTS = 5;
 
 /** The rule the picker applies, so a missing Population can be fixed. */
 function ListedPopulationsRule({ attributeKey }: { attributeKey: string }) {
@@ -90,19 +93,6 @@ export default function PopulationImportModal({
   const resolvedDates = calculateProductAnalyticsDateRange(dateRange);
 
   const [stage, setStage] = useState<UploadStage | null>(null);
-  // An import that started but whose version hasn't been checked yet, with
-  // that version once it's known. Retrying after a failed poll resumes it
-  // instead of starting another, so the inputs stay locked to what it used.
-  const pending = useRef<{ importId: string; version: number | null } | null>(
-    null,
-  );
-  const [locked, setLocked] = useState(false);
-  const setPending = (
-    next: { importId: string; version: number | null } | null,
-  ) => {
-    pending.current = next;
-    setLocked(next !== null);
-  };
   // Stops polling once the modal is closed or unmounted. Set again on mount,
   // since a dev hot reload runs the cleanup without closing.
   const closed = useRef(false);
@@ -118,11 +108,28 @@ export default function PopulationImportModal({
     close();
   };
 
+  // Gives up after MAX_CHECK_ATTEMPTS failures in a row. The import keeps
+  // running on the server either way.
+  const checkCall = async <T,>(url: string): Promise<T> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await apiCall<T>(url);
+      } catch (e) {
+        if (attempt >= MAX_CHECK_ATTEMPTS || closed.current) {
+          throw new Error(
+            `Couldn't check on the import: ${asSentence(e.message)} It may still be running. Close this and look for a new version in a few minutes. If none appears, start a new import.`,
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
+      }
+    }
+  };
+
   const waitForImport = async (importId: string) => {
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
       if (closed.current) return null;
-      const { warehouseImport } = await apiCall<{
+      const { warehouseImport } = await checkCall<{
         warehouseImport: SavedGroupWarehouseImportResponse;
       }>(`/saved-groups/${savedGroup.id}/warehouse-imports/${importId}`);
       if (closed.current) return null;
@@ -143,49 +150,41 @@ export default function PopulationImportModal({
   const importAndCheck = async () => {
     // Only what's on screen can be imported; the form hides while loading
     if (loading || !selected || !selectedUnit) return;
-    if (pending.current === null) {
-      setStage({ type: "importing" });
-      const { warehouseImport } = await apiCall<{
-        warehouseImport: SavedGroupWarehouseImportResponse;
-      }>(`/saved-groups/${savedGroup.id}/warehouse-imports`, {
-        method: "POST",
-        body: JSON.stringify({
-          source: {
-            type: "population",
-            populationId: selected.population.id,
-            unit: selectedUnit,
-            dateRange,
-          },
-        }),
-      });
-      setPending({ importId: warehouseImport.id, version: null });
+    setStage({ type: "importing" });
+    const { warehouseImport } = await apiCall<{
+      warehouseImport: SavedGroupWarehouseImportResponse;
+    }>(`/saved-groups/${savedGroup.id}/warehouse-imports`, {
+      method: "POST",
+      body: JSON.stringify({
+        source: {
+          type: "population",
+          populationId: selected.population.id,
+          unit: selectedUnit,
+          dateRange,
+        },
+      }),
+    });
+    const finished = await waitForImport(warehouseImport.id);
+    if (!finished) return;
+    if (finished.status === "error" || finished.uploadVersion === null) {
+      // A failed or expired import can't be picked up again. The server says
+      // what went wrong; the next step is always a new import.
+      throw new Error(
+        `${asSentence(finished.error ?? "The import failed")} Select Import to start a new one.`,
+      );
     }
-    const { importId } = pending.current ?? {};
-    let version = pending.current?.version ?? null;
-    if (version === null) {
-      if (!importId) return;
-      setStage({ type: "importing" });
-      const finished = await waitForImport(importId);
-      if (!finished) return;
-      if (finished.status === "error" || finished.uploadVersion === null) {
-        setPending(null);
-        throw new Error(finished.error ?? "The import failed.");
-      }
-      version = finished.uploadVersion;
-      setPending({ importId, version });
-      await onImported();
-      if (closed.current) return;
-    }
+    const version = finished.uploadVersion;
+    await onImported();
+    if (closed.current) return;
 
     setStage({ type: "validating" });
     const status = await waitForUploadCheck(
-      apiCall,
+      checkCall,
       savedGroup.id,
       version,
       () => closed.current,
     );
     if (!status) return;
-    setPending(null);
     await onImported();
     if (closed.current) return;
     if (status.type === "invalid") {
@@ -208,7 +207,7 @@ export default function PopulationImportModal({
     }
   };
 
-  const formDisabled = stage !== null || locked;
+  const formDisabled = stage !== null;
 
   return (
     <Modal.Root
@@ -318,26 +317,16 @@ export default function PopulationImportModal({
                 Closing this doesn&apos;t stop the import.
               </Text>
             )}
-            {locked && !stage && (
-              <Text as="p" size="sm" color="text-low">
-                This import already started, so its settings can&apos;t change.
-                Select Resume import to keep checking it, or Close to choose
-                different settings. Closing doesn&apos;t stop the import.
-              </Text>
-            )}
           </Flex>
         </Modal.Body>
         <Modal.Footer justify="between">
           <Modal.Close>
             <Button variant="ghost" onClick={closeModal}>
-              {stage || locked ? "Close" : "Cancel"}
+              {stage ? "Close" : "Cancel"}
             </Button>
           </Modal.Close>
           {stage?.type !== "valid" ? (
-            <SubmitButton
-              disabled={loading || !selected}
-              resume={locked && !stage}
-            />
+            <SubmitButton disabled={loading || !selected} />
           ) : (
             canUseVersion && (
               <Button

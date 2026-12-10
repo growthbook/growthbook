@@ -250,8 +250,7 @@ describe("runWarehouseImport", () => {
     });
     expect(record).toMatchObject({
       status: "error",
-      error:
-        "The warehouse import stopped before it finished. Start a new one.",
+      error: "The warehouse import stopped before it finished.",
       runStarted: null,
     });
     expect(deleteFile).toHaveBeenCalledWith(

@@ -153,7 +153,7 @@ export async function runWarehouseImport(
     await endImport(systemContext, record, {
       status: "error",
       error:
-        "The user who started this import is no longer in the organization. Start a new import.",
+        "The user who started this import is no longer in the organization.",
     });
     return;
   }
