@@ -8,11 +8,7 @@ import type { AIChatMessage } from "shared/ai-chat";
 import type { ObjectId } from "mongodb";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { logger } from "back-end/src/util/logger";
-import {
-  getOrgAiChatRetentionCutoff,
-  getOrgProductAnalyticsRetentionCutoff,
-  scrubExpiredConversationMessages,
-} from "back-end/src/util/productAnalyticsRetention";
+import { scrubExpiredConversationMessages } from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 const COLLECTION_NAME = "aiconversations";
@@ -56,10 +52,6 @@ function inactiveFilter(organizations: string[], cutoff: Date) {
     organization: { $in: organizations },
     dateUpdated: { $lt: cutoff },
   };
-}
-
-function isInactive(doc: AIConversationInterface, cutoff: Date): boolean {
-  return doc.dateUpdated < cutoff;
 }
 
 // Where a scrub sweep is within one run. Swept conversations stay in the
@@ -210,38 +202,8 @@ export class AIConversationModel extends BaseClass {
     };
   }
 
-  // Under each policy the org turned on, past retention reads as removed on
-  // every path, even before the job runs
-  protected migrate(legacyDoc: unknown): AIConversationInterface {
-    const doc = legacyDoc as AIConversationInterface;
-    scrubExpiredConversationMessages(doc.messages as AIChatMessage[], {
-      results: getOrgProductAnalyticsRetentionCutoff(this.context.org),
-      replies: getOrgAiChatRetentionCutoff(this.context.org),
-    });
-    return doc;
-  }
-
   protected canRead(doc: AIConversationInterface): boolean {
-    // Under the AI chat policy, an inactive chat reads as deleted even before
-    // the job deletes it
-    const cutoff = getOrgAiChatRetentionCutoff(this.context.org);
-    if (cutoff && isInactive(doc, cutoff)) return false;
     return doc.userId === this.context.userId;
-  }
-
-  /**
-   * Deletes this user's chat with this id if it is inactive past retention.
-   * Such a chat reads as missing, so a message sent to it starts a new chat
-   * under the same id, which first needs the old document gone.
-   */
-  public async deleteIfInactive(id: string): Promise<void> {
-    const cutoff = getOrgAiChatRetentionCutoff(this.context.org);
-    if (!cutoff) return;
-    await this._dangerousGetCollection().deleteOne({
-      ...inactiveFilter([this.context.org.id], cutoff),
-      id,
-      userId: this.context.userId,
-    });
   }
 
   protected canCreate(doc: AIConversationInterface): boolean {
