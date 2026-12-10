@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: "The git branch name to build and deploy to Docker"
+        description: "Branch to build and push as growthbook/growthbook:branch-<name>. Keep 'Use workflow from' on main."
         required: true
         type: string
 # Read-only by default; a job that needs more asks for it.
