@@ -1,4 +1,14 @@
 {
+  ".cursor/skills/verify-growthbook/artifacts/metrics/cache-refresh-check.cjs": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    }
+  },
+  ".cursor/skills/verify-growthbook/artifacts/metrics/save-redirect-check.cjs": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    }
+  },
   "packages/back-end/src/events/handlers/legacy.ts": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1

@@ -41,14 +41,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   showArrow?: boolean;
   disableDismiss?: boolean;
   anchorOnly?: boolean;
-  /** With anchorOnly: "block" makes the anchor fill its row, e.g. a list item. */
-  anchorDisplay?: "inline-flex" | "block";
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
-  /** No padding: the content sets its own spacing, e.g. a list edge to edge. */
-  flush?: boolean;
-  /** Fixed width in px, narrowed to fit a small screen. */
-  width?: number;
   /** Past this height, or the room on screen, the content scrolls. */
   maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
@@ -80,15 +74,6 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   openOnHover?: boolean;
   // With openOnHover: ms the pointer rests on the trigger before it opens.
   hoverDelay?: number;
-  // With openOnHover: ms it stays open after the pointer leaves.
-  hoverCloseDelay?: number;
-  // With openOnHover: keyboard focus (:focus-visible) in the trigger opens it
-  // too, and it stays open until both the pointer and focus have left.
-  openOnFocusVisible?: boolean;
-  // With openOnHover, for an anchor that acts on click (e.g. a row link): only
-  // a resting mouse opens it. A touch, or a click before hoverDelay runs out,
-  // doesn't, and a click on the anchor doesn't close it.
-  restingPointerOnly?: boolean;
 } & MarginProps;
 
 // Hover cards and tooltips on select options and values wait this long, so
@@ -108,11 +93,8 @@ export function Popover({
   showArrow = true,
   disableDismiss = false,
   anchorOnly = false,
-  anchorDisplay = "inline-flex",
   contentStyle,
   contentClassName,
-  flush = false,
-  width,
   maxHeight,
   onFocusOutside,
   onInteractOutside,
@@ -121,9 +103,6 @@ export function Popover({
   onEscapeKeyDown,
   openOnHover = false,
   hoverDelay = 0,
-  hoverCloseDelay = 120,
-  openOnFocusVisible = false,
-  restingPointerOnly = false,
   avoidCollisions,
   ...props
 }: PopoverProps) {
@@ -139,67 +118,37 @@ export function Popover({
   };
 
   // Hover-trigger handling: manage open state internally and keep the popover
-  // open while the pointer is over either the trigger or the content, or
-  // (openOnFocusVisible) keyboard focus is in the trigger. A short close delay
-  // bridges the gap between trigger and content.
+  // open while the pointer is over either the trigger or the content. A short
+  // close delay bridges the gap between them.
   const [hoverOpen, setHoverOpen] = useState(false);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const engaged = useRef({ pointer: false, focus: false });
-  const cancelTimer = () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-    hoverTimer.current = null;
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelTimers = () => {
+    for (const timer of [closeTimer, openTimer]) {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+    }
   };
-  useEffect(() => cancelTimer, []);
-  const engage = (source: "pointer" | "focus", on: boolean) => {
-    engaged.current[source] = on;
-    const want = engaged.current.pointer || engaged.current.focus;
-    cancelTimer();
-    if (want === hoverOpen) return;
-    if (want && !hoverDelay) setHoverOpen(true);
-    else
-      hoverTimer.current = setTimeout(
-        () => setHoverOpen(want),
-        want ? hoverDelay : hoverCloseDelay,
-      );
-  };
-  const setOpenFromRadix = (open: boolean) => {
-    cancelTimer();
-    if (!open) engaged.current = { pointer: false, focus: false };
-    setHoverOpen(open);
-  };
-  const pointerHandlers = !openOnHover
-    ? {}
-    : restingPointerOnly
-      ? {
-          onPointerEnter: (e: React.PointerEvent) => {
-            if (e.pointerType !== "touch") engage("pointer", true);
-          },
-          onPointerLeave: (e: React.PointerEvent) => {
-            if (e.pointerType !== "touch") engage("pointer", false);
-          },
-        }
-      : {
-          onMouseEnter: () => engage("pointer", true),
-          onMouseLeave: () => engage("pointer", false),
-        };
-  const triggerHandlers = {
-    ...pointerHandlers,
-    ...(openOnHover && restingPointerOnly
-      ? {
-          onPointerDown: () => {
-            if (!hoverOpen) cancelTimer();
-          },
-        }
-      : {}),
-    ...(openOnHover && openOnFocusVisible
-      ? {
-          onFocus: (e: React.FocusEvent) => {
-            if (e.target.matches(":focus-visible")) engage("focus", true);
-          },
-          onBlur: () => engage("focus", false),
-        }
-      : {}),
-  };
+  useEffect(() => cancelTimers, []);
+  const hoverHandlers = openOnHover
+    ? {
+        onMouseEnter: () => {
+          cancelTimers();
+          if (hoverOpen || !hoverDelay) setHoverOpen(true);
+          else
+            openTimer.current = setTimeout(
+              () => setHoverOpen(true),
+              hoverDelay,
+            );
+        },
+        onMouseLeave: () => {
+          cancelTimers();
+          closeTimer.current = setTimeout(() => setHoverOpen(false), 120);
+        },
+      }
+    : {};
 
   // Sizes the strip that bridges the gap to the trigger (.HoverBridge). Radix
   // starts the open animation once it has placed the popover. Content that
@@ -227,7 +176,7 @@ export function Popover({
   };
 
   const rootProps = openOnHover
-    ? { open: hoverOpen, onOpenChange: setOpenFromRadix }
+    ? { open: hoverOpen, onOpenChange: setHoverOpen }
     : {
         open: controlledOpen,
         onOpenChange: controlledOnOpenChange,
@@ -236,15 +185,9 @@ export function Popover({
 
   // A scrolling popover scrolls inside its padding, so the box itself never
   // overflows: that would clip its arrow and show a bar for the arrow alone.
-  const { padding = flush ? 0 : "15px 20px", ...boxStyle } = contentStyle ?? {};
+  const { padding = "15px 20px", ...boxStyle } = contentStyle ?? {};
   const scrolls = maxHeight !== undefined;
-  const appliedContentStyle = {
-    padding: scrolls ? 0 : padding,
-    ...(width === undefined
-      ? {}
-      : { width: `min(${width}px, calc(100vw - 32px))` }),
-    ...boxStyle,
-  };
+  const appliedContentStyle = { padding: scrolls ? 0 : padding, ...boxStyle };
   const body = scrolls ? (
     <ScrollArea
       style={{
@@ -277,11 +220,8 @@ export function Popover({
         <RadixPopover.Anchor
           ref={setTriggerNode}
           asChild={triggerAsChild}
-          className={clsx(
-            styles.UnstyledTrigger,
-            anchorDisplay === "block" && styles.Block,
-          )}
-          {...triggerHandlers}
+          className={styles.UnstyledTrigger}
+          {...hoverHandlers}
         >
           {clonedTrigger}
         </RadixPopover.Anchor>
@@ -289,7 +229,7 @@ export function Popover({
         <RadixPopover.Trigger
           ref={setTriggerNode}
           asChild={triggerAsChild}
-          {...triggerHandlers}
+          {...hoverHandlers}
         >
           {clonedTrigger}
         </RadixPopover.Trigger>
@@ -310,7 +250,7 @@ export function Popover({
                 contentClassName,
               )}
               style={appliedContentStyle}
-              {...pointerHandlers}
+              {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={
                 openOnHover ? (e) => e.preventDefault() : onOpenAutoFocus
@@ -320,31 +260,12 @@ export function Popover({
                 disableDismiss ? (e) => e.preventDefault() : onEscapeKeyDown
               }
               onPointerDownOutside={
-                disableDismiss
-                  ? (e) => e.preventDefault()
-                  : openOnHover && restingPointerOnly
-                    ? (e) => {
-                        const target = e.target;
-                        if (
-                          target instanceof Node &&
-                          triggerNode.current?.contains(target)
-                        )
-                          e.preventDefault();
-                      }
-                    : undefined
+                disableDismiss ? (e) => e.preventDefault() : undefined
               }
               onInteractOutside={
                 disableDismiss ? (e) => e.preventDefault() : onInteractOutside
               }
-              onFocusOutside={
-                openOnHover && openOnFocusVisible
-                  ? (e) => {
-                      onFocusOutside?.(e);
-                      // Closing follows the trigger's blur and pointer leave.
-                      e.preventDefault();
-                    }
-                  : onFocusOutside
-              }
+              onFocusOutside={onFocusOutside}
             >
               {showCloseButton && (
                 <RadixPopover.Close

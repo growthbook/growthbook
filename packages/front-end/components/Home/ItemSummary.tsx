@@ -1,7 +1,7 @@
 import { ReactElement, ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
-import { Popover } from "@/ui/Popover";
+import HoverCard from "@/ui/HoverCard";
 import Text from "@/ui/Text";
 import type { RadixColor } from "@/ui/HelperText";
 import { ITEM_TYPES, ItemType } from "./itemTypes";
@@ -28,14 +28,7 @@ export default function ItemSummary({
   const description = [summary, meta].filter(Boolean).join(" ");
 
   return (
-    <Popover
-      openOnHover
-      hoverDelay={300}
-      hoverCloseDelay={150}
-      openOnFocusVisible
-      restingPointerOnly
-      anchorOnly
-      anchorDisplay="block"
+    <HoverCard
       trigger={
         <Box>
           {children}
@@ -44,40 +37,33 @@ export default function ItemSummary({
           </span>
         </Box>
       }
-      side="bottom"
-      align="start"
-      sideOffset={4}
-      showArrow={false}
-      flush
       width={320}
       content={
-        <Box p="3">
-          <Flex direction="column" gap="2">
-            <Flex align="start" justify="between" gap="3">
-              <Flex align="center" gap="2" minWidth="0">
-                <Icon aria-hidden className={styles.typeIcon} />
-                <Text
-                  size="md"
-                  weight="semibold"
-                  color="text-high"
-                  mono={mono}
-                  overflowWrap="anywhere"
-                >
-                  {name}
-                </Text>
-              </Flex>
-              <Badge label={badge.label} color={badge.color} variant="soft" />
-            </Flex>
-            <Text size="md" weight="medium" color="text-high">
-              {summary}
-            </Text>
-            {meta ? (
-              <Text size="sm" color="text-low">
-                {meta}
+        <Flex direction="column" gap="2">
+          <Flex align="start" justify="between" gap="3">
+            <Flex align="center" gap="2" minWidth="0">
+              <Icon aria-hidden className={styles.typeIcon} />
+              <Text
+                size="md"
+                weight="semibold"
+                color="text-high"
+                mono={mono}
+                overflowWrap="anywhere"
+              >
+                {name}
               </Text>
-            ) : null}
+            </Flex>
+            <Badge label={badge.label} color={badge.color} variant="soft" />
           </Flex>
-        </Box>
+          <Text size="md" weight="medium" color="text-high">
+            {summary}
+          </Text>
+          {meta ? (
+            <Text size="sm" color="text-low">
+              {meta}
+            </Text>
+          ) : null}
+        </Flex>
       }
     />
   );
