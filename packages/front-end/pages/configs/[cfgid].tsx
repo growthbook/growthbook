@@ -73,7 +73,7 @@ import {
   PiCheck,
   PiCopy,
   PiLockSimple,
-  PiRows,
+  PiTable,
   PiBracketsCurly,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
@@ -2309,7 +2309,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                                 {
                                   value: "form",
                                   ariaLabel: "Form",
-                                  label: <PiRows size={16} />,
+                                  label: <PiTable size={16} />,
                                 },
                                 {
                                   value: "json",
