@@ -980,5 +980,150 @@ class TestSwitchbackScaledImpact(TestCase):
         self.assertAlmostEqual(bayes.expected, freq.expected, places=DECIMALS)
 
 
+class TestSwitchbackReversedStatistic(TestCase):
+    """Unit tests for the orientation-reversal used when the analysis baseline
+    is the SQL treatment arm (baseline_index != 0)."""
+
+    def test_mean_reversed_swaps_means_and_negates_effect(self):
+        stat = SwitchbackMeanStatistic(
+            n=100, n_users=80, is_baseline=False, **MEAN_BLOCK
+        )
+        rev = stat.reversed()
+        # control/treatment swap, effect negates.
+        self.assertAlmostEqual(rev.control_mean, MEAN_BLOCK["treatment_mean"])
+        self.assertAlmostEqual(rev.treatment_mean, MEAN_BLOCK["control_mean"])
+        self.assertAlmostEqual(rev.effect, -MEAN_BLOCK["effect"])
+        # effect_cov (variance of -effect) is unchanged.
+        self.assertAlmostEqual(rev.effect_cov, MEAN_BLOCK["effect_cov"])
+        # New control_mean_cov = Var(control + effect) = caa + 2cab + cbb.
+        self.assertAlmostEqual(
+            rev.control_mean_cov,
+            MEAN_BLOCK["control_mean_cov"]
+            + 2 * MEAN_BLOCK["effect_control_mean_cov"]
+            + MEAN_BLOCK["effect_cov"],
+        )
+        # New effect_control_mean_cov = Cov(-effect, control + effect).
+        self.assertAlmostEqual(
+            rev.effect_control_mean_cov,
+            -(MEAN_BLOCK["effect_control_mean_cov"] + MEAN_BLOCK["effect_cov"]),
+        )
+
+    def test_mean_reversed_twice_is_identity(self):
+        # Use a SQL-consistent block: treatment_mean_cov = Var(control + effect)
+        # = caa + 2cab + cbb, which the reversal relies on being the measured
+        # treatment variance. (The shared MEAN_BLOCK fixture uses an arbitrary
+        # display value for treatment_mean_cov that does not satisfy this
+        # algebraic identity.)
+        block = dict(MEAN_BLOCK)
+        block["treatment_mean_cov"] = (
+            block["control_mean_cov"]
+            + 2 * block["effect_control_mean_cov"]
+            + block["effect_cov"]
+        )
+        stat = SwitchbackMeanStatistic(n=100, n_users=80, is_baseline=False, **block)
+        rr = stat.reversed().reversed()
+        for attr in block:
+            self.assertAlmostEqual(
+                getattr(rr, attr), getattr(stat, attr), places=DECIMALS
+            )
+
+    def test_ratio_reversed_twice_is_identity(self):
+        # The ratio estimator stores the full 4x4, so the contrast-basis fields
+        # round-trip exactly; only the derived component treatment means are
+        # re-derived from the (control, effect) basis on each reversal.
+        stat = SwitchbackRatioStatistic(
+            n=100, n_users=80, is_baseline=False, **RATIO_BLOCK
+        )
+        rr = stat.reversed().reversed()
+        contrast_fields = [k for k in RATIO_BLOCK if not k.endswith("_treatment_mean")]
+        for attr in contrast_fields:
+            self.assertAlmostEqual(
+                getattr(rr, attr), getattr(stat, attr), places=DECIMALS
+            )
+        # treatment means are control + effect, so they round-trip too.
+        self.assertAlmostEqual(
+            rr.numerator_treatment_mean, RATIO_BLOCK["numerator_treatment_mean"]
+        )
+        self.assertAlmostEqual(
+            rr.denominator_treatment_mean, RATIO_BLOCK["denominator_treatment_mean"]
+        )
+
+    def test_ratio_reversed_swaps_component_means_and_negates_effects(self):
+        stat = SwitchbackRatioStatistic(
+            n=100, n_users=80, is_baseline=False, **RATIO_BLOCK
+        )
+        rev = stat.reversed()
+        self.assertAlmostEqual(
+            rev.numerator_control_mean, RATIO_BLOCK["numerator_treatment_mean"]
+        )
+        self.assertAlmostEqual(rev.numerator_effect, -RATIO_BLOCK["numerator_effect"])
+        self.assertAlmostEqual(
+            rev.denominator_control_mean, RATIO_BLOCK["denominator_treatment_mean"]
+        )
+        self.assertAlmostEqual(
+            rev.denominator_effect, -RATIO_BLOCK["denominator_effect"]
+        )
+
+
+def _reverse_freq_config(difference_type):
+    return FrequentistConfig(difference_type=difference_type, switchback_reverse=True)
+
+
+class TestSwitchbackBaselineReversal(TestCase):
+    """End-to-end: picking the second variation as the analysis baseline must
+    flip the sign of the effect and denominate relative lift by the chosen
+    baseline's mean, for both mean and ratio switchback metrics."""
+
+    def test_mean_absolute_effect_negates(self):
+        base = TwoSidedTTest(
+            [mean_stats()], FrequentistConfig(difference_type="absolute")
+        ).moments_result
+        rev = TwoSidedTTest(
+            [mean_stats()], _reverse_freq_config("absolute")
+        ).moments_result
+        self.assertAlmostEqual(
+            rev.point_estimate, -base.point_estimate, places=DECIMALS
+        )
+        # The standard error of the (negated) effect is unchanged.
+        self.assertAlmostEqual(rev.standard_error, base.standard_error, places=DECIMALS)
+
+    def test_mean_relative_lift_uses_chosen_baseline_mean(self):
+        rev = TwoSidedTTest(
+            [mean_stats()], _reverse_freq_config("relative")
+        ).moments_result
+        # Reversed lift = (control - treatment) / treatment_mean.
+        cm, tm, eff = (
+            MEAN_BLOCK["control_mean"],
+            MEAN_BLOCK["treatment_mean"],
+            MEAN_BLOCK["effect"],
+        )
+        self.assertAlmostEqual(rev.point_estimate, (-eff) / abs(tm), places=DECIMALS)
+        # Sanity: differs from the var0-denominated lift.
+        self.assertNotAlmostEqual(rev.point_estimate, (-eff) / abs(cm), places=DECIMALS)
+
+    def test_mean_reversed_display_means_swap(self):
+        ctrl, trt = mean_stats()
+        rev = TwoSidedTTest([(ctrl, trt)], _reverse_freq_config("absolute"))
+        # stat_a is the (new) baseline arm, stat_b the (new) variation arm.
+        self.assertAlmostEqual(
+            rev.stat_a.unadjusted_mean, MEAN_BLOCK["treatment_mean"], places=DECIMALS
+        )
+        self.assertAlmostEqual(
+            rev.stat_b.unadjusted_mean, MEAN_BLOCK["control_mean"], places=DECIMALS
+        )
+
+    def test_ratio_absolute_effect_negates(self):
+        base = TwoSidedTTest(
+            [ratio_stats()], FrequentistConfig(difference_type="absolute")
+        ).moments_result
+        rev = TwoSidedTTest(
+            [ratio_stats()], _reverse_freq_config("absolute")
+        ).moments_result
+        self.assertAlmostEqual(
+            rev.point_estimate, -base.point_estimate, places=DECIMALS
+        )
+        self.assertAlmostEqual(rev.standard_error, base.standard_error, places=DECIMALS)
+
+
 if __name__ == "__main__":
     unittest_main()

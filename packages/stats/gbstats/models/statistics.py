@@ -647,6 +647,30 @@ class QuantileClusteredStatistic(QuantileStatistic):
         return num / den
 
 
+# The switchback SQL fixes control = variations[0], treatment = variations[1].
+# _SWITCHBACK_REVERSE_BLOCK is the linear map that swaps the arms.
+_SWITCHBACK_REVERSE_BLOCK = np.array([[1.0, 1.0], [0.0, -1.0]])
+
+
+def reverse_switchback_covariance(cov: np.ndarray) -> np.ndarray:
+    """Apply the baseline-reversal map to a (control_mean, effect) covariance.
+
+    ``cov`` is a 2x2 block (mean metric) or a block-diagonal stack of such
+    components, e.g. the 4x4 over (num_control, num_effect, den_control,
+    den_effect) for a ratio metric. The reversal map is applied to each
+    (control, effect) component independently.
+    """
+    size = cov.shape[0]
+    if size % 2 != 0:
+        raise ValueError(
+            "Switchback covariance must pair each component as (control, effect)."
+        )
+    lmap = np.zeros((size, size))
+    for start in range(0, size, 2):
+        lmap[start : start + 2, start : start + 2] = _SWITCHBACK_REVERSE_BLOCK
+    return lmap.dot(cov).dot(lmap.T)
+
+
 @dataclass(frozen=True)
 class SwitchbackMeanStatistic(Statistic):
     """Mean-type switchback estimator carried straight from SQL."""
@@ -670,6 +694,29 @@ class SwitchbackMeanStatistic(Statistic):
     @property
     def variance(self) -> float:
         return self.control_mean_cov if self.is_baseline else self.treatment_mean_cov
+
+    def reversed(self) -> "SwitchbackMeanStatistic":
+        """Swap the control/treatment orientation of the estimator."""
+        # cov over (control_mean, effect): [[caa, cab], [cab, cbb]]
+        cov = np.array(
+            [
+                [self.control_mean_cov, self.effect_control_mean_cov],
+                [self.effect_control_mean_cov, self.effect_cov],
+            ]
+        )
+        rev = reverse_switchback_covariance(cov)
+        return replace(
+            self,
+            control_mean=self.treatment_mean,
+            treatment_mean=self.control_mean,
+            effect=-self.effect,
+            control_mean_cov=float(rev[0, 0]),
+            # The reversed treatment arm is the original control arm, so its
+            # display variance is the original control_mean_cov.
+            treatment_mean_cov=self.control_mean_cov,
+            effect_cov=float(rev[1, 1]),
+            effect_control_mean_cov=float(rev[0, 1]),
+        )
 
     def __add__(self, other):
         if not isinstance(other, SwitchbackMeanStatistic):
@@ -722,6 +769,54 @@ class SwitchbackMeanStatistic(Statistic):
             effect_cov=effect_cov,
             effect_control_mean_cov=effect_control_mean_cov,
         )
+
+
+def switchback_ratio_covariance_matrix(
+    *,
+    numerator_control_mean_cov: float,
+    numerator_effect_cov: float,
+    denominator_control_mean_cov: float,
+    denominator_effect_cov: float,
+    numerator_effect_numerator_control_mean_cov: float,
+    numerator_control_mean_denominator_control_mean_cov: float,
+    numerator_control_mean_denominator_effect_cov: float,
+    numerator_effect_denominator_control_mean_cov: float,
+    numerator_effect_denominator_effect_cov: float,
+    denominator_effect_denominator_control_mean_cov: float,
+) -> np.ndarray:
+    """Assemble the symmetric 4x4 covariance of the switchback ratio estimator.
+    The rows/columns are ordered
+    ``(numerator_control_mean, numerator_effect, denominator_control_mean,
+    denominator_effect)``.
+    """
+    return np.array(
+        [
+            [
+                numerator_control_mean_cov,
+                numerator_effect_numerator_control_mean_cov,
+                numerator_control_mean_denominator_control_mean_cov,
+                numerator_control_mean_denominator_effect_cov,
+            ],
+            [
+                numerator_effect_numerator_control_mean_cov,
+                numerator_effect_cov,
+                numerator_effect_denominator_control_mean_cov,
+                numerator_effect_denominator_effect_cov,
+            ],
+            [
+                numerator_control_mean_denominator_control_mean_cov,
+                numerator_effect_denominator_control_mean_cov,
+                denominator_control_mean_cov,
+                denominator_effect_denominator_control_mean_cov,
+            ],
+            [
+                numerator_control_mean_denominator_effect_cov,
+                numerator_effect_denominator_effect_cov,
+                denominator_effect_denominator_control_mean_cov,
+                denominator_effect_cov,
+            ],
+        ]
+    )
 
 
 @dataclass(frozen=True)
@@ -801,6 +896,42 @@ class SwitchbackRatioStatistic(Statistic):
             cov_m_d=cov_num_den,
         )
 
+    def _covariance_matrix(self) -> np.ndarray:
+        return switchback_ratio_covariance_matrix(
+            numerator_control_mean_cov=self.numerator_control_mean_cov,
+            numerator_effect_cov=self.numerator_effect_cov,
+            denominator_control_mean_cov=self.denominator_control_mean_cov,
+            denominator_effect_cov=self.denominator_effect_cov,
+            numerator_effect_numerator_control_mean_cov=self.numerator_effect_numerator_control_mean_cov,
+            numerator_control_mean_denominator_control_mean_cov=self.numerator_control_mean_denominator_control_mean_cov,
+            numerator_control_mean_denominator_effect_cov=self.numerator_control_mean_denominator_effect_cov,
+            numerator_effect_denominator_control_mean_cov=self.numerator_effect_denominator_control_mean_cov,
+            numerator_effect_denominator_effect_cov=self.numerator_effect_denominator_effect_cov,
+            denominator_effect_denominator_control_mean_cov=self.denominator_effect_denominator_control_mean_cov,
+        )
+
+    def reversed(self) -> "SwitchbackRatioStatistic":
+        rev = reverse_switchback_covariance(self._covariance_matrix())
+        return replace(
+            self,
+            numerator_control_mean=self.numerator_treatment_mean,
+            numerator_treatment_mean=self.numerator_control_mean,
+            numerator_effect=-self.numerator_effect,
+            denominator_control_mean=self.denominator_treatment_mean,
+            denominator_treatment_mean=self.denominator_control_mean,
+            denominator_effect=-self.denominator_effect,
+            numerator_control_mean_cov=float(rev[0, 0]),
+            numerator_effect_cov=float(rev[1, 1]),
+            denominator_control_mean_cov=float(rev[2, 2]),
+            denominator_effect_cov=float(rev[3, 3]),
+            numerator_effect_numerator_control_mean_cov=float(rev[0, 1]),
+            numerator_control_mean_denominator_control_mean_cov=float(rev[0, 2]),
+            numerator_control_mean_denominator_effect_cov=float(rev[0, 3]),
+            numerator_effect_denominator_control_mean_cov=float(rev[1, 2]),
+            numerator_effect_denominator_effect_cov=float(rev[1, 3]),
+            denominator_effect_denominator_control_mean_cov=float(rev[2, 3]),
+        )
+
     def __add__(self, other):
         if not isinstance(other, SwitchbackRatioStatistic):
             raise TypeError("Can add only another SwitchbackRatioStatistic instance")
@@ -828,37 +959,7 @@ class SwitchbackRatioStatistic(Statistic):
             ]
         )
 
-        covariances = np.array(
-            [
-                [
-                    [
-                        s.numerator_control_mean_cov,
-                        s.numerator_effect_numerator_control_mean_cov,
-                        s.numerator_control_mean_denominator_control_mean_cov,
-                        s.numerator_control_mean_denominator_effect_cov,
-                    ],
-                    [
-                        s.numerator_effect_numerator_control_mean_cov,
-                        s.numerator_effect_cov,
-                        s.numerator_effect_denominator_control_mean_cov,
-                        s.numerator_effect_denominator_effect_cov,
-                    ],
-                    [
-                        s.numerator_control_mean_denominator_control_mean_cov,
-                        s.numerator_effect_denominator_control_mean_cov,
-                        s.denominator_control_mean_cov,
-                        s.denominator_effect_denominator_control_mean_cov,
-                    ],
-                    [
-                        s.numerator_control_mean_denominator_effect_cov,
-                        s.numerator_effect_denominator_effect_cov,
-                        s.denominator_effect_denominator_control_mean_cov,
-                        s.denominator_effect_cov,
-                    ],
-                ]
-                for s in (self, other)
-            ]
-        )
+        covariances = np.array([s._covariance_matrix() for s in (self, other)])
 
         joint_cov = weighted_covariance(
             means=means, covariances=covariances, weights=users_array

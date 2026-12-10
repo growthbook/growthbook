@@ -33,6 +33,7 @@ from gbstats.models.statistics import (
     SwitchbackStatistic,
     TestStatistic,
     create_theta_adjusted_statistics,
+    switchback_ratio_covariance_matrix,
 )
 from gbstats.models.settings import DifferenceType
 from gbstats.utils import (
@@ -62,6 +63,7 @@ class BaseConfig:
     # Length of one switchback period, in days. Used to turn the per-period
     # switchback effect into a per-day effect for scaled impact.
     switchback_period_length_days: float = 0.0
+    switchback_reverse: bool = False
 
 
 @staticmethod
@@ -446,11 +448,20 @@ class BaseABTest(ABC):
             isinstance(stat_b, SwitchbackStatistic) for stat_b in stats_b
         )
         if self.is_switchback:
+            reverse = config.switchback_reverse
+
+            def _oriented(stat: SwitchbackStatistic) -> SwitchbackStatistic:
+                return stat.reversed() if reverse else stat
+
             self.switchback_stats_b: List[SwitchbackStatistic] = [
-                stat_b for _, stat_b in stats if isinstance(stat_b, SwitchbackStatistic)
+                _oriented(stat_b)
+                for _, stat_b in stats
+                if isinstance(stat_b, SwitchbackStatistic)
             ]
             switchback_stats_a = [
-                stat_a for stat_a, _ in stats if isinstance(stat_a, SwitchbackStatistic)
+                _oriented(stat_a)
+                for stat_a, _ in stats
+                if isinstance(stat_a, SwitchbackStatistic)
             ]
             self.stat_a = pool_switchback_for_display(
                 switchback_stats_a, is_baseline=True
@@ -1499,33 +1510,17 @@ class PostStratificationSummaryRatio(PostStratificationSummary):
 
     @staticmethod
     def cell_covariance_ratio(stat: StrataResultRatio) -> np.ndarray:
-        return np.array(
-            [
-                [
-                    stat.numerator_control_mean_cov,
-                    stat.numerator_effect_numerator_control_mean_cov,
-                    stat.numerator_control_mean_denominator_control_mean_cov,
-                    stat.numerator_control_mean_denominator_effect_cov,
-                ],
-                [
-                    stat.numerator_effect_numerator_control_mean_cov,
-                    stat.numerator_effect_cov,
-                    stat.numerator_effect_denominator_control_mean_cov,
-                    stat.numerator_effect_denominator_effect_cov,
-                ],
-                [
-                    stat.numerator_control_mean_denominator_control_mean_cov,
-                    stat.numerator_effect_denominator_control_mean_cov,
-                    stat.denominator_control_mean_cov,
-                    stat.denominator_effect_denominator_control_mean_cov,
-                ],
-                [
-                    stat.numerator_control_mean_denominator_effect_cov,
-                    stat.numerator_effect_denominator_effect_cov,
-                    stat.denominator_effect_denominator_control_mean_cov,
-                    stat.denominator_effect_cov,
-                ],
-            ]
+        return switchback_ratio_covariance_matrix(
+            numerator_control_mean_cov=stat.numerator_control_mean_cov,
+            numerator_effect_cov=stat.numerator_effect_cov,
+            denominator_control_mean_cov=stat.denominator_control_mean_cov,
+            denominator_effect_cov=stat.denominator_effect_cov,
+            numerator_effect_numerator_control_mean_cov=stat.numerator_effect_numerator_control_mean_cov,
+            numerator_control_mean_denominator_control_mean_cov=stat.numerator_control_mean_denominator_control_mean_cov,
+            numerator_control_mean_denominator_effect_cov=stat.numerator_control_mean_denominator_effect_cov,
+            numerator_effect_denominator_control_mean_cov=stat.numerator_effect_denominator_control_mean_cov,
+            numerator_effect_denominator_effect_cov=stat.numerator_effect_denominator_effect_cov,
+            denominator_effect_denominator_control_mean_cov=stat.denominator_effect_denominator_control_mean_cov,
         )
 
     @cached_property

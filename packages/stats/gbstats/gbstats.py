@@ -386,6 +386,7 @@ def get_configured_test(
         "switchback_burn_in_prop": analysis.switchback_burn_in_prop,
         "switchback_burn_out_prop": analysis.switchback_burn_out_prop,
         "switchback_period_length_days": analysis.switchback_period_length_days,
+        "switchback_reverse": analysis.is_switchback and analysis.baseline_index != 0,
     }
 
     # Sub-unit cluster scaled-impact inputs are set on the test instance after

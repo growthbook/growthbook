@@ -347,6 +347,28 @@ At any given period a switchback places the entire network on a single variation
 
 Carryover between variations is strongest right after a switch, so the beginning (burn-in) and end (burn-out) of each period are excluded from scoring: a metric event contributes to a period's estimate only if its timestamp falls in the period's **active** window, a fraction $a$ of the period. The contrast $\Delta$ is therefore estimated from only the active fraction of each period. Dividing by $a$ rescales that active-window estimate back to a whole period.
 
+## Choosing the baseline variation
+
+The SQL that feeds the statistics engine computes a single estimator block with a **fixed** orientation: the first variation is always treated as control and the second as treatment, so it emits $\mu_C$, $\mu_T$, and $\Delta = \mu_T - \mu_C$ together with their joint covariance. That block is computed once and shared by every analysis of the snapshot. An analysis may, however, choose the second variation as its baseline, which requires the opposite contrast $\mu_C - \mu_T$ denominated by the second variation's mean. Rather than recompute the SQL per baseline, the engine reverses the stored block in place (the `reversed` method on the switchback statistics).
+
+Reversal is the fixed linear map that swaps the two arms. Because the treatment mean satisfies $\mu_T = \mu_C + \Delta$, the reversed block is obtained from the stored $(\mu_C, \Delta)$ pair alone:
+
+$$
+\begin{align*}
+\mu_C' &= \mu_T = \mu_C + \Delta, & \mu_T' &= \mu_C, & \Delta' &= -\Delta,
+\end{align*}
+$$
+
+so no new SQL columns are needed. Collecting the reported quantities $(\mu_C, \Delta)$ into a vector, the reversal is the linear map
+
+$$
+\begin{align*}
+\begin{pmatrix} \mu_C' \\ \Delta' \end{pmatrix} = \textbf{R} \begin{pmatrix} \mu_C \\ \Delta \end{pmatrix}, \qquad \textbf{R} = \begin{pmatrix} 1 & 1 \\ 0 & -1 \end{pmatrix},
+\end{align*}
+$$
+
+and the covariance of the reversed block transforms the same way, $\textbf{R}\,\textbf{C}\,\textbf{R}^\top$, where $\textbf{C}$ is the stored $2 \times 2$ covariance of $(\mu_C, \Delta)$. Concretely, with $\textbf{C} = \left(\begin{smallmatrix} v_{CC} & v_{C\Delta} \\ v_{C\Delta} & v_{\Delta\Delta} \end{smallmatrix}\right)$, the reversed variances are $v_{CC}' = v_{CC} + 2 v_{C\Delta} + v_{\Delta\Delta}$, $v_{\Delta\Delta}' = v_{\Delta\Delta}$, and $v_{C\Delta}' = -\left(v_{C\Delta} + v_{\Delta\Delta}\right)$. For a ratio metric the same map is applied independently to the numerator and denominator components, so $\textbf{R}$ becomes the block-diagonal $\operatorname{diag}(\textbf{R}, \textbf{R})$ acting on the stored $4 \times 4$ covariance of $(\mu_{M,C}, \Delta_M, \mu_{D,C}, \Delta_D)$.
+
 ## Regression
 
 Here we describe how to estimate the regression coefficients and their covariance for the models used above. We put the models inside a regression framework because: 1) it permits us to use the delta method to estimate the lift; 2) it permits us to use the sandwich estimator to account for clustering. Using any of the models above, we stack the per-unit outcomes and design matrices into the response vector $\boldsymbol{Y}$ and the design matrix $\boldsymbol{X}$. The least squares estimator of $\boldsymbol{\beta}$ is
