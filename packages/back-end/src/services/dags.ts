@@ -1,4 +1,5 @@
 import { DagInterface, DagNode } from "shared/validators";
+import { ApiReqContext } from "back-end/types/api";
 
 export type DagNodeState =
   | { status: "missing" | "queued" | "success" }
@@ -14,6 +15,26 @@ export type DagAction =
   | { type: "start" | "drop" | "retry" | "fail-stalled"; nodeId: string }
   // done: every node is finished (success or not), so the DAG can be closed
   | { type: "done" };
+
+export type DagNodeAction = Exclude<DagAction["type"], "done">;
+
+/** What a node type supplies so the DAG job can run its nodes. */
+export type DagNodeHandler = {
+  // Takes no organization context: the sweep reads every active DAG
+  dangerousGetStates: (
+    targetIds: string[],
+    now: Date,
+  ) => Promise<Map<string, DagNodeState>>;
+  dangerousDropQueued: (targetIds: string[]) => Promise<void>;
+  actions: Record<
+    DagNodeAction,
+    (args: {
+      context: ApiReqContext;
+      dag: DagInterface;
+      node: DagNode;
+    }) => Promise<void>
+  >;
+};
 
 /**
  * Throws unless node IDs are unique, every dependency is a node of the DAG,
