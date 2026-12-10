@@ -20,3 +20,12 @@
     }
   }
 }
+
+// Doubled to outrank .appbox.
+@media (max-width: 479px) {
+  .flush.flush {
+    margin-inline: calc(-1 * var(--page-padding));
+    border-inline: none;
+    border-radius: 0;
+  }
+}

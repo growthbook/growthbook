@@ -2276,6 +2276,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                   title="Fields"
                   description={liveDraftNote}
                   mb="4"
+                  flushOnPhone
                   stickyTop={stickyTop}
                   tabs={
                     <ConfigEnvTabs

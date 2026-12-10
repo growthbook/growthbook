@@ -20,6 +20,7 @@ export default function SectionFrame({
   footnote,
   className,
   bareOnPhone = false,
+  flushOnPhone = false,
   children,
   mt,
   mb,
@@ -39,6 +40,8 @@ export default function SectionFrame({
   className?: string;
   // On a phone, no card: its content takes the page's width.
   bareOnPhone?: boolean;
+  // On a phone, the card spans the window, with no sides of its own.
+  flushOnPhone?: boolean;
   children: ReactNode;
 } & Pick<BoxProps, "mt" | "mb">) {
   const sticky = stickyTop !== undefined;
@@ -64,7 +67,11 @@ export default function SectionFrame({
       py="0"
       mt={mt}
       mb={mb}
-      className={clsx(className, bareOnPhone && styles.bare)}
+      className={clsx(
+        className,
+        bareOnPhone && styles.bare,
+        flushOnPhone && styles.flush,
+      )}
     >
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box
