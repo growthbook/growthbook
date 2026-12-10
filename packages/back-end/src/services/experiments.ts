@@ -274,7 +274,10 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
-import { createDimensionFindingsForUpdate } from "back-end/src/enterprise/services/dimensionFindings";
+import {
+  createDimensionFindingsForUpdate,
+  planDimensionFindingsForUpdate,
+} from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
@@ -2689,29 +2692,29 @@ async function createQueuedSnapshots({
 }): Promise<void> {
   if (!plan.dag) return;
 
-  // The findings document has to exist before a breakdown runner fills it in.
-  const findingsId = await createDimensionFindingsForUpdate({
+  const findings = planDimensionFindingsForUpdate({
     context,
     experimentId: plan.main.snapshot.experiment,
     snapshot: plan.main.snapshot,
     dimensionIds: plan.queuedBreakdowns.map(({ dimension }) => dimension),
   });
   const nodes: DagNode[] = [...plan.dag.nodes];
-  if (findingsId) {
-    // Its target only exists once the findings document does, so it is added
-    // here rather than planned.
+  if (findings) {
     nodes.push({
       id: "cleanup",
       dependsOn: plan.dag.nodes.map((node) => node.id),
       startsWhenDependencies: "finished",
       type: "dimension-findings-cleanup",
-      targetId: findingsId,
+      targetId: findings.id,
       previousTargetIds: [],
       maxAttempts: 1,
     });
   }
-  // Create the DAG before any snapshots that it contains start
+  // Create the DAG before anything it names: a node whose target was never
+  // stored counts as finished, but a target with no DAG is never cleaned up.
   await context.models.dags.create({ status: "active", nodes });
+  // Before the breakdowns, whose runners fill it in
+  if (findings) await createDimensionFindingsForUpdate(context, findings);
   for (const { snapshot: data } of plan.queuedBreakdowns) {
     try {
       await createExperimentSnapshotModel({ context, data });

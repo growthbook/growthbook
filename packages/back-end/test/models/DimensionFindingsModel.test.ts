@@ -104,6 +104,26 @@ describe("DimensionFindingsModel", () => {
     await collection().deleteMany({});
   });
 
+  it("stores a document under an ID generated before it was created", async () => {
+    // The update's DAG is stored first and names the document by this ID.
+    const id = model.generateId();
+
+    await model.create({
+      id,
+      experiment: "exp_1",
+      phase: 0,
+      snapshotId: "snp_main",
+      completedAt: null,
+      settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+      dimensions: { dim_country: getPendingDimensionFindingsEntry() },
+    });
+
+    expect(id).toMatch(/^dfnd_/);
+    expect((await collection().findOne({ snapshotId: "snp_main" }))?.id).toBe(
+      id,
+    );
+  });
+
   describe("prepareDimensionFindingsEntry and promoteDimensionFindingsEntry", () => {
     it("does not touch another organization's document", async () => {
       await seed("dfnd_other", { organization: "org_2" });

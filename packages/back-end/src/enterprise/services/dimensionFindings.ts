@@ -1,6 +1,7 @@
 import {
   DEFAULT_DIMENSION_FINDINGS_SETTINGS,
   DimensionFindingsEntry,
+  DimensionFindingsInterface,
   getDimensionFindingRows,
   getHealthSettings,
   getPendingDimensionFindingsEntry,
@@ -120,7 +121,23 @@ function getDimensionFindingsTarget(
   return { sourceSnapshotId, dimensionId };
 }
 
-export async function createDimensionFindingsForUpdate({
+export type PlannedDimensionFindings = Pick<
+  DimensionFindingsInterface,
+  | "id"
+  | "experiment"
+  | "phase"
+  | "snapshotId"
+  | "completedAt"
+  | "settings"
+  | "dimensions"
+>;
+
+/**
+ * The findings document an update will store, or null when it gets none. The
+ * ID is set here so that the update's DAG can name the document before it is
+ * stored.
+ */
+export function planDimensionFindingsForUpdate({
   context,
   experimentId,
   snapshot,
@@ -131,8 +148,8 @@ export async function createDimensionFindingsForUpdate({
   snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase"> &
     Partial<Pick<ExperimentSnapshotInterface, "analyses">>;
   dimensionIds: string[];
-}): Promise<string | null> {
-  // Checked first: create() throws synchronously without the feature.
+}): PlannedDimensionFindings | null {
+  // Checked first: the model throws synchronously without the feature.
   if (!context.hasPremiumFeature("dimension-findings")) return null;
 
   const differenceType =
@@ -157,25 +174,35 @@ export async function createDimensionFindingsForUpdate({
     safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
   );
 
+  return {
+    id: context.models.dimensionFindings.generateId(),
+    experiment: experimentId,
+    phase: snapshot.phase,
+    snapshotId: snapshot.id,
+    // Set when the update stops producing entries; see markComplete.
+    completedAt: null,
+    settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+    dimensions,
+  };
+}
+
+export async function createDimensionFindingsForUpdate(
+  context: Context,
+  findings: PlannedDimensionFindings,
+): Promise<void> {
   try {
-    const doc = await context.models.dimensionFindings.create({
-      experiment: experimentId,
-      phase: snapshot.phase,
-      snapshotId: snapshot.id,
-      // Set when the update stops producing entries; see markComplete.
-      completedAt: null,
-      settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
-      dimensions,
-    });
-    return doc.id;
+    await context.models.dimensionFindings.create(findings);
   } catch (e) {
     // No document means the update was not checked for dimension findings, which must not
     // stop it from queueing its breakdowns.
     logger.error(
-      { err: e, experimentId, snapshotId: snapshot.id },
+      {
+        err: e,
+        experimentId: findings.experiment,
+        snapshotId: findings.snapshotId,
+      },
       "Failed to create the dimension findings of an Overall Results update",
     );
-    return null;
   }
 }
 

@@ -7,6 +7,7 @@ import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import { logger } from "back-end/src/util/logger";
 import {
   createDimensionFindingsForUpdate,
+  planDimensionFindingsForUpdate,
   getDimensionFindingRowsArgs,
   markDimensionFindingsFailedForBreakdown,
   writeDimensionFindingsForBreakdown,
@@ -91,6 +92,7 @@ function makeMainSnapshot(results = [resultDimension("")]) {
 
 function makeContext({ premium = true } = {}) {
   const create = jest.fn().mockResolvedValue({ id: "dfnd_1" });
+  const generateId = jest.fn(() => "dfnd_1");
   const getBySnapshotId = jest.fn();
   const prepareDimensionFindingsEntry = jest.fn();
   const markDimensionFindingsFailed = jest.fn();
@@ -100,6 +102,7 @@ function makeContext({ premium = true } = {}) {
     models: {
       dimensionFindings: {
         create,
+        generateId,
         getBySnapshotId,
         prepareDimensionFindingsEntry,
         markDimensionFindingsFailed,
@@ -233,48 +236,46 @@ describe("getDimensionFindingRowsArgs", () => {
   });
 });
 
-describe("createDimensionFindingsForUpdate", () => {
+describe("planDimensionFindingsForUpdate", () => {
   const args = {
     experimentId: "exp_1",
     snapshot: { id: "snp_main", phase: 2 },
     dimensionIds: ["dim_a", "dim_b"],
   };
 
-  it("creates nothing without the feature", async () => {
-    const { context, create } = makeContext({ premium: false });
+  it("plans nothing without the feature", () => {
+    const { context } = makeContext({ premium: false });
 
-    await createDimensionFindingsForUpdate({ context, ...args });
-
-    expect(create).not.toHaveBeenCalled();
+    expect(planDimensionFindingsForUpdate({ context, ...args })).toBeNull();
   });
 
-  it("creates nothing when the main analysis is not relative", async () => {
-    const { context, create } = makeContext();
+  it("plans nothing when the main analysis is not relative", () => {
+    const { context } = makeContext();
 
-    await createDimensionFindingsForUpdate({
-      context,
-      ...args,
-      snapshot: {
-        ...args.snapshot,
-        analyses: [
-          { settings: { differenceType: "absolute" } },
-        ] as unknown as ExperimentSnapshotInterface["analyses"],
-      },
-    });
-
-    expect(create).not.toHaveBeenCalled();
+    expect(
+      planDimensionFindingsForUpdate({
+        context,
+        ...args,
+        snapshot: {
+          ...args.snapshot,
+          analyses: [
+            { settings: { differenceType: "absolute" } },
+          ] as unknown as ExperimentSnapshotInterface["analyses"],
+        },
+      }),
+    ).toBeNull();
   });
 
-  it("leaves out dimension ids that cannot be a document key", async () => {
-    const { context, create } = makeContext();
+  it("leaves out dimension ids that cannot be a document key", () => {
+    const { context } = makeContext();
 
-    await createDimensionFindingsForUpdate({
+    const planned = planDimensionFindingsForUpdate({
       context,
       ...args,
       dimensionIds: ["dim_a", "a.b", "$where", "__proto__", ""],
     });
 
-    expect(Object.keys(create.mock.calls[0][0].dimensions)).toEqual(["dim_a"]);
+    expect(Object.keys(planned?.dimensions ?? {})).toEqual(["dim_a"]);
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -285,26 +286,23 @@ describe("createDimensionFindingsForUpdate", () => {
     );
   });
 
-  it("creates nothing when every dimension id is unsafe", async () => {
-    const { context, create } = makeContext();
+  it("plans nothing when every dimension id is unsafe", () => {
+    const { context } = makeContext();
 
-    await createDimensionFindingsForUpdate({
-      context,
-      ...args,
-      dimensionIds: ["a.b", "$where"],
-    });
-
-    expect(create).not.toHaveBeenCalled();
+    expect(
+      planDimensionFindingsForUpdate({
+        context,
+        ...args,
+        dimensionIds: ["a.b", "$where"],
+      }),
+    ).toBeNull();
   });
 
-  it("creates the document with a pending entry per dimension, and returns its ID", async () => {
-    const { context, create } = makeContext();
+  it("plans the document under its own ID, with a pending entry per dimension", () => {
+    const { context } = makeContext();
 
-    expect(await createDimensionFindingsForUpdate({ context, ...args })).toBe(
-      "dfnd_1",
-    );
-
-    expect(create).toHaveBeenCalledWith({
+    expect(planDimensionFindingsForUpdate({ context, ...args })).toEqual({
+      id: "dfnd_1",
       experiment: "exp_1",
       phase: 2,
       snapshotId: "snp_main",
@@ -326,14 +324,34 @@ describe("createDimensionFindingsForUpdate", () => {
       },
     });
   });
+});
+
+describe("createDimensionFindingsForUpdate", () => {
+  const findings = {
+    id: "dfnd_1",
+    experiment: "exp_1",
+    phase: 2,
+    snapshotId: "snp_main",
+    completedAt: null,
+    settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+    dimensions: {},
+  };
+
+  it("stores the planned document under its planned ID", async () => {
+    const { context, create } = makeContext();
+
+    await createDimensionFindingsForUpdate(context, findings);
+
+    expect(create).toHaveBeenCalledWith(findings);
+  });
 
   it("logs and swallows a create that rejects", async () => {
     const { context, create } = makeContext();
     create.mockRejectedValue(new Error("mongo is down"));
 
     await expect(
-      createDimensionFindingsForUpdate({ context, ...args }),
-    ).resolves.toBeNull();
+      createDimensionFindingsForUpdate(context, findings),
+    ).resolves.toBeUndefined();
     expect(logger.error).toHaveBeenCalled();
   });
 
@@ -346,8 +364,8 @@ describe("createDimensionFindingsForUpdate", () => {
     });
 
     await expect(
-      createDimensionFindingsForUpdate({ context, ...args }),
-    ).resolves.toBeNull();
+      createDimensionFindingsForUpdate(context, findings),
+    ).resolves.toBeUndefined();
     expect(logger.error).toHaveBeenCalled();
   });
 });

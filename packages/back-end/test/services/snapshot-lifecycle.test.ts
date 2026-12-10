@@ -179,6 +179,7 @@ function makeContext(): ApiReqContext {
       },
       dimensionFindings: {
         create: jest.fn().mockResolvedValue({ id: "dfnd_123" }),
+        generateId: jest.fn(() => "dfnd_123"),
         deleteBySnapshotIds: jest.fn().mockResolvedValue(undefined),
       },
     },
@@ -815,6 +816,8 @@ describe("snapshot lifecycle", () => {
             ([{ data }]) => data.status,
           ),
         ).toEqual(["running"]);
+        // Nothing would ever complete findings that no DAG names
+        expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
       });
 
@@ -845,7 +848,7 @@ describe("snapshot lifecycle", () => {
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
       });
 
-      it("records the planned dimensions before the DAG and the breakdowns", async () => {
+      it("records the planned dimensions after the DAG and before the breakdowns", async () => {
         const context = makeContext();
         const plan = updatePlan();
 
@@ -853,6 +856,7 @@ describe("snapshot lifecycle", () => {
 
         const create = context.models.dimensionFindings.create as jest.Mock;
         expect(create).toHaveBeenCalledWith({
+          id: "dfnd_123",
           experiment: "exp_123",
           phase: plan.main.snapshot.phase,
           snapshotId: plan.main.snapshot.id,
@@ -863,10 +867,9 @@ describe("snapshot lifecycle", () => {
             dim_b: getPendingDimensionFindingsEntry(),
           },
         });
-        // The DAG's cleanup node targets the findings document
-        expect(create.mock.invocationCallOrder[0]).toBeLessThan(
+        expect(
           (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
-        );
+        ).toBeLessThan(create.mock.invocationCallOrder[0]);
         expect(create.mock.invocationCallOrder[0]).toBeLessThan(
           createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
         );

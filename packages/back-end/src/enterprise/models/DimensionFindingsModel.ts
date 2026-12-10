@@ -49,6 +49,11 @@ const BaseClass = MakeModelClass({
 });
 
 export class DimensionFindingsModel extends BaseClass {
+  // An update's DAG names its findings document before the document is stored.
+  public generateId(): string {
+    return this._generateId();
+  }
+
   public async getBySnapshotId(
     snapshotId: string,
   ): Promise<DimensionFindingsInterface | null> {
