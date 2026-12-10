@@ -88,6 +88,21 @@
   font-size: 0.9em;
 }
 
+.clickable {
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline dotted;
+  }
+}
+
+// The full value of a cut-off cell; long values wrap instead of scrolling
+.cellPopover {
+  max-width: min(92vw, 480px);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
 .null {
   font-style: italic;
   color: var(--color-text-low);

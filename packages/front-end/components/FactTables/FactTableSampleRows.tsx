@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
 import {
@@ -15,6 +15,10 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
+import { useIsOverflowingAxis } from "@/hooks/useIsOverflowing";
+import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import styles from "./FactTableSampleRows.module.scss";
 
 // e.g. "Oct 1, 07:00"; the year and seconds are in the tooltip
@@ -27,8 +31,8 @@ const shortTimestamp = new Intl.DateTimeFormat(undefined, {
 });
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/;
 
-// Fixed-width, truncated cells so every column reads at a glance; the
-// full value is in the tooltip
+// Fixed-width, truncated cells so every column reads at a glance; a cut-off
+// value opens in full, with a copy button, on a click or Enter
 function renderSampleCell(key: string, value: unknown) {
   if ((value ?? null) === null) {
     return <span className={`${styles.cell} ${styles.null}`}>NULL</span>;
@@ -44,10 +48,57 @@ function renderSampleCell(key: string, value: unknown) {
     typeof value === "string" && TIMESTAMP_RE.test(value)
       ? parseWarehouseDate(value)
       : null;
+  if (when && !isNaN(when.getTime())) {
+    return (
+      <Tooltip content={text}>
+        <span className={styles.cell} tabIndex={0}>
+          {shortTimestamp.format(when)}
+        </span>
+      </Tooltip>
+    );
+  }
+  return <TruncatedCell text={text} />;
+}
+
+// Click, Enter, or Space on a cut-off value shows all of it with a copy button
+function TruncatedCell({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const truncated = useIsOverflowingAxis(ref, "x", true, text);
+  const [open, setOpen] = useState(false);
   return (
-    <span className={styles.cell} title={text}>
-      {when && !isNaN(when.getTime()) ? shortTimestamp.format(when) : text}
-    </span>
+    <Popover
+      open={open && truncated}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="start"
+      trigger={
+        <span
+          ref={ref}
+          className={
+            truncated ? `${styles.cell} ${styles.clickable}` : styles.cell
+          }
+          role={truncated ? "button" : undefined}
+          tabIndex={truncated ? 0 : undefined}
+          aria-label={truncated ? `Show full value: ${text}` : undefined}
+          onKeyDown={
+            truncated
+              ? (e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  setOpen(true);
+                }
+              : undefined
+          }
+        >
+          {text}
+        </span>
+      }
+      content={
+        <Box className={styles.cellPopover}>
+          <CopyableValue value={text} />
+        </Box>
+      }
+    />
   );
 }
 
