@@ -27,6 +27,13 @@ jobs:
     outputs:
       short_sha: ${{ steps.sha.outputs.short }}
     steps:
+      # The deploy role only trusts main; fail before retagging :latest rather than at AWS sign-in.
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Rollback from main; the AWS deploy role only trusts main."
+          exit 1
+
       # Deploy tags images with the first 7 chars of the SHA, so trim the input
       # to match — a pasted full SHA would otherwise point at a tag never built.
       - name: Normalize SHA to 7 chars
@@ -48,17 +55,27 @@ jobs:
         run: |
           docker buildx imagetools create -t growthbook/growthbook:latest growthbook/growthbook:git-${{ steps.sha.outputs.short }}
 
-  # Deploy the back-end for GrowthBook Cloud
+  # Deploy the back-end for GrowthBook Cloud. One job per service, like deploy.yml,
+  # so each rollout gets its own AWS session instead of sharing one across three waits.
   prod:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     needs: [docker]
     if: ${{ github.repository == 'growthbook/growthbook' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { service: prod-api, container: api }
+          - { service: prod-api-jobs, container: api-jobs }
+          - { service: prod-api-python, container: api-python }
     steps:
       - name: Configure AWS credentials for GrowthBook Cloud
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Login to Amazon ECR
@@ -67,47 +84,19 @@ jobs:
 
       # Services pin the git-<sha> tag, so re-tagging :latest no longer rolls
       # anything back — point each service's task def at the target git-<sha>.
-      - name: Render API task definition
-        id: taskdef-api
+      - name: Render task definition
+        id: taskdef
         uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
         with:
-          task-definition-family: prod-api
-          container-name: api
+          task-definition-family: ${{ matrix.service }}
+          container-name: ${{ matrix.container }}
           image: ${{ steps.login-ecr-prod.outputs.registry }}/growthbook:git-${{ needs.docker.outputs.short_sha }}
-      - name: Deploy ECS for GrowthBook Cloud API
-        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
-        with:
-          task-definition: ${{ steps.taskdef-api.outputs.task-definition }}
-          service: prod-api
-          cluster: prod-api
-          wait-for-service-stability: true
 
-      - name: Render Python task definition
-        id: taskdef-python
-        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
-        with:
-          task-definition-family: prod-api-python
-          container-name: api-python
-          image: ${{ steps.login-ecr-prod.outputs.registry }}/growthbook:git-${{ needs.docker.outputs.short_sha }}
-      - name: Deploy ECS for GrowthBook Cloud Python
+      - name: Deploy to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
         with:
-          task-definition: ${{ steps.taskdef-python.outputs.task-definition }}
-          service: prod-api-python
-          cluster: prod-api-python
+          task-definition: ${{ steps.taskdef.outputs.task-definition }}
+          service: ${{ matrix.service }}
+          cluster: ${{ matrix.service }}
           wait-for-service-stability: true
-
-      - name: Render Jobs task definition
-        id: taskdef-jobs
-        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
-        with:
-          task-definition-family: prod-api-jobs
-          container-name: api-jobs
-          image: ${{ steps.login-ecr-prod.outputs.registry }}/growthbook:git-${{ needs.docker.outputs.short_sha }}
-      - name: Deploy ECS for GrowthBook Cloud Jobs
-        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
-        with:
-          task-definition: ${{ steps.taskdef-jobs.outputs.task-definition }}
-          service: prod-api-jobs
-          cluster: prod-api-jobs
-          wait-for-service-stability: true
+          wait-for-minutes: 30
