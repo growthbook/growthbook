@@ -409,6 +409,7 @@ function ColumnsTable({
                           <Box flexGrow="1">
                             {col.datatype === "json" && !col.isVirtual ? (
                               <JsonFieldsPanel
+                                factTable={factTable}
                                 column={col}
                                 matching={matchingJsonFields}
                               />
@@ -451,9 +452,11 @@ function ColumnsTable({
 
 // A JSON column's detected sub-fields, or only those the search names
 function JsonFieldsPanel({
+  factTable,
   column,
   matching,
 }: {
+  factTable: FactTableInterface;
   column: ColumnInterface;
   matching: string[];
 }) {
@@ -477,10 +480,21 @@ function JsonFieldsPanel({
       <TableBody>
         {fields.map(([field, data]) => {
           const path = jsonFieldPath(column.column, field);
+          // An identifier or timestamp can be mapped to a sub-field
+          const role = getColumnRole(factTable, path);
           return (
             <TableRow key={field}>
               <TableCell>
-                <span className={styles.mono}>{path}</span>
+                <Flex align="center" gap="2" wrap="wrap">
+                  <span className={styles.mono}>{path}</span>
+                  {role ? (
+                    <Badge
+                      label={role === "identifier" ? "Identifier" : "Timestamp"}
+                      color="violet"
+                      variant="soft"
+                    />
+                  ) : null}
+                </Flex>
               </TableCell>
               <TableCell>{data.datatype || "unknown"}</TableCell>
               <TableCell>
