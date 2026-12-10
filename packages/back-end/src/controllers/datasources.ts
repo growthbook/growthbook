@@ -2,7 +2,6 @@ import { hasSuperAdminPermission } from "shared/permissions";
 import { Response } from "express";
 import cloneDeep from "lodash/cloneDeep";
 import pick from "lodash/pick";
-import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import {
@@ -14,7 +13,6 @@ import {
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
 } from "shared/util";
-import { syncExposureDimensionSettingsWithSavedValues } from "shared/experiments";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   getPipelineValidationCreateTableQuery,
@@ -111,6 +109,7 @@ import {
   getDimensionSlicesById,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
+import { syncDimensionSettingsWithSavedValues } from "back-end/src/services/dimensions";
 import { logger } from "back-end/src/util/logger";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -1404,28 +1403,12 @@ export async function updateExposureQuery(
     ...pick(updates, ["dimensions", "dimensionSlicesId", "dimensionMetadata"]),
   };
   copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
-  // Unconfirmed settings follow saved values on their own
-  if (copy.settings.exposureDimensionSettingsConfirmed) {
-    const synced = syncExposureDimensionSettingsWithSavedValues({
-      settings: copy.settings,
-      previous: exposureQuery,
-      updated: updatedExposureQuery,
-    });
-    // The flags apply to every query on the data source, so changing them
-    // needs more than access to this query.
-    if (
-      !isEqual(
-        synced.exposureDimensionSettings,
-        copy.settings.exposureDimensionSettings ?? [],
-      ) &&
-      !context.permissions.canUpdateDataSourceSettings(dataSource)
-    ) {
-      context.permissions.throwPermissionError();
-    }
-    copy.settings.exposureDimensionSettings = synced.exposureDimensionSettings;
-    updatedExposureQuery.postStratificationDimensions =
-      synced.postStratificationDimensions;
-  }
+  syncDimensionSettingsWithSavedValues({
+    context,
+    datasource: dataSource,
+    settings: copy.settings,
+    previous: exposureQuery,
+  });
 
   try {
     const updates: Partial<DataSourceInterface> = {

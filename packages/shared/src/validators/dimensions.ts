@@ -16,6 +16,120 @@ export const dimensionTimingValidator = z.enum([
 ]);
 export type DimensionTiming = z.infer<typeof dimensionTimingValidator>;
 
+// A pre-compute flag from the Dimensions list: `exp:<column>` for an
+// assignment query column, or a SQL dimension's id.
+export const dimensionConfigSettingValidator = z
+  .object({ dimension: z.string(), precompute: z.boolean() })
+  .strict();
+export type DimensionConfigSetting = z.infer<
+  typeof dimensionConfigSettingValidator
+>;
+
+export const putDimensionConfigBodyValidator = z
+  .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
+  .strict();
+
+// Names where a dimension's values live, so another kind of dimension source
+// can reuse the values endpoints.
+export const dimensionValuesSourceValidator = z
+  .object({ type: z.literal("exposureQuery"), id: z.string() })
+  .strict();
+export type DimensionValuesSource = z.infer<
+  typeof dimensionValuesSourceValidator
+>;
+
+// Must match the dimension-slices query's per-dimension limit
+export const MAX_DIMENSION_VALUES = 20;
+
+export const dimensionValuesModeValidator = z.enum(["topValues", "custom"]);
+export type DimensionValuesMode = z.infer<typeof dimensionValuesModeValidator>;
+
+// A finished refresh to save to the query's Top Values dimensions along with
+// the update. Refreshes are only saved this way.
+const dimensionValuesRunIdValidator = z.string();
+
+export const dimensionValuesUpdateValidator = z.discriminatedUnion("mode", [
+  z
+    .object({
+      source: dimensionValuesSourceValidator,
+      dimension: z.string(),
+      mode: z.literal("topValues"),
+      run: dimensionValuesRunIdValidator.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      source: dimensionValuesSourceValidator,
+      dimension: z.string(),
+      mode: z.literal("custom"),
+      // "" is a value the warehouse can return, so it's allowed here
+      values: z.array(z.string()).min(1).max(MAX_DIMENSION_VALUES),
+      run: dimensionValuesRunIdValidator.optional(),
+    })
+    .strict(),
+]);
+export type DimensionValuesUpdate = z.infer<
+  typeof dimensionValuesUpdateValidator
+>;
+
+export const putDimensionValuesBodyValidator = z
+  .object({ updates: z.array(dimensionValuesUpdateValidator).min(1) })
+  .strict();
+
+export const postDimensionValuesRefreshBodyValidator = z
+  .object({ source: dimensionValuesSourceValidator })
+  .strict();
+
+export const getDimensionValuesQueryValidator = z
+  .object({ query: z.string().optional(), dimension: z.string().optional() })
+  .strict();
+
+export type DimensionValuesRunStatus = "running" | "succeeded" | "failed";
+
+// A column's traffic from one values run
+export type DimensionValuesTraffic = {
+  topValues: { value: string; share: number }[];
+  // How many values the column has in all, or null for older runs
+  totalValues: number | null;
+};
+
+export type DimensionValuesEntry = {
+  // Dimension key, `exp:<column>`
+  dimension: string;
+  column: string;
+  mode: DimensionValuesMode;
+  values: string[];
+  // From the run the saved values came from
+  traffic: DimensionValuesTraffic | null;
+  // From the latest run when it finished but hasn't been saved
+  pendingTraffic: DimensionValuesTraffic | null;
+};
+
+export type DimensionValuesQuery = {
+  source: DimensionValuesSource;
+  name: string;
+  identifierTypes: string[];
+  // When the run the saved values came from started
+  lastUpdated: Date | null;
+  // The most recent values run, whether or not it was applied
+  latestRun: {
+    id: string;
+    status: DimensionValuesRunStatus;
+    error: string;
+    runStarted: Date;
+    // Whether the query's values came from this run
+    saved: boolean;
+    // Dimension keys whose Top Values saving the run would change
+    changedDimensions: string[];
+  } | null;
+  dimensions: DimensionValuesEntry[];
+};
+
+export type GetDimensionValuesResponse = {
+  status: 200;
+  queries: DimensionValuesQuery[];
+};
+
 const DIMENSION_NULL_LABEL_DESCRIPTION =
   "Label used in experiment results for units with no dimension value. Leave empty to use the default null label.";
 

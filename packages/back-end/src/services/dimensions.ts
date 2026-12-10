@@ -1,21 +1,37 @@
-import { isEqual } from "lodash";
+import { cloneDeep, isEqual } from "lodash";
 import {
   Dimension,
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
-import { resolveAnalysisIdentifierType } from "shared/util";
+import {
+  getExposureQueryIdentifierTypes,
+  getSavedQueriesSharingId,
+  isEventForwarderManaged,
+  resolveAnalysisIdentifierType,
+} from "shared/util";
 import {
   ExperimentInterface,
   ExposureDimensionsForSnapshot,
+  DimensionConfigSetting,
+  DimensionValuesQuery,
+  DimensionValuesRunStatus,
+  DimensionValuesTraffic,
+  DimensionValuesUpdate,
   dimensionTimingValidator,
 } from "shared/validators";
 import {
+  applyDimensionConfigChanges,
+  countPrecomputedSqlDimensions,
+  getColumnsWithValues,
   DEFAULT_DIMENSION_TIMING,
+  DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
+  getExperimentDimensionKey,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
   parseDimensionId,
+  syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import {
@@ -24,8 +40,15 @@ import {
   PRECOMPUTED_DIMENSION_PREFIX,
 } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface } from "shared/types/datasource";
-import { DimensionInterface } from "shared/types/dimension";
+import {
+  DataSourceInterface,
+  DataSourceSettings,
+  ExposureQuery,
+} from "shared/types/datasource";
+import {
+  DimensionInterface,
+  DimensionSlicesInterface,
+} from "shared/types/dimension";
 import {
   DimensionForSnapshot,
   ExperimentSnapshotSettings,
@@ -33,10 +56,21 @@ import {
   SnapshotType,
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
+import { ApiReqContext } from "back-end/types/api";
 import {
+  canReadDimension,
   findDimensionsByOrganization,
   findDimensionsByIds,
+  findDimensionsByDataSource,
+  updateDimension,
 } from "back-end/src/models/DimensionModel";
+import { updateDataSource } from "back-end/src/models/DataSourceModel";
+import { getQueriesByIds } from "back-end/src/models/QueryModel";
+import {
+  getDimensionSlicesByIds,
+  getLatestDimensionSlicesByQuery,
+} from "back-end/src/models/DimensionSlicesModel";
+import { BadRequestError } from "back-end/src/util/errors";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import {
@@ -761,4 +795,521 @@ export async function validateDimensionBeforeSave(
   if (error) {
     throw new Error(`Dimension SQL is invalid: ${error}`);
   }
+}
+
+// Saves pre-compute flags from the Dimensions list. Keys are `exp:<column>` for
+// assignment query columns and the id for SQL dimensions. Everything is checked
+// before anything is written, so a rejected save leaves both collections as
+// they were.
+export async function saveDimensionConfig(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimensionSettings: DimensionConfigSetting[],
+): Promise<void> {
+  const isExposureDimension = (s: DimensionConfigSetting) =>
+    parseDimensionId(s.dimension).kind === "experiment";
+  const exposureDimensionSettings =
+    dimensionSettings.filter(isExposureDimension);
+  const sqlSettings = new Map(
+    dimensionSettings
+      .filter((s) => !isExposureDimension(s))
+      .map((s) => [s.dimension, s.precompute]),
+  );
+
+  const sqlDimensions = await findDimensionsByDataSource(
+    datasource.id,
+    context.org.id,
+  );
+  const readableIds = new Set([datasource.id]);
+  const sqlUpdates = [...sqlSettings].flatMap(([id, precompute]) => {
+    const dimension = sqlDimensions.find((d) => d.id === id);
+    // Hidden dimensions get the same error as missing ones
+    if (!dimension || !canReadDimension(context, dimension, readableIds)) {
+      throw new BadRequestError(`Unknown dimension: ${id}`);
+    }
+    if (!!dimension.precompute === precompute) return [];
+    if (dimension.managedBy) {
+      throw new BadRequestError(
+        `${dimension.name} is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"} and can't be changed here`,
+      );
+    }
+    if (!context.permissions.canUpdateDimension(dimension, dimension)) {
+      context.permissions.throwPermissionError();
+    }
+    return [{ dimension, precompute }];
+  });
+  const turnedOn = sqlUpdates.filter((u) => u.precompute);
+  if (
+    turnedOn.length &&
+    !datasourceHasWritablePipeline({ context, datasource })
+  ) {
+    throw new BadRequestError(
+      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
+    );
+  }
+  // Counted on the result of the whole save, so turning on several at once
+  // can't pass the cap. Turning dimensions off never fails, even where an
+  // identifier type is already over it.
+  const counts = countPrecomputedSqlDimensions(
+    sqlDimensions.map((d) => ({
+      ...d,
+      precompute: sqlSettings.get(d.id) ?? d.precompute,
+    })),
+  );
+  if (
+    turnedOn.some(
+      ({ dimension }) =>
+        (counts.get(dimension.userIdType) ?? 0) >
+        MAX_PRECOMPUTED_UNIT_DIMENSIONS,
+    )
+  ) {
+    throw new BadRequestError(
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
+    );
+  }
+
+  let changes: DimensionConfigChange[] = [];
+  let settings = datasource.settings;
+  if (exposureDimensionSettings.length) {
+    if (!context.permissions.canUpdateDataSourceSettings(datasource)) {
+      context.permissions.throwPermissionError();
+    }
+    try {
+      ({ settings, changes } = applyDimensionConfigChanges(
+        datasource.settings,
+        exposureDimensionSettings,
+      ));
+    } catch (e) {
+      throw new BadRequestError(e.message);
+    }
+    const saved = datasource.settings?.queries?.exposure ?? [];
+    // Without incremental refresh, only the queries with values pre-compute
+    // a column, so one with no values anywhere would never run
+    const hasIncrementalRefresh =
+      datasource.settings.pipelineSettings?.mode === "incremental" &&
+      datasourceHasWritablePipeline({ context, datasource });
+    if (
+      !hasIncrementalRefresh &&
+      changes.some((c) => {
+        const parsed = parseDimensionId(c.dimension);
+        return (
+          c.precompute &&
+          parsed.kind === "experiment" &&
+          !saved.some((q) => getColumnsWithValues(q).has(parsed.column))
+        );
+      })
+    ) {
+      throw new BadRequestError(
+        "Pre-computing a dimension without values requires a Data Source with incremental refresh enabled",
+      );
+    }
+    const changedQueryIds = new Set(
+      changes.flatMap((c) => c.postStratificationExposureQueryIds),
+    );
+    if (
+      [...changedQueryIds]
+        .flatMap((id) => getSavedQueriesSharingId(saved, id))
+        .some((q) => !context.permissions.canUpdateExposureQuery(q, datasource))
+    ) {
+      context.permissions.throwPermissionError();
+    }
+  }
+
+  if (changes.length) {
+    await updateDataSource(
+      context,
+      datasource,
+      { settings, dateUpdated: new Date() },
+      // Only dimension settings change, never the queries' SQL
+      { skipExposureQueryValidation: true },
+    );
+  }
+  for (const { dimension, precompute } of sqlUpdates) {
+    await updateDimension(context, dimension, { precompute });
+  }
+}
+
+function assertCanUpdateExposureQuery(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  exposureQueryId: string,
+): void {
+  if (
+    getSavedQueriesSharingId(
+      datasource.settings?.queries?.exposure ?? [],
+      exposureQueryId,
+    ).some((q) => !context.permissions.canUpdateExposureQuery(q, datasource))
+  ) {
+    context.permissions.throwPermissionError();
+  }
+}
+
+// For save paths that write values. Once a Data Source's settings are
+// confirmed, a column that gets its first values is post-stratified if it's
+// pre-computed, and pre-computed if it has no setting yet. Mutates
+// `settings`, which holds the query as updated.
+export function syncDimensionSettingsWithSavedValues({
+  context,
+  datasource,
+  settings,
+  previous,
+  checkPermissions = true,
+}: {
+  context: ReqContext | ApiReqContext;
+  datasource: DataSourceInterface;
+  settings: DataSourceSettings;
+  previous: ExposureQuery;
+  checkPermissions?: boolean;
+}): void {
+  // Unconfirmed settings follow saved values on their own
+  if (!settings.exposureDimensionSettingsConfirmed) return;
+  const updated = settings.queries?.exposure?.find((q) => q.id === previous.id);
+  if (!updated) return;
+  const synced = syncExposureDimensionSettingsWithSavedValues({
+    settings,
+    previous,
+    updated,
+  });
+  // The flags apply to every query on the Data Source, so changing them needs
+  // more than access to this query.
+  if (
+    checkPermissions &&
+    !isEqual(
+      synced.exposureDimensionSettings,
+      settings.exposureDimensionSettings ?? [],
+    ) &&
+    !context.permissions.canUpdateDataSourceSettings(datasource)
+  ) {
+    context.permissions.throwPermissionError();
+  }
+  settings.exposureDimensionSettings = synced.exposureDimensionSettings;
+  updated.postStratificationDimensions = synced.postStratificationDimensions;
+}
+
+// How long a run may go without a sign of life before it counts as failed
+const DIMENSION_VALUES_RUN_GRACE_MS = 2 * 60 * 1000;
+
+function getDimensionValuesRunStatus(
+  run: Pick<
+    DimensionSlicesInterface,
+    "queries" | "error" | "results" | "cancelledAt"
+  >,
+): DimensionValuesRunStatus {
+  if (run.error || run.cancelledAt) return "failed";
+  if (run.queries.some((q) => q.status === "running" || q.status === "queued"))
+    return "running";
+  // A cancelled run keeps no queries and no results
+  if (!run.queries.length || run.queries.some((q) => q.status === "failed"))
+    return "failed";
+  return "succeeded";
+}
+
+// A run's stored statuses only move while the runner that started it is
+// alive, so a run whose server stopped would read as running forever. Its
+// queries are failed by the stale-query job, so those decide instead.
+export async function getDimensionValuesRunStatuses(
+  context: ReqContext,
+  runs: DimensionSlicesInterface[],
+): Promise<Map<string, DimensionValuesRunStatus>> {
+  const now = Date.now();
+  const recent = (date: Date | undefined) =>
+    !!date && now - new Date(date).getTime() < DIMENSION_VALUES_RUN_GRACE_MS;
+  const statuses = new Map(
+    runs.map((r) => {
+      // Just created: its queries are still being started
+      if (
+        !r.queries.length &&
+        !r.error &&
+        !r.cancelledAt &&
+        recent(r.runStarted)
+      ) {
+        return [r.id, "running" as const];
+      }
+      return [r.id, getDimensionValuesRunStatus(r)];
+    }),
+  );
+  const running = runs.filter(
+    (r) => r.queries.length && statuses.get(r.id) === "running",
+  );
+  if (!running.length) return statuses;
+  const queries = new Map(
+    (
+      await getQueriesByIds(
+        context,
+        running.flatMap((r) => r.queries.map((q) => q.query)),
+        false,
+      )
+    ).map((q) => [q.id, q]),
+  );
+  for (const run of running) {
+    const alive = run.queries.some((pointer) => {
+      const query = queries.get(pointer.query);
+      if (!query) return false;
+      if (query.status === "running" || query.status === "queued") return true;
+      // Finished, and its runner may still be saving the results
+      return recent(query.finishedAt);
+    });
+    if (!alive) statuses.set(run.id, "failed");
+  }
+  return statuses;
+}
+
+function setDimensionValues(
+  query: ExposureQuery,
+  column: string,
+  values: string[],
+  custom: boolean,
+): boolean {
+  const metadata = [...(query.dimensionMetadata ?? [])];
+  const index = metadata.findIndex((m) => m.dimension === column);
+  const existing = index === -1 ? null : metadata[index];
+  if (
+    existing &&
+    isEqual(existing.specifiedSlices ?? [], values) &&
+    !!existing.customSlices === custom
+  ) {
+    return false;
+  }
+  const entry = {
+    ...existing,
+    dimension: column,
+    specifiedSlices: values,
+    customSlices: custom,
+  };
+  if (index === -1) metadata.push(entry);
+  else metadata[index] = entry;
+  query.dimensionMetadata = metadata;
+  return true;
+}
+
+function getColumnFromKey(dimension: string): string {
+  const parsed = parseDimensionId(dimension);
+  if (parsed.kind !== "experiment" || parsed.precomputed) {
+    throw new BadRequestError(`Unknown dimension: ${dimension}`);
+  }
+  return parsed.column;
+}
+
+// Event Forwarder rejects any change to the queries it manages
+function findEditableExposureQuery(
+  settings: DataSourceSettings,
+  id: string,
+): ExposureQuery {
+  const query = settings.queries?.exposure?.find((q) => q.id === id);
+  if (!query) throw new BadRequestError(`Unknown assignment query: ${id}`);
+  if (isEventForwarderManaged(query)) {
+    throw new BadRequestError(
+      `${query.name} is managed by Event Forwarder, so its values can't be changed`,
+    );
+  }
+  return query;
+}
+
+export async function getDimensionValues(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  filters: { query?: string; dimension?: string },
+): Promise<DimensionValuesQuery[]> {
+  const column = filters.dimension ? getColumnFromKey(filters.dimension) : null;
+  const exposureQueries = (datasource.settings?.queries?.exposure ?? []).filter(
+    (q) =>
+      (!filters.query || q.id === filters.query) &&
+      (column === null || (q.dimensions ?? []).includes(column)),
+  );
+  const [appliedRuns, latestRuns] = await Promise.all([
+    getDimensionSlicesByIds(
+      context.org.id,
+      exposureQueries.flatMap((q) =>
+        q.dimensionSlicesId ? [q.dimensionSlicesId] : [],
+      ),
+    ),
+    getLatestDimensionSlicesByQuery(context.org.id, datasource.id),
+  ]);
+  const statuses = await getDimensionValuesRunStatuses(context, [
+    ...latestRuns.values(),
+  ]);
+
+  return exposureQueries.map((q) => {
+    // A run from another query's id would show the wrong traffic
+    const applied =
+      appliedRuns.find(
+        (r) => r.id === q.dimensionSlicesId && r.exposureQueryId === q.id,
+      ) ?? null;
+    const latest = latestRuns.get(q.id) ?? null;
+    const status = latest ? (statuses.get(latest.id) ?? null) : null;
+    const pending =
+      latest && status === "succeeded" && latest.id !== applied?.id
+        ? latest
+        : null;
+    const columns = (q.dimensions ?? []).filter(
+      (c) => column === null || c === column,
+    );
+    return {
+      source: { type: "exposureQuery", id: q.id },
+      name: q.name,
+      identifierTypes: getExposureQueryIdentifierTypes(q),
+      lastUpdated: applied?.runStarted ?? null,
+      latestRun:
+        latest && status
+          ? {
+              id: latest.id,
+              status,
+              error: latest.error ?? "",
+              runStarted: latest.runStarted,
+              saved: latest.id === applied?.id,
+              changedDimensions: pending
+                ? applyRunToQuery(cloneDeep(q), pending)
+                : [],
+            }
+          : null,
+      dimensions: columns.map((c) => {
+        const metadata = q.dimensionMetadata?.find((m) => m.dimension === c);
+        return {
+          dimension: getExperimentDimensionKey(c),
+          column: c,
+          mode: metadata?.customSlices ? "custom" : "topValues",
+          values: metadata?.specifiedSlices ?? [],
+          traffic: applied ? getColumnTraffic(applied, c) : null,
+          pendingTraffic: pending ? getColumnTraffic(pending, c) : null,
+        };
+      }),
+    };
+  });
+}
+
+function getColumnTraffic(
+  run: DimensionSlicesInterface,
+  column: string,
+): DimensionValuesTraffic {
+  const result = run.results.find((r) => r.dimension === column);
+  return {
+    topValues: (result?.dimensionSlices ?? []).map((s) => ({
+      value: s.name,
+      share: s.percent / 100,
+    })),
+    totalValues: result?.totalValues ?? null,
+  };
+}
+
+// Top Values takes the values from the run the query's values come from: the
+// update's finished refresh when it has one, else the run saved before.
+export async function saveDimensionValues(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  updates: DimensionValuesUpdate[],
+): Promise<void> {
+  const settings = cloneDeep(datasource.settings);
+  const runs = await getDimensionSlicesByIds(context.org.id, [
+    ...(settings.queries?.exposure ?? []).flatMap((q) =>
+      q.dimensionSlicesId ? [q.dimensionSlicesId] : [],
+    ),
+    ...updates.flatMap((u) => (u.run ? [u.run] : [])),
+  ]);
+  const changed = new Map<string, ExposureQuery>();
+  for (const update of updates) {
+    const query = findEditableExposureQuery(settings, update.source.id);
+    const column = getColumnFromKey(update.dimension);
+    if (!(query.dimensions ?? []).includes(column)) {
+      throw new BadRequestError(`${query.name} has no ${column} column`);
+    }
+    const previous = cloneDeep(query);
+    let savedRun = false;
+    if (update.run && update.run !== query.dimensionSlicesId) {
+      const run = runs.find(
+        (r) =>
+          r.id === update.run &&
+          r.datasource === datasource.id &&
+          r.exposureQueryId === query.id,
+      );
+      if (!run) throw new BadRequestError(`Unknown refresh: ${update.run}`);
+      if (getDimensionValuesRunStatus(run) !== "succeeded") {
+        throw new BadRequestError("Only a finished refresh can be saved");
+      }
+      applyRunToQuery(query, run);
+      savedRun = true;
+    }
+    let values: string[];
+    if (update.mode === "custom") {
+      values = [...new Set(update.values)];
+    } else {
+      const run = runs.find(
+        (r) =>
+          r.id === query.dimensionSlicesId && r.exposureQueryId === query.id,
+      );
+      const fromRun = run?.results
+        .find((r) => r.dimension === column)
+        ?.dimensionSlices.map((s) => s.name);
+      // Without a run there is nothing newer than the saved values
+      values =
+        fromRun ??
+        query.dimensionMetadata?.find((m) => m.dimension === column)
+          ?.specifiedSlices ??
+        [];
+    }
+    if (
+      (setDimensionValues(query, column, values, update.mode === "custom") ||
+        savedRun) &&
+      !changed.has(query.id)
+    ) {
+      changed.set(query.id, previous);
+    }
+  }
+  if (!changed.size) return;
+
+  for (const [id, previous] of changed) {
+    assertCanUpdateExposureQuery(context, datasource, id);
+    syncDimensionSettingsWithSavedValues({
+      context,
+      datasource,
+      settings,
+      previous,
+    });
+  }
+  await updateDataSource(
+    context,
+    datasource,
+    { settings, dateUpdated: new Date() },
+    // Only values change, never the queries' SQL
+    { skipExposureQueryValidation: true },
+  );
+}
+
+// Starting a run saves nothing, so it only needs permission to run queries.
+export function assertCanStartDimensionValuesRun(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  exposureQueryId: string,
+): ExposureQuery {
+  const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
+  if (!query.dimensions?.length) {
+    throw new BadRequestError(`${query.name} has no dimension columns`);
+  }
+  if (!context.permissions.canRunHealthQueries(datasource)) {
+    context.permissions.throwPermissionError();
+  }
+  return query;
+}
+
+// Saves a finished run's values to the query's Top Values dimensions and
+// returns the keys of the ones that changed.
+function applyRunToQuery(
+  query: ExposureQuery,
+  run: DimensionSlicesInterface,
+): string[] {
+  const changedDimensions = (query.dimensions ?? []).flatMap((column) => {
+    const metadata = query.dimensionMetadata?.find(
+      (m) => m.dimension === column,
+    );
+    if (metadata?.customSlices) return [];
+    const values = run.results
+      .find((r) => r.dimension === column)
+      ?.dimensionSlices.map((s) => s.name);
+    if (!values?.length) return [];
+    return setDimensionValues(query, column, values, false)
+      ? [getExperimentDimensionKey(column)]
+      : [];
+  });
+  // Custom lists show this run's shares too
+  query.dimensionSlicesId = run.id;
+  return changedDimensions;
 }

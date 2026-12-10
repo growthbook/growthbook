@@ -28,10 +28,15 @@ const dimensionSlicesSchema = new mongoose.Schema({
           percent: Number,
         },
       ],
+      totalValues: Number,
     },
   ],
   error: String,
+  cancelledAt: Date,
 });
+
+// Matches and sorts the latest-run-per-query lookup
+dimensionSlicesSchema.index({ organization: 1, datasource: 1, runStarted: -1 });
 
 type DimensionSlicesDocument = mongoose.Document & DimensionSlicesInterface;
 
@@ -72,6 +77,34 @@ export async function getDimensionSlicesById(
   const doc = await DimensionSlicesModel.findOne({ organization, id });
 
   return doc ? toInterface(doc) : null;
+}
+
+// The newest run per assignment query, from either the Dimensions page or the
+// data source page
+export async function getLatestDimensionSlicesByQuery(
+  organization: string,
+  datasource: string,
+): Promise<Map<string, DimensionSlicesInterface>> {
+  const docs = await DimensionSlicesModel.aggregate<DimensionSlicesInterface>([
+    { $match: { organization, datasource } },
+    { $sort: { runStarted: -1 } },
+    { $group: { _id: "$exposureQueryId", doc: { $first: "$$ROOT" } } },
+    { $replaceRoot: { newRoot: "$doc" } },
+    { $project: { _id: 0, __v: 0 } },
+  ]);
+  return new Map(docs.map((d) => [d.exposureQueryId, d]));
+}
+
+export async function getDimensionSlicesByIds(
+  organization: string,
+  ids: string[],
+): Promise<DimensionSlicesInterface[]> {
+  if (!ids.length) return [];
+  const docs = await DimensionSlicesModel.find({
+    organization,
+    id: { $in: ids },
+  });
+  return docs.map(toInterface);
 }
 
 export async function createDimensionSlices({

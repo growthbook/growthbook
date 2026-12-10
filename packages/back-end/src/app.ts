@@ -141,6 +141,7 @@ import {
 } from "./routers/config/config.router";
 import { segmentRouter } from "./routers/segment/segment.router";
 import { dimensionRouter } from "./routers/dimension/dimension.router";
+import { dimensionConfigRouter } from "./routers/dimension/dimensionConfig.router";
 import { sdkConnectionRouter } from "./routers/sdk-connection/sdk-connection.router";
 import { savedQueriesRouter } from "./routers/saved-queries/saved-queries.router";
 import { projectRouter } from "./routers/project/project.router";
@@ -948,6 +949,7 @@ app.get("/reports", reportsController.getReports);
 app.use("/segments", segmentRouter);
 
 app.use("/dimensions", dimensionRouter);
+app.use(dimensionConfigRouter);
 
 app.use("/sdk-connections", sdkConnectionRouter);
 

@@ -245,9 +245,9 @@ describe("saving an assignment query's dimension values", () => {
       projects: ["prj_a", "prj_b"],
       settings: {
         exposureDimensionSettingsConfirmed: true,
+        // country has no setting yet, so its first values turn it on
         exposureDimensionSettings: [
           { dimension: "exp:device", precompute: true },
-          { dimension: "exp:country", precompute: false },
         ],
         queries: { exposure: [query] },
       },
@@ -293,10 +293,9 @@ describe("saving an assignment query's dimension values", () => {
     await expect(saveValues("u_prj_a", countryValues)).rejects.toThrow(
       DEFAULT_PERMISSION_ERROR_MESSAGE,
     );
-    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
-      dimension: "exp:country",
-      precompute: false,
-    });
+    expect((await storedSettings())?.exposureDimensionSettings).toEqual([
+      { dimension: "exp:device", precompute: true },
+    ]);
 
     // Values that leave every flag as it is need only query access
     const deviceValues = [
