@@ -3187,9 +3187,20 @@ export default abstract class SqlIntegration
       return { value: alias, alias };
     });
 
-    const experimentDimensionCols = experimentDimensions.map((d) =>
-      getDimensionCol(this.getSqlDialect(), d),
-    );
+    // Grouped by the saved values when given, as in the units query
+    const experimentDimensionCols = experimentDimensions.map((d) => {
+      const col = getDimensionCol(this.getSqlDialect(), d);
+      return d.specifiedSlices?.length
+        ? {
+            value: getDimensionInStatement(
+              this.getSqlDialect(),
+              col.alias,
+              d.specifiedSlices,
+            ),
+            alias: col.alias,
+          }
+        : col;
+    });
     const precomputedDimensionCols: DimensionColumnData[] =
       params.dimensionsForPrecomputation.map((d) => {
         const col = getDimensionCol(this.getSqlDialect(), d);

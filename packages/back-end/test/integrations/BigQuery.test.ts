@@ -2255,6 +2255,13 @@ describe("BigQuery incremental refresh statistics query with custom dimensions",
     expect(sql).not.toContain("__experimentUnitsFinal");
   });
 
+  it("groups an experiment dimension by its saved values", () => {
+    const sql = buildSql([
+      { type: "experiment", id: "country", specifiedSlices: ["US", "CA"] },
+    ]);
+    expect(sql).toMatch(/IN \('US', 'CA'\)[\s\S]*__Other__/);
+  });
+
   it("computes a combo dimension in a wrapper CTE and analyzes only the combined column", () => {
     const userDimension: DimensionInterface = {
       id: "dim_u1",
