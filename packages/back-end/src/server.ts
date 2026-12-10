@@ -6,7 +6,9 @@ import app from "./app";
 import { logger } from "./util/logger";
 import { getAgendaInstance } from "./services/queueing";
 import { uploadsInit } from "./init/uploads";
+import { init } from "./init";
 import {
+  ECS_TASK_PROTECTION,
   KEEP_ALIVE_TIMEOUT_MS,
   OAUTH_AS_ENABLED,
   OAUTH_ISSUER,
@@ -25,9 +27,14 @@ initializeGrowthBookClient().catch((error) => {
   logger.error({ err: error }, "Failed to initialize GrowthBook at startup");
 });
 
-startEcsTaskProtection().catch((error) => {
-  logger.error({ err: error }, "Failed to start ECS task protection");
-});
+if (ECS_TASK_PROTECTION) {
+  // After init, so a handoff finds Agenda connected and queueInit can't restart it afterwards
+  init()
+    .then(() => startEcsTaskProtection())
+    .catch((error) => {
+      logger.error({ err: error }, "Failed to start ECS task protection");
+    });
+}
 
 const server = app.listen(app.get("port"), () => {
   logger.info(
