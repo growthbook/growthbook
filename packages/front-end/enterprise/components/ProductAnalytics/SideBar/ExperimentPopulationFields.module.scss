@@ -1,9 +1,0 @@
-// A phase's dates help choose between phases in the open menu. The closed
-// select mirrors the chosen option and has no room for them.
-.phaseDates {
-  white-space: nowrap;
-
-  :global(.rt-SelectTrigger) & {
-    display: none;
-  }
-}

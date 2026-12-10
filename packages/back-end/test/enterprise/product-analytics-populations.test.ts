@@ -1,6 +1,10 @@
 import type { ExplorationConfig } from "shared/validators";
+import type { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentModel } from "back-end/src/models/ExperimentModel";
-import { canReadExplorationPopulation } from "back-end/src/enterprise/services/product-analytics-populations";
+import {
+  canReadExplorationPopulation,
+  resolveExperimentExposurePopulation,
+} from "back-end/src/enterprise/services/product-analytics-populations";
 import type { ReqContext } from "back-end/types/request";
 import {
   connectTestMongo,
@@ -102,5 +106,64 @@ describe("canReadExplorationPopulation", () => {
         metricConfig({ populationId: "pop_1", unit: "user_id" }),
       ),
     ).toBe(true);
+  });
+});
+
+describe("resolveExperimentExposurePopulation", () => {
+  const datasource = {
+    id: "ds_1",
+    type: "postgres",
+    settings: {
+      queries: {
+        exposure: [
+          {
+            id: "user_id",
+            name: "Logged-in users",
+            userIdType: "user_id",
+            query:
+              "SELECT user_id, timestamp, experiment_id, variation_id FROM viewed",
+            dimensions: [],
+          },
+        ],
+      },
+    },
+  } as unknown as DataSourceInterface;
+
+  beforeAll(async () => {
+    await connectTestMongo();
+    await ExperimentModel.collection.insertOne({
+      id: "exp_filtered",
+      organization: ORG,
+      project: "proj_experiment",
+      name: "Checkout layout, no bots",
+      trackingKey: "checkout-layout-filtered",
+      datasource: "ds_1",
+      exposureQueryId: "user_id",
+      queryFilter: "e.is_bot = false",
+      phases: [{ name: "Main", dateStarted: new Date("2026-01-01") }],
+      variations: [],
+    });
+  });
+  afterAll(disconnectTestMongo);
+
+  it("applies the experiment's Custom SQL filter to its members", async () => {
+    const resolved = await resolveExperimentExposurePopulation(
+      contextReading(["proj_experiment"]),
+      {
+        unit: "user_id",
+        steps: [
+          {
+            source: {
+              type: "experimentExposure",
+              experimentId: "exp_filtered",
+            },
+            rowFilters: [],
+          },
+        ],
+      },
+      datasource,
+    );
+    expect(resolved.membersSql).toContain("e.is_bot = false");
+    expect(resolved.cacheKey.queryFilter).toBe("e.is_bot = false");
   });
 });

@@ -138,6 +138,8 @@ export async function resolveExperimentExposurePopulation(
   const customFields = experiment.customFields;
   const startDate = phase.dateStarted;
   const endDate = phase.dateEnded ?? null;
+  // The experiment's Custom SQL filter, which its results apply to exposures.
+  const queryFilter = experiment.queryFilter || null;
 
   const exposuresSql = compileSqlTemplate(
     exposureQuery.query,
@@ -176,6 +178,7 @@ export async function resolveExperimentExposurePopulation(
       AND ${rawTimestampColumn} >= ${dialect.toTimestamp(startDate)}
       ${endDate ? `AND ${rawTimestampColumn} <= ${dialect.toTimestamp(endDate)}` : ""}
       AND ${unitColumn} IS NOT NULL
+      ${queryFilter ? `AND (\n${queryFilter}\n)` : ""}
     GROUP BY ${unitColumn}
     HAVING ${having.join(" AND ")}
   `;
@@ -196,7 +199,7 @@ export async function resolveExperimentExposurePopulation(
     cacheKey: {
       // Bump when the query's result changes shape, so older cached results
       // aren't served.
-      version: 4,
+      version: 5,
       source,
       trackingKey,
       customFields: customFields ?? null,
@@ -210,6 +213,7 @@ export async function resolveExperimentExposurePopulation(
       startDate: startDate.toISOString(),
       endDate: endDate?.toISOString() ?? null,
       variationKeys,
+      queryFilter,
     },
   };
 }

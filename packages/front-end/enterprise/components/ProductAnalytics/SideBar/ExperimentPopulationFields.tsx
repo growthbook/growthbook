@@ -21,7 +21,6 @@ import {
   experimentFitsPopulationChart,
   getExperimentIdentifierTypes,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
-import styles from "./ExperimentPopulationFields.module.scss";
 
 /** When a phase ran, or null for one with no start date. */
 function formatPhaseDates(phase: {
@@ -108,6 +107,12 @@ export default function ExperimentPopulationFields({
   }
 
   const latestPhase = selected ? selected.phases.length - 1 : 0;
+  const getPhaseLabel = (i: number) => {
+    const phaseName = selected?.phases[i]?.name;
+    return `${phaseName ? `Phase ${i + 1}: ${phaseName}` : `Phase ${i + 1}`}${
+      i === latestPhase ? " (latest)" : ""
+    }`;
+  };
   const variationIds = source.variationIds ?? [];
   const showVariationFilter = addingVariationFilter || variationIds.length > 0;
   const missing = !loading && !!source.experimentId && !selected;
@@ -170,6 +175,9 @@ export default function ExperimentPopulationFields({
           label="Phase"
           labelWeight="medium"
           value={String(source.phase ?? latestPhase)}
+          // The dates help choose between phases in the open menu; the closed
+          // select has no room for them.
+          valueLabel={getPhaseLabel(source.phase ?? latestPhase)}
           setValue={(value) => {
             const phase = parseInt(value, 10);
             const rest = omit(source, "phase");
@@ -179,9 +187,7 @@ export default function ExperimentPopulationFields({
           }}
         >
           {selected.phases.map((phase, i) => {
-            const name = `${
-              phase.name ? `Phase ${i + 1}: ${phase.name}` : `Phase ${i + 1}`
-            }${i === latestPhase ? " (latest)" : ""}`;
+            const name = getPhaseLabel(i);
             const dates = formatPhaseDates(phase);
             return (
               <SelectItem
@@ -192,11 +198,9 @@ export default function ExperimentPopulationFields({
                 <Flex align="center" gap="2">
                   {name}
                   {dates && (
-                    <span className={styles.phaseDates}>
-                      <Text size="sm" color="text-low">
-                        {dates}
-                      </Text>
-                    </span>
+                    <Text size="sm" color="text-low" whiteSpace="nowrap">
+                      {dates}
+                    </Text>
                   )}
                 </Flex>
               </SelectItem>
