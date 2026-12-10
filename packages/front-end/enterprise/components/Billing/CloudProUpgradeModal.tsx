@@ -17,6 +17,8 @@ import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { GBInfo } from "@/components/Icons";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
+import UIText from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
 import { StopSubmit } from "@/ui/Modal/StopSubmit";
@@ -310,12 +312,14 @@ export default function CloudProUpgradeModal({
                 subsequent month. Cancel anytime.
               </p>
               <Separator size="4" mb="3" mt="3" />
-              <Box mb="2">
-                <label className="mb-1">Billing Address</label>
-                <Text as="p" mb="2">
+              <Heading as="h3" size="sm" mb="1">
+                Billing Address
+              </Heading>
+              <Box mb="3">
+                <UIText color="text-low">
                   Shown on your invoices and used to calculate any sales tax or
                   VAT that applies.
-                </Text>
+                </UIText>
               </Box>
               <AddressElement
                 className="pb-2"

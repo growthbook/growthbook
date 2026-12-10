@@ -570,7 +570,7 @@ const ProPaymentFormInner: FC<ProPaymentFormProps> = ({
       </div>
       <div className="mb-4">
         <Heading as="h3" size="sm" mb="1">
-          Billing address
+          Billing Address
         </Heading>
         <Box mb="3">
           <Text color="text-low">
