@@ -9,7 +9,7 @@ import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
 
 // Imports streamed to storage stop at whichever limit comes first: this or
 // the member limit in shared/util. The byte limit is the export's own: CSV
-// uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
+// uploads keep REMOTE_SAVED_GROUP_MAX_CSV_UPLOAD_MB.
 export const MAX_STREAMED_IMPORT_BYTES = 500 * 1024 * 1024;
 
 // Ids are cast to text in SQL, and SQL Server's cast (varchar(256)) silently
