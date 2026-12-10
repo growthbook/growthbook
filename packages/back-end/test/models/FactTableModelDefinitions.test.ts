@@ -7,8 +7,10 @@ import {
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
 import {
+  dangerouslyGetFactTableByIdBypassPermission,
   getAllFactTablesForColumnRefresh,
   getAllFactTablesForDefinitions,
+  updateColumn,
 } from "back-end/src/models/FactTableModel";
 import { ReqContext } from "back-end/types/request";
 
@@ -168,5 +170,55 @@ describe("getAllFactTablesForColumnRefresh", () => {
       { id: "ftb_1", organization: "org_1" },
       { id: "ftb_other_org", organization: "org_2" },
     ]);
+  });
+});
+
+describe("updateColumn with disableTopValues", () => {
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  afterEach(async () => {
+    await mongoose.connection.db!.collection("facttables").deleteMany({});
+  });
+
+  it("saves the setting and deletes the stored top values", async () => {
+    const ip = {
+      column: "ip",
+      name: "ip",
+      description: "",
+      datatype: "string" as const,
+      numberFormat: "" as const,
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      deleted: false,
+      topValueCounts: [{ value: "10.0.0.1", count: 4 }],
+      topValuesDate: new Date(),
+    };
+    await mongoose.connection
+      .db!.collection("facttables")
+      .insertOne(makeFactTable({ columns: [ip] }));
+    const factTable = await dangerouslyGetFactTableByIdBypassPermission(
+      "org_1",
+      "ftb_1",
+    );
+
+    await updateColumn({
+      factTable: factTable!,
+      column: "ip",
+      changes: { disableTopValues: true },
+    });
+
+    const saved = (await dangerouslyGetFactTableByIdBypassPermission(
+      "org_1",
+      "ftb_1",
+    ))!.columns[0];
+    expect(saved.disableTopValues).toBe(true);
+    expect(saved.topValueCounts).toBeUndefined();
+    expect(saved.topValues).toEqual([]);
   });
 });

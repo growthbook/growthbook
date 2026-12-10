@@ -61,6 +61,7 @@ export default function EditColumnModal({
   );
   const [filter, setFilter] = useState(!!column.alwaysInlineFilter);
   const [autoSlice, setAutoSlice] = useState(!!column.isAutoSliceColumn);
+  const [topValuesOn, setTopValuesOn] = useState(!column.disableTopValues);
 
   const [name, setName] = useState(
     column.name && column.name !== column.column ? column.name : "",
@@ -98,6 +99,9 @@ export default function EditColumnModal({
   // Boolean levels are fixed to true and false
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
   const showMappings = canFilter && filter;
+  // Identifiers never get top values
+  const canHaveTopValues =
+    !role && (datatype === "string" || datatype === "json");
 
   const topValues = column.topValues || [];
   const mappingColumnOptions = getSecondaryFilterColumnOptions(
@@ -144,6 +148,7 @@ export default function EditColumnModal({
           }
         }
         if (canAutoSlice) data.isAutoSliceColumn = autoSlice;
+        if (canHaveTopValues) data.disableTopValues = !topValuesOn;
         if (showLevels) {
           // Left empty on a new Auto Slice, the save loads the top values
           data.autoSlices = levels;
@@ -208,6 +213,14 @@ export default function EditColumnModal({
             label="Auto Slice: break experiment results down by this column"
             value={autoSlice}
             onChange={setAutoSlice}
+          />
+        )}
+        {canHaveTopValues && (
+          <Switch
+            label="Top values: load this column's most common values"
+            description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
+            value={topValuesOn}
+            onChange={setTopValuesOn}
           />
         )}
 

@@ -93,6 +93,37 @@ describe("keepStoredTopValues", () => {
     ]);
   });
 
+  it("drops the stored top values of a column that turns them off", () => {
+    const stored = [
+      {
+        column: "ip",
+        topValueCounts: [{ value: "10.0.0.1", count: 4 }],
+        topValuesDate: new Date("2026-11-01T00:00:00Z"),
+      } as ColumnInterface,
+      {
+        column: "props",
+        jsonFields: { plan: { datatype: "string", topValues: ["pro"] } },
+      } as ColumnInterface,
+    ];
+    expect(
+      keepStoredTopValues(stored, [
+        { column: "ip", disableTopValues: true },
+        {
+          column: "props",
+          disableTopValues: true,
+          jsonFields: { plan: { datatype: "string" as const } },
+        },
+      ]),
+    ).toEqual([
+      { column: "ip", disableTopValues: true },
+      {
+        column: "props",
+        disableTopValues: true,
+        jsonFields: { plan: { datatype: "string" } },
+      },
+    ]);
+  });
+
   it("keeps each stored JSON field's top values, never the caller's", () => {
     const stored = [
       {
@@ -205,6 +236,29 @@ describe("buildTopValuesWrite", () => {
       { "c0.column": "v" },
       { "c1.column": "n" },
     ]);
+  });
+
+  it("never writes top values for a column that turns them off", () => {
+    expect(
+      buildTopValuesWrite(
+        {
+          ...current,
+          columns: [
+            { column: "ip", datatype: "string", disableTopValues: true },
+            {
+              column: "props",
+              datatype: "json",
+              disableTopValues: true,
+              jsonFields: { plan: { datatype: "string" } },
+            },
+          ] as ColumnInterface[],
+        },
+        [
+          { column: "ip", snapshot },
+          { column: "props.plan", snapshot },
+        ],
+      ),
+    ).toBeNull();
   });
 
   it("guards rewritten Auto Slice levels on the slice settings they used", () => {

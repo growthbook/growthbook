@@ -92,7 +92,10 @@ export function selectColumnsForTopValues({
 
   // String JSON fields go after plain columns; unescaped keys or virtual bases would break the chunk's SQL
   const jsonFieldColumns: ColumnInterface[] = columns.flatMap((col) =>
-    col.datatype === "json" && !col.deleted && !col.isVirtual
+    col.datatype === "json" &&
+    !col.deleted &&
+    !col.isVirtual &&
+    !col.disableTopValues
       ? Object.entries(col.jsonFields ?? {})
           .filter(
             ([field, info]) =>

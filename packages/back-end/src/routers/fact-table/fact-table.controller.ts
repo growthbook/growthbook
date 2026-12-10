@@ -921,6 +921,11 @@ export const postColumnTopValues = async (
   if (!databaseColumn) {
     throw new NotFoundError("Could not find column");
   }
+  if (databaseColumn.disableTopValues) {
+    throw new Error(
+      "Top values are turned off for this column. Turn them on in the column settings to load them.",
+    );
+  }
 
   // forceAutoSlice allows fetching when the front end demands top values
   // even if the column is not yet set as a auto slice column in the database.

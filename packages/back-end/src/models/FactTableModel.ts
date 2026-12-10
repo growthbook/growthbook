@@ -101,6 +101,7 @@ const factTableSchema = new mongoose.Schema({
       deleted: Boolean,
       alwaysInlineFilter: Boolean,
       conditionalInlineFilters: {},
+      disableTopValues: Boolean,
       // Read-only: columns saved before topValueCounts existed. Never written.
       topValues: { type: [String], default: undefined },
       topValuesDate: Date,
@@ -1423,6 +1424,7 @@ export function toFactTableColumnApiInterface(
     description: column.description,
     alwaysInlineFilter: column.alwaysInlineFilter ?? false,
     conditionalInlineFilters: column.conditionalInlineFilters,
+    disableTopValues: column.disableTopValues ?? false,
     deleted: column.deleted,
     isAutoSliceColumn: column.isAutoSliceColumn ?? false,
     autoSlices: column.autoSlices,

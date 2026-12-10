@@ -104,6 +104,7 @@ export function canHaveTopValues(
   return (
     col.datatype === "string" &&
     !col.deleted &&
+    !col.disableTopValues &&
     // Virtual columns get top values on demand (column modal, Auto Slice
     // job), not from a schema refresh.
     !col.isVirtual &&
@@ -173,7 +174,11 @@ export function buildTopValuesWrite(
       const [base, ...path] = update.column.split(".");
       const field = path.join(".");
       const jsonColumn = current.columns.find(
-        (c) => c.column === base && c.datatype === "json" && !c.deleted,
+        (c) =>
+          c.column === base &&
+          c.datatype === "json" &&
+          !c.deleted &&
+          !c.disableTopValues,
       );
       if (!jsonColumn?.jsonFields?.[field]) return;
       const fields = jsonWrites.get(jsonColumn)?.fields ?? {
@@ -189,7 +194,14 @@ export function buildTopValuesWrite(
       });
       return;
     }
-    if (!column || column.deleted || !update.snapshot.values.length) return;
+    if (
+      !column ||
+      column.deleted ||
+      column.disableTopValues ||
+      !update.snapshot.values.length
+    ) {
+      return;
+    }
     const id = `c${i}`;
     const fields = getTopValuesUpdateFields(column, update, maxSliceLevels);
     if (fields.autoSlices) {
@@ -244,13 +256,20 @@ function storedArray(values: string[] | undefined) {
 }
 
 // A whole-column write carries each column's stored top values, never the
-// caller's: a column that isn't stored yet gets none. JSON fields too.
+// caller's: a column that isn't stored yet gets none. JSON fields too. A
+// column that turns top values off drops them, since they may be PII.
 export function keepStoredTopValues<
-  T extends { column: string; jsonFields?: Record<string, object> },
+  T extends {
+    column: string;
+    jsonFields?: Record<string, object>;
+    disableTopValues?: boolean;
+  },
 >(stored: ColumnInterface[], incoming: T[]): T[] {
   const byColumn = new Map(stored.map((c) => [c.column, c]));
   return incoming.map((column) => {
-    const current = byColumn.get(column.column);
+    const current = column.disableTopValues
+      ? undefined
+      : byColumn.get(column.column);
     return {
       ...omit(column, TOP_VALUE_FIELDS),
       ...(current && pick(current, TOP_VALUE_FIELDS)),

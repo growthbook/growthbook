@@ -87,6 +87,8 @@ export interface ColumnInterface {
   topValueCounts?: { value: string; count?: number }[];
   jsonFields?: JSONColumnFields;
   deleted: boolean;
+  // Never query or store top values, for example for a primary key or PII
+  disableTopValues?: boolean;
   isAutoSliceColumn?: boolean;
   autoSlices?: string[];
   lockedAutoSlices?: string[];

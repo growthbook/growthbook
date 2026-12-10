@@ -105,6 +105,26 @@ describe("selectColumnsForTopValues", () => {
     ]);
   });
 
+  it("skips columns that turn top values off, even opted-in ones", () => {
+    const result = selectColumnsForTopValues({
+      columns: [
+        makeCol("event_uuid", { disableTopValues: true }),
+        makeCol("event_name", {
+          alwaysInlineFilter: true,
+          disableTopValues: true,
+        }),
+        makeCol("props", {
+          datatype: "json",
+          disableTopValues: true,
+          jsonFields: { plan: { datatype: "string" } },
+        }),
+        makeCol("country"),
+      ],
+      userIdTypes: [],
+    });
+    expect(result.map((c) => c.column)).toEqual(["country"]);
+  });
+
   it("selects all eligible string columns when under the cap", () => {
     const columns = [
       makeCol("country"),
