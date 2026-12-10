@@ -1724,7 +1724,7 @@ export function toDimensionSettingsApiInterface(
                 postStratified: (q.postStratificationDimensions ?? []).includes(
                   key,
                 ),
-                mode: entry?.mode ?? "topValues",
+                valuesSource: entry?.mode ?? "topValues",
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
               };

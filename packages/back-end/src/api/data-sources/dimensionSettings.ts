@@ -103,7 +103,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
         dimension: getExperimentDimensionKey(c.column),
       };
       valuesPaths.push(`dimensions[${i}].assignmentQueries[${j}]`);
-      if (q.mode === "custom") {
+      if (q.valuesSource === "custom") {
         values.push({ ...target, mode: "custom", values: q.values });
         continue;
       }

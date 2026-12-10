@@ -368,7 +368,7 @@ const apiDimensionSettingsColumnValidator = z
               .describe(
                 "Read-only for now. True when the column is pre-computed and has values on this assignment query",
               ),
-            mode: dimensionValuesModeValidator.describe(
+            valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
             ),
             values: z
@@ -440,11 +440,11 @@ export const getDataSourceDimensionSettingsValidator = {
   exampleRequest: { params: { id: "ds_abc123" } },
 };
 
-const assignmentQueryValuesValidator = z.discriminatedUnion("mode", [
+const assignmentQueryValuesValidator = z.discriminatedUnion("valuesSource", [
   z
     .object({
       id: z.string().describe("The assignment query's id"),
-      mode: z
+      valuesSource: z
         .literal("topValues")
         .describe(
           "Use the column's most common values from a refresh of this assignment query. Saving a refresh updates every `topValues` column of the query",
@@ -460,7 +460,7 @@ const assignmentQueryValuesValidator = z.discriminatedUnion("mode", [
   z
     .object({
       id: z.string().describe("The assignment query's id"),
-      mode: z.literal("custom").describe("Use the listed values"),
+      valuesSource: z.literal("custom").describe("Use the listed values"),
       values: z
         .array(z.string())
         .min(1)
@@ -546,7 +546,7 @@ export const postDataSourceDimensionSettingsValidator = {
           assignmentQueries: [
             {
               id: "user_id",
-              mode: "custom" as const,
+              valuesSource: "custom" as const,
               values: ["US", "CA", "GB"],
             },
           ],
@@ -554,7 +554,9 @@ export const postDataSourceDimensionSettingsValidator = {
         {
           type: "column" as const,
           column: "browser",
-          assignmentQueries: [{ id: "user_id", mode: "topValues" as const }],
+          assignmentQueries: [
+            { id: "user_id", valuesSource: "topValues" as const },
+          ],
         },
         { type: "sql" as const, dimensionId: "dim_123", precompute: false },
       ],
@@ -612,7 +614,7 @@ export const postTopValuesRefreshValidator = {
       applyWhenFinished: z
         .boolean()
         .describe(
-          "Save each refresh's values to the `topValues` columns of its assignment query when it succeeds. Columns in `custom` mode are left alone. Defaults to false, which saves nothing",
+          "Save each refresh's values to the `topValues` columns of its assignment query when it succeeds. Columns with `custom` values are left alone. Defaults to false, which saves nothing",
         )
         .optional(),
     })

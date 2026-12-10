@@ -490,7 +490,11 @@ describe("Data Source dimension settings REST endpoints", () => {
 
   it("applies values before pre-compute in the same request", async () => {
     contextFor("u_admin");
-    const values = { id: "eq_users", mode: "custom", values: ["chrome"] };
+    const values = {
+      id: "eq_users",
+      valuesSource: "custom",
+      values: ["chrome"],
+    };
     const browserAfter = async (precompute: boolean) => {
       const res = await api.post(settingsPath, {
         dimensions: [
@@ -536,7 +540,9 @@ describe("Data Source dimension settings REST endpoints", () => {
         {
           type: "column",
           column: "browser",
-          assignmentQueries: [{ id: "eq_users", mode: "topValues", runId }],
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "topValues", runId },
+          ],
         },
       ],
     });
@@ -553,14 +559,22 @@ describe("Data Source dimension settings REST endpoints", () => {
           type: "column",
           column: "browser",
           assignmentQueries: [
-            { id: "eq_users", mode: "topValues", runId: "dimslice_done" },
+            {
+              id: "eq_users",
+              valuesSource: "topValues",
+              runId: "dimslice_done",
+            },
           ],
         },
         {
           type: "column",
           column: "device",
           assignmentQueries: [
-            { id: "eq_users", mode: "topValues", runId: "dimslice_newer" },
+            {
+              id: "eq_users",
+              valuesSource: "topValues",
+              runId: "dimslice_newer",
+            },
           ],
         },
       ],
@@ -607,7 +621,7 @@ describe("Data Source dimension settings REST endpoints", () => {
           type: "column",
           column: "browser",
           assignmentQueries: [
-            { id: "eq_users", mode: "custom", values: ["chrome"] },
+            { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
           ],
         },
       ],
@@ -696,7 +710,7 @@ describe("Data Source dimension settings REST endpoints", () => {
               type: "column",
               column: "browser",
               assignmentQueries: [
-                { id: "eq_users", mode: "custom", values: ["chrome"] },
+                { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
               ],
             },
           ],
