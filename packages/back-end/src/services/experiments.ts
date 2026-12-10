@@ -2704,7 +2704,7 @@ async function createQueuedSnapshots({
       id: "cleanup",
       dependsOn: plan.dag.nodes.map((node) => node.id),
       startsWhenDependencies: "finished",
-      type: "experiment-update-cleanup",
+      type: "dimension-findings-cleanup",
       targetId: findingsId,
       previousTargetIds: [],
       maxAttempts: 1,

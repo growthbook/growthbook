@@ -789,7 +789,7 @@ describe("snapshot lifecycle", () => {
               id: "cleanup",
               dependsOn: ["main", "dim_a", "dim_b"],
               startsWhenDependencies: "finished",
-              type: "experiment-update-cleanup",
+              type: "dimension-findings-cleanup",
               targetId: "dfnd_123",
               previousTargetIds: [],
               maxAttempts: 1,

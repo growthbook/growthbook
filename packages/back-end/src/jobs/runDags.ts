@@ -60,7 +60,7 @@ async function getStatesByTargetId(
 ): Promise<Map<string, DagNodeState>> {
   const targetIdsByType: Record<DagNode["type"], string[]> = {
     "experiment-snapshot": [],
-    "experiment-update-cleanup": [],
+    "dimension-findings-cleanup": [],
   };
   nodes.forEach((node) => targetIdsByType[node.type].push(node.targetId));
 
@@ -74,7 +74,7 @@ async function getStatesByTargetId(
   const findings = new Map(
     (
       await DimensionFindingsModel.dangerousFindCompletionByIds(
-        targetIdsByType["experiment-update-cleanup"],
+        targetIdsByType["dimension-findings-cleanup"],
       )
     ).map((doc) => [doc.id, doc]),
   );
@@ -88,10 +88,10 @@ async function getStatesByTargetId(
             node.targetId,
             getExperimentSnapshotNodeState(snapshots.get(node.targetId), now),
           ];
-        case "experiment-update-cleanup":
+        case "dimension-findings-cleanup":
           return [
             node.targetId,
-            getExperimentUpdateCleanupNodeState(findings.get(node.targetId)),
+            getDimensionFindingsCleanupNodeState(findings.get(node.targetId)),
           ];
         default:
           node.type satisfies never;
@@ -166,7 +166,7 @@ async function dangerousDropQueuedNode(node: DagNode): Promise<void> {
   switch (node.type) {
     case "experiment-snapshot":
       return dangerousDeleteQueuedSnapshotsByIds([node.targetId]);
-    case "experiment-update-cleanup":
+    case "dimension-findings-cleanup":
       // Cleanup still runs for a DAG that is closed as it stands
       return DimensionFindingsModel.dangerousMarkComplete(node.targetId);
     default:
@@ -207,8 +207,8 @@ export async function runDagTick(job: RunDagTickJob) {
             action.type,
           );
           break;
-        case "experiment-update-cleanup":
-          await applyExperimentUpdateCleanupNodeAction(
+        case "dimension-findings-cleanup":
+          await applyDimensionFindingsCleanupNodeAction(
             context,
             node,
             action.type,
@@ -357,9 +357,9 @@ async function retryExperimentSnapshotNode(
   await createExperimentSnapshotModel({ context, data: retry });
 }
 
-// Experiment update cleanup handling below here
+// Dimension findings cleanup handling below here
 
-export function getExperimentUpdateCleanupNodeState(
+export function getDimensionFindingsCleanupNodeState(
   findings: { completedAt: Date | null } | undefined,
 ): DagNodeState {
   // Deleting the update's snapshot deletes its findings
@@ -367,7 +367,7 @@ export function getExperimentUpdateCleanupNodeState(
   return { status: findings.completedAt === null ? "queued" : "success" };
 }
 
-async function applyExperimentUpdateCleanupNodeAction(
+async function applyDimensionFindingsCleanupNodeAction(
   context: AgendaJobContext,
   node: DagNode,
   action: Exclude<DagAction["type"], "done">,

@@ -9,7 +9,7 @@ export const dagNodeValidator = z
     // "succeeded".
     startsWhenDependencies: z.enum(["succeeded", "finished"]).optional(),
     // What targetId refers to
-    type: z.enum(["experiment-snapshot", "experiment-update-cleanup"]),
+    type: z.enum(["experiment-snapshot", "dimension-findings-cleanup"]),
     // The current attempt
     targetId: z.string(),
     // Earlier failed attempts

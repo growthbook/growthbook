@@ -4,7 +4,7 @@ import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
   getExperimentSnapshotNodeState,
-  getExperimentUpdateCleanupNodeState,
+  getDimensionFindingsCleanupNodeState,
   runDagTick,
   sweepDags,
 } from "back-end/src/jobs/runDags";
@@ -144,15 +144,17 @@ describe("getExperimentSnapshotNodeState", () => {
   });
 });
 
-describe("getExperimentUpdateCleanupNodeState", () => {
+describe("getDimensionFindingsCleanupNodeState", () => {
   it("is queued until the findings are complete, and missing once they are deleted", () => {
-    expect(getExperimentUpdateCleanupNodeState({ completedAt: null })).toEqual({
-      status: "queued",
-    });
+    expect(getDimensionFindingsCleanupNodeState({ completedAt: null })).toEqual(
+      {
+        status: "queued",
+      },
+    );
     expect(
-      getExperimentUpdateCleanupNodeState({ completedAt: new Date() }),
+      getDimensionFindingsCleanupNodeState({ completedAt: new Date() }),
     ).toEqual({ status: "success" });
-    expect(getExperimentUpdateCleanupNodeState(undefined)).toEqual({
+    expect(getDimensionFindingsCleanupNodeState(undefined)).toEqual({
       status: "missing",
     });
   });
@@ -242,7 +244,7 @@ describe("sweepDags", () => {
       id: "cleanup",
       dependsOn: ["a"],
       startsWhenDependencies: "finished",
-      type: "experiment-update-cleanup",
+      type: "dimension-findings-cleanup",
       targetId: "dfnd_1",
       previousTargetIds: [],
       maxAttempts: 1,
@@ -358,7 +360,7 @@ describe("runDagTick", () => {
                   id: "cleanup",
                   dependsOn: ["main", "a"],
                   startsWhenDependencies: "finished",
-                  type: "experiment-update-cleanup",
+                  type: "dimension-findings-cleanup",
                   targetId: "dfnd_1",
                   previousTargetIds: [],
                   maxAttempts: 1,
