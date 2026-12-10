@@ -21884,10 +21884,11 @@ paths:
         same body twice changes nothing.
 
 
-        Post-stratification follows pre-compute: turning a column on
+        For now, post-stratification follows pre-compute: turning a column on
         post-stratifies the experiments of every assignment query where it has
-        saved values, and turning it off stops that. Results of running
-        experiments change at their next update.
+        saved values, and turning it off stops that. Post-stratification may
+        become settable on its own later. Results of running experiments change
+        at their next update.
 
 
         Once a Data Source's settings have been saved through this endpoint or
@@ -79186,9 +79187,10 @@ components:
                           type: boolean
                           description: >-
                             Whether experiments on this assignment query are
-                            post-stratified by the column. Read-only: it follows
-                            `precompute` for queries where the column has saved
-                            values.
+                            post-stratified by the column. Read-only for now: it
+                            follows `precompute` for queries where the column
+                            has saved values. It may become settable on its own
+                            later.
                       required:
                         - id
                         - postStratified

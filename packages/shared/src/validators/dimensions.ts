@@ -376,7 +376,7 @@ const apiAssignmentColumnSettingValidator = z
             postStratified: z
               .boolean()
               .describe(
-                "Whether experiments on this assignment query are post-stratified by the column. Read-only: it follows `precompute` for queries where the column has saved values.",
+                "Whether experiments on this assignment query are post-stratified by the column. Read-only for now: it follows `precompute` for queries where the column has saved values. It may become settable on its own later.",
               ),
           })
           .strict(),
@@ -494,7 +494,7 @@ export const postDimensionSettingsValidator = {
   summary: "Set which dimensions a Data Source pre-computes",
   description: [
     "Sets `precompute` by key for assignment query columns and SQL dimensions in one call. Dimensions not listed keep their settings, so sending the same body twice changes nothing.",
-    "Post-stratification follows pre-compute: turning a column on post-stratifies the experiments of every assignment query where it has saved values, and turning it off stops that. Results of running experiments change at their next update.",
+    "For now, post-stratification follows pre-compute: turning a column on post-stratifies the experiments of every assignment query where it has saved values, and turning it off stops that. Post-stratification may become settable on its own later. Results of running experiments change at their next update.",
     "Once a Data Source's settings have been saved through this endpoint or the Dimensions page, columns stop following their saved values automatically, except that a column's first values still turn its pre-compute on. Columns not listed keep the settings they had then.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem with its key.",
   ].join("\n\n"),
