@@ -1,6 +1,13 @@
 @use "../styles/colors";
 
 $connector-max: 120px;
+$connector-min: 24px;
+$pad-max: 1.2rem;
+$pad-min: 0.4rem;
+
+.root {
+  position: relative;
+}
 
 .stepper {
   display: flex;
@@ -8,22 +15,46 @@ $connector-max: 120px;
   margin: 0;
   padding: 0;
   justify-content: center;
-  flex-wrap: wrap;
   font-size: 14px;
   font-weight: 600;
+}
+
+// The steps' spacing follows the list's width.
+.list {
+  container-type: inline-size;
 }
 
 .step {
   display: flex;
   align-items: center;
   white-space: nowrap;
+
+  // Steps keep their own width; the connector stretches up to a cap, so a
+  // wide modal doesn't spread its steps apart.
+  &:not(:last-of-type) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  &:not(:last-of-type)::after {
+    content: "";
+    flex: 0 1 auto;
+    width: $connector-max;
+    min-width: $connector-min;
+    border-bottom: 1px dashed var(--step-color);
+    height: 1px;
+  }
+
+  &.completed:not(:last-of-type)::after {
+    border-bottom: 1px solid var(--step-color);
+  }
 }
 
 .button {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0.3rem 1.2rem;
+  padding: 0.3rem clamp(#{$pad-min}, 2.5cqi, #{$pad-max});
   border: none;
   background: none;
   color: var(--text-color-main);
@@ -38,10 +69,6 @@ $connector-max: 120px;
     outline: 2px solid var(--violet-8);
     outline-offset: 2px;
     border-radius: var(--radius-2);
-  }
-
-  @media (max-width: 520px) {
-    padding: 0.3rem 0.4rem;
   }
 }
 
@@ -66,30 +93,39 @@ $connector-max: 120px;
   color: var(--step-completed-color);
 }
 
-@media only screen and (min-width: 502px) {
-  .stepper {
-    flex-wrap: nowrap;
+// The other steps are numbers, still named for screen readers, and the
+// connectors between them alike.
+.compact .step:not(:last-of-type) {
+  flex: none;
+
+  &::after {
+    flex: none;
+    width: $connector-min;
+  }
+}
+
+.compact .step:not(.active) .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+
+  .step:not(:last-of-type)::after {
+    width: $connector-min;
   }
 
-  .step {
-    // Steps keep their own width; the connector stretches up to a cap, so a
-    // wide modal doesn't spread its steps apart.
-    &:not(:last-of-type) {
-      flex: 0 1 auto;
-      min-width: 0;
-    }
-
-    &:not(:last-of-type)::after {
-      content: "";
-      flex: 0 1 auto;
-      width: $connector-max;
-      min-width: 24px;
-      border-bottom: 1px dashed var(--step-color);
-      height: 1px;
-    }
-
-    &.completed:not(:last-of-type)::after {
-      border-bottom: 1px solid var(--step-color);
-    }
+  .button {
+    padding-inline: $pad-min;
   }
 }

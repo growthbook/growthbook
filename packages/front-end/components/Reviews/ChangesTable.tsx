@@ -154,11 +154,7 @@ export default function ChangesTable({
               {line.before}
             </TableCell>
             <TableCell
-              style={{
-                ...AFTER_COLUMN,
-                paddingTop: 0,
-                paddingBottom: gap.paddingBottom,
-              }}
+              style={{ paddingTop: 0, paddingBottom: gap.paddingBottom }}
             >
               {line.after}
             </TableCell>
@@ -190,7 +186,8 @@ export default function ChangesTable({
               <ColumnLabel>{before}</ColumnLabel>
             </DiffInset>
           </TableColumnHeader>
-          <TableColumnHeader style={AFTER_COLUMN}>
+          {/* Narrow, the labels span both sides, so no rule divides them. */}
+          <TableColumnHeader style={narrow ? undefined : AFTER_COLUMN}>
             <DiffInset>
               <ColumnLabel>{after}</ColumnLabel>
             </DiffInset>
