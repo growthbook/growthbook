@@ -6,10 +6,11 @@ import {
   DashboardBlockInterfaceOrData,
   getBlockData,
 } from "shared/enterprise";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { isProjectListValidForProject } from "shared/util";
+import Text from "@/ui/Text";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDashboards } from "@/hooks/useDashboards";
 import { useSearch } from "@/services/search";
@@ -526,7 +527,7 @@ export default function DashboardsPage() {
                     {!items.length && isFiltered && (
                       <TableRow>
                         <TableViewportCell colSpan={6}>
-                          <Text color="gray">No matching dashboards</Text>
+                          <Text color="text-low">No matching dashboards</Text>
                         </TableViewportCell>
                       </TableRow>
                     )}

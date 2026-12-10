@@ -2915,9 +2915,6 @@
     }
   },
   "packages/front-end/pages/product-analytics/dashboards/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     },
