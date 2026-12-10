@@ -1,0 +1,37 @@
+# Claude Approvals policy: when Claude adds its own approval to a pull request.
+# Branch protection on main still decides who must approve. Claude's approval follows a person's,
+# so that a trivial push afterwards does not need that person to approve again.
+version: 1
+rules:
+  - purpose: "One person with write access is enough for this check; branch protection still applies. Where a person with write access opened the pull request and Claude's review passes, Claude also approves once someone who is not an author has approved, and that approval is kept over a trivial push."
+    paths: ["**"]
+    verdict: { claude: comments, seats: 1 }
+    reuse: { seats: "claude/diff <= trivial" }
+    override:
+      - if: "pr/opened_by = humans AND claude/code_review = pass"
+        verdict:
+          claude: approves
+          seats: [{ count: 1, from: [humans, "!pr/authors"] }]
+  - purpose: "Claude never approves a pull request that changes CI, container build, dependency, script, git hook, agent instruction or review policy files."
+    paths:
+      - ".github/**"
+      - ".husky/**"
+      - "scripts/**"
+      - "patches/**"
+      - "**/Dockerfile*"
+      - "**/.dockerignore"
+      - "**/docker-compose*.yml"
+      - "**/{package,package-lock,npm-shrinkwrap}.json"
+      - "**/pnpm-{lock,workspace}.yaml"
+      - "**/.npmrc"
+      - "**/*.lock"
+      - "**/pyproject.toml"
+      - "**/{requirements,constraints}*.txt"
+      - ".agents/**"
+      - "**/{CLAUDE,AGENTS}.md"
+      - "**/.claude/**"
+      - "**/REVIEW.md"
+      - "**/.gitattributes"
+      - "**/.gitmodules"
+    nested: inherit
+    verdict: { claude: comments, seats: 0 }
