@@ -349,7 +349,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       },
     }) as unknown as DataSourceInterface;
 
-  // Plan has no values, so it can be neither post-stratified nor queued
+  // Plan has no values, so it can't be post-stratified, only queued
   const confirmed = datasourceWith(
     {
       exposureDimensionSettingsConfirmed: true,
@@ -420,6 +420,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
     expect(planned.queuedExposureDimensions).toEqual([
       { id: "exp:browser", slices: ["chrome"] },
+      { id: "exp:plan" },
     ]);
   });
 
@@ -430,7 +431,15 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     expect(planned.queuedExposureDimensions).toEqual([
       { id: "exp:country", slices: ["US"] },
       { id: "exp:browser", slices: ["chrome"] },
+      { id: "exp:plan" },
     ]);
+  });
+
+  it("queues only the columns without values for a cluster experiment", async () => {
+    const planned = await plan({
+      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
+    });
+    expect(planned.queuedExposureDimensions).toEqual([{ id: "exp:plan" }]);
   });
 
   it("queues only the columns an update's units table holds", async () => {
@@ -449,9 +458,6 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     { runnerKind: "results" },
     { snapshotType: "exploratory" },
     { experiment: { type: "multi-armed-bandit" } },
-    {
-      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
-    },
     { disabledByOrg: true },
   ])("queues nothing for %o", async (args) => {
     expect((await plan(args)).queuedExposureDimensions).toEqual([]);

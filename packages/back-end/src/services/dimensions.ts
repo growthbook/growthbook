@@ -619,6 +619,32 @@ export function planExposureDimensionSettings({
   return { postStratification: expanded, precomputedOnly: queued };
 }
 
+function getPrecomputedColumnsWithoutValues({
+  settings,
+  columns,
+  dimensionsWithSlices,
+}: {
+  settings: Pick<
+    DataSourceSettings,
+    "exposureDimensionSettings" | "exposureDimensionSettingsConfirmed"
+  >;
+  columns: string[];
+  dimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
+}): string[] {
+  if (!settings.exposureDimensionSettingsConfirmed) return [];
+  const withValues = new Set(
+    dimensionsWithSlices.map((d) => getExperimentDimensionKey(d.id)),
+  );
+  const available = new Set(columns.map(getExperimentDimensionKey));
+  return [
+    ...new Set(
+      (settings.exposureDimensionSettings ?? [])
+        .filter((s) => s.precompute)
+        .map((s) => s.dimension),
+    ),
+  ].filter((key) => available.has(key) && !withValues.has(key));
+}
+
 // An Overall Results update on the Incremental Pipeline: the run that builds
 // the tables its breakdowns read.
 export function isIncrementalOverallUpdate(
@@ -802,13 +828,23 @@ export async function planSnapshotDimensions({
   let queuedExposureDimensions: DimensionForSnapshot[] = [];
   let queuedStandaloneDimensions: string[] = [];
   if (queuesBreakdowns) {
-    // A cluster experiment runs its breakdowns inside its own snapshot
-    if (precomputesExposureBreakdowns && queuesExposureBreakdowns) {
-      // Grouped by the saved values, as in the main update
-      queuedExposureDimensions = precomputedOnlyDimensions.map((d) => ({
-        id: getExperimentDimensionKey(d.id),
-        slices: d.specifiedSlices,
-      }));
+    if (precomputesExposureBreakdowns) {
+      // A cluster experiment runs its breakdowns inside its own snapshot
+      if (queuesExposureBreakdowns) {
+        // Grouped by the saved values, as in the main update
+        queuedExposureDimensions = precomputedOnlyDimensions.map((d) => ({
+          id: getExperimentDimensionKey(d.id),
+          slices: d.specifiedSlices,
+        }));
+      }
+      // Without saved values a column can't be bucketed in the main query
+      queuedExposureDimensions.push(
+        ...getPrecomputedColumnsWithoutValues({
+          settings: datasource.settings,
+          columns: availableExposureDimensions.map((d) => d.id),
+          dimensionsWithSlices: availableExposureDimensionsWithSlices,
+        }).map((id) => ({ id })),
+      );
     }
     // A failed lookup queues nothing rather than failing the update
     queuedStandaloneDimensions = await getQueuedUnitDimensionIds({
