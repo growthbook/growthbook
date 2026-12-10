@@ -4,7 +4,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { usePopulations } from "@/hooks/usePopulations";
 import useFullFactTables from "@/hooks/useFullFactTables";
 import {
-  getFactTableIdsToRecheck,
+  getFactTableIdsToFetch,
+  getPopulationImportCandidates,
   getPopulationImportOptions,
 } from "@/components/SavedGroups/populationImportOptions";
 
@@ -13,7 +14,8 @@ export function usePopulationImportOptions(attributeKey: string) {
   const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { populations, loading, error } = usePopulations();
-  const input = {
+
+  const candidates = getPopulationImportCandidates({
     populations,
     getDatasourceById,
     attributeKey,
@@ -22,32 +24,28 @@ export function usePopulationImportOptions(attributeKey: string) {
         datasource,
         "population",
       ),
-  };
-
-  const firstPass = getPopulationImportOptions({ ...input, getFactTableById });
-  const recheckIds = getFactTableIdsToRecheck(
-    firstPass.broken,
-    getFactTableById,
+  });
+  const fullFactTables = useFullFactTables(
+    getFactTableIdsToFetch(candidates, getFactTableById),
   );
-  const fullFactTables = useFullFactTables(recheckIds);
-  const result = recheckIds.length
-    ? getPopulationImportOptions({
-        ...input,
-        getFactTableById: (id) => {
-          const definition = getFactTableById(id);
-          const full = fullFactTables.getById(id);
-          return definition && full
-            ? { ...definition, columns: full.columns }
-            : definition;
-        },
-      })
-    : firstPass;
+  const options = getPopulationImportOptions({
+    candidates,
+    attributeKey,
+    // The full copy's columns, where fetched; otherwise the definitions'
+    getFactTableById: (id) => {
+      const definition = getFactTableById(id);
+      const full = fullFactTables.getById(id);
+      return definition && full
+        ? { ...definition, columns: full.columns }
+        : definition;
+    },
+  });
 
   return {
-    options: result.options,
+    options,
     populationCount: populations.length,
-    // A failed request, or a table it left out, keeps the first verdict
-    // rather than blocking every import
+    // A failed request, or a table it left out, falls back to the
+    // definitions rather than blocking every import
     loading: loading || !fullFactTables.settled,
     error,
   };

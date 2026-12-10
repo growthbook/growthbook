@@ -49,12 +49,9 @@ export function getWarehouseImportMemberLimit(
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }
 
-/** Why a Population can't fill a remote Saved Group by one identifier type. */
-export type WarehouseImportRefusal = "unsupported" | "link" | "definition";
-
 export type ResolvedWarehouseImportPopulation =
   | { ok: true; population: ResolvedExplorationPopulation }
-  | { ok: false; reason: WarehouseImportRefusal; message: string };
+  | { ok: false; message: string };
 
 /**
  * Whether a Population can fill a remote Saved Group by `unit`, and the step
@@ -84,7 +81,6 @@ export function resolveWarehouseImportPopulation({
   if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
     return {
       ok: false,
-      reason: "unsupported",
       message: "Warehouse imports don't support this Data Source yet.",
     };
   }
@@ -97,7 +93,6 @@ export function resolveWarehouseImportPopulation({
   ) {
     return {
       ok: false,
-      reason: "link",
       message: `The identifier type "${unit}" isn't linked to the "${attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
     };
   }
@@ -117,7 +112,7 @@ export function resolveWarehouseImportPopulation({
       })
     : resolved.violations;
   if (!resolved.ok || violations.length) {
-    return { ok: false, reason: "definition", message: violations.join(" ") };
+    return { ok: false, message: violations.join(" ") };
   }
   return resolved;
 }

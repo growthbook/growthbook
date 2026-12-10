@@ -1,7 +1,8 @@
 import type { PopulationRuleFactTable } from "shared/populations";
 import type { DataSourceType } from "shared/types/datasource";
 import {
-  getFactTableIdsToRecheck,
+  getFactTableIdsToFetch,
+  getPopulationImportCandidates,
   getPopulationImportOptions,
   getPopulationImportUnits,
 } from "@/components/SavedGroups/populationImportOptions";
@@ -47,7 +48,7 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => factTable,
       }),
-    ).toEqual({ units: ["user_id"], broken: false });
+    ).toEqual(["user_id"]);
   });
 
   it("leaves out a Population whose Saved Filter was deleted", () => {
@@ -59,7 +60,7 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => factTable,
       }),
-    ).toEqual({ units: [], broken: true });
+    ).toEqual([]);
   });
 
   it("leaves out a Population whose Fact Table was deleted", () => {
@@ -70,18 +71,7 @@ describe("getPopulationImportUnits", () => {
         attributeKey: "id",
         getFactTableById: () => null,
       }),
-    ).toEqual({ units: [], broken: true });
-  });
-
-  it("isn't broken when no identifier type is linked", () => {
-    expect(
-      getPopulationImportUnits({
-        population: population(),
-        datasource,
-        attributeKey: "company",
-        getFactTableById: () => factTable,
-      }),
-    ).toEqual({ units: [], broken: false });
+    ).toEqual([]);
   });
 });
 
@@ -104,7 +94,7 @@ describe("getPopulationImportOptions", () => {
   };
 
   it("lists only the Populations the server would import", () => {
-    const { options, broken } = getPopulationImportOptions({
+    const candidates = getPopulationImportCandidates({
       populations: [
         named("pop_ok", "ds_1"),
         named("pop_athena", "ds_athena"),
@@ -115,35 +105,50 @@ describe("getPopulationImportOptions", () => {
       getDatasourceById: (id) => datasources[id] ?? null,
       canQuery: (ds) => ds !== datasources.ds_private,
       attributeKey: "id",
+    });
+    const options = getPopulationImportOptions({
+      candidates,
+      attributeKey: "id",
       getFactTableById: () => factTable,
     });
 
     expect(options.map((o) => [o.population.id, o.units])).toEqual([
       ["pop_ok", ["user_id"]],
     ]);
-    // Named so they can be checked again with fuller Fact Tables
-    expect(broken.map((p) => p.id)).toEqual(["pop_broken"]);
+  });
+
+  it("skips Populations with no identifier type linked to the attribute", () => {
+    const candidates = getPopulationImportCandidates({
+      populations: [named("pop_ok", "ds_1")],
+      getDatasourceById: (id) => datasources[id] ?? null,
+      canQuery: () => true,
+      attributeKey: "company",
+    });
+    expect(candidates).toEqual([]);
   });
 });
 
-describe("getFactTableIdsToRecheck", () => {
+describe("getFactTableIdsToFetch", () => {
   it("fetches each known table once, up to the endpoint's limit", () => {
-    const broken = Array.from({ length: 60 }, (_, i) => ({
-      ...population(),
-      name: `pop_${i}`,
-      steps: [
-        {
-          source: { type: "factTable" as const, factTableId: `ft_${i}` },
-          rowFilters: [],
-        },
-        // Shared by every Population
-        {
-          source: { type: "factTable" as const, factTableId: "ft_shared" },
-          rowFilters: [],
-        },
-      ],
+    const candidates = Array.from({ length: 60 }, (_, i) => ({
+      datasource: { ...datasource, projects: [] },
+      population: {
+        ...population(),
+        name: `pop_${i}`,
+        steps: [
+          {
+            source: { type: "factTable" as const, factTableId: `ft_${i}` },
+            rowFilters: [],
+          },
+          // Shared by every Population
+          {
+            source: { type: "factTable" as const, factTableId: "ft_shared" },
+            rowFilters: [],
+          },
+        ],
+      },
     }));
-    const ids = getFactTableIdsToRecheck(broken, (id) =>
+    const ids = getFactTableIdsToFetch(candidates, (id) =>
       // ft_0 was deleted, so fetching it can't help
       id === "ft_0" ? null : { ...factTable, id },
     );

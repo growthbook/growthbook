@@ -5,9 +5,10 @@ import {
 } from "shared/populations";
 import {
   getWarehouseImportMemberLimit,
+  isWarehouseImportSupported,
   resolveWarehouseImportPopulation,
 } from "shared/saved-group-warehouse-imports";
-import { isDefined } from "shared/util";
+import { getDataSourceUserIdTypesForAttribute, isDefined } from "shared/util";
 import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { PopulationInterface } from "shared/validators";
 
@@ -21,6 +22,12 @@ type ImportDatasource = Pick<
 >;
 type GetFactTable = (id: string) => PopulationRuleFactTable | null;
 
+/** A Population that may fill the group, with its Data Source. */
+export type PopulationImportCandidate = {
+  population: ImportPopulation;
+  datasource: ImportDatasource;
+};
+
 export type PopulationImportOption = {
   population: ImportPopulation;
   /** The identifier types it can be imported by, in its own order. */
@@ -29,11 +36,60 @@ export type PopulationImportOption = {
 };
 
 /**
- * The identifier types a Population can be imported by, as the server
- * decides. Broken says its definition no longer holds for a unit that's
- * otherwise importable (a Saved Filter or Fact Table it uses can be deleted
- * after it's saved).
+ * The Populations worth checking in full: on a Data Source the user can
+ * query and import from, with an identifier type linked to the attribute.
+ * These checks need no Fact Tables.
  */
+export function getPopulationImportCandidates({
+  populations,
+  getDatasourceById,
+  canQuery,
+  attributeKey,
+}: {
+  populations: ImportPopulation[];
+  getDatasourceById: (id: string) => ImportDatasource | null;
+  canQuery: (datasource: ImportDatasource) => boolean;
+  attributeKey: string;
+}): PopulationImportCandidate[] {
+  const candidates: PopulationImportCandidate[] = [];
+  for (const population of populations) {
+    const datasource = getDatasourceById(population.datasource);
+    // Deleted, or in a project the user can't see
+    if (!datasource || !canQuery(datasource)) continue;
+    if (!isWarehouseImportSupported(datasource.type, datasource.properties)) {
+      continue;
+    }
+    const linked = getDataSourceUserIdTypesForAttribute(
+      datasource,
+      attributeKey,
+    );
+    if (!population.userIdTypes.some((unit) => linked.includes(unit))) {
+      continue;
+    }
+    candidates.push({ population, datasource });
+  }
+  return candidates;
+}
+
+/**
+ * The Fact Tables to fetch in full for these candidates. The definitions
+ * leave out JSON sub-fields' types, so a filter on one looks invalid there.
+ * Tables missing from the definitions were deleted or can't be read, so
+ * fetching them can't help.
+ */
+export function getFactTableIdsToFetch(
+  candidates: PopulationImportCandidate[],
+  getFactTableById: GetFactTable,
+): string[] {
+  const ids = new Set(
+    candidates.flatMap((c) => getPopulationFactTableIds(c.population.steps)),
+  );
+  return [...ids]
+    .filter((id) => getFactTableById(id))
+    .slice(0, MAX_FACT_TABLE_IDS);
+}
+
+/** The identifier types a Population can be imported by, as the server decides. */
 export function getPopulationImportUnits({
   population,
   datasource,
@@ -47,59 +103,40 @@ export function getPopulationImportUnits({
   datasource: Pick<ImportDatasource, "id" | "type" | "settings" | "properties">;
   attributeKey: string;
   getFactTableById: GetFactTable;
-}): { units: string[]; broken: boolean } {
+}): string[] {
   const factTables = getPopulationFactTableIds(population.steps)
     .map(getFactTableById)
     .filter(isDefined);
-  const results = population.userIdTypes.map((unit) => ({
-    unit,
-    resolved: resolveWarehouseImportPopulation({
-      population,
-      unit,
-      datasource,
-      attributeKey,
-      factTables,
-    }),
-  }));
-  const units = results.filter((r) => r.resolved.ok).map((r) => r.unit);
-  const broken =
-    !units.length &&
-    results.some((r) => !r.resolved.ok && r.resolved.reason === "definition");
-  return { units, broken };
+  return population.userIdTypes.filter(
+    (unit) =>
+      resolveWarehouseImportPopulation({
+        population,
+        unit,
+        datasource,
+        attributeKey,
+        factTables,
+      }).ok,
+  );
 }
 
-/**
- * The Populations the server would import into the group. Also returns the
- * Populations whose definitions no longer hold, so they can be checked again
- * with fuller Fact Tables.
- */
+/** The candidates the server would import into the group. */
 export function getPopulationImportOptions({
-  populations,
-  getDatasourceById,
-  canQuery,
+  candidates,
   attributeKey,
   getFactTableById,
 }: {
-  populations: ImportPopulation[];
-  getDatasourceById: (id: string) => ImportDatasource | null;
-  canQuery: (datasource: ImportDatasource) => boolean;
+  candidates: PopulationImportCandidate[];
   attributeKey: string;
   getFactTableById: GetFactTable;
-}): { options: PopulationImportOption[]; broken: ImportPopulation[] } {
-  const broken: ImportPopulation[] = [];
+}): PopulationImportOption[] {
   const options: PopulationImportOption[] = [];
-
-  for (const population of populations) {
-    const datasource = getDatasourceById(population.datasource);
-    // Deleted, or in a project the user can't see
-    if (!datasource || !canQuery(datasource)) continue;
-    const { units, broken: isBroken } = getPopulationImportUnits({
+  for (const { population, datasource } of candidates) {
+    const units = getPopulationImportUnits({
       population,
       datasource,
       attributeKey,
       getFactTableById,
     });
-    if (isBroken) broken.push(population);
     if (!units.length) continue;
     options.push({
       population,
@@ -107,24 +144,5 @@ export function getPopulationImportOptions({
       memberLimit: getWarehouseImportMemberLimit(datasource.properties),
     });
   }
-
-  return { options, broken };
-}
-
-/**
- * The Fact Tables to check broken Populations against again, in full. The
- * definitions leave out JSON sub-fields' types, so a filter on one looks
- * invalid there. Tables missing from the definitions were deleted or can't be
- * read, so fetching them can't help.
- */
-export function getFactTableIdsToRecheck(
-  broken: ImportPopulation[],
-  getFactTableById: GetFactTable,
-): string[] {
-  const ids = new Set(
-    broken.flatMap((p) => p.steps.map((step) => step.source.factTableId)),
-  );
-  return [...ids]
-    .filter((id) => getFactTableById(id))
-    .slice(0, MAX_FACT_TABLE_IDS);
+  return options;
 }
