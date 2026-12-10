@@ -18,7 +18,9 @@ import type {
 } from "shared/validators";
 import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
+  SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
   isUnsupportedClusterBanditCombination,
+  isUnsupportedSwitchbackCombination,
 } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -35,6 +37,7 @@ import {
   assertExperimentKeyFormat,
   assertValidClusterExperimentConfig,
   assertValidExperimentPhases,
+  assertValidSwitchbackExperimentConfig,
   determineNextBanditSchedule,
   getExperimentAttributeScopeProjects,
   normalizeStatusUpdateScheduleChanges,
@@ -617,6 +620,37 @@ export async function planExperimentUpdate(
       exposureQueryId: experiment.exposureQueryId,
       exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
+      goalMetrics: experiment.goalMetrics,
+      secondaryMetrics: experiment.secondaryMetrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      activationMetric: experiment.activationMetric,
+    },
+    metricMap,
+    metricGroups: allMetricGroups,
+  });
+
+  const effectiveIsSwitchback = experiment.isSwitchback;
+  if (
+    isUnsupportedSwitchbackCombination({
+      type: effectiveExperimentType,
+      isSwitchback: effectiveIsSwitchback,
+    })
+  ) {
+    throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+  }
+  await assertValidSwitchbackExperimentConfig({
+    context,
+    isSwitchback: effectiveIsSwitchback,
+    variationCount: (changes.variations ?? experiment.variations).length,
+    phases: changes.phases ?? experiment.phases,
+    goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
+    secondaryMetrics: changes.secondaryMetrics ?? experiment.secondaryMetrics,
+    guardrailMetrics: changes.guardrailMetrics ?? experiment.guardrailMetrics,
+    activationMetric: changes.activationMetric ?? experiment.activationMetric,
+    previous: {
+      isSwitchback: experiment.isSwitchback,
+      variationCount: experiment.variations.length,
+      phases: experiment.phases,
       goalMetrics: experiment.goalMetrics,
       secondaryMetrics: experiment.secondaryMetrics,
       guardrailMetrics: experiment.guardrailMetrics,

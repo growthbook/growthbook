@@ -7,6 +7,7 @@ import {
   getPlannedCopiedMetricSettings,
   getResultsOutdatedReasons,
 } from "shared/experiments";
+import { SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import { ExperimentInterface } from "shared/types/experiment";
 import { DataSourceInterface } from "shared/types/datasource";
@@ -1199,6 +1200,75 @@ describe("snapshot planning", () => {
     // still supports quantile metrics, so it must not be scrubbed.
     expect(snapshotSettings.switchbackSettings).toBeUndefined();
     expect(snapshotSettings.goalMetrics).toEqual(["m_joinable", "m_quantile"]);
+  });
+
+  // Defense in depth: even if a bad switchback state is persisted (legacy data,
+  // or a write path that forgets the check), the snapshot must fail loudly
+  // rather than silently produce wrong results.
+  it("refuses to plan a switchback snapshot with more than 2 variations", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      variations: [{ name: "Control" }, { name: "A" }, { name: "B" }],
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    expect(() =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 0,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+      }),
+    ).toThrow(/exactly 2 variations/);
+  });
+
+  it("refuses to plan a switchback snapshot on a bandit experiment", () => {
+    const { datasource, factTableMap, metricMap, settingsForSnapshotMetrics } =
+      makeJoinabilityFixture();
+    const experiment = makeExperiment({
+      exposureQueryId: "exposure_user",
+      goalMetrics: ["m_joinable"],
+      metricOverrides: [],
+      isSwitchback: true,
+      type: "multi-armed-bandit",
+      switchbackScheduleValue: 24,
+      switchbackScheduleUnit: "hours",
+      switchbackBurnInValue: 1,
+      switchbackBurnInUnit: "hours",
+      switchbackBurnOutValue: 1,
+      switchbackBurnOutUnit: "hours",
+    });
+
+    expect(() =>
+      getSnapshotSettings({
+        experiment,
+        phaseIndex: 0,
+        dimension: null,
+        regressionAdjustmentEnabled: false,
+        orgPriorSettings: undefined,
+        settingsForSnapshotMetrics,
+        metricMap,
+        factTableMap,
+        metricGroups: [],
+        datasource,
+      }),
+    ).toThrow(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
   });
 
   describe("switchback report settings", () => {

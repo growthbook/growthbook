@@ -4,6 +4,7 @@ import type { OrganizationInterface } from "shared/types/organization";
 import type { ApiKeyInterface } from "shared/types/apikey";
 import type { AuditInterfaceInput } from "shared/types/audit";
 import type { ExperimentChangesBody } from "shared/validators";
+import { SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE } from "shared/validators";
 import {
   autoMerge,
   fillRevisionFromFeature,
@@ -293,6 +294,74 @@ describe("applyExperimentChanges", () => {
       shareLevel: "public",
     });
     expect(plan.changes).toEqual({ shareLevel: "public" });
+  });
+
+  // Switchback invariants are enforced in the REST handlers; the internal app
+  // edit path (planExperimentUpdate) can edit a stored switchback's variations,
+  // type and metrics, so it must enforce them too or produce silently-wrong
+  // results.
+  describe("switchback invariants on the app edit path", () => {
+    const seedSwitchback = async () => {
+      await seed({ withDraft: false });
+      await collection("experiments").updateOne(
+        { id: EXP },
+        {
+          $set: {
+            isSwitchback: true,
+            switchbackScheduleValue: 24,
+            switchbackScheduleUnit: "hours",
+            switchbackBurnInValue: 1,
+            switchbackBurnInUnit: "hours",
+            switchbackBurnOutValue: 1,
+            switchbackBurnOutUnit: "hours",
+          },
+        },
+      );
+    };
+
+    it("rejects adding a 3rd variation to a switchback", async () => {
+      await seedSwitchback();
+      await expect(
+        planExperimentUpdate(context, await storedExperiment(), {
+          variations: [
+            variation("v0", 0),
+            variation("v1", 1),
+            variation("v2", 2),
+          ],
+          // Supply matching weights so the generic variation-count guard passes
+          // and the switchback invariant is what rejects the change.
+          variationWeights: [0.34, 0.33, 0.33],
+        } as unknown as Parameters<typeof planExperimentUpdate>[2]),
+      ).rejects.toThrow(/exactly 2 variations/);
+    });
+
+    it("rejects turning a switchback into a bandit", async () => {
+      await seedSwitchback();
+      await expect(
+        planExperimentUpdate(context, await storedExperiment(), {
+          type: "multi-armed-bandit",
+        }),
+      ).rejects.toThrow(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+    });
+
+    it("rejects setting an activation metric on a switchback", async () => {
+      await seedSwitchback();
+      await expect(
+        planExperimentUpdate(context, await storedExperiment(), {
+          activationMetric: "met_activation",
+        }),
+      ).rejects.toThrow(/[Aa]ctivation metric/);
+    });
+
+    it("allows an unrelated edit to a valid switchback", async () => {
+      await seedSwitchback();
+      const plan = await planExperimentUpdate(
+        context,
+        await storedExperiment(),
+        { hypothesis: "updated" },
+      );
+      expect(plan.changes.hypothesis).toBe("updated");
+    });
   });
 
   it("writes the flag draft and then the experiment", async () => {

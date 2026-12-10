@@ -135,6 +135,8 @@ import {
   resolveSavedGroupsInput,
   DagNode,
   getSwitchbackScheduleErrors,
+  isUnsupportedSwitchbackCombination,
+  SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -823,6 +825,22 @@ export function getSnapshotSettings({
   const clusterSubUnitIdentifier = experiment.isClusterExperiment
     ? experiment.clusterSubUnitIdentifier
     : undefined;
+
+  if (experiment.isSwitchback) {
+    if (experiment.variations.length !== 2) {
+      throw new Error(
+        "Switchback experiments must have exactly 2 variations. Edit the experiment to fix its configuration before analyzing.",
+      );
+    }
+    if (
+      isUnsupportedSwitchbackCombination({
+        type: experiment.type,
+        isSwitchback: experiment.isSwitchback,
+      })
+    ) {
+      throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+    }
+  }
 
   const switchbackSchedule = experiment.isSwitchback
     ? getSwitchbackScheduleHours(experiment)
