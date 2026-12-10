@@ -1,6 +1,7 @@
 import type { ConversationSummary } from "@/enterprise/hooks/useAIChat";
 import {
   getConversationGroupLabel,
+  getWideGroupLabel,
   groupConversationsByRecency,
 } from "@/components/Agent/chatHistoryUtils";
 
@@ -91,6 +92,30 @@ describe("groupConversationsByRecency", () => {
     expect(groups[0].conversations.map((c) => c.conversationId)).toEqual([
       "today-a",
       "today-b",
+    ]);
+  });
+
+  it("groups by week, then the rest of the month, then older, when asked", () => {
+    const groups = groupConversationsByRecency(
+      [
+        conv("today", NOW - HOUR),
+        conv("week", NOW - 6 * DAY),
+        conv("month", NOW - 20 * DAY),
+        conv("older", NOW - 45 * DAY),
+      ],
+      NOW,
+      getWideGroupLabel,
+    );
+
+    expect(
+      groups.map((g) => [
+        g.label,
+        g.conversations.map((c) => c.conversationId),
+      ]),
+    ).toEqual([
+      ["Past 7 days", ["today", "week"]],
+      ["7–30 days", ["month"]],
+      ["Older", ["older"]],
     ]);
   });
 
