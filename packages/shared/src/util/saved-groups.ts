@@ -12,7 +12,7 @@ import {
   SavedGroupInterface,
   SavedGroupEnvironmentOverrides,
 } from "shared/types/saved-group";
-import { DataSourceType } from "shared/types/datasource";
+import { DataSourceProperties } from "shared/types/datasource";
 
 function getTimestamp(date: Date | string): number {
   if (typeof date === "string") {
@@ -363,18 +363,15 @@ export const MAX_IN_MEMORY_IMPORT_MEMBERS = 10_000;
 // Imports streamed to storage also stop at the export's byte limit.
 export const MAX_STREAMED_IMPORT_MEMBERS = 10_000_000;
 
-// The Data Source types whose integration streams query results (ClickHouse's
-// streamQuery). The back end only uses the streamed limit for these.
-const STREAMED_IMPORT_DATASOURCE_TYPES: DataSourceType[] = [
-  "clickhouse",
-  "growthbook_clickhouse",
-];
-
-/** The most members a Population on this Data Source type can import. */
+/**
+ * The most members a Population on a Data Source with these properties can
+ * import. Streaming follows the integration: it's set for those that
+ * implement streamQuery.
+ */
 export function getWarehouseImportMemberLimit(
-  datasourceType: DataSourceType,
+  properties: Pick<DataSourceProperties, "streamsQueryResults"> | undefined,
 ): number {
-  return STREAMED_IMPORT_DATASOURCE_TYPES.includes(datasourceType)
+  return properties?.streamsQueryResults
     ? MAX_STREAMED_IMPORT_MEMBERS
     : MAX_IN_MEMORY_IMPORT_MEMBERS;
 }

@@ -1,8 +1,5 @@
 import type { DateRange } from "shared/enterprise";
-import {
-  getWarehouseImportMemberLimit,
-  MAX_IN_MEMORY_IMPORT_MEMBERS,
-} from "shared/util";
+import { getWarehouseImportMemberLimit } from "shared/util";
 import type {
   SavedGroupWarehouseImportInterface,
   ResolvedExplorationPopulation,
@@ -118,12 +115,9 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   }
 
   // One past this cap makes the CSV writer fail the import, so the SQL limit
-  // asks for that extra row. The shared limit is what the UI tells people; an
-  // integration that can't stream never gets more than the in-memory cap.
+  // asks for that extra row. It's the limit the UI tells people.
   private memberCap(integration: SqlIntegration): number {
-    return integration.streamQuery
-      ? getWarehouseImportMemberLimit(integration.datasource.type)
-      : MAX_IN_MEMORY_IMPORT_MEMBERS;
+    return getWarehouseImportMemberLimit(integration.getSourceProperties());
   }
 
   private async writeMembers(

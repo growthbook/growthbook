@@ -164,7 +164,7 @@ export default function PopulationImportModal({
       {
         population: r.population,
         units,
-        memberLimit: getWarehouseImportMemberLimit(r.datasource.type),
+        memberLimit: getWarehouseImportMemberLimit(r.datasource.properties),
       },
     ];
   });
