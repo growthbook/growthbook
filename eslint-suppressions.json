@@ -3430,34 +3430,9 @@
       "count": 1
     }
   },
-  "packages/sdk-js/test/fixtures/local-features.ts": {
-    "import/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
-  "packages/sdk-js/test/fixtures/registered.ts": {
-    "import/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
-  "packages/sdk-js/test/fixtures/typed-payload.ts": {
-    "import/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
-  "packages/sdk-js/test/fixtures/unregistered.ts": {
-    "import/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
   "packages/sdk-react/src/GrowthBookReact.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "packages/sdk-react/test/fixtures/registered.tsx": {
-    "import/no-extraneous-dependencies": {
-      "count": 1
     }
   },
   "packages/stats-ts/test/statistics.test.ts": {
