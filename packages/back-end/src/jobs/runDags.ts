@@ -374,10 +374,9 @@ export function getDimensionFindingsCleanupNodeState(
  */
 async function publishWonDimensionFindings(
   context: AgendaJobContext,
-  snapshotId: string,
+  findingsId: string,
 ): Promise<void> {
-  const doc =
-    await context.models.dimensionFindings.getBySnapshotId(snapshotId);
+  const doc = await context.models.dimensionFindings.getById(findingsId);
   if (!doc) return;
 
   const prepared = Object.entries(doc.dimensions).flatMap(
@@ -401,7 +400,7 @@ async function publishWonDimensionFindings(
   for (const { dimensionId, breakdownSnapshotId } of prepared) {
     if (!succeeded.has(breakdownSnapshotId)) continue;
     await context.models.dimensionFindings.promoteDimensionFindingsEntry(
-      snapshotId,
+      doc.snapshotId,
       dimensionId,
       breakdownSnapshotId,
     );

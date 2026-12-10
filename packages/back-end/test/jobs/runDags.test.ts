@@ -331,7 +331,7 @@ describe("runDagTick", () => {
 
   describe("cleaning up after an update", () => {
     const markComplete = jest.fn();
-    const getBySnapshotId = jest.fn();
+    const getById = jest.fn();
     const promoteDimensionFindingsEntry = jest.fn();
     const mockDag = (dateCreated: Date) =>
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
@@ -373,7 +373,7 @@ describe("runDagTick", () => {
           },
           dimensionFindings: {
             markComplete,
-            getBySnapshotId,
+            getById,
             promoteDimensionFindingsEntry,
           },
         },
@@ -395,8 +395,13 @@ describe("runDagTick", () => {
         .mockResolvedValue([{ id: "dfnd_1", completedAt }]);
     };
 
+    const mockFindings = (dimensions: Record<string, unknown>) =>
+      getById.mockImplementation(async (id: string) =>
+        id === "dfnd_1" ? { snapshotId: "snp_main", dimensions } : null,
+      );
+
     beforeEach(() => {
-      getBySnapshotId.mockResolvedValue(null);
+      getById.mockResolvedValue(null);
       mockDag(new Date());
     });
 
@@ -404,16 +409,14 @@ describe("runDagTick", () => {
       // The breakdown stored its rows and claimed its snapshot; this tick
       // landed before its own promote could run.
       mockStates({ status: "success" }, null);
-      getBySnapshotId.mockResolvedValue({
-        dimensions: {
-          dim_country: { status: "prepared", snapshotId: "snp_a" },
-        },
+      mockFindings({
+        dim_country: { status: "prepared", snapshotId: "snp_a" },
       });
 
       await tick();
 
       expect(promoteDimensionFindingsEntry).toHaveBeenCalledWith(
-        "dfnd_1",
+        "snp_main",
         "dim_country",
         "snp_a",
       );
@@ -422,10 +425,8 @@ describe("runDagTick", () => {
 
     it("leaves a prepared entry alone when its breakdown did not succeed", async () => {
       mockStates({ status: "error", error: "Query timed out" }, null);
-      getBySnapshotId.mockResolvedValue({
-        dimensions: {
-          dim_country: { status: "prepared", snapshotId: "snp_a" },
-        },
+      mockFindings({
+        dim_country: { status: "prepared", snapshotId: "snp_a" },
       });
 
       await tick();
