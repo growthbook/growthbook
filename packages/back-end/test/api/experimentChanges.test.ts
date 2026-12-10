@@ -344,6 +344,28 @@ describe("applyExperimentChanges", () => {
       ).rejects.toThrow(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
     });
 
+    it("rejects unequal (80/20) traffic weights on a switchback", async () => {
+      await seedSwitchback();
+      await expect(
+        planExperimentUpdate(context, await storedExperiment(), {
+          variationWeights: [0.8, 0.2],
+        }),
+      ).rejects.toThrow(/can't be changed/);
+    });
+
+    it("allows a save that echoes the stored 50/50 weights unchanged", async () => {
+      // A switchback's weights can't be changed, but an unrelated edit that
+      // resends the current equal split is not a change and must be accepted,
+      // so the rule doesn't break ordinary saves from the app.
+      await seedSwitchback();
+      const plan = await planExperimentUpdate(
+        context,
+        await storedExperiment(),
+        { variationWeights: [0.5, 0.5] },
+      );
+      expect(plan).toBeDefined();
+    });
+
     it("rejects setting an activation metric on a switchback", async () => {
       await seedSwitchback();
       await expect(

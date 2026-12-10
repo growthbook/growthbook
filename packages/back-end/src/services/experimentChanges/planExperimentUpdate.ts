@@ -629,37 +629,6 @@ export async function planExperimentUpdate(
     metricGroups: allMetricGroups,
   });
 
-  const effectiveIsSwitchback = experiment.isSwitchback;
-  if (
-    isUnsupportedSwitchbackCombination({
-      type: effectiveExperimentType,
-      isSwitchback: effectiveIsSwitchback,
-    })
-  ) {
-    throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
-  }
-  await assertValidSwitchbackExperimentConfig({
-    context,
-    isSwitchback: effectiveIsSwitchback,
-    variationCount: (changes.variations ?? experiment.variations).length,
-    phases: changes.phases ?? experiment.phases,
-    goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
-    secondaryMetrics: changes.secondaryMetrics ?? experiment.secondaryMetrics,
-    guardrailMetrics: changes.guardrailMetrics ?? experiment.guardrailMetrics,
-    activationMetric: changes.activationMetric ?? experiment.activationMetric,
-    previous: {
-      isSwitchback: experiment.isSwitchback,
-      variationCount: experiment.variations.length,
-      phases: experiment.phases,
-      goalMetrics: experiment.goalMetrics,
-      secondaryMetrics: experiment.secondaryMetrics,
-      guardrailMetrics: experiment.guardrailMetrics,
-      activationMetric: experiment.activationMetric,
-    },
-    metricMap,
-    metricGroups: allMetricGroups,
-  });
-
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
     changes.datasource !== undefined ||
@@ -854,6 +823,68 @@ export async function planExperimentUpdate(
   if (changes.phases) {
     assertValidExperimentPhases(changes.phases, experiment.phases);
   }
+
+  const effectiveIsSwitchback = experiment.isSwitchback;
+  const switchbackVariationCountChanged =
+    (changes.variations ?? experiment.variations).length !==
+    experiment.variations.length;
+  if (
+    effectiveIsSwitchback &&
+    data.variationWeights !== undefined &&
+    // A variation count change needs its own weights and is rejected by the
+    // exactly-2-variations invariant below with a clearer message.
+    !switchbackVariationCountChanged
+  ) {
+    const storedWeights =
+      experiment.phases[experiment.phases.length - 1]?.variationWeights ?? [];
+    // Weights are canonically rounded to 3 decimals (roundVariationWeight), so
+    // the smallest real change a user can make is 0.001. This epsilon only
+    // absorbs float/JSON round-trip noise (a switchback is always 2 variations,
+    // so the equal split is exactly 0.5 and carries none); it sits far below
+    // 0.001 so it never masks a genuine weight edit. A smaller value would just
+    // make harmless noise trip the guard without catching any real change.
+    const WEIGHT_EQUALITY_EPSILON = 1e-6;
+    const weightsChanged =
+      data.variationWeights.length !== storedWeights.length ||
+      data.variationWeights.some(
+        (w, i) =>
+          Math.abs(w - (storedWeights[i] ?? 0)) > WEIGHT_EQUALITY_EPSILON,
+      );
+    if (weightsChanged) {
+      throw new Error(
+        "Switchback experiments always run with equal (50/50) traffic; their variation weights can't be changed.",
+      );
+    }
+  }
+  if (
+    isUnsupportedSwitchbackCombination({
+      type: effectiveExperimentType,
+      isSwitchback: effectiveIsSwitchback,
+    })
+  ) {
+    throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+  }
+  await assertValidSwitchbackExperimentConfig({
+    context,
+    isSwitchback: effectiveIsSwitchback,
+    variationCount: (changes.variations ?? experiment.variations).length,
+    phases: changes.phases ?? experiment.phases,
+    goalMetrics: changes.goalMetrics ?? experiment.goalMetrics,
+    secondaryMetrics: changes.secondaryMetrics ?? experiment.secondaryMetrics,
+    guardrailMetrics: changes.guardrailMetrics ?? experiment.guardrailMetrics,
+    activationMetric: changes.activationMetric ?? experiment.activationMetric,
+    previous: {
+      isSwitchback: experiment.isSwitchback,
+      variationCount: experiment.variations.length,
+      phases: experiment.phases,
+      goalMetrics: experiment.goalMetrics,
+      secondaryMetrics: experiment.secondaryMetrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      activationMetric: experiment.activationMetric,
+    },
+    metricMap,
+    metricGroups: allMetricGroups,
+  });
 
   await assertCanRunExperimentChanges(context, experiment, changes);
   await validateExperimentChange({ context, experiment, changes });
