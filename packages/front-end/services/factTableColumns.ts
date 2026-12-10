@@ -4,6 +4,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
+import { searchTexts } from "@/services/search";
 
 // The one read of a column's top values for both page views: counts from a
 // refresh this session, unless the stored ones are newer (a later column
@@ -49,9 +50,9 @@ export function getColumnTopValues(
   };
 }
 
-// The JSON sub-fields a search names, by part of the field name or of its
-// full path ("properties.ref"), so a column found through one can list it.
-// The column's own name alone matches none of them.
+// The JSON sub-fields a search names, by the rules that found the column, so a
+// column found through one can list it. A word may give the full path
+// ("properties.ref"); the column's own name alone names none of them.
 export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
@@ -63,9 +64,7 @@ export function getMatchingJsonFields(
     .map((t) => (t.startsWith(prefix) ? t.slice(prefix.length) : t))
     .filter((t) => t && t !== column.column.toLowerCase());
   if (!terms.length) return [];
-  return Object.keys(column.jsonFields || {}).filter((field) =>
-    terms.some((t) => field.toLowerCase().includes(t)),
-  );
+  return searchTexts(Object.keys(column.jsonFields || {}), terms.join(" "));
 }
 
 // "1 event", "2 events"; nouns here are regular, so "s" is enough

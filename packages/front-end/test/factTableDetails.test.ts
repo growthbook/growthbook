@@ -493,6 +493,23 @@ describe("getMatchingJsonFields", () => {
     ]);
   });
 
+  it("tolerates a typo, like the search that found the column", () => {
+    expect(getMatchingJsonFields(column, "referer")).toEqual(["referrer"]);
+  });
+
+  it("matches at word starts only, so a word from the description doesn't narrow the fields", () => {
+    // "view" finds the column through a description like "Page view data"
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "properties",
+          jsonFields: { preview_url: { datatype: "string" } },
+        },
+        "view",
+      ),
+    ).toEqual([]);
+  });
+
   it("matches nothing for the column's own name or an empty search", () => {
     expect(getMatchingJsonFields(column, "properties")).toEqual([]);
     expect(getMatchingJsonFields(column, "properties.")).toEqual([]);

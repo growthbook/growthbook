@@ -118,6 +118,26 @@ function tokenizeFields(text: string, expandSuffixes: boolean): string[] {
   });
 }
 
+// How every search box matches: whole words by prefix, with typos allowed.
+// useSearch adds its fields and weights.
+const matchRules = {
+  tokenize: (text: string) => tokenizeFields(text, true),
+  searchOptions: {
+    fuzzy: true,
+    prefix: true,
+    tokenize: (text: string) => tokenizeFields(text, false),
+  },
+};
+
+// The texts a query finds, by the same rules as useSearch, for parts of an
+// item (such as a column's JSON sub-fields) that the item's search matched
+export function searchTexts(texts: string[], query: string): string[] {
+  const index = new MiniSearch({ fields: ["text"], ...matchRules });
+  index.addAll(texts.map((text, id) => ({ id, text })));
+  const hits = new Set(index.search(query).map((r) => r.id));
+  return texts.filter((_, i) => hits.has(i));
+}
+
 const searchTermOperators = [">", "<", "^", "=", "~", ""] as const;
 
 export type SyntaxFilter = {
@@ -340,13 +360,8 @@ export function useSearch<T extends { id: string }>({
     const miniSearchInstance = new MiniSearch({
       idField: internalSearchIdField,
       fields,
-      tokenize: (text) => tokenizeFields(text, true),
-      searchOptions: {
-        boost: keys,
-        fuzzy: true,
-        prefix: true,
-        tokenize: (text) => tokenizeFields(text, false),
-      },
+      tokenize: matchRules.tokenize,
+      searchOptions: { ...matchRules.searchOptions, boost: keys },
     });
 
     // Add items to the index
