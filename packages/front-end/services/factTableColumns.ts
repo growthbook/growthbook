@@ -50,9 +50,12 @@ export function getColumnTopValues(
   };
 }
 
+// Joins a JSON column to its sub-field in SQL and on the page
+const JSON_FIELD_SEPARATOR = ".";
+
 // How a JSON sub-field is named in SQL and on the page, e.g. "properties.path"
 export function jsonFieldPath(column: string, field: string): string {
-  return `${column}.${field}`;
+  return `${column}${JSON_FIELD_SEPARATOR}${field}`;
 }
 
 // The JSON sub-fields a search names, by the rules that found the column, so a
@@ -62,7 +65,7 @@ export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
 ): string[] {
-  const prefix = jsonFieldPath(column.column, "").toLowerCase();
+  const prefix = `${column.column}${JSON_FIELD_SEPARATOR}`.toLowerCase();
   const terms = search
     .toLowerCase()
     .split(/\s+/)
