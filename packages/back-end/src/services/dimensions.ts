@@ -1704,38 +1704,42 @@ export function toDimensionSettingsApiInterface(
   const queries = settings.queries?.exposure ?? [];
   const columns = [...new Set(queries.flatMap((q) => q.dimensions ?? []))];
   return {
-    columns: columns.map((column) => {
-      const key = getExperimentDimensionKey(column);
-      return {
-        column,
-        key,
-        precompute: !!settings.exposureDimensionSettings?.find(
-          (s) => s.dimension === key,
-        )?.precompute,
-        assignmentQueries: queries
-          .filter((q) => (q.dimensions ?? []).includes(column))
-          .map((q) => {
-            const entry = valuesQueries
-              .find((v) => v.source.id === q.id)
-              ?.dimensions.find((d) => d.column === column);
-            return {
-              id: q.id,
-              postStratified: (q.postStratificationDimensions ?? []).includes(
-                key,
-              ),
-              mode: entry?.mode ?? "topValues",
-              values: entry?.values ?? [],
-              traffic: entry?.traffic?.topValues ?? null,
-            };
-          }),
-      };
-    }),
-    sqlDimensions: sqlDimensions.map((d) => ({
-      dimensionId: d.id,
-      name: d.name,
-      identifierType: d.userIdType,
-      precompute: !!d.precompute,
-    })),
+    dimensions: [
+      ...columns.map((column) => {
+        const key = getExperimentDimensionKey(column);
+        return {
+          type: "column" as const,
+          column,
+          key,
+          precompute: !!settings.exposureDimensionSettings?.find(
+            (s) => s.dimension === key,
+          )?.precompute,
+          assignmentQueries: queries
+            .filter((q) => (q.dimensions ?? []).includes(column))
+            .map((q) => {
+              const entry = valuesQueries
+                .find((v) => v.source.id === q.id)
+                ?.dimensions.find((d) => d.column === column);
+              return {
+                id: q.id,
+                postStratified: (q.postStratificationDimensions ?? []).includes(
+                  key,
+                ),
+                mode: entry?.mode ?? "topValues",
+                values: entry?.values ?? [],
+                traffic: entry?.traffic?.topValues ?? null,
+              };
+            }),
+        };
+      }),
+      ...sqlDimensions.map((d) => ({
+        type: "sql" as const,
+        dimensionId: d.id,
+        name: d.name,
+        identifierType: d.userIdType,
+        precompute: !!d.precompute,
+      })),
+    ],
   };
 }
 

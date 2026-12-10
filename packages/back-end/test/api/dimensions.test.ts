@@ -365,20 +365,15 @@ describe("Data Source dimension settings REST endpoints", () => {
   async function precomputeByName() {
     const res = await api.get(settingsPath);
     expect(res.status).toBe(200);
-    return Object.fromEntries([
-      ...(
-        res.body.dimensionSettings.columns as {
-          column: string;
+    return Object.fromEntries(
+      (
+        res.body.dimensionSettings.dimensions as {
+          column?: string;
+          dimensionId?: string;
           precompute: boolean;
         }[]
-      ).map((c) => [c.column, c.precompute]),
-      ...(
-        res.body.dimensionSettings.sqlDimensions as {
-          dimensionId: string;
-          precompute: boolean;
-        }[]
-      ).map((d) => [d.dimensionId, d.precompute]),
-    ]);
+      ).map((d) => [d.column ?? d.dimensionId, d.precompute]),
+    );
   }
 
   async function insertRuns(
@@ -424,7 +419,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     contextFor("u_admin");
 
     const res = await api.post(settingsPath, {
-      columns: [{ column: "country", precompute: false }],
+      dimensions: [{ type: "column", column: "country", precompute: false }],
       dryRun: true,
     });
 
@@ -432,13 +427,14 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.body.dryRun).toBe(true);
     expect(res.body.changes).toEqual([
       {
+        type: "column",
         column: "country",
         precompute: false,
         postStratificationRemovedFrom: ["eq_users"],
       },
     ]);
     expect(
-      res.body.dimensionSettings.columns.find(
+      res.body.dimensionSettings.dimensions.find(
         (c: { column: string }) => c.column === "country",
       ).precompute,
     ).toBe(false);
@@ -457,7 +453,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
 
     const res = await api.post(settingsPath, {
-      columns: [{ column: "country", precompute: false }],
+      dimensions: [{ type: "column", column: "country", precompute: false }],
     });
 
     expect(res.status).toBe(200);
@@ -479,18 +475,18 @@ describe("Data Source dimension settings REST endpoints", () => {
     await insertDimension("dim_4", {});
 
     const res = await api.post(settingsPath, {
-      columns: [
-        { column: "country", precompute: false },
-        { column: "missing", precompute: true },
+      dimensions: [
+        { type: "column", column: "country", precompute: false },
+        { type: "column", column: "missing", precompute: true },
+        { type: "sql", dimensionId: "dim_4", precompute: true },
       ],
-      sqlDimensions: [{ dimensionId: "dim_4", precompute: true }],
     });
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("invalid_dimension_changes");
     expect(
       (res.body.details.errors as { path: string }[]).map((e) => e.path).sort(),
-    ).toEqual(["columns[1].column", "sqlDimensions[0].precompute"]);
+    ).toEqual(["dimensions[1].column", "dimensions[2].precompute"]);
     expect(
       (await storedSettings())?.exposureDimensionSettingsConfirmed,
     ).toBeUndefined();
@@ -502,13 +498,18 @@ describe("Data Source dimension settings REST endpoints", () => {
     const values = { id: "eq_users", mode: "custom", values: ["chrome"] };
     const browserAfter = async (precompute: boolean) => {
       const res = await api.post(settingsPath, {
-        columns: [
-          { column: "browser", precompute, assignmentQueries: [values] },
+        dimensions: [
+          {
+            type: "column",
+            column: "browser",
+            precompute,
+            assignmentQueries: [values],
+          },
         ],
         dryRun: true,
       });
       expect(res.status).toBe(200);
-      return res.body.dimensionSettings.columns.find(
+      return res.body.dimensionSettings.dimensions.find(
         (c: { column: string }) => c.column === "browser",
       );
     };
@@ -536,8 +537,9 @@ describe("Data Source dimension settings REST endpoints", () => {
       { id: "dimslice_newer", runStarted: "2026-11-30", error: "" },
     ]);
     const topValues = (runId?: string) => ({
-      columns: [
+      dimensions: [
         {
+          type: "column",
           column: "browser",
           assignmentQueries: [{ id: "eq_users", mode: "topValues", runId }],
         },
@@ -547,18 +549,20 @@ describe("Data Source dimension settings REST endpoints", () => {
     const named = await api.post(settingsPath, topValues("dimslice_failed"));
     expect(named.status).toBe(400);
     expect(named.body.details.errors[0].path).toBe(
-      "columns[0].assignmentQueries[0]",
+      "dimensions[0].assignmentQueries[0]",
     );
 
     const mixed = await api.post(settingsPath, {
-      columns: [
+      dimensions: [
         {
+          type: "column",
           column: "browser",
           assignmentQueries: [
             { id: "eq_users", mode: "topValues", runId: "dimslice_done" },
           ],
         },
         {
+          type: "column",
           column: "device",
           assignmentQueries: [
             { id: "eq_users", mode: "topValues", runId: "dimslice_newer" },
@@ -568,7 +572,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
     expect(mixed.status).toBe(400);
     expect(mixed.body.details.errors[0].path).toBe(
-      "columns[1].assignmentQueries[0]",
+      "dimensions[1].assignmentQueries[0]",
     );
 
     const latest = await api.post(settingsPath, topValues());
@@ -602,9 +606,10 @@ describe("Data Source dimension settings REST endpoints", () => {
     contextFor("u_admin");
 
     const res = await api.post(settingsPath, {
-      columns: [
-        { column: "country", precompute: false },
+      dimensions: [
+        { type: "column", column: "country", precompute: false },
         {
+          type: "column",
           column: "browser",
           assignmentQueries: [
             { id: "eq_users", mode: "custom", values: ["chrome"] },
@@ -627,20 +632,22 @@ describe("Data Source dimension settings REST endpoints", () => {
     await insertDimension("dim_config", { managedBy: "config" });
 
     const res = await api.post(settingsPath, {
-      sqlDimensions: [
-        { dimensionId: "dim_api", precompute: true },
-        { dimensionId: "dim_config", precompute: true },
+      dimensions: [
+        { type: "sql", dimensionId: "dim_api", precompute: true },
+        { type: "sql", dimensionId: "dim_config", precompute: true },
       ],
     });
 
     expect(res.status).toBe(400);
     expect(
       (res.body.details.errors as { path: string }[]).map((e) => e.path),
-    ).toEqual(["sqlDimensions[1].precompute"]);
+    ).toEqual(["dimensions[1].precompute"]);
     expect(
       (
         await api.post(settingsPath, {
-          sqlDimensions: [{ dimensionId: "dim_api", precompute: true }],
+          dimensions: [
+            { type: "sql", dimensionId: "dim_api", precompute: true },
+          ],
         })
       ).status,
     ).toBe(200);
@@ -673,7 +680,7 @@ describe("Data Source dimension settings REST endpoints", () => {
   it("refuses changes the caller can't edit", async () => {
     contextFor("u_admin");
     await api.post(settingsPath, {
-      columns: [{ column: "country", precompute: false }],
+      dimensions: [{ type: "column", column: "country", precompute: false }],
     });
     const before = await storedSettings();
 
@@ -681,7 +688,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(
       (
         await api.post(settingsPath, {
-          columns: [{ column: "device", precompute: false }],
+          dimensions: [{ type: "column", column: "device", precompute: false }],
         })
       ).status,
     ).toBe(403);
@@ -689,8 +696,9 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(
       (
         await api.post(settingsPath, {
-          columns: [
+          dimensions: [
             {
+              type: "column",
               column: "browser",
               assignmentQueries: [
                 { id: "eq_users", mode: "custom", values: ["chrome"] },

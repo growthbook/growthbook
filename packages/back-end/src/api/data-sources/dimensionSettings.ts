@@ -78,43 +78,31 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
 )(async (req) => {
   const dryRun = req.body.dryRun === true;
   const datasource = await getEditableDataSource(req.context, req.params.id);
-  const columns = req.body.columns ?? [];
-  const sqlDimensions = req.body.sqlDimensions ?? [];
+  const { dimensions } = req.body;
+  const keyOf = (d: (typeof dimensions)[number]) =>
+    d.type === "column" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
   // Problems come back by key and values update, and are reported by field
-  const columnIndex = new Map(
-    columns.map((c, i) => [getExperimentDimensionKey(c.column), i]),
+  const indexByKey = new Map(dimensions.map((d, i) => [keyOf(d), i]));
+  const precompute: DimensionConfigSetting[] = dimensions.flatMap((d) =>
+    d.precompute === undefined
+      ? []
+      : [{ dimension: keyOf(d), precompute: d.precompute }],
   );
-  const sqlIndex = new Map(sqlDimensions.map((d, i) => [d.dimensionId, i]));
-  const precompute: DimensionConfigSetting[] = [
-    ...columns.flatMap((c) =>
-      c.precompute === undefined
-        ? []
-        : [
-            {
-              dimension: getExperimentDimensionKey(c.column),
-              precompute: c.precompute,
-            },
-          ],
-    ),
-    ...sqlDimensions.map((d) => ({
-      dimension: d.dimensionId,
-      precompute: d.precompute,
-    })),
-  ];
   const valuesPaths: string[] = [];
   const values: DimensionValuesUpdate[] = [];
   const latestRuns = new Map<string, string | undefined>();
   const queryIds = new Set(
     (datasource.settings.queries?.exposure ?? []).map((q) => q.id),
   );
-  for (const [i, c] of columns.entries()) {
+  for (const [i, c] of dimensions.entries()) {
+    if (c.type !== "column") continue;
     for (const [j, q] of (c.assignmentQueries ?? []).entries()) {
       const target = {
         source: { type: "exposureQuery" as const, id: q.id },
         dimension: getExperimentDimensionKey(c.column),
       };
-      valuesPaths.push(`columns[${i}].assignmentQueries[${j}]`);
+      valuesPaths.push(`dimensions[${i}].assignmentQueries[${j}]`);
       if (q.mode === "custom") {
         values.push({ ...target, mode: "custom", values: q.values });
         continue;
@@ -141,11 +129,13 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   });
   assertNoDimensionProblems(req.context, plan, (p) => {
     if (p.index !== undefined) return valuesPaths[p.index];
-    const column = columnIndex.get(p.key);
-    if (column !== undefined) {
-      return `columns[${column}].${p.unknown ? "column" : "precompute"}`;
-    }
-    return `sqlDimensions[${sqlIndex.get(p.key)}].${p.unknown ? "dimensionId" : "precompute"}`;
+    const i = indexByKey.get(p.key) ?? 0;
+    const field = p.unknown
+      ? dimensions[i].type === "column"
+        ? "column"
+        : "dimensionId"
+      : "precompute";
+    return `dimensions[${i}].${field}`;
   });
 
   const actions = [
@@ -166,6 +156,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
 
   const changes: ApiDimensionSettingsChange[] = [
     ...plan.changes.map((c) => ({
+      type: "column" as const,
       column: c.dimension.replace(/^exp:/, ""),
       precompute: c.precompute,
       ...(c.precompute
@@ -175,6 +166,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
           }),
     })),
     ...plan.sqlUpdates.map(({ dimension, precompute }) => ({
+      type: "sql" as const,
       dimensionId: dimension.id,
       precompute,
     })),

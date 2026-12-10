@@ -164,7 +164,7 @@ export const apiErrorRegistry = {
           path: z
             .string()
             .describe(
-              "The request field the problem is about, e.g. `columns[0].assignmentQueries[1].values`",
+              "The request field the problem is about, e.g. `dimensions[0].assignmentQueries[1]`",
             ),
           message: z.string(),
         }),

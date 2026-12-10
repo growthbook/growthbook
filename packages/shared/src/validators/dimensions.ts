@@ -349,6 +349,9 @@ const dimensionTrafficValidator = z
 
 const apiDimensionSettingsColumnValidator = z
   .object({
+    type: z
+      .literal("column")
+      .describe("A dimension column of assignment queries"),
     column: z.string().describe("The column name"),
     key: z
       .string()
@@ -392,6 +395,7 @@ const apiDimensionSettingsColumnValidator = z
 
 const apiDimensionSettingsSqlValidator = z
   .object({
+    type: z.literal("sql").describe("A SQL dimension"),
     dimensionId: z.string().describe("The SQL dimension's id"),
     name: z.string().describe("Read-only"),
     identifierType: z.string().describe("Read-only"),
@@ -407,14 +411,16 @@ export const apiDimensionSettingsValidator = namedSchema(
   "DimensionSettings",
   z
     .object({
-      columns: z
-        .array(apiDimensionSettingsColumnValidator)
+      dimensions: z
+        .array(
+          z.discriminatedUnion("type", [
+            apiDimensionSettingsColumnValidator,
+            apiDimensionSettingsSqlValidator,
+          ]),
+        )
         .describe(
-          "Every dimension column of the Data Source's assignment queries",
+          "Every dimension column of the Data Source's assignment queries, then every SQL dimension on it",
         ),
-      sqlDimensions: z
-        .array(apiDimensionSettingsSqlValidator)
-        .describe("Every SQL dimension on the Data Source"),
     })
     .strict(),
 );
@@ -469,9 +475,10 @@ const assignmentQueryValuesValidator = z.discriminatedUnion("mode", [
     .strict(),
 ]);
 
-const dimensionSettingsChangeValidator = z.union([
+const dimensionSettingsChangeValidator = z.discriminatedUnion("type", [
   z
     .object({
+      type: z.literal("column"),
       column: z.string(),
       precompute: z.boolean().describe("The new value"),
       postStratificationAddedTo: z
@@ -490,6 +497,7 @@ const dimensionSettingsChangeValidator = z.union([
     .strict(),
   z
     .object({
+      type: z.literal("sql"),
       dimensionId: z.string(),
       precompute: z.boolean().describe("The new value"),
     })
@@ -502,39 +510,36 @@ export type ApiDimensionSettingsChange = z.infer<
 export const postDataSourceDimensionSettingsValidator = {
   bodySchema: z
     .object({
-      columns: z
+      dimensions: z
         .array(
-          z
-            .object({
-              column: z.string().describe("The column name"),
-              precompute: z.boolean().optional(),
-              assignmentQueries: z
-                .array(assignmentQueryValuesValidator)
-                .max(MAX_DIMENSION_CHANGES)
-                .describe(
-                  "Replaces the column's values on each listed assignment query. Assignment queries not listed keep theirs",
-                )
-                .optional(),
-            })
-            .strict(),
-        )
-        .max(MAX_DIMENSION_CHANGES)
-        .describe("Columns to change. Columns not listed keep their settings")
-        .optional(),
-      sqlDimensions: z
-        .array(
-          z
-            .object({
-              dimensionId: z.string().describe("The SQL dimension's id"),
-              precompute: z.boolean(),
-            })
-            .strict(),
+          z.discriminatedUnion("type", [
+            z
+              .object({
+                type: z.literal("column"),
+                column: z.string().describe("The column name"),
+                precompute: z.boolean().optional(),
+                assignmentQueries: z
+                  .array(assignmentQueryValuesValidator)
+                  .max(MAX_DIMENSION_CHANGES)
+                  .describe(
+                    "Replaces the column's values on each listed assignment query. Assignment queries not listed keep theirs",
+                  )
+                  .optional(),
+              })
+              .strict(),
+            z
+              .object({
+                type: z.literal("sql"),
+                dimensionId: z.string().describe("The SQL dimension's id"),
+                precompute: z.boolean(),
+              })
+              .strict(),
+          ]),
         )
         .max(MAX_DIMENSION_CHANGES)
         .describe(
-          "SQL dimensions to change. SQL dimensions not listed keep their settings",
-        )
-        .optional(),
+          "Dimensions to change. Dimensions not listed keep their settings",
+        ),
       dryRun: z
         .boolean()
         .describe(
@@ -575,8 +580,9 @@ export const postDataSourceDimensionSettingsValidator = {
   exampleRequest: {
     params: { id: "ds_abc123" },
     body: {
-      columns: [
+      dimensions: [
         {
+          type: "column" as const,
           column: "country",
           precompute: true,
           assignmentQueries: [
@@ -588,11 +594,12 @@ export const postDataSourceDimensionSettingsValidator = {
           ],
         },
         {
+          type: "column" as const,
           column: "browser",
           assignmentQueries: [{ id: "user_id", mode: "topValues" as const }],
         },
+        { type: "sql" as const, dimensionId: "dim_123", precompute: false },
       ],
-      sqlDimensions: [{ dimensionId: "dim_123", precompute: false }],
       dryRun: true,
     },
   },

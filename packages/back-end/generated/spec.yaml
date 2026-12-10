@@ -25551,97 +25551,104 @@ paths:
             schema:
               type: object
               properties:
-                columns:
+                dimensions:
                   maxItems: 200
                   type: array
                   items:
-                    type: object
-                    properties:
-                      column:
-                        type: string
-                        description: The column name
-                      precompute:
-                        type: boolean
-                      assignmentQueries:
-                        maxItems: 200
-                        type: array
-                        items:
-                          oneOf:
-                            - type: object
-                              properties:
-                                id:
-                                  type: string
-                                  description: The assignment query's id
-                                mode:
-                                  type: string
-                                  const: topValues
-                                  description: >-
-                                    Use the column's most common values from a
-                                    refresh of this assignment query. Saving a
-                                    refresh updates every `topValues` column of
-                                    the query
-                                runId:
-                                  type: string
-                                  description: >-
-                                    The finished refresh to save. Leave out to
-                                    save the assignment query's latest finished
-                                    refresh; if none has finished, the saved
-                                    values are kept
-                              required:
-                                - id
-                                - mode
-                              additionalProperties: false
-                            - type: object
-                              properties:
-                                id:
-                                  type: string
-                                  description: The assignment query's id
-                                mode:
-                                  type: string
-                                  const: custom
-                                  description: Use the listed values
-                                values:
-                                  minItems: 1
-                                  maxItems: 20
-                                  type: array
-                                  items:
-                                    type: string
-                                  description: 1 to 20 values
-                              required:
-                                - id
-                                - mode
-                                - values
-                              additionalProperties: false
-                        description: >-
-                          Replaces the column's values on each listed assignment
-                          query. Assignment queries not listed keep theirs
-                    required:
-                      - column
-                    additionalProperties: false
-                  description: Columns to change. Columns not listed keep their settings
-                sqlDimensions:
-                  maxItems: 200
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      dimensionId:
-                        type: string
-                        description: The SQL dimension's id
-                      precompute:
-                        type: boolean
-                    required:
-                      - dimensionId
-                      - precompute
-                    additionalProperties: false
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: column
+                          column:
+                            type: string
+                            description: The column name
+                          precompute:
+                            type: boolean
+                          assignmentQueries:
+                            maxItems: 200
+                            type: array
+                            items:
+                              oneOf:
+                                - type: object
+                                  properties:
+                                    id:
+                                      type: string
+                                      description: The assignment query's id
+                                    mode:
+                                      type: string
+                                      const: topValues
+                                      description: >-
+                                        Use the column's most common values from
+                                        a refresh of this assignment query.
+                                        Saving a refresh updates every
+                                        `topValues` column of the query
+                                    runId:
+                                      type: string
+                                      description: >-
+                                        The finished refresh to save. Leave out
+                                        to save the assignment query's latest
+                                        finished refresh; if none has finished,
+                                        the saved values are kept
+                                  required:
+                                    - id
+                                    - mode
+                                  additionalProperties: false
+                                - type: object
+                                  properties:
+                                    id:
+                                      type: string
+                                      description: The assignment query's id
+                                    mode:
+                                      type: string
+                                      const: custom
+                                      description: Use the listed values
+                                    values:
+                                      minItems: 1
+                                      maxItems: 20
+                                      type: array
+                                      items:
+                                        type: string
+                                      description: 1 to 20 values
+                                  required:
+                                    - id
+                                    - mode
+                                    - values
+                                  additionalProperties: false
+                            description: >-
+                              Replaces the column's values on each listed
+                              assignment query. Assignment queries not listed
+                              keep theirs
+                        required:
+                          - type
+                          - column
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: sql
+                          dimensionId:
+                            type: string
+                            description: The SQL dimension's id
+                          precompute:
+                            type: boolean
+                        required:
+                          - type
+                          - dimensionId
+                          - precompute
+                        additionalProperties: false
                   description: >-
-                    SQL dimensions to change. SQL dimensions not listed keep
-                    their settings
+                    Dimensions to change. Dimensions not listed keep their
+                    settings
                 dryRun:
                   type: boolean
                   description: >-
                     Run every check and return the response the write would
                     produce, without saving anything
+              required:
+                - dimensions
               additionalProperties: false
       responses:
         '200':
@@ -25657,9 +25664,12 @@ paths:
                   changes:
                     type: array
                     items:
-                      anyOf:
+                      oneOf:
                         - type: object
                           properties:
+                            type:
+                              type: string
+                              const: column
                             column:
                               type: string
                             precompute:
@@ -25680,17 +25690,22 @@ paths:
                                 Assignment queries whose experiments stop being
                                 post-stratified by the column
                           required:
+                            - type
                             - column
                             - precompute
                           additionalProperties: false
                         - type: object
                           properties:
+                            type:
+                              type: string
+                              const: sql
                             dimensionId:
                               type: string
                             precompute:
                               type: boolean
                               description: The new value
                           required:
+                            - type
                             - dimensionId
                             - precompute
                           additionalProperties: false
@@ -25737,7 +25752,7 @@ paths:
             \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"columns":[{"column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","mode":"custom","values":["US","CA","GB"]}]},{"column":"browser","assignmentQueries":[{"id":"user_id","mode":"topValues"}]}],"sqlDimensions":[{"dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+              -d '{"dimensions":[{"type":"column","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","mode":"custom","values":["US","CA","GB"]}]},{"type":"column","column":"browser","assignmentQueries":[{"id":"user_id","mode":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
   /v1/data-sources/{id}/top-values/refresh:
     post:
       operationId: postTopValuesRefresh
@@ -80747,122 +80762,130 @@ components:
     DimensionSettings:
       type: object
       properties:
-        columns:
+        dimensions:
           type: array
           items:
-            type: object
-            properties:
-              column:
-                type: string
-                description: The column name
-              key:
-                type: string
-                description: >-
-                  Read-only. The id experiment snapshots take as `dimension` for
-                  this column, `exp:<column>`
-              precompute:
-                type: boolean
-                description: >-
-                  Whether every experiment on the Data Source gets this column's
-                  breakdown with each results update. A column only runs on an
-                  assignment query where it has values.
-              assignmentQueries:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                      description: The assignment query's id
-                    postStratified:
-                      type: boolean
-                      description: >-
-                        Read-only for now. True when the column is pre-computed
-                        and has values on this assignment query
-                    mode:
-                      type: string
-                      enum:
-                        - topValues
-                        - custom
-                      description: >-
-                        `topValues`: the most common values from a refresh.
-                        `custom`: a list someone set
-                    values:
-                      type: array
-                      items:
-                        type: string
-                      description: >-
-                        The values experiments break down by; units with any
-                        other value are grouped together. Empty when none are
-                        saved
-                    traffic:
-                      anyOf:
-                        - type: array
+            oneOf:
+              - type: object
+                properties:
+                  type:
+                    type: string
+                    const: column
+                    description: A dimension column of assignment queries
+                  column:
+                    type: string
+                    description: The column name
+                  key:
+                    type: string
+                    description: >-
+                      Read-only. The id experiment snapshots take as `dimension`
+                      for this column, `exp:<column>`
+                  precompute:
+                    type: boolean
+                    description: >-
+                      Whether every experiment on the Data Source gets this
+                      column's breakdown with each results update. A column only
+                      runs on an assignment query where it has values.
+                  assignmentQueries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          description: The assignment query's id
+                        postStratified:
+                          type: boolean
+                          description: >-
+                            Read-only for now. True when the column is
+                            pre-computed and has values on this assignment query
+                        mode:
+                          type: string
+                          enum:
+                            - topValues
+                            - custom
+                          description: >-
+                            `topValues`: the most common values from a refresh.
+                            `custom`: a list someone set
+                        values:
+                          type: array
                           items:
-                            type: object
-                            properties:
-                              value:
-                                type: string
-                              share:
-                                type: number
-                                description: >-
-                                  The value's share of the units, between 0 and
-                                  1
-                            required:
-                              - value
-                              - share
-                            additionalProperties: false
-                          description: The most common values, most common first
-                        - type: 'null'
-                      description: >-
-                        Read-only. The column's most common values in the
-                        refresh its values come from, or null if none
-                  required:
-                    - id
-                    - postStratified
-                    - mode
-                    - values
-                    - traffic
-                  additionalProperties: false
-                description: The assignment queries that have this column
-            required:
-              - column
-              - key
-              - precompute
-              - assignmentQueries
-            additionalProperties: false
-          description: Every dimension column of the Data Source's assignment queries
-        sqlDimensions:
-          type: array
-          items:
-            type: object
-            properties:
-              dimensionId:
-                type: string
-                description: The SQL dimension's id
-              name:
-                type: string
-                description: Read-only
-              identifierType:
-                type: string
-                description: Read-only
-              precompute:
-                type: boolean
-                description: >-
-                  Whether every experiment on the Data Source gets this
-                  dimension's breakdown with each results update. Requires a
-                  Data Source with Pipeline Mode, and at most 3 dimensions per
-                  identifier type can be pre-computed.
-            required:
-              - dimensionId
-              - name
-              - identifierType
-              - precompute
-            additionalProperties: false
-          description: Every SQL dimension on the Data Source
+                            type: string
+                          description: >-
+                            The values experiments break down by; units with any
+                            other value are grouped together. Empty when none
+                            are saved
+                        traffic:
+                          anyOf:
+                            - type: array
+                              items:
+                                type: object
+                                properties:
+                                  value:
+                                    type: string
+                                  share:
+                                    type: number
+                                    description: >-
+                                      The value's share of the units, between 0
+                                      and 1
+                                required:
+                                  - value
+                                  - share
+                                additionalProperties: false
+                              description: The most common values, most common first
+                            - type: 'null'
+                          description: >-
+                            Read-only. The column's most common values in the
+                            refresh its values come from, or null if none
+                      required:
+                        - id
+                        - postStratified
+                        - mode
+                        - values
+                        - traffic
+                      additionalProperties: false
+                    description: The assignment queries that have this column
+                required:
+                  - type
+                  - column
+                  - key
+                  - precompute
+                  - assignmentQueries
+                additionalProperties: false
+              - type: object
+                properties:
+                  type:
+                    type: string
+                    const: sql
+                    description: A SQL dimension
+                  dimensionId:
+                    type: string
+                    description: The SQL dimension's id
+                  name:
+                    type: string
+                    description: Read-only
+                  identifierType:
+                    type: string
+                    description: Read-only
+                  precompute:
+                    type: boolean
+                    description: >-
+                      Whether every experiment on the Data Source gets this
+                      dimension's breakdown with each results update. Requires a
+                      Data Source with Pipeline Mode, and at most 3 dimensions
+                      per identifier type can be pre-computed.
+                required:
+                  - type
+                  - dimensionId
+                  - name
+                  - identifierType
+                  - precompute
+                additionalProperties: false
+          description: >-
+            Every dimension column of the Data Source's assignment queries, then
+            every SQL dimension on it
       required:
-        - columns
-        - sqlDimensions
+        - dimensions
       additionalProperties: false
     TopValuesRun:
       type: object
@@ -103281,7 +103304,7 @@ components:
                 type: string
                 description: >-
                   The request field the problem is about, e.g.
-                  `columns[0].assignmentQueries[1].values`
+                  `dimensions[0].assignmentQueries[1]`
               message:
                 type: string
             required:
