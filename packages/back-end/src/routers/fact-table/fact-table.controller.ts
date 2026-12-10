@@ -74,6 +74,7 @@ import {
   validateColumnMappingTargets,
   validateNewUserIdColumnKeys,
   getNextUpdateOccurrence,
+  normalizeJSONFieldsInput,
   validateVirtualColumnProps,
   validateVirtualColumnSql,
 } from "back-end/src/util/factTable";
@@ -1050,7 +1051,11 @@ export const putColumn = async (
     }
   }
 
-  const updatedCol = { ...col, ...data };
+  const updatedCol: ColumnInterface = {
+    ...col,
+    ...data,
+    jsonFields: normalizeJSONFieldsInput(data.jsonFields) ?? col.jsonFields,
+  };
 
   // If we're just toggling prompting on, populate values
   if (
@@ -1066,7 +1071,16 @@ export const putColumn = async (
     }
 
     if (context.permissions.canRunFactQueries(datasource)) {
-      runColumnsTopValueCountsQuery(context, datasource, factTable, [col])
+      // Query with this request's settings, such as top values turned back on
+      runColumnsTopValueCountsQuery(
+        context,
+        datasource,
+        {
+          ...factTable,
+          columns: factTable.columns.map((c) => (c === col ? updatedCol : c)),
+        },
+        [updatedCol],
+      )
         .then(async (countsByColumn) => {
           await updateColumnsTopValues({
             context,
