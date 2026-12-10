@@ -245,6 +245,56 @@ describe("ExperimentModel", () => {
       expect(raw?.isSwitchback).toBe(false);
     });
 
+    it("refuses to change the switchback schedule after an experiment has started", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_schedule_started",
+        type: "holdout",
+        datasource: "ds_1",
+        status: "running",
+        isSwitchback: true,
+        switchbackScheduleValue: 1,
+        switchbackScheduleUnit: "hours",
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await expect(
+        updateExperiment({
+          context: switchbackContext,
+          experiment: stored,
+          changes: { switchbackScheduleValue: 2 },
+          bypassWebhooks: true,
+        }),
+      ).rejects.toThrow(/switchback schedule settings after an experiment/);
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw?.switchbackScheduleValue).toBe(1);
+    });
+
+    it("allows changing the switchback schedule while an experiment is still a draft", async () => {
+      const stored: ExperimentInterface = {
+        ...experiment,
+        id: "exp_switchback_schedule_draft",
+        type: "holdout",
+        datasource: "ds_1",
+        status: "draft",
+        isSwitchback: true,
+        switchbackScheduleValue: 1,
+        switchbackScheduleUnit: "hours",
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: switchbackContext,
+        experiment: stored,
+        changes: { switchbackScheduleValue: 2 },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({ id: stored.id });
+      expect(raw?.switchbackScheduleValue).toBe(2);
+    });
+
     it("allows setting the switchback flag while an experiment is still a draft", async () => {
       const stored: ExperimentInterface = {
         ...experiment,

@@ -1138,6 +1138,15 @@ export async function assertAutoExperimentsCanStart(
   }
 }
 
+const SWITCHBACK_SCHEDULE_FIELDS = [
+  "switchbackScheduleValue",
+  "switchbackScheduleUnit",
+  "switchbackBurnInValue",
+  "switchbackBurnInUnit",
+  "switchbackBurnOutValue",
+  "switchbackBurnOutUnit",
+] as const satisfies readonly (keyof ExperimentInterface)[];
+
 export async function updateExperiment({
   context,
   experiment,
@@ -1192,6 +1201,21 @@ export async function updateExperiment({
       "Cannot change the switchback setting after an experiment has started. " +
         "Create a new experiment to run a switchback.",
     );
+  }
+
+  if (resultIsSwitchback && experiment.status !== "draft") {
+    const changedScheduleField = SWITCHBACK_SCHEDULE_FIELDS.find(
+      (field) =>
+        field in allChanges &&
+        (allChanges[field] ?? null) !== (experiment[field] ?? null),
+    );
+    if (changedScheduleField) {
+      throw new Error(
+        "Cannot change switchback schedule settings after an experiment has " +
+          "started. Create a new experiment to run a switchback with different " +
+          "settings.",
+      );
+    }
   }
 
   if (resultIsSwitchback) {
