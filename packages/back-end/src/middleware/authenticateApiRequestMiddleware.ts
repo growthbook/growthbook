@@ -24,7 +24,7 @@ import {
   getOrganizationById,
 } from "back-end/src/services/organizations";
 import { getCustomLogProps } from "back-end/src/util/logger";
-import { BadRequestError } from "back-end/src/util/errors";
+import { BadRequestError, suspendedMessage } from "back-end/src/util/errors";
 import {
   apiKeyEventUser,
   isApiKeyForUserInOrganization,
@@ -299,6 +299,11 @@ function authenticateWithApiKey(
         if (!req.user) {
           throw new Error("Could not find user attached to this API key");
         }
+        if (req.user.suspended) {
+          return res
+            .status(403)
+            .json({ message: suspendedMessage("Your account") });
+        }
         // A user's tokens never carry their super admin access; that takes a
         // super admin token. Deprecated exception: a self-hosted GrowthBook
         // Proxy set up with a super admin's token keeps the requests it
@@ -502,6 +507,8 @@ function authenticateWithSuperAdminToken(
 
   _dangerousUseSuperAdminToken(secretKey)
     .then(async (token) => {
+      // A token isn't tied to its creator: suspending them leaves it working,
+      // so it has to be deleted separately
       // `proxy` acts as `impersonate`, but only on the proxy's own requests
       const proxyAccess =
         token.permissions.includes("proxy") && isProxyTokenRequest(req);

@@ -260,7 +260,7 @@ function makePlan(
       incrementalFallbackReason: null,
       fullRefreshReason: null,
     },
-    queuedSnapshots: [],
+    queuedBreakdowns: [],
     dag: null,
   };
 }

@@ -37,6 +37,7 @@ import RadioCardsStories from "@/ui/RadioCards.stories";
 import RadioGroupStories from "@/ui/RadioGroup.stories";
 import ScrollAreaStories from "@/ui/ScrollArea.stories";
 import MultiSelectFieldStories from "@/ui/MultiSelectField.stories";
+import StringArrayFieldStories from "@/ui/StringArrayField.stories";
 import SegmentedControlStories from "@/ui/SegmentedControl.stories";
 import SelectStories from "@/ui/Select.stories";
 import SelectFieldStories from "@/ui/SelectField.stories";
@@ -147,6 +148,7 @@ export default function DesignSystemPage() {
     },
     { name: "SelectField (legacy)", Stories: SelectFieldStories },
     { name: "MultiSelectField", Stories: MultiSelectFieldStories },
+    { name: "StringArrayField", Stories: StringArrayFieldStories },
     { name: "Slider", Stories: SliderStories },
     { name: "Stepper", Stories: StepperStories },
     { name: "Switch", Stories: SwitchStories },

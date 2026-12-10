@@ -207,6 +207,19 @@ describe("getContextForApiKeyIdInOrg", () => {
     expect(await getContextForApiKeyIdInOrg(disabled, "key_ci")).toBeNull();
   });
 
+  it.each([
+    ["as the armer", "u_1"],
+    ["as a scoped PAT's owner", "key_pat"],
+    ["as a User key's requester", "key_ci:u_1"],
+  ])("resolves a suspended user to nobody %s", async (_label, armer) => {
+    await seedUser({ suspended: true });
+    await keys().insertMany([
+      key({ actAs: "user" }),
+      key({ id: "key_pat", key: "secret_pat", userId: "u_1", scoped: true }),
+    ]);
+    expect(await getContextForArmedPublisherInOrg(memberOrg, armer)).toBeNull();
+  });
+
   it("dispatches a stored armer id by its prefix", async () => {
     await keys().insertOne(key({}));
     expect(

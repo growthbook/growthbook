@@ -524,6 +524,8 @@ experimentSchema.index(
 );
 // The lifecycle reminders scan runs across organizations by status.
 experimentSchema.index({ status: 1 });
+// Public share links look an experiment up by uid, across organizations.
+experimentSchema.index({ uid: 1 });
 
 type ExperimentDocument = mongoose.Document & ExperimentInterface;
 

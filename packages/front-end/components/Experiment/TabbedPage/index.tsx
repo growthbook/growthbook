@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { getDemoDatasourceProjectIdForOrganization } from "shared/demo-datasource";
 import { useRouter } from "next/router";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { DifferenceType } from "shared/types/stats";
 import { URLRedirectInterface } from "shared/types/url-redirect";
 import {
@@ -23,7 +24,12 @@ import {
   getAvailableSliceTags,
 } from "@/services/experiments";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import useOrgSettings from "@/hooks/useOrgSettings";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+} from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
 import Modal from "@/components/Modal";
 import {
@@ -139,12 +145,18 @@ export interface Props {
 
 /** The provider has to sit outside, so the page itself can read its state. */
 export default function TabbedPage(props: Props) {
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    props.experiment.type !== "multi-armed-bandit" &&
+    props.experiment.type !== "holdout";
   return (
     <ExperimentEditsProvider
       experiment={props.experiment}
       mutate={props.mutate}
     >
-      <TabbedPageContents {...props} />
+      <ResultsRedesignContext.Provider value={resultsRedesign}>
+        <TabbedPageContents {...props} />
+      </ResultsRedesignContext.Provider>
     </ExperimentEditsProvider>
   );
 }
@@ -293,6 +305,16 @@ function TabbedPageContents({
   const [sortDirection, setSortDirection] = useLocalStorage<
     "asc" | "desc" | null
   >(`experiment-page__${experiment.id}__sort_direction`, null);
+
+  const orgSettings = useOrgSettings();
+  // The org sets the default; a viewer's own choice, kept in their browser,
+  // holds across experiments.
+  const [showValueChoice, setShowValue] = useLocalStorage<boolean | null>(
+    "experiment-results__show_values",
+    null,
+  );
+  const showValue =
+    showValueChoice ?? orgSettings.showExperimentResultsValues ?? true;
 
   const setMetricTagFilterWithPriority = (newMetricTagFilter: string[]) => {
     setMetricTagFilter(newMetricTagFilter);
@@ -584,8 +606,9 @@ function TabbedPageContents({
   const showStoppedBanner =
     experiment.status === "stopped" && tab !== "dashboards";
   // Setup's content starts close under the tabs; the other tabs pad their own.
+  const resultsLikeTab = tab === "results" || (isBandit && tab === "explore");
   const bannerMargin = {
-    mt: "3",
+    mt: resultsLikeTab ? "5" : "3",
     mb: tab === "overview" ? "4" : "0",
   } as const;
   const showRunningBanners =
@@ -957,6 +980,8 @@ function TabbedPageContents({
               setSortBy={setSortBy}
               sortDirection={sortDirection}
               setSortDirection={setSortDirection}
+              showValue={showValue}
+              setShowValue={setShowValue}
             />
           </div>
           <div

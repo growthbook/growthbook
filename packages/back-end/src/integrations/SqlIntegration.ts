@@ -139,6 +139,7 @@ import {
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
+  QueryStatistics,
   QueryType,
   RunQueryMetadata,
   PopulationDataQuerySettings,
@@ -364,6 +365,10 @@ function parseFloatField(
     : {};
 }
 
+type QueryLogOutcome =
+  | { rowsReturned: number; statistics?: QueryStatistics }
+  | { error: string; errorCode?: string };
+
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
 {
@@ -380,6 +385,15 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
+  // Chunks of rows as they arrive, then returns the query's statistics if the
+  // warehouse reports them. The caller stopping this iterator ends the query.
+  // No external id is registered, so another request cannot cancel it.
+  // Rows are raw: unlike runQuery, nothing normalizes their values (such as
+  // Managed Warehouse datetimes).
+  streamQuery?(
+    sql: string,
+    metadata: RunQueryMetadata,
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined>;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -390,6 +404,7 @@ export default abstract class SqlIntegration
 
   constructor(context: ReqContextClass, datasource: DataSourceInterface) {
     this.wrapRunQuery();
+    this.wrapStreamQuery();
     this.datasource = datasource;
     this.context = context;
     this.decryptionError = false;
@@ -401,6 +416,19 @@ export default abstract class SqlIntegration
     }
   }
 
+  // Same checks and query-log row for runQuery and streamQuery.
+  private gateQuery(sql: string, metadata: RunQueryMetadata): RunQueryMetadata {
+    if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
+      throw new Error("Multi-statement queries are not supported");
+    }
+    return {
+      ...metadata,
+      userId: this.context.actingUserId,
+      userName: this.context.actingUserName,
+      ...this.additionalMetadata,
+    };
+  }
+
   private wrapRunQuery() {
     const originalRunQuery = this.runQuery;
     this.runQuery = async (
@@ -408,15 +436,7 @@ export default abstract class SqlIntegration
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
     ) => {
-      if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
-        throw new Error("Multi-statement queries are not supported");
-      }
-      metadata = {
-        ...metadata,
-        userId: this.context.actingUserId,
-        userName: this.context.actingUserName,
-        ...this.additionalMetadata,
-      };
+      metadata = this.gateQuery(sql, metadata);
       const startedAt = new Date();
       let externalId: string | undefined;
       try {
@@ -430,7 +450,8 @@ export default abstract class SqlIntegration
           metadata,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
-          response,
+          rowsReturned: response.rows.length,
+          statistics: response.statistics,
         });
         return response;
       } catch (e) {
@@ -443,23 +464,66 @@ export default abstract class SqlIntegration
     };
   }
 
+  private wrapStreamQuery() {
+    const original = this.streamQuery;
+    if (!original) return;
+    this.streamQuery = (sql, metadata) =>
+      this.streamRows(original, sql, metadata);
+  }
+
+  private async *streamRows(
+    original: NonNullable<SqlIntegration["streamQuery"]>,
+    sql: string,
+    metadata: RunQueryMetadata,
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+    const stamped = this.gateQuery(sql, metadata);
+    const startedAt = new Date();
+    // Stays as is when the caller stops reading early, which ends the query.
+    let outcome: QueryLogOutcome = {
+      error: "The query was stopped before it finished.",
+    };
+    const rows = original.call(this, sql, stamped);
+    let rowsReturned = 0;
+    try {
+      // Counted as they pass, so the log has the same fields as runQuery's.
+      for (;;) {
+        const next = await rows.next();
+        if (next.done) {
+          outcome = { rowsReturned, statistics: next.value };
+          return next.value;
+        }
+        rowsReturned += next.value.length;
+        yield next.value;
+      }
+    } catch (e) {
+      outcome = {
+        error: getErrorMessage(e),
+        errorCode: getWarehouseErrorCode(e),
+      };
+      throw e;
+    } finally {
+      // Ends the warehouse query when the caller stopped reading early; does
+      // nothing once it finished or failed.
+      await rows.return(undefined);
+      void this.recordQueryLog(stamped, startedAt, undefined, outcome);
+    }
+  }
+
   // One row per warehouse query; not awaited, so it never delays or fails the query
   private async recordQueryLog(
     metadata: RunQueryMetadata,
     startedAt: Date,
     externalId: string | undefined,
-    outcome:
-      | { response: QueryResponse }
-      | { error: string; errorCode?: string },
+    outcome: QueryLogOutcome,
   ) {
-    const response = "response" in outcome ? outcome.response : undefined;
+    const succeeded = "error" in outcome ? undefined : outcome;
     try {
       await this.context.models.queryLogs.create({
         datasource: this.datasource.id,
         datasourceType: this.datasource.type,
         // A few integration-internal callers still omit metadata
         queryType: metadata.queryType || "unknown",
-        status: response ? "succeeded" : "failed",
+        status: "error" in outcome ? "failed" : "succeeded",
         startedAt,
         durationMs: Date.now() - startedAt.getTime(),
         externalId,
@@ -469,8 +533,8 @@ export default abstract class SqlIntegration
         snapshotTriggeredBy: metadata.snapshotTriggeredBy,
         snapshotType: metadata.snapshotType,
         userId: metadata.userId || undefined,
-        rowsReturned: response?.rows.length,
-        statistics: response?.statistics,
+        rowsReturned: succeeded?.rowsReturned,
+        statistics: succeeded?.statistics,
         // Just enough for a short preview in the UI
         error:
           "error" in outcome

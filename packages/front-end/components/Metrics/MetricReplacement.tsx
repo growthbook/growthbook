@@ -4,7 +4,6 @@ import { getMetricLink } from "shared/experiments";
 import { PiWarningFill } from "react-icons/pi";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Metadata from "@/ui/Metadata";
 import Tooltip from "@/ui/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
@@ -30,32 +29,24 @@ export function ReplacedByCallout({ metricId }: { metricId: string }) {
   );
 }
 
-export function ReplacesMetadata({ replaces }: { replaces?: string[] }) {
+export function ReplacedMetricLinks({ replaces }: { replaces: string[] }) {
   const { getExperimentMetricById } = useDefinitions();
-
-  if (!replaces?.length) return null;
-
   return (
-    <Metadata
-      label="Replaces"
-      value={
-        <>
-          {replaces.map((id, i) => {
-            const metric = getExperimentMetricById(id);
-            return (
-              <Fragment key={id}>
-                {i > 0 ? <span>,&nbsp;</span> : null}
-                {metric ? (
-                  <Link href={getMetricLink(id)}>{metric.name}</Link>
-                ) : (
-                  <em>{id}</em>
-                )}
-              </Fragment>
-            );
-          })}
-        </>
-      }
-    />
+    <>
+      {replaces.map((id, i) => {
+        const metric = getExperimentMetricById(id);
+        return (
+          <Fragment key={id}>
+            {i > 0 ? <span>,&nbsp;</span> : null}
+            {metric ? (
+              <Link href={getMetricLink(id)}>{metric.name}</Link>
+            ) : (
+              <em>{id}</em>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
   );
 }
 
