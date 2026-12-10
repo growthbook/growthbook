@@ -7,10 +7,11 @@ import useApi from "./useApi";
 // only where they are listed or managed.
 export default function useSDKConnections({
   includeArchived = false,
-}: { includeArchived?: boolean } = {}) {
+  shouldRun,
+}: { includeArchived?: boolean; shouldRun?: () => boolean } = {}) {
   const response = useApi<{
     connections: SDKConnectionInterface[];
-  }>(`/sdk-connections`);
+  }>(`/sdk-connections`, { shouldRun });
   const { data } = response;
   const filtered = useMemo(
     () =>
