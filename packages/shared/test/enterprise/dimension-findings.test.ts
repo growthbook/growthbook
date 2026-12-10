@@ -1,12 +1,14 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import {
   DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  DimensionFindingComputedRow,
   DimensionFindingsEntry,
   dimensionFindingComputedRow,
   dimensionFindingRow,
   dimensionFindingsEntry,
   getDimensionFindingRows,
   combineDimensionFindings,
+  rankDimensionFindingRows,
 } from "shared/enterprise";
 import { adjustPValuesBenjaminiHochberg } from "shared/experiments";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
@@ -752,5 +754,106 @@ describe("combineDimensionFindings", () => {
 
     expect(familySize).toBe(18);
     expect(testsByMetric).toEqual({ goal: 10, guard: 8 });
+  });
+});
+
+describe("rankDimensionFindingRows", () => {
+  const row = (
+    o: Partial<DimensionFindingComputedRow>,
+  ): DimensionFindingComputedRow => ({
+    metricId: "goal",
+    variationId: "1",
+    value: "v",
+    unitShare: 0.1,
+    z: 3,
+    gap: 0,
+    lift: 0.1,
+    ciLower: 0,
+    ciUpper: 0.2,
+    dimensionId: "dim",
+    pValueAdjusted: 0.001,
+    tier: "high",
+    ...o,
+  });
+  const roles = { goalMetrics: ["goal"], guardrailMetrics: ["guard"] };
+  const ids = (rows: DimensionFindingComputedRow[]) => rows.map((r) => r.value);
+
+  it("puts goal metrics before guardrails, and both before the rest", () => {
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "other", metricId: "secondary" }),
+        row({ value: "guard", metricId: "guard" }),
+        row({ value: "goal", metricId: "goal" }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["goal", "guard", "other"]);
+  });
+
+  it("keeps only the high tier", () => {
+    // Weaker tiers stay stored and still count towards the correction family;
+    // they are simply not surfaced for now.
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "gap", tier: null, pValueAdjusted: null, gap: 0.5 }),
+        row({ value: "some", tier: "some", pValueAdjusted: 0.03 }),
+        row({ value: "high", tier: "high", pValueAdjusted: 0.001 }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["high"]);
+  });
+
+  it("breaks a tie on the adjusted p-value, then the gap, then unit share", () => {
+    const ranked = rankDimensionFindingRows(
+      [
+        row({ value: "wider", pValueAdjusted: 0.002, unitShare: 0.5 }),
+        row({ value: "smaller-p", pValueAdjusted: 0.001, unitShare: 0.1 }),
+        row({
+          value: "bigger-gap",
+          pValueAdjusted: 0.002,
+          unitShare: 0.5,
+          gap: 0.3,
+        }),
+      ],
+      { metricRoles: roles },
+    );
+
+    expect(ids(ranked)).toEqual(["smaller-p", "bigger-gap", "wider"]);
+  });
+
+  it("keeps the order without roles, ranking every metric equal", () => {
+    const ranked = rankDimensionFindingRows([
+      row({ value: "later", metricId: "goal", pValueAdjusted: 0.03 }),
+      row({ value: "first", metricId: "secondary", pValueAdjusted: 0.001 }),
+    ]);
+
+    expect(ids(ranked)).toEqual(["first", "later"]);
+  });
+
+  it("keeps the most important when a limit is given, and all of them without one", () => {
+    const rows = [
+      row({ value: "c", pValueAdjusted: 0.04 }),
+      row({ value: "a", pValueAdjusted: 0.0001 }),
+      row({ value: "b", pValueAdjusted: 0.002 }),
+    ];
+
+    expect(ids(rankDimensionFindingRows(rows, { limit: 2 }))).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(rankDimensionFindingRows(rows)).toHaveLength(3);
+  });
+
+  it("does not reorder the caller's array", () => {
+    const rows = [
+      row({ value: "b", pValueAdjusted: 0.5 }),
+      row({ value: "a" }),
+    ];
+    rankDimensionFindingRows(rows, { limit: 1 });
+
+    expect(ids(rows)).toEqual(["b", "a"]);
   });
 });

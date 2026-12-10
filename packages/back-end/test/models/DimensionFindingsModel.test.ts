@@ -28,8 +28,7 @@ const context = {
   models: {},
 } as unknown as Context;
 
-const succeededEntry: DimensionFindingsEntry = {
-  status: "succeeded",
+const preparedEntry: Omit<DimensionFindingsEntry, "status"> = {
   snapshotId: "snp_a",
   testsRun: 1,
   testsByMetric: { met_1: 1 },
@@ -48,6 +47,11 @@ const succeededEntry: DimensionFindingsEntry = {
   ],
 };
 
+const succeededEntry: DimensionFindingsEntry = {
+  status: "succeeded",
+  ...preparedEntry,
+};
+
 describe("DimensionFindingsModel", () => {
   let model: DimensionFindingsModel;
 
@@ -58,6 +62,7 @@ describe("DimensionFindingsModel", () => {
     overrides: {
       organization?: string;
       snapshotId?: string;
+      completedAt?: Date | null;
       experiment?: string;
       dimensions?: Record<string, DimensionFindingsEntry>;
     } = {},
@@ -99,45 +104,35 @@ describe("DimensionFindingsModel", () => {
     await collection().deleteMany({});
   });
 
-  describe("setDimensionFindingsEntry", () => {
-    it("replaces a planned entry", async () => {
-      await seed("dfnd_1");
+  it("stores a document under an ID generated before it was created", async () => {
+    // The update's DAG is stored first and names the document by this ID.
+    const id = model.generateId();
 
-      expect(
-        await model.setDimensionFindingsEntry(
-          "snp_main",
-          "dim_country",
-          succeededEntry,
-        ),
-      ).toBe(true);
-      expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: succeededEntry,
-      });
+    await model.create({
+      id,
+      experiment: "exp_1",
+      phase: 0,
+      snapshotId: "snp_main",
+      completedAt: null,
+      settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+      dimensions: { dim_country: getPendingDimensionFindingsEntry() },
     });
 
-    it("writes nothing for a dimension that was not planned", async () => {
-      await seed("dfnd_1");
+    expect(id).toMatch(/^dfnd_/);
+    expect((await collection().findOne({ snapshotId: "snp_main" }))?.id).toBe(
+      id,
+    );
+  });
 
-      expect(
-        await model.setDimensionFindingsEntry(
-          "snp_main",
-          "dim_browser",
-          succeededEntry,
-        ),
-      ).toBe(false);
-      expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: getPendingDimensionFindingsEntry(),
-      });
-    });
-
+  describe("prepareDimensionFindingsEntry and promoteDimensionFindingsEntry", () => {
     it("does not touch another organization's document", async () => {
       await seed("dfnd_other", { organization: "org_2" });
 
       expect(
-        await model.setDimensionFindingsEntry(
+        await model.prepareDimensionFindingsEntry(
           "snp_main",
           "dim_country",
-          succeededEntry,
+          preparedEntry,
         ),
       ).toBe(false);
       expect(await readDimensions("dfnd_other")).toEqual({
@@ -154,21 +149,25 @@ describe("DimensionFindingsModel", () => {
       });
 
       const [first, second] = await Promise.all([
-        model.setDimensionFindingsEntry(
+        model.prepareDimensionFindingsEntry(
           "snp_main",
           "dim_country",
-          succeededEntry,
+          preparedEntry,
         ),
-        model.setDimensionFindingsEntry("snp_main", "dim_browser", {
-          ...succeededEntry,
+        model.prepareDimensionFindingsEntry("snp_main", "dim_browser", {
+          ...preparedEntry,
           snapshotId: "snp_b",
         }),
       ]);
 
       expect([first, second]).toEqual([true, true]);
       expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: succeededEntry,
-        dim_browser: { ...succeededEntry, snapshotId: "snp_b" },
+        dim_country: { status: "prepared", ...preparedEntry },
+        dim_browser: {
+          status: "prepared",
+          ...preparedEntry,
+          snapshotId: "snp_b",
+        },
       });
     });
 
@@ -176,7 +175,7 @@ describe("DimensionFindingsModel", () => {
       await seed("dfnd_1");
 
       await expect(
-        model.setDimensionFindingsEntry("snp_main", "a.b", succeededEntry),
+        model.prepareDimensionFindingsEntry("snp_main", "a.b", preparedEntry),
       ).rejects.toThrow("Unsafe dimension key");
     });
 
@@ -184,8 +183,8 @@ describe("DimensionFindingsModel", () => {
       await seed("dfnd_1");
 
       await expect(
-        model.setDimensionFindingsEntry("snp_main", "dim_country", {
-          ...succeededEntry,
+        model.prepareDimensionFindingsEntry("snp_main", "dim_country", {
+          ...preparedEntry,
           testsRun: "two",
         } as unknown as DimensionFindingsEntry),
       ).rejects.toThrow();
@@ -193,9 +192,238 @@ describe("DimensionFindingsModel", () => {
         dim_country: getPendingDimensionFindingsEntry(),
       });
     });
+
+    it("stores a prepared entry and publishes it on promote", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.prepareDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          preparedEntry,
+        ),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(true);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+      });
+    });
+
+    it("refuses to prepare a dimension that was not planned", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.prepareDimensionFindingsEntry(
+          "snp_main",
+          "dim_other",
+          preparedEntry,
+        ),
+      ).toBe(false);
+    });
+
+    it("refuses a promote from a superseded attempt", async () => {
+      await seed("dfnd_1");
+      await model.prepareDimensionFindingsEntry(
+        "snp_main",
+        "dim_country",
+        preparedEntry,
+      );
+
+      // An earlier attempt's snapshot; the retry prepared this entry.
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_old",
+        ),
+      ).toBe(false);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+    });
+
+    it("promotes nothing when there is no prepared entry", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: succeededEntry } });
+
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(false);
+    });
+
+    it("refuses to prepare or publish once the update has completed", async () => {
+      // A force-closed DAG can declare an update finished while a breakdown
+      // is still running; its rows must not change the corrected p-values
+      // after a reader was told the update was done.
+      await seed("dfnd_1", {
+        completedAt: new Date(),
+        dimensions: { dim_country: { status: "prepared", ...preparedEntry } },
+      });
+
+      expect(
+        await model.prepareDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          preparedEntry,
+        ),
+      ).toBe(false);
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(false);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+    });
+
+    it.each([
+      [
+        "prepared",
+        { status: "prepared", ...preparedEntry, snapshotId: "snp_dead" },
+      ],
+      [
+        "failed",
+        {
+          status: "failed",
+          snapshotId: "snp_dead",
+          error: "stalled",
+          testsRun: 0,
+          testsByMetric: {},
+          findings: null,
+        },
+      ],
+    ] as [string, DimensionFindingsEntry][])(
+      "takes over a dead attempt's %s entry so a retry can land",
+      async (status, dimension) => {
+        // Only the DAG knows which attempt is current, so the entry itself
+        // cannot tell a dead predecessor from a live one.
+        await seed("dfnd_1", { dimensions: { dim_country: dimension } });
+
+        expect(
+          await model.prepareDimensionFindingsEntry("snp_main", "dim_country", {
+            ...preparedEntry,
+            snapshotId: "snp_retry",
+          }),
+        ).toBe(true);
+        expect((await readDimensions("dfnd_1"))?.dim_country?.snapshotId).toBe(
+          "snp_retry",
+        );
+      },
+    );
+
+    it("refuses to prepare over an entry another worker published", async () => {
+      // A late attempt that passed its own status check must not turn a
+      // finished dimension back into one a reader counts as not yet arrived.
+      await seed("dfnd_1", { dimensions: { dim_country: succeededEntry } });
+
+      expect(
+        await model.prepareDimensionFindingsEntry("snp_main", "dim_country", {
+          ...preparedEntry,
+          snapshotId: "snp_late",
+        }),
+      ).toBe(false);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+      });
+    });
+
+    it("lets a lost claim mark a prepared entry failed", async () => {
+      await seed("dfnd_1");
+      await model.prepareDimensionFindingsEntry(
+        "snp_main",
+        "dim_country",
+        preparedEntry,
+      );
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_a",
+          error: "concluded elsewhere",
+        }),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "failed",
+      );
+    });
   });
 
   describe("markDimensionFindingsFailed", () => {
+    it("leaves another attempt's prepared rows alone", async () => {
+      // The live attempt is still claiming its snapshot; only its own failure
+      // may discard what it prepared.
+      await seed("dfnd_1", {
+        dimensions: {
+          dim_country: {
+            status: "prepared",
+            ...preparedEntry,
+            snapshotId: "snp_live",
+          },
+        },
+      });
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_stale",
+          error: "a stale attempt failed",
+        }),
+      ).toBe(false);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+    });
+
+    it("replaces an earlier attempt's failure with the retry's", async () => {
+      await seed("dfnd_1");
+      await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+        breakdownSnapshotId: "snp_first",
+        error: "first attempt failed",
+      });
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_retry",
+          error: "retry failed",
+        }),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country).toMatchObject({
+        status: "failed",
+        snapshotId: "snp_retry",
+        error: "retry failed",
+      });
+    });
+
+    it("still records a failure once the update has completed", async () => {
+      // Deliberate: the dimension already reads as skipped, so this only adds
+      // the error that says why, and leaves the rows and familySize alone.
+      await seed("dfnd_1", { completedAt: new Date() });
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_a",
+          error: "The breakdown was cancelled",
+        }),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "failed",
+      );
+    });
+
     it("marks a pending entry failed", async () => {
       await seed("dfnd_1");
 
@@ -312,25 +540,52 @@ describe("DimensionFindingsModel", () => {
     it("closes an open document", async () => {
       await seed("dfnd_1");
 
-      expect(await model.markComplete("snp_main")).toBe(true);
+      expect(await model.markComplete("dfnd_1")).toBe(true);
       expect(await readCompletedAt("dfnd_1")).toBeInstanceOf(Date);
     });
 
     it("keeps the first completion time", async () => {
       await seed("dfnd_1");
 
-      await model.markComplete("snp_main");
+      await model.markComplete("dfnd_1");
       const first = await readCompletedAt("dfnd_1");
 
-      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await model.markComplete("dfnd_1")).toBe(false);
       expect(await readCompletedAt("dfnd_1")).toEqual(first);
     });
 
     it("does not close another organization's document", async () => {
       await seed("dfnd_other", { organization: "org_2" });
 
-      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await model.markComplete("dfnd_other")).toBe(false);
       expect(await readCompletedAt("dfnd_other")).toBeNull();
+    });
+
+    it("closes only the named document from the sweep", async () => {
+      await seed("dfnd_1");
+      await seed("dfnd_other", { organization: "org_2" });
+
+      await DimensionFindingsModel.dangerousMarkComplete("dfnd_1");
+
+      expect(await readCompletedAt("dfnd_1")).toBeInstanceOf(Date);
+      expect(await readCompletedAt("dfnd_other")).toBeNull();
+    });
+
+    it("reads completion across organizations for the sweep", async () => {
+      await seed("dfnd_1");
+      await seed("dfnd_other", { organization: "org_2" });
+      await DimensionFindingsModel.dangerousMarkComplete("dfnd_other");
+
+      const docs = await DimensionFindingsModel.dangerousFindCompletionByIds([
+        "dfnd_1",
+        "dfnd_other",
+        "dfnd_deleted",
+      ]);
+
+      expect(docs.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        { id: "dfnd_1", completedAt: null },
+        { id: "dfnd_other", completedAt: expect.any(Date) },
+      ]);
     });
   });
 

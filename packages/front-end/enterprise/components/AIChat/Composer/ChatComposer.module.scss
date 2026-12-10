@@ -219,6 +219,11 @@
   z-index: 1;
 }
 
+// With the editor's own 6px, the text starts as far from the top border as from the side.
+.heroDense {
+  padding-top: var(--space-2);
+}
+
 // --- Buttons -----------------------------------------------------------------
 
 // `@/ui/Button` wraps its children in a Radix `<Text>` span, so an icon passed
