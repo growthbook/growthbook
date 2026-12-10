@@ -65,31 +65,74 @@ export function waitForUploadCheck(
   }, isClosed);
 }
 
+/** What the modal shows at a stage. */
+export type StageDescription = {
+  label: string;
+  /** How full the bar's first part is, out of 100. */
+  percent: number;
+  /** "Cancel" while closing still stops the work, "Close" once it only stops watching. */
+  closeLabel: "Cancel" | "Close";
+  /** Why Close is held at this stage; null when it isn't. */
+  closeDisabledReason: string | null;
+};
+
+/** Everything the modal shows for each stage, in one place. */
+export function describeStage(stage: UploadStage): StageDescription {
+  switch (stage.type) {
+    case "uploading":
+      return {
+        label: "Uploading...",
+        percent: Math.round(stage.progress * 100),
+        closeLabel: "Cancel",
+        closeDisabledReason: null,
+      };
+    case "saving":
+      return {
+        label: "Saving the upload...",
+        percent: 100,
+        closeLabel: "Cancel",
+        // Brief, and closing now would still record the version
+        closeDisabledReason: "Saving the upload. This takes a moment.",
+      };
+    // An import reports no progress, so its part fills when it finishes
+    case "queued":
+      return {
+        label: "Waiting to start...",
+        percent: 0,
+        closeLabel: "Close",
+        closeDisabledReason: null,
+      };
+    case "importing":
+      return {
+        label: "Importing from the warehouse...",
+        percent: 0,
+        closeLabel: "Close",
+        closeDisabledReason: null,
+      };
+    case "validating":
+      return {
+        label: "Validating the file...",
+        percent: 100,
+        closeLabel: "Close",
+        closeDisabledReason: null,
+      };
+    case "valid":
+      return {
+        label: `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`,
+        percent: 100,
+        closeLabel: "Close",
+        closeDisabledReason: null,
+      };
+  }
+}
+
 /**
  * A new version's progress: making the file, then the check. It keeps the
  * same lines through every stage, so the modal doesn't change size as the
  * version moves along.
  */
 export function UploadProgress({ stage }: { stage: UploadStage }) {
-  // An import reports no progress, so its part fills when it finishes
-  const percent =
-    stage.type === "uploading"
-      ? Math.round(stage.progress * 100)
-      : stage.type === "queued" || stage.type === "importing"
-        ? 0
-        : 100;
-  const label =
-    stage.type === "uploading"
-      ? "Uploading..."
-      : stage.type === "queued"
-        ? "Waiting to start..."
-        : stage.type === "importing"
-          ? "Importing from the warehouse..."
-          : stage.type === "saving"
-            ? "Saving the upload..."
-            : stage.type === "validating"
-              ? "Validating the file..."
-              : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
+  const { label, percent } = describeStage(stage);
   const color = stage.type === "valid" ? "green" : "violet";
   return (
     <Box>

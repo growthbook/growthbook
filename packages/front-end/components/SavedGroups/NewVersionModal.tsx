@@ -3,6 +3,7 @@ import { Flex } from "@radix-ui/themes";
 import { SavedGroupUploadStatus } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import {
+  describeStage,
   UploadProgress,
   UploadStage,
   waitForUploadCheck,
@@ -29,18 +30,6 @@ export type NewVersionContext = {
   isClosed: () => boolean;
   /** Aborted when the modal closes. */
   signal: AbortSignal;
-};
-
-// Closing cancels the work before it's saved, and is held while saving, since
-// closing then would still record the version. After that the version exists,
-// so closing only stops watching it.
-const closeLabels: Record<UploadStage["type"], string> = {
-  uploading: "Cancel",
-  saving: "Cancel",
-  queued: "Close",
-  importing: "Close",
-  validating: "Close",
-  valid: "Close",
 };
 
 function SubmitButton({
@@ -174,7 +163,9 @@ export default function NewVersionModal({
     }
   };
 
-  const closeDisabled = stage?.type === "saving";
+  const { closeLabel, closeDisabledReason } = stage
+    ? describeStage(stage)
+    : { closeLabel: "Cancel", closeDisabledReason: null };
 
   return (
     <Modal.Root
@@ -202,17 +193,17 @@ export default function NewVersionModal({
         <Modal.Footer justify="between">
           {/* A disabled button gets no hover events, so the tooltip wraps a span */}
           <Tooltip
-            content="Saving the upload. This takes a moment."
-            enabled={closeDisabled}
+            content={closeDisabledReason ?? ""}
+            enabled={!!closeDisabledReason}
           >
             <span>
               <Modal.Close>
                 <Button
                   variant="ghost"
-                  disabled={closeDisabled}
+                  disabled={!!closeDisabledReason}
                   onClick={closeModal}
                 >
-                  {stage ? closeLabels[stage.type] : "Cancel"}
+                  {closeLabel}
                 </Button>
               </Modal.Close>
             </span>

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { ago, datetime } from "shared/dates";
 import { checkRemoteGroupCsvSample } from "@growthbook/remote-saved-groups-csv-parser";
 import {
@@ -13,15 +12,8 @@ import {
   SavedGroupUploadUrlResponse,
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
-import {
-  PiCaretDown,
-  PiDatabase,
-  PiDownloadSimple,
-  PiTrash,
-  PiUploadSimple,
-} from "react-icons/pi";
+import { PiDownloadSimple, PiTrash } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
-import { usePopulations } from "@/hooks/usePopulations";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
 import { uploadToSignedUrl } from "@/services/files";
@@ -37,6 +29,9 @@ import RemoteSavedGroupUploadDetailsModal, {
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
 import PopulationImportModal from "@/components/SavedGroups/PopulationImportModal";
+import AddVersionButton, {
+  useCanImportFromPopulation,
+} from "@/components/SavedGroups/AddVersionButton";
 import NewVersionModal, {
   NewVersionContext,
 } from "@/components/SavedGroups/NewVersionModal";
@@ -49,7 +44,6 @@ import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
 import Pagination from "@/ui/Pagination";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
   TableCell,
@@ -300,14 +294,7 @@ export default function RemoteSavedGroupUploads({
   const { apiCall } = useAuth();
   const [uploadModal, setUploadModal] = useState(false);
   const [importModal, setImportModal] = useState(false);
-  const populationsFlag = useFeatureIsOn("populations");
-  const { populations, error: populationsError } = usePopulations(undefined, {
-    enabled: populationsFlag,
-  });
-  // With no Populations there's nothing to import from. A failed fetch keeps
-  // the picker reachable so its dialog can show the error.
-  const populationsEnabled =
-    populationsFlag && (populations.length > 0 || !!populationsError);
+  const canImport = useCanImportFromPopulation();
   const [deleteVersion, setDeleteVersion] = useState<number | null>(null);
   const [detailsVersion, setDetailsVersion] = useState<number | null>(null);
   const { download, downloadingVersion, downloadError } = useDownloadUpload(
@@ -447,59 +434,12 @@ export default function RemoteSavedGroupUploads({
         <Heading size="md" as="h2" mb="0">
           Uploads
         </Heading>
-        <Tooltip
-          content={uploadDisabledReason ?? ""}
-          enabled={!!uploadDisabledReason}
-        >
-          <span
-            tabIndex={uploadDisabledReason ? 0 : undefined}
-            role={uploadDisabledReason ? "group" : undefined}
-            aria-label={
-              uploadDisabledReason
-                ? `${populationsEnabled ? "Add version" : "Upload CSV"} unavailable: ${uploadDisabledReason}`
-                : undefined
-            }
-          >
-            {populationsEnabled ? (
-              <DropdownMenu
-                menuPlacement="end"
-                disabled={!!uploadDisabledReason}
-                trigger={
-                  <Button
-                    variant="outline"
-                    icon={<PiCaretDown />}
-                    iconPosition="right"
-                    disabled={!!uploadDisabledReason}
-                  >
-                    Add version
-                  </Button>
-                }
-              >
-                <DropdownMenuItem onClick={() => setUploadModal(true)}>
-                  <Flex align="center" gap="2">
-                    <PiUploadSimple />
-                    Upload CSV
-                  </Flex>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setImportModal(true)}>
-                  <Flex align="center" gap="2">
-                    <PiDatabase />
-                    Import from Population
-                  </Flex>
-                </DropdownMenuItem>
-              </DropdownMenu>
-            ) : (
-              <Button
-                variant="outline"
-                icon={<PiUploadSimple />}
-                disabled={!!uploadDisabledReason}
-                onClick={() => setUploadModal(true)}
-              >
-                Upload CSV
-              </Button>
-            )}
-          </span>
-        </Tooltip>
+        <AddVersionButton
+          canImport={canImport}
+          disabledReason={uploadDisabledReason}
+          onUpload={() => setUploadModal(true)}
+          onImport={() => setImportModal(true)}
+        />
       </Flex>
       {downloadError && (
         <Callout status="error" size="sm" mb="3">
@@ -526,8 +466,8 @@ export default function RemoteSavedGroupUploads({
       ) : !data ? null : !data.total ? (
         <Callout status="info" size="sm">
           No uploads yet. Upload a CSV of IDs
-          {populationsEnabled && ", import them from a Population,"} or manage
-          membership in your own storage.{" "}
+          {canImport && ", import them from a Population,"} or manage membership
+          in your own storage.{" "}
           <DocLink docSection="remoteSavedGroups">View docs</DocLink>
         </Callout>
       ) : (
