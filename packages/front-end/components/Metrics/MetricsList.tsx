@@ -490,6 +490,7 @@ const MetricsList = (): React.ReactElement => {
     syntaxFilters,
     setSearchValue,
     sort,
+    isRelevanceSortActive,
     setSort,
     SortableTableColumnHeader,
     pagination,
@@ -538,9 +539,10 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
-  const activeSort = SORT_OPTIONS.find(
-    (o) => o.field === sort.field && o.dir === sort.dir,
-  );
+  // A search term orders by relevance, so no sort option applies.
+  const activeSort = isRelevanceSortActive
+    ? undefined
+    : SORT_OPTIONS.find((o) => o.field === sort.field && o.dir === sort.dir);
   // watch to see if we should include archived features or not:
   useEffect(() => {
     const isArchivedFilter = syntaxFilters.some(

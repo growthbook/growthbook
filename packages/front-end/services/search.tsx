@@ -194,6 +194,8 @@ export interface SearchReturn<T> {
   };
   setSearchValue: (value: string) => void;
   sort: { field: keyof T; dir: number };
+  /** True while a search term orders results by relevance instead of `sort`. */
+  isRelevanceSortActive: boolean;
   /** Sets the sort the way a header click does, overriding relevance sort. */
   setSort: (sort: { field: keyof T; dir: number }) => void;
   SortableTH: FC<{
@@ -613,6 +615,7 @@ export function useSearch<T extends { id: string }>({
     },
     setSearchValue: setValue,
     sort,
+    isRelevanceSortActive,
     setSort: (newSort) => {
       setDisableRelevanceSort(true);
       setSort(newSort);
