@@ -1318,6 +1318,7 @@
             "group": "Models",
             "pages": [
               "api/AdobeExperiencePlatformQueryServiceConnection_model",
+              "api/Advisories_model",
               "api/Advisory_model",
               "api/AggregatedFactTable_model",
               "api/AnalyticsExploration_model",
