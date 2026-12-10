@@ -55,6 +55,8 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import Text from "@/ui/Text";
+import { Select, SelectItem } from "@/ui/Select";
+import { useMetricUsage } from "@/services/metrics";
 import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
@@ -68,6 +70,14 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
+
+const SORT_OPTIONS = [
+  { field: "name", dir: 1, label: "Name" },
+  { field: "usageCount", dir: -1, label: "Most used" },
+  { field: "lastUsed", dir: -1, label: "Recently used" },
+  { field: "dateCreated", dir: -1, label: "Newest" },
+  { field: "dateUpdated", dir: -1, label: "Last updated" },
+] as const;
 
 function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
   const [open, setOpen] = useState(false);
@@ -419,6 +429,8 @@ const MetricsList = (): React.ReactElement => {
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
 
+  const usage = useMetricUsage();
+
   const showOfficial = hasOfficialItem(combinedMetrics);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
   const metrics = useAddComputedFields(
@@ -432,8 +444,11 @@ const MetricsList = (): React.ReactElement => {
         ? getDatasourceById(m.datasource)?.description || undefined
         : undefined,
       ownerName: getOwnerDisplay(m.owner),
+      // Left undefined until usage loads, so the Usage cell stays empty.
+      usageCount: usage ? (usage.get(m.id)?.usageCount ?? 0) : undefined,
+      lastUsed: usage?.get(m.id)?.lastUsed ?? undefined,
     }),
-    [getDatasourceById, getOwnerDisplay],
+    [getDatasourceById, getOwnerDisplay, usage],
   );
   const filteredMetrics = project
     ? metrics.filter((m) => isProjectListValidForProject(m.projects, project))
@@ -470,11 +485,15 @@ const MetricsList = (): React.ReactElement => {
     isFiltered,
     syntaxFilters,
     setSearchValue,
+    sort,
+    setSort,
     SortableTableColumnHeader,
     pagination,
   } = useSearch({
     items: filteredMetrics,
     defaultSortField: "name",
+    // Plain values for missing ones, so they sort as unused / oldest.
+    defaultMappings: { usageCount: 0, lastUsed: "", dateCreated: "" },
     localStorageKey: "metrics",
     searchFields: ["name^3", "description"],
     updateSearchQueryOnChange: true,
@@ -653,12 +672,35 @@ const MetricsList = (): React.ReactElement => {
           </Box>
         }
         filters={
-          <MetricSearchFilters
-            combinedMetrics={combinedMetrics}
-            searchInputProps={searchInputProps}
-            setSearchValue={setSearchValue}
-            syntaxFilters={syntaxFilters}
-          />
+          <Flex gap="5" align="center">
+            <MetricSearchFilters
+              combinedMetrics={combinedMetrics}
+              searchInputProps={searchInputProps}
+              setSearchValue={setSearchValue}
+              syntaxFilters={syntaxFilters}
+            />
+            <Flex gap="2" align="center">
+              <Text as="label" htmlFor="metrics-sort" color="text-mid">
+                Sort by
+              </Text>
+              <Select
+                id="metrics-sort"
+                size="sm"
+                variant="ghost"
+                value={sort.field}
+                setValue={(field) => {
+                  const option = SORT_OPTIONS.find((o) => o.field === field);
+                  if (option) setSort({ field: option.field, dir: option.dir });
+                }}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <SelectItem key={o.field} value={o.field}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Flex>
+          </Flex>
         }
       />
       {metrics.length > 4 && !metricGroups.length ? (
@@ -690,6 +732,9 @@ const MetricsList = (): React.ReactElement => {
               className="d-none d-md-table-cell"
             >
               Last Updated
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="usageCount">
+              Usage
             </SortableTableColumnHeader>
             <TableColumnHeader />
             <TableColumnHeader
@@ -772,6 +817,22 @@ const MetricsList = (): React.ReactElement => {
                     ? ""
                     : date(metric.dateUpdated || "")}
                 </TableCell>
+                <TableCell>
+                  {metric.usageCount === undefined ? null : (
+                    <Tooltip
+                      content={[
+                        metric.lastUsed
+                          ? `Last used ${date(metric.lastUsed)}`
+                          : "Not used in any experiment",
+                        ...(metric.dateCreated
+                          ? [`Created ${date(metric.dateCreated)}`]
+                          : []),
+                      ].join(" · ")}
+                    >
+                      <span tabIndex={0}>{metric.usageCount}</span>
+                    </Tooltip>
+                  )}
+                </TableCell>
                 <TableCell style={{ color: "var(--gray-11)" }}>
                   {metric.archived && (
                     <Tooltip content="Archived">
@@ -802,7 +863,7 @@ const MetricsList = (): React.ReactElement => {
           {!items.length && isFiltered && (
             <TableRow>
               <TableCell
-                colSpan={showOfficial ? 8 : 7}
+                colSpan={showOfficial ? 9 : 8}
                 style={{ textAlign: "center" }}
               >
                 No matching metrics
