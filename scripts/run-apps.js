@@ -10,9 +10,10 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
+// By default, outlast the back-end's shutdown drain (SHUTDOWN_DRAIN_TIMEOUT_MS) so it can clean up.
 const KILL_TIMEOUT_MS =
   Number(process.env.APP_KILL_TIMEOUT_MS || process.env.PM2_KILL_TIMEOUT) ||
-  5000;
+  (Number(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS) || 25000) + 5000;
 const RESTART_DELAY_MS = 1000;
 const MEMORY_POLL_MS = 10000;
 // Node's own baseline RSS is ~46MB, so a limit under this restarts on every poll.

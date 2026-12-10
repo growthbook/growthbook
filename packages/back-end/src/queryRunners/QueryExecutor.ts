@@ -86,13 +86,6 @@ export const QUERY_EXECUTOR_PARAMS = {
 // it, so cancellation is detected by prefix.
 export const QUERY_CANCELLED_BY_USER_ERROR = "Query cancelled by user";
 
-const runningQueries = new Set<Promise<void>>();
-
-/** Resolves once no query is executing in this process, including any started meanwhile. */
-export async function waitForRunningQueries(): Promise<void> {
-  while (runningQueries.size) await Promise.allSettled(runningQueries);
-}
-
 /**
  * Read the query docs behind the pointers, keyed by pointer name. With a
  * cache, a doc cached for the same query id is reused and newly read
@@ -656,7 +649,7 @@ export class QueryExecutor {
       }
     };
 
-    const execution = run(doc.query, setExternalId, {
+    run(doc.query, setExternalId, {
       ...metadata,
       queryType: doc.queryType || "unknown",
       queryId: doc.id,
@@ -696,8 +689,6 @@ export class QueryExecutor {
           logger.error(err);
         }
       });
-    runningQueries.add(execution);
-    execution.finally(() => runningQueries.delete(execution));
   }
 
   // Limit number of currently running queries

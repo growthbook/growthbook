@@ -12,7 +12,7 @@ import {
   OAUTH_ISSUER,
   SHUTDOWN_DRAIN_TIMEOUT_MS,
 } from "./util/secrets";
-import { waitForRunningQueries } from "./queryRunners/QueryExecutor";
+import { waitForActiveQueryRunners } from "./queryRunners/QueryRunner";
 import {
   initializeGrowthBookClient,
   destroyGrowthBookClient,
@@ -68,6 +68,15 @@ process.on("SIGINT", async () => {
   onClose();
 });
 function onClose() {
+  // Take no new jobs and let running jobs and queries finish; stop() then unlocks any left for another server
+  const agenda = getAgendaInstance();
+  const drained = Promise.race([
+    Promise.all([agenda.drain(), waitForActiveQueryRunners()]).then(() => true),
+    new Promise<false>((resolve) =>
+      setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
+    ),
+  ]);
+
   // stop Express server
   server.close(async () => {
     logger.info("HTTP server closed");
@@ -75,15 +84,10 @@ function onClose() {
     // Cleanup GrowthBook client
     destroyGrowthBookClient();
 
-    // Take no new jobs and let running jobs and queries finish; stop() then unlocks any left for another server
-    const agenda = getAgendaInstance();
-    const drained = await Promise.race([
-      Promise.all([agenda.drain(), waitForRunningQueries()]).then(() => true),
-      new Promise<false>((resolve) =>
-        setTimeout(() => resolve(false), SHUTDOWN_DRAIN_TIMEOUT_MS),
-      ),
-    ]);
-    logger.info({ drained }, "Done waiting for running jobs and queries");
+    logger.info(
+      { drained: await drained },
+      "Done waiting for running jobs and queries",
+    );
     await agenda.stop();
     logger.info("Agenda closed");
 

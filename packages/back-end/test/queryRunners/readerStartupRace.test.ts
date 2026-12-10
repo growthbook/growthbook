@@ -22,6 +22,7 @@ import {
   ExperimentIncrementalRefreshExploratoryQueryRunner,
 } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SnapshotResult } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
+import { waitForActiveQueryRunners } from "back-end/src/queryRunners/QueryRunner";
 import {
   interruptIncrementalReaders,
   SNAPSHOT_INTERRUPTED_ERROR,
@@ -43,6 +44,7 @@ const settingsHash = "hash";
 class StartingReader extends ExperimentIncrementalRefreshExploratoryQueryRunner {
   public whileStarting: () => Promise<void> = async () => {};
   public finishQuery: () => void = () => {};
+  public beforeAnalysis: () => Promise<void> = async () => {};
 
   override async startQueries(): Promise<Queries> {
     const queryFinished = new Promise<void>((resolve) => {
@@ -64,6 +66,7 @@ class StartingReader extends ExperimentIncrementalRefreshExploratoryQueryRunner 
   }
 
   override async runAnalysis(): Promise<SnapshotResult> {
+    await this.beforeAnalysis();
     return { unknownVariations: [], multipleExposures: 0, analyses: [] };
   }
 }
@@ -218,5 +221,30 @@ describe("reader interrupted while its queries are starting", () => {
         0,
       );
     expect(doc?.readers).toEqual([]);
+  });
+
+  it("holds shutdown until the runner finishes, not just its queries", async () => {
+    const { reader } = await startReader();
+    let analyze = () => {};
+    const analyzing = new Promise<void>((started) => {
+      reader.beforeAnalysis = () => {
+        started();
+        return new Promise((resolve) => (analyze = resolve));
+      };
+    });
+
+    await reader.startAnalysis(params);
+    let drained = false;
+    const draining = waitForActiveQueryRunners().then(() => (drained = true));
+
+    // The query has settled, but the runner is still analyzing its results
+    reader.finishQuery();
+    await analyzing;
+    await new Promise(setImmediate);
+    expect(drained).toBe(false);
+
+    analyze();
+    await draining;
+    expect(reader.status).toBe("finished");
   });
 });
