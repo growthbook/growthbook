@@ -2054,7 +2054,6 @@ export default function RampScheduleSection({
                                 style={{ width: COL.coverage }}
                                 type="number"
                                 min={0}
-                                max={maxCov}
                                 step="any"
                                 onFocus={(e) => e.target.select()}
                                 value={step.patch.coverage ?? 0}
