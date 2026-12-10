@@ -18,6 +18,7 @@ import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
 import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 
 // The header and tab row of a page built on the details panel.
 
@@ -76,7 +77,7 @@ export function DetailsPageTitleBar({
 }) {
   const titleBarRef = useStackedTitleBar();
   // A phone's own layout; wider, even narrow, the title lays out as on desktop.
-  const phone = useMediaQuery("(max-width: 479px)");
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const lineBadges = phone && badges ? badges : null;
   return (
     <PageBleed

@@ -3606,7 +3606,7 @@ export default function RampScheduleSection({
   );
 
   const templateDropdown =
-    templates.length > 0 && hasRampSchedulesFeature && !hideTemplateSave ? (
+    templates.length > 0 ? (
       <Box style={{ minWidth: 0 }}>
         <DropdownMenu
           variant="soft"

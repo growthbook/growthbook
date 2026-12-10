@@ -16,7 +16,7 @@ import UnsavedDot from "@/components/UnsavedDot";
 import styles from "./EditableTitle.module.scss";
 
 // Beside the title, centred on its line.
-export const titleInline: CSSProperties = {
+const titleInline: CSSProperties = {
   verticalAlign: "top",
   height: "var(--page-title-line-height)",
   lineHeight: 0,

@@ -13,7 +13,10 @@ import { flushSync } from "react-dom";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiSidebarSimple, PiSidebarSimpleFill, PiXBold } from "react-icons/pi";
 import usePageTop from "@/hooks/usePageTop";
-import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
+import {
+  NARROW_LAYOUT_BREAKPOINT_PX,
+  PHONE_QUERY,
+} from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip, { TooltipContainerContext } from "@/ui/Tooltip";
 import RailResizeHandle from "@/components/Layout/RailResizeHandle";
@@ -101,7 +104,7 @@ export default function CollapsiblePanelLayout({
     `(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`,
   );
   // A sheet on a phone or phablet; a tablet keeps the overlaid panel.
-  const sheet = useMediaQuery("(max-width: 767px) and (hover: none)");
+  const sheet = useMediaQuery(`${PHONE_QUERY} and (hover: none)`);
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
@@ -183,8 +186,6 @@ export default function CollapsiblePanelLayout({
   useLayoutEffect(() => {
     if (measured) onFloatChange?.(overlay);
   }, [measured, overlay, onFloatChange]);
-  // On a phone, a sheet the full height of the screen over the dimmed page;
-  // tapping the page closes it. A narrow window elsewhere floats the panel.
   // Floating, the panel ends where the footer starts, so the footer stays whole.
   const footerClearance = overlay && !sheet ? footerHeight : 0;
 

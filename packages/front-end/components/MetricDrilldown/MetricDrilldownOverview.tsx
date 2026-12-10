@@ -259,7 +259,6 @@ function MetricDrilldownOverview({
           row={row}
         />
         {isAuthenticated && (
-          // Side by side, or stacked on a phone.
           <Flex
             direction="row"
             wrap={{ initial: "wrap", sm: "nowrap" }}

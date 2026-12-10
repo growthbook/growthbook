@@ -29,6 +29,7 @@ import { useUser } from "@/services/UserContext";
 import MetricName from "@/components/Metrics/MetricName";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import TagsInput from "@/components/Tags/TagsInput";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 
 export type SliceChunk = {
   column: string;
@@ -464,7 +465,7 @@ export default function ResultsFilter({
     }));
   }, [availableMetricTags, metricTagFilter]);
 
-  const narrow = useMediaQuery("(max-width: 767px)");
+  const narrow = useMediaQuery(PHONE_QUERY);
   const triggerEl = trigger ? (
     trigger(activeFilterCount)
   ) : (

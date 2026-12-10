@@ -206,6 +206,7 @@ import {
   configRelation,
   SCHEMA_LANG_LABEL,
 } from "@/components/Configs/fieldSchema";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 
 type ResolvedResponse = {
   status: number;
@@ -436,7 +437,7 @@ export default function ConfigDetailPage(): React.ReactElement {
   // Inner content view shown under the Overview tab.
   const [activeTab, setActiveTab] = useState<"form" | "json">("form");
   // On a phone, the view switch is slim icons that cycle.
-  const phone = useMediaQuery("(max-width: 479px)");
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);

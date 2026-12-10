@@ -77,6 +77,7 @@ import { hasHealthData } from "@/components/HealthTab/constants";
 import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
 import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import ExperimentActionButtons from "./ExperimentActionButtons";
 import { useEditsBlockedReason } from "./ExperimentEdits";
 import ExperimentStatusIndicator from "./ExperimentStatusIndicator";
@@ -558,7 +559,7 @@ export default function ExperimentHeader({
     return runtime || dates.length ? dateList(dates, runtime) : null;
   };
   // Narrow, the date item moves from the tab row to the buttons' row.
-  const narrow = useMediaQuery("(max-width: 767px)");
+  const narrow = useMediaQuery(PHONE_QUERY);
   const datesBox = useRef<HTMLDivElement>(null);
   // Off with the dashboard, so it measures the box anew once the tabs show it.
   const datesCut = useIsOverflowingX(
@@ -1101,7 +1102,7 @@ export default function ExperimentHeader({
                   >
                     <span style={{ display: "inline-flex" }}>
                       {/* One reason at a time: unsaved edits come first,
-                            and saving them can change what blocks a start. */}
+                          and saving them can change what blocks a start. */}
                       {isHoldout ? (
                         startButton
                       ) : startBlocked && !editsBlocked ? (

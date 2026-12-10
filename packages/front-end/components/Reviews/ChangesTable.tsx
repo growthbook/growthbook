@@ -10,6 +10,7 @@ import Table, {
 import Text from "@/ui/Text";
 import { LABEL_WIDTH } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 
 // A diff's before and after halves, as the feature diff colours them.
 const DIFF_TINT = {
@@ -103,7 +104,7 @@ export default function ChangesTable({
   const shown = groups.filter((group) => group.rows.length || group.footer);
   // Narrow, each label takes a line of its own over its two sides, so the
   // sides get the full width.
-  const narrow = useMediaQuery("(max-width: 767px)");
+  const narrow = useMediaQuery(PHONE_QUERY);
   const side = (row: ChangesTableRow, which: keyof typeof DIFF_TINT) => (
     <DiffInset tint={row.changed ? DIFF_TINT[which] : undefined}>
       {row[which]}

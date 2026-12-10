@@ -163,6 +163,8 @@ function DetailsScroll({ children }: { children: ReactNode }) {
 
 // A sheet's top row, for a panel without tabs to carry its close button.
 export function SheetCloseRow() {
+  const close = useSheetClose();
+  if (!close) return null;
   return (
     <Flex justify="end" px="5" pt="3" flexShrink="0">
       <SheetCloseButton />
@@ -188,11 +190,10 @@ export default function DetailsPanel(
         children: ReactNode;
       },
 ) {
-  const sheetClose = useSheetClose();
   if ("discussion" in props) return <DetailsWithDiscussion {...props} />;
   return (
     <Flex direction="column" flexGrow="1" minHeight="0">
-      {sheetClose ? <SheetCloseRow /> : null}
+      <SheetCloseRow />
       <DetailsScroll>{props.children}</DetailsScroll>
     </Flex>
   );

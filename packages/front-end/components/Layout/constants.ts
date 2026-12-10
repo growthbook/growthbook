@@ -13,6 +13,12 @@ export const SETTINGS_WIDE_MIN_PAGE_AREA_PX = 1012;
 // window.
 export const AGENT_PANEL_OVERLAY_QUERY = "(max-width: 1023px)";
 
+// Phones and phablets get the phone layouts. The SCSS uses 767px too.
+export const PHONE_QUERY = "(max-width: 767px)";
+
+// A phone proper: the title's buttons take a full-width row of their own.
+export const SMALL_PHONE_QUERY = "(max-width: 479px)";
+
 // Where an in-page link lands, just under the pinned tab bar.
 export const SCROLL_MARGIN_UNDER_TABS =
   "calc(var(--tabs-bottom) + var(--space-1))";

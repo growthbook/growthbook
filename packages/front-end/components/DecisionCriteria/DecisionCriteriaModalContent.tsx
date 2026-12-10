@@ -314,7 +314,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
                   </Text>
                 </Flex>
 
-                {/* Side by side while they fit, then wrapping. */}
                 <Flex flexGrow="1" minWidth="0" wrap="wrap" gapX="4" gapY="2">
                   <Box style={{ flex: 1 }}>
                     <Select

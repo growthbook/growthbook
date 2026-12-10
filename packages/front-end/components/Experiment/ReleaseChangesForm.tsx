@@ -12,6 +12,7 @@ import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import { BsCheckCircle, BsExclamationCircle } from "react-icons/bs";
 import { PiArrowSquareOut, PiLightbulb } from "react-icons/pi";
 import {
+  capitalizeFirstCharacter,
   getNamespaceRanges,
   hasNarrowedRanges,
   NamespaceValue,
@@ -51,6 +52,9 @@ export default function ReleaseChangesForm({
     orgStickyBucketing && !experiment.disableStickyBucketing;
 
   const isBandit = experiment.type === "multi-armed-bandit";
+  const requiresStickyBucketing = (plan: string) =>
+    !isBandit &&
+    (plan === "same-phase-sticky" || plan === "new-phase-block-sticky");
 
   const lastPhase: ExperimentPhaseStringDates | undefined =
     experiment.phases[experiment.phases.length - 1];
@@ -136,25 +140,18 @@ export default function ReleaseChangesForm({
           recommendedRolloutData,
         })}
         onChange={(v) => {
-          const requiresStickyBucketing =
-            !isBandit &&
-            (v === "same-phase-sticky" || v === "new-phase-block-sticky");
-          const disabled = requiresStickyBucketing && !usingStickyBucketing;
-          if (disabled) return;
+          if (requiresStickyBucketing(v) && !usingStickyBucketing) return;
           setReleasePlan(v as ReleasePlan);
         }}
         sort={false}
         isSearchable={false}
         formatOptionLabel={({ value, label }, { context }) => {
-          const requiresStickyBucketing =
-            !isBandit &&
-            (value === "same-phase-sticky" ||
-              value === "new-phase-block-sticky");
+          const sticky = requiresStickyBucketing(value);
           const recommended = isBandit
             ? value === recommendedRolloutData.recommendedReleasePlan &&
               changeType !== "phase"
             : value === recommendedRolloutData.recommendedReleasePlan;
-          const disabled = requiresStickyBucketing && !usingStickyBucketing;
+          const disabled = sticky && !usingStickyBucketing;
           // The phase, over what happens to its traffic. In the field, a line
           // each, cut short; in the menu, in full.
           const inField = context === "value";
@@ -170,7 +167,7 @@ export default function ReleaseChangesForm({
                 <Text weight="semibold" truncate={inField}>
                   {phase}
                 </Text>
-                {requiresStickyBucketing && (
+                {sticky && (
                   <Tooltip
                     body={`${
                       usingStickyBucketing ? "Uses" : "Requires"
@@ -196,7 +193,7 @@ export default function ReleaseChangesForm({
               </Flex>
               {traffic ? (
                 <Text as="div" color="text-mid" truncate={inField}>
-                  {traffic.charAt(0).toUpperCase() + traffic.slice(1)}
+                  {capitalizeFirstCharacter(traffic)}
                 </Text>
               ) : null}
             </Box>

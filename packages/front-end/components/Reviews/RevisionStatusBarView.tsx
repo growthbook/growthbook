@@ -4,15 +4,12 @@ import clsx from "clsx";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Text from "@/ui/Text";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import styles from "./RevisionStatusBarView.module.scss";
 
 // Room for a normal-sized button with even padding. A message that wraps
 // grows it.
 const REVISION_STATUS_BAR_HEIGHT_PX = 48;
-
-// Below this the bar scrolls with the page instead of pinning under the tabs.
-// Keep in sync with .details-status-bar in global.scss.
-const UNPINNED_QUERY = "(max-width: 767px)";
 
 // Its message wraps, so what sticks beneath it reads its real height; none
 // where it doesn't pin.
@@ -20,7 +17,9 @@ export function useRevisionStatusBarHeight(): [
   (el: HTMLDivElement | null) => void,
   number,
 ] {
-  const unpinned = useMediaQuery(UNPINNED_QUERY);
+  // On a phone the bar scrolls with the page instead of pinning under the
+  // tabs, as .details-status-bar does in global.scss.
+  const unpinned = useMediaQuery(PHONE_QUERY);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(REVISION_STATUS_BAR_HEIGHT_PX);
   useEffect(() => {
