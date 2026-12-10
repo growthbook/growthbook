@@ -925,11 +925,15 @@ export async function planDimensionConfig(
   } else {
     // Counted on the result of the whole save, so turning on several at once
     // can't pass the cap. Turning dimensions off never fails, even where an
-    // identifier type is already over it.
+    // identifier type is already over it. Dimensions the user can't read count
+    // as stored, and the message leaves out the total, so neither reveals them.
+    const updated = new Map(
+      sqlUpdates.map(({ dimension, precompute }) => [dimension.id, precompute]),
+    );
     const counts = countPrecomputedSqlDimensions(
       allSqlDimensions.map((d) => ({
         ...d,
-        precompute: sqlSettings.get(d.id) ?? d.precompute,
+        precompute: updated.get(d.id) ?? d.precompute,
       })),
     );
     turnedOn
@@ -941,7 +945,7 @@ export async function planDimensionConfig(
       .forEach(({ dimension }) =>
         problems.push({
           key: dimension.id,
-          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed, and this would make ${counts.get(dimension.userIdType)} for ${dimension.userIdType}`,
+          message: `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
         }),
       );
   }
