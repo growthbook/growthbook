@@ -5,7 +5,6 @@ import {
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { TaxIdType, StripeAddress } from "shared/types/subscriptions";
 import { useStripeContext } from "@/hooks/useStripeContext";
@@ -17,7 +16,6 @@ import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { GBInfo } from "@/components/Icons";
-import Checkbox from "@/ui/Checkbox";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
@@ -137,7 +135,6 @@ export default function CloudProUpgradeModal({
   closeParent,
   source,
 }: Props) {
-  const [showAddress, setShowAddress] = useState(false);
   const { clientSecret } = useStripeContext();
   const { organization, email } = useUser();
   const {
@@ -177,20 +174,17 @@ export default function CloudProUpgradeModal({
       );
     }
 
-    if (showAddress) {
-      const addressElement = elements.getElement("address");
-
-      if (!addressElement) {
-        throw new Error("Unable to get address element");
-      }
-
-      const { complete, value } = await addressElement.getValue();
-
-      if (complete && value) {
-        form.setValue("name", value.name);
-        form.setValue("address", value.address);
-      }
+    // A billing address is required: sales tax and VAT are worked out from it
+    const addressElement = elements.getElement("address");
+    if (!addressElement) {
+      throw new Error("Unable to get address element");
     }
+    const { complete, value } = await addressElement.getValue();
+    if (!complete || !value) {
+      throw new Error("Please enter your full billing address.");
+    }
+    form.setValue("name", value.name);
+    form.setValue("address", value.address);
 
     // Add payment method to customer in stripe. If Radar blocks the
     // SetupIntent (e.g. high-risk card), confirmSetup resolves with an
@@ -316,31 +310,28 @@ export default function CloudProUpgradeModal({
                 subsequent month. Cancel anytime.
               </p>
               <Separator size="4" mb="3" mt="3" />
-              <div className="mb-4">
-                <Checkbox
-                  label="Customize Invoice"
-                  value={showAddress}
-                  setValue={setShowAddress}
-                  description="Add a full billing address and optionally customize the name displayed on invoices."
-                />
-              </div>
-              {showAddress && (
-                <AddressElement
-                  className="pb-2"
-                  options={{
-                    mode: "billing",
-                    fields: {
-                      phone: "never",
-                    },
-                    display: {
-                      name: "organization",
-                    },
-                    defaultValues: {
-                      name: organization.name,
-                    },
-                  }}
-                />
-              )}
+              <Box mb="2">
+                <label className="mb-1">Billing Address</label>
+                <Text as="p" mb="2">
+                  Shown on your invoices and used to calculate any sales tax or
+                  VAT that applies.
+                </Text>
+              </Box>
+              <AddressElement
+                className="pb-2"
+                options={{
+                  mode: "billing",
+                  fields: {
+                    phone: "never",
+                  },
+                  display: {
+                    name: "organization",
+                  },
+                  defaultValues: {
+                    name: organization.name,
+                  },
+                }}
+              />
             </>
           ),
         },

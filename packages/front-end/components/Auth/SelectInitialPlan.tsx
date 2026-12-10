@@ -22,7 +22,6 @@ import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { GBInfo } from "@/components/Icons";
-import Checkbox from "@/ui/Checkbox";
 import UIButton from "@/ui/Button";
 import Button from "@/components/Button";
 import track from "@/services/track";
@@ -482,7 +481,6 @@ const ProPaymentFormInner: FC<ProPaymentFormProps> = ({
   const stripe = useStripe();
   const elements = useElements();
   const { clientSecret } = useStripeContext();
-  const [showAddress, setShowAddress] = useState(false);
   const form = useForm<{ name: string; address?: StripeAddress }>({
     defaultValues: { name: organization?.name || "" },
   });
@@ -499,17 +497,17 @@ const ProPaymentFormInner: FC<ProPaymentFormProps> = ({
           submitError.message || "Unable to validate payment method inputs",
         );
       }
-      let address: StripeAddress | undefined;
-      if (showAddress) {
-        const addressElement = elements.getElement("address");
-        if (addressElement) {
-          const { complete, value } = await addressElement.getValue();
-          if (complete && value) {
-            form.setValue("name", value.name);
-            address = value.address;
-          }
-        }
+      // A billing address is required: sales tax and VAT are worked out from it
+      const addressElement = elements.getElement("address");
+      if (!addressElement) {
+        throw new Error("Unable to get address element");
       }
+      const { complete, value } = await addressElement.getValue();
+      if (!complete || !value) {
+        throw new Error("Please enter your full billing address.");
+      }
+      form.setValue("name", value.name);
+      const address: StripeAddress = value.address;
       const billingData = getBillingData();
       const { setupIntent, error: setupIntentError } =
         await stripe.confirmSetup({
@@ -571,25 +569,24 @@ const ProPaymentFormInner: FC<ProPaymentFormProps> = ({
         </p>
       </div>
       <div className="mb-4">
-        <Checkbox
-          label="Customize invoice"
-          value={showAddress}
-          setValue={setShowAddress}
-          description="Add a billing address and customize the name displayed on invoices."
+        <Heading as="h3" size="sm" mb="1">
+          Billing address
+        </Heading>
+        <Box mb="3">
+          <Text color="text-low">
+            Shown on your invoices and used to calculate any sales tax or VAT
+            that applies.
+          </Text>
+        </Box>
+        <AddressElement
+          options={{
+            mode: "billing",
+            fields: { phone: "never" },
+            display: { name: "organization" },
+            defaultValues: { name: organization?.name || "" },
+          }}
         />
       </div>
-      {showAddress && (
-        <div className="mb-4">
-          <AddressElement
-            options={{
-              mode: "billing",
-              fields: { phone: "never" },
-              display: { name: "organization" },
-              defaultValues: { name: organization?.name || "" },
-            }}
-          />
-        </div>
-      )}
       <Flex gap="2" width="100%" justify="between">
         <Button color="secondary" onClick={onBack}>
           Back
