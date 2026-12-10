@@ -1,5 +1,6 @@
 import { each, isEqual, omit, pick, uniqBy, uniqWith } from "lodash";
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose from "mongoose";
+import type { Document, Filter } from "mongodb";
 import uniqid from "uniqid";
 import cloneDeep from "lodash/cloneDeep";
 import {
@@ -499,8 +500,6 @@ experimentSchema.index({ status: 1 });
 // Public share links look an experiment up by uid, across organizations.
 experimentSchema.index({ uid: 1 });
 
-type ExperimentDocument = mongoose.Document & ExperimentInterface;
-
 export const ExperimentModel = mongoose.model<ExperimentInterface>(
   "Experiment",
   experimentSchema,
@@ -519,7 +518,7 @@ const toInterface: ToInterface<ExperimentInterface> = (doc) => {
 
 async function findExperiments(
   context: ReqContext | ApiReqContext,
-  query: FilterQuery<ExperimentDocument>,
+  query: Filter<Document>,
   limit?: number,
   sortBy?: SortFilter,
 ): Promise<ExperimentInterface[]> {
@@ -615,8 +614,8 @@ function getExperimentListQuery(
     status,
     ids,
   }: ExperimentListFilters,
-): FilterQuery<ExperimentDocument> {
-  const query: FilterQuery<ExperimentDocument> = {
+): Filter<Document> {
+  const query: Filter<Document> = {
     organization: context.org.id,
   };
 
@@ -827,7 +826,7 @@ export async function getAllExperimentsForStaleGraph(
 ): Promise<ExperimentInterface[]> {
   if (prerequisiteIds && !prerequisiteIds.length) return [];
   if (ids && !ids.length) return [];
-  const query: FilterQuery<ExperimentDocument> = {
+  const query: Filter<Document> = {
     organization: context.org.id,
     type: { $ne: "holdout" },
   };
@@ -900,7 +899,7 @@ export async function hasArchivedExperiments(
   context: ReqContext | ApiReqContext,
   project?: string,
 ): Promise<boolean> {
-  const query: FilterQuery<ExperimentDocument> = {
+  const query: Filter<Document> = {
     organization: context.org.id,
     archived: true,
   };
@@ -1573,7 +1572,7 @@ export async function getExperimentsUsingMetrics({
   const uniqueSearchIds = [...new Set(allSearchIds)];
 
   // Build the query
-  const query: FilterQuery<ExperimentDocument> = {
+  const query: Filter<Document> = {
     organization: context.org.id,
     $or: [
       { metrics: { $in: uniqueSearchIds } },

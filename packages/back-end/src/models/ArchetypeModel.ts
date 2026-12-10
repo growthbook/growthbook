@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import uniqid from "uniqid";
 import { omit } from "lodash";
 import { ArchetypeInterface } from "shared/types/archetype";
@@ -71,7 +71,7 @@ export async function getAllArchetypes(
   owner: string,
   project?: string,
 ): Promise<ArchetypeInterface[]> {
-  const query: FilterQuery<ArchetypeDocument> = {
+  const query: QueryFilter<ArchetypeDocument> = {
     organization: organization,
   };
   // if project is set, return archetypes that are either all projects

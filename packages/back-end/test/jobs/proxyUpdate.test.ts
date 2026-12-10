@@ -196,6 +196,7 @@ beforeAll(async () => {
     role: "admin",
   });
   agenda = new Agenda({ backend: new MongoBackend({ mongo: getMongoDb() }) });
+  await agenda.ready; // else its index build can outlive the connection
   const define = jest.spyOn(agenda, "define");
   const on = jest.spyOn(agenda, "on");
   addProxyUpdateJob(agenda);

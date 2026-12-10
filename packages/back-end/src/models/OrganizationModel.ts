@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import uniqid from "uniqid";
 import escapeRegExp from "lodash/escapeRegExp";
 import { z } from "zod";
@@ -301,7 +301,7 @@ export async function findAllOrganizations(
   page: number,
   search: string,
   limit: number = 50,
-  filter: FilterQuery<OrganizationInterface> = {},
+  filter: QueryFilter<OrganizationInterface> = {},
   sort: "newest" | "members" = "newest",
 ) {
   const regex = new RegExp(escapeRegExp(search), "i");
@@ -337,7 +337,7 @@ export async function findAllOrganizations(
 
 // Ranks on IDs and member counts only, so member arrays stay out of the sort
 async function findPageByMemberCount(
-  query: FilterQuery<OrganizationInterface>,
+  query: QueryFilter<OrganizationInterface>,
   page: number,
   limit: number,
 ) {
@@ -472,7 +472,7 @@ export async function addOrganizationMemberIfSeatAvailable(
       $push: { members: member },
       $pull: { pendingMembers: { id: member.id } },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   return doc ? toInterface(doc) : null;
@@ -492,7 +492,7 @@ export async function addOrganizationInviteIfSeatAvailable(
     {
       $push: { invites: invite },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   return doc ? toInterface(doc) : null;
@@ -516,7 +516,7 @@ export async function acceptOrganizationInvite(
       },
       $push: { members: member },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   return doc ? toInterface(doc) : null;

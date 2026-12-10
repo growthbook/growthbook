@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import uniqid from "uniqid";
 import { z } from "zod";
 import { isEqual, isUndefined, omit, omitBy } from "lodash";
@@ -691,10 +691,11 @@ export const updateSdkConnectionsRemoveManagedBy = async (
   managedBy: Partial<ManagedBy>,
 ) => {
   await SDKConnectionModel.updateMany(
+    // Exact match on the stored managedBy subdocument, which may be partial
     {
       organization: context.org.id,
       managedBy,
-    },
+    } as QueryFilter<SDKConnectionInterface>,
     {
       $unset: {
         managedBy: 1,

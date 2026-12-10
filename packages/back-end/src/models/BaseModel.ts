@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import { v4 as uuidv4 } from "uuid";
-import type { FilterQuery } from "mongoose";
 import {
   AnyBulkWriteOperation,
   Collection,
@@ -59,10 +58,11 @@ type PKeyType<
 > = readonly [keyof z.infer<T>, ...(keyof z.infer<T>)[]];
 const DEFAULT_PKEY = ["id"] as const;
 
+// Sent to the native driver; as loose as mongoose 8's FilterQuery, which legacy-value and null matches rely on.
 export type ScopedFilterQuery<
   T extends BaseSchemaWithPrimaryKey<PKey>,
   PKey extends z.ZodRawShape,
-> = FilterQuery<Omit<z.infer<T>, "organization">>;
+> = Filter<Document>;
 
 export type CreateZodObject<
   T extends BaseSchemaWithPrimaryKey<PKey>,
@@ -1418,9 +1418,7 @@ export abstract class BaseModel<
   protected async _dangerousCountDocumentsCrossOrganization(
     filter: ScopedFilterQuery<T, PKey>,
   ) {
-    return this._dangerousGetCollection().countDocuments(
-      filter as Filter<Document>,
-    );
+    return this._dangerousGetCollection().countDocuments(filter);
   }
 
   protected async _countDocuments(filter: ScopedFilterQuery<T, PKey>) {
@@ -1790,14 +1788,14 @@ export abstract class BaseModel<
     filter: object,
     dangerousCrossOrganization: boolean = false,
   ): Filter<Document> {
-    const fullQuery: FilterQuery<z.infer<T>> = {
+    const fullQuery: Filter<Document> = {
       ...this.getBaseQuery(),
       ...filter,
     };
     if (!dangerousCrossOrganization) {
       fullQuery.organization = this.context.org.id;
     }
-    return fullQuery as Filter<Document>;
+    return fullQuery;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

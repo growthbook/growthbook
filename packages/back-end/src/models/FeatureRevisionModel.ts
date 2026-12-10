@@ -977,7 +977,7 @@ const SPARSE_REVISION_PROJECTION = {
 
 export async function getRevisionsByStatus(
   context: ReqContext,
-  statuses: string[],
+  statuses: FeatureRevisionInterface["status"][],
   {
     sparse = false,
     featuresByFeatureId,
@@ -988,7 +988,9 @@ export async function getRevisionsByStatus(
     featureIds?: string[];
   } = {},
 ) {
-  const projection = sparse ? SPARSE_REVISION_PROJECTION : { log: 0 };
+  const projection: Record<string, number> = sparse
+    ? SPARSE_REVISION_PROJECTION
+    : { log: 0 };
   const revisions = await FeatureRevisionModel.find(
     {
       organization: context.org.id,
@@ -1790,7 +1792,7 @@ export async function updateRevision(
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
       ...(Object.keys(addToSet).length ? { $addToSet: addToSet } : {}),
     },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!doc) {
     if (guardDateUpdated) throw new RevisionContentChangedError();
@@ -2559,7 +2561,7 @@ export async function recordScheduledPublishFailure(
       $set: { scheduledPublishLastError: message },
       $inc: { scheduledPublishAttempts: 1 },
     },
-    { new: true },
+    { returnDocument: "after" },
   ).select("scheduledPublishAttempts");
   return doc?.scheduledPublishAttempts ?? 0;
 }
@@ -2776,7 +2778,7 @@ export async function cancelScheduledPublishesForFeature(
 // than a single id, which is why this doesn't go through `BaseModel.updateWithCas`.
 // Exported for its own tests.
 export async function casUpdate(
-  filter: mongoose.FilterQuery<FeatureRevisionInterface>,
+  filter: mongoose.QueryFilter<FeatureRevisionInterface>,
   guardFields: (keyof FeatureRevisionInterface)[],
   build: (
     current: Partial<FeatureRevisionInterface>,
