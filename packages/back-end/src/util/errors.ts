@@ -52,6 +52,20 @@ export class CustomHookError extends ApiError<"custom_hook_error"> {
   }
 }
 
+export class InvalidDimensionChangesError extends ApiError<"invalid_dimension_changes"> {
+  constructor(errors: ApiErrorDetails<"invalid_dimension_changes">["errors"]) {
+    super(
+      "invalid_dimension_changes",
+      [
+        "These dimension changes can't be made, so nothing was saved:",
+        ...errors.map((e) => `- ${e.key}: ${e.message}`),
+      ].join("\n"),
+      { errors },
+    );
+    this.name = "InvalidDimensionChangesError";
+  }
+}
+
 // Message is supplied by the caller (typically via formatPendingDraftFailureMessage
 // in services/experiment-feature) to keep this module free of back-end imports
 // — errors.ts is loaded by licenseUtil and other low-level modules.

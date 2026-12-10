@@ -313,3 +313,218 @@ describe("saving an assignment query's dimension values", () => {
     });
   });
 });
+
+describe("dimension settings and values REST endpoints", () => {
+  const query: ExposureQuery = {
+    id: "eq_users",
+    name: "Users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    projects: ["prj_a"],
+    dimensions: ["country", "device", "browser"],
+    dimensionMetadata: [
+      { dimension: "country", specifiedSlices: ["US", "CA"] },
+      { dimension: "device", specifiedSlices: ["ios"] },
+    ],
+  };
+
+  beforeEach(async () => {
+    // On both projects, so only u_admin may change data source settings
+    await insertDataSource({
+      id: "ds_shared",
+      projects: ["prj_a", "prj_b"],
+      settings: {
+        pipelineSettings: {
+          allowWriting: true,
+          mode: "ephemeral",
+          writeDataset: "gb",
+        },
+        queries: { exposure: [query] },
+      },
+    });
+  });
+
+  const put = (path: string, body: Record<string, unknown>) =>
+    request(app).put(path).send(body).set("Authorization", "Bearer key");
+
+  async function storedSettings() {
+    const doc = await mongoose.connection
+      .db!.collection("datasources")
+      .findOne({ id: "ds_shared" });
+    return doc?.settings;
+  }
+
+  async function precomputeByKey() {
+    const res = await api.get("/api/v1/dimensions/settings/ds_shared");
+    expect(res.status).toBe(200);
+    return Object.fromEntries(
+      (
+        res.body.dimensionSettings.dimensions as {
+          key: string;
+          precompute: boolean;
+        }[]
+      ).map((d) => [d.key, d.precompute]),
+    );
+  }
+
+  it("writes nothing on a dry run", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post("/api/v1/dimensions/settings/ds_shared", {
+      dimensions: [{ key: "exp:country", precompute: false }],
+      dryRun: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.dryRun).toBe(true);
+    expect(res.body.changes).toEqual([
+      {
+        key: "exp:country",
+        precompute: false,
+        postStratificationRemovedFrom: ["eq_users"],
+      },
+    ]);
+    expect(
+      res.body.dimensionSettings.dimensions.find(
+        (d: { key: string }) => d.key === "exp:country",
+      ).precompute,
+    ).toBe(false);
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
+    expect((await precomputeByKey())["exp:country"]).toBe(true);
+  });
+
+  it("stores settings, and columns not listed keep their derived flags", async () => {
+    contextFor("u_admin");
+    expect(await precomputeByKey()).toEqual({
+      "exp:country": true,
+      "exp:device": true,
+      "exp:browser": false,
+    });
+
+    const res = await api.post("/api/v1/dimensions/settings/ds_shared", {
+      dimensions: [{ key: "exp:country", precompute: false }],
+    });
+
+    expect(res.status).toBe(200);
+    expect((await storedSettings())?.exposureDimensionSettingsConfirmed).toBe(
+      true,
+    );
+    expect(await precomputeByKey()).toEqual({
+      "exp:country": false,
+      "exp:device": true,
+      "exp:browser": false,
+    });
+  });
+
+  it("lists every problem in one error and saves nothing", async () => {
+    contextFor("u_admin");
+    for (const id of ["dim_1", "dim_2", "dim_3"]) {
+      await insertDimension(id, { precompute: true });
+    }
+    await insertDimension("dim_4", {});
+
+    const res = await api.post("/api/v1/dimensions/settings/ds_shared", {
+      dimensions: [
+        { key: "exp:country", precompute: false },
+        { key: "exp:missing", precompute: true },
+        { key: "dim_4", precompute: true },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("invalid_dimension_changes");
+    expect(
+      (res.body.details.errors as { key: string }[]).map((e) => e.key).sort(),
+    ).toEqual(["dim_4", "exp:missing"]);
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
+    expect((await precomputeByKey())["dim_4"]).toBe(false);
+  });
+
+  it("pre-computes a column once it gets its first values", async () => {
+    contextFor("u_admin");
+    await api.post("/api/v1/dimensions/settings/ds_shared", {
+      dimensions: [{ key: "exp:country", precompute: false }],
+    });
+
+    const res = await put("/api/v1/dimensions/values/ds_shared", {
+      updates: [
+        {
+          assignmentQueryId: "eq_users",
+          key: "exp:browser",
+          mode: "custom",
+          values: ["chrome", "safari"],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(
+      res.body.dimensionValues.dimensions.find(
+        (d: { key: string }) => d.key === "exp:browser",
+      ),
+    ).toMatchObject({ mode: "custom", values: ["chrome", "safari"] });
+    expect((await precomputeByKey())["exp:browser"]).toBe(true);
+  });
+
+  it("sets a SQL dimension's pre-compute through its own endpoint, within the cap", async () => {
+    contextFor("u_admin");
+    for (const id of ["dim_1", "dim_2", "dim_3"]) {
+      await insertDimension(id, { precompute: true });
+    }
+    await insertDimension("dim_4", {});
+
+    const refused = await api.post("/api/v1/dimensions/dim_4", {
+      precompute: true,
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain("A maximum of 3 dimensions");
+
+    const off = await api.post("/api/v1/dimensions/dim_1", {
+      precompute: false,
+    });
+    expect(off.body.dimension.precompute).toBe(false);
+    const on = await api.post("/api/v1/dimensions/dim_4", { precompute: true });
+    expect(on.status).toBe(200);
+    expect((await api.get("/api/v1/dimensions/dim_4")).body.dimension).toEqual(
+      expect.objectContaining({ precompute: true }),
+    );
+  });
+
+  it("refuses changes to settings the caller can't edit", async () => {
+    contextFor("u_admin");
+    await api.post("/api/v1/dimensions/settings/ds_shared", {
+      dimensions: [{ key: "exp:country", precompute: false }],
+    });
+    const before = await storedSettings();
+
+    contextFor("u_prj_a");
+    expect(
+      (
+        await api.post("/api/v1/dimensions/settings/ds_shared", {
+          dimensions: [{ key: "exp:device", precompute: false }],
+        })
+      ).status,
+    ).toBe(403);
+    // browser's first values would turn its pre-compute on
+    expect(
+      (
+        await put("/api/v1/dimensions/values/ds_shared", {
+          updates: [
+            {
+              assignmentQueryId: "eq_users",
+              key: "exp:browser",
+              mode: "custom",
+              values: ["chrome"],
+            },
+          ],
+        })
+      ).status,
+    ).toBe(403);
+    expect(await storedSettings()).toEqual(before);
+  });
+});

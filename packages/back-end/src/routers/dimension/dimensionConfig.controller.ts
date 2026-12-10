@@ -13,40 +13,21 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   assertCanStartDimensionValuesRun,
+  DIMENSION_VALUES_CANCELLED,
   getDimensionValues,
   getDimensionValuesRunStatuses,
+  getEditableDataSource,
   saveDimensionConfig,
   saveDimensionValues,
+  startDimensionValuesRun,
 } from "back-end/src/services/dimensions";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import {
-  createDimensionSlices,
-  getDimensionSlicesById,
   getLatestDimensionSlicesByQuery,
   updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
-import { usingFileConfig } from "back-end/src/init/config";
-import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { ReqContext } from "back-end/types/request";
-
-const DIMENSION_VALUES_CANCELLED = "Cancelled";
-
-// Values runs from the Dimensions page look back 14 days, like Auto Slices
-const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
-
-async function getEditableDataSource(context: ReqContext, id: string) {
-  if (usingFileConfig()) {
-    throw new BadRequestError(
-      "Dimensions can't be changed while Data Sources are managed by config.yml",
-    );
-  }
-  const datasource = await getDataSourceById(context, id);
-  if (!datasource) {
-    throw new NotFoundError("Could not find Data Source");
-  }
-  return datasource;
-}
+import { NotFoundError } from "back-end/src/util/errors";
 
 type PutDimensionConfigRequest = AuthRequest<
   z.infer<typeof putDimensionConfigBodyValidator>,
@@ -119,50 +100,11 @@ export const postDimensionValuesRefresh = async (
 ) => {
   const context = getContextFromReq(req);
   const datasource = await getEditableDataSource(context, req.params.id);
-  const query = assertCanStartDimensionValuesRun(
+  const run = await startDimensionValuesRun(
     context,
     datasource,
     req.body.source.id,
   );
-
-  // One run per query at a time; a second click waits on the first
-  const latest = (
-    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
-  ).get(query.id);
-  if (
-    latest &&
-    (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
-      "running"
-  ) {
-    res.status(200).json({ status: 200, run: latest });
-    return;
-  }
-
-  const integration = await getIntegrationFromDatasourceId(
-    context,
-    datasource.id,
-    true,
-  );
-  const model = await createDimensionSlices({
-    organization: context.org.id,
-    dataSourceId: datasource.id,
-    queryId: query.id,
-  });
-  const runner = new DimensionSlicesQueryRunner(context, model, integration);
-  let run = await runner.startAnalysis({
-    exposureQueryId: query.id,
-    lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
-  });
-  // A cancel that came in while the run was starting had no queries to stop
-  // yet, so stop them now
-  const latestState = await getDimensionSlicesById(context.org.id, run.id);
-  if (latestState?.cancelledAt) {
-    await runner.cancelQueries();
-    run = await updateDimensionSlices(run, {
-      queries: [],
-      error: DIMENSION_VALUES_CANCELLED,
-    });
-  }
   res.status(200).json({ status: 200, run });
 };
 

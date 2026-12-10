@@ -53,6 +53,9 @@ export const updateDimension = createApiRequestHandler(
   if (req.body.managedBy !== undefined) {
     updates.managedBy = req.body.managedBy;
   }
+  if (req.body.precompute !== undefined) {
+    updates.precompute = req.body.precompute;
+  }
   updates.dateUpdated = new Date();
 
   await validateDimensionBeforeSave(

@@ -154,6 +154,19 @@ export const apiErrorRegistry = {
       "A custom validation hook rejected the change or failed to run",
     detailsSchema: z.object({ hooks: z.array(customHookErrorSchema) }),
   },
+  invalid_dimension_changes: {
+    status: 400,
+    description:
+      "One or more of the requested dimension changes can't be made. Nothing was saved",
+    detailsSchema: z.object({
+      errors: z.array(
+        z.object({
+          key: z.string().describe("The dimension key the problem is about"),
+          message: z.string(),
+        }),
+      ),
+    }),
+  },
 } satisfies Record<
   string,
   { status: number; description: string; detailsSchema: z.ZodTypeAny }

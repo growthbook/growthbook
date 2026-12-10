@@ -217,6 +217,7 @@ export function toDimensionApiInterface(
     dateCreated: dimension.dateCreated?.toISOString() || "",
     dateUpdated: dimension.dateUpdated?.toISOString() || "",
     managedBy: dimension.managedBy || "",
+    precompute: !!dimension.precompute,
   };
 }
 
