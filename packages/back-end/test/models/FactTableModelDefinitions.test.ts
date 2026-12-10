@@ -6,7 +6,10 @@ import {
   connectTestMongo,
   disconnectTestMongo,
 } from "back-end/test/test-helpers";
-import { getAllFactTablesForDefinitions } from "back-end/src/models/FactTableModel";
+import {
+  getAllFactTablesForColumnRefresh,
+  getAllFactTablesForDefinitions,
+} from "back-end/src/models/FactTableModel";
 import { ReqContext } from "back-end/types/request";
 
 const org: OrganizationInterface = {
@@ -134,5 +137,36 @@ describe("getAllFactTablesForDefinitions", () => {
     const factTables = await getAllFactTablesForDefinitions(context);
 
     expect(factTables.map((f) => f.id)).toEqual(["ftb_1"]);
+  });
+});
+
+describe("getAllFactTablesForColumnRefresh", () => {
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  afterEach(async () => {
+    await mongoose.connection.db!.collection("facttables").deleteMany({});
+  });
+
+  it("returns every non-archived fact table in every organization", async () => {
+    await mongoose.connection
+      .db!.collection("facttables")
+      .insertMany([
+        makeFactTable(),
+        makeFactTable({ id: "ftb_other_org", organization: "org_2" }),
+        makeFactTable({ id: "ftb_archived", archived: true }),
+      ]);
+
+    const factTables = await getAllFactTablesForColumnRefresh();
+
+    expect(factTables).toEqual([
+      { id: "ftb_1", organization: "org_1" },
+      { id: "ftb_other_org", organization: "org_2" },
+    ]);
   });
 });

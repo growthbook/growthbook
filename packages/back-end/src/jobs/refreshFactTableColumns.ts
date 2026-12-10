@@ -1,6 +1,7 @@
 import Agenda, { Job } from "agenda";
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
 import {
+  getAllFactTablesForColumnRefresh,
   getFactTable,
   updateColumnsTopValues,
   updateFactTableColumns,
@@ -8,12 +9,14 @@ import {
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { deriveUserIdTypesFromColumns } from "back-end/src/util/factTable";
+import { FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS } from "back-end/src/util/secrets";
 import {
   refreshColumnTopValues,
   runColumnDetectionQuery,
 } from "back-end/src/services/factTableColumns";
 
 const JOB_NAME = "refreshFactTableColumns";
+const QUEUE_JOB_NAME = "queueScheduledFactTableColumnsRefreshes";
 
 type RefreshFactTableColumnsJob = Job<{
   organization: string;
@@ -92,11 +95,33 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
   }
 };
 
+// Queues a refresh of every fact table, spread over the period so the
+// warehouses aren't all queried at once
+async function queueScheduledFactTableColumnsRefreshes() {
+  const now = Date.now();
+  const factTables = await getAllFactTablesForColumnRefresh();
+  const periodMs = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS * 60 * 60 * 1000;
+  for (const [i, factTable] of factTables.entries()) {
+    await queueFactTableColumnsRefreshAt(
+      factTable,
+      new Date(now + (periodMs * i) / factTables.length),
+    );
+  }
+}
+
 let agenda: Agenda;
-export default function (ag: Agenda) {
+export default async function (ag: Agenda) {
   agenda = ag;
 
   agenda.define(JOB_NAME, refreshFactTableColumns);
+  agenda.define(QUEUE_JOB_NAME, () =>
+    queueScheduledFactTableColumnsRefreshes(),
+  );
+
+  const queueJob = agenda.create(QUEUE_JOB_NAME, {});
+  queueJob.unique({});
+  queueJob.repeatEvery(FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS + " hours");
+  await queueJob.save();
 }
 
 export async function queueFactTableColumnsRefresh(

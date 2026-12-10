@@ -381,6 +381,16 @@ export async function getAllFactTablesWithAutoSliceUpdatesEnabled(): Promise<
   return docs.map((doc) => toInterface(doc));
 }
 
+// Across all organizations; used by the scheduled column refresh job.
+export async function getAllFactTablesForColumnRefresh(): Promise<
+  Pick<FactTableInterface, "id" | "organization">[]
+> {
+  return await FactTableModel.find(
+    { archived: { $ne: true } },
+    { _id: 0, id: 1, organization: 1 },
+  ).lean();
+}
+
 // Across all organizations; used by the nightly aggregated fact table job.
 export async function getAllFactTablesWithAggregatedTablesEnabled(): Promise<
   FactTableInterface[]
