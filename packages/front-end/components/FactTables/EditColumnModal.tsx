@@ -23,7 +23,6 @@ import {
 import { TextField } from "@/ui/TextField";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Switch from "@/ui/Switch";
 import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import { DocLink } from "@/components/DocLink";
@@ -206,10 +205,21 @@ export default function EditColumnModal({
         ) : null}
 
         {canFilter && (
-          <Switch
+          <Checkbox
             label="Filter: always ask for a value when creating metrics"
+            weight="medium"
             value={filter}
-            onChange={setFilter}
+            setValue={setFilter}
+          />
+        )}
+        {/* Before Auto Slice, which needs top values */}
+        {canHaveTopValues && (
+          <Checkbox
+            label="Top values: load this column's most common values"
+            weight="medium"
+            description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
+            value={topValuesOn}
+            setValue={setTopValuesOn}
           />
         )}
         {canAutoSlice && (
@@ -224,15 +234,6 @@ export default function EditColumnModal({
             disabled={topValuesOff && !autoSlice}
             value={autoSlice}
             setValue={setAutoSlice}
-          />
-        )}
-        {canHaveTopValues && (
-          <Checkbox
-            label="Top values: load this column's most common values"
-            weight="medium"
-            description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
-            value={topValuesOn}
-            setValue={setTopValuesOn}
           />
         )}
 
