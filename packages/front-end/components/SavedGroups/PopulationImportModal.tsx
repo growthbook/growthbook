@@ -219,8 +219,7 @@ export default function PopulationImportModal({
         warehouseImport: SavedGroupWarehouseImportResponse;
       }>(`/saved-groups/${savedGroup.id}/warehouse-imports/${importId}`);
       if (closed.current) return null;
-      // Every import ends in one of these: the server fails one that dies or
-      // runs too long
+      // Every import ends in one of these: the server fails one that dies
       if (
         warehouseImport.status === "success" ||
         warehouseImport.status === "error"

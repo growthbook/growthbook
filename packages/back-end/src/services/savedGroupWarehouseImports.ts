@@ -336,8 +336,8 @@ export async function getWarehouseImport(
 }
 
 /**
- * Fails a running import whose process died or that ran too long, cleans up
- * after it, and returns it, or null if it's alive or already over.
+ * Fails a running import whose process died, cleans up after it, and returns
+ * it, or null if it's alive or already over.
  */
 async function expireIfDead(
   context: ReqContext,

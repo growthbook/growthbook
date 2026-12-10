@@ -20,10 +20,7 @@ import type {
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { writeFileStream } from "back-end/src/services/files";
-import {
-  createRemoteSavedGroupUpload,
-  deleteStagedFile,
-} from "back-end/src/services/remoteSavedGroups";
+import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
   endImport,
   importStatusForQuery,
@@ -163,17 +160,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         this.memberCap(integration),
       ),
     );
-    // A request can fail an import that runs past its limit while this query
-    // still runs, and that deletes the staged file before this writes it.
-    // Nothing else would delete it after this point, so the run does.
-    const stillRunning =
-      await this.context.models.savedGroupWarehouseImports.touchHeartbeat(
-        this.model.id,
-      );
-    if (!stillRunning) {
-      await deleteStagedFile(this.model.stagingKey);
-      throw new Error("The warehouse import stopped before it finished.");
-    }
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
       ...(statistics ? { statistics } : {}),

@@ -11,7 +11,6 @@ import {
   startWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
 import {
-  MAX_WAREHOUSE_IMPORT_RUN_MS,
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
   WAREHOUSE_IMPORT_STALE_MS,
 } from "back-end/src/models/SavedGroupWarehouseImportModel";
@@ -223,44 +222,6 @@ describe("expireDeadImportsAndCount", () => {
       .toArray();
     expect(statuses).toEqual(["error", "error", "running"]);
     expect(deleteFile).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("expireIfStale", () => {
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it("fails an import that has run too long, even with a live heartbeat", async () => {
-    // Only the clock is faked: Mongo still needs real timers
-    jest.useFakeTimers({
-      now: new Date("2026-01-01T00:00:00Z"),
-      doNotFake: [
-        "hrtime",
-        "nextTick",
-        "performance",
-        "queueMicrotask",
-        "setImmediate",
-        "setInterval",
-        "setTimeout",
-      ],
-    });
-    const imports = makeContext().models.savedGroupWarehouseImports;
-    await insertImport("sgwimp_1", "grp_1", null, 0);
-    await imports.claimQueued("sgwimp_1");
-
-    // Its runner renews the heartbeat right up to the limit
-    jest.advanceTimersByTime(MAX_WAREHOUSE_IMPORT_RUN_MS - 1000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
-
-    jest.advanceTimersByTime(2000);
-    await imports.touchHeartbeat("sgwimp_1");
-    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
-      status: "error",
-      error:
-        "The warehouse import ran for over an hour, so it was stopped. Try a shorter date range.",
-    });
   });
 });
 
