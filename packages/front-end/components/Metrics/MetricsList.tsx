@@ -433,7 +433,12 @@ const MetricsList = (): React.ReactElement => {
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
 
-  const { usage, error: usageError, mutate: mutateUsage } = useMetricUsage();
+  const {
+    enabled: usageEnabled,
+    usage,
+    error: usageError,
+    mutate: mutateUsage,
+  } = useMetricUsage();
 
   const showOfficial = hasOfficialItem(combinedMetrics);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
@@ -539,6 +544,15 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
+  // A usage sort persisted while the flag was on has no column or menu now.
+  useEffect(() => {
+    if (
+      !usageEnabled &&
+      (sort.field === "usageCount" || sort.field === "lastUsed")
+    ) {
+      setSort({ field: "name", dir: 1 });
+    }
+  }, [usageEnabled, sort.field, setSort]);
   // A search term orders by relevance, so no sort option applies.
   const activeSort = isRelevanceSortActive
     ? undefined
@@ -688,24 +702,26 @@ const MetricsList = (): React.ReactElement => {
               setSearchValue={setSearchValue}
               syntaxFilters={syntaxFilters}
             />
-            <DropdownMenu
-              trigger={FilterHeading({
-                // Labels imply a direction, so match both; a header sort shows plain "sort"
-                heading: activeSort ? `sort: ${activeSort.label}` : "sort",
-                open: sortOpen,
-              })}
-              open={sortOpen}
-              onOpenChange={setSortOpen}
-            >
-              {SORT_OPTIONS.map((o) => (
-                <DropdownMenuItem
-                  key={o.field}
-                  onClick={() => setSort({ field: o.field, dir: o.dir })}
-                >
-                  <FilterItem item={o.label} exists={o === activeSort} />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenu>
+            {usageEnabled ? (
+              <DropdownMenu
+                trigger={FilterHeading({
+                  // Labels imply a direction, so match both; a header sort shows plain "sort"
+                  heading: activeSort ? `sort: ${activeSort.label}` : "sort",
+                  open: sortOpen,
+                })}
+                open={sortOpen}
+                onOpenChange={setSortOpen}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <DropdownMenuItem
+                    key={o.field}
+                    onClick={() => setSort({ field: o.field, dir: o.dir })}
+                  >
+                    <FilterItem item={o.label} exists={o === activeSort} />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenu>
+            ) : null}
           </Flex>
         }
       />
@@ -721,7 +737,7 @@ const MetricsList = (): React.ReactElement => {
           metrics at scale.
         </PremiumCallout>
       ) : null}
-      {usageError ? (
+      {usageEnabled && usageError ? (
         <Callout
           status="error"
           size="sm"
@@ -758,9 +774,11 @@ const MetricsList = (): React.ReactElement => {
             >
               Last Updated
             </SortableTableColumnHeader>
-            <SortableTableColumnHeader field="usageCount">
-              Usage
-            </SortableTableColumnHeader>
+            {usageEnabled ? (
+              <SortableTableColumnHeader field="usageCount">
+                Usage
+              </SortableTableColumnHeader>
+            ) : null}
             <TableColumnHeader />
             <TableColumnHeader
               style={{
@@ -852,18 +870,20 @@ const MetricsList = (): React.ReactElement => {
                     ? ""
                     : date(metric.dateUpdated || "")}
                 </TableCell>
-                <TableCell>
-                  {metric.usageCount === undefined ? null : (
-                    <Tooltip content={usageDetails}>
-                      <span
-                        tabIndex={0}
-                        aria-label={`${pluralize(metric.usageCount, "experiment")}. ${usageDetails}`}
-                      >
-                        {metric.usageCount}
-                      </span>
-                    </Tooltip>
-                  )}
-                </TableCell>
+                {usageEnabled ? (
+                  <TableCell>
+                    {metric.usageCount === undefined ? null : (
+                      <Tooltip content={usageDetails}>
+                        <span
+                          tabIndex={0}
+                          aria-label={`${pluralize(metric.usageCount, "experiment")}. ${usageDetails}`}
+                        >
+                          {metric.usageCount}
+                        </span>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                ) : null}
                 <TableCell style={{ color: "var(--gray-11)" }}>
                   {metric.archived && (
                     <Tooltip content="Archived">
