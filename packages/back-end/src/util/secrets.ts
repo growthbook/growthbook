@@ -262,7 +262,7 @@ export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
 // How long shutdown waits for running jobs and queries; keep it under the orchestrator's kill timeout.
 export const SHUTDOWN_DRAIN_TIMEOUT_MS = parseEnvInt(
   process.env.SHUTDOWN_DRAIN_TIMEOUT_MS,
-  25 * 1000,
+  5 * 1000,
   { min: 0, name: "SHUTDOWN_DRAIN_TIMEOUT_MS" },
 );
 

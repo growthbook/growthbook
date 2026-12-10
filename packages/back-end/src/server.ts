@@ -79,9 +79,6 @@ function onClose() {
   server.close(async () => {
     logger.info("HTTP server closed");
 
-    // Cleanup GrowthBook client
-    destroyGrowthBookClient();
-
     // Only now, so runners started by requests in flight at SIGTERM are waited for too
     const drained = await Promise.race([
       Promise.all([jobsDrained, waitForActiveQueryRunners()]).then(() => true),
@@ -90,6 +87,9 @@ function onClose() {
     logger.info({ drained }, "Done waiting for running jobs and queries");
     await agenda.stop();
     logger.info("Agenda closed");
+
+    // Only after the drain, so drained work still sees loaded feature flags
+    destroyGrowthBookClient();
 
     await shutdownIngestorTraces();
     process.exit(0);
