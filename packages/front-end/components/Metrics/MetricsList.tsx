@@ -56,7 +56,7 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import Text from "@/ui/Text";
-import { Select, SelectItem } from "@/ui/Select";
+import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
 import { useMetricUsage } from "@/services/metrics";
 import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -423,6 +423,7 @@ const MetricsList = (): React.ReactElement => {
   const { disableLegacyMetricCreation } = settings;
 
   const [showArchived, setShowArchived] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const factMetricFlow = useFactMetricFlow("blank-state");
   const combinedMetrics = useCombinedMetrics({
     setMetricModalProps: setModalData,
@@ -535,6 +536,9 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
+  const activeSort = SORT_OPTIONS.find(
+    (o) => o.field === sort.field && o.dir === sort.dir,
+  );
   // watch to see if we should include archived features or not:
   useEffect(() => {
     const isArchivedFilter = syntaxFilters.some(
@@ -680,35 +684,24 @@ const MetricsList = (): React.ReactElement => {
               setSearchValue={setSearchValue}
               syntaxFilters={syntaxFilters}
             />
-            <Flex gap="2" align="center">
-              <Text as="label" htmlFor="metrics-sort" color="text-mid">
-                Sort by
-              </Text>
-              <Select
-                id="metrics-sort"
-                size="sm"
-                variant="ghost"
-                // Labels imply a direction, so match both; a header sort shows the placeholder
-                value={
-                  SORT_OPTIONS.some(
-                    (o) => o.field === sort.field && o.dir === sort.dir,
-                  )
-                    ? sort.field
-                    : ""
-                }
-                placeholder="Column"
-                setValue={(field) => {
-                  const option = SORT_OPTIONS.find((o) => o.field === field);
-                  if (option) setSort({ field: option.field, dir: option.dir });
-                }}
-              >
-                {SORT_OPTIONS.map((o) => (
-                  <SelectItem key={o.field} value={o.field}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Flex>
+            <DropdownMenu
+              trigger={FilterHeading({
+                // Labels imply a direction, so match both; a header sort shows plain "sort"
+                heading: activeSort ? `sort: ${activeSort.label}` : "sort",
+                open: sortOpen,
+              })}
+              open={sortOpen}
+              onOpenChange={setSortOpen}
+            >
+              {SORT_OPTIONS.map((o) => (
+                <DropdownMenuItem
+                  key={o.field}
+                  onClick={() => setSort({ field: o.field, dir: o.dir })}
+                >
+                  <FilterItem item={o.label} exists={o === activeSort} />
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenu>
           </Flex>
         }
       />
