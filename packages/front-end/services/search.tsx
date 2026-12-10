@@ -118,6 +118,12 @@ function tokenizeFields(text: string, expandSuffixes: boolean): string[] {
   });
 }
 
+// A query's words as search boxes read them, e.g. "Props.Page x" ->
+// ["Props_Page", "x"]; case is left to the caller
+export function tokenizeQuery(text: string): string[] {
+  return tokenizeFields(text, false);
+}
+
 // How every search box matches: whole words by prefix, with typos allowed.
 // useSearch adds its fields and weights.
 const matchRules = {
@@ -125,7 +131,7 @@ const matchRules = {
   searchOptions: {
     fuzzy: true,
     prefix: true,
-    tokenize: (text: string) => tokenizeFields(text, false),
+    tokenize: tokenizeQuery,
   },
 };
 

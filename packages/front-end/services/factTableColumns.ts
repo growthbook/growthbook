@@ -4,7 +4,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
-import { searchTexts } from "@/services/search";
+import { searchTexts, tokenizeQuery } from "@/services/search";
 
 // The one read of a column's top values for both page views: counts from a
 // refresh this session, unless the stored ones are newer (a later column
@@ -59,18 +59,29 @@ export function jsonFieldPath(column: string, field: string): string {
 }
 
 // The JSON sub-fields a search names, by the rules that found the column, so a
-// column found through one can list it. A word may give the full path
-// ("properties.ref"); the column's own name alone names none of them.
+// column found through one can list it. A word may lead with the end of the
+// column's name in any punctuation ("event_props-page", "props.page"); the
+// column's own name alone names none of them.
 export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
 ): string[] {
-  const prefix = `${column.column}${JSON_FIELD_SEPARATOR}`.toLowerCase();
-  const terms = search
-    .toLowerCase()
-    .split(/\s+/)
-    .map((t) => (t.startsWith(prefix) ? t.slice(prefix.length) : t))
-    .filter((t) => t && t !== column.column.toLowerCase());
+  const columnParts = tokenizeQuery(column.column.toLowerCase()).flatMap((t) =>
+    t.split("_"),
+  );
+  const terms = tokenizeQuery(search.toLowerCase())
+    .map((term) => {
+      const parts = term.split("_");
+      // The longest run of leading words that ends the column's name, which
+      // the column search matches as a word start
+      for (let n = Math.min(parts.length, columnParts.length); n > 0; n--) {
+        if (parts.slice(0, n).join("_") === columnParts.slice(-n).join("_")) {
+          return parts.slice(n).join("_");
+        }
+      }
+      return term;
+    })
+    .filter(Boolean);
   if (!terms.length) return [];
   return searchTexts(Object.keys(column.jsonFields || {}), terms.join(" "));
 }

@@ -510,6 +510,27 @@ describe("getMatchingJsonFields", () => {
     ).toEqual([]);
   });
 
+  it("finds sub-fields when the path is written with other separators or part of the column name", () => {
+    const eventProps = {
+      column: "event_props",
+      jsonFields: {
+        page: { datatype: "string" as const },
+        path: { datatype: "string" as const },
+      },
+    };
+    for (const search of [
+      "event_props_page",
+      "event_props-page",
+      "props.page",
+      "EVENT_PROPS.PAGE",
+    ]) {
+      expect(getMatchingJsonFields(eventProps, search)).toEqual(["page"]);
+    }
+    expect(getMatchingJsonFields(eventProps, "event_props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "event-props.")).toEqual([]);
+  });
+
   it("matches nothing for the column's own name or an empty search", () => {
     expect(getMatchingJsonFields(column, "properties")).toEqual([]);
     expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
