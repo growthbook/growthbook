@@ -16,13 +16,9 @@ import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
 export function useRunningExperimentStatus() {
-  const { hasCommercialFeature } = useUser();
   const { decisionCriteria, metricGroups } = useDefinitions();
   const settings = useOrgSettings();
-  const healthSettings = getHealthSettings(
-    settings,
-    hasCommercialFeature("decision-framework"),
-  );
+  const healthSettings = useHealthSettings();
 
   const getDecisionCriteria = (experimentCriteriaId?: string) =>
     resolveDecisionCriteria({
