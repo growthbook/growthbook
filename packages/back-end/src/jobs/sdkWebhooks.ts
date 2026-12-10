@@ -1,5 +1,5 @@
 import { createHmac } from "crypto";
-import Agenda, { Job } from "agenda";
+import { Agenda, Job, JobWithId } from "agenda";
 import md5 from "md5";
 import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
@@ -77,8 +77,9 @@ export default function addSdkWebhooksJob(ag: Agenda) {
   // Fire webhooks
   agenda.define(SDK_WEBHOOKS_JOB_NAME, fireWebhooks);
   agenda.on(
-    "fail:" + SDK_WEBHOOKS_JOB_NAME,
-    async (error: Error, job: SDKWebhookJob) => {
+    `fail:${SDK_WEBHOOKS_JOB_NAME}`,
+    async (error: Error, failedJob: JobWithId) => {
+      const job = failedJob as SDKWebhookJob;
       if (!job.attrs.data) return;
 
       // retry:

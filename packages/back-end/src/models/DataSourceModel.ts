@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import uniqid from "uniqid";
-import { cloneDeep, isEqual, isNull, omitBy } from "lodash";
+import { cloneDeep, isEqual, isNull, omit, omitBy } from "lodash";
 import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import {
@@ -116,13 +116,13 @@ dataSourceSchema.index({ id: 1, organization: 1 }, { unique: true });
 // them (services/managedWarehouseRecreate). Likewise `migrationFailure`, which
 // the migration job writes (jobs/migrateManagedWarehouse).
 dataSourceSchema.set("toJSON", {
-  transform: (doc, ret) => {
-    delete ret.recreateRequest;
-    delete ret.recreateStatus;
-    delete ret.lockOwner;
-    delete ret.migrationFailure;
-    return ret;
-  },
+  transform: (doc, ret) =>
+    omit(ret, [
+      "recreateRequest",
+      "recreateStatus",
+      "lockOwner",
+      "migrationFailure",
+    ]),
 });
 
 // At most one Managed Warehouse per org. Partial so other datasource types
@@ -145,7 +145,7 @@ const DataSourceModel = mongoose.model<DataSourceInterface>(
 );
 
 function toInterface(doc: DataSourceDocument): DataSourceInterface {
-  return upgradeDatasourceObject(doc.toJSON());
+  return upgradeDatasourceObject(doc.toJSON<DataSourceInterface>());
 }
 
 export async function getInstallationDatasources(): Promise<

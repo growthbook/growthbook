@@ -1019,10 +1019,11 @@ export async function deleteSnapshotIfRunning(
   id: string,
   conclusion: SnapshotConclusion,
 ): Promise<boolean> {
-  const deleted = await ExperimentSnapshotModel.findOneAndDelete(
-    { organization: context.org.id, id, status: "running" },
-    { includeResultMetadata: false },
-  );
+  const deleted = await ExperimentSnapshotModel.findOneAndDelete({
+    organization: context.org.id,
+    id,
+    status: "running",
+  });
   if (!deleted) return false;
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
   logExperimentUpdated(context, {
@@ -1765,7 +1766,7 @@ export async function getLatestSnapshotMultipleExperiments(
           };
           if (!withResults) {
             return ExperimentSnapshotModel.findOne(query, null, { sort })
-              .lean<ExperimentSnapshotDocument>()
+              .lean<LegacyExperimentSnapshotInterface>()
               .exec();
           }
 
@@ -1774,7 +1775,7 @@ export async function getLatestSnapshotMultipleExperiments(
             null,
             { sort },
           )
-            .lean<ExperimentSnapshotDocument>()
+            .lean<LegacyExperimentSnapshotInterface>()
             .exec();
           if (latestSuccess) return latestSuccess;
 
@@ -1789,7 +1790,7 @@ export async function getLatestSnapshotMultipleExperiments(
             null,
             { sort },
           )
-            .lean<ExperimentSnapshotDocument>()
+            .lean<LegacyExperimentSnapshotInterface>()
             .exec();
         },
     ),
@@ -1800,7 +1801,13 @@ export async function getLatestSnapshotMultipleExperiments(
   // gains an empty `results` default, and migrateSnapshot reads that as a
   // finished legacy snapshot.
   const snapshots = docs.flatMap((doc) =>
-    doc ? [migrateSnapshot(omit(doc, ["__v", "_id"]))] : [],
+    doc
+      ? [
+          migrateSnapshot(
+            omit(doc, ["__v", "_id"]) as LegacyExperimentSnapshotInterface,
+          ),
+        ]
+      : [],
   );
 
   return populateSnapshotAnalyses(context, snapshots, hydrateMetricIds);

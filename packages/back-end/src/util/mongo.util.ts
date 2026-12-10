@@ -5,6 +5,7 @@ import type {
   Document,
   Collection,
   IndexSpecification,
+  UpdateFilter,
 } from "mongodb";
 import type { Document as MongooseDocument } from "mongoose";
 import mongoose from "mongoose";
@@ -169,7 +170,7 @@ let maxDocumentSize: number | null | undefined;
 export async function getMaxDocumentSizeBytes(): Promise<number | null> {
   if (maxDocumentSize !== undefined) return maxDocumentSize;
   try {
-    const res = await mongoose.connection.db.command({ hello: 1 });
+    const res = await getMongoDb().command({ hello: 1 });
     maxDocumentSize =
       typeof res.maxBsonObjectSize === "number" ? res.maxBsonObjectSize : null;
     return maxDocumentSize;
@@ -178,8 +179,21 @@ export async function getMaxDocumentSizeBytes(): Promise<number | null> {
   }
 }
 
+export function getMongoDb() {
+  const db = mongoose.connection.db;
+  if (!db) throw new Error("MongoDB is not connected");
+  return db;
+}
+
 export function getCollection<T extends Document>(name: string) {
-  return mongoose.connection.db.collection<T>(name);
+  return getMongoDb().collection<T>(name);
+}
+
+// The driver's $push/$pull types admit no keys on a schemaless Collection<Document>.
+export function schemalessUpdate(
+  update: Record<string, unknown>,
+): UpdateFilter<Document> {
+  return update as UpdateFilter<Document>;
 }
 
 /**

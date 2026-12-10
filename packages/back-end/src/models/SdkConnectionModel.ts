@@ -156,14 +156,10 @@ function toInterface(doc: SDKConnectionDocument): SDKConnectionInterface {
   conn.proxy = addEnvProxySettings(conn.proxy);
 
   // Migrate old project setting to projects
-  if (
-    !conn.projects?.length &&
-    (conn as SDKConnectionDocument & { project?: string }).project
-  ) {
-    const project = (conn as SDKConnectionDocument & { project: string })
-      .project;
-    conn.projects = [project];
-    (conn as SDKConnectionDocument & { project?: string }).project = "";
+  const legacy = conn as SDKConnectionDocument & { project?: string };
+  if (!conn.projects?.length && legacy.project) {
+    conn.projects = [legacy.project];
+    legacy.project = "";
   }
 
   // Migrate the old on/off reference setting to the three-way format.

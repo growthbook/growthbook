@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import { v4 as uuidv4 } from "uuid";
-import mongoose, { FilterQuery } from "mongoose";
+import type { FilterQuery } from "mongoose";
 import {
   AnyBulkWriteOperation,
   Collection,
@@ -37,7 +37,7 @@ import {
 } from "back-end/src/services/context";
 import { ApiRequest } from "back-end/src/util/handler";
 import { ApiModelConfig } from "back-end/src/api/apiModelHandlers";
-import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
+import { dbSafeBulkWrite, getMongoDb } from "back-end/src/util/mongo.util";
 import {
   DefinitionsVersionScope,
   definitionsScope,
@@ -1418,7 +1418,9 @@ export abstract class BaseModel<
   protected async _dangerousCountDocumentsCrossOrganization(
     filter: ScopedFilterQuery<T, PKey>,
   ) {
-    return this._dangerousGetCollection().countDocuments(filter);
+    return this._dangerousGetCollection().countDocuments(
+      filter as Filter<Document>,
+    );
   }
 
   protected async _countDocuments(filter: ScopedFilterQuery<T, PKey>) {
@@ -1579,9 +1581,7 @@ export abstract class BaseModel<
   protected _dangerousGetCollection() {
     if (!this._collection) {
       // TODO: don't use Mongoose, use the native Mongo Driver instead
-      this._collection = mongoose.connection.db.collection(
-        this.config.collectionName,
-      );
+      this._collection = getMongoDb().collection(this.config.collectionName);
     }
     return this._collection;
   }
@@ -1901,7 +1901,7 @@ export const MakeModelClass = <
     }
     // For super admin views of another org, which have no ReqContext for it
     static _dangerousCountByOrganization(organization: string) {
-      return mongoose.connection.db
+      return getMongoDb()
         .collection(config.collectionName)
         .countDocuments({ organization });
     }

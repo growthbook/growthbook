@@ -36,7 +36,7 @@ const SSOConnectionModel = mongoose.model<SSOConnectionInterface>(
 );
 
 function toInterface(doc: SSOConnectionDocument): SSOConnectionInterface {
-  return doc.toJSON();
+  return doc.toJSON<SSOConnectionInterface>();
 }
 
 export async function _dangerousGetSSOConnectionById(

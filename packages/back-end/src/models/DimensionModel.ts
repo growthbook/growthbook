@@ -37,7 +37,7 @@ const DimensionModel = mongoose.model<DimensionInterface>(
 );
 
 function toInterface(doc: DimensionDocument): DimensionInterface {
-  return doc.toJSON();
+  return doc.toJSON<DimensionInterface>();
 }
 
 export async function createDimension(dimension: Partial<DimensionInterface>) {

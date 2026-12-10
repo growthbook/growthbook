@@ -92,7 +92,7 @@ export async function getAllArchetypes(
   return (
     archetype
       .filter((su) => su.owner === owner || su.isPublic)
-      .map((value) => value.toJSON()) || []
+      .map((value) => value.toJSON<ArchetypeInterface>()) || []
   );
 }
 

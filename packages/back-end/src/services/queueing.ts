@@ -1,59 +1,59 @@
-import Agenda, {
-  AgendaConfig,
-  DefineOptions,
-  Job,
-  JobAttributesData,
-  Processor,
-} from "agenda";
-import mongoose from "mongoose";
+import { Agenda, Job } from "agenda";
+import { MongoBackend } from "@agendajs/mongo-backend";
 import { parseEnvInt } from "shared/util";
+import { getMongoDb } from "back-end/src/util/mongo.util";
+import { logger } from "back-end/src/util/logger";
 import { trackJob } from "./tracing";
 import { addJobLifecycleChecks } from "./jobLifecycle";
 import { runAsRequestSource } from "./growthbook";
+
+export const AGENDA_COLLECTION = "agendaJobs";
 
 let agendaInstance: Agenda;
 
 // What a job logs, the system did.
 const runAsSystem =
-  <T extends JobAttributesData>(fn: (job: Job<T>) => Promise<void>) =>
+  <T>(fn: (job: Job<T>) => Promise<void>) =>
   (job: Job<T>) =>
     runAsRequestSource("system", () => fn(job));
 
 export const getAgendaInstance = (): Agenda => {
   if (!agendaInstance) {
-    const config: AgendaConfig = {
-      // agenda 5 types against driver 4; driver 5's Db is runtime-compatible
-      mongo: mongoose.connection.db as unknown as AgendaConfig["mongo"],
+    const backend = new MongoBackend({
+      mongo: getMongoDb(),
+      collection: AGENDA_COLLECTION,
+    });
+    // Agenda's constructor connects without a catch; a failure would otherwise leave every job.save() waiting forever.
+    const connect = backend.connect.bind(backend);
+    backend.connect = () =>
+      connect().catch((e) => {
+        logger.error(e, "Agenda failed to connect to MongoDB");
+        throw e;
+      });
+
+    agendaInstance = new Agenda({
+      backend,
       defaultLockLimit: parseEnvInt(
         process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
         5,
         { min: 1, name: "GB_AGENDA_DEFAULT_LOCK_LIMIT" },
       ),
       defaultLockLifetime: 10 * 60 * 1000, // 10 minutes
-    };
+    });
+    const originalDefine = agendaInstance.define.bind(agendaInstance);
 
-    agendaInstance = new Agenda(config);
-    const originalDefine = agendaInstance.define;
-
+    // Only the async-processor overload; nothing here uses agenda's done callback.
     agendaInstance.define = function <T>(
-      this: Agenda,
       name: string,
-      options: DefineOptions | Processor<T>,
-      processor?: Processor<T>,
+      processor: (job: Job<T>) => Promise<void>,
+      options?: Parameters<Agenda["define"]>[2],
     ): void {
-      if (!processor) {
-        processor = options as Processor<T>;
-        options = {};
-      }
-
-      originalDefine.call(
-        this,
+      originalDefine<T>(
         name,
-        options as DefineOptions | Processor<unknown>,
-        // @ts-expect-error Agenda's Processor<T> is incompatible with Processor<JobAttributesData> - T may not extend JobAttributesData
         runAsSystem(trackJob(name, addJobLifecycleChecks(processor))),
+        options,
       );
-    };
+    } as Agenda["define"];
   }
 
   return agendaInstance;

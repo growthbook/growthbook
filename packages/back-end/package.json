@@ -32,6 +32,7 @@
     "diff-features": "tsx src/scripts/diff-features.ts"
   },
   "dependencies": {
+    "@agendajs/mongo-backend": "4.0.5",
     "@ai-sdk/anthropic": "^3.0.0",
     "@ai-sdk/google": "^3.0.0",
     "@ai-sdk/mistral": "^3.0.0",
@@ -74,7 +75,7 @@
     "@sentry/cli-linux-x64": "^2.58.4",
     "@sentry/node": "^10.76.1",
     "@stdlib/stats": "^0.1.1",
-    "agenda": "^5.0.0",
+    "agenda": "6.2.8",
     "ai": "^6.0.6",
     "asn1.js": "^5.4.1",
     "async-lock": "^1.4.0",
@@ -113,8 +114,8 @@
     "lodash": "^4.17.23",
     "md5": "^2.3.0",
     "module-alias": "^2.2.3",
-    "mongodb": "^5.9.2",
-    "mongoose": "^7.8.14",
+    "mongodb": "^6.20.0",
+    "mongoose": "^8.24.12",
     "mssql": "^12.2.0",
     "mysql2": "^3.23.1",
     "node-fetch": "^2.6.1",

@@ -171,11 +171,11 @@ export async function countRunningQueries(
   organization: string,
   datasource: string,
 ) {
-  return await QueryModel.find({
+  return await QueryModel.countDocuments({
     organization,
     datasource,
     status: "running",
-  }).count();
+  });
 }
 
 export async function setQueryExternalId(

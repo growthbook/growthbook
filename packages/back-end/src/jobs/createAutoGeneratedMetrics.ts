@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import uniqid from "uniqid";
 import { z } from "zod";
 import { AutoMetricToCreate } from "shared/types/integrations";
