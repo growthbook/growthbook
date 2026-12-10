@@ -1,9 +1,10 @@
 import { FC, useState } from "react";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { DecisionCriteriaData } from "shared/types/experiment";
 import { PRESET_DECISION_CRITERIAS } from "shared/enterprise";
 import { useForm } from "react-hook-form";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
 import SelectField from "@/components/Forms/SelectField";
 import { useDecisionCriteriaForm } from "@/hooks/useDecisionCriteriaForm";
@@ -83,16 +84,13 @@ const DecisionCriteriaSelectorModal: FC<DecisionCriteriaSelectorModalProps> = ({
             const criteria = decisionCriterias.find((c) => c.id === value);
             // In the field, a line each, cut short; in the menu, in full.
             const inField = context === "value";
-            const line = inField
-              ? { overflow: "hidden", textOverflow: "ellipsis" }
-              : undefined;
             return (
               <Box py={inField ? "2" : undefined}>
-                <Text as="div" weight="bold" style={line}>
+                <Text as="div" weight="semibold" truncate={inField}>
                   {criteria?.name}
                 </Text>
                 {criteria?.description ? (
-                  <Text as="div" color="gray" style={line}>
+                  <Text as="div" color="text-mid" truncate={inField}>
                     {criteria.description}
                   </Text>
                 ) : null}
