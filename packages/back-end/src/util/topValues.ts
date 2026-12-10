@@ -153,13 +153,13 @@ export function buildTopValuesWrite(
 ): {
   $set: Record<string, unknown>;
   $unset: Record<string, "">;
-  arrayFilters: Record<string, string>[];
+  arrayFilters: Record<string, unknown>[];
   filter: Record<string, unknown>;
   changed: boolean;
 } | null {
   const $set: Record<string, unknown> = {};
   const $unset: Record<string, ""> = {};
-  const arrayFilters: Record<string, string>[] = [];
+  const arrayFilters: Record<string, unknown>[] = [];
   const guards: Record<string, unknown>[] = [];
   let changed = false;
   // A JSON field's top values live on its jsonFields entry, so the column's
@@ -224,14 +224,14 @@ export function buildTopValuesWrite(
         changed ||= !isEqual(column[key as keyof ColumnInterface], value);
       }
     });
-    arrayFilters.push({ [`${id}.column`]: update.column });
+    arrayFilters.push(columnFilter(id, update.column));
   });
   [...jsonWrites].forEach(([jsonColumn, { fields, refreshedAt }], i) => {
     const id = `j${i}`;
     $set[`columns.$[${id}].jsonFields`] = fields;
     // Fails a whole-column write's storedTopValuesFilter read before this
     $set[`columns.$[${id}].topValuesDate`] = refreshedAt;
-    arrayFilters.push({ [`${id}.column`]: jsonColumn.column });
+    arrayFilters.push(columnFilter(id, jsonColumn.column));
     // A jsonFields edit between the read and the write fails the match
     guards.push({
       columns: {
@@ -247,6 +247,14 @@ export function buildTopValuesWrite(
   return arrayFilters.length
     ? { $set, $unset, arrayFilters, filter, changed }
     : null;
+}
+
+// Skips a column that turned top values off after the read (may be PII)
+function columnFilter(id: string, column: string) {
+  return {
+    [`${id}.column`]: column,
+    [`${id}.disableTopValues`]: { $ne: true },
+  };
 }
 
 // Mongoose loads a missing array as [], so an empty one may be stored as

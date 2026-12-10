@@ -212,7 +212,9 @@ describe("buildTopValuesWrite", () => {
         "columns.$[c0].topValuesDate": refreshedAt,
       },
       $unset: { "columns.$[c0].topValues": "" },
-      arrayFilters: [{ "c0.column": "country" }],
+      arrayFilters: [
+        { "c0.column": "country", "c0.disableTopValues": { $ne: true } },
+      ],
       filter: {},
       changed: true,
     });
@@ -233,8 +235,8 @@ describe("buildTopValuesWrite", () => {
       ],
     );
     expect(write?.arrayFilters).toEqual([
-      { "c0.column": "v" },
-      { "c1.column": "n" },
+      { "c0.column": "v", "c0.disableTopValues": { $ne: true } },
+      { "c1.column": "n", "c1.disableTopValues": { $ne: true } },
     ]);
   });
 
@@ -297,7 +299,7 @@ describe("buildTopValuesWrite", () => {
         { column: "country", snapshot: empty, slices: "refill" },
         { column: "uid", snapshot },
       ])?.arrayFilters,
-    ).toEqual([{ "c1.column": "uid" }]);
+    ).toEqual([{ "c1.column": "uid", "c1.disableTopValues": { $ne: true } }]);
     expect(
       buildTopValuesWrite(current, [{ column: "country", snapshot: empty }]),
     ).toBe(null);
@@ -355,7 +357,9 @@ describe("buildTopValuesWrite for JSON fields", () => {
         "columns.$[j0].topValuesDate": snapshot.refreshedAt,
       },
       $unset: {},
-      arrayFilters: [{ "j0.column": "props" }],
+      arrayFilters: [
+        { "j0.column": "props", "j0.disableTopValues": { $ne: true } },
+      ],
       filter: {
         $and: [{ columns: { $elemMatch: { column: "props", jsonFields } } }],
       },
