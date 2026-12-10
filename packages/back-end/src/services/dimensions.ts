@@ -1511,10 +1511,19 @@ export async function startDimensionValuesRun(
     queryId: query.id,
   });
   const runner = new DimensionSlicesQueryRunner(context, model, integration);
-  let run = await runner.startAnalysis({
-    exposureQueryId: query.id,
-    lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
-  });
+  let run: DimensionSlicesInterface;
+  try {
+    run = await runner.startAnalysis({
+      exposureQueryId: query.id,
+      lookbackDays: DIMENSION_VALUES_LOOKBACK_DAYS,
+    });
+  } catch (e) {
+    // Without an error the run would read as still starting
+    await updateDimensionSlices(model, {
+      error: e.message || "Failed to start the refresh",
+    });
+    throw e;
+  }
   // A cancel that came in while the run was starting had no queries to stop
   // yet, so stop them now
   const latestState = await getDimensionSlicesById(context.org.id, run.id);

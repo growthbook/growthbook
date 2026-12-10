@@ -107,6 +107,7 @@ import { getUserById } from "back-end/src/models/UserModel";
 import {
   createDimensionSlices,
   getDimensionSlicesById,
+  updateDimensionSlices,
 } from "back-end/src/models/DimensionSlicesModel";
 import { DimensionSlicesQueryRunner } from "back-end/src/queryRunners/DimensionSlicesQueryRunner";
 import { syncDimensionSettingsWithSavedValues } from "back-end/src/services/dimensions";
@@ -1818,6 +1819,8 @@ export async function cancelDimensionSlices(
     integration,
   );
   await queryRunner.cancelQueries();
+  // cancelQueries leaves no queries and no error, which reads as still starting
+  await updateDimensionSlices(dimensionSlices, { cancelledAt: new Date() });
 
   res.status(200).json({
     status: 200,
