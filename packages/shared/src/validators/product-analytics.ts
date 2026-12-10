@@ -469,6 +469,8 @@ export type ExplorationDateRange = z.infer<
   typeof explorationDateRangeValidator
 >;
 
+export const bigNumberStyleValidator = z.enum(["cards", "tiles"]);
+
 const chartSettingsValidator = z.object({
   categoryAxisLabel: z.string().optional(),
   valueAxisLabel: z.string().optional(),
@@ -484,6 +486,12 @@ const chartSettingsValidator = z.object({
     .optional()
     .describe(
       "Charts with axes and more than one value only: draw one chart per value, each with its own y-axis.",
+    ),
+  // Big Numbers only. Absent means "cards".
+  bigNumberStyle: bigNumberStyleValidator
+    .optional()
+    .describe(
+      "Big Numbers only: `cards` (default) shows separate cards; `tiles` shows joined tiles, up to 4 per row, each with its change from the comparison period.",
     ),
 });
 export type ProductAnalyticsChartSettings = z.infer<
@@ -805,6 +813,18 @@ export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
   return type !== "funnel" && type !== "journey";
+}
+
+/** Big Numbers drawn as joined tiles. A Tiles style on any other chart type is kept but ignored. */
+export function isBigNumberTiles(
+  config:
+    | Pick<Partial<BaseExplorationConfig>, "chartType" | "chartSettings">
+    | undefined,
+): boolean {
+  return (
+    config?.chartType === "bigNumber" &&
+    config.chartSettings?.bigNumberStyle === "tiles"
+  );
 }
 
 /** Value fields that change only how results render, never the query. */

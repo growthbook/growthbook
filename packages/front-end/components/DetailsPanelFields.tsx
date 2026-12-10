@@ -184,6 +184,38 @@ export function ProjectField({
   );
 }
 
+// Shown once the org has Projects, or the entity names some anyway.
+export function ProjectsField({
+  projects,
+  action = null,
+}: {
+  projects: string[];
+  action?: ReactNode;
+}) {
+  const { projects: allProjects, getProjectById } = useDefinitions();
+  if (!allProjects.length && !projects.length) return null;
+  return (
+    <Metadata
+      size="sm"
+      stacked
+      label="Projects"
+      action={action}
+      value={
+        <PanelText>
+          {projects.length
+            ? projects.map((id, i) => (
+                <span key={id}>
+                  {i > 0 ? ", " : ""}
+                  {getProjectById(id)?.name || <HiddenProject id={id} />}
+                </span>
+              ))
+            : "All Projects"}
+        </PanelText>
+      }
+    />
+  );
+}
+
 export function TagsField({
   tags,
   type,

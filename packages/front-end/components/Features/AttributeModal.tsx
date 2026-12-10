@@ -427,7 +427,6 @@ export default function AttributeModal({
           legacyLabelFormatting={false}
           value={form.watch("tags") || []}
           onChange={(tags) => form.setValue("tags", tags)}
-          autoFocus={false}
         />
         {availableCustomFields.length > 0 && (
           <CustomFieldInput

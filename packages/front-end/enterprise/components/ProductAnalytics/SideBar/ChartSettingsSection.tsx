@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiCaretDown, PiCaretUp } from "react-icons/pi";
 import Collapsible from "react-collapsible";
+import { bigNumberStyleValidator } from "shared/validators";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import {
   CHART_TYPES_WITH_AXES,
@@ -12,6 +13,7 @@ import {
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import { Select, SelectItem } from "@/ui/Select";
 import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -22,15 +24,17 @@ export default function ChartSettingsSection() {
   const { draftExploreState, setDraftExploreState } = useExplorerContext();
   const { getFactMetricById } = useDefinitions();
   // Open if any visible setting is customized ("" = hidden label, still
-  // custom). anchorYAxisToZero persists across chart types but only shows for
-  // line charts, so it only counts there.
+  // custom). anchorYAxisToZero and bigNumberStyle persist across chart types
+  // but only show for line charts and Big Numbers, so they only count there.
   const [isCollapsed, setIsCollapsed] = useState(
     () =>
       draftExploreState.chartSettings?.categoryAxisLabel === undefined &&
       draftExploreState.chartSettings?.valueAxisLabel === undefined &&
       !draftExploreState.chartSettings?.separateValueCharts &&
       (draftExploreState.chartType !== "line" ||
-        draftExploreState.chartSettings?.anchorYAxisToZero === undefined),
+        draftExploreState.chartSettings?.anchorYAxisToZero === undefined) &&
+      (draftExploreState.chartType !== "bigNumber" ||
+        draftExploreState.chartSettings?.bigNumberStyle === undefined),
   );
   // Show the separate-charts switch when it turns on, e.g. on adding a second metric
   const separateValueCharts =
@@ -39,7 +43,9 @@ export default function ChartSettingsSection() {
     if (separateValueCharts) setIsCollapsed(false);
   }, [separateValueCharts]);
 
-  if (!CHART_TYPES_WITH_AXES.has(draftExploreState.chartType)) return null;
+  const isBigNumber = draftExploreState.chartType === "bigNumber";
+  const hasAxes = CHART_TYPES_WITH_AXES.has(draftExploreState.chartType);
+  if (!isBigNumber && !hasAxes) return null;
 
   const isHorizontalBar =
     draftExploreState.chartType === "horizontalBar" ||
@@ -104,10 +110,42 @@ export default function ChartSettingsSection() {
         overflowWhenOpen="visible"
       >
         <Flex direction="column" gap="2" mt="2">
+          {isBigNumber && (
+            <Select
+              label="Style"
+              value={labels?.bigNumberStyle ?? "cards"}
+              setValue={(value) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    bigNumberStyle: bigNumberStyleValidator.parse(value),
+                  },
+                }))
+              }
+            >
+              <SelectItem value="cards">Cards</SelectItem>
+              <SelectItem value="tiles">Tiles</SelectItem>
+            </Select>
+          )}
+          {isLineChart && (
+            <Switch
+              label="Anchor y-axis to zero"
+              value={labels?.anchorYAxisToZero ?? true}
+              onChange={(anchorYAxisToZero) =>
+                setDraftExploreState((prev) => ({
+                  ...prev,
+                  chartSettings: {
+                    ...prev.chartSettings,
+                    anchorYAxisToZero,
+                  },
+                }))
+              }
+            />
+          )}
           {canSeparateValueCharts(draftExploreState) && (
             <Switch
               label={`Separate chart per ${valueNoun}`}
-              description={`Each ${valueNoun} gets its own chart and value axis, titled with the ${valueNoun} name instead of a shared axis label.`}
               value={separateCharts}
               onChange={(separateValueCharts) =>
                 setDraftExploreState((prev) => ({
@@ -121,7 +159,7 @@ export default function ChartSettingsSection() {
             />
           )}
           {/* Each separate chart labels its own value axis */}
-          {!(separateCharts && xAxisKey === "valueAxisLabel") && (
+          {hasAxes && !(separateCharts && xAxisKey === "valueAxisLabel") && (
             <TextField
               label="X-axis label"
               value={
@@ -131,7 +169,7 @@ export default function ChartSettingsSection() {
               onChange={(e) => updateAxisLabel(xAxisKey, e.target.value)}
             />
           )}
-          {!(separateCharts && yAxisKey === "valueAxisLabel") && (
+          {hasAxes && !(separateCharts && yAxisKey === "valueAxisLabel") && (
             <TextField
               label="Y-axis label"
               value={
@@ -139,22 +177,6 @@ export default function ChartSettingsSection() {
                 (isHorizontalBar ? "" : defaultValueAxisLabel)
               }
               onChange={(e) => updateAxisLabel(yAxisKey, e.target.value)}
-            />
-          )}
-          {isLineChart && (
-            <Switch
-              label="Anchor y-axis to zero"
-              description="Turn off to fit the axis to the data range."
-              value={labels?.anchorYAxisToZero ?? true}
-              onChange={(anchorYAxisToZero) =>
-                setDraftExploreState((prev) => ({
-                  ...prev,
-                  chartSettings: {
-                    ...prev.chartSettings,
-                    anchorYAxisToZero,
-                  },
-                }))
-              }
             />
           )}
         </Flex>
