@@ -20,6 +20,7 @@ export interface DrilldownOptions {
   initialTab?: MetricDrilldownTab;
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
 }
 
 export interface MetricDrilldownContextValue {

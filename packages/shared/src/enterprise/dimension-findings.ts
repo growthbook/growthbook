@@ -235,6 +235,12 @@ export function getDimensionFindingRows({
           baselineMetricValue: baselineStats?.value,
           denominator: stats.denominator,
           baselineDenominator: baselineStats?.denominator,
+          cr: stats.cr,
+          baselineCr: baselineStats?.cr,
+          users: stats.users,
+          baselineUsers: baselineStats?.users,
+          stats: stats.stats,
+          baselineStats: baselineStats?.stats,
           uplift: stats.uplift,
         });
       });

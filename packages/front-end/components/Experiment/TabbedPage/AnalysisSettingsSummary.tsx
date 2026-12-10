@@ -1095,7 +1095,7 @@ export default function AnalysisSettingsSummary({
                 value={resultsView}
                 setValue={setResultsView}
                 options={[
-                  { value: "all", label: "All Results" },
+                  { value: "all", label: "All results" },
                   {
                     value: "findings",
                     label: (

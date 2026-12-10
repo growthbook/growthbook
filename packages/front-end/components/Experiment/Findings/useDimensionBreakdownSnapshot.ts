@@ -26,6 +26,7 @@ export default function useDimensionBreakdownSnapshot() {
       setState((prev) => ({
         ...prev,
         loading: { ...prev.loading, [key]: true },
+        errors: { ...prev.errors, [key]: "" },
       }));
       try {
         const res = await apiCall<{ snapshot: ExperimentSnapshotInterface }>(

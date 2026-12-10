@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { baseSchema } from "../../validators/base-model";
 
+// Mirrors MetricStats; only `count` is read on the read path, by the
+// sample-size check for quantile metrics.
+export const dimensionFindingMetricStats = z
+  .object({
+    users: z.number(),
+    count: z.number(),
+    stddev: z.number(),
+    mean: z.number(),
+    sub_count: z.number().optional(),
+  })
+  .strict();
+
 export const dimensionFindingTier = z.enum(["high", "some"]);
 export type DimensionFindingTier = z.infer<typeof dimensionFindingTier>;
 
@@ -36,6 +48,12 @@ export const dimensionFindingRow = z
     baselineMetricValue: z.number().optional(),
     denominator: z.number().optional(),
     baselineDenominator: z.number().optional(),
+    cr: z.number().optional(),
+    baselineCr: z.number().optional(),
+    users: z.number().optional(),
+    baselineUsers: z.number().optional(),
+    stats: dimensionFindingMetricStats.optional(),
+    baselineStats: dimensionFindingMetricStats.optional(),
     uplift: z
       .object({
         dist: z.string(),

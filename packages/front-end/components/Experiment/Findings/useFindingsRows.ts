@@ -37,9 +37,10 @@ function findingRowKey(row: {
 function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
   return {
     value: row.metricValue ?? 0,
-    cr: 0,
-    users: 0,
+    cr: row.cr ?? 0,
+    users: row.users ?? 0,
     denominator: row.denominator,
+    stats: row.stats,
     expected: row.lift ?? undefined,
     ci:
       row.ciLower === null && row.ciUpper === null
@@ -54,9 +55,10 @@ function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
 function baselineFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
   return {
     value: row.baselineMetricValue ?? 0,
-    cr: 0,
-    users: 0,
+    cr: row.baselineCr ?? 0,
+    users: row.baselineUsers ?? 0,
     denominator: row.baselineDenominator,
+    stats: row.baselineStats,
   };
 }
 

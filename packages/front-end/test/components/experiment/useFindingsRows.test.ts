@@ -374,6 +374,50 @@ describe("useFindingsRows", () => {
     ]);
   });
 
+  it("carries the stored cr and users onto both arms", () => {
+    const { tables } = rows([
+      finding({
+        metricId: "purchases",
+        variationId: "v1",
+        value: "Firefox",
+        cr: 0.31,
+        baselineCr: 0.27,
+        users: 820,
+        baselineUsers: 790,
+      }),
+    ]);
+    const firefox = tables[0].rows.find((r) => r.label === "Firefox");
+
+    // Zero cr short-circuits the minimum- and suspicious-change checks, so a
+    // finding would always read as a win.
+    expect(firefox?.variations[1]).toMatchObject({ cr: 0.31, users: 820 });
+    expect(firefox?.variations[0]).toMatchObject({ cr: 0.27, users: 790 });
+  });
+
+  it("carries the stored sample size a quantile metric is judged by", () => {
+    const quantileStats = (count: number) => ({
+      users: count,
+      count,
+      stddev: 1,
+      mean: 2,
+    });
+    const { tables } = rows([
+      finding({
+        metricId: "purchases",
+        variationId: "v1",
+        value: "Firefox",
+        stats: quantileStats(430),
+        baselineStats: quantileStats(410),
+      }),
+    ]);
+    const firefox = tables[0].rows.find((r) => r.label === "Firefox");
+
+    // hasEnoughData reads stats.count for quantile metrics; without it the
+    // row renders with no lift, chance to win or interval.
+    expect(firefox?.variations[1].stats?.count).toBe(430);
+    expect(firefox?.variations[0].stats?.count).toBe(410);
+  });
+
   it("renders a row with no stored totals as having no data", () => {
     const { tables } = rows([
       finding({

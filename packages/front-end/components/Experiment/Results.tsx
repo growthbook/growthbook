@@ -434,6 +434,7 @@ const Results: FC<{
           phase={phase}
           experimentStatus={experiment.status}
           analysis={analysis}
+          findingsAnalysis={findingsAnalysis}
           variations={variations}
           goalMetrics={experiment.goalMetrics}
           secondaryMetrics={experiment.secondaryMetrics}
@@ -477,6 +478,8 @@ const Results: FC<{
               metricOverrides={experiment.metricOverrides ?? []}
               settingsForSnapshotMetrics={settingsForSnapshotMetrics}
               significanceThresholds={significanceThresholds}
+              metricsFilter={metricsFilter}
+              metricTagFilter={metricTagFilter}
               // The configured engine, not the one this snapshot was run
               // with: the view compares them to say the findings are stale.
               statsEngine={statsEngine}

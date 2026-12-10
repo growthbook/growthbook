@@ -41,6 +41,7 @@ export interface MetricDrilldownProviderProps {
   phase: number;
   experimentStatus?: ExperimentStatus;
   analysis: ExperimentSnapshotAnalysis | null;
+  findingsAnalysis?: ExperimentSnapshotAnalysis | null;
   variations: ExperimentReportVariation[];
 
   // Metric configuration
@@ -92,6 +93,7 @@ interface OpenModalInfo {
   initialTab?: MetricDrilldownTab;
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
 }
 
 export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
@@ -101,6 +103,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
   phase,
   experimentStatus,
   analysis,
+  findingsAnalysis,
   variations,
   goalMetrics,
   secondaryMetrics,
@@ -151,6 +154,8 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           return;
         }
         resolvedDimensionInfo = dimensionInfo;
+      } else if (options?.resultsFrom === "findings") {
+        initialResults = findingsAnalysis?.results?.[0];
       } else {
         initialResults = analysis.results[0];
       }
@@ -168,6 +173,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
             options?.initialSliceSearchTerm ??
             (typeof row.label === "string" ? row.label : ""),
           dimensionInfo: resolvedDimensionInfo,
+          resultsFrom: options?.resultsFrom,
         });
       } else if (row.childRowType === "funnelStep") {
         setOpenModalInfo({
@@ -175,6 +181,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialResults,
           initialTab: options?.initialTab ?? "funnel",
           dimensionInfo: resolvedDimensionInfo,
+          resultsFrom: options?.resultsFrom,
         });
       } else {
         setOpenModalInfo({
@@ -182,10 +189,11 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialResults,
           initialTab: options?.initialTab ?? "overview",
           dimensionInfo: resolvedDimensionInfo,
+          resultsFrom: options?.resultsFrom,
         });
       }
     },
-    [analysis?.results],
+    [analysis?.results, findingsAnalysis?.results],
   );
 
   const closeModal = useCallback(() => {
@@ -231,6 +239,7 @@ export const MetricDrilldownProvider: FC<MetricDrilldownProviderProps> = ({
           initialSortDirection={sortDirection}
           initialSliceSearchTerm={openModalInfo.initialSliceSearchTerm}
           dimensionInfo={openModalInfo.dimensionInfo}
+          resultsFrom={openModalInfo.resultsFrom}
           lookbackOverride={lookbackOverride}
           ssrPolyfills={ssrPolyfills}
           isReportContext={isReportContext}

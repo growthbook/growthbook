@@ -130,6 +130,49 @@ describe("getDimensionFindingRows", () => {
     expect(Germany.ciUpper).toBeCloseTo(-0.94, 2);
   });
 
+  it("stores the totals of both arms that the read path's rules need", () => {
+    const withTotals = (
+      result: ExperimentReportResultDimension,
+    ): ExperimentReportResultDimension => ({
+      ...result,
+      variations: result.variations.map((variation, i) => ({
+        ...variation,
+        metrics: {
+          goal: {
+            ...variation.metrics.goal,
+            cr: i === 0 ? 2 : 3,
+            users: i === 0 ? 100 : 110,
+            stats: {
+              users: i === 0 ? 100 : 110,
+              count: i === 0 ? 40 : 44,
+              stddev: 1,
+              mean: i === 0 ? 2 : 3,
+            },
+          },
+        },
+      })),
+    });
+
+    const { findings } = findingRows({
+      results: country.map(withTotals),
+      overall: countryOverall,
+      metricIds: ["goal"],
+    });
+    findings.forEach((row) => dimensionFindingRow.parse(row));
+    const { US } = rowsByValue(findings);
+
+    // The table reads cr for the minimum- and suspicious-change checks, and
+    // stats.count as the sample size of a quantile metric.
+    expect(US).toMatchObject({
+      cr: 3,
+      baselineCr: 2,
+      users: 110,
+      baselineUsers: 100,
+      stats: { count: 44 },
+      baselineStats: { count: 40 },
+    });
+  });
+
   it.each(["absolute", "scaled"] as const)(
     "throws for the %s analysis",
     (differenceType) => {

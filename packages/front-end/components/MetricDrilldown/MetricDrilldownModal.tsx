@@ -119,6 +119,8 @@ interface MetricDrilldownModalProps {
   // Dimension info
   dimensionInfo?: DrilldownDimensionInfo;
 
+  resultsFrom?: "findings";
+
   // When true, timeseries is unavailable and a message is shown instead
   isReportContext?: boolean;
 
@@ -173,6 +175,7 @@ interface MetricDrilldownContentProps {
   initialSliceSearchTerm?: string;
   initialTab?: MetricDrilldownTab;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
   isReportContext: boolean;
   findings?: ResolvedDimensionFindings | null;
   findingsEnabled?: boolean;
@@ -223,6 +226,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   initialSliceSearchTerm,
   initialTab,
   dimensionInfo,
+  resultsFrom,
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
@@ -231,13 +235,21 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   const { analysis, experiment } = useSnapshot();
 
   const liveResults = useMemo(() => {
+    if (resultsFrom === "findings") {
+      return findingsAnalysis?.results?.[0];
+    }
     if (!dimensionInfo) {
       return analysis?.results?.[0];
     }
     return analysis?.results?.find(
       (result) => result.name === dimensionInfo.rawValue,
     );
-  }, [analysis?.results, dimensionInfo]);
+  }, [
+    analysis?.results,
+    findingsAnalysis?.results,
+    dimensionInfo,
+    resultsFrom,
+  ]);
 
   // Re-resolve the selected slice on every render against the latest
   // analysis results. If the slice disappears after a refresh, keep showing
@@ -559,6 +571,7 @@ const MetricDrilldownModal = ({
   initialSliceSearchTerm,
   // Dimension info
   dimensionInfo,
+  resultsFrom,
   // Report context
   isReportContext: isReportContextProp,
   // Snapshot for report context (no parent SnapshotProvider)
@@ -675,6 +688,7 @@ const MetricDrilldownModal = ({
     initialSliceSearchTerm,
     initialTab,
     dimensionInfo,
+    resultsFrom,
     isReportContext,
   };
 

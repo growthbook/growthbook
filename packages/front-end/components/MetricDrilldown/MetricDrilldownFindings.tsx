@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { ExperimentMetricDefinition } from "shared/experiments";
-import Checkbox from "@/ui/Checkbox";
+import Switch from "@/ui/Switch";
 import Text from "@/ui/Text";
 import FindingsResults, {
   FindingsResultsProps,
@@ -12,7 +12,7 @@ export default function MetricDrilldownFindings({
   ...props
 }: Omit<
   FindingsResultsProps,
-  "metricIdFilter" | "expandAll" | "hideGroupHeader"
+  "metricIdFilter" | "expandAll" | "hideGroupHeader" | "enableDrilldown"
 > & {
   metric: ExperimentMetricDefinition;
 }) {
@@ -25,9 +25,9 @@ export default function MetricDrilldownFindings({
           Dimension values whose lift on this metric differs most from its
           overall result.
         </Text>
-        <Checkbox
+        <Switch
           value={showAllValues}
-          setValue={setShowAllValues}
+          onChange={setShowAllValues}
           label="Show all values"
         />
       </Flex>
@@ -36,6 +36,8 @@ export default function MetricDrilldownFindings({
         metricIdFilter={metric.id}
         expandAll={showAllValues}
         hideGroupHeader
+        // This renders inside the drilldown, so a row click has nowhere to go.
+        enableDrilldown={false}
       />
     </Box>
   );

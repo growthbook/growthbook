@@ -97,7 +97,7 @@ export type ResultsTableProps = {
   startDate: string;
   endDate: string;
   rows: ExperimentTableRow[];
-  onRowClick?: (row: ExperimentTableRow) => void;
+  onRowClick?: ((row: ExperimentTableRow) => void) | null;
   dimension?: string;
   tableRowAxis: "metric" | "dimension";
   labelHeader: ReactElement | string;
@@ -270,7 +270,10 @@ export default function ResultsTable({
 
   // Detect drilldown context for automatic row click handling
   const drilldownContext = useMetricDrilldownContext();
-  const effectiveOnRowClick = onRowClick ?? drilldownContext?.openDrilldown;
+  const effectiveOnRowClick =
+    onRowClick === null
+      ? undefined
+      : (onRowClick ?? drilldownContext?.openDrilldown);
 
   const SortButton = ({ column }: { column: "significance" | "change" }) => {
     if (!setSortBy || !setSortDirection) return null;

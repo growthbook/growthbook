@@ -23,7 +23,7 @@ import {
   StatsEngine,
 } from "shared/types/stats";
 import { ExperimentStatus, MetricOverride } from "shared/types/experiment";
-import { expandMetricGroups } from "shared/experiments";
+import { ExperimentMetricDefinition } from "shared/experiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
 import track, { parseSnapshotDimension } from "@/services/track";
@@ -36,7 +36,12 @@ import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
+import TruncatedText from "@/ui/TruncatedText";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { useMetricDrilldownContext } from "@/components/MetricDrilldown/MetricDrilldownContext";
+import { getFilteredExperimentMetrics } from "@/hooks/useExperimentDimensionRows";
+import { filterMetricsByTags } from "@/hooks/useExperimentTableRows";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import { ExperimentTableRow } from "@/services/experiments";
 import { ResolvedDimensionFindings } from "@/types/dimension-findings";
@@ -88,9 +93,13 @@ export type FindingsResultsProps = {
   reportDate: Date;
   isTabActive: boolean;
   editMetrics?: () => void;
+  metricsFilter?: string[];
+  metricTagFilter?: string[];
   metricIdFilter?: string;
   expandAll?: boolean;
   hideGroupHeader?: boolean;
+  // Off inside the metric drilldown, which is where a row click would lead.
+  enableDrilldown?: boolean;
 };
 
 export default function FindingsResults({
@@ -123,9 +132,12 @@ export default function FindingsResults({
   reportDate,
   isTabActive,
   editMetrics,
+  metricsFilter,
+  metricTagFilter,
   metricIdFilter,
   expandAll = false,
   hideGroupHeader = false,
+  enableDrilldown = true,
 }: FindingsResultsProps) {
   const { getExperimentMetricById, dimensions, metricGroups } =
     useDefinitions();
@@ -134,14 +146,38 @@ export default function FindingsResults({
     [dimensions],
   );
 
-  const expandedMetrics = useMemo(
-    () => ({
-      goal: expandMetricGroups(goalMetrics, metricGroups),
-      secondary: expandMetricGroups(secondaryMetrics, metricGroups),
-      guardrail: expandMetricGroups(guardrailMetrics, metricGroups),
-    }),
-    [goalMetrics, secondaryMetrics, guardrailMetrics, metricGroups],
-  );
+  // The same two steps the dimension breakdown takes: expand groups and apply
+  // the Metrics filter, then drop what the Tags filter excludes.
+  const expandedMetrics = useMemo(() => {
+    const { expandedGoals, expandedSecondaries, expandedGuardrails } =
+      getFilteredExperimentMetrics({
+        goalMetrics,
+        secondaryMetrics,
+        guardrailMetrics,
+        metricsFilter,
+        metricGroups,
+      });
+    const byTag = (metricIds: string[]) =>
+      filterMetricsByTags(
+        metricIds
+          .map(getExperimentMetricById)
+          .filter((m): m is ExperimentMetricDefinition => !!m),
+        metricTagFilter,
+      );
+    return {
+      goal: byTag(expandedGoals),
+      secondary: byTag(expandedSecondaries),
+      guardrail: byTag(expandedGuardrails),
+    };
+  }, [
+    goalMetrics,
+    secondaryMetrics,
+    guardrailMetrics,
+    metricsFilter,
+    metricTagFilter,
+    metricGroups,
+    getExperimentMetricById,
+  ]);
 
   const findingsBaselineRow = 0;
   const findingsDifferenceType: DifferenceType = "relative";
@@ -167,6 +203,21 @@ export default function FindingsResults({
     statsEngine !== findingsStatsEngine;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const breakdowns = useDimensionBreakdownSnapshot();
+  const drilldownContext = useMetricDrilldownContext();
+  const openFindingDrilldown = useMemo(
+    () =>
+      enableDrilldown && drilldownContext
+        ? (row: ExperimentTableRow) => {
+            if (row.labelOnly) return;
+            drilldownContext.openDrilldown(row, {
+              // The Overall row is the overall result, so it opens on it.
+              initialTab: row.isOverallRow ? "overview" : "findings",
+              resultsFrom: "findings",
+            });
+          }
+        : null,
+    [enableDrilldown, drilldownContext],
+  );
 
   const { getSnapshot } = breakdowns;
   const dimensionEntries = findings?.dimensions;
@@ -195,12 +246,21 @@ export default function FindingsResults({
     [getSnapshot, breakdownSnapshotId, findingsStatsEngine],
   );
 
+  // useFindingsRows only orders by these lists, so a metric the filters
+  // excluded has to be dropped here or it would reappear at the end as a
+  // guardrail.
   const visibleFindings = useMemo(() => {
-    const all = findings?.rows ?? [];
-    return metricIdFilter
-      ? all.filter((row) => row.metricId === metricIdFilter)
-      : all;
-  }, [findings?.rows, metricIdFilter]);
+    const shown = new Set([
+      ...expandedMetrics.goal,
+      ...expandedMetrics.secondary,
+      ...expandedMetrics.guardrail,
+    ]);
+    return (findings?.rows ?? []).filter(
+      (row) =>
+        shown.has(row.metricId) &&
+        (!metricIdFilter || row.metricId === metricIdFilter),
+    );
+  }, [findings?.rows, metricIdFilter, expandedMetrics]);
 
   const { tables, findingsByRowId } = useFindingsRows({
     findings: visibleFindings,
@@ -306,18 +366,35 @@ export default function FindingsResults({
       ),
   })).filter((g) => g.rows.length > 0);
 
-  const dimensionLabel = (row: ExperimentTableRow, label: ReactNode) => {
+  const rowDimensionName = (row: ExperimentTableRow) => {
     const dimensionId = row.parentRowId
       ? findingsByRowId.get(row.parentRowId)?.dimensionId
       : undefined;
     const name = dimensionId
       ? getDimensionDisplayName(dimensionId, resolveDimensionName)
       : "";
+    return name && name !== "None" ? name : "";
+  };
+
+  // The column is capped at FINDINGS_DIMENSION_COLUMN_WIDTH, so the name and
+  // the value go into one TruncatedText: the tooltip then carries the whole
+  // label rather than whichever half fit.
+  const dimensionLabel = (row: ExperimentTableRow, label: ReactNode) => {
+    const name = rowDimensionName(row);
+    if (typeof label !== "string") {
+      return (
+        <Text size="sm" weight="semibold" truncate>
+          {name ? `${name}: ` : ""}
+          {label}
+        </Text>
+      );
+    }
     return (
-      <Text size="sm" weight="medium" truncate>
-        {name && name !== "None" ? `${name}: ` : ""}
-        <Text weight="semibold">{label}</Text>
-      </Text>
+      <TruncatedText
+        text={name ? `${name}: ${label}` : label}
+        size="sm"
+        weight="semibold"
+      />
     );
   };
 
@@ -356,6 +433,11 @@ export default function FindingsResults({
     const rowId = row.parentRowId;
     const open = expandAll || !!expanded[rowId];
     const dimensionId = findingsByRowId.get(rowId)?.dimensionId ?? "";
+    // The same dimension can appear under several metrics, so the button
+    // names both.
+    const otherValuesLabel = `${open ? "Hide" : "Show"} other values of ${
+      rowDimensionName(row) || "this dimension"
+    } for ${row.metric?.name ?? "this metric"}`;
     return (
       <Flex
         align="center"
@@ -370,7 +452,7 @@ export default function FindingsResults({
             radius="full"
             className={resultsTableStyles.expandButton}
             aria-expanded={open}
-            aria-label={`${open ? "Hide" : "Show"} the other values of this dimension`}
+            aria-label={otherValuesLabel}
             onClick={(e) => {
               e.stopPropagation();
               toggleRow(rowId);
@@ -390,12 +472,12 @@ export default function FindingsResults({
             dimensionId,
             breakdownSnapshotId(dimensionId),
           ) && (
-            <Text size="sm" color="text-low">
+            <HelperText status="error" size="sm">
               {breakdowns.getError(
                 dimensionId,
                 breakdownSnapshotId(dimensionId),
               )}
-            </Text>
+            </HelperText>
           )}
       </Flex>
     );
@@ -421,6 +503,7 @@ export default function FindingsResults({
             redesign={{ showValue: false }}
             dimensionColumnMaxWidth={FINDINGS_DIMENSION_COLUMN_WIDTH}
             rows={group.rows}
+            onRowClick={openFindingDrilldown}
             resultGroup={group.resultGroup}
             editMetrics={editMetrics}
             labelHeader={
