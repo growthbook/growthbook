@@ -132,7 +132,8 @@ export function getExperimentUnitsQuery(
   const switchbackSettings = unitsSettings.switchbackSettings;
   const switchbackPeriodIndexExpr = switchbackSettings
     ? getSwitchbackPeriodClauses(dialect, {
-        startDate,
+        analysisStartDate: startDate,
+        scheduleAnchorDate: switchbackSettings.periodAnchorDate,
         periodHours: switchbackSettings.periodHours,
         burnInHours: switchbackSettings.burnInHours,
         burnOutHours: switchbackSettings.burnOutHours,

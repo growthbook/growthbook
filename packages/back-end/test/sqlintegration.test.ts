@@ -2831,6 +2831,62 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain("AS m0_control_mean");
   });
 
+  it("anchors period bucketing to periodAnchorDate, not a report's custom startDate", () => {
+    // A report can set a startDate that doesn't fall on a period boundary (here
+    // the phase started at midnight, but the report starts 10.5h later). Period
+    // buckets must stay anchored to the phase start (periodAnchorDate) so they
+    // line up with the real arm switches; startDate only filters events.
+    const anchorDate = new Date("2023-01-01T00:00:00Z");
+    const offBoundaryStart = new Date("2023-01-01T10:30:00Z");
+    const reportSettings = {
+      ...settings,
+      startDate: offBoundaryStart,
+      switchbackSettings: {
+        ...settings.switchbackSettings,
+        periodAnchorDate: anchorDate,
+      },
+    };
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings: reportSettings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...reportSettings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const periodMs = 24 * 60 * 60 * 1000;
+    // The period index floors a diff against the anchor (midnight), divided by
+    // the period length.
+    expect(sql).toMatch(
+      new RegExp(
+        `FLOOR\\([\\s\\S]*?DATETIME_DIFF\\([^)]*?'2023-01-01 00:00:00'[\\s\\S]*?/ ${periodMs}`,
+      ),
+    );
+    // Crucially, period bucketing never diffs against the off-boundary report
+    // start (10:30); every DATETIME_DIFF anchors on midnight.
+    expect(sql).not.toContain(
+      "DATETIME_DIFF(e.timestamp, '2023-01-01 10:30:00'",
+    );
+    expect(sql).not.toMatch(/DATETIME_DIFF\([^)]*?'2023-01-01 10:30:00'/);
+    // The off-boundary start is still used as the exposure event filter.
+    expect(sql).toContain("e.timestamp >= '2023-01-01 10:30:00'");
+  });
+
   it("matches the switchback mean SQL snapshot", () => {
     expect(buildSql()).toMatchSnapshot();
   });

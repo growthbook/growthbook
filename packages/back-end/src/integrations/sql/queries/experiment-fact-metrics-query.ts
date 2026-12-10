@@ -162,7 +162,8 @@ export function getExperimentFactMetricsQuery(
     periodIndexExpr: switchbackPeriodIndexExpr,
     activeWindowClause: switchbackActiveWindowClause,
   } = getSwitchbackPeriodClauses(dialect, {
-    startDate: settings.startDate,
+    analysisStartDate: settings.startDate,
+    scheduleAnchorDate: switchbackSettings?.periodAnchorDate,
     periodHours: switchbackSettings?.periodHours ?? 0,
     burnInHours: switchbackSettings?.burnInHours ?? 0,
     burnOutHours: switchbackSettings?.burnOutHours ?? 0,

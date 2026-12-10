@@ -2,7 +2,7 @@ import { SqlDialect } from "shared/types/sql";
 
 export interface SwitchbackPeriodClauses {
   periodMs: number;
-  // 0-based period index of an event, bucketed from the phase start.
+  // 0-based period index of an event, bucketed from the schedule anchor.
   periodIndexExpr: (tsCol: string) => string;
   // Position (ms) of an event within its own period.
   offsetMsExpr: (tsCol: string) => string;
@@ -16,12 +16,14 @@ export interface SwitchbackPeriodClauses {
 export function getSwitchbackPeriodClauses(
   dialect: SqlDialect,
   {
-    startDate,
+    analysisStartDate,
+    scheduleAnchorDate,
     periodHours,
     burnInHours,
     burnOutHours,
   }: {
-    startDate: Date;
+    analysisStartDate: Date;
+    scheduleAnchorDate?: Date;
     periodHours: number;
     burnInHours: number;
     burnOutHours: number;
@@ -30,9 +32,10 @@ export function getSwitchbackPeriodClauses(
   const periodMs = periodHours * 60 * 60 * 1000;
   const burnInMs = burnInHours * 60 * 60 * 1000;
   const burnOutMs = burnOutHours * 60 * 60 * 1000;
+  const periodAnchor = scheduleAnchorDate ?? analysisStartDate;
   const diffMsExpr = (tsCol: string) =>
     dialect.castToFloat(
-      dialect.dateDiffMs(dialect.toTimestamp(startDate), tsCol),
+      dialect.dateDiffMs(dialect.toTimestamp(periodAnchor), tsCol),
     );
   const periodIndexExpr = (tsCol: string) =>
     `FLOOR(${diffMsExpr(tsCol)} / ${periodMs})`;

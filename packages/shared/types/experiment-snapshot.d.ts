@@ -208,6 +208,7 @@ export interface SnapshotSwitchbackSettings {
   burnInHours: number;
   burnOutHours: number;
   randomizationUnit: "cluster" | "user";
+  periodAnchorDate?: Date;
 }
 
 export interface ExperimentSnapshotSettings {

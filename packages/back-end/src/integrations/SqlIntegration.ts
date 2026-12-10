@@ -2040,7 +2040,8 @@ export default abstract class SqlIntegration
     const useSwitchbackPeriods = !!switchbackSettings;
     const switchbackPeriodIndexExpr = switchbackSettings
       ? getSwitchbackPeriodClauses(this.getSqlDialect(), {
-          startDate: settings.startDate,
+          analysisStartDate: settings.startDate,
+          scheduleAnchorDate: switchbackSettings.periodAnchorDate,
           periodHours: switchbackSettings.periodHours,
           burnInHours: switchbackSettings.burnInHours,
           burnOutHours: switchbackSettings.burnOutHours,
@@ -2589,7 +2590,8 @@ export default abstract class SqlIntegration
     const useSwitchbackPeriods = !!switchbackSettings;
     const switchbackClauses = switchbackSettings
       ? getSwitchbackPeriodClauses(this.getSqlDialect(), {
-          startDate: params.settings.startDate,
+          analysisStartDate: params.settings.startDate,
+          scheduleAnchorDate: switchbackSettings.periodAnchorDate,
           periodHours: switchbackSettings.periodHours,
           burnInHours: switchbackSettings.burnInHours,
           burnOutHours: switchbackSettings.burnOutHours,
