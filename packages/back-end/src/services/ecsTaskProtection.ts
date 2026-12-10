@@ -19,6 +19,7 @@ import { getAgendaInstance } from "./queueing";
 const EXPIRES_IN_MINUTES = 20;
 const RENEW_EVERY_MS = 5 * 60 * 1000;
 const POLL_MS = 30 * 1000;
+const RESUME_JOBS_AFTER_MS = 5 * 60 * 1000;
 
 const taskMetadataValidator = z.object({
   Cluster: z.string().min(1),
@@ -28,7 +29,8 @@ const taskMetadataValidator = z.object({
 /**
  * Keeps ECS deployments from stopping this task mid-query. Once another
  * deployment is primary, take no new jobs, let running jobs and queries
- * finish, then drop protection so ECS can stop the task.
+ * finish, then drop protection so ECS can stop the task. If ECS keeps it
+ * anyway, take jobs again.
  */
 export async function startEcsTaskProtection({
   enabled = ECS_TASK_PROTECTION,
@@ -71,10 +73,17 @@ export async function startEcsTaskProtection({
   };
 
   let renewedAt = 0;
-  let handoff: { done: boolean } | null = null;
+  let handoff: {
+    done: boolean;
+    releasedAt?: number;
+    jobsResumed?: boolean;
+  } | null = null;
 
-  // Returns whether to keep polling
-  const tick = async (): Promise<boolean> => {
+  const resumeJobs = async () => {
+    if (CRON_ENABLED) await getAgendaInstance().start();
+  };
+
+  const tick = async () => {
     if (await isSuperseded()) {
       if (!handoff) {
         logger.info("Superseded by another deployment; finishing running work");
@@ -84,31 +93,42 @@ export async function startEcsTaskProtection({
           .then(() => (current.done = true))
           .catch((e) => logger.warn(e, "Failed to finish running work"));
       }
-      if (!handoff.done) return true;
-      await setProtection(false);
-      logger.info("Dropped ECS task protection");
-      return false;
+      if (!handoff.done) return;
+      if (handoff.releasedAt === undefined) {
+        await setProtection(false);
+        handoff.releasedAt = Date.now();
+        renewedAt = 0;
+        logger.info("Dropped ECS task protection");
+      } else if (
+        !handoff.jobsResumed &&
+        Date.now() - handoff.releasedAt >= RESUME_JOBS_AFTER_MS
+      ) {
+        // ECS keeps old tasks while new ones fail to start; don't leave jobs stopped
+        logger.info("ECS kept this task after the handoff; taking jobs again");
+        handoff.jobsResumed = true;
+        await resumeJobs();
+      }
+      return;
     }
     if (handoff) {
       logger.info("This task's deployment is primary again; taking jobs");
+      const resumed = handoff.jobsResumed;
       handoff = null;
-      if (CRON_ENABLED) await getAgendaInstance().start();
+      if (!resumed) await resumeJobs();
     }
     if (Date.now() - renewedAt >= RENEW_EVERY_MS) {
       await setProtection(true);
       renewedAt = Date.now();
     }
-    return true;
   };
 
   const poll = async () => {
-    let keepPolling = true;
     try {
-      keepPolling = await tick();
+      await tick();
     } catch (e) {
       logger.warn(e, "ECS task protection check failed");
     }
-    if (keepPolling) setTimeout(poll, POLL_MS).unref();
+    setTimeout(poll, POLL_MS).unref();
   };
   await poll();
 }

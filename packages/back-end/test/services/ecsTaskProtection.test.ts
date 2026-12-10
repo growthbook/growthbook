@@ -112,6 +112,26 @@ describe("startEcsTaskProtection", () => {
     expect(protectionCalls()).toEqual([true, false, false]);
   });
 
+  it("takes jobs again if ECS keeps the task after the handoff", async () => {
+    const agendaStart = jest.spyOn(getAgendaInstance(), "start");
+    await start();
+    primaryId = "ecs-svc/222";
+    await poll();
+    await poll();
+    expect(protectionCalls()).toEqual([true, false]);
+
+    await jest.advanceTimersByTimeAsync(4 * 60 * 1000);
+    expect(agendaStart).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(60 * 1000);
+    expect(agendaStart).toHaveBeenCalledTimes(1);
+
+    // Its deployment primary again: protected, jobs not restarted twice
+    primaryId = OWN_DEPLOYMENT;
+    await poll();
+    expect(protectionCalls()).toEqual([true, false, true]);
+    expect(agendaStart).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps protection when its deployment becomes primary again", async () => {
     await start();
     primaryId = "ecs-svc/222";
