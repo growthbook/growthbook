@@ -21,19 +21,14 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     if: ${{ github.repository == 'growthbook/growthbook' }}
+    # cloud-production only admits main, so a run from any other ref stops here, before :latest is retagged.
+    environment: cloud-production
     permissions:
       contents: read
       id-token: write
     outputs:
       short_sha: ${{ steps.sha.outputs.short }}
     steps:
-      # The deploy role only trusts main; fail before retagging :latest rather than at AWS sign-in.
-      - name: Require main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Run Rollback from main; the AWS deploy role only trusts main."
-          exit 1
-
       # Deploy tags images with the first 7 chars of the SHA, so trim the input
       # to match — a pasted full SHA would otherwise point at a tag never built.
       - name: Normalize SHA to 7 chars
@@ -59,6 +54,7 @@ jobs:
   # so each rollout gets its own AWS session instead of sharing one across three waits.
   prod:
     runs-on: ubuntu-latest
+    environment: cloud-production
     permissions:
       contents: read
       id-token: write

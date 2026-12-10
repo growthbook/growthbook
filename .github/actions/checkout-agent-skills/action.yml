@@ -1,12 +1,18 @@
 name: Checkout agent skills
 description: Check out the pinned GrowthBook skills so they are available to assemble during the build
 
+inputs:
+  path:
+    description: Directory of the GrowthBook checkout, relative to the workspace
+    default: "."
+
 runs:
   using: composite
   steps:
     - name: Read GrowthBook skills revision
       id: agent-skills
       shell: bash
+      working-directory: ${{ inputs.path }}
       run: |
         REPOSITORY=$(node -p "require('./packages/back-end/agent-skills.lock.json').repository")
         REF=$(node -p "require('./packages/back-end/agent-skills.lock.json').commit")
@@ -18,4 +24,4 @@ runs:
       with:
         repository: ${{ steps.agent-skills.outputs.repository }}
         ref: ${{ steps.agent-skills.outputs.ref }}
-        path: skills-src
+        path: ${{ inputs.path }}/skills-src
