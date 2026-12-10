@@ -1,4 +1,5 @@
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
+import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { Fragment, ReactNode, useState } from "react";
 import {
   PiArrowClockwise,
@@ -32,8 +33,15 @@ import {
 } from "@/services/factTableColumns";
 import EditColumnModal from "./EditColumnModal";
 import VirtualColumnModal from "./VirtualColumnModal";
-import ColumnValues, { ColumnValuesPanel } from "./ColumnValues";
+import ColumnValues, {
+  ColumnValuesPanel,
+  useSdkConnectionsByKey,
+} from "./ColumnValues";
 import styles from "./FactTableDetailsPage.module.scss";
+
+// Holds SDK keys wherever GrowthBook's event forwarders write events, so its
+// values name SDK Connections
+const SDK_KEY_COLUMN = "client_key";
 
 export default function FactTableColumnsTab({
   factTable,
@@ -71,6 +79,9 @@ export default function FactTableColumnsTab({
   }
 
   const physical = factTable.columns.filter((c) => !c.deleted && !c.isVirtual);
+  const sdkConnections = useSdkConnectionsByKey(
+    physical.some((c) => c.column === SDK_KEY_COLUMN),
+  );
 
   // Shown even with no columns, since a failed detection is when it's needed
   const refreshButton = canEdit ? (
@@ -138,6 +149,7 @@ export default function FactTableColumnsTab({
               ) : null}
             </>
           )}
+          sdkConnections={sdkConnections}
           onEdit={canEdit ? setEditOpen : undefined}
           renderSummary={(col) =>
             // Only string columns get top values, and never identifiers,
@@ -154,6 +166,9 @@ export default function FactTableColumnsTab({
                 error={valueCounts.errors[col.column]}
                 onLoad={
                   canLoadCounts ? () => valueCounts.load(col.column) : undefined
+                }
+                sdkConnections={
+                  col.column === SDK_KEY_COLUMN ? sdkConnections : undefined
                 }
               />
             ) : (
@@ -224,6 +239,7 @@ function ColumnsTable({
   renderDetail,
   renderSummary,
   onEdit,
+  sdkConnections,
 }: {
   factTable: FactTableInterface;
   columns: ColumnInterface[];
@@ -235,6 +251,7 @@ function ColumnsTable({
   renderSummary: (column: ColumnInterface) => ReactNode;
   // Omitted when the viewer can't edit these columns
   onEdit?: (column: ColumnInterface) => void;
+  sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -374,7 +391,14 @@ function ColumnsTable({
                       </Flex>
                     </TableCell>
                     <TableCell>
-                      <ColumnValues column={col} />
+                      <ColumnValues
+                        column={col}
+                        sdkConnections={
+                          col.column === SDK_KEY_COLUMN
+                            ? sdkConnections
+                            : undefined
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                   {isOpen ? (

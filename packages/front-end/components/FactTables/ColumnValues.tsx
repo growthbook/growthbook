@@ -36,14 +36,15 @@ export function useTopValuesLookbackDays(): number {
   return topValuesLookbackValue ?? DEFAULT_TOP_VALUES_LOOKBACK_VALUE;
 }
 
-// A client_key column holds SDK keys, so its values name SDK Connections.
-// Empty for other columns, or when the viewer can't list connections.
-function useSdkConnectionsByKey(
-  column: string,
+// SDK Connections by key, for columns whose values are SDK keys. Empty until
+// `enabled`, or when the viewer can't list connections (they see raw keys).
+export function useSdkConnectionsByKey(
+  enabled: boolean,
 ): Map<string, SDKConnectionInterface> {
   const { data } = useSDKConnections({
     includeArchived: true,
-    shouldRun: () => column === "client_key",
+    shouldRun: () => enabled,
+    shouldRetryOnError: false,
   });
   return useMemo(
     () => new Map((data?.connections ?? []).map((c) => [c.key, c])),
@@ -54,17 +55,19 @@ function useSdkConnectionsByKey(
 // Compact chips for the collapsed row; the full list lives in ColumnValuesPanel
 export default function ColumnValues({
   column,
+  sdkConnections,
 }: {
   column: Pick<ColumnInterface, "column" | "topValues">;
+  // For a column of SDK keys: values show as the connections they name
+  sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
-  const connections = useSdkConnectionsByKey(column.column);
   const values = column.topValues || [];
   if (!values.length) return null;
 
   return (
     <Flex gap="1" align="center" wrap="wrap">
       {values.slice(0, CHIPS).map((v) => {
-        const connection = connections.get(v);
+        const connection = sdkConnections?.get(v);
         return connection ? (
           <Tooltip key={v} content={v}>
             <Badge label={connection.name} color="gray" variant="soft" />
@@ -172,6 +175,7 @@ export function ColumnValuesPanel({
   loading,
   error,
   onLoad,
+  sdkConnections,
 }: {
   column: ColumnInterface;
   counts?: FreshValueCounts;
@@ -179,10 +183,11 @@ export function ColumnValuesPanel({
   error?: string;
   // Omitted when the viewer can't run the top-values query
   onLoad?: () => void;
+  // For a column of SDK keys: values link to the connections they name
+  sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
   const [search, setSearch] = useState("");
   const lookbackDays = useTopValuesLookbackDays();
-  const connections = useSdkConnectionsByKey(column.column);
 
   const topValues = getColumnTopValues(column, counts);
   const rows = topValues.values.slice(0, MAX_VALUE_ROWS);
@@ -191,7 +196,7 @@ export function ColumnValuesPanel({
     (r) =>
       !q ||
       r.value.toLowerCase().includes(q) ||
-      !!connections.get(r.value)?.name.toLowerCase().includes(q),
+      !!sdkConnections?.get(r.value)?.name.toLowerCase().includes(q),
   );
   const showCounts = topValues.hasCounts;
   // Total of the listed values only; the table's full row count is unknown
@@ -262,7 +267,7 @@ export function ColumnValuesPanel({
           </TableHeader>
           <TableBody>
             {visible.map((r) => {
-              const connection = connections.get(r.value);
+              const connection = sdkConnections?.get(r.value);
               return (
                 <TableRow key={r.value}>
                   <TableCell>
