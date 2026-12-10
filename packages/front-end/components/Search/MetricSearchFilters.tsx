@@ -71,9 +71,10 @@ const MetricSearchFilters: FC<
   ];
 
   return (
-    <Flex gap="5" align="center">
+    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       <FilterDropdown
         filter="datasource"
+        heading="Data source"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -84,6 +85,7 @@ const MetricSearchFilters: FC<
       />
       <FilterDropdown
         filter="project"
+        heading="Project"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -94,6 +96,7 @@ const MetricSearchFilters: FC<
       />
       <FilterDropdown
         filter="owner"
+        heading="Owner"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -104,6 +107,7 @@ const MetricSearchFilters: FC<
       />
       <FilterDropdown
         filter="tag"
+        heading="Tag"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -118,6 +122,7 @@ const MetricSearchFilters: FC<
       />
       <FilterDropdown
         filter="type"
+        heading="Type"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
@@ -129,7 +134,7 @@ const MetricSearchFilters: FC<
 
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "more",
+          heading: "More",
           open: dropdownFilterOpen === "more",
         })}
         open={dropdownFilterOpen === "more"}

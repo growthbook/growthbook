@@ -10,8 +10,7 @@ import {
 } from "shared/experiments";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { useRouter } from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Box, Flex } from "@radix-ui/themes";
 import { FaArchive } from "react-icons/fa";
 import { startCase } from "lodash";
 import SortedTags from "@/components/Tags/SortedTags";
@@ -32,6 +31,9 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  MoreMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
@@ -96,17 +98,7 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
 
   return (
     <DropdownMenu
-      trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-        >
-          <BsThreeDotsVertical size={16} />
-        </IconButton>
-      }
+      trigger={<RowMenuTrigger label={`Actions for ${metric.name}`} />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"
@@ -563,18 +555,10 @@ const MetricsList = (): React.ReactElement => {
         gap="3"
         wrap="wrap"
       >
-        <Flex align="center" gap="2">
-          <div>
-            Define what constitutes success and failure for your organization.
-          </div>
-          <DocLink
-            useRadix={false}
-            docSection="metrics"
-            className="align-self-center pb-1"
-          >
-            View Docs
-          </DocLink>
-        </Flex>
+        <Text>
+          Define what constitutes success and failure for your organization.{" "}
+          <DocLink docSection="metrics">View Docs</DocLink>
+        </Text>
         <Box style={{ flex: 1 }} />
         {envAllowsCreatingMetrics() ? (
           <Flex gap="2" align="center">
@@ -587,16 +571,7 @@ const MetricsList = (): React.ReactElement => {
               // it, tucked behind this menu and a confirmation.
               <DropdownMenu
                 trigger={
-                  <IconButton
-                    variant="ghost"
-                    color="gray"
-                    radius="full"
-                    size="2"
-                    highContrast
-                    aria-label="More metric options"
-                  >
-                    <BsThreeDotsVertical size={16} />
-                  </IconButton>
+                  <MoreMenuTrigger label="More metric options" size="lg" />
                 }
                 menuPlacement="end"
               >
@@ -692,11 +667,7 @@ const MetricsList = (): React.ReactElement => {
               Last Updated
             </SortableTableColumnHeader>
             <TableColumnHeader />
-            <TableColumnHeader
-              style={{
-                paddingInline: "var(--space-2)",
-              }}
-            />
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -780,15 +751,8 @@ const MetricsList = (): React.ReactElement => {
                   )}
                 </TableCell>
                 <TableCell
-                  style={{
-                    width: "1%",
-                    cursor: "initial",
-                    textAlign: "right",
-                    verticalAlign: "middle",
-                    whiteSpace: "nowrap",
-                    paddingInline: "var(--space-2)",
-                    boxSizing: "border-box",
-                  }}
+                  justify="end"
+                  style={{ width: ROW_MENU_COLUMN_WIDTH, cursor: "initial" }}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
