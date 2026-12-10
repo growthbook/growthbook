@@ -687,7 +687,15 @@ const MetricsList = (): React.ReactElement => {
                 id="metrics-sort"
                 size="sm"
                 variant="ghost"
-                value={sort.field}
+                // Labels imply a direction, so match both; a header sort shows the placeholder
+                value={
+                  SORT_OPTIONS.some(
+                    (o) => o.field === sort.field && o.dir === sort.dir,
+                  )
+                    ? sort.field
+                    : ""
+                }
+                placeholder="Column"
                 setValue={(field) => {
                   const option = SORT_OPTIONS.find((o) => o.field === field);
                   if (option) setSort({ field: option.field, dir: option.dir });
