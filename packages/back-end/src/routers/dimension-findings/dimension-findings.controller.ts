@@ -3,7 +3,7 @@ import { MAX_DIMENSION_FINDING_ROWS } from "shared/enterprise";
 import type { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { getSnapshotExperimentAndPhaseById } from "back-end/src/models/ExperimentSnapshotModel";
+import { getSnapshotSummaryById } from "back-end/src/models/ExperimentSnapshotModel";
 import {
   DimensionFindingsStatus,
   getDimensionFindingsForSnapshot,
@@ -34,23 +34,21 @@ export async function getDimensionFindings(
     return;
   }
 
+  // The snapshot's own lists, which are expanded: the experiment's may name a
+  // metric group, and every metric reached through one would rank as "other"
+  // and be cut by the row limit.
+  const snapshot = await getSnapshotSummaryById(context, req.params.snapshotId);
+  const forThisExperiment = snapshot?.experiment === experiment.id;
+
   const found = await getDimensionFindingsForSnapshot({
     context,
     snapshotId: req.params.snapshotId,
-    metricRoles: {
-      goalMetrics: experiment.goalMetrics,
-      guardrailMetrics: experiment.guardrailMetrics,
-    },
+    metricRoles: forThisExperiment ? snapshot.settings : undefined,
     limit: MAX_DIMENSION_FINDING_ROWS,
   });
   const findings = found?.experiment === experiment.id ? found : null;
 
-  const snapshot = findings
-    ? null
-    : await getSnapshotExperimentAndPhaseById(context, req.params.snapshotId);
-  const phase =
-    findings?.phase ??
-    (snapshot?.experiment === experiment.id ? snapshot.phase : null);
+  const phase = findings?.phase ?? (forThisExperiment ? snapshot.phase : null);
 
   const latest =
     phase === null

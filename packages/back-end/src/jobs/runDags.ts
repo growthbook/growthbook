@@ -367,6 +367,47 @@ export function getDimensionFindingsCleanupNodeState(
   return { status: findings.completedAt === null ? "queued" : "success" };
 }
 
+/**
+ * A breakdown stores its rows before it claims its snapshot and publishes them
+ * after, so a cleanup landing in between would close the document over rows
+ * that had already earned publication. Those are published here instead.
+ */
+async function publishWonDimensionFindings(
+  context: AgendaJobContext,
+  snapshotId: string,
+): Promise<void> {
+  const doc =
+    await context.models.dimensionFindings.getBySnapshotId(snapshotId);
+  if (!doc) return;
+
+  const prepared = Object.entries(doc.dimensions).flatMap(
+    ([dimensionId, entry]) =>
+      entry.status === "prepared" && entry.snapshotId
+        ? [{ dimensionId, breakdownSnapshotId: entry.snapshotId }]
+        : [],
+  );
+  if (!prepared.length) return;
+
+  const succeeded = new Set(
+    (
+      await dangerousFindSnapshotStatusesByIds(
+        prepared.map((entry) => entry.breakdownSnapshotId),
+      )
+    )
+      .filter((snapshot) => snapshot.status === "success")
+      .map((snapshot) => snapshot.id),
+  );
+
+  for (const { dimensionId, breakdownSnapshotId } of prepared) {
+    if (!succeeded.has(breakdownSnapshotId)) continue;
+    await context.models.dimensionFindings.promoteDimensionFindingsEntry(
+      snapshotId,
+      dimensionId,
+      breakdownSnapshotId,
+    );
+  }
+}
+
 async function applyDimensionFindingsCleanupNodeAction(
   context: AgendaJobContext,
   node: DagNode,
@@ -376,6 +417,7 @@ async function applyDimensionFindingsCleanupNodeAction(
     // drop: cleanup still runs for a DAG that is closed as it stands
     case "start":
     case "drop":
+      await publishWonDimensionFindings(context, node.targetId);
       await context.models.dimensionFindings.markComplete(node.targetId);
       return;
     // The node is never running or failed

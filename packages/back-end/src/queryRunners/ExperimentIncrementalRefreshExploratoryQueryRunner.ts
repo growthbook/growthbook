@@ -49,7 +49,7 @@ import { parseDimension } from "back-end/src/services/experiments";
 import {
   markDimensionFindingsFailedForBreakdown,
   promoteDimensionFindingsForBreakdown,
-  writeDimensionFindingsForBreakdown,
+  recordDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import {
   cancelExperimentSnapshot,
@@ -660,26 +660,19 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       return updated;
     }
 
-    if (updates.status === "success") {
-      await writeDimensionFindingsForBreakdown({
+    // Findings straddle the claim below: the rows are stored first so they are
+    // durable before the update can look finished, and published afterwards so
+    // only a breakdown that owns its snapshot can surface them.
+    if (updates.status !== "running") {
+      await recordDimensionFindingsForBreakdown({
         context: this.context,
         snapshot: updated,
         metricMap: this.metricMap,
+        status: updates.status,
+        error,
+        cancelled: failureCause === "cancelled",
       }).catch((e) =>
-        this.context.logger.warn(e, "Failed to write dimension findings"),
-      );
-    } else if (updates.status === "error") {
-      await markDimensionFindingsFailedForBreakdown({
-        context: this.context,
-        snapshot: updated,
-        // A cancelled breakdown reaches here with a blank error.
-        error:
-          error ||
-          (failureCause === "cancelled"
-            ? "The breakdown was cancelled"
-            : "The breakdown failed"),
-      }).catch((e) =>
-        this.context.logger.warn(e, "Failed to mark dimension findings failed"),
+        this.context.logger.warn(e, "Failed to record dimension findings"),
       );
     }
 

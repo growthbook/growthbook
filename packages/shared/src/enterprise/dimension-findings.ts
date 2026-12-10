@@ -1,6 +1,7 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
 import { DifferenceType } from "shared/types/stats";
+import { getMetricRoleRank, MetricRoles } from "../experiments/metric-roles";
 import type {
   DimensionFindingComputedRow,
   DimensionFindingRow,
@@ -16,45 +17,34 @@ export const DEFAULT_DIMENSION_FINDINGS_SETTINGS: DimensionFindingsSettings = {
 
 export const MAX_DIMENSION_FINDING_ROWS = 10;
 
-export type DimensionFindingMetricRoles = {
-  goalMetrics: string[];
-  guardrailMetrics: string[];
-};
-
-// Goal metrics come before guardrails, and guardrails before everything else.
-function getMetricRoleRank(
-  metricId: string,
-  roles: DimensionFindingMetricRoles | undefined,
-): number {
-  if (!roles) return 0;
-  if (roles.goalMetrics.includes(metricId)) return 0;
-  if (roles.guardrailMetrics.includes(metricId)) return 1;
-  return 2;
-}
-
 export function compareDimensionFindingRows(
-  roles?: DimensionFindingMetricRoles,
+  roles?: MetricRoles,
 ): (a: DimensionFindingComputedRow, b: DimensionFindingComputedRow) => number {
+  // Without roles every row ranks alike, so the tier decides.
+  const roleRank = (metricId: string) =>
+    roles ? getMetricRoleRank(metricId, roles) : 0;
   const tierRank = (tier: DimensionFindingTier | null) =>
     tier === "high" ? 0 : tier === "some" ? 1 : 2;
   return (a, b) =>
-    getMetricRoleRank(a.metricId, roles) -
-      getMetricRoleRank(b.metricId, roles) ||
+    roleRank(a.metricId) - roleRank(b.metricId) ||
     tierRank(a.tier) - tierRank(b.tier) ||
     (a.pValueAdjusted ?? Infinity) - (b.pValueAdjusted ?? Infinity) ||
     b.gap - a.gap ||
     b.unitShare - a.unitShare;
 }
 
-// Orders rows most important first, and keeps at most `limit` of them.
+/**
+ * Orders rows most important first and keeps at most `limit` of them. Only the
+ * strongest tier is surfaced for now; the rest stay stored, and still count
+ * towards the correction family, which is computed before this runs.
+ */
 export function rankDimensionFindingRows(
   rows: DimensionFindingComputedRow[],
-  {
-    metricRoles,
-    limit,
-  }: { metricRoles?: DimensionFindingMetricRoles; limit?: number } = {},
+  { metricRoles, limit }: { metricRoles?: MetricRoles; limit?: number } = {},
 ): DimensionFindingComputedRow[] {
-  const ranked = [...rows].sort(compareDimensionFindingRows(metricRoles));
+  const ranked = rows
+    .filter((row) => row.tier === "high")
+    .sort(compareDimensionFindingRows(metricRoles));
   return limit === undefined ? ranked : ranked.slice(0, limit);
 }
 

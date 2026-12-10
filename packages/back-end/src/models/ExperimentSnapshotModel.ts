@@ -1106,16 +1106,40 @@ export async function getSnapshotStatusById(
 }
 
 // The two fields that place a snapshot, without hydrating its analyses.
-export async function getSnapshotExperimentAndPhaseById(
+export type SnapshotSummary = Pick<
+  ExperimentSnapshotInterface,
+  "experiment" | "phase"
+> & {
+  // Already expanded from any metric groups, unlike the experiment's own lists.
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "goalMetrics" | "guardrailMetrics"
+  >;
+};
+
+export async function getSnapshotSummaryById(
   context: Context,
   id: string,
-): Promise<Pick<ExperimentSnapshotInterface, "experiment" | "phase"> | null> {
+): Promise<SnapshotSummary | null> {
   if (id && typeof id !== "string") return null;
   const doc = await ExperimentSnapshotModel.findOne(
     { organization: context.org.id, id },
-    { experiment: 1, phase: 1 },
-  ).lean<Pick<ExperimentSnapshotInterface, "experiment" | "phase"> | null>();
-  return doc ? { experiment: doc.experiment, phase: doc.phase } : null;
+    {
+      experiment: 1,
+      phase: 1,
+      "settings.goalMetrics": 1,
+      "settings.guardrailMetrics": 1,
+    },
+  ).lean<Partial<ExperimentSnapshotInterface> | null>();
+  if (!doc) return null;
+  return {
+    experiment: doc.experiment ?? "",
+    phase: doc.phase ?? 0,
+    settings: {
+      goalMetrics: doc.settings?.goalMetrics ?? [],
+      guardrailMetrics: doc.settings?.guardrailMetrics ?? [],
+    },
+  };
 }
 
 export async function findSnapshotById(

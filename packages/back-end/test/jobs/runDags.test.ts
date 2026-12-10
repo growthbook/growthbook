@@ -331,6 +331,8 @@ describe("runDagTick", () => {
 
   describe("cleaning up after an update", () => {
     const markComplete = jest.fn();
+    const getBySnapshotId = jest.fn();
+    const promoteDimensionFindingsEntry = jest.fn();
     const mockDag = (dateCreated: Date) =>
       jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
         models: {
@@ -369,7 +371,11 @@ describe("runDagTick", () => {
             }),
             markDone,
           },
-          dimensionFindings: { markComplete },
+          dimensionFindings: {
+            markComplete,
+            getBySnapshotId,
+            promoteDimensionFindingsEntry,
+          },
         },
       } as unknown as Awaited<
         ReturnType<typeof getContextForAgendaJobByOrgId>
@@ -389,7 +395,44 @@ describe("runDagTick", () => {
         .mockResolvedValue([{ id: "dfnd_1", completedAt }]);
     };
 
-    beforeEach(() => mockDag(new Date()));
+    beforeEach(() => {
+      getBySnapshotId.mockResolvedValue(null);
+      mockDag(new Date());
+    });
+
+    it("publishes rows a breakdown won before closing the document", async () => {
+      // The breakdown stored its rows and claimed its snapshot; this tick
+      // landed before its own promote could run.
+      mockStates({ status: "success" }, null);
+      getBySnapshotId.mockResolvedValue({
+        dimensions: {
+          dim_country: { status: "prepared", snapshotId: "snp_a" },
+        },
+      });
+
+      await tick();
+
+      expect(promoteDimensionFindingsEntry).toHaveBeenCalledWith(
+        "dfnd_1",
+        "dim_country",
+        "snp_a",
+      );
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+    });
+
+    it("leaves a prepared entry alone when its breakdown did not succeed", async () => {
+      mockStates({ status: "error", error: "Query timed out" }, null);
+      getBySnapshotId.mockResolvedValue({
+        dimensions: {
+          dim_country: { status: "prepared", snapshotId: "snp_a" },
+        },
+      });
+
+      await tick();
+
+      expect(promoteDimensionFindingsEntry).not.toHaveBeenCalled();
+      expect(markComplete).toHaveBeenCalledWith("dfnd_1");
+    });
 
     it("completes the findings once every snapshot is finished, even one that failed", async () => {
       mockStates({ status: "error", error: "Query timed out" }, null);

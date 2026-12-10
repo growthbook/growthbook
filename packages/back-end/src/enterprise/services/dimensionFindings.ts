@@ -294,6 +294,42 @@ export async function writeDimensionFindingsForBreakdown({
   }
 }
 
+/**
+ * Stores what a breakdown found, or records why it found nothing. Runs before
+ * the breakdown claims its snapshot, so the rows are durable before the update
+ * can be observed as finished; `promoteDimensionFindingsForBreakdown` makes
+ * them visible once the claim is won.
+ */
+export async function recordDimensionFindingsForBreakdown({
+  context,
+  snapshot,
+  metricMap,
+  status,
+  error,
+  cancelled,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  status: ExperimentSnapshotInterface["status"] | undefined;
+  error?: string;
+  cancelled: boolean;
+}): Promise<void> {
+  if (status === "success") {
+    await writeDimensionFindingsForBreakdown({ context, snapshot, metricMap });
+    return;
+  }
+  if (status !== "error") return;
+  await markDimensionFindingsFailedForBreakdown({
+    context,
+    snapshot,
+    // A cancelled breakdown arrives here with a blank error.
+    error:
+      error ||
+      (cancelled ? "The breakdown was cancelled" : "The breakdown failed"),
+  });
+}
+
 export async function promoteDimensionFindingsForBreakdown({
   context,
   snapshot,

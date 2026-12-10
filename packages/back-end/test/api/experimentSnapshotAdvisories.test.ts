@@ -12,7 +12,6 @@ import { getDimensionFindingsForSnapshot } from "back-end/src/enterprise/service
 import {
   computeSnapshotAdvisories,
   getSnapshotAdvisories,
-  MIN_DIMENSION_FINDING_ADVISORIES,
   mergeAdvisories,
   toDimensionFindingAdvisories,
 } from "back-end/src/api/experiments/snapshotAdvisories";
@@ -498,54 +497,100 @@ describe("computeSnapshotAdvisories", () => {
 });
 
 describe("mergeAdvisories", () => {
-  const advisories = (type: string, count: number): ApiAdvisory[] =>
+  const roles = { goalMetrics: ["met_goal"], guardrailMetrics: ["met_gr"] };
+
+  const advisories = (
+    type: string,
+    metricId: string,
+    count: number,
+  ): ApiAdvisory[] =>
     Array.from({ length: count }, (_, i) => ({
       type,
       kind: "insight" as const,
-      message: `${type}-${i}`,
+      message: `${type}-${metricId}-${i}`,
+      subject: { metricId },
     }));
 
-  it("leaves adjustments alone when there are no findings", () => {
-    const adjustments = advisories("adjustment", MAX_API_ADVISORIES);
+  const findings = (metricId: string, count: number) =>
+    advisories("dimension-finding", metricId, count);
+  const adjustments = (metricId: string, count: number) =>
+    advisories("metric-adjustment-impact", metricId, count);
 
-    expect(mergeAdvisories(adjustments, [])).toEqual(adjustments);
+  const messages = (merged: ApiAdvisory[]) => merged.map((a) => a.message);
+
+  it("leaves adjustments alone when there are no findings", () => {
+    const only = adjustments("met_goal", MAX_API_ADVISORIES);
+
+    expect(mergeAdvisories(only, [], roles)).toEqual(only);
   });
 
   it("gives findings the whole cap when there are no adjustments", () => {
-    expect(mergeAdvisories([], advisories("finding", 20))).toHaveLength(
+    expect(mergeAdvisories([], findings("met_goal", 20), roles)).toHaveLength(
       MAX_API_ADVISORIES,
     );
   });
 
-  it("keeps a floor for findings when both are abundant", () => {
+  it("fills from goal findings first, with no floor for either kind", () => {
     const merged = mergeAdvisories(
-      advisories("adjustment", MAX_API_ADVISORIES),
-      advisories("finding", MAX_API_ADVISORIES),
+      adjustments("met_goal", MAX_API_ADVISORIES),
+      findings("met_goal", MAX_API_ADVISORIES),
+      roles,
     );
 
     expect(merged).toHaveLength(MAX_API_ADVISORIES);
-    expect(merged.filter((a) => a.type === "finding")).toHaveLength(
-      MIN_DIMENSION_FINDING_ADVISORIES,
-    );
-    // Adjustments come first: a caution outranks a side observation.
-    expect(merged[0].type).toBe("adjustment");
+    // A whole cap of goal findings leaves no room for anything else.
+    expect(merged.every((a) => a.type === "dimension-finding")).toBe(true);
   });
 
-  it("gives findings the rest of the cap when adjustments are few", () => {
+  it("takes the next bucket once the one above runs out", () => {
     const merged = mergeAdvisories(
-      advisories("adjustment", 2),
-      advisories("finding", MAX_API_ADVISORIES),
+      adjustments("met_goal", 2),
+      findings("met_goal", 3),
+      roles,
     );
 
-    expect(merged.filter((a) => a.type === "adjustment")).toHaveLength(2);
-    expect(merged.filter((a) => a.type === "finding")).toHaveLength(
-      MAX_API_ADVISORIES - 2,
+    expect(messages(merged)).toEqual([
+      "dimension-finding-met_goal-0",
+      "dimension-finding-met_goal-1",
+      "dimension-finding-met_goal-2",
+      "metric-adjustment-impact-met_goal-0",
+      "metric-adjustment-impact-met_goal-1",
+    ]);
+  });
+
+  it("orders every bucket: by metric role, then findings before adjustments", () => {
+    const merged = mergeAdvisories(
+      [...adjustments("met_goal", 1), ...adjustments("met_gr", 1)],
+      [...findings("met_gr", 1), ...findings("met_other", 1)],
+      roles,
     );
+
+    expect(messages(merged)).toEqual([
+      "metric-adjustment-impact-met_goal-0",
+      "dimension-finding-met_gr-0",
+      "metric-adjustment-impact-met_gr-0",
+      "dimension-finding-met_other-0",
+    ]);
+  });
+
+  it("ranks an advisory with no metric last", () => {
+    const [orphan] = findings("met_goal", 1);
+    const merged = mergeAdvisories(
+      adjustments("met_goal", 1),
+      [{ ...orphan, subject: undefined }],
+      roles,
+    );
+
+    expect(merged[0].type).toBe("metric-adjustment-impact");
   });
 
   it("never exceeds the documented cap", () => {
     expect(
-      mergeAdvisories(advisories("adjustment", 50), advisories("finding", 50)),
+      mergeAdvisories(
+        adjustments("met_goal", 50),
+        findings("met_goal", 50),
+        roles,
+      ),
     ).toHaveLength(MAX_API_ADVISORIES);
   });
 });
@@ -621,13 +666,14 @@ describe("toDimensionFindingAdvisories", () => {
     );
   });
 
-  it("words a some-tier row less strongly", () => {
-    const [advisory] = toDimensionFindingAdvisories({
-      ...base,
-      rows: [computedRow({ tier: "some" })],
-    });
-
-    expect(advisory.message.startsWith("Some evidence")).toBe(true);
+  it("emits nothing below the high tier", () => {
+    // Only the strongest tier is surfaced for now.
+    expect(
+      toDimensionFindingAdvisories({
+        ...base,
+        rows: [computedRow({ tier: "some", pValueAdjusted: 0.03 })],
+      }),
+    ).toEqual([]);
   });
 
   it.each([
@@ -677,12 +723,11 @@ describe("toDimensionFindingAdvisories", () => {
     expect(advisory.evidence).not.toHaveProperty("error");
   });
 
-  it("orders goal metrics first, then by tier, then by adjusted p-value", () => {
+  it("orders goal metrics first, then by adjusted p-value", () => {
     const advisories = toDimensionFindingAdvisories({
       ...base,
       rows: [
         computedRow({ metricId: "met_gr", value: "guardrail" }),
-        computedRow({ tier: "some", pValueAdjusted: 0.03, value: "some" }),
         computedRow({ pValueAdjusted: 0.002, value: "best" }),
         computedRow({ pValueAdjusted: 0.008, value: "second" }),
       ],
@@ -692,7 +737,7 @@ describe("toDimensionFindingAdvisories", () => {
       advisories.map(
         (a) => (a.subject as { dimensionValue: string }).dimensionValue,
       ),
-    ).toEqual(["best", "second", "some", "guardrail"]);
+    ).toEqual(["best", "second", "guardrail"]);
   });
 
   it("respects the limit", () => {
@@ -791,13 +836,13 @@ describe("getSnapshotAdvisories with dimension findings", () => {
       metricMap: findingMetrics,
     });
 
-    const finding = result?.advisories.find(
+    const finding = result?.advisories.items.find(
       (a) => a.type === "dimension-finding",
     );
     expect((finding?.subject as { variationId: string }).variationId).toBe(
       "var_trt",
     );
-    expect(result?.advisoriesStatus).toBe("done");
+    expect(result?.advisories.status).toBe("done");
   });
 
   it("emits nothing for a row whose variation is no longer in the phase", async () => {
@@ -813,7 +858,7 @@ describe("getSnapshotAdvisories with dimension findings", () => {
     });
 
     expect(
-      result?.advisories.filter((a) => a.type === "dimension-finding"),
+      result?.advisories.items.filter((a) => a.type === "dimension-finding"),
     ).toEqual([]);
   });
 
@@ -829,9 +874,9 @@ describe("getSnapshotAdvisories with dimension findings", () => {
       metricMap: findingMetrics,
     });
 
-    expect(result?.advisoriesStatus).toBe("analyzing");
+    expect(result?.advisories.status).toBe("analyzing");
     expect(
-      result?.advisories.filter((a) => a.type === "dimension-finding"),
+      result?.advisories.items.filter((a) => a.type === "dimension-finding"),
     ).toEqual([]);
   });
 
@@ -845,7 +890,7 @@ describe("getSnapshotAdvisories with dimension findings", () => {
       metricMap: findingMetrics,
     });
 
-    expect(result).toEqual({ advisories: [] });
+    expect(result).toEqual({ advisories: { items: [] } });
   });
 
   it("reads no findings for a dimension breakdown", async () => {

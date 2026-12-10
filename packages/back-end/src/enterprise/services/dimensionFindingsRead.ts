@@ -1,11 +1,11 @@
 import {
   DimensionFindingsInterface,
   DimensionFindingComputedRow,
-  DimensionFindingMetricRoles,
   DimensionFindingsEntry,
   combineDimensionFindings,
   rankDimensionFindingRows,
 } from "shared/enterprise";
+import { MetricRoles } from "shared/experiments";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 
@@ -38,10 +38,7 @@ export type DimensionFindingsStatus = {
 
 export function resolveDimensionFindings(
   doc: DimensionFindingsInterface,
-  {
-    metricRoles,
-    limit,
-  }: { metricRoles?: DimensionFindingMetricRoles; limit?: number } = {},
+  { metricRoles, limit }: { metricRoles?: MetricRoles; limit?: number } = {},
 ): ResolvedDimensionFindings {
   const coming = doc.completedAt === null;
   const dimensions: ResolvedDimensionFindings["dimensions"] = {};
@@ -90,7 +87,7 @@ export async function getDimensionFindingsForSnapshot({
 }: {
   context: Context;
   snapshotId: string;
-  metricRoles?: DimensionFindingMetricRoles;
+  metricRoles?: MetricRoles;
   limit?: number;
 }): Promise<ResolvedDimensionFindings | null> {
   if (!context.hasPremiumFeature("dimension-findings")) return null;

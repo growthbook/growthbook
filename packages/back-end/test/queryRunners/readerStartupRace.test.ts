@@ -38,7 +38,7 @@ import {
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
 import {
   promoteDimensionFindingsForBreakdown,
-  writeDimensionFindingsForBreakdown,
+  recordDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { ReqContext } from "back-end/types/request";
@@ -60,8 +60,8 @@ jest.mock("back-end/src/enterprise/services/dimensionFindings", () => {
   >("back-end/src/enterprise/services/dimensionFindings");
   return {
     ...actual,
-    writeDimensionFindingsForBreakdown: jest.fn(
-      actual.writeDimensionFindingsForBreakdown,
+    recordDimensionFindingsForBreakdown: jest.fn(
+      actual.recordDimensionFindingsForBreakdown,
     ),
     markDimensionFindingsFailedForBreakdown: jest.fn(
       actual.markDimensionFindingsFailedForBreakdown,
@@ -313,10 +313,12 @@ describe("reader interrupted while its queries are starting", () => {
     // longer in the reader set: the writer has nothing to cancel, and the run
     // keeps the results it already read under the lock.
     jest
-      .mocked(writeDimensionFindingsForBreakdown)
+      .mocked(recordDimensionFindingsForBreakdown)
       .mockImplementationOnce(async (args) => {
         await writerTakesOver("snp_writer");
-        return actualDimensionFindings.writeDimensionFindingsForBreakdown(args);
+        return actualDimensionFindings.recordDimensionFindingsForBreakdown(
+          args,
+        );
       });
 
     await reader.startAnalysis(params);
@@ -335,7 +337,7 @@ describe("reader interrupted while its queries are starting", () => {
     // it out of this window. The runner's terminal write is a claim, and
     // losing it leaves the other actor's conclusion standing.
     jest
-      .mocked(writeDimensionFindingsForBreakdown)
+      .mocked(recordDimensionFindingsForBreakdown)
       .mockImplementationOnce(async (args) => {
         await errorSnapshotIfStillRunning(
           context,
@@ -344,7 +346,9 @@ describe("reader interrupted while its queries are starting", () => {
           "cancelled",
           { concludedBy: "cancel" },
         );
-        return actualDimensionFindings.writeDimensionFindingsForBreakdown(args);
+        return actualDimensionFindings.recordDimensionFindingsForBreakdown(
+          args,
+        );
       });
 
     await reader.startAnalysis(params);
@@ -377,7 +381,7 @@ describe("reader interrupted while its queries are starting", () => {
     reader.finishQuery();
     await reader.waitForResults();
 
-    expect(writeDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    expect(recordDimensionFindingsForBreakdown).not.toHaveBeenCalled();
     expect(promoteDimensionFindingsForBreakdown).not.toHaveBeenCalled();
     expect((await storedEntry())?.status).toBe("pending");
     const final = await findSnapshotById(context, snapshot.id);

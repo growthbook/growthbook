@@ -791,7 +791,9 @@ describe("rankDimensionFindingRows", () => {
     expect(ids(ranked)).toEqual(["goal", "guard", "other"]);
   });
 
-  it("ranks high over some, and an untiered gap row last", () => {
+  it("keeps only the high tier", () => {
+    // Weaker tiers stay stored and still count towards the correction family;
+    // they are simply not surfaced for now.
     const ranked = rankDimensionFindingRows(
       [
         row({ value: "gap", tier: null, pValueAdjusted: null, gap: 0.5 }),
@@ -801,7 +803,7 @@ describe("rankDimensionFindingRows", () => {
       { metricRoles: roles },
     );
 
-    expect(ids(ranked)).toEqual(["high", "some", "gap"]);
+    expect(ids(ranked)).toEqual(["high"]);
   });
 
   it("breaks a tie on the adjusted p-value, then the gap, then unit share", () => {
@@ -824,21 +826,16 @@ describe("rankDimensionFindingRows", () => {
 
   it("keeps the order without roles, ranking every metric equal", () => {
     const ranked = rankDimensionFindingRows([
-      row({
-        value: "some",
-        metricId: "goal",
-        tier: "some",
-        pValueAdjusted: 0.03,
-      }),
-      row({ value: "high", metricId: "secondary", tier: "high" }),
+      row({ value: "later", metricId: "goal", pValueAdjusted: 0.03 }),
+      row({ value: "first", metricId: "secondary", pValueAdjusted: 0.001 }),
     ]);
 
-    expect(ids(ranked)).toEqual(["high", "some"]);
+    expect(ids(ranked)).toEqual(["first", "later"]);
   });
 
   it("keeps the most important when a limit is given, and all of them without one", () => {
     const rows = [
-      row({ value: "c", tier: "some", pValueAdjusted: 0.04 }),
+      row({ value: "c", pValueAdjusted: 0.04 }),
       row({ value: "a", pValueAdjusted: 0.0001 }),
       row({ value: "b", pValueAdjusted: 0.002 }),
     ];
