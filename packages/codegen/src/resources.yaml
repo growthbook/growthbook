@@ -1,0 +1,120 @@
+# REST resources the generator manages as one object, keyed by Terraform name
+# (`growthbook_<name>`). The API knows nothing about this file.
+#
+#   path:           collection path in the spec, after the version (`version`
+#                   defaults to v1). Item operations are one `{param}` below it.
+#   defaults:       what the server uses when an optional field is omitted, so
+#                   removing the field from config reverts it. Measured by
+#                   creating each resource with only its required fields.
+#   serverDefaults: fields the server picks itself when omitted; removing them
+#                   from config keeps whatever the server has.
+#   sensitive:      secrets, hidden in plans and state output.
+#
+# Generation fails on a field named here that the API doesn't have, and the
+# acceptance tests fail on a default that no longer matches the server.
+
+project:
+  path: /projects
+  defaults: { restrictAccess: false, allowTargeting: true }
+  serverDefaults: [publicId]
+attribute:
+  path: /attributes
+  defaults: { archived: false, hashAttribute: false, format: "" }
+sdk_connection:
+  path: /sdk-connections
+  defaults:
+    encryptPayload: false
+    includeVisualExperiments: false
+    includeDraftExperiments: false
+    includeDraftExperimentRefs: false
+    includeExperimentNames: false
+    includeRedirectExperiments: false
+    includeRuleIds: false
+    includeProjectIdInMetadata: false
+    includeCustomFieldsInMetadata: false
+    includeTagsInMetadata: false
+    includeExperimentScheduleInMetadata: false
+    hashSecureAttributes: false
+    remoteEvalEnabled: false
+    includeReferencedPrerequisites: true
+  # Self-hosted instances take proxy settings from PROXY_* env vars, so a
+  # declared default wouldn't apply there.
+  serverDefaults:
+    - sdkVersion
+    - proxyEnabled
+    - proxyHost
+    - savedGroupReferencesEnabled
+    - savedGroupFormat
+  sensitive: [encryptionKey, proxySigningKey]
+feature:
+  path: /features
+  version: v2
+environment:
+  path: /environments
+  defaults: { toggleOnList: false, defaultState: false }
+archetype:
+  path: /archetypes
+dimension:
+  path: /dimensions
+# The server refuses or ignores an empty value for these, so removing them
+# from config keeps the current one.
+segment:
+  path: /segments
+  serverDefaults: [query]
+namespace:
+  path: /namespaces
+  defaults: { status: active }
+  serverDefaults: [format, hashAttribute]
+metric:
+  path: /metrics
+  defaults: { archived: false }
+saved_group:
+  path: /saved-groups
+  serverDefaults: [condition]
+fact_table:
+  path: /fact-tables
+fact_table_filter:
+  path: /fact-tables/{factTableId}/filters
+fact_metric:
+  path: /fact-metrics
+data_source:
+  path: /data-sources
+  sensitive: [connection]
+# Read-only through the REST API, so Terraform gets a data source only.
+member:
+  path: /members
+dashboard:
+  path: /dashboards
+contextual_bandit:
+  path: /contextual-bandits
+contextual_bandit_query:
+  path: /contextual-bandit-queries
+interleaving_exposure_query:
+  path: /interleaving-exposure-queries
+interleaving:
+  path: /interleavings
+custom_field:
+  path: /custom-fields
+  defaults: { creatable: false, active: true }
+metric_group:
+  path: /metric-groups
+  defaults: { archived: false }
+team:
+  path: /teams
+  defaults: { limitAccessByEnvironment: false }
+experiment_template:
+  path: /experiment-templates
+ramp_schedule_template:
+  path: /ramp-schedule-templates
+ramp_schedule:
+  path: /ramp-schedules
+learning:
+  path: /learnings
+holdout:
+  path: /holdouts
+auto_run:
+  path: /auto-runs
+population:
+  path: /populations
+webhook_secret:
+  path: /webhook-secrets
