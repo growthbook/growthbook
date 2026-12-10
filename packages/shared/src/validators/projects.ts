@@ -25,7 +25,8 @@ export const projectSettingsValidator = z.object({
 });
 
 const defaultVisibleFeatureEnvironments = z
-  .array(z.string().min(1))
+  .array(z.string().min(1).max(128))
+  .max(100)
   .describe(
     "Environment cards to show by default on Feature Flag detail pages. An empty array shows all applicable environments.",
   )

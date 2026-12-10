@@ -22082,10 +22082,12 @@ paths:
                     Turning it off blocks new targeting (and All Projects);
                     existing targeting is kept.
                 defaultVisibleFeatureEnvironments:
+                  maxItems: 100
                   type: array
                   items:
                     type: string
                     minLength: 1
+                    maxLength: 128
                   description: >-
                     Environment cards to show by default on Feature Flag detail
                     pages. An empty array shows all applicable environments.
@@ -22204,10 +22206,12 @@ paths:
                     Turning it off blocks new targeting (and All Projects);
                     existing targeting is kept.
                 defaultVisibleFeatureEnvironments:
+                  maxItems: 100
                   type: array
                   items:
                     type: string
                     minLength: 1
+                    maxLength: 128
                   description: >-
                     Environment cards to show by default on Feature Flag detail
                     pages. An empty array shows all applicable environments.
@@ -78673,10 +78677,12 @@ components:
             to their Targeting Projects. Defaults to true. Turning it off blocks
             new targeting (and All Projects); existing targeting is kept.
         defaultVisibleFeatureEnvironments:
+          maxItems: 100
           type: array
           items:
             type: string
             minLength: 1
+            maxLength: 128
           description: >-
             Environment cards to show by default on Feature Flag detail pages.
             An empty array shows all applicable environments.
