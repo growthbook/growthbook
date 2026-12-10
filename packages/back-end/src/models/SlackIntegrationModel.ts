@@ -375,7 +375,7 @@ export const deleteAllSlackIntegrationsForAProject = async ({
   });
 
   for (const slackIntegration of slackIntegrationsToDelete) {
-    await slackIntegration.delete();
+    await slackIntegration.deleteOne();
   }
 };
 

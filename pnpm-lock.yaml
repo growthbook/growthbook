@@ -407,11 +407,11 @@ importers:
         specifier: ^2.2.3
         version: 2.2.3
       mongodb:
-        specifier: ^4.17.2
-        version: 4.17.2
+        specifier: ^5.9.2
+        version: 5.9.2(@aws-sdk/credential-providers@3.1031.0)(kerberos@2.2.2)
       mongoose:
-        specifier: ^6.13.12
-        version: 6.13.12
+        specifier: ^7.8.14
+        version: 7.8.14(@aws-sdk/credential-providers@3.1031.0)(kerberos@2.2.2)
       mssql:
         specifier: ^12.2.0
         version: 12.2.0
@@ -11230,9 +11230,9 @@ packages:
       snappy:
         optional: true
 
-  mongoose@6.13.12:
-    resolution: {integrity: sha512-VljZzIHa///LQAwM15y8V3lgpi2+/+AcLmjb98Dsyxe3sCF0yxb3i+10+rxS5Z0QzVM2/p7ibNITfjnQP47Azw==}
-    engines: {node: '>=12.0.0'}
+  mongoose@7.8.14:
+    resolution: {integrity: sha512-5PhQn/gO+E/kHkdj+NDh/4En3fZpQi9w8YhAkT/ESLIDsSn8XUTkw5ix9910Vf1zZExo9aZaMMYCPORkCqkM4Q==}
+    engines: {node: '>=14.20.1'}
 
   moo@0.5.2:
     resolution: {integrity: sha512-iSAJLHYKnX41mKcJKjqvnAN9sf0LMDTXDEvFv+ffuRR9a1MIuXLjMNL6EsnDHSkKLTWNqQQ5uo61P4EbU4NU+Q==}
@@ -11241,9 +11241,9 @@ packages:
     resolution: {integrity: sha512-ikJRQTk8hw5DEoFVxHG1Gn9T/xcjtdnOKIU1JTmGjZZlg9LST2mBLmcX3/ICIbgJydT2GOc15RnNy5mHmzfSew==}
     engines: {node: '>=4.0.0'}
 
-  mquery@4.0.4:
-    resolution: {integrity: sha512-L98XAumGC8qNT/YgxIvlvvMwxW1ZmbFA9RAlNCVF08iouv2ebWoV1Pyo9tQEMInHHxbW0BQ9GfxEjyDd4v/Uww==}
-    engines: {node: '>=12.0.0'}
+  mquery@5.0.1:
+    resolution: {integrity: sha512-C99lWV0TFI34pS008jBsi3JrE2xZPnTgUw5yApQR71nRP0hxLy8D5m1Lbbk83c8AQWJwdJ0329HzFtZ1MRTUIw==}
+    engines: {node: '>=14.0.0'}
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -26667,24 +26667,28 @@ snapshots:
       '@mongodb-js/saslprep': 1.1.5
       kerberos: 2.2.2
 
-  mongoose@6.13.12:
+  mongoose@7.8.14(@aws-sdk/credential-providers@3.1031.0)(kerberos@2.2.2):
     dependencies:
-      bson: 4.7.2
+      bson: 5.5.1
       kareem: 2.5.1
-      mongodb: 4.17.2
+      mongodb: 5.9.2(@aws-sdk/credential-providers@3.1031.0)(kerberos@2.2.2)
       mpath: 0.9.0
-      mquery: 4.0.4
+      mquery: 5.0.1
       ms: 2.1.3
       sift: 16.0.1
     transitivePeerDependencies:
-      - aws-crt
+      - '@aws-sdk/credential-providers'
+      - '@mongodb-js/zstd'
+      - kerberos
+      - mongodb-client-encryption
+      - snappy
       - supports-color
 
   moo@0.5.2: {}
 
   mpath@0.9.0: {}
 
-  mquery@4.0.4:
+  mquery@5.0.1:
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:

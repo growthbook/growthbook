@@ -35,6 +35,7 @@ export function testMongoUri(): string {
 }
 
 export async function connectTestMongo(): Promise<void> {
+  mongoose.set("strictQuery", true); // mirrors src/init/mongo.ts
   await mongoose.connect(testMongoUri());
 }
 

@@ -22,7 +22,8 @@ const runAsSystem =
 export const getAgendaInstance = (): Agenda => {
   if (!agendaInstance) {
     const config: AgendaConfig = {
-      mongo: mongoose.connection.db,
+      // agenda 5 types against driver 4; driver 5's Db is runtime-compatible
+      mongo: mongoose.connection.db as unknown as AgendaConfig["mongo"],
       defaultLockLimit: parseEnvInt(
         process.env.GB_AGENDA_DEFAULT_LOCK_LIMIT,
         5,

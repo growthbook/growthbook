@@ -6,6 +6,7 @@ import {
   AnyBulkWriteOperation,
   Collection,
   Document,
+  Filter,
   UpdateFilter,
 } from "mongodb";
 import omit from "lodash/omit";
@@ -1788,7 +1789,7 @@ export abstract class BaseModel<
   private applyBaseQuery(
     filter: object,
     dangerousCrossOrganization: boolean = false,
-  ): FilterQuery<z.infer<T>> {
+  ): Filter<Document> {
     const fullQuery: FilterQuery<z.infer<T>> = {
       ...this.getBaseQuery(),
       ...filter,
@@ -1796,7 +1797,7 @@ export abstract class BaseModel<
     if (!dangerousCrossOrganization) {
       fullQuery.organization = this.context.org.id;
     }
-    return fullQuery;
+    return fullQuery as Filter<Document>;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

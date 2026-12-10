@@ -923,11 +923,13 @@ export async function getRevision({
   includeLog?: boolean;
 }) {
   if (version && typeof version !== "number") return null;
-  const doc = await FeatureRevisionModel.findOne({
+  const query = FeatureRevisionModel.findOne({
     organization,
     featureId,
     version,
-  }).select(includeLog ? undefined : "-log");
+  });
+  if (!includeLog) query.select("-log");
+  const doc = await query;
 
   return doc ? toInterface(doc, context, feature) : null;
 }

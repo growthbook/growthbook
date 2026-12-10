@@ -1019,11 +1019,10 @@ export async function deleteSnapshotIfRunning(
   id: string,
   conclusion: SnapshotConclusion,
 ): Promise<boolean> {
-  const deleted = await ExperimentSnapshotModel.findOneAndDelete({
-    organization: context.org.id,
-    id,
-    status: "running",
-  });
+  const deleted = await ExperimentSnapshotModel.findOneAndDelete(
+    { organization: context.org.id, id, status: "running" },
+    { includeResultMetadata: false },
+  );
   if (!deleted) return false;
   await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(id);
   logExperimentUpdated(context, {
