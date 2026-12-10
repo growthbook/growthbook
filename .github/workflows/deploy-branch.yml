@@ -66,8 +66,9 @@ jobs:
         env:
           BRANCH: ${{ inputs.branch }}
         run: |
-          # Store current git hash and date in files
-          mkdir -p buildinfo
+          # Store current git hash and date in files, in a directory this step creates rather than one the branch supplies
+          rm -rf buildinfo
+          mkdir buildinfo
           echo $(git rev-parse HEAD) > buildinfo/SHA
           printf '%(%Y-%m-%dT%H:%M:%SZ)T' > buildinfo/DATE
           # Docker tags allow only these characters, so a slash (or anything else) becomes an underscore

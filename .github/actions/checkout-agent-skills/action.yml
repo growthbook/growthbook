@@ -12,12 +12,23 @@ runs:
     - name: Read GrowthBook skills revision
       id: agent-skills
       shell: bash
-      working-directory: ${{ inputs.path }}
+      env:
+        CHECKOUT_PATH: ${{ inputs.path }}
+        LOCK_FILE: ${{ inputs.path }}/packages/back-end/agent-skills.lock.json
       run: |
-        REPOSITORY=$(node -p "require('./packages/back-end/agent-skills.lock.json').repository")
-        REF=$(node -p "require('./packages/back-end/agent-skills.lock.json').commit")
-        echo "repository=$REPOSITORY" >> "$GITHUB_OUTPUT"
-        echo "ref=$REF" >> "$GITHUB_OUTPUT"
+        # The checkout can be a branch whose code this job must not run, so the lock file is parsed as data.
+        # require() would run an index.js if the path were a directory.
+        node -e '
+          const lock = JSON.parse(require("node:fs").readFileSync(process.env.LOCK_FILE, "utf8"));
+          for (const key of ["repository", "commit"]) {
+            if (typeof lock[key] !== "string" || !/^[\w.\/-]+$/.test(lock[key])) {
+              throw new Error(`Unexpected ${key} in ${process.env.LOCK_FILE}`);
+            }
+          }
+          console.log(`repository=${lock.repository}\nref=${lock.commit}`);
+        ' >> "$GITHUB_OUTPUT"
+        # Whatever the checkout has at skills-src, even a link to another directory, must not decide where the skills land.
+        rm -rf -- "$CHECKOUT_PATH/skills-src"
 
     - name: Checkout GrowthBook skills
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
