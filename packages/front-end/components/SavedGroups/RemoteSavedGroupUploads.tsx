@@ -21,6 +21,7 @@ import {
   PiUploadSimple,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import { usePopulations } from "@/hooks/usePopulations";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
 import { uploadToSignedUrl } from "@/services/files";
@@ -411,7 +412,12 @@ export default function RemoteSavedGroupUploads({
   const { apiCall } = useAuth();
   const [uploadModal, setUploadModal] = useState(false);
   const [importModal, setImportModal] = useState(false);
-  const populationsEnabled = useFeatureIsOn("populations");
+  const populationsFlag = useFeatureIsOn("populations");
+  const { populations } = usePopulations(undefined, {
+    enabled: populationsFlag,
+  });
+  // With no Populations there's nothing to import from
+  const populationsEnabled = populationsFlag && populations.length > 0;
   const [deleteVersion, setDeleteVersion] = useState<number | null>(null);
   const [detailsVersion, setDetailsVersion] = useState<number | null>(null);
   const { download, downloadingVersion, downloadError } = useDownloadUpload(
