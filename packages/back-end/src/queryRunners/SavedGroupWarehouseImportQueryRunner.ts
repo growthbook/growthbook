@@ -90,11 +90,16 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!(integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
+    // The limit the UI tells people. One row past it makes the CSV writer fail
+    // the import, so the SQL asks for that extra row.
+    const memberCap = getWarehouseImportMemberLimit(
+      integration.getSourceProperties(),
+    );
     const sql = integration.getPopulationMembersQuery(
       params.population,
       params.factTableMap,
       params.dateRange,
-      this.memberCap(integration) + 1,
+      memberCap + 1,
     );
     return [
       await this.startQuery({
@@ -105,6 +110,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
           this.writeMembers(
             integration,
             params,
+            memberCap,
             query,
             setExternalId,
             queryMetadata,
@@ -114,15 +120,10 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
-  // One past this cap makes the CSV writer fail the import, so the SQL limit
-  // asks for that extra row. It's the limit the UI tells people.
-  private memberCap(integration: SqlIntegration): number {
-    return getWarehouseImportMemberLimit(integration.getSourceProperties());
-  }
-
   private async writeMembers(
     integration: SqlIntegration,
     params: SavedGroupWarehouseImportParams,
+    memberCap: number,
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
@@ -147,12 +148,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     await writeFileStream(
       this.model.stagingKey,
       "text/csv",
-      streamMembersCsv(
-        rowChunks,
-        params.attributeKey,
-        written,
-        this.memberCap(integration),
-      ),
+      streamMembersCsv(rowChunks, params.attributeKey, written, memberCap),
     );
     return {
       rows: [{ memberCount: written.members, bytes: written.bytes }],
