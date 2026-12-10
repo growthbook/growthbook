@@ -154,6 +154,7 @@ const LANGUAGE_OPTIONS = [
     options: (Object.keys(languageMapping) as SDKLanguage[])
       .filter(
         (language) =>
+          !languageMapping[language].hidden &&
           !LANGUAGE_CATEGORIES.some((category) =>
             languageMapping[language].filters.includes(category),
           ),
