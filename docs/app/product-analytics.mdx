@@ -37,7 +37,7 @@ Query results can contain personal data. You can have GrowthBook remove them 30 
 
 After results are removed, run the query again to get fresh results. Some Explorer views run it again when you open them, while others wait for you to run it. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
 
-Results are cleared by a daily background job. Once the setting is on, results older than 30 days are hidden right away and removed on the next run. Removed results can't be recovered. On self-hosted installs, the job runs only on servers that don't set `CRON_DISABLED`. Expired results are never shown, even before the job has cleared them.
+Results are deleted by a daily background job, so they can stay visible for up to a day past 30 days. When you first turn the setting on, older results are deleted starting with the next run; a large backlog can take a few days. Deleted results can't be recovered. On self-hosted installs, the job runs only on servers that don't set `CRON_DISABLED`.
 
 ## What's Next
 

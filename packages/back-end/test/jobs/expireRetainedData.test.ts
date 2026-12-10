@@ -4,10 +4,7 @@ import { DataSourceInterface } from "shared/types/datasource";
 import { QueryType } from "shared/types/query";
 import type { Job } from "agenda";
 import { ReqContextClass } from "back-end/src/services/context";
-import {
-  createNewQuery,
-  getQueriesByIds,
-} from "back-end/src/models/QueryModel";
+import { createNewQuery } from "back-end/src/models/QueryModel";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { findAuditByEntity } from "back-end/src/models/AuditModel";
 import {
@@ -252,48 +249,6 @@ describe("expireRetainedData", () => {
     expect(await remaining()).toEqual([]);
   });
 
-  it("shows old results to an org that has not opted in", async () => {
-    const otherContext = new ReqContextClass({
-      org: otherOrg,
-      auditUser: { type: "api_key", apiKey: "key_other" },
-      role: "admin",
-    });
-    otherContext.foreignRefs.datasource.set("ds_1", {
-      id: "ds_1",
-      projects: [],
-    } as unknown as DataSourceInterface);
-    const savedQuery = await otherContext.models.savedQueries.create({
-      name: "Emails",
-      sql: "SELECT email FROM users",
-      datasourceId: "ds_1",
-      dateLastRan: OLD(),
-      results: { results: [{ email: "person@example.com" }] },
-      dataVizConfig: [],
-    });
-    const { id: queryId } = await createNewQuery({
-      organization: otherOrg.id,
-      datasource: "ds_1",
-      language: "sql",
-      query: "SELECT email FROM users",
-      dependencies: [],
-      running: false,
-      queryType: "productAnalyticsExploration",
-    });
-    await collection("queries").updateOne(
-      { id: queryId },
-      { $set: { createdAt: OLD(), hasChunkedResults: true } },
-    );
-    await otherContext.models.sqlResultChunks.createFromResults(queryId, [
-      { email: "person@example.com" },
-    ]);
-
-    const read = await otherContext.models.savedQueries.getById(savedQuery.id);
-    expect(read?.results.results).toHaveLength(1);
-    expect(read?.resultsExpiredAt).toBeUndefined();
-    const [query] = await getQueriesByIds(otherContext, [queryId]);
-    expect(query.rawResult).toHaveLength(1);
-  });
-
   it("deletes nothing when the kill switch is off", async () => {
     setFlags({ "data-retention-job": false });
     await collection("analyticsexploration").insertOne({
@@ -413,136 +368,6 @@ describe("expireRetainedData", () => {
       .toArray();
     expect(updates).toHaveLength(1);
     expect(updates[0].details).not.toContain("other@example.com");
-  });
-
-  it("hides expired rows on read before the job has run", async () => {
-    const oldQuery = await seedQuery("productAnalyticsExploration", OLD());
-    const recentQuery = await seedQuery(
-      "productAnalyticsExploration",
-      RECENT(),
-    );
-    const oldExperiment = await seedQuery("experimentMetric", OLD());
-    const savedQuery = await seedSavedQuery(OLD());
-
-    const byId = Object.fromEntries(
-      (
-        await getQueriesByIds(context, [oldQuery, recentQuery, oldExperiment])
-      ).map((q) => [q.id, q]),
-    );
-    expect(byId[oldQuery].rawResult).toBeUndefined();
-    expect(byId[recentQuery].rawResult).toHaveLength(1);
-    expect(byId[oldExperiment].rawResult).toHaveLength(1);
-
-    const read = await context.models.savedQueries.getById(savedQuery.id);
-    expect(read?.results.results).toEqual([]);
-    expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
-  });
-
-  it("drops stored rows when an expired saved query reruns with none", async () => {
-    const savedQuery = await seedSavedQuery(OLD());
-
-    // Equal to the masked read view, so a plain diff would skip writing it
-    await context.models.savedQueries.updateById(savedQuery.id, {
-      results: { results: [], sql: "SELECT email FROM users" },
-      dateLastRan: new Date(),
-      resultsExpiredAt: null,
-    });
-
-    const stored = await collection("savedqueries").findOne({
-      id: savedQuery.id,
-    });
-    expect(stored?.results.results).toEqual([]);
-    const read = await context.models.savedQueries.getById(savedQuery.id);
-    expect(read?.results.results).toEqual([]);
-  });
-
-  it("keeps the expired marker when an expired saved query is edited without a run", async () => {
-    const savedQuery = await seedSavedQuery(OLD());
-
-    // What the modal sends on a plain save: the masked rows, the old date
-    await context.models.savedQueries.updateById(savedQuery.id, {
-      name: "Renamed",
-      results: { results: [], sql: "SELECT email FROM users" },
-    });
-
-    const stored = await collection("savedqueries").findOne({
-      id: savedQuery.id,
-    });
-    expect(stored?.results.results).toEqual([]);
-    expect(stored?.resultsExpiredAt).toBeInstanceOf(Date);
-    const read = await context.models.savedQueries.getById(savedQuery.id);
-    expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
-  });
-
-  it("leaves stored rows alone when a save over expired rows is rejected", async () => {
-    const savedQuery = await seedSavedQuery(OLD());
-    const readonlyContext = new ReqContextClass({
-      org,
-      auditUser: { type: "api_key", apiKey: "key_readonly" },
-      role: "readonly",
-    });
-    readonlyContext.foreignRefs.datasource.set("ds_1", {
-      id: "ds_1",
-      projects: [],
-    } as unknown as DataSourceInterface);
-
-    await expect(
-      readonlyContext.models.savedQueries.updateById(savedQuery.id, {
-        results: { results: [], sql: "SELECT email FROM users" },
-      }),
-    ).rejects.toThrow();
-
-    const stored = await collection("savedqueries").findOne({
-      id: savedQuery.id,
-    });
-    expect(stored?.results.results).toHaveLength(1);
-  });
-
-  it("saves both of two overlapping runs of an expired saved query", async () => {
-    const savedQuery = await seedSavedQuery(OLD());
-    // Both runs read the expired doc before either finishes
-    const [firstRead, secondRead] = await Promise.all([
-      context.models.savedQueries.getById(savedQuery.id),
-      context.models.savedQueries.getById(savedQuery.id),
-    ]);
-    const run = (read: typeof firstRead, n: number) =>
-      context.models.savedQueries.update(read!, {
-        results: { results: [{ n }], sql: "SELECT 1 AS n" },
-        dateLastRan: new Date(),
-        resultsExpiredAt: null,
-      });
-
-    await run(firstRead, 1);
-    await run(secondRead, 2);
-
-    const stored = await collection("savedqueries").findOne({
-      id: savedQuery.id,
-    });
-    expect(stored?.results.results).toEqual([{ n: 2 }]);
-    expect(stored?.resultsExpiredAt).toBeNull();
-  });
-
-  it("does not overwrite a newer run with a save based on the expired read", async () => {
-    const savedQuery = await seedSavedQuery(OLD());
-    const staleRead = await context.models.savedQueries.getById(savedQuery.id);
-    const freshRows = { results: [{ n: 1 }], sql: "SELECT 1 AS n" };
-    await collection("savedqueries").updateOne(
-      { id: savedQuery.id },
-      { $set: { results: freshRows, dateLastRan: new Date() } },
-    );
-
-    await expect(
-      context.models.savedQueries.update(staleRead!, {
-        name: "Renamed",
-        results: staleRead!.results,
-      }),
-    ).rejects.toThrow();
-
-    const stored = await collection("savedqueries").findOne({
-      id: savedQuery.id,
-    });
-    expect(stored?.results).toEqual(freshRows);
-    expect(stored?.resultsExpiredAt).toBeUndefined();
   });
 
   it("sweeps stored audit entries once, keeping its place between runs", async () => {

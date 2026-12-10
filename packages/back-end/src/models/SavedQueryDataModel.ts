@@ -1,9 +1,7 @@
-import { omit } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import { SavedQuery, savedQueryValidator } from "shared/validators";
 import { chartTypeSupportsAnchorYAxisToZero } from "shared/enterprise";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { getOrgProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { savedQueryAuditDetails } from "back-end/src/models/AuditModel";
 import { MakeModelClass } from "./BaseModel";
 
@@ -32,46 +30,7 @@ const BaseClass = MakeModelClass({
   ],
 });
 
-type UpdateOneArgs = Parameters<InstanceType<typeof BaseClass>["_updateOne"]>;
-
-type UpdateOneOptions = Omit<NonNullable<UpdateOneArgs[2]>, "writeOptions"> & {
-  writeOptions?: undefined;
-};
-
 export class SavedQueryDataModel extends BaseClass {
-  // Reads mask expired rows (see migrate), so an update diffs against that
-  // masked view: results equal to it would be skipped as unchanged, leaving the
-  // old rows stored under a fresh dateLastRan. So a save over a masked doc
-  // always writes its results, keeps the expired marker unless the update sets
-  // its own, and only lands if no run has replaced the results since the read.
-  // A save from a newer run carries fresh results, so overlapping runs both land.
-  protected async _updateOne(
-    doc: UpdateOneArgs[0],
-    updates: UpdateOneArgs[1],
-    options?: UpdateOneOptions,
-  ) {
-    if (!doc.resultsExpiredAt || !("results" in updates)) {
-      return super._updateOne(doc, updates, options);
-    }
-    const freshRun =
-      !!updates.dateLastRan &&
-      (!doc.dateLastRan || new Date(updates.dateLastRan) > doc.dateLastRan);
-    return super._updateOne(
-      // Diffed without these, so the update always writes both
-      omit(doc, ["results", "resultsExpiredAt"]) as SavedQuery,
-      {
-        resultsExpiredAt: doc.resultsExpiredAt,
-        ...updates,
-      },
-      freshRun
-        ? options
-        : {
-            ...options,
-            guard: { ...options?.guard, dateLastRan: doc.dateLastRan },
-          },
-    );
-  }
-
   // Raw writes on purpose: no audit event and no dateUpdated change. Keeps an
   // empty results.results array because the UI reads it directly.
   public static async dangerousClearExpiredResultsForOrgs(
@@ -98,18 +57,6 @@ export class SavedQueryDataModel extends BaseClass {
 
   protected migrate(legacyDoc: unknown): SavedQuery {
     const doc = legacyDoc as SavedQuery;
-
-    // Past retention reads as removed, even before the job clears it
-    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
-    if (
-      cutoff &&
-      doc.results?.results?.length &&
-      doc.dateLastRan &&
-      doc.dateLastRan < cutoff
-    ) {
-      doc.results = { ...doc.results, results: [] };
-      doc.resultsExpiredAt = doc.resultsExpiredAt ?? new Date();
-    }
 
     // Migrate anchorYAxisToZero for line and scatter charts
     if (doc.dataVizConfig && Array.isArray(doc.dataVizConfig)) {

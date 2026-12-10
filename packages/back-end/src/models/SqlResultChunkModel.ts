@@ -3,10 +3,6 @@ import { sqlResultChunkValidator } from "shared/validators";
 import { QueryInterface, SqlResultChunkInterface } from "shared/types/query";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { getCollection } from "back-end/src/util/mongo.util";
-import {
-  getOrgProductAnalyticsRetentionCutoff,
-  isExpiredProductAnalyticsQuery,
-} from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 const COLLECTION_NAME = "sqlresultchunks";
@@ -66,18 +62,8 @@ export class SqlResultChunkModel extends BaseClass {
   }
 
   public async addResultsToQueries(queries: QueryInterface[]) {
-    // Rows past retention are not returned, even before the job deletes them
-    const expired = new Set<QueryInterface>();
-    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
-    for (const query of queries) {
-      if (cutoff && isExpiredProductAnalyticsQuery(query, cutoff)) {
-        expired.add(query);
-        delete query.result;
-        delete query.rawResult;
-      }
-    }
     const idsToFetch = queries
-      .filter((q) => q.hasChunkedResults && !expired.has(q))
+      .filter((q) => q.hasChunkedResults)
       .map((q) => (q.cachedQueryUsed ? q.cachedQueryUsed : q.id));
 
     if (!idsToFetch.length) return;
@@ -98,7 +84,6 @@ export class SqlResultChunkModel extends BaseClass {
       chunksByQueryId[chunk.queryId].push(chunk);
     }
     for (const query of queries) {
-      if (expired.has(query)) continue;
       const queryId = query.cachedQueryUsed ? query.cachedQueryUsed : query.id;
       if (chunksByQueryId[queryId]) {
         const result = decodeSQLResults(chunksByQueryId[queryId]);

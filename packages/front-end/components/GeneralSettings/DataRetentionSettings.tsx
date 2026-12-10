@@ -55,7 +55,7 @@ export default function DataRetentionSettings() {
       {confirming && (
         <ConfirmDialog
           title="Delete Old Results?"
-          content={`Results older than ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days are hidden when you save, then permanently deleted. Run a query again to get fresh results.`}
+          content={`Results older than ${PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS} days are permanently deleted, starting with the next daily cleanup. Run a query again to get fresh results.`}
           yesText="Turn on"
           color="red"
           onConfirm={() => {

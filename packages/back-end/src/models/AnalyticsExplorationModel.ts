@@ -47,7 +47,6 @@ import {
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { getOrgProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -265,9 +264,6 @@ export class AnalyticsExplorationModel extends BaseClass {
   }
 
   protected canRead(doc: ProductAnalyticsExploration): boolean {
-    // Past retention reads as gone on every path, even before the job deletes it
-    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
-    if (cutoff && doc.dateCreated < cutoff) return false;
     const { datasource } = this.getForeignRefs(doc);
     return this.context.permissions.canReadMultiProjectResource(
       datasource?.projects || [],
@@ -307,14 +303,11 @@ export class AnalyticsExplorationModel extends BaseClass {
     );
     if (!configHashes) return null;
 
-    const cutoff = getOrgProductAnalyticsRetentionCutoff(this.context.org);
     const query = {
       datasource: config.datasource,
       status: "success" as const,
       configHash: configHashes.generalSettingsHash,
       valueHashes: { $eq: configHashes.valueHashes },
-      // The retention job can lag or be off, so never serve an expired doc
-      ...(cutoff ? { dateCreated: { $gte: cutoff } } : {}),
     };
     const requestedJourney =
       config.dataset.type === "journey" ? config.dataset : null;
