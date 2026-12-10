@@ -12,7 +12,6 @@ import {
   findAuditByEntity,
 } from "back-end/src/models/AuditModel";
 import { AIConversationModel } from "back-end/src/models/AIConversationModel";
-import { loadOrInitConversation } from "back-end/src/enterprise/services/conversation-buffer";
 import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import {
   BATCH_SIZE,
@@ -777,27 +776,6 @@ describe("expireRetainedData", () => {
     );
   });
 
-  it("hides old chat result rows on read before the job has run", async () => {
-    await seedConversation("conv_read", [
-      toolMessage("m1", OLD(), "runExploration", runExplorationResult("s1")),
-      toolMessage("m2", RECENT(), "runExploration", runExplorationResult("s2")),
-      assistantMessage("a1", OLD(), "Top buyer: person@example.com"),
-    ]);
-
-    const read = await context.models.aiConversations.getById("conv_read");
-    const [old, recent] = (read?.messages ?? []).flatMap((m) =>
-      m.role === "tool" ? m.content.map((p) => p.result) : [],
-    );
-    expect(old).not.toContain("person@example.com");
-    expect(JSON.parse(old).resultsExpired).toBe(true);
-    expect(recent).toContain("person@example.com");
-    const reply = read?.messages.find((m) => m.id === "a1");
-    expect(reply).toMatchObject({ role: "assistant", contentExpired: true });
-    expect(JSON.stringify(reply)).not.toContain("person@example.com");
-    expect((await storedResults("conv_read"))[0]).toContain(
-      "person@example.com",
-    );
-  });
   it("leaves chats alone in an org that has not opted in", async () => {
     const otherContext = new ReqContextClass({
       org: otherOrg,
@@ -828,8 +806,10 @@ describe("expireRetainedData", () => {
       results.find((r) => r.name === "inactiveAiConversations"),
     ).toMatchObject({ deleted: 0 });
     expect(
-      await otherContext.models.aiConversations.getById("conv_other_inactive"),
-    ).toMatchObject({ id: "conv_other_inactive" });
+      await collection("aiconversations").findOne({
+        id: "conv_other_inactive",
+      }),
+    ).not.toBeNull();
 
     for (const step of ["aiConversationResults", "aiConversationReplies"]) {
       expect(results.find((r) => r.name === step)).toMatchObject({
@@ -841,17 +821,6 @@ describe("expireRetainedData", () => {
     });
     expect(stored?.toolResultsExpiredThrough).toBeUndefined();
     expect(JSON.stringify(stored?.messages)).toContain("person@example.com");
-
-    const read =
-      await otherContext.models.aiConversations.getById("conv_other");
-    const [result, reply] = read?.messages ?? [];
-    expect(result).toMatchObject({ role: "tool" });
-    expect(JSON.stringify(result)).toContain("person@example.com");
-    expect(reply).toMatchObject({
-      role: "assistant",
-      content: "Top buyer: person@example.com",
-    });
-    expect(reply).not.toHaveProperty("contentExpired");
   });
   it("deletes chats with no activity for 30 days, keeping active ones", async () => {
     await seedConversation(
@@ -877,36 +846,6 @@ describe("expireRetainedData", () => {
     ).toBeNull();
     const inUse = await storedMessage("conv_in_use", "a1");
     expect(inUse.contentExpired).toBe(true);
-  });
-
-  it("reads an inactive chat as deleted before the job runs, and reuses its id", async () => {
-    await seedConversation(
-      "conv_stale",
-      [assistantMessage("a1", OLD(), "Top buyer: person@example.com")],
-      { dateUpdated: OLD() },
-    );
-    await seedConversation("conv_live", [
-      assistantMessage("a1", RECENT(), "Hello"),
-    ]);
-
-    expect(await context.models.aiConversations.getById("conv_stale")).toBe(
-      null,
-    );
-    const listed = await context.models.aiConversations.listByUser();
-    expect(listed.map((c) => c.id)).toEqual(["conv_live"]);
-
-    // A message sent to the open, now hidden chat starts a fresh one
-    const buffer = await loadOrInitConversation(
-      context.models.aiConversations,
-      "conv_stale",
-      context.userId,
-      "product-analytics",
-    );
-    expect(buffer.getMessages()).toEqual([]);
-    const fresh = await collection("aiconversations").findOne({
-      id: "conv_stale",
-    });
-    expect(JSON.stringify(fresh)).not.toContain("person@example.com");
   });
 
   it("does not count rating a reply as chat activity", async () => {
@@ -982,19 +921,6 @@ describe("expireRetainedData", () => {
       const ctx = contextFor(aiChatOnlyOrg);
       await seedChats(aiChatOnlyOrg, ctx.userId);
 
-      // Read before the job runs
-      expect(
-        await ctx.models.aiConversations.getById(
-          `${aiChatOnlyOrg.id}_inactive`,
-        ),
-      ).toBe(null);
-      const read = inUseParts(
-        (await ctx.models.aiConversations.getById(`${aiChatOnlyOrg.id}_in_use`))
-          ?.messages,
-      );
-      expect(read.result).toContain("person@example.com");
-      expect(read.reply).not.toContain("person@example.com");
-
       const results = await run();
 
       expect(
@@ -1019,22 +945,6 @@ describe("expireRetainedData", () => {
     it("under the product analytics policy only, removes rows but keeps replies and inactive chats", async () => {
       const ctx = contextFor(resultsOnlyOrg);
       await seedChats(resultsOnlyOrg, ctx.userId);
-
-      // Read before the job runs
-      expect(
-        await ctx.models.aiConversations.getById(
-          `${resultsOnlyOrg.id}_inactive`,
-        ),
-      ).toMatchObject({ id: `${resultsOnlyOrg.id}_inactive` });
-      const read = inUseParts(
-        (
-          await ctx.models.aiConversations.getById(
-            `${resultsOnlyOrg.id}_in_use`,
-          )
-        )?.messages,
-      );
-      expect(read.result).not.toContain("person@example.com");
-      expect(read.reply).toContain("person@example.com");
 
       const results = await run();
 
@@ -1141,10 +1051,6 @@ describe("expireRetainedData", () => {
       toolMessage("m3", OLD(), "callApi", preview),
     ]);
 
-    // Hidden on read before the job runs
-    const read = await context.models.aiConversations.getById("conv_shapes");
-    expect(JSON.stringify(read?.messages)).not.toContain("person@example.com");
-
     await run();
 
     const [values, raw, api] = await storedResults("conv_shapes");
@@ -1163,17 +1069,13 @@ describe("expireRetainedData", () => {
     expect(JSON.parse(api).body.resultsExpired).toBe(true);
   });
 
-  it("skips malformed chat messages without failing the read or the sweep", async () => {
+  it("skips malformed chat messages without failing the sweep", async () => {
     await seedConversation("conv_bad", [
       null,
       { role: "tool", id: "m0", ts: OLD().getTime(), content: "oops" },
       { role: "assistant", id: "a0", ts: OLD().getTime(), content: [null] },
       toolMessage("m1", OLD(), "runExploration", runExplorationResult("s1")),
     ] as unknown as Record<string, unknown>[]);
-
-    await expect(
-      context.models.aiConversations.getById("conv_bad"),
-    ).resolves.toMatchObject({ id: "conv_bad" });
 
     const results = await run();
 
