@@ -481,6 +481,19 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     },
   );
 
+  it("holds each of a cluster experiment's columns to the cell limit by itself", async () => {
+    // 2 * 300 = 600 cells per column, though 1200 for any two together
+    const planned = await plan({
+      nVariations: 300,
+      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
+    });
+    expect(planned.dimensions).toEqual([
+      { id: "precomputed:os", slices: ["ios"] },
+      { id: "precomputed:country", slices: ["US"] },
+      { id: "precomputed:browser", slices: ["chrome"] },
+    ]);
+  });
+
   it("pre-computes only the post-stratified columns on the results runner", async () => {
     // The runner post-stratifies by every column of the snapshot
     const planned = await plan({ runnerKind: "results" });

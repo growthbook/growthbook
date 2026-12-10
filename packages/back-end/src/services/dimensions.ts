@@ -10,12 +10,14 @@ import {
   dimensionTimingValidator,
 } from "shared/validators";
 import {
+  countDimensionLevels,
   DEFAULT_DIMENSION_TIMING,
   getDimensionsWithSpecifiedSlices,
   getExperimentDimensionKey,
   getEffectivePrecomputedUnitDimensionIds,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
+  MAX_PRECOMPUTED_DIMENSION_CELLS,
   overridesPrecomputedUnitDimensions,
   parseDimensionId,
   trimPrecomputedDimensionsToMaxCells,
@@ -723,12 +725,14 @@ export async function planSnapshotDimensions({
   const queuesExposureBreakdowns =
     isIncrementalOverallUpdate(runnerKind) && !isClusterExperiment;
   // A cluster experiment queries each column on its own, so it also takes the
-  // pre-compute-only ones. Elsewhere every snapshot column is post-stratified.
+  // pre-compute-only ones, each within the cell limit by itself. Elsewhere
+  // every snapshot column is post-stratified.
   const snapshotExposureDimensions = !isClusterExperiment
     ? trimmedExposureDimensions
-    : trimPrecomputedDimensionsToMaxCells(
-        [...trimmedExposureDimensions, ...precomputedOnlyDimensions],
-        nVariations,
+    : [...trimmedExposureDimensions, ...precomputedOnlyDimensions].filter(
+        (d) =>
+          countDimensionLevels([d], nVariations) <=
+          MAX_PRECOMPUTED_DIMENSION_CELLS,
       );
 
   let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
