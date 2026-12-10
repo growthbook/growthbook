@@ -419,7 +419,6 @@ export default function FindingsResults({
             id={`${experimentId}_findings_${group.resultGroup}`}
             experimentId={experimentId}
             redesign={{ showValue: false }}
-            continuousRowRules
             dimensionColumnMaxWidth={FINDINGS_DIMENSION_COLUMN_WIDTH}
             rows={group.rows}
             resultGroup={group.resultGroup}
