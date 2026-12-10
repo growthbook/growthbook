@@ -3222,6 +3222,13 @@ describe("cluster switchback experiment - bigquery", () => {
     expect(normalized).not.toContain("__clusterRollup");
     // Switchback periods are still enabled for cluster-level metrics.
     expect(normalized).toContain("AS period_index");
+    // The cluster collapse must keep one row per (cluster, period) and carry
+    // period_index forward: __userMetricJoin reads d.period_index, so dropping
+    // it from the collapse (grouping only by region_id) would reference a
+    // missing column and fail the query.
+    expect(normalized).toMatch(
+      /__distinctUsers AS \( SELECT region_id, period_index,[\s\S]*?FROM __clusterSubUnitRows GROUP BY region_id, period_index \)/,
+    );
 
     // The switchback estimator reads the per-unit aggregate and the unit IS the
     // cluster id (region_id).

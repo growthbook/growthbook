@@ -313,6 +313,7 @@ export function getExperimentFactMetricsQuery(
     // Must list every column of the cluster collapse (__clusterUnits) below
     carriedColumns: [
       baseIdType,
+      ...(useSwitchbackPeriods ? ["period_index"] : []),
       ...subUnitDimensionCols.map((c) => c.alias),
       "variation",
       "timestamp",
@@ -697,6 +698,7 @@ export function getExperimentFactMetricsQuery(
         ? `, ${clusterDimensions.length || clusterComboCol ? "__clusterUnits" : "__distinctUsers"} AS (
       SELECT
         ${baseIdType}
+        ${useSwitchbackPeriods ? ", period_index" : ""}
         ${subUnitDimensionCols
           .map(
             (c) =>
@@ -729,7 +731,7 @@ export function getExperimentFactMetricsQuery(
         }
       FROM __clusterSubUnitRows
       GROUP BY
-        ${baseIdType}
+        ${baseIdType}${useSwitchbackPeriods ? `\n        , period_index` : ""}
     )
     ${clusterDimensions
       .map(
