@@ -41,5 +41,5 @@ export default function useFullFactTables(ids: string[]) {
   const settled =
     unique.length === 0 || data !== undefined || error !== undefined;
 
-  return { getById, isLoadedFor, settled, error };
+  return { getById, isLoadedFor, settled };
 }

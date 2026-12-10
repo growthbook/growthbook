@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { getWarehouseImportMemberLimit } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -8,10 +7,6 @@ import {
 } from "shared/validators";
 import { Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
-import { useDefinitions } from "@/services/DefinitionsContext";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import { usePopulations } from "@/hooks/usePopulations";
-import useFullFactTables from "@/hooks/useFullFactTables";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import {
   CHECK_INTERVAL_MS,
@@ -19,7 +14,8 @@ import {
   UploadStage,
   waitForUploadCheck,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadProgress";
-import { getPopulationImportUnits } from "@/components/SavedGroups/populationImportUnits";
+import { countHiddenPopulations } from "@/components/SavedGroups/populationImportOptions";
+import { usePopulationImportOptions } from "@/components/SavedGroups/usePopulationImportOptions";
 import Modal from "@/ui/Modal";
 import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import { Select, SelectItem } from "@/ui/Select";
@@ -28,10 +24,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
-import HiddenPopulationsReasons, {
-  countHiddenPopulations,
-  HiddenPopulations,
-} from "@/components/SavedGroups/HiddenPopulationsReasons";
+import HiddenPopulationsReasons from "@/components/SavedGroups/HiddenPopulationsReasons";
 
 function SubmitButton({
   disabled,
@@ -72,103 +65,9 @@ export default function PopulationImportModal({
   onUseVersion: (version: number) => void;
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById, getFactTableById } = useDefinitions();
-  const permissionsUtil = usePermissionsUtil();
-  const {
-    populations,
-    loading: populationsLoading,
-    error: populationsError,
-  } = usePopulations();
   const attributeKey = savedGroup.attributeKey ?? "";
-
-  // Only Populations the server would accept: a SQL Data Source the user can
-  // query, and an identifier type that fits (see getPopulationImportUnits).
-  // Counts why others were left out, so the picker and an empty list say
-  // only what applies.
-  const hidden: HiddenPopulations = {
-    link: 0,
-    permission: 0,
-    athena: 0,
-    broken: [],
-  };
-  const queryable = populations.flatMap((population) => {
-    const datasource = getDatasourceById(population.datasource);
-    if (!datasource) return [];
-    if (datasource.type === "athena") {
-      hidden.athena++;
-      return [];
-    }
-    if (
-      !permissionsUtil.canRunProductAnalyticsExplorationQueries(
-        datasource,
-        "population",
-      )
-    ) {
-      hidden.permission++;
-      return [];
-    }
-    return [{ population, datasource }];
-  });
-  const checkUnits = (
-    { population, datasource }: (typeof queryable)[number],
-    getRuleFactTable: typeof getFactTableById,
-  ) =>
-    getPopulationImportUnits({
-      population,
-      datasource,
-      attributeKey,
-      getFactTableById: getRuleFactTable,
-    });
-
-  // The definitions list leaves out JSON sub-fields' types, so a threshold on
-  // one looks invalid there. Populations that look broken are checked again
-  // against their full Fact Tables, which the endpoint returns up to 50 at a
-  // time. Deleted or unreadable Fact Tables aren't in the definitions.
-  const firstPass = queryable.map((q) => ({
-    ...q,
-    result: checkUnits(q, getFactTableById),
-  }));
-  const recheckIds = [
-    ...new Set(
-      firstPass
-        .filter((r) => r.result.excluded === "broken")
-        .flatMap((r) => r.population.steps.map((s) => s.source.factTableId)),
-    ),
-  ]
-    .filter((id) => getFactTableById(id))
-    .slice(0, 50);
-  const fullFactTables = useFullFactTables(recheckIds);
-  // Waits for the full tables to answer. A failed request, or a table it left
-  // out (deleted or unreadable since the definitions loaded), keeps the first
-  // verdict rather than blocking every import.
-  const loading = populationsLoading || !fullFactTables.settled;
-  const getFullRuleFactTable = (id: string) => {
-    const definition = getFactTableById(id);
-    const full = fullFactTables.getById(id);
-    return definition && full
-      ? { ...definition, columns: full.columns }
-      : definition;
-  };
-
-  const options = firstPass.flatMap((r) => {
-    const { units, excluded: reason } =
-      r.result.excluded === "broken"
-        ? checkUnits(r, getFullRuleFactTable)
-        : r.result;
-    if (reason) {
-      if (reason === "link") hidden.link++;
-      else hidden.broken.push(r.population);
-      return [];
-    }
-    return [
-      {
-        population: r.population,
-        units,
-        memberLimit: getWarehouseImportMemberLimit(r.datasource.properties),
-      },
-    ];
-  });
-
+  const { options, hidden, populationCount, loading, error } =
+    usePopulationImportOptions(attributeKey);
   const hiddenCount = countHiddenPopulations(hidden);
 
   const [populationId, setPopulationId] = useState<string | null>(null);
@@ -322,17 +221,17 @@ export default function PopulationImportModal({
               them as a new version of this group. Earlier versions stay until
               you delete them.
             </Text>
-            {populationsError ? (
+            {error ? (
               <Callout status="error">
-                Could not load Populations: {populationsError.message}. Close
-                this and open Import from Population again to retry.
+                Could not load Populations: {error.message}. Close this and open
+                Import from Population again to retry.
               </Callout>
             ) : loading ? (
               <Text color="text-low">Loading Populations...</Text>
             ) : !selected ? (
               <Callout status="info">
                 No Population can fill this group.{" "}
-                {!populations.length && "There are no Populations yet. "}
+                {!populationCount && "There are no Populations yet. "}
                 <HiddenPopulationsReasons
                   hidden={hidden}
                   attributeKey={attributeKey}

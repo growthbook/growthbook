@@ -1,28 +1,63 @@
-import { Fragment } from "react";
+import { Fragment, ReactNode } from "react";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
+import type { HiddenPopulations } from "@/components/SavedGroups/populationImportOptions";
 
-/** Why Populations were left out of the import picker, by reason. */
-export type HiddenPopulations = {
-  link: number;
-  permission: number;
-  athena: number;
-  /** Their definitions no longer hold, so each can be fixed on its page. */
-  broken: { id: string; name: string }[];
+type CountedReason = keyof HiddenPopulations["counts"];
+
+/** What each reason says, for one Population or for several. */
+const REASON_SENTENCES: Record<
+  CountedReason,
+  (count: number, attributeKey: string) => ReactNode
+> = {
+  unsupported: (n) =>
+    n === 1
+      ? "1 is on a Data Source that imports don't support yet."
+      : `${n} are on Data Sources that imports don't support yet.`,
+  permission: (n) =>
+    n === 1
+      ? "1 is on a Data Source you don't have permission to query."
+      : `${n} are on Data Sources you don't have permission to query.`,
+  link: (n, attributeKey) => (
+    <>
+      {n === 1 ? "1 has" : `${n} have`} no identifier type linked to the{" "}
+      <Text mono>{attributeKey}</Text> attribute on{" "}
+      {n === 1 ? "its Data Source" : "their Data Sources"}.
+    </>
+  ),
 };
 
 // The rest are counted, so a long list doesn't crowd the dialog
 const MAX_NAMED = 3;
 
-export function countHiddenPopulations(hidden: HiddenPopulations): number {
-  return hidden.link + hidden.permission + hidden.athena + hidden.broken.length;
+/** Names and links each broken Population, so it can be fixed. */
+function BrokenPopulations({
+  broken,
+}: {
+  broken: HiddenPopulations["broken"];
+}) {
+  const named = broken.slice(0, MAX_NAMED);
+  const unnamed = broken.length - named.length;
+  return (
+    <>
+      {named.map((p, i) => (
+        <Fragment key={p.id}>
+          {i > 0 && (i === named.length - 1 && !unnamed ? " and " : ", ")}
+          <Link href={`/populations/${p.id}`}>
+            <TruncatedText text={p.name} maxWidth={200} focusable={false} />
+          </Link>
+        </Fragment>
+      ))}
+      {unnamed > 0 && ` and ${unnamed} more`}{" "}
+      {broken.length === 1
+        ? "no longer works, for example because a Saved Filter or Fact Table it uses was deleted. Edit it to fix its definition."
+        : "no longer work, for example because a Saved Filter or Fact Table they use was deleted. Edit them to fix their definitions."}
+    </>
+  );
 }
 
-/**
- * One sentence per reason that applies, naming and linking each broken
- * Population so it can be fixed.
- */
+/** One sentence per reason that applies. */
 export default function HiddenPopulationsReasons({
   hidden,
   attributeKey,
@@ -30,40 +65,19 @@ export default function HiddenPopulationsReasons({
   hidden: HiddenPopulations;
   attributeKey: string;
 }) {
-  const { link, permission, athena, broken } = hidden;
-  const named = broken.slice(0, MAX_NAMED);
-  const unnamed = broken.length - named.length;
+  const reasons = (Object.keys(REASON_SENTENCES) as CountedReason[]).filter(
+    (reason) => hidden.counts[reason] > 0,
+  );
   return (
     <>
-      {link > 0 && (
+      {reasons.map((reason) => (
+        <Fragment key={reason}>
+          {REASON_SENTENCES[reason](hidden.counts[reason], attributeKey)}{" "}
+        </Fragment>
+      ))}
+      {hidden.broken.length > 0 && (
         <>
-          {link} {link === 1 ? "has" : "have"} no identifier type linked to the{" "}
-          <Text mono>{attributeKey}</Text> attribute on{" "}
-          {link === 1 ? "its Data Source" : "their Data Sources"}.{" "}
-        </>
-      )}
-      {permission > 0 &&
-        (permission === 1
-          ? "1 is on a Data Source you don't have permission to query. "
-          : `${permission} are on Data Sources you don't have permission to query. `)}
-      {athena > 0 &&
-        `${athena} ${athena === 1 ? "is" : "are"} on Athena, which imports don't support yet. `}
-      {broken.length > 0 && (
-        <>
-          {named.map((p, i) => (
-            <Fragment key={p.id}>
-              {i > 0 && (i === named.length - 1 && !unnamed ? " and " : ", ")}
-              <Link href={`/populations/${p.id}`}>
-                <TruncatedText text={p.name} maxWidth={200} focusable={false} />
-              </Link>
-            </Fragment>
-          ))}
-          {unnamed > 0 && ` and ${unnamed} more`}{" "}
-          {broken.length === 1 ? "no longer works" : "no longer work"}, for
-          example because a Saved Filter or Fact Table{" "}
-          {broken.length === 1 ? "it uses" : "they use"} was deleted. Edit{" "}
-          {broken.length === 1 ? "it" : "them"} to fix{" "}
-          {broken.length === 1 ? "its definition" : "their definitions"}.{" "}
+          <BrokenPopulations broken={hidden.broken} />{" "}
         </>
       )}
     </>
