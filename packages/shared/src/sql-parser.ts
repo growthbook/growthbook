@@ -37,6 +37,11 @@ export interface WhereCondition {
   // Set when it compares one column with literals in a way no typed filter
   // repeats exactly: the column, and the SQL either side of it
   comparison?: { column: string; before: string; after: string };
+  // Set when the predicate is one `<`, `<=`, `>`, `>=` or BETWEEN and nothing
+  // else: each pair it puts in order, as SQL, smaller side first
+  order?: { low: string; high: string }[];
+  // Set when the predicate is an OR: the conditions of each side
+  anyOf?: WhereCondition[][];
 }
 
 export interface ParsedSelectSQL {
@@ -845,7 +850,57 @@ function readsLikeSql(operator: RowFilter["operator"], values: string[]) {
 
 type Predicate = Pick<WhereCondition, "filter" | "comparison">;
 
-// Null when the predicate is anything but one column compared with literals
+function isComparator(t: Token): boolean {
+  return (
+    (t.type === "op" && COMPARISON_OPS.has(t.text)) ||
+    isKw(t, "IS", "IN", "NOT", "BETWEEN", "LIKE")
+  );
+}
+
+// Keywords that take no name of their own. Next to a type (`CAST(x AS date)`),
+// a unit (`INTERVAL 1 day`) or a subquery, a word may not be a column
+const PREDICATE_KEYWORDS = [
+  "AND",
+  "OR",
+  "NOT",
+  "IN",
+  "IS",
+  "NULL",
+  "LIKE",
+  "ILIKE",
+  "BETWEEN",
+  "TRUE",
+  "FALSE",
+  "CASE",
+  "WHEN",
+  "THEN",
+  "ELSE",
+  "END",
+];
+
+// The one column a predicate reads, when every other word in it is a function
+// being called or a keyword above: `lower(a) = 'x'`, `starts_with(t.a, 'x')`
+function soleColumn(tokens: Token[]): Token[] | null {
+  let column: Token[] | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!isName(tokens[i])) {
+      const keyword = tokens[i].type === "ident";
+      if (keyword && !isKw(tokens[i], ...PREDICATE_KEYWORDS)) return null;
+      continue;
+    }
+    let end = i;
+    while (isOp(tokens[end + 1], ".") && isName(tokens[end + 2])) end += 2;
+    const run = tokens.slice(i, end + 1);
+    i = end;
+    if (isOp(tokens[end + 1], "(")) continue;
+    if (column) return null;
+    column = run;
+  }
+  return column;
+}
+
+// Null when the predicate is not a comparison that reads one column or
+// compares one expression with literals
 function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
   const asWritten = (columnTokens: Token[]): Predicate => {
     const at = tokens.indexOf(columnTokens[0]);
@@ -857,12 +912,26 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
       },
     };
   };
+  const typed = literalComparison(tokens, fold, asWritten);
+  if (typed?.filter) return typed;
+  // Reading the column itself beats a column made of the expression around it
+  const column = soleColumn(tokens);
+  return column ? asWritten(column) : typed;
+}
+
+function literalComparison(
+  tokens: Token[],
+  fold: boolean,
+  asWritten: (columnTokens: Token[]) => Predicate,
+): Predicate | null {
+  // Only a plain column is sure to be read as its filter's type; an expression
+  // keeps the comparison it was written with
   const filter = (
     operator: RowFilter["operator"],
     columnTokens: Token[],
     values?: string[],
   ): Predicate =>
-    values && !readsLikeSql(operator, values)
+    !isColumn(columnTokens) || (values && !readsLikeSql(operator, values))
       ? asWritten(columnTokens)
       : {
           filter: {
@@ -876,7 +945,25 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
   if (disjuncts.length > 1) {
     if (disjuncts.some((d) => !d.length))
       fail("Empty condition in WHERE clause");
-    return null;
+    // `a = 1 OR a IN (2, 3)` is one IN
+    const sides = disjuncts.map(
+      (d) => literalComparison(stripParens(d), fold, asWritten)?.filter,
+    );
+    const values = sides.flatMap((side) =>
+      side &&
+      (side.operator === "=" || side.operator === "in") &&
+      side.column === sides[0]?.column
+        ? [side.values ?? []]
+        : [],
+    );
+    if (values.length < sides.length || !sides[0]?.column) return null;
+    return {
+      filter: {
+        operator: "in",
+        column: sides[0].column,
+        values: [...new Set(values.flat())],
+      },
+    };
   }
 
   if (isColumn(tokens)) return filter("is_true", tokens);
@@ -885,10 +972,7 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
   }
 
   const opIdx = tokens.findIndex(
-    (t) =>
-      t.depth === tokens[0].depth &&
-      ((t.type === "op" && COMPARISON_OPS.has(t.text)) ||
-        isKw(t, "IS", "IN", "NOT", "BETWEEN", "LIKE")),
+    (t) => t.depth === tokens[0].depth && isComparator(t),
   );
   if (opIdx < 0) return null;
 
@@ -914,7 +998,7 @@ function conjunctToRowFilter(tokens: Token[], fold: boolean): Predicate | null {
       };
       return filter(mirrored[op.text], right, [value]);
     }
-    return null;
+    if (!left.length || value !== undefined) return null;
   }
 
   let i = opIdx;
@@ -1022,6 +1106,46 @@ function splitConjuncts(tokens: Token[]): Token[][] {
   });
 }
 
+function orderedPairs(tokens: Token[], fold: boolean): WhereCondition["order"] {
+  // A second comparator, a NOT or an OR makes it more than one comparison
+  const at = tokens.flatMap((t, i) =>
+    t.depth === tokens[0].depth && (isComparator(t) || isKw(t, "OR"))
+      ? [i]
+      : [],
+  );
+  if (at.length !== 1) return undefined;
+  const op = tokens[at[0]];
+  const left = normalize(tokens.slice(0, at[0]), fold);
+  const right = tokens.slice(at[0] + 1);
+  if (isOp(op, ">", ">=")) return [{ low: normalize(right, fold), high: left }];
+  if (isOp(op, "<", "<=")) return [{ low: left, high: normalize(right, fold) }];
+  if (!isKw(op, "BETWEEN")) return undefined;
+  const bounds = splitTopLevel(right, (t) => isKw(t, "AND"));
+  if (bounds.length !== 2) return undefined;
+  return [
+    { low: normalize(bounds[0], fold), high: left },
+    { low: left, high: normalize(bounds[1], fold) },
+  ];
+}
+
+function toCondition(conjunct: Token[], fold: boolean): WhereCondition {
+  const rowFilter = conjunctToRowFilter(conjunct, fold);
+  const order = orderedPairs(conjunct, fold);
+  const sides = splitTopLevel(conjunct, (t) => isKw(t, "OR"));
+  return {
+    sql: normalize(conjunct, fold),
+    ...rowFilter,
+    ...(order ? { order } : {}),
+    ...(sides.length > 1
+      ? {
+          anyOf: sides.map((side) =>
+            splitConjuncts(side).map((c) => toCondition(c, fold)),
+          ),
+        }
+      : {}),
+  };
+}
+
 function isTableSuffixRange(tokens: Token[]): boolean {
   const disjuncts = splitTopLevel(tokens, (t) => isKw(t, "OR"));
   return disjuncts.every((d) => {
@@ -1051,13 +1175,12 @@ function parseWhere(
   let tableSuffix: string | undefined;
   for (const conjunct of splitConjuncts(tokens)) {
     if (isTautology(conjunct)) continue;
-    const sql = normalize(conjunct, fold);
     if (isTableSuffixRange(conjunct)) {
       if (tableSuffix !== undefined) fail("Multiple _TABLE_SUFFIX clauses");
-      tableSuffix = sql;
+      tableSuffix = normalize(conjunct, fold);
       continue;
     }
-    where.push({ sql, ...conjunctToRowFilter(conjunct, fold) });
+    where.push(toCondition(conjunct, fold));
   }
   return {
     ...(where.length ? { where } : {}),
@@ -1337,4 +1460,60 @@ export function parseSelectSQL(
     ? parseSetOperation(branches, tokens, rules, options)
     : parseSingleSelect(tokens, rules, options);
   return cte.length ? { ...result, cte: normalize(cte, false) } : result;
+}
+
+// Whether an unquoted column name is the same column in any case
+export function foldsColumnNames(type: DataSourceType): boolean {
+  return !!DIALECTS[type]?.foldColumns;
+}
+
+// The names a query's rows come back under, in order, read without judging the
+// rest of the query: "*" for a wildcard and "" for an unnamed expression. Null
+// when they cannot be read
+export function selectOutputNames(
+  sql: string,
+  type: DataSourceType,
+  aliases: string[] = [],
+): string[] | null {
+  const parserRules = DIALECTS[type];
+  const dialect = getDataSourceSqlDialect(type);
+  if (!parserRules || !dialect) return null;
+  const rules = { ...parserRules, ...getSqlStringRules(dialect) };
+  try {
+    let tokens = stripParens(tokenize(sql, rules));
+    if (isKw(tokens[0], "WITH")) tokens = splitCtePrefix(tokens).rest;
+    // The first branch of a set operation names the columns
+    tokens = splitSetOperation(tokens)?.[0] ?? tokens;
+    const from = tokens.findIndex(
+      (t, i) =>
+        t.depth === tokens[0].depth &&
+        isKw(t, "FROM") &&
+        !isDistinctFrom(tokens, i),
+    );
+    if (!isKw(tokens[0], "SELECT") || from < 0) return null;
+    let list = tokens.slice(1, from);
+    if (isKw(list[0], "DISTINCT", "ALL")) list = list.slice(1);
+    if (isKw(list[0], "ON") && isOp(list[1], "(")) {
+      list = list.slice(closerIndex(list, 1) + 1);
+    }
+    const items = splitTopLevel(list, (t) => isOp(t, ","));
+    if (items.length > 1 && !items[items.length - 1].length) items.pop();
+    const spelling = new Map(aliases.map((a) => [a.toLowerCase(), a] as const));
+    return items.map((item) => {
+      const wildcard = item.some(
+        (t, i) => isOp(t, "*") && (i === 0 || isOp(item[i - 1], ".")),
+      );
+      if (wildcard) return "*";
+      const { exprTokens, aliasToken } = splitAlias(item);
+      const nameToken =
+        aliasToken ??
+        (isColumn(exprTokens) ? exprTokens[exprTokens.length - 1] : undefined);
+      if (!nameToken) return "";
+      const name = aliasName(nameToken, rules.foldColumns);
+      return (rules.foldColumns && spelling.get(name)) || name;
+    });
+  } catch (e) {
+    if (e instanceof SqlParseError) return null;
+    throw e;
+  }
 }

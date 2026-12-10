@@ -100,7 +100,7 @@ function migrated(legacyId: string): FactMetricInterface {
 }
 
 describe("groupLegacyMetricsIntoFactTables", () => {
-  it("groups metrics sharing a FROM clause and splits typed vs sql_expr filters", () => {
+  it("groups metrics sharing a FROM clause, each with its own row filters", () => {
     const { groups, errors } = groupLegacyMetricsIntoFactTables(
       [
         legacy(
@@ -120,9 +120,9 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       options(),
     );
     expect(errors).toEqual([]);
-    expect(groups).toHaveLength(2);
+    expect(groups).toHaveLength(1);
 
-    const [g1, g2] = groups;
+    const [g1] = groups;
     expect(g1.factTable.id).toBe("ft_1");
     expect(g1.factTable.name).toBe("orders");
     expect(g1.factTable.userIdTypes).toEqual(["user_id"]);
@@ -157,11 +157,20 @@ describe("groupLegacyMetricsIntoFactTables", () => {
           ],
         },
       ],
+      // A filter that reads one column stays on its metric as SQL
+      [
+        "fact__c",
+        "mean",
+        {
+          factTableId: "ft_1",
+          column: "amount",
+          aggregation: "sum",
+          rowFilters: [
+            { operator: "sql_expr", values: ["lower(status) = 'paid'"] },
+          ],
+        },
+      ],
     ]);
-
-    // sql_expr filters go into the fact table SQL, so metric c is its own table
-    expect(g2.factTable.sql).toContain("WHERE (lower(status) = 'paid')");
-    expect(g2.metrics[0].numerator.rowFilters).toEqual([]);
   });
 
   it("renames conflicting value columns and rewrites references", () => {
@@ -337,7 +346,7 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       {
         metricId: "rev",
         error:
-          "A funnel counts users, so this count metric's value would be lost. Rebuild it by hand as a ratio if that is what you want.",
+          "The legacy engine only counted this count metric's value after its denominator's conversion, which a Fact Metric cannot do. Rebuild it by hand as a ratio if that difference is acceptable.",
       },
       {
         metricId: "lb",
@@ -539,6 +548,60 @@ describe("groupLegacyMetricsIntoFactTables", () => {
     expect(groups[0].metrics[0].numerator.column).toBe("$$count");
   });
 
+  it("drops capping and window values the legacy engine ignored", () => {
+    const sql = "SELECT user_id, timestamp, v AS value FROM t";
+    const { groups, errors } = groupLegacyMetricsIntoFactTables(
+      [
+        legacy("bin", sql, {
+          type: "binomial",
+          cappingSettings: { type: "absolute", value: 5 },
+        }),
+        legacy("zero", sql, {
+          cappingSettings: { type: "percentile", value: 0, ignoreZeros: true },
+        }),
+        legacy("kept", sql, {
+          cappingSettings: { type: "percentile", value: 0.99 },
+        }),
+        legacy("custom", sql, {
+          aggregation: "SUM(value)",
+          cappingSettings: { type: "percentile", value: 0.99 },
+        }),
+        legacy("win", sql, {
+          windowSettings: {
+            type: "",
+            delayValue: 2,
+            delayUnit: "hours",
+            // Stored like this in old documents
+            windowValue: null as unknown as number,
+            windowUnit: "hours",
+          },
+        }),
+      ],
+      options(),
+    );
+    expect(errors).toEqual([]);
+    const byId = Object.fromEntries(
+      groups.flatMap((g) => g.metrics).map((m) => [m.id, m]),
+    );
+    expect(byId["fact__bin"].cappingSettings).toEqual({ type: "", value: 0 });
+    expect(byId["fact__zero"].cappingSettings).toEqual({ type: "", value: 0 });
+    expect(byId["fact__kept"].cappingSettings).toEqual({
+      type: "percentile",
+      value: 0.99,
+    });
+    // A custom SUM is NULL for a user with no rows, which the legacy engine
+    // left out of the percentile
+    expect(byId["fact__custom"].cappingSettings).toEqual({
+      type: "percentile",
+      value: 0.99,
+      ignoreZeros: true,
+    });
+    expect(byId["fact__win"].windowSettings).toMatchObject({
+      delayValue: 2,
+      windowValue: 0,
+    });
+  });
+
   it("maps custom aggregations, ratios and ignoreNulls", () => {
     const { groups, errors } = groupLegacyMetricsIntoFactTables(
       [
@@ -564,13 +627,45 @@ describe("groupLegacyMetricsIntoFactTables", () => {
         legacy("nn", "SELECT user_id, timestamp, v AS value FROM t", {
           ignoreNulls: true,
         }),
+        legacy("nncd", "SELECT user_id, timestamp, v AS value FROM t", {
+          ignoreNulls: true,
+          aggregation: "COUNT(DISTINCT value)",
+        }),
+        legacy("nncap", "SELECT user_id, timestamp, v AS value FROM t", {
+          ignoreNulls: true,
+          cappingSettings: { type: "absolute", value: 5 },
+        }),
+        legacy("overcap", "SELECT user_id, timestamp, v AS value FROM t", {
+          denominator: "nncap",
+        }),
+        legacy("csum", "SELECT user_id, timestamp, v AS value FROM t", {
+          aggregation: "COALESCE(SUM(value), 0)",
+        }),
         legacy("bad", "SELECT user_id, timestamp, v AS value FROM t", {
           aggregation: "AVG(value)",
         }),
-        legacy("binden", "SELECT user_id, timestamp, v AS value FROM t", {
-          denominator: "bin",
+        legacy("capnum", "SELECT user_id, timestamp, v AS value FROM t", {
+          denominator: "capden",
+          cappingSettings: { type: "absolute", value: 5 },
         }),
-        legacy("bin", "SELECT user_id, timestamp FROM t", { type: "binomial" }),
+        legacy("capden", "SELECT user_id, timestamp, w AS value FROM u", {
+          cappingSettings: { type: "absolute", value: 5, ignoreZeros: false },
+        }),
+        legacy("overwin", "SELECT user_id, timestamp, v AS value FROM t", {
+          denominator: "win",
+        }),
+        legacy("win", "SELECT user_id, timestamp, w AS value FROM u", {
+          windowSettings: {
+            type: "conversion",
+            delayValue: 0,
+            delayUnit: "hours",
+            windowValue: 24,
+            windowUnit: "hours",
+          },
+        }),
+        legacy("overnn", "SELECT user_id, timestamp, v AS value FROM t", {
+          denominator: "nn",
+        }),
       ],
       options(),
     );
@@ -579,6 +674,7 @@ describe("groupLegacyMetricsIntoFactTables", () => {
     );
     expect(byId["fact__max"].numerator.aggregation).toBe("max");
     expect(byId["fact__cd"].numerator.aggregation).toBe("count distinct");
+    expect(byId["fact__csum"].numerator.aggregation).toBe("sum");
     expect(byId["fact__cnt"].numerator.column).toBe("$$count");
     // Both legacy COUNT forms skip null values.
     expect(byId["fact__cnt"].numerator).toEqual(byId["fact__cv"].numerator);
@@ -604,14 +700,39 @@ describe("groupLegacyMetricsIntoFactTables", () => {
         aggregateFilter: "!= 0",
       },
     });
-    // One binomial denominator step keeps the value as a ratio
-    expect(byId["fact__binden"]).toMatchObject({
+    // A distinct count is not a number to compare with 0
+    expect(byId["fact__nncd"].denominator).toEqual({
+      factTableId: "ft_1",
+      column: "$$distinctUsers",
+      rowFilters: [
+        { operator: "not_null", column: byId["fact__cd"].numerator.column },
+      ],
+    });
+    // One window and cap cover both sides of a ratio, so they have to agree
+    expect(byId["fact__capnum"]).toMatchObject({
       metricType: "ratio",
-      numerator: { column: "v", aggregation: "sum" },
-      denominator: { column: "$$distinctUsers" },
+      cappingSettings: { type: "absolute", value: 5 },
     });
     expect(errors).toEqual([
       { metricId: "bad", error: "Unsupported custom aggregation: AVG(value)" },
+      {
+        metricId: "nncap",
+        error: "ignoreNulls is not supported together with capping",
+      },
+      {
+        metricId: "overcap",
+        error: "Denominator metric nncap could not be converted",
+      },
+      {
+        metricId: "overwin",
+        error:
+          "Denominator metric win has a different conversion window, delay or cap, and a Fact Metric ratio applies one to both sides",
+      },
+      {
+        metricId: "overnn",
+        error:
+          "Denominator metric nn uses ignoreNulls, which is not supported on ratio metrics",
+      },
     ]);
   });
 
@@ -751,26 +872,18 @@ describe("groupLegacyMetricsIntoFactTables", () => {
     );
     expect(errors).toEqual([
       {
-        metricId: "custom",
-        error:
-          "Custom aggregation over already aggregated SQL is not supported",
-      },
-      {
-        metricId: "mints",
-        error: "Aggregate function MIN() is not supported in SELECT",
-      },
-      {
-        metricId: "maxts",
-        error:
-          "Aggregated timestamp (first/last event per user) is not supported",
-      },
-      {
         metricId: "maxid",
         error: "Aggregated user id (one row per group) is not supported",
       },
     ]);
     expect(groups[0].metrics.map((m) => m.id)).toContain("fact__finer");
-    expect(groups).toHaveLength(3);
+    // What raw rows cannot rebuild keeps its SQL: a custom aggregation over
+    // grouped rows, and the first or last event per user
+    expect(groups.slice(3).map((g) => g.factTable.sql)).toEqual([
+      "SELECT user_id, DATE(ts) AS timestamp, SUM(amt) AS value FROM t GROUP BY 1, 2",
+      "SELECT user_id, MIN(ts) AS timestamp FROM t GROUP BY 1",
+      "SELECT user_id, MAX(ts) AS timestamp FROM t GROUP BY 1",
+    ]);
     expect(groups[0].factTable.sql).toBe(
       "SELECT \n  user_id,\n  date(ts) AS timestamp,\n  amt,\n  o.id\nFROM t",
     );
@@ -812,6 +925,10 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       });
     }
     expect(byId["fact__bin"]).toMatchObject({ column: "$$distinctUsers" });
+    expect(byId["fact__custom"]).toMatchObject({
+      column: "value",
+      aggregation: "max",
+    });
     expect(groups[0].factTable.dedupe).toBeUndefined();
   });
 
@@ -971,86 +1088,49 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       {
         metricId: "rev",
         error:
-          "A funnel counts users, so this revenue metric's value would be lost. Rebuild it by hand as a ratio if that is what you want.",
+          "The legacy engine only counted this revenue metric's value after its denominator's conversion, which a Fact Metric cannot do. Rebuild it by hand as a ratio if that difference is acceptable.",
       },
     ]);
   });
 
-  it("converts a single binomial denominator step into a ratio", () => {
-    const { groups, errors } = groupLegacyMetricsIntoFactTables(
-      [
-        legacy("cart", "SELECT user_id, timestamp FROM t WHERE e = 'cart'", {
-          type: "binomial",
-        }),
-        legacy("rev", "SELECT user_id, timestamp, amount AS value FROM t", {
-          type: "revenue",
-          denominator: "cart",
-          cappingSettings: { type: "absolute", value: 100 },
-        }),
-      ],
-      options(),
-    );
-    expect(errors).toEqual([]);
-    const byId = Object.fromEntries(
-      groups.flatMap((g) => g.metrics).map((m) => [m.id, m]),
-    );
-    expect(byId["fact__rev"]).toMatchObject({
-      metricType: "ratio",
-      numerator: { column: "amount", aggregation: "sum" },
-      denominator: { column: "$$distinctUsers" },
-      cappingSettings: { type: "absolute", value: 100 },
+  it("refuses a non-binomial metric over a binomial denominator", () => {
+    const rev = legacy("rev", "SELECT user_id, timestamp, v AS value FROM t", {
+      type: "revenue",
+      denominator: "cart",
     });
-    expect(byId["fact__rev"].denominator?.rowFilters).toEqual([
-      { column: "e", operator: "=", values: ["cart"] },
-    ]);
-    expect(byId["fact__cart"]).toMatchObject({ metricType: "proportion" });
-  });
-
-  it("makes a ratio over a binomial denominator migrated in an earlier run", () => {
-    const { groups, errors } = groupLegacyMetricsIntoFactTables(
-      [
-        legacy("rev", "SELECT user_id, timestamp, v AS value FROM t", {
-          type: "revenue",
-          denominator: "cart",
-        }),
-      ],
-      {
-        ...options(),
-        getMigratedFactMetric: (id) =>
-          id === "cart" ? migrated("cart") : undefined,
-      },
-    );
-    expect(errors).toEqual([]);
-    expect(groups.flatMap((g) => g.metrics)[0]).toMatchObject({
-      metricType: "ratio",
-      denominator: { factTableId: "ftb_old", column: "$$distinctUsers" },
+    const cart = (overrides: Partial<MetricInterface> = {}) =>
+      legacy("cart", "SELECT user_id, timestamp FROM t WHERE e = 'cart'", {
+        type: "binomial",
+        ...overrides,
+      });
+    const view = legacy("view", "SELECT user_id, timestamp FROM t", {
+      type: "binomial",
     });
-  });
-
-  it("still refuses a non-binomial metric over a longer binomial chain", () => {
-    const { errors } = groupLegacyMetricsIntoFactTables(
-      [
-        legacy("view", "SELECT user_id, timestamp FROM t", {
-          type: "binomial",
-        }),
-        legacy("cart", "SELECT user_id, timestamp FROM t", {
-          type: "binomial",
-          denominator: "view",
-        }),
-        legacy("rev", "SELECT user_id, timestamp, v AS value FROM t", {
-          type: "revenue",
-          denominator: "cart",
-        }),
-      ],
-      options(),
-    );
-    expect(errors).toEqual([
+    // A ratio would also count the revenue from before the user reached the
+    // cart: over one step, a chain of them, or one migrated in an earlier run
+    const refused = [
       {
         metricId: "rev",
         error:
-          "A funnel counts users, so this revenue metric's value would be lost. Rebuild it by hand as a ratio if that is what you want.",
+          "The legacy engine only counted this revenue metric's value after its denominator's conversion, which a Fact Metric cannot do. Rebuild it by hand as a ratio if that difference is acceptable.",
       },
-    ]);
+    ];
+    expect(
+      groupLegacyMetricsIntoFactTables([cart(), rev], options()).errors,
+    ).toEqual(refused);
+    expect(
+      groupLegacyMetricsIntoFactTables(
+        [view, cart({ denominator: "view" }), rev],
+        options(),
+      ).errors,
+    ).toEqual(refused);
+    expect(
+      groupLegacyMetricsIntoFactTables([rev], {
+        ...options(),
+        getMigratedFactMetric: (id) =>
+          id === "cart" ? migrated("cart") : undefined,
+      }).errors,
+    ).toEqual(refused);
   });
 
   it("rebuilds a funnel from a denominator migrated in an earlier run", () => {
@@ -1332,31 +1412,27 @@ describe("groupLegacyMetricsIntoFactTables", () => {
       groups.map((g) => [g.factTable.sql, g.metrics.map((m) => m.id)]),
     ).toEqual([
       [
-        "SELECT \n  uid AS user_id,\n  anonymous_id,\n  received_at AS timestamp\nFROM public.events\nWHERE (event = 'it''s')",
-        ["fact__bin"],
+        "SELECT \n  uid AS user_id,\n  anonymous_id,\n  received_at AS timestamp,\n  amount,\n  event\nFROM public.events",
+        ["fact__bin", "fact__rev"],
       ],
       [
         "SELECT \n  uid AS user_id,\n  ts AS timestamp\nFROM public.events",
         ["fact__cnt"],
       ],
-      [
-        "SELECT \n  uid AS user_id,\n  received_at AS timestamp,\n  amount\nFROM public.events\nWHERE (event ~ '^buy')",
-        ["fact__rev"],
-      ],
     ]);
     const byId = Object.fromEntries(
       groups.flatMap((g) => g.metrics).map((m) => [m.id, m]),
     );
-    // A single-metric table elevates every filter into the SQL
     expect(byId["fact__bin"].numerator).toMatchObject({
       column: "$$distinctUsers",
-      rowFilters: [],
+      rowFilters: [{ operator: "=", column: "event", values: ["it's"] }],
     });
-    expect(groups[0].factTable.name).toBe("events - it's");
     expect(byId["fact__cnt"].numerator).toMatchObject({ column: "$$count" });
+    // An operator with no typed filter still reads one column
     expect(byId["fact__rev"].numerator).toMatchObject({
       column: "amount",
       aggregation: "max",
+      rowFilters: [{ operator: "sql_expr", values: ["event ~ '^buy'"] }],
     });
   });
 
@@ -1567,6 +1643,42 @@ describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
   ) =>
     groupLegacyMetricsIntoFactTables(metrics, { ...options(), datasourceType });
 
+  it("names the columns it adds so that a query can read them", () => {
+    const metrics = (param: string) => [
+      legacy(
+        "docs",
+        `SELECT user_id, ts AS timestamp, "totalPrice" AS value FROM e WHERE "Status" = 'paid' AND (SELECT value.string_value FROM UNNEST(params) WHERE key = '${param}') = '/docs'`,
+      ),
+      legacy("all", "SELECT user_id, ts AS timestamp, 1 AS value FROM e"),
+    ];
+    // Unquoted, a name with capitals is not the quoted column it came from
+    const { groups, errors } = convert(metrics("Page_Location"));
+    expect(errors).toEqual([]);
+    expect(groups.map((g) => g.factTable.sql)).toEqual([
+      'SELECT \n  user_id,\n  ts AS timestamp,\n  "totalPrice" AS totalprice,\n  "Status" AS status,\n  (SELECT value.string_value FROM UNNEST(params) WHERE key = \'Page_Location\') AS filter_page_location\nFROM e',
+    ]);
+    expect(groups[0].metrics[0].numerator).toMatchObject({
+      column: "totalprice",
+      rowFilters: [
+        { operator: "=", column: "status", values: ["paid"] },
+        { operator: "sql_expr", values: ["filter_page_location = '/docs'"] },
+      ],
+    });
+    // Read back, the table is the one these metrics need
+    const again = groupLegacyMetricsIntoFactTables(metrics("Page_Location"), {
+      ...options(),
+      existingFactTables: [
+        {
+          id: "ft_existing",
+          sql: groups[0].factTable.sql,
+          userIdTypes: ["user_id"],
+          columns: [{ column: "totalprice", datatype: "number" }],
+        },
+      ],
+    });
+    expect(again.groups.map((g) => g.existing)).toEqual([true]);
+  });
+
   it("gives every fact table column a usable name", () => {
     const { groups, errors } = convert([
       legacy(
@@ -1724,6 +1836,42 @@ describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
     ]);
   });
 
+  it("keeps a filter that mentions the date window on the metric that wrote it", () => {
+    const select =
+      "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
+    const range = "ts >= '{{startDate}}'";
+    const filters = [
+      // A cohort, not a window
+      `user_id IN (SELECT user_id FROM signups WHERE ts >= '{{startDate}}')`,
+      // Events of two kinds, the second only inside the window
+      `kind = 'a' OR kind = 'b' AND ${range}`,
+      // Rows from before the window
+      `created < '{{startDate}}'`,
+      // Stops short of the window's end
+      `ts BETWEEN '{{startDate}}' AND now() - INTERVAL '3 days'`,
+      // Starts inside the window
+      `ts >= '{{startDate}}'::timestamp + INTERVAL '5 hours'`,
+    ];
+    for (const filter of filters) {
+      const { groups, errors } = convert([
+        legacy("plain", select),
+        legacy("ranged", `${select} WHERE ${range}`),
+        legacy("filtered", `${select} WHERE (${filter}) AND ${range}`),
+      ]);
+      expect(errors).toEqual([]);
+      // Sharing would hand the filter to the others, or OR it away
+      expect(
+        groups.map((g) => [
+          g.metrics.map((m) => m.id),
+          g.factTable.sql.split("\nWHERE ")[1],
+        ]),
+      ).toEqual([
+        [["fact__plain", "fact__ranged"], `(${range})`],
+        [["fact__filtered"], `(${filter})\n  AND (${range})`],
+      ]);
+    }
+  });
+
   it("keeps a comparison no typed filter repeats exactly as a SQL row filter", () => {
     const select =
       "SELECT user_id, ts AS timestamp, amount AS value FROM orders o";
@@ -1824,6 +1972,62 @@ describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
     expect(reused(`${table}, price FROM order_items`)).toEqual([false]);
   });
 
+  it("keeps a counted DISTINCT metric's many-valued filter in its table", () => {
+    const select = "SELECT DISTINCT user_id, DATE(ts) AS timestamp";
+    const { groups, errors } = convert([
+      legacy(
+        "days",
+        `${select}, 1 AS value FROM events WHERE event IN ('buy', 'refund')`,
+      ),
+      legacy("buys", `${select}, 1 AS value FROM events WHERE event = 'buy'`),
+      legacy("any", `${select} FROM events WHERE event IN ('buy', 'refund')`, {
+        type: "binomial",
+      }),
+    ]);
+    expect(errors).toEqual([]);
+    // As a row filter, `event` would join the DISTINCT columns and a day with
+    // both events would count twice, so the filter has to be the table's. A
+    // binomial metric counts users either way
+    expect(
+      groups.map((g) => [
+        g.factTable.sql,
+        g.metrics.map((m) => [m.id, m.numerator.rowFilters]),
+      ]),
+    ).toEqual([
+      [
+        "SELECT DISTINCT \n  user_id,\n  date(ts) AS timestamp\nFROM events\nWHERE (event IN ('buy', 'refund'))",
+        [
+          ["fact__days", []],
+          ["fact__any", []],
+        ],
+      ],
+      [
+        "SELECT DISTINCT \n  user_id,\n  date(ts) AS timestamp\nFROM events\nWHERE (event = 'buy')",
+        [["fact__buys", []]],
+      ],
+    ]);
+    // Created that way, the table is found again
+    const again = groupLegacyMetricsIntoFactTables(
+      [
+        legacy(
+          "days",
+          `${select}, 1 AS value FROM events WHERE event IN ('buy', 'refund')`,
+        ),
+      ],
+      {
+        ...options(),
+        existingFactTables: [
+          {
+            id: "ftb_days",
+            sql: groups[0].factTable.sql,
+            userIdTypes: ["user_id"],
+          },
+        ],
+      },
+    );
+    expect(again.groups.map((g) => g.existing)).toEqual([true]);
+  });
+
   it("gives a predicate on any other variable a table of its own", () => {
     const select =
       "SELECT user_id, ts AS timestamp, amount AS value FROM orders";
@@ -1864,6 +2068,119 @@ describe("groupLegacyMetricsIntoFactTables SQL fidelity", () => {
     expect(existing(`${table} WHERE ts >= '{{startDate}}'`)).toEqual([true]);
     // Reusing this one would scan the whole table for "ranged"
     expect(existing(table)).toEqual([false]);
+
+    // A table built for several ranges takes a metric with any one of them
+    const other = legacy("other", `${select} WHERE dt >= '{{startYear}}'`);
+    const [built] = groupLegacyMetricsIntoFactTables(
+      [legacy("ranged", `${select} WHERE ts >= '{{startDate}}'`), other],
+      options(),
+    ).groups;
+    expect(built.factTable.sql).toContain(" OR ");
+    expect(existing(built.factTable.sql)).toEqual([true]);
+    // But not one with a range it was not built for
+    expect(
+      existing(
+        `${table} WHERE (((dt >= '{{startYear}}')) OR ((d2 >= '{{startYear}}')))`,
+      ),
+    ).toEqual([false]);
+  });
+
+  it.each([
+    [
+      "HAVING",
+      "SELECT user_id, DATE(ts) AS timestamp, SUM(amt) AS value FROM t GROUP BY 1, 2 HAVING SUM(amt) > 10",
+    ],
+    [
+      "a window function",
+      "SELECT user_id, ts AS timestamp, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY ts) AS value FROM t",
+    ],
+    [
+      "a grouped value that raw rows do not add up to",
+      "SELECT user_id, DATE(ts) AS timestamp, MIN(amt) AS value FROM t GROUP BY 1, 2",
+    ],
+    ["a wildcard beside other columns", "SELECT t.*, amt * 2 AS value FROM t"],
+  ])("keeps SQL with %s as written, in a table of its own", (_, sql) => {
+    const flat = legacy(
+      "flat",
+      "SELECT user_id, ts AS timestamp, amt AS value FROM t",
+    );
+    const { groups, errors } = convert([
+      legacy("m1", sql),
+      flat,
+      legacy("m2", sql, { aggregation: "MAX(value)" }),
+    ]);
+    expect(errors).toEqual([]);
+    expect(
+      groups.map((g) => [
+        g.factTable.sql,
+        g.metrics.map((m) => [m.numerator.column, m.numerator.aggregation]),
+      ]),
+    ).toEqual([
+      [
+        sql,
+        [
+          ["value", "sum"],
+          ["value", "max"],
+        ],
+      ],
+      [
+        "SELECT \n  user_id,\n  ts AS timestamp,\n  amt\nFROM t",
+        [["amt", "sum"]],
+      ],
+    ]);
+    expect(groups[0].factTable.columns?.map((c) => c.column).sort()).toEqual([
+      "timestamp",
+      "user_id",
+      "value",
+    ]);
+    // A later run finds the table it made
+    const again = groupLegacyMetricsIntoFactTables([legacy("m3", sql)], {
+      ...options(),
+      existingFactTables: [
+        { id: "ft_existing", sql, userIdTypes: ["user_id"] },
+      ],
+    });
+    expect(again.groups.map((g) => g.factTable.id)).toEqual(["ft_existing"]);
+  });
+
+  it("still rejects SQL kept as written that does not name what the metric reads", () => {
+    const { errors } = convert([
+      legacy(
+        "m1",
+        "SELECT user_id, DATE(ts) AS timestamp, MIN(amt) FROM t GROUP BY 1, 2",
+      ),
+      legacy("m2", "SELECT user_id, MIN(ts) FROM t GROUP BY 1", {
+        type: "binomial",
+      }),
+    ]);
+    expect(errors).toEqual([
+      { metricId: "m1", error: "SQL does not select a value column" },
+      { metricId: "m2", error: "SQL does not select a timestamp column" },
+    ]);
+  });
+
+  it("ignores the value a binomial metric's SQL aggregates", () => {
+    const { groups, errors } = convert([
+      legacy(
+        "cnt",
+        "SELECT user_id, DATE(ts) AS timestamp, COUNT(order_id) AS value FROM t GROUP BY 1, 2",
+        { type: "binomial" },
+      ),
+      legacy(
+        "max",
+        "SELECT user_id, DATE(ts) AS timestamp, MAX(amt) AS value FROM t GROUP BY 1, 2",
+        { type: "binomial" },
+      ),
+    ]);
+    expect(errors).toEqual([]);
+    // Any row converts the user, so neither needs a filter or its own table
+    expect(groups.map((g) => g.factTable.sql)).toEqual([
+      "SELECT \n  user_id,\n  date(ts) AS timestamp\nFROM t",
+    ]);
+    expect(groups[0].metrics.map((m) => m.numerator)).toEqual([
+      { factTableId: "ft_1", column: "$$distinctUsers", rowFilters: [] },
+      { factTableId: "ft_1", column: "$$distinctUsers", rowFilters: [] },
+    ]);
   });
 
   it("drops the statement terminator from SQL kept verbatim", () => {

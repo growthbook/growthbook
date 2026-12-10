@@ -205,14 +205,48 @@ describe("parseSelectSQL", () => {
         { operator: "=", column: "d", values: ["3"] },
       ]);
     });
-    it("keeps OR predicates as opaque SQL", () => {
+    it("says what a lone ordering comparison puts in order", () => {
+      const order = (w: string) =>
+        pg(`SELECT x FROM t WHERE ${w}`).where?.map((c) => c.order);
+      expect(
+        order("a >= f(1) AND 2 > b AND lower(c) BETWEEN 'x' AND 'y'"),
+      ).toEqual([
+        [{ low: "f(1)", high: "a" }],
+        [{ low: "b", high: "2" }],
+        [
+          { low: "'x'", high: "lower(c)" },
+          { low: "lower(c)", high: "'y'" },
+        ],
+      ]);
+      // More than an ordering comparison, whatever it holds
+      expect(
+        order(
+          "a = 1 AND NOT b > 1 AND c NOT BETWEEN 1 AND 2 AND (d > 1) = true AND e IN (SELECT e FROM u WHERE f > 1) AND g > 1 OR h > 1",
+        ),
+      ).toEqual([undefined]);
+      expect(
+        order(
+          "a = 1 AND NOT b > 1 AND c NOT BETWEEN 1 AND 2 AND (d > 1) = true AND e IN (SELECT e FROM u WHERE f > 1)",
+        ),
+      ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    });
+    it("gives the conditions on each side of an OR", () => {
+      const [condition] =
+        pg("SELECT x FROM t WHERE ((a > 1) AND (b < 2)) OR ((c = 3))").where ??
+        [];
+      expect(condition.anyOf?.map((side) => side.map((c) => c.sql))).toEqual([
+        ["a > 1", "b < 2"],
+        ["c = 3"],
+      ]);
+      expect(
+        pg("SELECT x FROM t WHERE a > 1").where?.[0].anyOf,
+      ).toBeUndefined();
+    });
+    it("keeps OR predicates as opaque SQL, except equalities on one column", () => {
       expect(
         where("(a = 'x' OR a = 'y' OR a IN ('z', 'w')) AND b = 1"),
       ).toEqual([
-        {
-          operator: "sql_expr",
-          values: ["a = 'x' OR a = 'y' OR a IN ('z', 'w')"],
-        },
+        { operator: "in", column: "a", values: ["x", "y", "z", "w"] },
         { operator: "=", column: "b", values: ["1"] },
       ]);
       expect(where("a = 'x' OR b = 'y'")).toEqual([
@@ -759,7 +793,12 @@ describe("parseSelectSQL edge cases", () => {
       "snowflake",
     );
     expect(r.select).toEqual([{ expr: "a:b.c::string", alias: "x" }]);
-    expect(r.where).toEqual([{ sql: "a:b = 'y'" }]);
+    expect(r.where).toEqual([
+      {
+        sql: "a:b = 'y'",
+        comparison: { column: "a:b", before: "", after: "= 'y'" },
+      },
+    ]);
     expect(() => pg("SELECT a:b FROM t")).toThrow(SqlParseError);
   });
   it("normalizes array subscripts without spaces", () => {
@@ -811,7 +850,17 @@ describe("parseSelectSQL never re-spaces SQL into something else", () => {
     expect(
       parseSelectSQL("SELECT x FROM t WHERE a > 1e5 AND b = 0x10", "mysql")
         .where,
-    ).toEqual([{ sql: "a > 1e5" }, { sql: "b = 0x10" }]);
+    ).toEqual([
+      {
+        sql: "a > 1e5",
+        comparison: { column: "a", before: "", after: "> 1e5" },
+        order: [{ low: "1e5", high: "a" }],
+      },
+      {
+        sql: "b = 0x10",
+        comparison: { column: "b", before: "", after: "= 0x10" },
+      },
+    ]);
   });
   it("treats CASE ... END as nested", () => {
     const r = pg(
@@ -821,7 +870,14 @@ describe("parseSelectSQL never re-spaces SQL into something else", () => {
       { expr: "CASE WHEN a = 1 THEN x AS y END", alias: "v" },
     ]);
     expect(r.where).toEqual([
-      { sql: "CASE WHEN a = 1 AND b = 2 THEN 1 ELSE 0 END = 1" },
+      {
+        sql: "CASE WHEN a = 1 AND b = 2 THEN 1 ELSE 0 END = 1",
+        comparison: {
+          column: "CASE WHEN a = 1 AND b = 2 THEN 1 ELSE 0 END",
+          before: "",
+          after: "= 1",
+        },
+      },
       { sql: "c = 3", filter: { operator: "=", column: "c", values: ["3"] } },
     ]);
     expect(() => pg("SELECT CASE WHEN a THEN 1 FROM t")).toThrow(
@@ -879,7 +935,16 @@ describe("parseSelectSQL never re-spaces SQL into something else", () => {
     expect(r.select).toEqual([
       { expr: "Payload:eventType::string", alias: "kind" },
     ]);
-    expect(r.where).toEqual([{ sql: "Payload:Items[0].productId = 'x'" }]);
+    expect(r.where).toEqual([
+      {
+        sql: "Payload:Items[0].productId = 'x'",
+        comparison: {
+          column: "Payload:Items[0].productId",
+          before: "",
+          after: "= 'x'",
+        },
+      },
+    ]);
     expect(
       parseSelectSQL("SELECT raw:owner.Name AS n FROM t", "databricks")
         .select[0].expr,
@@ -952,7 +1017,10 @@ describe("parseSelectSQL accepts", () => {
   });
   it("escape and raw string prefixes as opaque text", () => {
     expect(pg("SELECT x FROM t WHERE a = E'it\\'s' AND b = 1").where).toEqual([
-      { sql: "a = E'it\\'s'" },
+      {
+        sql: "a = E'it\\'s'",
+        comparison: { column: "a", before: "", after: "= E'it\\'s'" },
+      },
       { sql: "b = 1", filter: { operator: "=", column: "b", values: ["1"] } },
     ]);
     expect(
@@ -960,7 +1028,16 @@ describe("parseSelectSQL accepts", () => {
         'SELECT x FROM t WHERE REGEXP_CONTAINS(a, r"\\d+")',
         "bigquery",
       ).where,
-    ).toEqual([{ sql: 'regexp_contains(a, r"\\d+")' }]);
+    ).toEqual([
+      {
+        sql: 'regexp_contains(a, r"\\d+")',
+        comparison: {
+          column: "a",
+          before: "regexp_contains(",
+          after: ', r"\\d+")',
+        },
+      },
+    ]);
   });
   it("SQL Server bracket identifiers, without folding case", () => {
     const r = parseSelectSQL(
@@ -1039,8 +1116,26 @@ describe("parseSelectSQL filters and aliases", () => {
       { column: "o.ts", before: "'2024-01-15' <", after: "" },
       { column: "a", before: "", after: "NOT LIKE 'x%'" },
       { column: "a", before: "", after: "LIKE 'x_y%'" },
-      undefined,
+      { column: "a", before: "lower(", after: ") = 'x'" },
     ]);
+    // The one column it reads, however deep; else the expression it compares
+    expect(
+      parts(
+        "NOT starts_with(o.a, 'x') AND a ->> 'k' = 'v' AND coalesce(a, b) = 'x' AND CAST(a AS text) = 'x'",
+      ),
+    ).toEqual([
+      { column: "o.a", before: "NOT starts_with(", after: ", 'x')" },
+      { column: "a", before: "", after: "->> 'k' = 'v'" },
+      { column: "coalesce(a, b)", before: "", after: "= 'x'" },
+      { column: "CAST(a AS text)", before: "", after: "= 'x'" },
+    ]);
+    // Two columns, a unit or a subquery: nothing to select that is sure to
+    // mean the same
+    expect(
+      parts(
+        "a = b AND ts >= now() - INTERVAL '7 days' AND a IN (SELECT id FROM u) AND EXISTS (SELECT 1 FROM u WHERE u.id = a)",
+      ),
+    ).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it("reads a one-value IN as an equality", () => {

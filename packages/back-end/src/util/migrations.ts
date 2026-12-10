@@ -90,6 +90,10 @@ export function upgradeMetricDoc(doc: LegacyMetricInterface): MetricInterface {
     newDoc.queries = [];
   }
 
+  // Documents from before these fields existed leave them out
+  newDoc.description ??= "";
+  newDoc.inverse ??= false;
+
   if (doc.windowSettings === undefined) {
     if (doc.conversionDelayHours == null && doc.earlyStart) {
       newDoc.windowSettings = {

@@ -540,12 +540,6 @@ export default function MigrateLegacyMetricsPage() {
                             <Box asChild mb="0">
                               <ul>
                                 <li>
-                                  In legacy ratio metrics, the numerator only
-                                  included users who first converted on the
-                                  denominator. Now they calculate numerator and
-                                  denominator independently.
-                                </li>
-                                <li>
                                   Legacy funnel metrics reported the conversion
                                   rate from the previous step. This introduced
                                   bias to the results. Now they report the

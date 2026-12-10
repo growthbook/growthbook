@@ -663,6 +663,20 @@ describe("Metric Migration", () => {
     expect(upgradeMetricDoc(baseMetric).runStarted).toBe(null);
   });
 
+  it("fills in description and inverse when the doc has neither", () => {
+    const doc = {
+      id: "m",
+      type: "binomial",
+    } as unknown as LegacyMetricInterface;
+    expect(upgradeMetricDoc(doc)).toMatchObject({
+      description: "",
+      inverse: false,
+    });
+    expect(
+      upgradeMetricDoc({ ...doc, description: "d", inverse: true }),
+    ).toMatchObject({ description: "d", inverse: true });
+  });
+
   it("fills in queries when the doc has none", () => {
     const baseMetric: LegacyMetricInterface = {
       datasource: "",
