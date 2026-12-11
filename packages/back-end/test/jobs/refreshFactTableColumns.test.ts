@@ -1,4 +1,5 @@
 import Agenda from "agenda";
+import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import addRefreshFactTableColumnsJob, {
   queueFactTableColumnsRefresh,
@@ -62,7 +63,13 @@ describe("the weekly fact table refresh sweep", () => {
   it("keeps one sweep when another instance inserted it too", async () => {
     await addRefreshFactTableColumnsJob(agenda);
     const [sweep] = await sweepJobs();
-    await agenda._collection.insertOne({ ...sweep, _id: undefined });
+    // A later id; ids made in the same second don't sort by creation
+    await agenda._collection.insertOne({
+      ...sweep,
+      _id: ObjectId.createFromTime(
+        sweep._id.getTimestamp().getTime() / 1000 + 1,
+      ),
+    });
 
     await addRefreshFactTableColumnsJob(agenda);
 
