@@ -468,13 +468,6 @@ export function ArchetypeValueDisplay({
       ) : (
         <Text color="text-low">disabled</Text>
       )}
-      {brief && !showDetails && (
-        <div>
-          <Text size="sm" color="text-mid">
-            {brief}
-          </Text>
-        </div>
-      )}
       {showDetails ? (
         <Box
           mt="2"
@@ -488,17 +481,24 @@ export function ArchetypeValueDisplay({
           {details}
         </Box>
       ) : (
-        <div className={styles.revealOnCellHover}>
-          <Popover
-            side="bottom"
-            align="start"
-            triggerAsChild
-            trigger={<Link size="sm">Details</Link>}
-            content={
-              <Box style={{ maxWidth: "min(92vw, 360px)" }}>{details}</Box>
-            }
-          />
-        </div>
+        <Flex align="center" gapX="3" gapY="1" wrap="wrap">
+          {brief && (
+            <Text size="sm" color="text-mid">
+              {brief}
+            </Text>
+          )}
+          <span className={styles.revealOnCellHover}>
+            <Popover
+              side="bottom"
+              align="start"
+              triggerAsChild
+              trigger={<Link size="sm">Details</Link>}
+              content={
+                <Box style={{ maxWidth: "min(92vw, 360px)" }}>{details}</Box>
+              }
+            />
+          </span>
+        </Flex>
       )}
     </div>
   );
