@@ -442,8 +442,32 @@ $pinned-hover-tints:
     isolation: isolate;
     // A scrollbar that takes room isn't clipped to the box's rounded corners,
     // so its track would square them off. With no track, only the thumb
-    // shows, on the box's own surface.
-    scrollbar-color: var(--gray-a8) transparent;
+    // shows, on the box's own surface, and the vertical one starts below the
+    // sticky header instead of running over it.
+    &::-webkit-scrollbar {
+      width: var(--space-2);
+      height: var(--space-2);
+    }
+
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-track:vertical {
+      margin-top: var(--table-header-height, 0px);
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: var(--radius-full);
+      background: var(--gray-a8) padding-box;
+    }
+
+    // Chrome skips the styles above when this is set, so only without them.
+    @supports not selector(::-webkit-scrollbar) {
+      scrollbar-color: var(--gray-a8) transparent;
+    }
     background-color: var(--color-panel-solid);
 
     &::before {

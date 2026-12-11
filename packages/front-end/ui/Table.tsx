@@ -189,6 +189,10 @@ export default function Table({
         "--table-box-height",
         `${wrapper.getBoundingClientRect().height}px`,
       );
+      wrapper.style.setProperty(
+        "--table-header-height",
+        `${wrapper.querySelector("thead")?.offsetHeight ?? 0}px`,
+      );
       flagHiddenEdges();
     };
     measure();
@@ -204,6 +208,7 @@ export default function Table({
       wrapper.removeAttribute("data-more-end");
       wrapper.style.removeProperty("--table-scroll-height");
       wrapper.style.removeProperty("--table-box-height");
+      wrapper.style.removeProperty("--table-header-height");
     };
   }, [isScrollBox]);
 
