@@ -207,6 +207,23 @@ describe("GET /subscription/billing-address-status", () => {
     });
   });
 
+  it("lets a later check retry after a license server call hangs", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+    try {
+      mockGetCustomerData.mockReturnValue(new Promise(() => {}));
+      const stuck = getStatus("u_collaborator");
+      await jest.advanceTimersByTimeAsync(10 * 1000);
+      expect((await stuck).status).toBe(500);
+    } finally {
+      jest.useRealTimers();
+    }
+
+    mockGetCustomerData.mockResolvedValue({ address: null, taxConfig: {} });
+    expect((await getStatus("u_collaborator")).body).toEqual({
+      needsBillingAddress: true,
+    });
+  });
+
   it("keeps license server errors out of the response", async () => {
     mockGetCustomerData.mockRejectedValue(
       new Error("No license or customer id found"),

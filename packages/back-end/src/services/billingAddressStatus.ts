@@ -19,6 +19,21 @@ const cache = new Map<
 >();
 const inFlight = new Map<string, Promise<boolean>>();
 
+// The license server call has no timeout of its own, and a lookup that never
+// settles would hold its inFlight entry and block every later check
+const LOOKUP_TIMEOUT_MS = 10 * 1000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Timed out checking the billing address")),
+      ms,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 export async function orgNeedsBillingAddress(org: {
   id: string;
   licenseKey?: string;
@@ -37,9 +52,10 @@ export async function orgNeedsBillingAddress(org: {
   const pending = inFlight.get(org.id);
   if (pending) return pending;
 
-  const lookup = getCustomerDataFromServer(org.id).then(
-    ({ address }) => !hasUsableBillingAddress(address),
-  );
+  const lookup = withTimeout(
+    getCustomerDataFromServer(org.id),
+    LOOKUP_TIMEOUT_MS,
+  ).then(({ address }) => !hasUsableBillingAddress(address));
   inFlight.set(org.id, lookup);
   try {
     const needsBillingAddress = await lookup;
