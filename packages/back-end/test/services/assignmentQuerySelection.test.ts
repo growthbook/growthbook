@@ -1,5 +1,11 @@
 import { DataSourceInterface } from "shared/types/datasource";
+import type {
+  FeatureRule,
+  RampStartAction,
+  RampTemplateMonitoringConfig,
+} from "shared/validators";
 import {
+  getTemplateMonitoringConfigForRule,
   loadChangedAssignmentQuerySelection,
   resolveApiMonitoringConfig,
   resolveAssignmentQueryIdentifier,
@@ -224,5 +230,54 @@ describe("resolveApiMonitoringConfig", () => {
     ).rejects.toThrow(
       'no longer declares its default identifier type "user_id". Set exposureQuery.identifierType to choose one.',
     );
+  });
+});
+
+describe("getTemplateMonitoringConfigForRule", () => {
+  const linked = {
+    ...datasource,
+    settings: {
+      ...datasource.settings,
+      userIdTypes: [
+        { userIdType: "user_id", attributes: ["company"] },
+        { userIdType: "anonymous_id", attributes: ["id"] },
+      ],
+    },
+  } as unknown as DataSourceInterface;
+  const context = {
+    foreignRefs: { datasource: new Map([[linked.id, linked]]) },
+    populateForeignRefs: jest.fn(async () => undefined),
+  } as unknown as ReqContext;
+  const template = {
+    datasourceId: "ds_1",
+    exposureQueryId: "eq_2",
+    exposureQueryIdentifierType: "user_id",
+    guardrailMetricIds: [],
+    identifierFromHashAttribute: true,
+  } as unknown as RampTemplateMonitoringConfig;
+  const rule = {
+    id: "fr_1",
+    type: "rollout",
+    hashAttribute: "company",
+  } as unknown as FeatureRule;
+
+  it("resolves from the hash attribute the start actions set", async () => {
+    const startActions = [
+      {
+        targetType: "feature-rule",
+        targetId: "t_1",
+        patch: { ruleId: "fr_1", hashAttribute: "id" },
+      },
+    ] as RampStartAction[];
+    expect(
+      await getTemplateMonitoringConfigForRule(context, template, {
+        project: undefined,
+        rule,
+        startActions,
+      }),
+    ).toMatchObject({
+      exposureQueryId: "eq_1",
+      exposureQueryIdentifierType: "anonymous_id",
+    });
   });
 });

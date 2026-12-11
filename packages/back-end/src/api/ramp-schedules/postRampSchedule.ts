@@ -496,7 +496,11 @@ export const postRampSchedule = createApiRequestHandler(
         (await getTemplateMonitoringConfigForRule(
           req.context,
           template?.monitoringConfig,
-          { project: feature?.project, rule: targetRule },
+          {
+            project: feature?.project,
+            rule: targetRule,
+            startActions: normalizedPlan.startActions,
+          },
         )) ??
         null,
     ),

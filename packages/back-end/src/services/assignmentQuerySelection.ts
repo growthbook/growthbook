@@ -10,6 +10,7 @@ import type {
   ApiAssignmentQueryRefInput,
   FeatureRule,
   RampMonitoringConfig,
+  RampStartAction,
   RampTemplateMonitoringConfig,
 } from "shared/validators";
 import {
@@ -242,16 +243,25 @@ export async function getTemplateMonitoringConfigForRule(
   {
     project,
     rule,
-  }: { project: string | undefined; rule: FeatureRule | undefined },
+    startActions,
+  }: {
+    project: string | undefined;
+    rule: FeatureRule | undefined;
+    startActions: RampStartAction[] | undefined;
+  },
 ): Promise<RampMonitoringConfig | undefined> {
   if (!config) return undefined;
   if (config.identifierFromHashAttribute) {
     await context.populateForeignRefs({ datasource: [config.datasourceId] });
   }
+  // The ramp buckets on the attribute its start actions set, if any.
+  const startHashAttribute = startActions?.find((a) => a.patch.hashAttribute)
+    ?.patch.hashAttribute;
   return resolveTemplateMonitoringConfig(config, {
     project,
     hashAttribute:
-      rule && "hashAttribute" in rule ? rule.hashAttribute : undefined,
+      startHashAttribute ??
+      (rule && "hashAttribute" in rule ? rule.hashAttribute : undefined),
     datasource: context.foreignRefs.datasource.get(config.datasourceId),
   });
 }
