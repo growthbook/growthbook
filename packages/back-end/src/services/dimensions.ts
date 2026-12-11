@@ -19,7 +19,6 @@ import {
   getLatestPhaseVariations,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
   inheritsDatasourceUnitDimensions,
-  precomputedDimensionsEnabled,
   parseDimensionId,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -701,12 +700,13 @@ export async function planSnapshotDimensions({
       })
     : [];
 
-  const enabledByOrg = precomputedDimensionsEnabled(context.org.settings);
+  const disabledByOrg = context.org.settings?.disablePrecomputedDimensions;
   const precomputesBreakdowns =
     snapshotType === "standard" &&
     experiment.type !== "multi-armed-bandit" &&
     !dimension;
-  const precomputesExposureBreakdowns = precomputesBreakdowns && enabledByOrg;
+  const precomputesExposureBreakdowns =
+    precomputesBreakdowns && disabledByOrg === false;
   const isClusterExperiment =
     !!experiment.isClusterExperiment && !!experiment.clusterSubUnitIdentifier;
 
@@ -780,7 +780,7 @@ export async function planSnapshotDimensions({
       break;
     case "incremental-full":
     case "incremental-update":
-      postStratifies = enabledByOrg;
+      postStratifies = disabledByOrg !== true;
       unitsQuery = availableExposureDimensions.map((d) => ({
         id: d.id,
         slices: null,

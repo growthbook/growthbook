@@ -26,7 +26,6 @@ import {
 import { getSnapshotDataAsOfDate } from "./new-metrics-update";
 import { isPValueCorrected } from "./results/enrich";
 import { getLatestPhaseVariations } from "./variations";
-import { precomputedDimensionsEnabled } from "./dimension-settings";
 
 export const EXPERIMENT_OUTDATED_REASON_LABELS = {
   activationMetric: "Activation metric changed",
@@ -427,7 +426,7 @@ export function getResultsOutdatedReasons({
   // Mirrors the back-end, which stores it as off for cluster experiments.
   const experimentPostStratificationEnabled =
     !features.postStratification ||
-    !precomputedDimensionsEnabled(org) ||
+    org.disablePrecomputedDimensions ||
     getClusterSubUnit(exp)
       ? false
       : (exp.postStratificationEnabled ??

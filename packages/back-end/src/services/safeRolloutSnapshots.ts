@@ -25,7 +25,6 @@ import {
   isBinomialMetric,
   isFactMetric,
   parseSliceMetricId,
-  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { getSafeRolloutSRMValue } from "shared/health";
 import {
@@ -275,7 +274,7 @@ export function getDefaultExperimentAnalysisSettingsForSafeRollout(
         : (organization.settings?.regressionAdjustmentEnabled ?? false)),
     postStratificationEnabled:
       hasPostStratificationFeature &&
-      precomputedDimensionsEnabled(organization.settings) &&
+      !organization.settings?.disablePrecomputedDimensions &&
       (organization.settings?.postStratificationEnabled ??
         DEFAULT_POST_STRATIFICATION_ENABLED),
     sequentialTesting:
