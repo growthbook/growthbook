@@ -1341,11 +1341,6 @@ export async function getDimensionValues(
           values: metadata?.specifiedSlices ?? [],
           traffic: applied ? getColumnTraffic(applied, c) : null,
           pendingTraffic: pending ? getColumnTraffic(pending, c) : null,
-          runId:
-            !metadata?.customSlices &&
-            applied?.results.some((r) => r.dimension === c)
-              ? applied.id
-              : null,
         };
       }),
     };
@@ -1825,7 +1820,6 @@ export function toDimensionSettingsApiInterface(
                   key,
                 ),
                 valuesSource: entry?.mode ?? "topValues",
-                runId: entry?.runId ?? null,
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
               };

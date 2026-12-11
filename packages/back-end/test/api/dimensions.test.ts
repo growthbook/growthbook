@@ -590,13 +590,6 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     const latest = await api.post(settingsPath, topValues());
     expect(latest.status).toBe(200);
-    const runIdOf = (column: string) =>
-      latest.body.dimensionSettings.dimensions.find(
-        (d: { column?: string }) => d.column === column,
-      ).assignmentQueries[0].runId;
-    expect(runIdOf("browser")).toBe("dimslice_done");
-    // The refresh has no device results, so device's values are older
-    expect(runIdOf("device")).toBeNull();
     const saved = await storedSettings();
     expect(saved?.queries.exposure[0].dimensionSlicesId).toBe("dimslice_done");
     expect(savedBrowserValues(saved)).toEqual(["chrome", "safari"]);

@@ -80792,15 +80792,6 @@ components:
                           description: >-
                             `topValues`: the most common values from a refresh.
                             `custom`: a list someone set
-                        runId:
-                          description: >-
-                            Read-only. For `topValues`, the refresh the values
-                            came from. Null when the saved refresh didn't return
-                            this column, so the values are older, or when
-                            there's none. Always null for `custom`
-                          type:
-                            - string
-                            - 'null'
                         values:
                           type: array
                           items:
@@ -80835,7 +80826,6 @@ components:
                         - id
                         - postStratified
                         - valuesSource
-                        - runId
                         - values
                         - traffic
                       additionalProperties: false
