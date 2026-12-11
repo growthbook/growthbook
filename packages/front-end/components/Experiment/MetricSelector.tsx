@@ -80,7 +80,7 @@ const MetricSelector: FC<
     getFactTableById,
     getDatasourceById,
   } = useDefinitions();
-  const { usage } = useMetricUsage();
+  const { enabled: usageSortEnabled, usage } = useMetricUsage();
 
   // Keep an archived selection as an option so it still displays.
   const selectedId = selectProps.value;
@@ -166,8 +166,8 @@ const MetricSelector: FC<
   ].filter((m) => (filterMetrics ? filterMetrics(m) : true));
 
   // A caller's own order wins over official, then most used, then by name.
-  options.sort(sortMetrics ?? compareMetricOptions(usage));
-  selectProps.sort = false;
+  const presorted = !!sortMetrics || usageSortEnabled;
+  if (presorted) options.sort(sortMetrics ?? compareMetricOptions(usage));
 
   const filteredOptions = options
     .filter((m) => !availableIds || availableIds.includes(m.id))
@@ -200,6 +200,7 @@ const MetricSelector: FC<
       size="legacy"
       placeholder={placeholder ?? "Select metric..."}
       {...selectProps}
+      sort={presorted ? false : selectProps.sort}
       options={filteredOptions.map((m) => {
         return {
           value: m.id,

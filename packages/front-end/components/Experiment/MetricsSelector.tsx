@@ -510,11 +510,15 @@ const MetricsSelector: FC<{
     requireDatasource,
   ]);
 
-  const { usage } = useMetricUsage();
+  const { enabled: usageSortEnabled, usage } = useMetricUsage();
   // Official first, then most used, then by name. Re-sorts once usage loads.
+  // Without usage sorting the select fields sort by name themselves.
   const sortedOptions = useMemo(
-    () => [...filteredOptions].sort(compareMetricOptions(usage)),
-    [filteredOptions, usage],
+    () =>
+      usageSortEnabled
+        ? [...filteredOptions].sort(compareMetricOptions(usage))
+        : filteredOptions,
+    [filteredOptions, usage, usageSortEnabled],
   );
 
   // O(1) lookup map for filteredOptions by id
@@ -623,12 +627,14 @@ const MetricsSelector: FC<{
             ? option.disabledReason
             : option.description,
       });
+      // Official first within each level (usage is null when not sorting by it).
       const byLevel = (clusterLevel: boolean) =>
-        sortedOptions
+        filteredOptions
           .filter(
             (option) =>
               !option.isGroup && !!option.clusterLevel === clusterLevel,
           )
+          .sort(compareMetricOptions(usage))
           .map(toSingleValue);
       // A metric group can mix levels, so groups get their own heading.
       const metricGroupOptions = sortedOptions
@@ -706,7 +712,14 @@ const MetricsSelector: FC<{
         tooltip: tooltipText,
       };
     });
-  }, [sortedOptions, groupOptions, clusterIdType, userIdType]);
+  }, [
+    filteredOptions,
+    sortedOptions,
+    usage,
+    groupOptions,
+    clusterIdType,
+    userIdType,
+  ]);
 
   const formatClusterGroupLabel = useCallback(
     ({ label }: GroupedValue) =>
@@ -843,8 +856,10 @@ const MetricsSelector: FC<{
           ? formatClusterGroupLabel
           : undefined
       }
-      // Options are already ordered: official, then most used, then by name.
-      sortOptions={false}
+      // Usage-sorted and per-level options are already ordered.
+      sortOptions={
+        !usageSortEnabled && !(groupOptions && clusterIdType && userIdType)
+      }
       // The card describes the chip, so its tooltip would only cover it.
       valueTooltips={!metricOverrides}
       customStyles={
@@ -932,7 +947,7 @@ const MetricsSelector: FC<{
       autoFocus={autoFocus}
       isOptionDisabled={isOptionDisabled}
       formatOptionLabel={singleFormatOptionLabel}
-      sort={false}
+      sort={!usageSortEnabled}
       disabled={selectorDisabled}
       helpText={helpText}
     />
