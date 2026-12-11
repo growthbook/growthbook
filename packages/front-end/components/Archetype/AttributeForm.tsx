@@ -27,8 +27,6 @@ export interface Props {
   archetypeId?: string;
   jsonCTA?: string;
   useJSONButton?: boolean;
-  headerContent?: React.ReactNode;
-  title?: React.ReactNode;
   // Below the form, in both views.
   footer?: React.ReactNode;
   // Folds the form under its header, which then opens and shuts it.
@@ -41,8 +39,6 @@ export default function AttributeForm({
   archetypeId,
   jsonCTA = "Test Attributes",
   useJSONButton = true,
-  headerContent,
-  title = "Attributes",
   footer,
   collapsible,
 }: Props) {
@@ -275,21 +271,6 @@ export default function AttributeForm({
     );
   };
 
-  const switchTab = (v: "simple" | "adv") => {
-    setActiveTab(v);
-    if (v === "adv") {
-      try {
-        const parsed = JSON.parse(jsonAttributes);
-        setFormValues(parsed);
-        onChange(parsed);
-      } catch (e) {
-        setJsonErrors(e.message);
-      }
-    } else {
-      updateFormValues(true);
-    }
-  };
-
   const applyJson = (text: string) => {
     try {
       const parsed = JSON.parse(text);
@@ -300,7 +281,13 @@ export default function AttributeForm({
     }
   };
 
-  const open = collapsible ? collapsible.open : true;
+  const switchTab = (v: "simple" | "adv") => {
+    setActiveTab(v);
+    if (v === "adv") applyJson(jsonAttributes);
+    else updateFormValues(true);
+  };
+
+  const open = collapsible?.open ?? true;
   // Values too, so a switch left off reads as "false" rather than as a
   // field someone picked.
   const setValues = Object.entries(attributeValues)
@@ -318,7 +305,6 @@ export default function AttributeForm({
 
   const body = (
     <>
-      {headerContent && <Box mb="4">{headerContent}</Box>}
       {activeTab === "simple" ? (
         <div className={styles.attributeBox}>
           <ScrollArea
@@ -380,11 +366,11 @@ export default function AttributeForm({
             caret="start"
           >
             <Text size="md" weight="medium">
-              {open ? title : "Edit attributes"}
+              {open ? "Attributes" : "Edit attributes"}
             </Text>
           </CollapseTrigger>
         ) : (
-          title
+          "Attributes"
         )
       }
       actions={

@@ -218,6 +218,10 @@ export const SimulateFeatureValues: FC<{
 
   const showEnvDropdown = true;
   const numColumns = showEnvDropdown ? 3 : environments.length + 2;
+  const shownEnvIds =
+    selectedEnvironment !== "all"
+      ? [selectedEnvironment]
+      : environments.slice(0, maxEnvironments).map((en) => en.id);
   const environmentOptions = [
     ...environments.map((e) => {
       return { label: e.id, value: e.id };
@@ -285,10 +289,7 @@ export const SimulateFeatureValues: FC<{
                 <SortableTableColumnHeader field="tags">
                   Tags
                 </SortableTableColumnHeader>
-                {(selectedEnvironment !== "all"
-                  ? [selectedEnvironment]
-                  : environments.slice(0, maxEnvironments).map((en) => en.id)
-                ).map((env) => (
+                {shownEnvIds.map((env) => (
                   <TableColumnHeader
                     key={env + "head"}
                     style={{ minWidth: 130 }}
@@ -307,10 +308,7 @@ export const SimulateFeatureValues: FC<{
                   <TableCell>
                     <SortedTags tags={feature?.tags || []} useFlex />
                   </TableCell>
-                  {(selectedEnvironment !== "all"
-                    ? [selectedEnvironment]
-                    : environments.slice(0, maxEnvironments).map((en) => en.id)
-                  ).map((env) => {
+                  {shownEnvIds.map((env) => {
                     const res = featureResultsMap.get(feature.id + env);
                     return (
                       <TableCell key={feature.id + env + "row"}>

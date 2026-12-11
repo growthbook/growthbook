@@ -1,7 +1,6 @@
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PopulationDataInterface } from "shared/types/population-data";
 import { useEffect, useState } from "react";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import Field from "@/components/Forms/Field";
 import {
   postPopulationData,
@@ -14,7 +13,11 @@ import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
 import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -251,16 +254,10 @@ const PopulationDataQueryInput = ({
             )}
             <DropdownMenu
               trigger={
-                <IconButton
+                <MoreMenuTrigger
                   type="button"
-                  variant="ghost"
-                  color="gray"
-                  radius="full"
-                  size="2"
-                  highContrast
-                >
-                  <BsThreeDotsVertical size={18} />
-                </IconButton>
+                  label="Population data actions"
+                />
               }
               open={dropdownOpen}
               onOpenChange={(o) => {

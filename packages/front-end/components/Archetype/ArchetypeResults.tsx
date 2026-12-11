@@ -400,11 +400,7 @@ function AttributesPopover({
   return (
     // Off while the popover is open, so it can't show on top of it.
     <Tooltip content="View attributes" enabled={!open}>
-      <span
-        className={styles.revealOnHover}
-        data-open={open || undefined}
-        style={{ display: "inline-flex", flexShrink: 0 }}
-      >
+      <span className={styles.revealOnHover} data-open={open || undefined}>
         <Popover
           open={open}
           onOpenChange={setOpen}

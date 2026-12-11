@@ -77,6 +77,7 @@ import {
 } from "@/components/ResizablePanels";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import {
   ExpandableDiff,
   RevisionCompareLabel,
@@ -948,12 +949,10 @@ export default function CompareRevisionsModal({
       size="fill"
       flushBody
     >
-      {/* On a phone the revision list stacks above the diff. Either way the
-          handle between them resizes both. */}
       <PanelGroup
         key={phone ? "vertical" : "horizontal"}
         direction={phone ? "vertical" : "horizontal"}
-        className={styles.phoneScale}
+        className={phoneScale.phoneScale}
         style={{ flex: 1, minHeight: 0 }}
       >
         <Panel

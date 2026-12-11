@@ -1,7 +1,8 @@
 import { cloneElement, isValidElement, ReactNode, useRef } from "react";
+import clsx from "clsx";
 import { Dialog, VisuallyHidden } from "@radix-ui/themes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
-import Button from "@/ui/Button";
+import Button, { Props as ButtonProps } from "@/ui/Button";
 import styles from "./BottomSheet.module.scss";
 
 // A dialog across the bottom of a phone's screen, over a dimmed page. It rises
@@ -29,20 +30,15 @@ export default function BottomSheet({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {/* @/ui/Button prevents the default by default, which would stop the
           trigger opening the sheet. */}
-      {isValidElement(trigger) ? (
+      {isValidElement<ButtonProps>(trigger) ? (
         <Dialog.Trigger>
           {trigger.type === Button
-            ? cloneElement(trigger, { preventDefault: false } as Record<
-                string,
-                unknown
-              >)
+            ? cloneElement(trigger, { preventDefault: false })
             : trigger}
         </Dialog.Trigger>
       ) : null}
       <Dialog.Content
-        className={
-          side === "left" ? `${styles.sheet} ${styles.left}` : styles.sheet
-        }
+        className={clsx(styles.sheet, side === "left" && styles.left)}
         aria-describedby={undefined}
         ref={sheet}
         // The sheet itself, not a field whose keyboard would cover it, nor a

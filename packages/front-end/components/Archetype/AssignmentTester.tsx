@@ -39,7 +39,6 @@ import Table, {
 } from "@/ui/Table";
 import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Switch from "@/ui/Switch";
-import { coveragePercentFormatter } from "@/services/utils";
 
 export interface Props {
   feature: FeatureInterface;
@@ -173,7 +172,6 @@ export default function AssignmentTester({ feature, version, project }: Props) {
 
     const details = displayResults.map((tr) => {
       let matchedRule;
-      const debugLog: string[] = [];
       if (tr?.result?.ruleId && tr?.featureDefinition?.rules) {
         // SDK payloads strip env suffixes from rule ids (`stem__env` → `stem`)
         // for telemetry continuity, but the UI's feature-definition mirror
@@ -185,44 +183,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
             r.id === tr.result?.ruleId || stemRuleId(r.id || "") === lookupStem,
         );
       }
-      let matchedRuleName = "";
-      if (tr?.result?.source === "experiment") {
-        const expName =
-          tr.result?.experimentResult?.name ||
-          tr?.result?.experiment?.key ||
-          null;
-        matchedRuleName = "Experiment" + (expName ? " (" + expName + ")" : "");
-      } else if (tr?.result?.source === "force") {
-        matchedRuleName = "Forced";
-        if (matchedRule && matchedRule?.coverage) {
-          matchedRuleName =
-            "Rollout (" +
-            coveragePercentFormatter.format(matchedRule.coverage) +
-            ")";
-        }
-      } else if (tr?.result?.source === "defaultValue") {
-        matchedRuleName = "None - Returned Default Value";
-      }
-      if (tr?.log) {
-        tr.log.forEach((log, n) => {
-          const reason = log[0];
-          if (reason === "Skip rule because of condition") {
-            debugLog.push(
-              `Rule ${
-                n + 1
-              }: Skipped because user did not match the rule conditions`,
-            );
-          } else if (reason === "In experiment") {
-            debugLog.push(`Rule ${n + 1}: Included user in experiment rule`);
-          } else if (reason === "Use default value") {
-            debugLog.push(`No rules matched, using default value`);
-          } else {
-            debugLog.push(`Rule ${n + 1}: ${log[0]}`);
-          }
-        });
-      }
-
-      return { tr, matchedRule, matchedRuleName, debugLog };
+      return { tr, matchedRule };
     });
 
     return (

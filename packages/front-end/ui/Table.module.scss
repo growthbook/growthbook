@@ -660,8 +660,6 @@ $pinned-hover-tints:
   }
 }
 
-// Over that range the box scrolls up by its own height, and its header down
-// it by as much.
 @keyframes header-top-line {
   from {
     box-shadow: inset 0 -1px 0 0 var(--slate-a5, rgba(0, 9, 50, 0.12));
@@ -673,6 +671,8 @@ $pinned-hover-tints:
   }
 }
 
+// Over that range the box scrolls up by its own height, and its header down
+// it by as much.
 @keyframes header-follows-window {
   to {
     translate: 0 var(--table-box-height, 0px);

@@ -283,7 +283,7 @@ const HistoryTable: FC<{
   // Pages are cursor-linked, so a page past the next one is reached by
   // walking the cursors in between.
   const goToPage = async (page: number) => {
-    const id = ++walkId.current;
+    const walk = ++walkId.current;
     setWalkError(null);
     setWalking(page > cursors.length);
     let stack = cursors.slice(0, page);
@@ -297,16 +297,16 @@ const HistoryTable: FC<{
           const res = await apiCall<{ nextCursor?: string | null }>(
             pathFor(next),
           );
-          if (id !== walkId.current) return;
+          if (walk !== walkId.current) return;
           next = res.nextCursor ?? null;
         }
       } catch (e) {
-        if (id === walkId.current) {
+        if (walk === walkId.current) {
           setWalkError(e instanceof Error ? e.message : String(e));
         }
         return;
       } finally {
-        if (id === walkId.current) setWalking(false);
+        if (walk === walkId.current) setWalking(false);
       }
     }
     setCursors(stack);

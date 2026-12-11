@@ -116,10 +116,7 @@ export function DetailsPageTitleBar({
             mt="-3px"
             flexGrow={aside ? "0" : "1"}
             minWidth="0"
-            className={clsx(
-              "details-title",
-              onRename ? revealsQuickEdit : undefined,
-            )}
+            className={clsx("details-title", onRename && revealsQuickEdit)}
           >
             <EditableTitle
               key={renameTarget}

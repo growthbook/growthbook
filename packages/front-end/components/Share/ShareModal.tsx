@@ -929,9 +929,7 @@ const ShareModal = ({
       page={step === 0 ? "select" : "options"}
       setPage={(id) => setStep(id === "select" ? 0 : 1)}
       cta="Save"
-      submit={async () => {
-        await submitForm();
-      }}
+      submit={submitForm}
       pages={[
         {
           id: "select",

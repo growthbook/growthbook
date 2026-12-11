@@ -1146,9 +1146,7 @@ export default function ResultsTable({
         >
           <div
             ref={tableContainerRef}
-            className={clsx("experiment-results-wrapper", {
-              overflowing,
-            })}
+            className={clsx("experiment-results-wrapper", { overflowing })}
           >
             <div className="w-100" style={{ minWidth: 700 }}>
               <table id="main-results" className="experiment-results table-sm">

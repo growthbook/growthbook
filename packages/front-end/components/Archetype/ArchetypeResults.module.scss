@@ -59,6 +59,8 @@
 
 // The attributes button fades in while its row is hovered or focused.
 .revealOnHover {
+  display: inline-flex;
+  flex-shrink: 0;
   opacity: 0;
   transition: opacity 150ms ease;
 

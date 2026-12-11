@@ -1127,11 +1127,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Features/SDKConnections/SDKLanguageSelector.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Features/SafeRollout/SafeRolloutStatusModal.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -2179,9 +2174,6 @@
     }
   },
   "packages/front-end/components/SlackIntegrations/SlackIntegrationAddEditModal/SlackIntegrationAddEditModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }

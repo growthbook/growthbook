@@ -4,7 +4,6 @@ import { DimensionSlicesInterface } from "shared/types/dimension";
 import { BsGear } from "react-icons/bs";
 import { useForm } from "react-hook-form";
 import { Box, Card, Flex, Text } from "@radix-ui/themes";
-import { PiInfo } from "react-icons/pi";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { QueryStatus } from "shared/types/query";
 import RunQueriesButton, {
@@ -14,6 +13,7 @@ import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton"
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Tooltip from "@/ui/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Heading from "@/ui/Heading";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import Table, {
@@ -341,24 +341,17 @@ export const DimensionSlicesResults: FC<{
 
   const isPhone = useMediaQuery(PHONE_QUERY);
   const showPriority = growthbook.isOn("pre-computed-dimensions");
-  const infoTip = (content: string) => (
-    <Tooltip content={content}>
-      <span
-        style={{
-          display: "inline-flex",
-          verticalAlign: "middle",
-          marginLeft: 4,
-        }}
-      >
-        <PiInfo />
-      </span>
-    </Tooltip>
+  const valuesLabel = (
+    <LabelWithHelp
+      label="Values"
+      help="Dimension values are the levels of a dimension used for pre-computed dimension analysis (currently only used on the Experiment Health Tab). Values not in this list are grouped into the '__Other__' bucket."
+    />
   );
-  const valuesTip = infoTip(
-    "Dimension values are the levels of a dimension used for pre-computed dimension analysis (currently only used on the Experiment Health Tab). Values not in this list are grouped into the '__Other__' bucket.",
-  );
-  const priorityTip = infoTip(
-    "Higher priority dimensions are used first when choosing which dimensions to pre-compute for fast slicing and dicing.",
+  const priorityLabel = (
+    <LabelWithHelp
+      label="Priority"
+      help="Higher priority dimensions are used first when choosing which dimensions to pre-compute for fast slicing and dicing."
+    />
   );
 
   const rows = customDimensionMetadata.map((metadata) => {
@@ -452,16 +445,14 @@ export const DimensionSlicesResults: FC<{
               </Box>
               <Box>
                 <Text as="div" size="2" weight="medium" mb="1">
-                  Values
-                  {valuesTip}
+                  {valuesLabel}
                 </Text>
                 {r.values}
               </Box>
               {r.priority ? (
                 <Box>
                   <Text as="div" size="2" weight="medium" mb="1">
-                    Priority
-                    {priorityTip}
+                    {priorityLabel}
                   </Text>
                   {r.priority}
                 </Box>
@@ -480,13 +471,11 @@ export const DimensionSlicesResults: FC<{
           <TableColumnHeader>Dimension</TableColumnHeader>
           <TableColumnHeader>Traffic share</TableColumnHeader>
           <TableColumnHeader style={{ width: "40%" }}>
-            Values
-            {valuesTip}
+            {valuesLabel}
           </TableColumnHeader>
           {showPriority ? (
             <TableColumnHeader style={{ width: 100 }}>
-              Priority
-              {priorityTip}
+              {priorityLabel}
             </TableColumnHeader>
           ) : null}
         </TableRow>

@@ -47,6 +47,7 @@ import {
 } from "@/components/ResizablePanels";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import { PAGE_LIMIT, UseAuditEntriesResult } from "./useAuditEntries";
 import { AuditDiffConfig, CoarsenedAuditEntry } from "./types";
 import {
@@ -486,12 +487,11 @@ export default function CompareAuditEvents<T>({
           onCancel={() => setConfirmRevertEntry(null)}
         />
       )}
-      {/* On a phone the entry list stacks above the diff. Either way the
-          handle between them resizes both. */}
+      {/* On a phone the entry list stacks above the diff. */}
       <PanelGroup
         key={phone ? "vertical" : "horizontal"}
         direction={phone ? "vertical" : "horizontal"}
-        className={styles.phoneScale}
+        className={phoneScale.phoneScale}
         style={{ flex: 1, minHeight: 0, minWidth: 0, height: "100%" }}
       >
         <Panel

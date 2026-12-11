@@ -75,8 +75,8 @@ const PresentationPage = (): React.ReactElement => {
           leftButton={
             <LinkButton
               href="https://docs.growthbook.io/using/programs#sharing"
-              external
               variant="outline"
+              external
             >
               View docs
             </LinkButton>

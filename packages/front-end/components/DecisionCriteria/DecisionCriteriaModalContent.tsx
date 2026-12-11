@@ -229,7 +229,6 @@ const DecisionCriteriaModalContent: FC<DecisionCriteriaModalContentProps> = ({
     );
   }
 
-  // Handle add rule click with propagation prevention
   return (
     <Flex direction="column" gap="2">
       <Flex direction="column" gap="1">

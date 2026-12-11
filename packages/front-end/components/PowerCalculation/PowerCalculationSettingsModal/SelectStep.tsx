@@ -37,7 +37,6 @@ function resetMetricsUsersInForm({ form }: { form: PowerCalculationForm }) {
   form.setValue("usersPerWeek", undefined);
 }
 
-// True while no metric is picked yet.
 export function isSelectStepBlocked(
   form: PowerCalculationForm,
   hasHistoricalPower: boolean,

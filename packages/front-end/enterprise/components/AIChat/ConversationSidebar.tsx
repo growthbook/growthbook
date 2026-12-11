@@ -58,9 +58,7 @@ export default function ConversationSidebar({
           open={true}
           cta="Delete"
           ctaColor="red"
-          submit={async () => {
-            onDelete(confirmDeleteId);
-          }}
+          submit={() => onDelete(confirmDeleteId)}
         >
           <Text as="p" color="text-mid">
             Are you sure you want to delete this conversation? This action

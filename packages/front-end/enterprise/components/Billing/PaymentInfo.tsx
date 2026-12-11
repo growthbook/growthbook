@@ -277,8 +277,8 @@ export default function PaymentInfo() {
                                   confirmation={{
                                     confirmationTitle: "Remove Payment Method",
                                     cta: "Delete",
-                                    submit: async () =>
-                                      await detachPaymentMethod(method.id),
+                                    submit: () =>
+                                      detachPaymentMethod(method.id),
                                   }}
                                 >
                                   Remove Payment Method
