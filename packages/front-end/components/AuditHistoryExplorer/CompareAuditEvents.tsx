@@ -100,7 +100,7 @@ function AuditEntryCompareLabel({
       <Flex direction="column">
         <Flex align="center" gap="1">
           {entryAFailed && (
-            <Tooltip body="Could not load entry">
+            <Tooltip usePortal body="Could not load entry">
               <PiWarningBold style={{ color: "var(--red-9)", flexShrink: 0 }} />
             </Tooltip>
           )}
@@ -122,7 +122,7 @@ function AuditEntryCompareLabel({
       <Flex direction="column">
         <Flex align="center" gap="1">
           {entryBFailed && (
-            <Tooltip body="Could not load entry">
+            <Tooltip usePortal body="Could not load entry">
               <PiWarningBold style={{ color: "var(--red-9)", flexShrink: 0 }} />
             </Tooltip>
           )}
@@ -422,7 +422,7 @@ export default function CompareAuditEvents<T>({
           <Flex align="center" justify="between" gap="2" width="100%">
             <Flex align="center" gap="1">
               {isSelected && failed && (
-                <Tooltip body="Could not load entry">
+                <Tooltip usePortal body="Could not load entry">
                   <PiWarningBold
                     style={{ color: "var(--red-9)", flexShrink: 0 }}
                   />
@@ -978,7 +978,7 @@ export default function CompareAuditEvents<T>({
                           <Flex direction="column">
                             <Flex align="center" gap="1">
                               {isEntryFailed(singleEntryFirst.id) && (
-                                <Tooltip body="Could not load entry">
+                                <Tooltip usePortal body="Could not load entry">
                                   <PiWarningBold
                                     style={{
                                       color: "var(--red-9)",

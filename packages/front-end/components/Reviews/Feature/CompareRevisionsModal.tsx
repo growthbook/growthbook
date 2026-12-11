@@ -1288,7 +1288,10 @@ export default function CompareRevisionsModal({
                               }}
                             >
                               {checkboxChecked && isVersionFailed(v) && (
-                                <Tooltip body="Could not load revision">
+                                <Tooltip
+                                  usePortal
+                                  body="Could not load revision"
+                                >
                                   <PiWarningBold
                                     style={{
                                       color: "var(--red-9)",
@@ -1359,6 +1362,7 @@ export default function CompareRevisionsModal({
                         )}
                         <div className={styles.rowCaret}>
                           <Tooltip
+                            usePortal
                             body={
                               isExpanded
                                 ? "Collapse log entries"
@@ -1493,7 +1497,7 @@ export default function CompareRevisionsModal({
                   style={{ borderBottom: "1px solid var(--gray-5)" }}
                 >
                   <Flex align="center" gap="2" wrap="wrap">
-                    <Tooltip body="Return to revision">
+                    <Tooltip usePortal body="Return to revision">
                       <button
                         type="button"
                         className={styles.backButton}
