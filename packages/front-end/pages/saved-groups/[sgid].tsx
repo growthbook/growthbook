@@ -121,6 +121,8 @@ import {
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { draftModeCta } from "@/components/DraftSelector";
 
 const NUM_PER_PAGE = 10;
@@ -429,6 +431,7 @@ export default function EditSavedGroupPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const phone = useMediaQuery(PHONE_QUERY);
 
   const attr = (attributeSchema || []).find(
     (attr) => attr.property === savedGroup?.attributeKey,
@@ -1560,7 +1563,7 @@ export default function EditSavedGroupPage() {
                               disabled={!!editLockReason}
                               onClick={() => openItemsModal("replace")}
                             >
-                              Overwrite list
+                              {phone ? "Overwrite" : "Overwrite list"}
                             </Button>
                             <Button
                               variant="outline"
@@ -1568,7 +1571,7 @@ export default function EditSavedGroupPage() {
                               icon={<PiPlus />}
                               onClick={() => openItemsModal("append")}
                             >
-                              Add items
+                              {phone ? "Add" : "Add items"}
                             </Button>
                           </Flex>
                         </Tooltip>
