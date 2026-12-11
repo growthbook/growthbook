@@ -82,7 +82,10 @@ function useJumpBackIn(): Loadable<JumpBackInItem[]> {
       },
     };
   }
-  if (experiments.loading || featureMeta.loading || !items) {
+  // Wait for /activity too, so rows don't re-sort when it lands; on error,
+  // rows fall back to "You edited".
+  const activityPending = !activity.data && !activity.error;
+  if (experiments.loading || featureMeta.loading || activityPending || !items) {
     return { status: "loading" };
   }
   return { status: "ready", data: items };
