@@ -3,6 +3,7 @@ import React, { type ReactNode } from "react";
 import { BigValueFormat } from "shared/validators";
 import { useCurrency } from "@/hooks/useCurrency";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import { formatCurrency } from "@/services/metrics";
 
 type Props = {
@@ -117,15 +118,12 @@ export default function BigValueChart({
               width: "100%",
             }}
           >
-            <Text
-              as="div"
-              size="inherit"
+            {/* Inherits the line height, or the caption's descenders are clipped. */}
+            <TruncatedText
+              text={label}
               color="text-mid"
-              truncate
-              align="center"
-            >
-              {label}
-            </Text>
+              style={{ lineHeight: "inherit", textAlign: "center" }}
+            />
           </Box>
         ) : (
           <Text as="div" size="lg" color="text-mid">
