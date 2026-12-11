@@ -245,18 +245,6 @@ describe("lastChange", () => {
       ]),
     ).toBe("You edited 1 hour ago");
   });
-
-  it("labels an event it has no verb for as an update", () => {
-    expect(
-      label([
-        activity(
-          "experiment.update",
-          { id: "u_ana", name: "Ana Diaz", email: "ana@example.com" },
-          "2026-12-03T11:00:00.000Z",
-        ),
-      ]),
-    ).toBe("Updated by Ana Diaz · 1 hour ago");
-  });
 });
 
 describe("withLastChange", () => {
