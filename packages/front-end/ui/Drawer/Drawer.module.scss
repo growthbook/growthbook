@@ -1,6 +1,4 @@
-// The drawer is Radix's Dialog, re-placed: pinned to one edge of the viewport
-// instead of centred, and sliding in from that edge. The extra `.drawer`
-// raises specificity over the Themes rules for the same element.
+// Doubled class to override Themes' dialog positioning.
 .drawer.drawer {
   position: fixed;
   margin: 0;
@@ -25,8 +23,6 @@
   }
 }
 
-// Each side sets where the drawer sits, which dimension `--drawer-size`
-// controls, and the off-screen position it slides from.
 .right,
 .left {
   top: 0;
@@ -81,8 +77,8 @@
   }
 }
 
-// Themes sets width: fit-content for horizontal scroll measurement. Force 100%
-// so the body stays vertical-only; wide children manage their own overflow.
+// Themes sets width: fit-content on the viewport child; keep the body
+// vertical-only.
 .bodyScrollArea {
   flex: 1 1 auto;
   min-height: 0;
@@ -100,8 +96,7 @@
   min-width: 0;
   padding: var(--space-5) var(--space-6);
 
-  // Prevents margin-collapsing artifacts from causing a spurious scrollbar
-  // inside the ScrollArea.
+  // Stops margin collapse from adding a spurious scrollbar.
   &::after {
     content: "";
     display: block;

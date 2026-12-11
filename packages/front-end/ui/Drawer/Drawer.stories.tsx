@@ -3,13 +3,19 @@ import { RefObject, useRef, useState } from "react";
 import Drawer, { Side, Size, useDrawerContext } from "@/ui/Drawer";
 import Button from "../Button";
 import Checkbox from "../Checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "../DropdownMenu";
 import { Select, SelectItem } from "../Select";
 import TextField from "../TextField";
 
 const SIDES: Side[] = ["right", "left", "top", "bottom"];
 const SIZES: Size[] = ["sm", "md", "lg", "xl", "full"];
+const FOOTER_JUSTIFY = ["start", "center", "end", "between"] as const;
+type FooterJustify = (typeof FOOTER_JUSTIFY)[number];
 
-// Shows the error slot: Drawer.Body renders whatever setError is given.
 function FailingSave({
   buttonRef,
 }: {
@@ -38,6 +44,8 @@ export default function DrawerStories() {
   const [headerDescription, setHeaderDescription] = useState(true);
   const [standaloneDescription, setStandaloneDescription] = useState(false);
   const [focusSave, setFocusSave] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState(false);
+  const [footerJustify, setFooterJustify] = useState<FooterJustify>("end");
   const saveRef = useRef<HTMLButtonElement>(null);
   const close = () => setSide(null);
   const hasDescription = headerDescription || standaloneDescription;
@@ -72,11 +80,15 @@ export default function DrawerStories() {
           }
         >
           <Drawer.Title>GrowthBook Drawer</Drawer.Title>
+          {headerMenu ? (
+            <DropdownMenu trigger={<MoreMenuTrigger label="More actions" />}>
+              <DropdownMenuItem onClick={() => {}}>Duplicate</DropdownMenuItem>
+            </DropdownMenu>
+          ) : null}
         </Drawer.Header>
         {standaloneDescription ? (
           <Drawer.Description>
-            A description placed below the header, for drawers whose header has
-            none of its own.
+            A description below the header.
           </Drawer.Description>
         ) : null}
         <Drawer.Body>
@@ -100,7 +112,7 @@ export default function DrawerStories() {
               : null}
           </Flex>
         </Drawer.Body>
-        <Drawer.Footer>
+        <Drawer.Footer justify={footerJustify}>
           <Drawer.Close>
             <Button variant="ghost" onClick={close}>
               Cancel
@@ -123,6 +135,22 @@ export default function DrawerStories() {
               </SelectItem>
             ))}
           </Select>
+          <Select
+            label="Footer justify"
+            value={footerJustify}
+            setValue={(v) => setFooterJustify(v as FooterJustify)}
+          >
+            {FOOTER_JUSTIFY.map((j) => (
+              <SelectItem key={j} value={j}>
+                {j}
+              </SelectItem>
+            ))}
+          </Select>
+          <Checkbox
+            label="Menu in the header"
+            value={headerMenu}
+            setValue={setHeaderMenu}
+          />
           <Checkbox
             label="Scrolling content"
             value={scrolling}
