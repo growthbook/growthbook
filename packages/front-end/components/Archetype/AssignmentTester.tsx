@@ -278,7 +278,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
         </Text>
       </Box>
       {(featureEnvironments.length > 1 || hasPrerequisites || hasScheduled) && (
-        <SectionFrame title="Evaluation settings" compact mb="5">
+        <SectionFrame title="Evaluation Settings" compact mb="5">
           <Box {...stacksSetupRows}>
             {featureEnvironments.length > 1 && (
               <SetupFieldRow label="Environments">
@@ -318,7 +318,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
                 label="Prerequisites"
                 content="control"
                 labelAlign="center"
-                tooltip="Prerequisite flags aren't evaluated here. The flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules"
+                tooltip="Prerequisite Feature Flags aren't evaluated here. This Feature Flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules"
               >
                 <Switch
                   label="Skip rules with prerequisite targeting"

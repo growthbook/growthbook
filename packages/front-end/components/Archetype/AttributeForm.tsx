@@ -323,7 +323,8 @@ export default function AttributeForm({
         <div className={styles.attributeBox}>
           <ScrollArea
             direction="vertical"
-            edgeCue="fade"
+            // A fade masks the row menus, which open inside the box.
+            edgeCue="shadow"
             skipEdges={["top"]}
             style={{ maxHeight: 320 }}
           >
