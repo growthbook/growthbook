@@ -3,7 +3,8 @@ import { Box } from "@radix-ui/themes";
 import { Size, TrackingEventModalProps } from "@/ui/Modal";
 import ModalBase, { CtaColor } from "../internal/ModalBase";
 
-export { focusFirstField } from "../internal/ModalBase";
+// The public path to the focus default, for dialogs outside the design system.
+export { focusFirstField } from "../../internal/dialog";
 
 export type Props = TrackingEventModalProps & {
   open: boolean;

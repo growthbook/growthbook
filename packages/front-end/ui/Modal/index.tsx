@@ -18,11 +18,10 @@ import {
   useState,
   ComponentProps,
 } from "react";
-import { TrackEventProps } from "@/services/track";
 import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
 import ErrorDisplay from "../ErrorDisplay";
-import { useDialogTracking } from "../internal/useDialogTracking";
+import { TrackingEventModalProps, useDialogTracking } from "../internal/dialog";
 import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
 
@@ -110,16 +109,7 @@ export function useOptionalModalContext(): ModalContextValue | null {
 // Root
 // ---------------------------------------------------------------------------
 
-export type TrackingEventModalProps = {
-  // An empty string disables tracking, but the prop is still required to
-  // encourage developers to add it.
-  trackingEventModalType: string;
-  // The source (likely page or component) causing the modal to be shown
-  trackingEventModalSource?: string;
-  // The allowlist for valid tracking props is managed outside of this repo.
-  // Make sure anything passed here is on that list.
-  allowlistedTrackingEventProps?: TrackEventProps;
-};
+export type { TrackingEventModalProps };
 type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;

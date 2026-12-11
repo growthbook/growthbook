@@ -3,36 +3,13 @@ import { Box, Flex } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import Modal, { Size, TrackingEventModalProps } from "@/ui/Modal";
 import Tooltip from "@/ui/Tooltip";
+import { focusFirstField } from "../../internal/dialog";
 import ModalForm, { useModalForm } from "../ModalForm";
 
 export type CtaColor = "red" | "violet";
 
 // A string disables the CTA and says why in a tooltip.
 export type CtaBlocked = boolean | string;
-
-// Radix focuses the first tabbable node, which pops an icon button's tooltip.
-// Prefer the first field to type into, else the dialog itself.
-export const focusFirstField: NonNullable<
-  ComponentProps<typeof Modal.Root>["onOpenAutoFocus"]
-> = (e) => {
-  const content = e.currentTarget as HTMLElement;
-  e.preventDefault();
-  const fields = content.querySelectorAll<HTMLElement>(
-    "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([disabled]), textarea:not([disabled]), [contenteditable='true']",
-  );
-  for (const field of Array.from(fields)) {
-    // Skips what keyboard focus skips, such as a dropzone's hidden input.
-    if (
-      field.getAttribute("tabindex")?.trim().startsWith("-") ||
-      !field.getClientRects().length
-    ) {
-      continue;
-    }
-    field.focus({ preventScroll: true });
-    if (document.activeElement === field) return;
-  }
-  content.focus({ preventScroll: true });
-};
 
 function SubmitButton({
   cta,

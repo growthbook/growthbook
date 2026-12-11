@@ -20,9 +20,11 @@ import {
   useState,
 } from "react";
 import { PiX } from "react-icons/pi";
-import { TrackingEventModalProps } from "@/ui/Modal";
-import { focusFirstField } from "@/ui/Modal/internal/ModalBase";
-import { useDialogTracking } from "@/ui/internal/useDialogTracking";
+import {
+  focusFirstField,
+  TrackingEventModalProps,
+  useDialogTracking,
+} from "@/ui/internal/dialog";
 import { Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
