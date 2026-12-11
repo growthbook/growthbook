@@ -188,9 +188,9 @@ describe("connections to an internal address", () => {
     return integration.runQuery("SELECT 1");
   };
 
-  const mssql = () =>
+  const mssql = (server = "127.0.0.1") =>
     findOrCreateConnection("ds-egress", {
-      server: "127.0.0.1",
+      server,
       port,
       user: "gb",
       password: "secret",
@@ -235,6 +235,13 @@ describe("connections to an internal address", () => {
     it("are refused by SQL Server", async () => {
       await expect(mssql()).rejects.toThrow(blockedMessage);
       expect(connections).toBe(0);
+    });
+
+    // tedious would look the instance up over UDP, which the guard can't see
+    it("are refused by SQL Server when the server is a named instance", async () => {
+      await expect(mssql("127.0.0.1\\SQLEXPRESS")).rejects.toThrow(
+        "Named instances are not supported on GrowthBook Cloud.",
+      );
     });
 
     it("are refused by ClickHouse, with and without TLS", async () => {

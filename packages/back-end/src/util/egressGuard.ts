@@ -2,6 +2,7 @@ import http from "http";
 import https from "https";
 import net from "net";
 import tls from "tls";
+import { WEBHOOK_PROXY } from "back-end/src/util/secrets";
 
 // This machine, private networks, and the link-local range that serves cloud
 // metadata (169.254.169.254, 169.254.170.2): nothing a customer's database
@@ -42,6 +43,7 @@ export function connectGuarded(
     signal?.throwIfAborted();
     const socket = createGuardedSocket();
     const fail = (e: unknown) => {
+      signal?.removeEventListener("abort", onAbort);
       socket.destroy();
       reject(e);
     };
@@ -56,23 +58,24 @@ export function connectGuarded(
   });
 }
 
-// The agent's options carry its keep-alive and no-delay settings, so they are
-// passed to the socket whole.
 type AgentConnectOptions = net.TcpSocketConnectOpts & tls.ConnectionOptions;
+
+// The agent's options carry its keep-alive and no-delay settings, which a
+// socket only reads in its constructor.
+function connectForAgent(options: AgentConnectOptions): net.Socket {
+  return new net.Socket({ ...options, ...socketOptions }).connect(options);
+}
 
 class GuardedHttpAgent extends http.Agent {
   createConnection(options: AgentConnectOptions) {
-    return createGuardedSocket().connect(options);
+    return connectForAgent(options);
   }
 }
 
 // Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket
 class GuardedHttpsAgent extends https.Agent {
   createConnection(options: AgentConnectOptions) {
-    return tls.connect({
-      ...options,
-      socket: createGuardedSocket().connect(options),
-    });
+    return tls.connect({ ...options, socket: connectForAgent(options) });
   }
 }
 
@@ -83,4 +86,27 @@ export function createGuardedAgent(
   return secure
     ? new GuardedHttpsAgent(options)
     : new GuardedHttpAgent(options);
+}
+
+export function parseProxyUrl(uri: string) {
+  const { protocol, hostname, port, username, password } = new URL(uri);
+  return {
+    protocol: protocol.replace(":", ""),
+    host: hostname,
+    // URL leaves the port empty when it is the scheme's default
+    port: Number(port) || (protocol === "https:" ? 443 : 80),
+    username: username || undefined,
+    password: password || undefined,
+  };
+}
+
+// For drivers that dial for themselves but accept a proxy. WEBHOOK_PROXY is the
+// egress proxy that blocks internal addresses, so there is no direct fallback.
+export function getEgressProxy() {
+  if (!WEBHOOK_PROXY) {
+    throw new Error(
+      "Connecting to this Data Source on GrowthBook Cloud requires WEBHOOK_PROXY.",
+    );
+  }
+  return parseProxyUrl(WEBHOOK_PROXY);
 }

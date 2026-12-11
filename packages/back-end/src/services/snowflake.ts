@@ -16,7 +16,8 @@ import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
-import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+import { getEgressProxy, parseProxyUrl } from "back-end/src/util/egressGuard";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
 import { getErrorMessage } from "back-end/src/util/errors";
@@ -47,18 +48,18 @@ function getColumnDataType(col: Column): FactTableColumnType {
 // URL is the one way to aim it elsewhere. On Cloud those connections go through
 // WEBHOOK_PROXY, the egress proxy that blocks internal addresses.
 function getProxySettings(customAccessUrl: boolean): ProxyOptions {
-  const uri =
-    process.env.SNOWFLAKE_PROXY ||
-    (IS_CLOUD && customAccessUrl ? WEBHOOK_PROXY : "");
-  if (!uri) return {};
+  const snowflakeProxy = process.env.SNOWFLAKE_PROXY;
+  if (!snowflakeProxy && !(IS_CLOUD && customAccessUrl)) return {};
 
-  const parsed = new URL(uri);
+  const proxy = snowflakeProxy
+    ? parseProxyUrl(snowflakeProxy)
+    : getEgressProxy();
   return {
-    proxyProtocol: parsed.protocol.replace(":", ""),
-    proxyHost: parsed.hostname,
-    proxyPort: (parsed.port ? parseInt(parsed.port) : 0) || undefined,
-    proxyUser: parsed.username || undefined,
-    proxyPassword: parsed.password || undefined,
+    proxyProtocol: proxy.protocol,
+    proxyHost: proxy.host,
+    proxyPort: proxy.port,
+    proxyUser: proxy.username,
+    proxyPassword: proxy.password,
   };
 }
 

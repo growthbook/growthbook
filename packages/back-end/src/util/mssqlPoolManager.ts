@@ -26,6 +26,17 @@ export function findOrCreateConnection(
   datasourceId: string,
   config: MssqlConnectionParams,
 ): Promise<mssql.ConnectionPool> {
+  // tedious finds a named instance by asking the server's UDP port 1434, which
+  // the connector can't guard
+  const options: mssql.config["options"] = config.options;
+  if (IS_CLOUD && (/\\/.test(config.server) || options?.instanceName)) {
+    return Promise.reject(
+      new Error(
+        "Named instances are not supported on GrowthBook Cloud. Enter the server's hostname and the instance's TCP port.",
+      ),
+    );
+  }
+
   const existing = pools.get(datasourceId);
 
   const configKey = createHash("sha256")

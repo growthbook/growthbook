@@ -119,6 +119,28 @@ describe("buildSnowflakeConnection auth methods", () => {
     expect(cloud.createConnection.mock.calls[1][0].proxyHost).toBeUndefined();
   });
 
+  it("uses the scheme's port when the egress proxy URL has none", () => {
+    const cloud = loadModule(true, "https://smokescreen.test");
+
+    cloud.buildSnowflakeConnection({
+      ...baseParams,
+      accessUrl: "https://snowflake.example.com",
+    });
+    expect(cloud.createConnection.mock.calls[0][0].proxyPort).toBe(443);
+  });
+
+  it("does not connect to a custom access URL directly when the egress proxy is not configured", () => {
+    const cloud = loadModule(true);
+
+    expect(() =>
+      cloud.buildSnowflakeConnection({
+        ...baseParams,
+        accessUrl: "https://snowflake.example.com",
+      }),
+    ).toThrow("requires WEBHOOK_PROXY");
+    expect(cloud.createConnection).not.toHaveBeenCalled();
+  });
+
   it("defaults to password auth when authMethod is unset", () => {
     buildSnowflakeConnection({ ...baseParams, password: "hunter2" });
 
