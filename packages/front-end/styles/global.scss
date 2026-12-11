@@ -887,9 +887,10 @@ pre {
     ):not(:has(.details-aside)) {
     display: none !important;
   }
-  // On a phone, buttons span their row, sharing it evenly; links and text-only
-  // ghost buttons keep their size. Each wrapper on the way to a button grows
-  // too. Wider, they keep their size, the title's beside the name.
+  // On a phone, buttons span their row, sharing it evenly; links, text-only
+  // ghost buttons and a split button's menu or icon segment keep their size.
+  // Each wrapper on the way to a button grows too. Wider, they keep their
+  // size, the title's beside the name.
   @media (max-width: 479px) {
     .details-title-buttons {
       flex: 1 1 100%;
@@ -905,6 +906,14 @@ pre {
       }
       .rt-BaseButton:not(.rt-variant-ghost) {
         flex: 1 1 0;
+      }
+      .rt-SplitButton > .rt-SplitButtonMiddle,
+      .rt-SplitButton > .rt-SplitButtonRight {
+        flex: 0 0 auto;
+        .rt-BaseButton {
+          flex: 0 0 auto;
+          min-width: 44px;
+        }
       }
     }
   }
