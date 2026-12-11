@@ -123,12 +123,12 @@ export default function PopoverStories() {
         </Box>
         <Box mb="2">
           <Text size="1" color="gray">
-            ariaLabel names the popover&apos;s dialog for screen readers when
+            aria-label names the popover&apos;s dialog for screen readers when
             its content has no heading of its own.
           </Text>
         </Box>
         <Popover
-          ariaLabel="Choose a color"
+          aria-label="Choose a color"
           trigger={<Button variant="outline">Choose a color</Button>}
           content={
             <Flex gap="2">

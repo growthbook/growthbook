@@ -44,7 +44,7 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
   /** Accessible name for the popover's dialog. */
-  ariaLabel?: string;
+  "aria-label"?: string;
   /** Past this height, or the room on screen, the content scrolls. */
   maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
@@ -97,7 +97,7 @@ export function Popover({
   anchorOnly = false,
   contentStyle,
   contentClassName,
-  ariaLabel,
+  "aria-label": ariaLabel,
   maxHeight,
   onFocusOutside,
   onInteractOutside,
