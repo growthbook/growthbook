@@ -207,19 +207,13 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
     );
     const callApi = core.callApi.execute;
     if (dashboardId) {
-      // Models issue calls together; running them in turn keeps blocks in the order asked for.
-      let queue: Promise<unknown> = Promise.resolve();
       return {
-        ...withCallApi(core, (input, options) => {
-          const run = queue.then(() =>
-            // A stopped turn must not go on to run the calls still waiting.
-            options?.abortSignal?.aborted
-              ? { status: "error", message: "The build was stopped." }
-              : callApi?.(input, options),
-          );
-          queue = run.catch(() => undefined);
-          return run;
-        }),
+        // Calls sent together run together: the skill sends one row of blocks at a time, so rows keep their order.
+        ...withCallApi(core, (input, options) =>
+          options?.abortSignal?.aborted
+            ? { status: "error", message: "The build was stopped." }
+            : callApi?.(input, options),
+        ),
         // It sets the title, so it waits for edit mode.
         ...(mode === "build"
           ? { planDashboard: buildPlanTool(ctx, dashboardId) }

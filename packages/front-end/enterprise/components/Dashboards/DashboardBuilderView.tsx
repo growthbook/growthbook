@@ -260,6 +260,29 @@ export default function DashboardBuilderView({
       : [{ id: item.toolCallId, title: title || "New block" }];
   });
   const building = loading;
+
+  // Follows the build to the blocks being built, until the person scrolls, clicks or types on the dashboard.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const buildingRef = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!loading || !el) return;
+    setFollowing(true);
+    const stop = () => setFollowing(false);
+    const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    events.forEach((e) => el.addEventListener(e, stop, { passive: true }));
+    return () => events.forEach((e) => el.removeEventListener(e, stop));
+  }, [loading]);
+  const buildingIds = buildingBlocks.map((b) => b.id).join();
+  useEffect(() => {
+    if (following && buildingIds) {
+      buildingRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [following, buildingIds]);
   const blockCount = content.blocks.length;
 
   const draftCall = async (path: string, body: unknown = {}) => {
@@ -448,6 +471,7 @@ export default function DashboardBuilderView({
         </DashboardModal>
       ) : null}
       <Box
+        ref={pageRef}
         flexGrow="1"
         minWidth="0"
         pr="5"
@@ -703,7 +727,7 @@ export default function DashboardBuilderView({
             </Text>
             <Text color="text-low" size="sm">
               {building
-                ? "Blocks appear here one at a time as Ask AI builds them."
+                ? "Blocks appear here as Ask AI builds them."
                 : assistantOn
                   ? "Describe what you want in Ask AI to start building."
                   : "Select Edit to add blocks."}
@@ -711,7 +735,7 @@ export default function DashboardBuilderView({
           </Flex>
         ) : null}
 
-        <Flex direction="column" gap="3" mt="3">
+        <Flex ref={buildingRef} direction="column" gap="3" mt="3">
           {buildingBlocks.map((block) => (
             <Flex
               key={block.id}

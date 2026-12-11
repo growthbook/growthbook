@@ -75,13 +75,14 @@ export function useDashboardBuilderChat(
     }),
     onChange: onDraftChange,
   });
-  const { send } = chat;
+  const { send, ready } = chat;
 
+  // After the plan's messages load: a message sent first would drop them from the rail.
   useEffect(() => {
-    if (!handoff || handoffSent.current) return;
+    if (!handoff || handoffSent.current || !ready) return;
     handoffSent.current = true;
     send(handoff.text, handoff.mentions);
-  }, [handoff, send]);
+  }, [handoff, send, ready]);
 
   return {
     ...chat,

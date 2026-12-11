@@ -297,7 +297,16 @@ export function AssistantMessages({
           texts={activeTexts}
         />
       ) : null}
-      {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
+      {/* Shown for the whole turn, so the rail never sits still while the assistant works. */}
+      {loading ? (
+        <ThinkingBubble
+          label={
+            activeCalls.some((c) => adapter.isWrite(c))
+              ? `Working on the ${adapter.subject}…`
+              : "Thinking…"
+          }
+        />
+      ) : null}
       {confirmPrompt && !confirmPrompt.resolved
         ? (confirmCard?.(confirmPrompt) ?? (
             <ConfirmActionCard
