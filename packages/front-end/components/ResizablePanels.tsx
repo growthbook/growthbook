@@ -41,7 +41,7 @@ function GripResizeHandle({
     <LibResizeHandle className={styles["grip-handle"]}>
       {line}
       <PiDotsSix
-        size={16}
+        size={20}
         className={styles["grip-icon"]}
         style={direction === "horizontal" ? { rotate: "90deg" } : undefined}
       />

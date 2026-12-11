@@ -160,7 +160,10 @@ export function HistoryTableRow({
           setOpen(!open);
         }}
       >
-        <Cell title={datetime(event.dateCreated)} style={openCellStyle}>
+        <Cell
+          title={datetime(event.dateCreated)}
+          style={{ whiteSpace: "nowrap", ...openCellStyle }}
+        >
           {datetime(event.dateCreated)}
         </Cell>
         {showType && <Cell style={openCellStyle}>{event.entity.object}</Cell>}
@@ -172,7 +175,9 @@ export function HistoryTableRow({
         <Cell style={openCellStyle}>
           <EventUser user={auditUserToEventUser(event.user)} display="name" />
         </Cell>
-        <Cell style={openCellStyle}>{event.event}</Cell>
+        <Cell style={{ whiteSpace: "nowrap", ...openCellStyle }}>
+          {event.event}
+        </Cell>
         <Cell style={{ width: 30, ...openCellStyle }}>
           {event.details && (open ? <PiCaretUp /> : <PiCaretDown />)}
         </Cell>
@@ -372,7 +377,7 @@ const HistoryTable: FC<{
           </UiButton>
         </Flex>
       </Flex>
-      <Table variant="list">
+      <Table variant="list" scrollX>
         <TableHeader>
           <TableRow>
             <TableColumnHeader>Date</TableColumnHeader>
