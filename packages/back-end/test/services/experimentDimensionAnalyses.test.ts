@@ -199,9 +199,16 @@ function makeExperiment(): ExperimentInterface {
   } as ExperimentInterface;
 }
 
-function makeContext() {
+function makeContext({ findings = null }: { findings?: unknown } = {}) {
   return {
+    org: { id: "org_1", settings: {} },
+    hasPremiumFeature: jest.fn(() => findings !== null),
     models: {
+      dimensionFindings: {
+        getBySnapshotId: jest.fn().mockResolvedValue(findings),
+        publishDimensionFindingsEntry: jest.fn().mockResolvedValue(true),
+        markDimensionFindingsFailed: jest.fn().mockResolvedValue(true),
+      },
       metricGroups: {
         getAll: jest.fn().mockResolvedValue([]),
       },
@@ -342,6 +349,81 @@ describe("runEagerExperimentAndUnitDimensionsAnalyses", () => {
         }),
       }),
     ]);
+  });
+
+  describe("dimension findings", () => {
+    const makeFindings = (dimensions: Record<string, unknown>) => ({
+      id: "dfnd_1",
+      snapshotId: "snp_1",
+      completedAt: null,
+      settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+      dimensions,
+    });
+    const pending = { status: "pending" };
+    const run = async (
+      findings: ReturnType<typeof makeFindings>,
+      settings = {},
+    ) => {
+      const context = makeContext({ findings });
+      await runEagerExperimentAndUnitDimensionsAnalyses({
+        context: context as never,
+        experiment: makeExperiment(),
+        experimentSnapshot: makeSnapshot({
+          settings: { ...makeSnapshot().settings, ...settings },
+        }),
+      });
+      return context.models.dimensionFindings;
+    };
+
+    it("publishes a planned exposure dimension's findings under the snapshot's own ID", async () => {
+      const model = await run(makeFindings({ "precomputed:country": pending }));
+
+      expect(model.publishDimensionFindingsEntry).toHaveBeenCalledWith(
+        "snp_1",
+        "precomputed:country",
+        expect.objectContaining({ snapshotId: "snp_1" }),
+      );
+    });
+
+    it.each([
+      ["was not planned", makeFindings({ "precomputed:browser": pending }), {}],
+      [
+        "is already written",
+        makeFindings({ "precomputed:country": { status: "succeeded" } }),
+        {},
+      ],
+      [
+        "is a unit dimension, whose breakdown writes it",
+        makeFindings({ dim_country: pending }),
+        { dimensions: [], precomputedUnitDimensionIds: ["dim_country"] },
+      ],
+    ])(
+      "writes nothing for a dimension that %s",
+      async (_label, findings, settings) => {
+        const model = await run(findings, settings);
+
+        expect(model.publishDimensionFindingsEntry).not.toHaveBeenCalled();
+        expect(model.markDimensionFindingsFailed).not.toHaveBeenCalled();
+      },
+    );
+
+    it("leaves the entry pending when the relative analysis did not succeed", async () => {
+      (
+        getOrCreatePrecomputedDimensionTimeSeriesAnalyses as jest.Mock
+      ).mockResolvedValue([
+        {
+          ...makeAnalysis({ differenceType: "relative" }),
+          status: "error",
+          results: [],
+        },
+        makeAnalysis({ differenceType: "absolute" }),
+      ]);
+
+      const model = await run(makeFindings({ "precomputed:country": pending }));
+
+      expect(model.publishDimensionFindingsEntry).not.toHaveBeenCalled();
+      expect(model.markDimensionFindingsFailed).not.toHaveBeenCalled();
+    });
   });
 
   it("writes time series for empty string dimension values", async () => {

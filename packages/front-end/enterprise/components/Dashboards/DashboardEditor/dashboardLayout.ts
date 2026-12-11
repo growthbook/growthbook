@@ -1,13 +1,20 @@
 import {
+  BIG_NUMBER_TILES_MAX_COLUMNS,
   DASHBOARD_GRID_COLS,
+  DASHBOARD_GRID_MARGIN,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
   DashboardBlockType,
   getBlockSizeBounds,
+  getBigNumberTilesHeight,
+  getBlockSizeBoundsForBlock,
 } from "shared/enterprise";
 import { LayoutItem } from "react-grid-layout";
-
-export const DASHBOARD_GRID_MARGIN = 12;
+import {
+  datasetHasValues,
+  isBigNumberTiles,
+  type ExplorationConfig,
+} from "shared/validators";
 
 export type BlockInsertionPlacement = "before" | "after" | "gap";
 
@@ -51,7 +58,7 @@ function tryInsertInAnchorRow({
     anchorIndex >= 0 ? blocks[anchorIndex]?.layout : undefined;
   if (!anchorLayout) return null;
 
-  const bounds = getBlockSizeBounds(block.type);
+  const bounds = getBlockSizeBoundsForBlock(block);
   const inferredWidth = block.layout?.w ?? anchorLayout.w;
   const inferredHeight = block.layout?.h ?? anchorLayout.h;
   if (inferredWidth < bounds.minW || inferredHeight < bounds.minH) return null;
@@ -163,7 +170,7 @@ function insertInNewRow(
   index: number,
   placement?: Exclude<BlockInsertionPlacement, "gap">,
 ): DashboardBlock[] {
-  const bounds = getBlockSizeBounds(block.type);
+  const bounds = getBlockSizeBoundsForBlock(block);
   const w = block.layout?.w ?? bounds.w;
   const h = block.layout?.h ?? bounds.h;
   const anchorIndex =
@@ -307,6 +314,49 @@ export function blockFitsGap(
 
 export function gridRowsToPixels(rows: number, rowHeight: number) {
   return rows * rowHeight + (rows - 1) * DASHBOARD_GRID_MARGIN;
+}
+
+/**
+ * A block's height in grid rows after it switches to Big Numbers tiles. The row count
+ * assumes 4 tiles per row, which only a full-width block is sure to fit, so
+ * only a full-width block with one row of tiles shrinks. Otherwise the block
+ * only grows, to fit its rows of tiles.
+ */
+export function getBigNumberTilesBlockHeight(
+  tileCount: number,
+  layout: { w: number; h: number },
+): number {
+  const neededHeight = getBigNumberTilesHeight(tileCount);
+  return tileCount <= BIG_NUMBER_TILES_MAX_COLUMNS &&
+    layout.w === DASHBOARD_GRID_COLS
+    ? Math.min(layout.h, neededHeight)
+    : Math.max(layout.h, neededHeight);
+}
+
+type BigNumberTilesConfig = Pick<
+  ExplorationConfig,
+  "chartType" | "chartSettings" | "dataset"
+>;
+
+const tileCount = (config: BigNumberTilesConfig) =>
+  datasetHasValues(config.dataset) ? config.dataset.values.length : 0;
+
+/**
+ * The block height after a config edit, or null to keep it: set when a block
+ * switches to Big Numbers tiles, and again whenever its tile count changes.
+ * Only the switch can shrink the block; later edits keep a height the user set.
+ */
+export function getBigNumberTilesHeightAfterEdit(
+  prev: BigNumberTilesConfig | undefined,
+  next: BigNumberTilesConfig,
+  layout: { w: number; h: number },
+): number | null {
+  if (!isBigNumberTiles(next)) return null;
+  if (!prev || !isBigNumberTiles(prev)) {
+    return getBigNumberTilesBlockHeight(tileCount(next), layout);
+  }
+  if (tileCount(prev) === tileCount(next)) return null;
+  return Math.max(layout.h, getBigNumberTilesHeight(tileCount(next)));
 }
 
 export function gridRectToPixels({

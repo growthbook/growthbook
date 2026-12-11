@@ -10,6 +10,7 @@ import {
   dashboardEditLevel,
   dashboardShareLevel,
   dashboardUpdateSchedule,
+  dashboardVersionSetting,
 } from "shared/enterprise";
 import { aiChatMentionValidator } from "shared/validators";
 import { aiModelValidator } from "back-end/src/routers/ai/ai.validators";
@@ -17,14 +18,15 @@ import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import {
   cancelChat,
+  deleteChat,
   getChat,
-} from "back-end/src/routers/product-analytics/product-analytics.controller";
+} from "back-end/src/routers/utils/chat-controllers";
 import * as rawDashboardsController from "./dashboards.controller";
 
 const router = express.Router();
 const dashboardsController = wrapController(rawDashboardsController);
 // Conversation reads and cancels are the same for every agent.
-const chatController = wrapController({ cancelChat, getChat });
+const chatController = wrapController({ cancelChat, deleteChat, getChat });
 
 const dashboardParams = z.object({ id: z.string() }).strict();
 export const createDashboardBody = z
@@ -70,6 +72,26 @@ export const updateDashboardBody = z
   })
   .strict();
 
+export const saveDashboardDraftBody = updateDashboardBody
+  .pick({
+    title: true,
+    blocks: true,
+    globalControls: true,
+    comparison: true,
+  })
+  // The draft the blocks were edited from, or null for none; one changed since is refused.
+  .extend({ dateUpdated: z.iso.datetime().nullable().optional() });
+
+export const revertDashboardDraftBody = z
+  .object({
+    blockId: z.string().optional(),
+    setting: dashboardVersionSetting.optional(),
+  })
+  .strict()
+  .refine((b) => !b.blockId !== !b.setting, {
+    message: "Send exactly one of blockId or setting",
+  });
+
 export const publishDashboardDraftBody = z
   .object({
     note: z.string().optional(),
@@ -89,7 +111,8 @@ router.post(
       .object({
         message: z.string().min(1),
         conversationId: z.string().min(1),
-        dashboardId: z.string().min(1),
+        // Absent while planning a dashboard that does not exist yet.
+        dashboardId: z.string().min(1).optional(),
         datasourceId: z.string(),
         mode: z.enum(["build", "ask"]).optional(),
         model: aiModelValidator,
@@ -102,10 +125,16 @@ router.post(
   }),
   dashboardsController.postDashboardBuilderChat,
 );
+router.get("/chat", dashboardsController.listDashboardPlanningChats);
 router.get(
   "/chat/:conversationId",
   validateRequestMiddleware({ params: conversationParams }),
   chatController.getChat,
+);
+router.delete(
+  "/chat/:conversationId",
+  validateRequestMiddleware({ params: conversationParams }),
+  chatController.deleteChat,
 );
 router.post(
   "/chat/:conversationId/cancel",
@@ -174,6 +203,14 @@ router.get(
   validateRequestMiddleware({ params: dashboardParams }),
   dashboardsController.getDashboardDraft,
 );
+router.put(
+  "/:id/draft",
+  validateRequestMiddleware({
+    body: saveDashboardDraftBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.saveDashboardDraft,
+);
 router.post(
   "/:id/draft",
   validateRequestMiddleware({ params: dashboardParams }),
@@ -186,6 +223,37 @@ router.post(
     params: dashboardParams,
   }),
   dashboardsController.editDashboardDraft,
+);
+router.post(
+  "/:id/draft/summary",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.summarizeDashboardDraft,
+);
+router.get(
+  "/:id/versions",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.getDashboardVersions,
+);
+router.post(
+  "/:id/draft/restore",
+  validateRequestMiddleware({
+    body: z.object({ version: z.number().int() }).strict(),
+    params: dashboardParams,
+  }),
+  dashboardsController.restoreDashboardVersion,
+);
+router.post(
+  "/:id/draft/revert",
+  validateRequestMiddleware({
+    body: revertDashboardDraftBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.revertDashboardDraftChange,
+);
+router.post(
+  "/:id/draft/undo",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.undoDashboardDraft,
 );
 router.post(
   "/:id/draft/publish",

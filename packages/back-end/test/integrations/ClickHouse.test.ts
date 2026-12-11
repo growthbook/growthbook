@@ -18,10 +18,17 @@ import ClickHouse, {
 import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
 
 jest.mock("@clickhouse/client", () => {
-  const actual = jest.requireActual("@clickhouse/client");
+  // By path: the package name maps to a stub in jest.config.js.
+  const actual = jest.requireActual(
+    "back-end/node_modules/@clickhouse/client/dist/index.js",
+  );
   return {
     ClickHouseError: actual.ClickHouseError,
     ClickHouseLogLevel: actual.ClickHouseLogLevel,
+    isException: actual.isException,
+    isProgressRow: actual.isProgressRow,
+    isRow: actual.isRow,
+    parseError: actual.parseError,
     createClient: jest.fn(),
   };
 });
@@ -479,5 +486,267 @@ describe("ClickHouse password with TLS", () => {
     expect(
       await sentPassword({ clientCert: CERT, clientKey: KEY }),
     ).toBeUndefined();
+  });
+});
+
+describe("ClickHouse streamQuery", () => {
+  const params = {
+    url: "https://clickhouse.local",
+    port: 8443,
+    username: "growthbook",
+    password: "secret",
+    database: "analytics",
+    ssl: true,
+    caCert: CA,
+  };
+
+  function integration(context: unknown = "") {
+    // @ts-expect-error -- only the datasource type is needed here
+    const clickhouse = new ClickHouse(context, { type: "clickhouse" });
+    clickhouse.params = params;
+    return clickhouse;
+  }
+
+  afterEach(() => jest.clearAllMocks());
+
+  it("rejects a second statement before opening a client", async () => {
+    const clickhouse = integration();
+    const rows: Record<string, unknown>[][] = [];
+    await expect(
+      (async () => {
+        for await (const chunk of clickhouse.streamQuery!(
+          "SELECT 1; SELECT 2",
+          { queryType: "connectionTest" },
+        )) {
+          rows.push(chunk);
+        }
+      })(),
+    ).rejects.toThrow("Multi-statement queries are not supported");
+    expect(rows).toEqual([]);
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("yields rows and closes the client when the caller stops", async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const query = jest.fn().mockResolvedValue({
+      stream: () =>
+        (async function* () {
+          yield [
+            { json: () => ({ row: { unit_id: "a" } }) },
+            { json: () => ({ row: { unit_id: "b" } }) },
+          ];
+          yield [{ json: () => ({ row: { unit_id: "c" } }) }];
+        })(),
+    });
+    mockCreateClient.mockReturnValue({
+      query,
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const clickhouse = integration();
+    const iter = clickhouse.streamQuery!("SELECT unit_id", {
+      queryType: "connectionTest",
+    })[Symbol.asyncIterator]();
+    await expect(iter.next()).resolves.toEqual({
+      done: false,
+      value: [{ unit_id: "a" }, { unit_id: "b" }],
+    });
+    await iter.return?.();
+
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "JSONEachRowWithProgress" }),
+    );
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("logs a query the caller stopped reading as failed", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [{ json: () => ({ row: { unit_id: "a" } }) }];
+            yield [{ json: () => ({ row: { unit_id: "b" } }) }];
+          })(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    const create = jest.fn().mockResolvedValue(undefined);
+
+    const iter = integration({
+      models: { queryLogs: { create } },
+    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" });
+    await iter.next();
+    await iter.return(undefined);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error: "The query was stopped before it finished.",
+      }),
+    );
+  });
+
+  it("logs a streamed query's rows and statistics like runQuery's", async () => {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [
+              { json: () => ({ row: { unit_id: "a" } }) },
+              { json: () => ({ row: { unit_id: "b" } }) },
+            ];
+            yield [
+              { json: () => ({ row: { unit_id: "c" } }) },
+              {
+                json: () => ({
+                  progress: {
+                    read_rows: "9",
+                    read_bytes: "90",
+                    elapsed_ns: "1000000",
+                  },
+                }),
+              },
+            ];
+          })(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+    const create = jest.fn().mockResolvedValue(undefined);
+
+    for await (const chunk of integration({
+      models: { queryLogs: { create } },
+    }).streamQuery!("SELECT unit_id", { queryType: "connectionTest" })) {
+      expect(chunk.length).toBeGreaterThan(0);
+    }
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "succeeded",
+        rowsReturned: 3,
+        statistics: {
+          executionDurationMs: 1,
+          rowsProcessed: 9,
+          bytesProcessed: 90,
+        },
+      }),
+    );
+  });
+
+  it("returns the last progress totals as the query's statistics", async () => {
+    const progress = (read_rows: string, elapsed_ns: string) => ({
+      json: () => ({
+        progress: { read_rows, read_bytes: `${read_rows}0`, elapsed_ns },
+      }),
+    });
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [progress("100", "1000000")];
+            yield [
+              { json: () => ({ row: { unit_id: "a" } }) },
+              progress("900", "5000000"),
+              { json: () => ({ rows_before_limit_at_least: 1 }) },
+            ];
+          })(),
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ReturnType<typeof createClient>);
+
+    const iter = integration().streamQuery!("SELECT unit_id", {
+      queryType: "connectionTest",
+    });
+    await expect(iter.next()).resolves.toEqual({
+      done: false,
+      value: [{ unit_id: "a" }],
+    });
+    await expect(iter.next()).resolves.toEqual({
+      done: true,
+      value: {
+        executionDurationMs: 5,
+        rowsProcessed: 900,
+        bytesProcessed: 9000,
+      },
+    });
+  });
+
+  it("fails on the exception row ClickHouse sends for an error after rows", async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [{ json: () => ({ row: { unit_id: "a" } }) }];
+            yield [
+              { json: () => ({ row: { unit_id: "b" } }) },
+              {
+                json: () => ({
+                  exception:
+                    "Code: 159. DB::Exception: Timeout exceeded. (TIMEOUT_EXCEEDED)",
+                }),
+              },
+            ];
+          })(),
+      }),
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const rows: Record<string, unknown>[][] = [];
+    await expect(
+      (async () => {
+        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
+          queryType: "connectionTest",
+        })) {
+          rows.push(chunk);
+        }
+      })(),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("Timeout exceeded"),
+      // Kept as a ClickHouseError, so toQueryError can map it by code.
+      code: "159",
+    });
+    expect(rows).toEqual([[{ unit_id: "a" }]]);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("fails on the exception that servers before 25.1 wrap as a row", async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: () =>
+          (async function* () {
+            yield [{ json: () => ({ row: { unit_id: "a" } }) }];
+            yield [
+              { json: () => ({ row: { unit_id: "b" } }) },
+              {
+                json: () => ({
+                  row: {
+                    exception:
+                      "Code: 159. DB::Exception: Timeout exceeded. (TIMEOUT_EXCEEDED)",
+                  },
+                }),
+              },
+            ];
+          })(),
+      }),
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const rows: Record<string, unknown>[][] = [];
+    await expect(
+      (async () => {
+        for await (const chunk of integration().streamQuery!("SELECT unit_id", {
+          queryType: "connectionTest",
+        })) {
+          rows.push(chunk);
+        }
+      })(),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("Timeout exceeded"),
+      // Kept as a ClickHouseError, so toQueryError can map it by code.
+      code: "159",
+    });
+    expect(rows).toEqual([[{ unit_id: "a" }]]);
+    expect(close).toHaveBeenCalled();
   });
 });

@@ -282,9 +282,28 @@ export function getRowFilterDescription(
 }
 
 // Display only: the operators here are not valid SQL in every warehouse.
+// A filter's own parentheses, when they hold all of it.
+export function unwrapParens(sql: string): string {
+  if (!sql.startsWith("(") || !sql.endsWith(")")) return sql;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < sql.length - 1; i++) {
+    const c = sql[i];
+    if (c === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) return sql;
+  }
+  return sql.slice(1, -1);
+}
+
+// `standalone` is for one filter shown alone: no source comment, and no
+// parentheses that only keep it whole beside others.
 export function getRowFilterDisplaySQL(
   rowFilter: RowFilter,
   factTable: FactTableDefinition | null,
+  standalone = false,
 ): string {
   if (!factTable) {
     return [
@@ -296,7 +315,7 @@ export function getRowFilterDisplaySQL(
       .join(" ");
   }
   const escapeStringLiteral = (s: string) => s.replace(/'/g, "''");
-  return (
+  const sql =
     getRowFilterSQL({
       rowFilter,
       factTable,
@@ -307,9 +326,9 @@ export function getRowFilterDisplaySQL(
       }),
       evalBoolean: (col, value) => `${col} IS ${value ? "TRUE" : "FALSE"}`,
       jsonExtract: (col, path) => `${col}.${path}`,
-      showSourceComment: true,
-    }) ?? ""
-  );
+      showSourceComment: !standalone,
+    }) ?? "";
+  return standalone ? unwrapParens(sql) : sql;
 }
 
 export function getRowFiltersDisplaySQL(

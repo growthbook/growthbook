@@ -23,6 +23,7 @@ import {
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/ExperimentSnapshotAnalysisChunkModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import {
   createCompletedQuery,
   createNewQuery,
@@ -227,6 +228,8 @@ describe("cancelExperimentSnapshot", () => {
     } as unknown as ReqContext;
     context.models.experimentSnapshotAnalysisChunks =
       new ExperimentSnapshotAnalysisChunkModel(context);
+    // Deleting a snapshot also deletes its dimension findings.
+    context.models.dimensionFindings = new DimensionFindingsModel(context);
     jest.mocked(getIntegrationFromDatasourceId).mockResolvedValue({
       datasource: { id: "ds_1" },
       cancelQuery,

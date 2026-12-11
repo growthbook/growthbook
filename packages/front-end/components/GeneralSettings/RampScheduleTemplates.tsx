@@ -71,6 +71,7 @@ const GENERIC_FEATURE: Pick<FeatureInterface, "id" | "valueType" | "project"> =
 const DRAG_HANDLE_WIDTH = 40;
 const MONITORED_WIDTH = 110;
 const MENU_WIDTH = 50;
+const OFFICIAL_SLOT_WIDTH = 17;
 
 interface EditModalProps {
   template?: RampScheduleTemplateInterface;
@@ -261,10 +262,13 @@ function TemplateRowMenu({
 
 function TemplateRowCells({
   template,
+  showOfficial,
   canUpdate,
   onEdit,
 }: {
   template: RampScheduleTemplateInterface;
+  // Reserves the badge's slot on every row, so names line up.
+  showOfficial: boolean;
   canUpdate: boolean;
   onEdit: () => void;
 }) {
@@ -273,16 +277,23 @@ function TemplateRowCells({
       <TableCell>
         <Flex justify="between" align="center" gap="3">
           <Flex align="center" gap="1" style={{ minWidth: 0 }}>
-            {template.official && (
-              <HiBadgeCheck
-                style={{
-                  fontSize: "1.2em",
-                  lineHeight: "1em",
-                  marginTop: "-2px",
-                  color: "var(--blue-11)",
-                  flexShrink: 0,
-                }}
-              />
+            {showOfficial && (
+              <Flex
+                align="center"
+                flexShrink="0"
+                style={{ width: OFFICIAL_SLOT_WIDTH }}
+              >
+                {template.official && (
+                  <HiBadgeCheck
+                    style={{
+                      fontSize: "1.2em",
+                      lineHeight: "1em",
+                      marginTop: "-2px",
+                      color: "var(--blue-11)",
+                    }}
+                  />
+                )}
+              </Flex>
             )}
             {canUpdate ? (
               <Link onClick={onEdit} weight="medium">
@@ -312,6 +323,7 @@ function TemplateRowCells({
 
 interface SortableTemplateRowProps {
   template: RampScheduleTemplateInterface;
+  showOfficial: boolean;
   canUpdate: boolean;
   canDelete: boolean;
   canMoveUp: boolean;
@@ -324,6 +336,7 @@ interface SortableTemplateRowProps {
 
 function SortableTemplateRow({
   template,
+  showOfficial,
   canUpdate,
   canDelete,
   canMoveUp,
@@ -367,6 +380,7 @@ function SortableTemplateRow({
       </TableCell>
       <TemplateRowCells
         template={template}
+        showOfficial={showOfficial}
         canUpdate={canUpdate}
         onEdit={onEdit}
       />
@@ -390,8 +404,10 @@ function SortableTemplateRow({
 
 function StaticTemplateRow({
   template,
+  showOfficial,
 }: {
   template: RampScheduleTemplateInterface;
+  showOfficial: boolean;
 }) {
   return (
     <TableRow style={{ opacity: 0.85 }}>
@@ -402,6 +418,7 @@ function StaticTemplateRow({
       </TableCell>
       <TemplateRowCells
         template={template}
+        showOfficial={showOfficial}
         canUpdate={false}
         onEdit={() => undefined}
       />
@@ -447,6 +464,7 @@ export default function RampScheduleTemplates() {
     useSensor(KeyboardSensor, {}),
   );
 
+  const showOfficial = items.some((t) => t.official);
   const activeTemplate = useMemo(
     () => items.find((t) => t.id === activeId) ?? null,
     [activeId, items],
@@ -532,7 +550,14 @@ export default function RampScheduleTemplates() {
             <TableHeader>
               <TableRow>
                 <TableColumnHeader style={{ width: DRAG_HANDLE_WIDTH }} />
-                <TableColumnHeader>Name</TableColumnHeader>
+                <TableColumnHeader>
+                  <Flex gap="1">
+                    {showOfficial && (
+                      <Box flexShrink="0" width={`${OFFICIAL_SLOT_WIDTH}px`} />
+                    )}
+                    Name
+                  </Flex>
+                </TableColumnHeader>
                 <TableColumnHeader
                   style={{ width: MONITORED_WIDTH, textAlign: "center" }}
                 >
@@ -550,6 +575,7 @@ export default function RampScheduleTemplates() {
                   <SortableTemplateRow
                     key={tmpl.id}
                     template={tmpl}
+                    showOfficial={showOfficial}
                     canUpdate={canCreateOrUpdate}
                     canDelete={canDelete}
                     canMoveUp={i > 0}
@@ -567,7 +593,10 @@ export default function RampScheduleTemplates() {
             {activeId && activeTemplate ? (
               <Table variant="ghost">
                 <TableBody>
-                  <StaticTemplateRow template={activeTemplate} />
+                  <StaticTemplateRow
+                    template={activeTemplate}
+                    showOfficial={showOfficial}
+                  />
                 </TableBody>
               </Table>
             ) : null}

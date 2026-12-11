@@ -1,0 +1,4 @@
+// The dashboard builder's spacing: each text field's label closer to its field.
+.builderFields [class*="gb-text-field--"] > label {
+  margin-bottom: var(--space-1);
+}
