@@ -61,7 +61,8 @@ export default function EditColumnModal({
   );
   const [filter, setFilter] = useState(!!column.alwaysInlineFilter);
   const [autoSlice, setAutoSlice] = useState(!!column.isAutoSliceColumn);
-  const [topValuesOn, setTopValuesOn] = useState(!column.disableTopValues);
+  const initialTopValuesOn = !column.disableTopValues;
+  const [topValuesOn, setTopValuesOn] = useState(initialTopValuesOn);
 
   const [name, setName] = useState(
     column.name && column.name !== column.column ? column.name : "",
@@ -149,7 +150,7 @@ export default function EditColumnModal({
         }
         if (canAutoSlice) data.isAutoSliceColumn = autoSlice;
         // Unchanged, it stays unset so a managed warehouse preset still applies
-        if (canHaveTopValues && topValuesOn === !!column.disableTopValues) {
+        if (canHaveTopValues && topValuesOn !== initialTopValuesOn) {
           data.disableTopValues = !topValuesOn;
         }
         if (showLevels) {
