@@ -30,7 +30,7 @@ import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
-// the viewport, "fill" takes it over edge to edge.
+// the viewport, up to 1400px wide, "fill" takes it over edge to edge.
 export type Size = SharedSize<"md" | "lg" | "xl"> | "max" | "fill";
 
 // "gutter" leaves the content box unpadded so Modal.Body's scrollbar sits at
@@ -64,7 +64,7 @@ function getMaxWidth(size: Size) {
     case "xl":
       return "1100px";
     case "max":
-      return "95vw";
+      return "min(95vw, 1400px)";
     case "fill":
       return "100vw";
   }
@@ -127,6 +127,8 @@ type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: Size;
+  /** With size "max": as tall as its content, up to 95vh, instead of always 95vh. */
+  fitHeight?: boolean;
   /** Changing it, or size, eases the dialog to its new size; null never animates. */
   resizeKey?: string | null;
   padding?: Padding;
@@ -143,6 +145,7 @@ function Root({
   open,
   onOpenChange,
   size = "md",
+  fitHeight = false,
   resizeKey = null,
   padding = "gutter",
   dismissible = false,
@@ -268,7 +271,7 @@ function Root({
         width={size === "max" ? "95vw" : undefined}
         maxWidth={getMaxWidth(size)}
         // Claim the height too, so the body sizes against the viewport.
-        height={size === "max" ? "95vh" : undefined}
+        height={size === "max" && !fitHeight ? "95vh" : undefined}
         maxHeight={
           size === "max" ? "95vh" : size === "fill" ? "100dvh" : "85vh"
         }

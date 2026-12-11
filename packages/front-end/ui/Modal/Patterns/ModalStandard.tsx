@@ -18,6 +18,8 @@ export type Props = TrackingEventModalProps & {
   ctaIcon?: ReactNode;
   ctaIconPosition?: "left" | "right";
   size?: Size;
+  // With size "max": as tall as its content, up to 95vh.
+  fitHeight?: boolean;
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof ModalBase>["onOpenAutoFocus"];
   submit?: () => void | Promise<void>;

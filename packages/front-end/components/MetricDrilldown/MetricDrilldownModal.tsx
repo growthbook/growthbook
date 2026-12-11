@@ -611,7 +611,8 @@ const MetricDrilldownModal = ({
         }
         close={close}
         closeCta="Close"
-        size="fill"
+        size="max"
+        fitHeight
         onOpenAutoFocus={(e) => e.preventDefault()}
         trackingEventModalType="metric-details"
         trackingEventModalSource="results-table"

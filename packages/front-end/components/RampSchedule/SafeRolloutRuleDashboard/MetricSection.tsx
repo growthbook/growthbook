@@ -421,6 +421,7 @@ function SafeRolloutMetricDrilldownModal({
       }
       close={close}
       size="max"
+      fitHeight
       closeCta="Close"
       // Nothing to type into, so focus the dialog rather than the first control.
       onOpenAutoFocus={(e) => {

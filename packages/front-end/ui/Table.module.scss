@@ -317,16 +317,38 @@ $pinned-hover-tints:
 
   // Opt-in bounded scroll region for wide tables. overflow-x can't scroll
   // without overflow-y doing the same, so the header sticks to this region
-  // rather than to the viewport.
+  // rather than to the viewport. The table's own ScrollArea scrolls it, so
+  // its scrollbars float over the rows and the vertical one starts under the
+  // header.
   &[data-scroll-x="true"] {
-    overflow: auto;
-    // Defaults to "as tall as the viewport allows". A caller that owns its own
-    // layout (a log panel with pagination under it) passes an explicit height
-    // so the body scrolls instead of pushing what follows off screen.
-    max-height: var(
-      --table-max-height,
-      calc(100vh - var(--table-sticky-top, var(--page-top-offset)) - 24px)
-    );
+    overflow: hidden;
+
+    :global(.rt-TableRoot > .rt-ScrollAreaRoot) {
+      --scrollarea-scrollbar-vertical-margin-top: var(
+        --table-header-height,
+        0px
+      );
+    }
+
+    :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaViewport) {
+      overflow: auto !important;
+      // Defaults to "as tall as the viewport allows", less the box's border.
+      // A caller that owns its own layout (a log panel with pagination under
+      // it) passes an explicit height so the body scrolls instead of pushing
+      // what follows off screen.
+      max-height: calc(
+        var(
+            --table-max-height,
+            calc(100vh - var(--table-sticky-top, var(--page-top-offset)) - 24px)
+          ) -
+          2px
+      );
+    }
+
+    :global(.rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaScrollbar) {
+      display: flex;
+      z-index: 902;
+    }
     // The frame moves onto the scroll container, so it stays put while the
     // content scrolls under it. All four sides, so the corners are one curve:
     // the header's own top line is straight and met them badly.
