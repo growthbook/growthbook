@@ -1,126 +1,37 @@
 import {
-  ColumnInterface,
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { canInlineFilterColumn } from "shared/experiments";
-import { useState } from "react";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import { Fragment, useMemo, useState } from "react";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Modal from "@/components/Modal";
-import Field from "@/components/Forms/Field";
-import {
-  CreateStandardFactMetricProps,
-  getDefaultFactMetricProps,
-} from "@/services/metrics";
-import { GBInfo } from "@/components/Icons";
-import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
+import { getDefaultFactMetricProps } from "@/services/metrics";
+import { factMetricShapeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
+import Checkbox from "@/ui/Checkbox";
 import Link from "@/ui/Link";
-
-type RecommendedMetric = Pick<
-  CreateStandardFactMetricProps,
-  "description" | "metricType" | "numerator"
-> & {
-  column: string;
-  value: string;
-};
-
-export function getRecommendedFactMetrics(
-  factTable: FactTableInterface,
-  metrics: FactMetricInterface[],
-): RecommendedMetric[] {
-  const recommendedMetrics: RecommendedMetric[] = [];
-
-  function addMetric(
-    type: "proportion" | "mean",
-    column?: ColumnInterface,
-    value?: string,
-  ) {
-    let description =
-      type === "proportion"
-        ? "Proportion of experiment users with at least one row in this table"
-        : "Average number of rows per experiment user";
-
-    if (column && value) {
-      description += ` matching (${column.name} = ${value})`;
-    }
-
-    recommendedMetrics.push({
-      numerator: {
-        factTableId: factTable.id,
-        column: type === "proportion" ? "$$distinctUsers" : "$$count",
-        rowFilters: column
-          ? [
-              {
-                column: column.column,
-                operator: "=",
-                values: [value || ""],
-              },
-            ]
-          : [],
-      },
-      metricType: type,
-      description: description,
-      column: column?.column || "",
-      value: value || "",
-    });
-  }
-
-  const columnsWithTopValues = factTable.columns.filter(
-    (column) =>
-      column.alwaysInlineFilter &&
-      canInlineFilterColumn(factTable, column.column) &&
-      column.datatype === "string" &&
-      column.topValues?.length,
-  );
-
-  // If there's no top-level proportion metric yet
-  if (
-    !metrics.some(
-      (m) => m.metricType === "proportion" && !m.numerator.rowFilters?.length,
-    )
-  ) {
-    addMetric("proportion");
-  }
-
-  // If there's no top-level count metric yet
-  if (
-    !metrics.some(
-      (m) =>
-        m.metricType === "mean" &&
-        m.numerator.column === "$$count" &&
-        !m.numerator.rowFilters?.length,
-    )
-  ) {
-    addMetric("mean");
-  }
-
-  if (columnsWithTopValues.length === 1) {
-    const column = columnsWithTopValues[0];
-    column.topValues?.forEach((value) => {
-      // Skip if there's already a metric filtering on this value
-      if (
-        metrics.some((m) =>
-          m.numerator?.rowFilters?.some(
-            (f) => f.column === column.column && f.values?.includes(value),
-          ),
-        )
-      ) {
-        return;
-      }
-
-      addMetric("proportion", column, value);
-      addMetric("mean", column, value);
-    });
-  }
-
-  return recommendedMetrics;
-}
+import TextField from "@/ui/TextField";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { ProgressBar } from "@/ui/ProgressBar";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableRowHeaderCell,
+} from "@/ui/Table";
+import {
+  getReasonLabel,
+  getRecommendedFactMetrics,
+  isRecommended,
+  RecommendedMetric,
+} from "./recommendedFactMetrics";
 
 export default function RecommendedFactMetricsModal({
   factTable,
@@ -139,60 +50,70 @@ export default function RecommendedFactMetricsModal({
 
   const { datasources, project, mutateDefinitions } = useDefinitions();
 
-  const [checked, setChecked] = useState(new Set<number>());
+  const [checked, setChecked] = useState(
+    () => new Set(metrics.filter(isRecommended).map((m) => m.key)),
+  );
   const [progress, setProgress] = useState(0);
   const [namePrefix, setNamePrefix] = useState(factTable.name + ":");
 
-  function checkAll() {
-    setChecked(new Set(metrics.map((_, i) => i)));
-  }
-
-  const columns = [...new Set(metrics.map((m) => m.column).filter(Boolean))];
-
   function getName(metric: RecommendedMetric) {
-    let prefix = namePrefix ? namePrefix.trim() + " " : "";
-
-    if (metric.value) {
-      prefix += metric.value.trim() + " - ";
-    }
-
-    if (metric.metricType === "mean") {
-      return `${prefix}Count per User`;
-    }
-    if (metric.metricType === "proportion") {
-      return `${prefix}Proportion of Users`;
-    }
-
-    return `${namePrefix}${metric.metricType}`;
+    return (namePrefix ? namePrefix.trim() + " " : "") + metric.name;
   }
+
+  // Keys of suggestions that a definitions refresh removed drop out here
+  const selected = metrics.filter((m) => checked.has(m.key));
+  const allChecked = metrics.length > 0 && selected.length === metrics.length;
+  const groups = [
+    { label: "Recommended", rows: metrics.filter(isRecommended) },
+    {
+      label: "More from this table's columns",
+      rows: metrics.filter((m) => !isRecommended(m)),
+    },
+  ].filter((g) => g.rows.length);
 
   return (
-    <Modal
+    <ModalStandard
       open
-      header="Review Recommended Metrics"
-      cta={`Create ${checked.size} Selected Metric${
-        checked.size === 1 ? "" : "s"
-      }`}
-      ctaEnabled={checked.size > 0}
-      disabledMessage="Select at least one metric to create"
+      header="Suggested Fact Metrics"
+      cta={`Create ${selected.length} Fact Metric${selected.length === 1 ? "" : "s"}`}
+      ctaEnabled={selected.length > 0}
+      ctaDisabledReason="Select at least one Fact Metric"
       trackingEventModalType="recommended-metrics"
       size="lg"
       close={close}
+      aboveFooterContent={
+        progress > 0 ? (
+          <Box px="5" py="3">
+            <ProgressBar
+              segments={[
+                {
+                  id: "created",
+                  weight: 100,
+                  completion: 100 * progress,
+                  color: "violet",
+                },
+              ]}
+            />
+          </Box>
+        ) : null
+      }
       submit={async () => {
         let failures = 0;
         setProgress(0);
         let numProcessed = 0;
-        for (const i of checked) {
+        for (const metric of selected) {
           const body = getDefaultFactMetricProps({
             datasources,
             metricDefaults,
             project,
             settings,
             existing: {
-              ...metrics[i],
+              metricType: metric.metricType,
+              numerator: metric.numerator,
+              description: metric.description,
               datasource: factTable.datasource,
               projects: factTable.projects,
-              name: getName(metrics[i]),
+              name: getName(metric),
             },
           });
 
@@ -206,126 +127,104 @@ export default function RecommendedFactMetricsModal({
             failures++;
           }
           numProcessed++;
-          setProgress(numProcessed / checked.size);
+          setProgress(numProcessed / selected.length);
         }
-        // Hide progress bar at end
         setProgress(0);
 
         await mutateDefinitions();
 
         if (failures) {
+          const total = selected.length;
           setChecked(new Set());
-          throw new Error(`${failures} of the metrics failed to create`);
+          throw new Error(
+            `${failures} of ${total} Fact Metric${total === 1 ? "" : "s"} couldn't be created. Try again.`,
+          );
         }
       }}
     >
-      <p>
-        Review the metrics below and decide which ones you want to create now.
-      </p>
-      <div className="row align-items-center mb-1">
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              checkAll();
-            }}
-            className={
-              checked.size === metrics.length ? "disabled text-muted" : ""
-            }
-          >
-            Select All
-          </a>
-        </div>
-        <div className="col-auto">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setChecked(new Set());
-            }}
-            className={checked.size === 0 ? "disabled text-muted" : ""}
-          >
-            Unselect All
-          </a>
-        </div>
-
-        <div className="col-auto ml-auto">
-          <div className="form-inline">
-            <Field
-              size="legacy"
-              label="Name Prefix"
-              labelClassName="mr-2"
-              value={namePrefix}
-              onChange={(e) => setNamePrefix(e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th style={{ width: 30 }} />
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
-            <th>Type</th>
-            <th>Name</th>
-          </tr>
-        </thead>
-        <tbody>
-          {metrics.map((metric, i) => (
-            <tr key={i}>
-              <td>
-                <input
-                  type="checkbox"
-                  checked={checked.has(i)}
-                  onChange={(e) => {
-                    const newChecked = new Set(checked);
-                    if (e.target.checked) {
-                      newChecked.add(i);
-                    } else {
-                      newChecked.delete(i);
+      <Flex direction="column" gap="3">
+        <TextField
+          label="Name prefix"
+          value={namePrefix}
+          onChange={(e) => setNamePrefix(e.target.value)}
+        />
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>
+                {/* The Checkbox already spaces its box from its label, so Name lines up with the rows */}
+                <Flex align="center">
+                  <Checkbox
+                    label={
+                      <VisuallyHidden>
+                        {allChecked ? "Clear selection" : "Select all"}
+                      </VisuallyHidden>
                     }
-                    setChecked(newChecked);
-                  }}
-                />
-              </td>
-              {columns.map((column) => (
-                <td key={column}>
-                  {metric.column === column && metric.value ? (
-                    metric.value
-                  ) : (
-                    <em className="text-muted">any</em>
-                  )}
-                </td>
-              ))}
-              <td>
-                <Tooltip body={metric.description}>
-                  <FactMetricTypeDisplayName type={metric.metricType} />
-                  &nbsp;
-                  <GBInfo />
-                </Tooltip>
-              </td>
-              <td>{getName(metric)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {progress > 0 ? (
-        <div
-          className="progress"
-          style={{ position: "sticky", bottom: "-1rem", height: 10 }}
-        >
-          <div
-            className="progress-bar"
-            role="progressbar"
-            style={{ width: `${100 * parseFloat(progress.toFixed(3))}%` }}
-          />
-        </div>
-      ) : null}
-    </Modal>
+                    value={
+                      allChecked
+                        ? true
+                        : selected.length
+                          ? "indeterminate"
+                          : false
+                    }
+                    setValue={() =>
+                      setChecked(
+                        allChecked
+                          ? new Set()
+                          : new Set(metrics.map((m) => m.key)),
+                      )
+                    }
+                  />
+                  Name
+                </Flex>
+              </TableColumnHeader>
+              <TableColumnHeader>Type</TableColumnHeader>
+              <TableColumnHeader>Why suggested</TableColumnHeader>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {groups.map((group) => (
+              <Fragment key={group.label}>
+                {groups.length > 1 && (
+                  <TableRow data-no-hover>
+                    <TableRowHeaderCell colSpan={3}>
+                      <Text weight="semibold" size="sm">
+                        {group.label}
+                      </Text>
+                    </TableRowHeaderCell>
+                  </TableRow>
+                )}
+                {group.rows.map((metric) => (
+                  <TableRow key={metric.key}>
+                    <TableCell>
+                      <Checkbox
+                        label={getName(metric)}
+                        description={metric.description}
+                        weight="regular"
+                        value={checked.has(metric.key)}
+                        setValue={(value) => {
+                          const newChecked = new Set(checked);
+                          if (value) {
+                            newChecked.add(metric.key);
+                          } else {
+                            newChecked.delete(metric.key);
+                          }
+                          setChecked(newChecked);
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      {factMetricShapeLabel(metric, factTable)}
+                    </TableCell>
+                    <TableCell>{getReasonLabel(metric.reason)}</TableCell>
+                  </TableRow>
+                ))}
+              </Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </Flex>
+    </ModalStandard>
   );
 }
 
@@ -339,10 +238,19 @@ export function RecommendedFactMetricsCallout({
 }) {
   const [open, setOpen] = useState(false);
   const permissionsUtil = usePermissionsUtil();
+  const { factTables, factMetrics } = useDefinitions();
+  const recommended = useMemo(
+    () =>
+      getRecommendedFactMetrics(factTable, metrics, {
+        factTables,
+        factMetrics,
+      }),
+    [factTable, metrics, factTables, factMetrics],
+  );
   if (!permissionsUtil.canCreateFactMetric({ projects: factTable.projects }))
     return null;
-  const recommended = getRecommendedFactMetrics(factTable, metrics);
   if (!recommended.length) return null;
+  const numRecommended = recommended.filter(isRecommended).length;
   return (
     <>
       {open && (
@@ -354,12 +262,27 @@ export function RecommendedFactMetricsCallout({
       )}
       <Callout
         status="info"
+        dismissible
+        id={`recommended-fact-metrics:${factTable.id}`}
         mb="3"
-        action={<Link onClick={() => setOpen(true)}>View recommendations</Link>}
+        action={<Link onClick={() => setOpen(true)}>Review suggestions</Link>}
+        renderWhenDismissed={() => (
+          <Flex justify="end" mb="3">
+            <Link size="sm" onClick={() => setOpen(true)}>
+              Review suggestions
+            </Link>
+          </Flex>
+        )}
       >
-        We recommend creating <strong>{recommended.length}</strong>{" "}
+        We suggest <strong>{recommended.length}</strong>{" "}
         {recommended.length === 1 ? "Fact Metric" : "Fact Metrics"} for this
-        Fact Table.
+        Fact Table
+        {numRecommended > 0 && numRecommended < recommended.length ? (
+          <>
+            , <strong>{numRecommended}</strong> recommended
+          </>
+        ) : null}
+        .
       </Callout>
     </>
   );
