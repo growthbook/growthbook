@@ -1306,6 +1306,10 @@ export default abstract class SqlIntegration
           dimension_name: row.dimension_name ?? "",
           units: parseIntWithDefault(row.units, 0),
           total_units: parseIntWithDefault(row.total_units, 0),
+          // Missing from results cached before the column was added
+          ...((row.total_values ?? null) !== null
+            ? { total_values: parseIntWithDefault(row.total_values, 0) }
+            : {}),
         };
       }),
       statistics: statistics,

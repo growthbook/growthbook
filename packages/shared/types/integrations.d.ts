@@ -901,6 +901,8 @@ export type DimensionSlicesQueryResponseRows = {
   dimension_name: string;
   units: number;
   total_units: number;
+  // How many values the dimension has, top 20 or not
+  total_values?: number;
 }[];
 
 export type ContextualBanditSrmQueryResponseRows = {

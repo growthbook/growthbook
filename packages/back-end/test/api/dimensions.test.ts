@@ -6,7 +6,11 @@ import { OrganizationInterface } from "shared/types/organization";
 import { DEFAULT_PERMISSION_ERROR_MESSAGE } from "shared/permissions";
 import { ReqContextClass } from "back-end/src/services/context";
 import { createDimension } from "back-end/src/models/DimensionModel";
-import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
+import {
+  applyFinishedDimensionValuesRun,
+  assertDimensionWriteAllowed,
+} from "back-end/src/services/dimensions";
+import { getDimensionSlicesById } from "back-end/src/models/DimensionSlicesModel";
 import { updateExposureQuery } from "back-end/src/controllers/datasources";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { setupApp } from "./api.setup";
@@ -93,7 +97,12 @@ async function insertDataSource(
 
 async function insertDimension(
   id: string,
-  fields: { projects?: string[]; precompute?: boolean; userIdType?: string },
+  fields: {
+    projects?: string[];
+    precompute?: boolean;
+    userIdType?: string;
+    managedBy?: "api" | "config";
+  },
 ) {
   await createDimension({
     id,
@@ -245,9 +254,9 @@ describe("saving an assignment query's dimension values", () => {
       projects: ["prj_a", "prj_b"],
       settings: {
         exposureDimensionSettingsConfirmed: true,
+        // country has no setting yet, so its first values turn it on
         exposureDimensionSettings: [
           { dimension: "exp:device", precompute: true },
-          { dimension: "exp:country", precompute: false },
         ],
         queries: { exposure: [query] },
       },
@@ -293,10 +302,9 @@ describe("saving an assignment query's dimension values", () => {
     await expect(saveValues("u_prj_a", countryValues)).rejects.toThrow(
       DEFAULT_PERMISSION_ERROR_MESSAGE,
     );
-    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
-      dimension: "exp:country",
-      precompute: false,
-    });
+    expect((await storedSettings())?.exposureDimensionSettings).toEqual([
+      { dimension: "exp:device", precompute: true },
+    ]);
 
     // Values that leave every flag as it is need only query access
     const deviceValues = [
@@ -312,5 +320,560 @@ describe("saving an assignment query's dimension values", () => {
       dimension: "exp:country",
       precompute: true,
     });
+  });
+});
+
+describe("Data Source dimension settings REST endpoints", () => {
+  const query: ExposureQuery = {
+    id: "eq_users",
+    name: "Users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    projects: ["prj_a"],
+    dimensions: ["country", "device", "browser"],
+    dimensionMetadata: [
+      { dimension: "country", specifiedSlices: ["US", "CA"] },
+      { dimension: "device", specifiedSlices: ["ios"] },
+    ],
+  };
+  const settingsPath = "/api/v1/data-sources/ds_shared/dimension-settings";
+
+  beforeEach(async () => {
+    // On both projects, so only u_admin may change data source settings
+    await insertDataSource({
+      id: "ds_shared",
+      projects: ["prj_a", "prj_b"],
+      settings: {
+        pipelineSettings: {
+          allowWriting: true,
+          mode: "ephemeral",
+          writeDataset: "gb",
+        },
+        queries: { exposure: [query] },
+      },
+    });
+  });
+
+  async function storedSettings() {
+    const doc = await mongoose.connection
+      .db!.collection("datasources")
+      .findOne({ id: "ds_shared" });
+    return doc?.settings;
+  }
+
+  async function precomputeByName() {
+    const res = await api.get(settingsPath);
+    expect(res.status).toBe(200);
+    return Object.fromEntries(
+      (
+        res.body.dimensionSettings.dimensions as {
+          column?: string;
+          dimensionId?: string;
+          precompute: boolean;
+        }[]
+      ).map((d) => [d.column ?? d.dimensionId, d.precompute]),
+    );
+  }
+
+  async function insertRuns(
+    runs: { id: string; runStarted: string; error: string }[],
+  ) {
+    await mongoose.connection.db!.collection("dimensionslices").insertMany(
+      runs.map(({ id, runStarted, error }) => ({
+        id,
+        organization: org.id,
+        datasource: "ds_shared",
+        exposureQueryId: "eq_users",
+        runStarted: new Date(runStarted),
+        error,
+        queries: [
+          {
+            query: `qry_${id}`,
+            status: error ? "failed" : "succeeded",
+            name: "dimensionSlices",
+          },
+        ],
+        results: error
+          ? []
+          : [
+              {
+                dimension: "browser",
+                dimensionSlices: [
+                  { name: "chrome", percent: 70 },
+                  { name: "safari", percent: 20 },
+                ],
+              },
+            ],
+      })),
+    );
+  }
+
+  function savedBrowserValues(settings: DataSourceInterface["settings"]) {
+    return settings.queries?.exposure?.[0].dimensionMetadata?.find(
+      (m) => m.dimension === "browser",
+    )?.specifiedSlices;
+  }
+
+  it("writes nothing on a dry run", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
+      dryRun: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.dryRun).toBe(true);
+    expect(
+      res.body.dimensionSettings.dimensions.find(
+        (c: { column: string }) => c.column === "country",
+      ),
+    ).toMatchObject({
+      precompute: false,
+      assignmentQueries: [{ id: "eq_users", postStratified: false }],
+    });
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
+    expect((await precomputeByName())["country"]).toBe(true);
+  });
+
+  it("stores settings, and columns not listed keep their derived flags", async () => {
+    contextFor("u_admin");
+    expect(await precomputeByName()).toEqual({
+      country: true,
+      device: true,
+      browser: false,
+    });
+
+    const res = await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
+    });
+
+    expect(res.status).toBe(200);
+    expect((await storedSettings())?.exposureDimensionSettingsConfirmed).toBe(
+      true,
+    );
+    expect(await precomputeByName()).toEqual({
+      country: false,
+      device: true,
+      browser: false,
+    });
+  });
+
+  it("lists every problem by field in one error and saves nothing", async () => {
+    contextFor("u_admin");
+    for (const id of ["dim_1", "dim_2", "dim_3"]) {
+      await insertDimension(id, { precompute: true });
+    }
+    await insertDimension("dim_4", {});
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        { type: "exposure", column: "country", precompute: false },
+        { type: "exposure", column: "missing", precompute: true },
+        { type: "sql", dimensionId: "dim_4", precompute: true },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("invalid_dimension_changes");
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "dimensions[1].column",
+        message: "Unknown exposure dimension: missing",
+      },
+      {
+        path: "dimensions[2].precompute",
+        message: expect.stringContaining("A maximum of 3"),
+      },
+    ]);
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
+    expect((await precomputeByName())["dim_4"]).toBe(false);
+  });
+
+  it("applies values before pre-compute in the same request", async () => {
+    contextFor("u_admin");
+    const values = {
+      id: "eq_users",
+      valuesSource: "custom",
+      values: ["chrome"],
+    };
+    const browserAfter = async (precompute: boolean) => {
+      const res = await api.post(settingsPath, {
+        dimensions: [
+          {
+            type: "exposure",
+            column: "browser",
+            precompute,
+            assignmentQueries: [values],
+          },
+        ],
+        dryRun: true,
+      });
+      expect(res.status).toBe(200);
+      return res.body.dimensionSettings.dimensions.find(
+        (c: { column: string }) => c.column === "browser",
+      );
+    };
+
+    // Without incremental refresh, pre-compute needs the values just sent
+    const on = await browserAfter(true);
+    expect(on.precompute).toBe(true);
+    expect(on.assignmentQueries[0]).toMatchObject({
+      values: ["chrome"],
+      postStratified: true,
+    });
+    // An explicit off wins over the first values turning it on
+    expect((await browserAfter(false)).precompute).toBe(false);
+  });
+
+  it("saves the latest finished refresh, or the one named", async () => {
+    contextFor("u_admin");
+    await insertRuns([
+      { id: "dimslice_done", runStarted: "2026-12-01", error: "" },
+      {
+        id: "dimslice_failed",
+        runStarted: "2026-12-02",
+        error: "Warehouse timed out",
+      },
+      { id: "dimslice_newer", runStarted: "2026-11-30", error: "" },
+    ]);
+    const topValues = (runId?: string) => ({
+      dimensions: [
+        {
+          type: "exposure",
+          column: "browser",
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "topValues", runId },
+          ],
+        },
+      ],
+    });
+
+    const named = await api.post(settingsPath, topValues("dimslice_failed"));
+    expect(named.status).toBe(400);
+    expect(named.body.details.errors[0].path).toBe(
+      "dimensions[0].assignmentQueries[0]",
+    );
+
+    const mixed = await api.post(settingsPath, {
+      dimensions: [
+        {
+          type: "exposure",
+          column: "browser",
+          assignmentQueries: [
+            {
+              id: "eq_users",
+              valuesSource: "topValues",
+              runId: "dimslice_done",
+            },
+          ],
+        },
+        {
+          type: "exposure",
+          column: "device",
+          assignmentQueries: [
+            {
+              id: "eq_users",
+              valuesSource: "topValues",
+              runId: "dimslice_newer",
+            },
+          ],
+        },
+      ],
+    });
+    expect(mixed.status).toBe(400);
+    expect(mixed.body.details.errors[0].path).toBe(
+      "dimensions[1].assignmentQueries[0]",
+    );
+
+    const latest = await api.post(settingsPath, topValues());
+    expect(latest.status).toBe(200);
+    const saved = await storedSettings();
+    expect(saved?.queries.exposure[0].dimensionSlicesId).toBe("dimslice_done");
+    expect(savedBrowserValues(saved)).toEqual(["chrome", "safari"]);
+  });
+
+  it("saves a refresh started with applyWhenFinished once it succeeds", async () => {
+    const context = contextFor("u_admin");
+    await insertRuns([
+      { id: "dimslice_done", runStarted: "2026-12-01", error: "" },
+    ]);
+    const run = await getDimensionSlicesById(org.id, "dimslice_done");
+
+    await applyFinishedDimensionValuesRun(context, run!);
+
+    const saved = await storedSettings();
+    expect(saved?.queries.exposure[0].dimensionSlicesId).toBe("dimslice_done");
+    expect(savedBrowserValues(saved)).toEqual(["chrome", "safari"]);
+    // The refresh has no country results, so country keeps its values
+    expect(
+      saved?.queries.exposure[0].dimensionMetadata.find(
+        (m: { dimension: string }) => m.dimension === "country",
+      ).specifiedSlices,
+    ).toEqual(["US", "CA"]);
+  });
+
+  it("saves refreshes that finish together on one Data Source", async () => {
+    const context = contextFor("u_admin");
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: { "settings.queries.exposure": { ...query, id: "eq_other" } },
+      },
+    );
+    await insertRuns([
+      { id: "dimslice_done", runStarted: "2026-12-01", error: "" },
+    ]);
+    const done = await getDimensionSlicesById(org.id, "dimslice_done");
+    await mongoose.connection.db!.collection("dimensionslices").insertOne({
+      ...done,
+      id: "dimslice_other",
+      exposureQueryId: "eq_other",
+    });
+    const other = await getDimensionSlicesById(org.id, "dimslice_other");
+
+    await Promise.all([
+      applyFinishedDimensionValuesRun(context, done!),
+      applyFinishedDimensionValuesRun(context, other!),
+    ]);
+
+    const saved = await storedSettings();
+    expect(
+      saved?.queries.exposure.map(
+        (q: { dimensionSlicesId?: string }) => q.dimensionSlicesId,
+      ),
+    ).toEqual(["dimslice_done", "dimslice_other"]);
+  });
+
+  it("derives a column's first values before confirming other flags", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        { type: "exposure", column: "country", precompute: false },
+        {
+          type: "exposure",
+          column: "browser",
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
+          ],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(await precomputeByName()).toEqual({
+      country: false,
+      device: true,
+      browser: true,
+    });
+  });
+
+  it("lets API keys change pre-compute on API-managed SQL dimensions only", async () => {
+    contextFor("u_admin");
+    await insertDimension("dim_api", { managedBy: "api" });
+    await insertDimension("dim_config", { managedBy: "config" });
+
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        { type: "sql", dimensionId: "dim_api", precompute: true },
+        { type: "sql", dimensionId: "dim_config", precompute: true },
+      ],
+    });
+
+    expect(res.status).toBe(400);
+    expect(
+      (res.body.details.errors as { path: string }[]).map((e) => e.path),
+    ).toEqual(["dimensions[1].precompute"]);
+    expect(
+      (
+        await api.post(settingsPath, {
+          dimensions: [
+            { type: "sql", dimensionId: "dim_api", precompute: true },
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await precomputeByName())["dim_api"]).toBe(true);
+  });
+
+  it("won't turn on applyWhenFinished for a refresh already running", async () => {
+    contextFor("u_admin");
+    await mongoose.connection.db!.collection("dimensionslices").insertOne({
+      id: "dimslice_running",
+      organization: org.id,
+      datasource: "ds_shared",
+      exposureQueryId: "eq_users",
+      runStarted: new Date(),
+      error: "",
+      queries: [],
+      results: [],
+    });
+
+    const res = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_users"], applyWhenFinished: true },
+    );
+
+    expect(res.status).toBe(409);
+    const run = await getDimensionSlicesById(org.id, "dimslice_running");
+    expect(run?.applyWhenFinished).toBeFalsy();
+
+    // Listed first, the other query must not start before the conflict
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: { "settings.queries.exposure": { ...query, id: "eq_other" } },
+      },
+    );
+    const batch = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_other", "eq_users"], applyWhenFinished: true },
+    );
+    expect(batch.status).toBe(409);
+    expect(
+      await mongoose.connection
+        .db!.collection("dimensionslices")
+        .countDocuments({ exposureQueryId: "eq_other" }),
+    ).toBe(0);
+  });
+
+  it("warns when incremental refresh runs a pre-computed column as its own query", async () => {
+    contextFor("u_admin");
+    await mongoose.connection
+      .db!.collection("datasources")
+      .updateOne(
+        { id: "ds_shared" },
+        { $set: { "settings.pipelineSettings.mode": "incremental" } },
+      );
+    const browser = (assignmentQueries?: unknown[]) => ({
+      dimensions: [
+        {
+          type: "exposure",
+          column: "browser",
+          precompute: true,
+          assignmentQueries,
+        },
+      ],
+    });
+
+    const early = await api.post(settingsPath, browser());
+    expect(early.status).toBe(200);
+    expect(early.body.warnings).toEqual([
+      {
+        path: "dimensions[0]",
+        message: expect.stringContaining(
+          "browser has no values in the Users assignment query",
+        ),
+      },
+    ]);
+    // Already running separately, so saving it again doesn't repeat it
+    expect((await api.post(settingsPath, browser())).body.warnings).toEqual([]);
+
+    const withValues = await api.post(
+      settingsPath,
+      browser([{ id: "eq_users", valuesSource: "custom", values: ["chrome"] }]),
+    );
+    expect(withValues.body.warnings).toEqual([]);
+  });
+
+  it("lists every assignment query that can't be refreshed and starts none", async () => {
+    contextFor("u_admin");
+
+    const res = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_users", "eq_missing", "eq_gone"] },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.details.errors).toEqual([
+      {
+        path: "assignmentQueryIds[1]",
+        message: "Unknown assignment query: eq_missing",
+      },
+      {
+        path: "assignmentQueryIds[2]",
+        message: "Unknown assignment query: eq_gone",
+      },
+    ]);
+    expect(
+      await mongoose.connection
+        .db!.collection("dimensionslices")
+        .countDocuments({ datasource: "ds_shared" }),
+    ).toBe(0);
+  });
+
+  it("needs data source settings access to confirm settings", async () => {
+    contextFor("u_prj_a");
+    // country is already derived on, so only its values change
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        {
+          type: "exposure",
+          column: "country",
+          precompute: true,
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "custom", values: ["US", "GB"] },
+          ],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(403);
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
+  });
+
+  it("refuses changes the caller can't edit", async () => {
+    contextFor("u_admin");
+    await api.post(settingsPath, {
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
+    });
+    const before = await storedSettings();
+
+    contextFor("u_prj_a");
+    expect(
+      (
+        await api.post(settingsPath, {
+          dimensions: [
+            { type: "exposure", column: "device", precompute: false },
+          ],
+        })
+      ).status,
+    ).toBe(403);
+    // browser's first values would turn its pre-compute on
+    expect(
+      (
+        await api.post(settingsPath, {
+          dimensions: [
+            {
+              type: "exposure",
+              column: "browser",
+              assignmentQueries: [
+                { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
+              ],
+            },
+          ],
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await api.post(
+          "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+          {
+            assignmentQueryIds: ["eq_users"],
+            applyWhenFinished: true,
+          },
+        )
+      ).status,
+    ).toBe(403);
+    expect(await storedSettings()).toEqual(before);
   });
 });
