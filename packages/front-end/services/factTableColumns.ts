@@ -66,6 +66,8 @@ export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
 ): string[] {
+  const fields = Object.keys(column.jsonFields || {});
+  if (!fields.length) return [];
   const columnParts = tokenizeQuery(column.column.toLowerCase()).flatMap((t) =>
     t.split("_"),
   );
@@ -83,7 +85,7 @@ export function getMatchingJsonFields(
     })
     .filter(Boolean);
   if (!terms.length) return [];
-  return searchTexts(Object.keys(column.jsonFields || {}), terms.join(" "));
+  return searchTexts(fields, terms.join(" "));
 }
 
 // "1 event", "2 events"; nouns here are regular, so "s" is enough
