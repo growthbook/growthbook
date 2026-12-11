@@ -336,7 +336,7 @@ describe("backfillPrecomputedDimensionsSetting", () => {
     await getCollection("datasources").deleteMany({});
   });
 
-  it("stores the setting as on only for unset orgs on the Incremental Pipeline with saved values", async () => {
+  it("stores unset orgs as on when they are on the Incremental Pipeline with saved values, and as off otherwise", async () => {
     await addOrg("incremental");
     await addDatasource("incremental", incremental);
     await addOrg("opted_in");
@@ -361,10 +361,16 @@ describe("backfillPrecomputedDimensionsSetting", () => {
     expect(await getSetting("incremental")).toBe(false);
     expect(await getSetting("opted_in")).toBe(false);
     expect(await getSetting("chose_off")).toBe(true);
-    expect(await getSetting("ephemeral")).toBeUndefined();
-    expect(await getSetting("not_writing")).toBeUndefined();
-    expect(await getSetting("no_saved_values")).toBeUndefined();
+    expect(await getSetting("ephemeral")).toBe(true);
+    expect(await getSetting("not_writing")).toBe(true);
+    expect(await getSetting("no_saved_values")).toBe(true);
 
+    // Moving to the Incremental Pipeline later doesn't turn it on
+    await getCollection("datasources").updateOne(
+      { organization: "ephemeral" },
+      { $set: { "settings.pipelineSettings.mode": "incremental" } },
+    );
     expect(await backfillPrecomputedDimensionsSetting()).toBe(0);
+    expect(await getSetting("ephemeral")).toBe(true);
   });
 });

@@ -23,15 +23,12 @@ export async function init() {
         } catch (e) {
           logger.error(e, "Failed to backfill auto experiment settings");
         }
-        // Cloud has no unset organizations on the Incremental Pipeline.
-        try {
-          await backfillPrecomputedDimensionsSetting();
-        } catch (e) {
-          logger.error(
-            e,
-            "Failed to backfill the pre-computed dimensions setting",
-          );
-        }
+      }
+      // Cloud has no unset organizations on the Incremental Pipeline. Unlike the
+      // backfill above, a failure must stop the server: unset now reads as off,
+      // so serving without it would turn post-stratification off for them.
+      if (!IS_CLOUD) {
+        await backfillPrecomputedDimensionsSetting();
       }
       await queueInit();
     })();
