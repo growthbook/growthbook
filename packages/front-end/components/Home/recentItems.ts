@@ -7,11 +7,16 @@ import type {
 } from "shared/types/audit";
 import type { ItemType } from "./itemTypes";
 
-export type HistoryEvent = Pick<AuditInterface, "entity" | "dateCreated">;
+// useApi returns JSON, so dateCreated arrives as an ISO string.
+export type HistoryEvent = Pick<AuditInterface, "entity"> & {
+  dateCreated: string;
+};
 export type ActivityEvent = Pick<
   AuditInterface,
-  "entity" | "dateCreated" | "event" | "user"
->;
+  "entity" | "event" | "user"
+> & {
+  dateCreated: string;
+};
 
 export type Lookup = (
   id: string,
