@@ -100,7 +100,7 @@ const AnalysisSettings = ({
           }}
         />
       )}
-      <Frame>
+      <Frame flushOnPhone>
         <Flex wrap="wrap" align="end" gapX="6" gapY="3">
           <Box flexGrow="1" minWidth="0" style={{ flexBasis: "320px" }}>
             <h2>Analysis Settings</h2>
@@ -205,7 +205,7 @@ const SampleSizeAndRuntime = ({
   }, [params.metrics, selectedRow, sampleSizeAndRuntime, setSelectedRow]);
 
   return (
-    <Frame>
+    <Frame flushOnPhone>
       <div>
         <h2>Calculated Sample Size & Runtime</h2>
         <p>
@@ -332,7 +332,7 @@ const MinimumDetectableEffect = ({
   params: PowerCalculationParams;
 }) => {
   return (
-    <Frame>
+    <Frame flushOnPhone>
       <div className="w-100">
         <h2>Minimum Detectable Effect Over Time</h2>
       </div>
@@ -465,7 +465,7 @@ const PowerOverTime = ({
   params: PowerCalculationParams;
   results: PowerCalculationSuccessResults;
 }) => (
-  <Frame>
+  <Frame flushOnPhone>
     <div className="w-100">
       <h2>Power Over Time</h2>
     </div>

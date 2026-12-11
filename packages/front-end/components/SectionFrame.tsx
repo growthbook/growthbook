@@ -67,11 +67,8 @@ export default function SectionFrame({
       py="0"
       mt={mt}
       mb={mb}
-      className={clsx(
-        className,
-        bareOnPhone && styles.bare,
-        flushOnPhone && styles.flush,
-      )}
+      flushOnPhone={flushOnPhone}
+      className={clsx(className, bareOnPhone && styles.bare)}
     >
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box

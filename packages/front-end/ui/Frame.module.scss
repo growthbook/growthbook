@@ -1,0 +1,9 @@
+// On a phone the card spans the window, with no sides of its own. Doubled to
+// outrank .appbox.
+@media (max-width: 479px) {
+  .flushOnPhone.flushOnPhone {
+    margin-inline: calc(-1 * var(--page-padding));
+    border-inline: none;
+    border-radius: 0;
+  }
+}
