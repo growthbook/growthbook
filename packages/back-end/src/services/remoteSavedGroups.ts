@@ -174,6 +174,7 @@ export function toApiSavedGroupUpload(
       ...load,
       dateUpdated: load.dateUpdated.toISOString(),
     })),
+    source: upload.source ?? null,
   };
 }
 
