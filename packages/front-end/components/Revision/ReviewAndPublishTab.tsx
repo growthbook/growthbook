@@ -64,6 +64,7 @@ import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
+import ApproverRolesStatus from "@/components/Reviews/ApproverRolesStatus";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import {
@@ -557,6 +558,8 @@ function ReviewAndPublishRevision<T>({
     approvalsCoverFootprint,
     hasUncoveredApproval,
     requiredTeams,
+    rolesStatus,
+    retryRoles,
   } = useApprovalCoverage({
     reviewers,
     footprint: reviewFootprint,
@@ -568,6 +571,7 @@ function ReviewAndPublishRevision<T>({
       revision.target.proposedChanges,
     ),
     reviewRules,
+    approverRolesPath: `/revision/${revision.id}/approver-roles`,
   });
 
   // For the stale-approval banner: when the surviving approval was given (the
@@ -1422,28 +1426,32 @@ function ReviewAndPublishRevision<T>({
             next to a working Publish button reads as a contradiction. */}
         {showApprovalBand && (
           <Box mt="4">
-            <ApprovalStatusBand
-              phase={
-                revision.status === "approved"
-                  ? "gated"
-                  : // Suppressed only when a working Publish CTA renders below
-                    // (admin bypass) — "waiting" next to it reads as a
-                    // contradiction. publishSectionHasContent is too broad: it
-                    // is true for any active draft.
-                    state.waitingForReview &&
-                      !canReview &&
-                      !adminBypassAvailable
-                    ? "waiting"
-                    : "draft"
-              }
-              footprint={reviewFootprint}
-              unmet={requiredTeams.unmet}
-              coverageMessage={coverageBlockMessage}
-              showSelfApprovalNote={!!isBlockedContributor && canReview}
-              canRecallReview={state.canRecallReview}
-              recallDisabled={submitting}
-              onRecallReview={doRecallReview}
-            />
+            {revision.status === "approved" && rolesStatus !== "ready" ? (
+              <ApproverRolesStatus status={rolesStatus} onRetry={retryRoles} />
+            ) : (
+              <ApprovalStatusBand
+                phase={
+                  revision.status === "approved"
+                    ? "gated"
+                    : // Suppressed only when a working Publish CTA renders below
+                      // (admin bypass) — "waiting" next to it reads as a
+                      // contradiction. publishSectionHasContent is too broad: it
+                      // is true for any active draft.
+                      state.waitingForReview &&
+                        !canReview &&
+                        !adminBypassAvailable
+                      ? "waiting"
+                      : "draft"
+                }
+                footprint={reviewFootprint}
+                unmet={requiredTeams.unmet}
+                coverageMessage={coverageBlockMessage}
+                showSelfApprovalNote={!!isBlockedContributor && canReview}
+                canRecallReview={state.canRecallReview}
+                recallDisabled={submitting}
+                onRecallReview={doRecallReview}
+              />
+            )}
           </Box>
         )}
 
@@ -1558,14 +1566,21 @@ function ReviewAndPublishRevision<T>({
                   state.submitAction === "publish" &&
                   (!requiredTeams.satisfied || hasUncoveredApproval) && (
                     <Box mb="4">
-                      <ApprovalStatusBand
-                        phase="gated"
-                        footprint={reviewFootprint}
-                        unmet={
-                          requiredTeams.satisfied ? [] : requiredTeams.unmet
-                        }
-                        coverageMessage={coverageBlockMessage}
-                      />
+                      {rolesStatus !== "ready" ? (
+                        <ApproverRolesStatus
+                          status={rolesStatus}
+                          onRetry={retryRoles}
+                        />
+                      ) : (
+                        <ApprovalStatusBand
+                          phase="gated"
+                          footprint={reviewFootprint}
+                          unmet={
+                            requiredTeams.satisfied ? [] : requiredTeams.unmet
+                          }
+                          coverageMessage={coverageBlockMessage}
+                        />
+                      )}
                     </Box>
                   )}
 

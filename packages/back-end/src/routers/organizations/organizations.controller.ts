@@ -1,6 +1,5 @@
 import { Response } from "express";
 import { cloneDeep, isEqual } from "lodash";
-import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
 import {
   assertTargetingRulesDisjoint,
@@ -45,8 +44,6 @@ import {
 } from "shared/types/organization";
 import { ExperimentRule, NamespaceValue } from "shared/types/feature";
 import { TeamInterface } from "shared/types/team";
-import { getApproverRoles } from "back-end/src/revisions/approverRoles";
-import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
   assertNamespaceHashAttributeChangeAllowed,
   assertNamespaceNotInUse,
@@ -83,6 +80,8 @@ import {
   assertProjectRulesReferenceProjects,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+// After services/organizations, which ApiKeyModel imports in a cycle
+import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
@@ -146,7 +145,10 @@ import {
   getTrustedOrgAttributes,
 } from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
-import { getUserPermissions } from "back-end/src/util/organization.util";
+import {
+  getUserPermissions,
+  summarizeMembersForViewer,
+} from "back-end/src/util/organization.util";
 import {
   buildNamespace,
   experimentAllocatesTrafficInNamespace,
@@ -959,6 +961,25 @@ export async function getOrganization(
     };
   });
 
+  // Same authority as listing members on the REST API; billing managers also
+  // need roles to break seats down by type.
+  const canSeeMemberRoles =
+    context.permissions.canManageTeam() ||
+    context.permissions.canManageSomeProjects() ||
+    context.permissions.canManageBilling();
+  const visibleMembers = canSeeMemberRoles
+    ? {
+        members: expandedMembers,
+        rawMembers: org.members,
+        teams: teamsWithMembers,
+      }
+    : summarizeMembersForViewer({
+        viewerId: userId,
+        members: expandedMembers,
+        rawMembers: org.members,
+        teams: teamsWithMembers,
+      });
+
   const currentUserPermissions = getUserPermissions(
     req.currentUser,
     org,
@@ -987,9 +1008,9 @@ export async function getOrganization(
     commercialFeatures: [...accountFeatures[effectiveAccountPlan]],
     commercialFeatureLowestPlan: commercialFeatureLowestPlan,
     roles: getRoles(org),
-    members: expandedMembers,
+    members: visibleMembers.members,
     currentUserPermissions,
-    teams: teamsWithMembers,
+    teams: visibleMembers.teams,
     license: license && { ...license, id: maskKey(license.id) },
     installationName: installationName || null,
     subscription: license ? getSubscriptionFromLicense(license) : null,
@@ -1030,9 +1051,9 @@ export async function getOrganization(
       },
       autoApproveMembers: org.autoApproveMembers,
       suspended: org.suspended,
-      members: org.members,
+      members: visibleMembers.rawMembers,
       messages: messages || [],
-      pendingMembers: org.pendingMembers,
+      pendingMembers: canSeeMemberRoles ? org.pendingMembers : [],
       getStartedChecklistItems: org.getStartedChecklistItems,
       setupEventTracker,
       dateCreated: org.dateCreated,
@@ -2031,27 +2052,6 @@ export async function getPersonalAccessTokens(req: AuthRequest, res: Response) {
     status: 200,
     keys,
   });
-}
-
-// The current role of each key that approved as itself, so the review panel
-// judges a key's approval the way publishing does. Members' roles are already
-// on the client.
-// The roles of org keys that approved, for the review panel. Like members'
-// roles, they're visible to every member.
-export async function getApproverKeyRoles(
-  req: AuthRequest<null, null, { ids?: unknown }>,
-  res: Response,
-) {
-  const context = getContextFromReq(req);
-  const ids = z
-    .string()
-    .catch("")
-    .parse(req.query.ids)
-    .split(",")
-    .filter((id) => id && !context.org.members.some((m) => m.id === id))
-    .slice(0, 100);
-  const roles = await getApproverRoles(context, ids);
-  res.status(200).json({ status: 200, roles: Object.fromEntries(roles) });
 }
 
 // Rejects a malformed date rather than letting `new Date()` yield Invalid Date,

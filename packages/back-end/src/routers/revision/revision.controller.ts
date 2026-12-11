@@ -79,6 +79,10 @@ import {
 import { assertCasAuthority } from "back-end/src/models/casLoop";
 import { scheduleRevisionPublish } from "back-end/src/revisions/revisionLifecycle";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
+import {
+  getRevisionApproverRoles,
+  type RevisionApproverRoles,
+} from "back-end/src/revisions/approverRoles";
 
 // Arming publishes into the entity as it stands when the fire happens, so
 // authorization uses the LIVE entity rather than the revision's snapshot: after
@@ -564,6 +568,31 @@ export const getRevision = async (
 };
 
 // endregion GET /revision/:id
+
+// region GET /revision/:id/approver-roles
+
+export const getRevisionApproverRolesHandler = async (
+  req: AuthRequest<never, { id: string }, { ids?: string }>,
+  res: Response<({ status: 200 } & RevisionApproverRoles) | ApiErrorResponse>,
+) => {
+  const context = getContextFromReq(req);
+  const revision = await context.models.revisions.getByIdReadable(
+    req.params.id,
+  );
+  if (!revision) {
+    return res.status(404).json({
+      message: "Revision not found",
+    });
+  }
+  const approverRoles = await getRevisionApproverRoles(
+    context,
+    revision.reviews,
+    (req.query.ids ?? "").split(","),
+  );
+  res.status(200).json({ status: 200, ...approverRoles });
+};
+
+// endregion GET /revision/:id/approver-roles
 
 // region POST /revision/:id/submit
 
