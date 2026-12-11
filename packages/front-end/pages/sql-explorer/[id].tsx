@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { SavedQuery } from "shared/validators";
 import { Box, Flex, Text } from "@radix-ui/themes";
 import { ago, datetime } from "shared/dates";
+import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import Link from "@/ui/Link";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useApi from "@/hooks/useApi";
@@ -162,20 +163,37 @@ export default function SqlQueryDetail() {
           />
         )}
 
-        {savedQuery.dataVizConfig?.map((config, index) => (
-          <Box
-            key={index}
-            className="appbox py-4 mb-0"
-            style={{ maxHeight: "500px", overflow: "auto" }}
-          >
-            <DataVisualizationDisplay
-              dataVizConfig={config}
-              rows={savedQuery.results?.results || []}
-            />
-          </Box>
-        ))}
+        {/* Cleared results are no rows, not an empty answer, so charts and
+            the table would mislead */}
+        {savedQuery.resultsExpiredAt ? (
+          <Callout status="info">
+            Results are removed after {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
+            days.{" "}
+            {canEdit ? (
+              <>
+                Click <strong>Refresh</strong> to run the query again.
+              </>
+            ) : (
+              "Ask someone who can edit this report to refresh it."
+            )}
+          </Callout>
+        ) : null}
 
-        {savedQuery.results ? (
+        {!savedQuery.resultsExpiredAt &&
+          savedQuery.dataVizConfig?.map((config, index) => (
+            <Box
+              key={index}
+              className="appbox py-4 mb-0"
+              style={{ maxHeight: "500px", overflow: "auto" }}
+            >
+              <DataVisualizationDisplay
+                dataVizConfig={config}
+                rows={savedQuery.results?.results || []}
+              />
+            </Box>
+          ))}
+
+        {savedQuery.results && !savedQuery.resultsExpiredAt ? (
           <Box
             style={{
               height: 500,

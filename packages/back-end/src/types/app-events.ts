@@ -17,6 +17,22 @@ export type AppEvents = {
     outcome: string;
   };
   // The num*Flagged counts are metrics where that adjustment's impact is large
+  // An org admin turned a data retention policy on or off
+  "Data Retention Policy Changed": {
+    policy: string;
+    enabled: boolean;
+  };
+  // One per step of each daily data retention run
+  "Data Retention Step": {
+    step: string;
+    outcome: string;
+    orgs: number;
+    batches: number;
+    durationMs: number;
+    deleted: number;
+    chunksDeleted?: number;
+    oldestAgeDays?: number;
+  };
   "Experiment Adjustment Impact": {
     numMetrics: number;
     numPostStratificationFlagged: number;

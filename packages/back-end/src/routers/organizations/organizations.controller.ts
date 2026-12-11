@@ -83,6 +83,7 @@ import {
   assertProjectRulesReferenceProjects,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+import { trackDataRetentionPolicyChanges } from "back-end/src/services/dataRetentionTracking";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
@@ -1903,6 +1904,10 @@ export async function putOrganization(
         : [];
 
     await updateOrganization(org.id, updates);
+
+    if (updates.settings) {
+      trackDataRetentionPolicyChanges(context, org.settings, updates.settings);
+    }
 
     if (autoExperimentConnections.length) {
       // The rebuild reads the opt-ins off the context's organization.

@@ -46,6 +46,7 @@ import {
   searchProductAnalyticsResources,
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -118,6 +119,10 @@ const BaseClass = MakeModelClass({
       name: "running_dateCreated",
       partialFilterExpression: { status: "running" },
     },
+    // The retention job's per-org range scans. Not a TTL, since retention is
+    // opt-in per org and deletes are throttled. Every run writes a new doc, so
+    // dateCreated is when its rows were produced.
+    { fields: { organization: 1, dateCreated: 1 } },
   ],
   apiConfig: {
     modelKey: "analyticsExplorations",
@@ -185,6 +190,36 @@ const BaseClass = MakeModelClass({
 });
 
 export class AnalyticsExplorationModel extends BaseClass {
+  public static async dangerousGetOldestDateCreatedForOrgs(
+    organizations: string[],
+  ): Promise<Date | null> {
+    const doc = await getCollection(COLLECTION_NAME).findOne(
+      { organization: { $in: organizations } },
+      { projection: { dateCreated: 1 }, sort: { dateCreated: 1 } },
+    );
+    return doc?.dateCreated ?? null;
+  }
+
+  // For the retention job, which has no request context
+  public static async dangerousDeleteExpiredForOrgs(
+    organizations: string[],
+    cutoff: Date,
+    limit: number,
+  ): Promise<number> {
+    const collection = getCollection(COLLECTION_NAME);
+    const docs = await collection
+      .find(
+        { organization: { $in: organizations }, dateCreated: { $lt: cutoff } },
+        { projection: { _id: 1 }, limit },
+      )
+      .toArray();
+    if (!docs.length) return 0;
+    const res = await collection.deleteMany({
+      _id: { $in: docs.map((d) => d._id) },
+    });
+    return res.deletedCount;
+  }
+
   // Cached results on one datasource, newest first, without their result rows
   // (journeys can be large). Read-filtered, so callers only see what they can read.
   // shortcut: loads every cached row for the datasource; add a

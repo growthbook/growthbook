@@ -8,6 +8,7 @@ import type {
 } from "shared/validators";
 import { QueryInterface } from "shared/types/query";
 import { useAuth } from "@/services/auth";
+import { isNotFoundError } from "@/services/apiCallError";
 
 export type CacheOption = "preferred" | "required" | "never";
 
@@ -110,6 +111,8 @@ export function useExploreData() {
       data: ProductAnalyticsExploration | null;
       query: QueryInterface | null;
       error: string | null;
+      // Results are removed after the retention window, so a stored id can 404
+      notFound: boolean;
     }> => {
       try {
         const response = await apiCall<{
@@ -120,10 +123,16 @@ export function useExploreData() {
           data: response.exploration ?? null,
           query: response.query ?? null,
           error: response.exploration?.error ?? null,
+          notFound: false,
         };
       } catch (e) {
         const err = e instanceof Error ? e : new Error(String(e));
-        return { data: null, query: null, error: err.message };
+        return {
+          data: null,
+          query: null,
+          error: err.message,
+          notFound: isNotFoundError(e),
+        };
       }
     },
     [apiCall],

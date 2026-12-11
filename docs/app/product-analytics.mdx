@@ -31,6 +31,14 @@ Both surfaces read from the same [data sources](/warehouses), [fact tables, and 
 
 The first time you point an explorer at a data source, GrowthBook builds an _information schema_ — an index of databases, schemas, tables, and columns — so the Fact Table and Data Source explorers can show you what's available. This is a one-time, per-data-source step that runs in the background.
 
+## Result Retention
+
+Query results can contain personal data. You can have GrowthBook remove them 30 days after they are produced: an admin turns this on under **Settings → General → Data Retention** with **Delete product analytics results after 30 days**. It's off by default, and it applies to your whole organization. When it's on, it covers Explorer results, the results stored for dashboard blocks, and the result rows of Custom SQL Reports. This includes the Explorer results behind queries the AI chat or an AI agent runs for you. Your queries, charts, and dashboard settings are kept. AI chat conversations keep their own copy of the results they showed, and that copy isn't removed yet, so their charts stay visible. If you open one of those results in the Explorer after 30 days, you may need to run the query again.
+
+After results are removed, run the query again to get fresh results. Some Explorer views run it again when you open them, while others wait for you to run it. Dashboards that update automatically refill on their next refresh. On other dashboards, click **Update** to run the blocks again.
+
+Results are deleted by a daily background job, so they can stay visible for up to a day past 30 days. When you first turn the setting on, older results are deleted starting with the next run; a large backlog can take a few days. Deleted results can't be recovered. On self-hosted installs, the job runs only on servers that don't set `CRON_DISABLED`.
+
 ## What's Next
 
 - **[Build your first chart](/app/product-analytics/explorer)** in the Explorer.

@@ -35,6 +35,7 @@ import { fetchTableData } from "back-end/src/services/informationSchema";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 
 /**
  * Ensures all dataVizConfig items have IDs. Adds IDs to any items that don't have them.
@@ -152,6 +153,7 @@ export async function postSavedQuery(
     datasourceId,
     dateLastRan: getValidDate(dateLastRan),
     results,
+    resultsExpiredAt: null,
     dataVizConfig: ensureDataVizIds(dataVizConfig || []),
     linkedDashboardIds,
   });
@@ -185,6 +187,12 @@ export async function putSavedQuery(
       : {}),
     ...(req.body.dataVizConfig
       ? { dataVizConfig: ensureDataVizIds(req.body.dataVizConfig) }
+      : {}),
+    // A run inside the window clears the marker, even with no rows. A plain
+    // save resends the old dateLastRan, which is past it for expired results.
+    ...(req.body.dateLastRan &&
+    getValidDate(req.body.dateLastRan) >= getProductAnalyticsRetentionCutoff()
+      ? { resultsExpiredAt: null }
       : {}),
   };
 
@@ -280,6 +288,7 @@ export async function executeAndSaveQuery(
       sql,
     },
     dateLastRan: new Date(),
+    resultsExpiredAt: null,
   });
 }
 

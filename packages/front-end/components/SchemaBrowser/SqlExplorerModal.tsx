@@ -14,6 +14,7 @@ import {
   QueryExecutionResult,
 } from "shared/validators";
 import { computeAIUsageData } from "shared/ai";
+import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { getValidDate } from "shared/dates";
 import { isReadOnlySQL, SQL_ROW_LIMIT } from "shared/sql";
@@ -27,6 +28,7 @@ import { useUser } from "@/services/UserContext";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import { SelectItem } from "@/ui/Select";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import {
@@ -68,6 +70,7 @@ export interface SqlExplorerModalInitial {
   results?: QueryExecutionResult;
   dateLastRan?: Date | string;
   dataVizConfig?: DataVizConfig[];
+  resultsExpiredAt?: Date | string | null;
 }
 
 export interface Props {
@@ -106,6 +109,8 @@ export default function SqlExplorerModal({
   const [dirty, setDirty] = useState(id ? false : true);
   const [loading, setLoading] = useState(false);
   const [isRunningQuery, setIsRunningQuery] = useState(false);
+  // An expired report opens with no rows; say why until the query is run
+  const [hasRunQuery, setHasRunQuery] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState("");
   const [tab, setTab] = useState(
@@ -556,6 +561,7 @@ export default function SqlExplorerModal({
 
   const handleQuery = useCallback(async () => {
     setDirty(true);
+    setHasRunQuery(true);
     setIsRunningQuery(true);
     // Reset the results field so it's empty
     form.setValue("results", {
@@ -1086,6 +1092,15 @@ export default function SqlExplorerModal({
                                 error={form.watch("results").error || ""}
                                 allowDownload={true}
                                 showSampleHeader={false}
+                                emptyResultsContent={
+                                  initial?.resultsExpiredAt && !hasRunQuery ? (
+                                    <Callout status="info" m="3">
+                                      Results are removed after{" "}
+                                      {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
+                                      days. Run the query to see them again.
+                                    </Callout>
+                                  ) : undefined
+                                }
                               />
                             </Panel>
                           </>
