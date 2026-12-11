@@ -4,8 +4,6 @@ import router from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { date } from "shared/dates";
 import { MetricGroupInterface } from "shared/types/metric-groups";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
@@ -16,6 +14,13 @@ import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import Table, {
   TableHeader,
   TableBody,
@@ -110,7 +115,13 @@ const MetricGroupsList: FC = () => {
           <Button onClick={() => setOpenModal(true)}>Add Metric Group</Button>
         )}
       </Flex>
-      <Table variant="list" stickyHeader roundedCorners className="appbox">
+      <Table
+        variant="list"
+        stickyHeader
+        roundedCorners
+        scrollX
+        stickyLastColumn
+      >
         <TableHeader>
           <TableRow>
             <TableColumnHeader>Metric Group Name</TableColumnHeader>
@@ -119,7 +130,7 @@ const MetricGroupsList: FC = () => {
             <TableColumnHeader>metrics</TableColumnHeader>
             <TableColumnHeader>Date Created</TableColumnHeader>
             <TableColumnHeader />
-            <TableColumnHeader style={{ width: "50px" }} />
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -128,6 +139,7 @@ const MetricGroupsList: FC = () => {
             return (
               <TableRow
                 key={mg.id}
+                align="start"
                 onClick={() => {
                   router.push(`/metric-groups/${mg.id}`);
                 }}
@@ -161,68 +173,70 @@ const MetricGroupsList: FC = () => {
                   )}
                 </TableCell>
                 <TableCell
-                  style={{
-                    cursor: "initial",
-                    width: "50px",
-                    textAlign: "right",
-                  }}
+                  justify="end"
+                  style={{ cursor: "initial", width: ROW_MENU_COLUMN_WIDTH }}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
                 >
-                  <MoreMenu useRadix={false}>
-                    {canEdit ? (
-                      <>
-                        {mg.archived ? (
-                          <button
-                            className="dropdown-item"
-                            onClick={async (e) => {
-                              e.preventDefault();
+                  {canEdit || canDelete ? (
+                    <DropdownMenu
+                      trigger={
+                        <RowMenuTrigger label={`Actions for ${mg.name}`} />
+                      }
+                      menuPlacement="end"
+                      variant="soft"
+                    >
+                      {canEdit ? (
+                        mg.archived ? (
+                          <DropdownMenuItem
+                            onClick={async () => {
                               await updateArchiveState(mg, false);
                               mutateDefinitions();
                             }}
                           >
                             Unarchive
-                          </button>
+                          </DropdownMenuItem>
                         ) : (
-                          <button
-                            className="dropdown-item"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setArchiveModal(mg);
-                            }}
-                          >
+                          <DropdownMenuItem onClick={() => setArchiveModal(mg)}>
                             Archive
-                          </button>
-                        )}
-                      </>
-                    ) : null}
-                    {canDelete ? (
-                      <DeleteButton
-                        useRadix={false}
-                        className="dropdown-item text-danger"
-                        displayName="project"
-                        text="Delete"
-                        useIcon={false}
-                        onClick={async () => {
-                          await apiCall(`/metric-group/${mg.id}`, {
-                            method: "DELETE",
-                          });
-                          mutateDefinitions();
-                        }}
-                        additionalMessage={
-                          <Callout status="warning" mb="0">
-                            <Flex align="center" gap="2">
-                              <FaExclamationTriangle />
-                              Metric groups are used by reference, which means
-                              if you delete this group, all experiments using it
-                              will be affected.
-                            </Flex>
-                          </Callout>
-                        }
-                      />
-                    ) : null}
-                  </MoreMenu>
+                          </DropdownMenuItem>
+                        )
+                      ) : null}
+                      {canDelete ? (
+                        <DropdownMenuItem
+                          color="red"
+                          confirmation={{
+                            confirmationTitle: "Delete Metric Group",
+                            cta: "Delete",
+                            submit: async () => {
+                              await apiCall(`/metric-group/${mg.id}`, {
+                                method: "DELETE",
+                              });
+                              mutateDefinitions();
+                            },
+                            getConfirmationContent: async () => (
+                              <>
+                                <Text as="p" color="text-mid">
+                                  Are you sure? This action cannot be undone.
+                                </Text>
+                                <Callout status="warning" mb="0">
+                                  <Flex align="center" gap="2">
+                                    <FaExclamationTriangle />
+                                    Metric groups are used by reference, which
+                                    means if you delete this group, all
+                                    experiments using it will be affected.
+                                  </Flex>
+                                </Callout>
+                              </>
+                            ),
+                          }}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenu>
+                  ) : null}
                 </TableCell>
               </TableRow>
             );

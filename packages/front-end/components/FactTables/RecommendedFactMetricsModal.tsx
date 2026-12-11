@@ -5,8 +5,7 @@ import {
 } from "shared/types/fact-table";
 import { canInlineFilterColumn } from "shared/experiments";
 import { useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -17,12 +16,20 @@ import {
   CreateStandardFactMetricProps,
   getDefaultFactMetricProps,
 } from "@/services/metrics";
-import { GBInfo } from "@/components/Icons";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Checkbox from "@/ui/Checkbox";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 
 type RecommendedMetric = Pick<
   CreateStandardFactMetricProps,
@@ -225,80 +232,86 @@ export default function RecommendedFactMetricsModal({
         <Text as="p" mb="0">
           Review the metrics below and decide which ones you want to create now.
         </Text>
-        <Flex align="end" gap="4" wrap="wrap">
-          <Flex gap="4" pb="2">
-            <Link
-              disabled={checked.size === metrics.length}
-              onClick={() => checkAll()}
-            >
-              Select All
-            </Link>
-            <Link
-              disabled={checked.size === 0}
-              onClick={() => setChecked(new Set())}
-            >
-              Unselect All
-            </Link>
-          </Flex>
-          <Box ml="auto">
-            <Field
-              label="Name Prefix"
-              value={namePrefix}
-              onChange={(e) => setNamePrefix(e.target.value)}
-              containerStyle={{ marginBottom: 0 }}
-            />
-          </Box>
-        </Flex>
-        <table className="table">
-          <thead>
-            <tr>
-              <th style={{ width: 30 }} />
+        <Field
+          label="Name Prefix"
+          value={namePrefix}
+          onChange={(e) => setNamePrefix(e.target.value)}
+          containerStyle={{ marginBottom: 0 }}
+        />
+        <Table variant="list" roundedCorners>
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>
+                {metrics.length > 1 ? (
+                  <Checkbox
+                    label={
+                      <>
+                        Name
+                        <VisuallyHidden> (select all)</VisuallyHidden>
+                      </>
+                    }
+                    weight="medium"
+                    value={
+                      checked.size === metrics.length
+                        ? true
+                        : checked.size > 0
+                          ? "indeterminate"
+                          : false
+                    }
+                    setValue={(v) => (v ? checkAll() : setChecked(new Set()))}
+                    mb="0"
+                  />
+                ) : (
+                  "Name"
+                )}
+              </TableColumnHeader>
               {columns.map((column) => (
-                <th key={column}>{column}</th>
+                <TableColumnHeader key={column}>{column}</TableColumnHeader>
               ))}
-              <th>Type</th>
-              <th>Name</th>
-            </tr>
-          </thead>
-          <tbody>
+              <TableColumnHeader>Type</TableColumnHeader>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {metrics.map((metric, i) => (
-              <tr key={i}>
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={checked.has(i)}
-                    onChange={(e) => {
+              <TableRow key={i}>
+                <TableCell>
+                  <Checkbox
+                    label={getName(metric)}
+                    weight="regular"
+                    value={checked.has(i)}
+                    setValue={(v) => {
                       const newChecked = new Set(checked);
-                      if (e.target.checked) {
+                      if (v) {
                         newChecked.add(i);
                       } else {
                         newChecked.delete(i);
                       }
                       setChecked(newChecked);
                     }}
+                    mb="0"
                   />
-                </td>
+                </TableCell>
                 {columns.map((column) => (
-                  <td key={column}>
+                  <TableCell key={column}>
                     {metric.column === column && metric.value ? (
                       metric.value
                     ) : (
-                      <em className="text-muted">any</em>
+                      <Text color="text-low" fontStyle="italic">
+                        any
+                      </Text>
                     )}
-                  </td>
+                  </TableCell>
                 ))}
-                <td>
-                  <Tooltip body={metric.description}>
+                <TableCell>
+                  <Flex as="span" display="inline-flex" align="center" gap="1">
                     <FactMetricTypeDisplayName type={metric.metricType} />
-                    &nbsp;
-                    <GBInfo />
-                  </Tooltip>
-                </td>
-                <td>{getName(metric)}</td>
-              </tr>
+                    <InfoTip content={metric.description} />
+                  </Flex>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
 
         {progress > 0 ? (
           <div

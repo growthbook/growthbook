@@ -47,14 +47,9 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Archetype/AssignmentTester.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Archetype/AttributeForm.tsx": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 4
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -302,11 +297,6 @@
     }
   },
   "packages/front-end/components/DecisionCriteria/DecisionCriteriaModalContent.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/DecisionCriteria/DecisionCriteriaTable.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1514,11 +1504,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/MetricDrilldown/MetricDrilldownMetricCard.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/MetricDrilldown/MetricDrilldownModal.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1735,11 +1720,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Report/ReportAnalysisSettingsBar.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Report/ReportMetaInfo.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
@@ -1834,15 +1814,7 @@
       "count": 1
     }
   },
-  "packages/front-end/components/SavedGroups/IdListItemInput.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/SavedGroups/IdLists.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     },

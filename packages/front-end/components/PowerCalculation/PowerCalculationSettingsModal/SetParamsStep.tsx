@@ -12,6 +12,7 @@ import { MetricParamsInput } from "@/components/PowerCalculation/PowerCalculatio
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -39,29 +40,21 @@ const DataInput = ({
     <Flex direction="column" gap="4">
       <Field
         label={
-          <>
-            Estimated Users Per Week{" "}
-            <Tooltip
-              popperClassName="text-left"
-              body="Total users across all variations"
-              tipPosition="right"
-            />
-          </>
+          <LabelWithHelp
+            label="Estimated Users Per Week"
+            help="Total users across all variations"
+          />
         }
         type="number"
         {...form.register("usersPerWeek", {
-          valueAsNumber: true,
+          // Empty is undefined, not NaN, which a remounted input would show.
+          setValueAs: (v: string) => (v === "" ? undefined : Number(v)),
         })}
         disabled={!metricsEditable}
-        className={isUsersPerDayInvalid ? "border border-danger" : undefined}
         containerStyle={{ marginBottom: 0 }}
-        helpText={
-          isUsersPerDayInvalid ? (
-            <div className="text-danger">Must be greater than 0</div>
-          ) : undefined
-        }
+        error={isUsersPerDayInvalid ? "Must be greater than 0" : undefined}
       />
-      <Box>
+      <Flex direction="column" gap="3">
         {metricIds.map((metricId) => (
           <MetricParamsInput
             key={metricId}
@@ -71,7 +64,7 @@ const DataInput = ({
             disableValue={!metricsEditable}
           />
         ))}
-      </Box>
+      </Flex>
     </Flex>
   );
 };

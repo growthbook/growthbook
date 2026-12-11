@@ -11,6 +11,7 @@ import {
   getExperimentTimeSeriesContext,
   updateExperimentAnalysisTimeSeries,
 } from "back-end/src/services/experimentTimeSeries";
+import { publishDimensionFindingsForExposureDimension } from "back-end/src/enterprise/services/dimensionFindings";
 import {
   getTimeSeriesBaseAnalysis,
   getOrCreatePrecomputedDimensionTimeSeriesAnalyses,
@@ -84,6 +85,10 @@ export async function runEagerExperimentAndUnitDimensionsAnalyses({
       experimentSnapshot,
     });
 
+    const overall = getTimeSeriesBaseAnalysis({
+      analyses: experimentSnapshot.analyses,
+    })?.results[0];
+
     const dimensionTasks = Array.from(precomputedDimensionIds).map(
       (dimensionId) => async () => {
         try {
@@ -103,6 +108,22 @@ export async function runEagerExperimentAndUnitDimensionsAnalyses({
             factMetrics: timeSeriesContext.factMetrics,
             factTableMap: timeSeriesContext.factTableMap,
           });
+
+          const relative = newAnalyses.find(
+            (analysis) =>
+              analysis.settings.differenceType === "relative" &&
+              analysis.status === "success",
+          );
+          if (relative && overall) {
+            await publishDimensionFindingsForExposureDimension({
+              context,
+              snapshot: experimentSnapshot,
+              dimensionId,
+              results: relative.results,
+              overall,
+              metricMap: timeSeriesContext.metricMap,
+            });
+          }
         } catch (err) {
           logger.error(
             {

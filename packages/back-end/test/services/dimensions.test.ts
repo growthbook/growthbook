@@ -160,14 +160,17 @@ describe("planSnapshotDimensions", () => {
       health: sliced,
       postStratification: [],
     },
+    // An unset organization setting counts as enabled on both runners.
     {
       runnerKind: "results",
-      units: sliced,
+      dimensions: precomputed,
+      units: [],
       health: sliced,
-      postStratification: [],
+      postStratification: sliced,
     },
     {
       runnerKind: "results",
+      disabledByOrg: true,
       healthQueryOff: true,
       units: sliced,
       health: null,
@@ -180,8 +183,7 @@ describe("planSnapshotDimensions", () => {
       health: sliced,
       postStratification: [],
     },
-    // The Incremental Pipeline post-stratifies any Overall Results run, and
-    // an unset organization setting counts as enabled.
+    // The Incremental Pipeline post-stratifies any Overall Results run.
     {
       runnerKind: "incremental-update",
       ...enabled,
@@ -192,6 +194,7 @@ describe("planSnapshotDimensions", () => {
     },
     {
       runnerKind: "incremental-update",
+      dimensions: precomputed,
       units: columns,
       health: sliced,
       postStratification: sliced,
@@ -199,6 +202,7 @@ describe("planSnapshotDimensions", () => {
     {
       runnerKind: "incremental-update",
       unitsTableDimensions: ["country", "plan"],
+      dimensions: [precomputed[0]],
       units: [columns[0], columns[4]],
       health: [sliced[0]],
       postStratification: [sliced[0]],

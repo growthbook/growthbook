@@ -21,6 +21,8 @@ export default function SectionFrame({
   className,
   bareOnPhone = false,
   flushOnPhone = false,
+  collapsed = false,
+  compact = false,
   children,
   mt,
   mb,
@@ -42,6 +44,10 @@ export default function SectionFrame({
   bareOnPhone?: boolean;
   // On a phone, the card spans the window, with no sides of its own.
   flushOnPhone?: boolean;
+  // Header only: no rule under it and no body.
+  collapsed?: boolean;
+  // Smaller title and less padding, for a short block of settings.
+  compact?: boolean;
   children: ReactNode;
 } & Pick<BoxProps, "mt" | "mb">) {
   const sticky = stickyTop !== undefined;
@@ -67,18 +73,15 @@ export default function SectionFrame({
       py="0"
       mt={mt}
       mb={mb}
-      className={clsx(
-        className,
-        bareOnPhone && styles.bare,
-        flushOnPhone && styles.flush,
-      )}
+      flushOnPhone={flushOnPhone}
+      className={clsx(className, bareOnPhone && styles.bare)}
     >
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box
         className={clsx(sticky && styles.stickyHead)}
         style={{
           // Its rule stays when stuck, as the page's tabs keep theirs.
-          boxShadow: "inset 0 -1px 0 0 var(--gray-a5)",
+          boxShadow: collapsed ? undefined : "inset 0 -1px 0 0 var(--gray-a5)",
           ...(sticky && {
             position: "sticky",
             top: stickyTop,
@@ -95,17 +98,24 @@ export default function SectionFrame({
           wrap="wrap"
           gapX="4"
           gapY="2"
-          px="5"
+          px={compact ? "4" : "5"}
           className={styles.pad}
           // Over tabs, roomier on top and tighter below, where the tabs bring
           // their own height.
-          pt={tabs ? "3" : "2"}
-          pb={tabs ? "1" : "2"}
+          pt={tabs ? "3" : compact ? "1" : "2"}
+          pb={tabs ? "1" : compact ? "1" : "2"}
         >
           {/* As tall as an action button, so headers match whatever they hold
               and don't grow when a late addon (a sparkline) arrives. */}
-          <Flex align="center" gap="2" minWidth="0" minHeight="32px">
-            <Heading as="h4" size="md" mb="0">
+          <Flex
+            align="center"
+            gapX="2"
+            gapY="1"
+            wrap="wrap"
+            minWidth="0"
+            minHeight="32px"
+          >
+            <Heading as="h4" size={compact ? "sm" : "md"} mb="0">
               {title}
             </Heading>
             {titleAddon}
@@ -136,9 +146,16 @@ export default function SectionFrame({
           </Box>
         ) : null}
       </Box>
-      <Box px="5" pt="4" pb={footnote ? "0" : "4"} className={styles.pad}>
-        {children}
-      </Box>
+      {collapsed ? null : (
+        <Box
+          px={compact ? "4" : "5"}
+          pt={compact ? "2" : "4"}
+          pb={footnote ? "0" : compact ? "2" : "4"}
+          className={styles.pad}
+        >
+          {children}
+        </Box>
+      )}
       {footnote ? (
         <Box px="5" pt="3" pb="3" className={styles.pad}>
           <Text as="p" size="sm" color="text-low" align="right" mb="0">

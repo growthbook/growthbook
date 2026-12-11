@@ -86,11 +86,33 @@ export class DimensionFindingsModel extends BaseClass {
     dimensionId: string,
     entry: Omit<DimensionFindingsEntry, "status">,
   ): Promise<boolean> {
-    assertSafeDimensionKey(dimensionId);
-    const parsed = parseDimensionFindingsEntry({
+    return this.storeDimensionFindingsEntry(snapshotId, dimensionId, {
       ...entry,
       status: "prepared",
     });
+  }
+
+  // Stores the entry as succeeded in one update. With prepare and then
+  // promote, the document could be completed between the two calls, and the
+  // entry would stay prepared.
+  public async publishDimensionFindingsEntry(
+    snapshotId: string,
+    dimensionId: string,
+    entry: Omit<DimensionFindingsEntry, "status">,
+  ): Promise<boolean> {
+    return this.storeDimensionFindingsEntry(snapshotId, dimensionId, {
+      ...entry,
+      status: "succeeded",
+    });
+  }
+
+  private async storeDimensionFindingsEntry(
+    snapshotId: string,
+    dimensionId: string,
+    entry: DimensionFindingsEntry,
+  ): Promise<boolean> {
+    assertSafeDimensionKey(dimensionId);
+    const parsed = parseDimensionFindingsEntry(entry);
 
     const result = await this._dangerousGetCollection().updateOne(
       {

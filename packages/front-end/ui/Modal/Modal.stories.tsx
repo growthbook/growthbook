@@ -199,6 +199,7 @@ export default function ModalStories() {
   const [pattern, setPattern] = useState<
     | "standard-blocked"
     | "standard-takeover"
+    | "standard-fit-height"
     | "paged"
     | "paged-single"
     | "paged-done"
@@ -331,6 +332,21 @@ export default function ModalStories() {
           </Flex>
         </ModalStandard>
       )}
+      {pattern === "standard-fit-height" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Max width, content height"
+          size="max"
+          fitHeight
+          trackingEventModalType=""
+        >
+          <Text>
+            As wide as size=&quot;max&quot;, but only as tall as its content, up
+            to 95vh (fitHeight).
+          </Text>
+        </ModalStandard>
+      )}
       {pattern === "paged" && (
         <ModalPagedStory close={() => setPattern(null)} />
       )}
@@ -347,6 +363,9 @@ export default function ModalStories() {
         </Button>
         <Button onClick={() => setPattern("standard-takeover")}>
           Standard, full takeover
+        </Button>
+        <Button onClick={() => setPattern("standard-fit-height")}>
+          Standard, max width with content height
         </Button>
         <Button onClick={() => setPattern("paged")}>Paged Modal</Button>
         <Button onClick={() => setPattern("paged-single")}>

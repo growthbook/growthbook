@@ -97,6 +97,8 @@ export type ModalBaseProps = TrackingEventModalProps & {
   headerAction?: ReactNode;
   subheader?: ReactNode;
   size?: Size;
+  // With size "max": as tall as its content, up to 95vh.
+  fitHeight?: boolean;
   // Changing it eases the modal to its new size; null never animates.
   resizeKey?: string | null;
   dismissible?: boolean;
@@ -125,6 +127,7 @@ export default function ModalBase({
   headerAction,
   subheader,
   size = "md",
+  fitHeight = false,
   resizeKey = null,
   dismissible,
   onOpenAutoFocus = focusFirstField,
@@ -202,6 +205,7 @@ export default function ModalBase({
         if (!nextOpen) close();
       }}
       size={size}
+      fitHeight={fitHeight}
       resizeKey={resizeKey}
       dismissible={dismissible ?? !onSubmit}
       hasDescription={!!subheader}

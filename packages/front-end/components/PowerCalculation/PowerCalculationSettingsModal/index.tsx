@@ -139,7 +139,7 @@ export default function PowerCalculationSettingsModal({
     <ModalPaged
       open
       size="lg"
-      header={onSelect ? "New Power Calculation" : "New Calculation"}
+      header="New Power Calculation"
       close={() => close?.()}
       trackingEventModalType={
         onSelect ? "power-calculation-select" : "power-calculation-set-params"

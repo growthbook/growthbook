@@ -179,6 +179,7 @@ import {
 import ReviewHeader, {
   ReviewHeaderOtherDraft,
 } from "@/components/Reviews/ReviewHeader";
+import reviewLayout from "@/components/Reviews/ReviewLayout.module.scss";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -1331,7 +1332,11 @@ export default function ReviewAndPublish({
   };
 
   const pageWrapper = (children: React.ReactNode) => (
-    <Box className="contents container-fluid pagecontents">{children}</Box>
+    <Box
+      className={`contents container-fluid pagecontents ${reviewLayout.phoneScale}`}
+    >
+      {children}
+    </Box>
   );
 
   // After a reviewer chooses "Submit and Publish", go on to the pre-launch
@@ -1772,14 +1777,26 @@ export default function ReviewAndPublish({
           </ModalStandard>
         )}
         {readonlyHeader}
-        <Flex gap="5" align="start">
-          <Box style={{ flex: 1, minWidth: 0 }}>
+        <Flex
+          gap="5"
+          align="start"
+          direction={{ initial: "column-reverse", md: "row" }}
+        >
+          <Box
+            width={{ initial: "100%", md: "auto" }}
+            flexGrow={{ initial: "0", md: "1" }}
+            style={{ minWidth: 0 }}
+          >
             {renderLeftColumn(readonlyDiffs, {
               before: readonlyBeforeInput,
               after: readonlyAfterInput,
             })}
           </Box>
-          <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
+          <Box
+            width={{ initial: "100%", md: "360px" }}
+            minWidth={{ initial: "0", md: "360px" }}
+            flexShrink="0"
+          >
             {readonlyActionsColumn}
           </Box>
         </Flex>
@@ -3478,9 +3495,23 @@ export default function ReviewAndPublish({
           ReviewHeader hides the sub-tabs (hideSubTabs) so the step reads as a
           focused flow. */}
       {mergeHeader}
-      <Flex gap="5" align="start">
-        <Box style={{ flex: 1, minWidth: 0 }}>{changesColumn}</Box>
-        <Box style={{ width: 360, minWidth: 360, flexShrink: 0 }}>
+      <Flex
+        gap="5"
+        align="start"
+        direction={{ initial: "column-reverse", md: "row" }}
+      >
+        <Box
+          width={{ initial: "100%", md: "auto" }}
+          flexGrow={{ initial: "0", md: "1" }}
+          style={{ minWidth: 0 }}
+        >
+          {changesColumn}
+        </Box>
+        <Box
+          width={{ initial: "100%", md: "360px" }}
+          minWidth={{ initial: "0", md: "360px" }}
+          flexShrink="0"
+        >
           {actionsColumn}
         </Box>
       </Flex>

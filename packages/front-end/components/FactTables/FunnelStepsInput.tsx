@@ -49,7 +49,7 @@ import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   HALF_WIDTH,
-  PART_CARD_INSET,
+  PartInset,
   PartCard,
   TIME_UNITS,
   WIDE_FIELD_WIDTH,
@@ -729,6 +729,16 @@ export default function FunnelStepsInput({
   };
 
   const ownTables = tableOverrides();
+  const addStepButton = (
+    <Button
+      variant="ghost"
+      disabled={value.steps.length >= MAX_FUNNEL_STEPS}
+      onClick={() => insertStep(value.steps.length)}
+    >
+      <PiPlus /> Add a step
+    </Button>
+  );
+
   return (
     <Flex direction="column" gap={layout === "rows" ? "0" : "3"}>
       <DndContext
@@ -778,18 +788,11 @@ export default function FunnelStepsInput({
         </SortableContext>
       </DndContext>
 
-      <Box
-        py={layout === "rows" ? "3" : "0"}
-        style={layout === "rows" ? { paddingLeft: PART_CARD_INSET } : undefined}
-      >
-        <Button
-          variant="ghost"
-          disabled={value.steps.length >= MAX_FUNNEL_STEPS}
-          onClick={() => insertStep(value.steps.length)}
-        >
-          <PiPlus /> Add a step
-        </Button>
-      </Box>
+      {layout === "rows" ? (
+        <PartInset py="3">{addStepButton}</PartInset>
+      ) : (
+        addStepButton
+      )}
     </Flex>
   );
 }

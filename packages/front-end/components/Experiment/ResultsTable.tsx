@@ -375,6 +375,7 @@ export default function ResultsTable({
   const [measuredGraphWidth, setMeasuredGraphWidth] = useState(800);
   const [tableCellScale, setTableCellScale] = useState(1);
   const [leadAndGraphWidth, setLeadAndGraphWidth] = useState(0);
+  const [visibleWidth, setVisibleWidth] = useState<number | null>(null);
   const overflowing = useIsOverflowingX(tableContainerRef);
 
   const { isAuthenticated } = useAuth();
@@ -433,6 +434,7 @@ export default function ResultsTable({
       }
     }
     const graphWidth = tableWidth - totalCellWidth;
+    setVisibleWidth(tableWidth);
     setMeasuredGraphWidth(Math.max(graphWidth, 200));
     setLeadAndGraphWidth(graphWidth + leadCellWidth);
     setTableCellScale(Math.max(Math.min(1, tableWidth / 1000), 0.85));
@@ -1144,7 +1146,9 @@ export default function ResultsTable({
         >
           <div
             ref={tableContainerRef}
-            className={clsx("experiment-results-wrapper", { overflowing })}
+            className={clsx("experiment-results-wrapper", {
+              overflowing,
+            })}
           >
             <div className="w-100" style={{ minWidth: 700 }}>
               <table id="main-results" className="experiment-results table-sm">
@@ -1939,7 +1943,12 @@ export default function ResultsTable({
                                           : styles.expandAnimation
                                       }
                                     >
-                                      <div className={styles.timeSeriesCell}>
+                                      <div
+                                        className={styles.timeSeriesCell}
+                                        style={{
+                                          width: visibleWidth ?? undefined,
+                                        }}
+                                      >
                                         <ExperimentMetricTimeSeriesGraphWrapper
                                           experimentId={experimentId}
                                           phase={phase}

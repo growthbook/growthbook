@@ -7,11 +7,14 @@ export const useArchetype = ({
   version,
   project,
   skipRulesWithPrerequisites = false,
+  remoteGroupIds = null,
 }: {
   feature: FeatureInterface;
   version: number;
   project?: string;
   skipRulesWithPrerequisites?: boolean;
+  // The remote groups the simulated users are in; null leaves them unset
+  remoteGroupIds?: string[] | null;
 }) =>
   useApi<{
     status: number;
@@ -20,7 +23,11 @@ export const useArchetype = ({
   }>(
     `/archetype/eval/${feature.id}/${version}?skipRulesWithPrerequisites=${
       skipRulesWithPrerequisites ? 1 : 0
-    }&project=${project ?? ""}`,
+    }&project=${project ?? ""}${
+      remoteGroupIds
+        ? `&remoteGroupIds=${encodeURIComponent(remoteGroupIds.join(","))}`
+        : ""
+    }`,
   );
 
 export const parseFeatureResult = (

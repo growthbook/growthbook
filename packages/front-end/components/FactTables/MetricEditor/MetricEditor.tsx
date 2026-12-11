@@ -36,6 +36,7 @@ import { useSuggestMetricDescription } from "@/components/FactTables/MetricEdito
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
 import SetupFieldRow, {
   InfoTip,
+  stacksSetupRows,
 } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import QuickEditButton, {
   revealsQuickEdit,
@@ -605,7 +606,7 @@ export default function MetricEditor({
 
   return (
     // A block, so its sections space themselves as the experiment page's do.
-    <Box>
+    <Box {...stacksSetupRows}>
       {isNew ? (
         <PageSection name="details" title="Details" first>
           <SetupFieldRow

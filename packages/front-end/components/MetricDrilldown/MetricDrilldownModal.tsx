@@ -1,6 +1,6 @@
 import { FC, useState, useMemo, useEffect } from "react";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   getMetricLink,
   ExperimentMetricDefinition,
@@ -31,7 +31,12 @@ import {
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
+import Link from "@/ui/Link";
+import {
+  revealedByQuickEdit,
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";
@@ -591,27 +596,41 @@ const MetricDrilldownModal = ({
       <ModalStandard
         open={true}
         header={
-          <Flex align="center" gap="3">
-            <MetricName
-              metric={metric}
-              officialBadgePosition="right"
-              officialBadgeLeftGap={false}
-            />
-            <IconButton asChild variant="ghost" radius="full" size="2">
-              <a
-                href={getMetricLink(metric.id)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open metric in a new tab"
-              >
-                <PiArrowSquareOut size={16} />
-              </a>
-            </IconButton>
-          </Flex>
+          <Link
+            color="dark"
+            href={getMetricLink(metric.id)}
+            target="_blank"
+            rel="noreferrer"
+            className={revealsQuickEdit}
+          >
+            {/* Takes its link's hover underline, which an inline-flex box
+                otherwise doesn't. */}
+            <Flex
+              as="span"
+              display="inline-flex"
+              align="center"
+              gap="1"
+              style={{ textDecoration: "inherit" }}
+            >
+              {metric.name}
+              <OfficialBadge
+                type="metric"
+                managedBy={metric.managedBy || ""}
+                iconSize="0.7em"
+                mr="0"
+              />
+              <PiArrowSquareOut
+                size={16}
+                aria-label="Opens in a new tab"
+                className={revealedByQuickEdit}
+              />
+            </Flex>
+          </Link>
         }
         close={close}
         closeCta="Close"
-        size="fill"
+        size="max"
+        fitHeight
         onOpenAutoFocus={(e) => e.preventDefault()}
         trackingEventModalType="metric-details"
         trackingEventModalSource="results-table"

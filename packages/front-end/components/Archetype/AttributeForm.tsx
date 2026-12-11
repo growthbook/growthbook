@@ -3,9 +3,18 @@ import { SDKAttribute, SDKAttributeSchema } from "shared/types/organization";
 import { ArchetypeAttributeValues } from "shared/types/archetype";
 import isEqual from "lodash/isEqual";
 import format from "date-fns/format";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiBracketsCurly, PiTable } from "react-icons/pi";
 import { useAttributeSchema } from "@/services/features";
 import Field from "@/components/Forms/Field";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
+import SegmentedControl from "@/ui/SegmentedControl";
+import { CollapseTrigger } from "@/ui/Collapse";
+import Button from "@/ui/Button";
+import ScrollArea from "@/ui/ScrollArea";
+import Text from "@/ui/Text";
+import SectionFrame from "@/components/SectionFrame";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import Switch from "@/ui/Switch";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -17,9 +26,13 @@ export interface Props {
   attributeValues: ArchetypeAttributeValues;
   archetypeId?: string;
   jsonCTA?: string;
-  hideTitle?: boolean;
   useJSONButton?: boolean;
   headerContent?: React.ReactNode;
+  title?: React.ReactNode;
+  // Below the form, in both views.
+  footer?: React.ReactNode;
+  // Folds the form under its header, which then opens and shuts it.
+  collapsible?: { open: boolean; setOpen: (open: boolean) => void };
 }
 
 export default function AttributeForm({
@@ -27,10 +40,13 @@ export default function AttributeForm({
   attributeValues = {},
   archetypeId,
   jsonCTA = "Test Attributes",
-  hideTitle = false,
   useJSONButton = true,
   headerContent,
+  title = "Attributes",
+  footer,
+  collapsible,
 }: Props) {
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const [formValues, setFormValues] = useState({});
   const [jsonAttributes, setJsonAttributes] = useState<string>(
     JSON.stringify(formValues),
@@ -147,234 +163,272 @@ export default function AttributeForm({
       }
     }
     return (
-      <div className="" key={"formInput" + i}>
-        <div
-          className={`d-flex flex-row align-items-center justify-content-between p-1`}
-        >
-          <div className="col-6">{attribute.property}</div>
-          <div className="col-6">
-            {attribute.datatype === "boolean" ? (
-              <Switch
-                my="1"
-                id={"form-toggle" + attribute.property}
-                value={!!attributeFormValues.get(attribute.property)}
-                onChange={(value) => {
-                  attributeFormValues.set(attribute.property, value);
-                  updateFormValues();
-                }}
-              />
-            ) : attribute.datatype === "enum" ? (
-              <SelectField
-                size="legacy"
-                value={value as string}
-                onChange={(v) => {
-                  // on change here does not trigger the form to change
-                  attributeFormValues.set(attribute.property, v);
-                  updateFormValues();
-                }}
-                placeholder="Select..."
-                options={
-                  attribute?.enum?.split(",").map((d) => ({
-                    value: d.trim(),
-                    label: d.trim(),
-                  })) ?? []
-                }
-                className=""
-              />
-            ) : attribute.datatype === "string[]" ? (
-              <MultiSelectField
-                legacyHeight
-                options={options}
-                value={Array.isArray(value) ? value : []}
-                onChange={(value) => {
-                  attributeFormValues.set(attribute.property, value);
-                  updateFormValues();
-                }}
-                creatable={true}
-              />
-            ) : attribute.datatype === "number[]" ? (
-              <MultiSelectField
-                legacyHeight
-                options={options}
-                value={Array.isArray(value) ? value.map(String) : []}
-                onChange={(value) => {
-                  const numArray = value.map((v) => {
-                    const num = Number(v);
-                    return isNaN(num) ? v : num;
-                  });
-                  attributeFormValues.set(attribute.property, numArray);
-                  updateFormValues();
-                }}
-                creatable={true}
-              />
-            ) : attribute.datatype === "string" ? (
-              <>
-                {attribute.format === "date" ? (
-                  <DatePicker
-                    precision="datetime"
-                    date={dateValue ? new Date(dateValue) : undefined}
-                    setDate={(v) => {
-                      attributeFormValues.set(
-                        attribute.property,
-                        v ? format(v, "yyyy-MM-dd'T'HH:mm") : "",
-                      );
-                      updateFormValues();
-                    }}
-                  />
-                ) : (
-                  <Field
-                    size="legacy"
-                    className=""
-                    value={value as string}
-                    onChange={(e) => {
-                      attributeFormValues.set(
-                        attribute.property,
-                        e.target.value,
-                      );
-                      updateFormValues();
-                    }}
-                  />
-                )}
-              </>
-            ) : attribute.datatype === "number" ? (
-              <Field
-                size="legacy"
-                className=""
-                type="number"
-                value={value as string}
-                onChange={(e) => {
-                  const numValue =
-                    e.target.value === "" ? "" : Number(e.target.value);
-                  attributeFormValues.set(attribute.property, numValue);
-                  updateFormValues();
-                }}
-              />
-            ) : (
-              <Field
-                size="legacy"
-                className=""
-                value={value as string}
-                onChange={(e) => {
-                  attributeFormValues.set(attribute.property, e.target.value);
-                  updateFormValues();
-                }}
-              />
-            )}
-          </div>
+      <div className={styles.row} key={"formInput" + i}>
+        <div className={styles.name}>{attribute.property}</div>
+        <div className={styles.value}>
+          {attribute.datatype === "boolean" ? (
+            <Switch
+              my="1"
+              id={"form-toggle" + attribute.property}
+              value={!!attributeFormValues.get(attribute.property)}
+              onChange={(value) => {
+                attributeFormValues.set(attribute.property, value);
+                updateFormValues();
+              }}
+            />
+          ) : attribute.datatype === "enum" ? (
+            <SelectField
+              size="legacy"
+              value={value as string}
+              onChange={(v) => {
+                // on change here does not trigger the form to change
+                attributeFormValues.set(attribute.property, v);
+                updateFormValues();
+              }}
+              placeholder="Select..."
+              options={
+                attribute?.enum?.split(",").map((d) => ({
+                  value: d.trim(),
+                  label: d.trim(),
+                })) ?? []
+              }
+              className=""
+            />
+          ) : attribute.datatype === "string[]" ? (
+            <MultiSelectField
+              legacyHeight
+              options={options}
+              value={Array.isArray(value) ? value : []}
+              onChange={(value) => {
+                attributeFormValues.set(attribute.property, value);
+                updateFormValues();
+              }}
+              creatable={true}
+            />
+          ) : attribute.datatype === "number[]" ? (
+            <MultiSelectField
+              legacyHeight
+              options={options}
+              value={Array.isArray(value) ? value.map(String) : []}
+              onChange={(value) => {
+                const numArray = value.map((v) => {
+                  const num = Number(v);
+                  return isNaN(num) ? v : num;
+                });
+                attributeFormValues.set(attribute.property, numArray);
+                updateFormValues();
+              }}
+              creatable={true}
+            />
+          ) : attribute.datatype === "string" ? (
+            <>
+              {attribute.format === "date" ? (
+                <DatePicker
+                  precision="datetime"
+                  date={dateValue ? new Date(dateValue) : undefined}
+                  setDate={(v) => {
+                    attributeFormValues.set(
+                      attribute.property,
+                      v ? format(v, "yyyy-MM-dd'T'HH:mm") : "",
+                    );
+                    updateFormValues();
+                  }}
+                />
+              ) : (
+                <Field
+                  size="legacy"
+                  className=""
+                  value={value as string}
+                  onChange={(e) => {
+                    attributeFormValues.set(attribute.property, e.target.value);
+                    updateFormValues();
+                  }}
+                />
+              )}
+            </>
+          ) : attribute.datatype === "number" ? (
+            <Field
+              size="legacy"
+              className=""
+              type="number"
+              value={value as string}
+              onChange={(e) => {
+                const numValue =
+                  e.target.value === "" ? "" : Number(e.target.value);
+                attributeFormValues.set(attribute.property, numValue);
+                updateFormValues();
+              }}
+            />
+          ) : (
+            <Field
+              size="legacy"
+              className=""
+              value={value as string}
+              onChange={(e) => {
+                attributeFormValues.set(attribute.property, e.target.value);
+                updateFormValues();
+              }}
+            />
+          )}
         </div>
       </div>
     );
   };
 
-  return (
+  const switchTab = (v: "simple" | "adv") => {
+    setActiveTab(v);
+    if (v === "adv") {
+      try {
+        const parsed = JSON.parse(jsonAttributes);
+        setFormValues(parsed);
+        onChange(parsed);
+      } catch (e) {
+        setJsonErrors(e.message);
+      }
+    } else {
+      updateFormValues(true);
+    }
+  };
+
+  const applyJson = (text: string) => {
+    try {
+      const parsed = JSON.parse(text);
+      setFormValues(parsed);
+      onChange(parsed);
+    } catch (e) {
+      setJsonErrors(e.message);
+    }
+  };
+
+  const open = collapsible ? collapsible.open : true;
+  // Values too, so a switch left off reads as "false" rather than as a
+  // field someone picked.
+  const setValues = Object.entries(attributeValues)
+    .filter(
+      ([, v]) =>
+        v !== "" &&
+        v !== null &&
+        v !== undefined &&
+        !(Array.isArray(v) && v.length === 0),
+    )
+    .map(([k, v]) => {
+      const shown = JSON.stringify(v);
+      return `${k} = ${shown.length > 24 ? shown.slice(0, 23) + "…" : shown}`;
+    });
+
+  const body = (
     <>
-      <div>
-        {!hideTitle && <h4>Attributes</h4>}
-        <Tabs
-          value={activeTab}
-          onValueChange={(v: "simple" | "adv") => {
-            setActiveTab(v);
-            if (v === "adv") {
-              try {
-                const parsed = JSON.parse(jsonAttributes);
-                setFormValues(parsed);
-                onChange(parsed);
-              } catch (e) {
-                setJsonErrors(e.message);
-              }
-            } else {
-              updateFormValues(true);
-            }
-          }}
-        >
-          <TabsList>
-            <TabsTrigger value="simple">Form</TabsTrigger>
-            <TabsTrigger value="adv">JSON</TabsTrigger>
-          </TabsList>
-
-          <div
-            className={`${styles.attributeBox} pb-2 round appbox`}
-            style={{ borderTopRightRadius: 0 }}
+      {headerContent && <Box mb="4">{headerContent}</Box>}
+      {activeTab === "simple" ? (
+        <div className={styles.attributeBox}>
+          <ScrollArea
+            direction="vertical"
+            // A fade masks the row menus, which open inside the box.
+            edgeCue="shadow"
+            skipEdges={["top"]}
+            style={{ maxHeight: 320 }}
           >
-            {headerContent && <div className="p-2">{headerContent}</div>}
-            <TabsContent value="simple">
-              <div className=" form-group ">
-                <div
-                  className={`${styles.attrHeader} d-flex flex-row align-items-center justify-content-between small border-bottom p-1 mb-2 sticky-top`}
-                >
-                  <div className="col-6">
-                    <strong>Name</strong>
-                  </div>
-                  <div className="col-6">
-                    <strong>Value</strong>
-                  </div>
-                </div>
-                {orderedAttributes.length ? (
-                  orderedAttributes.map((attribute, i) =>
-                    attributeInput(attribute, i),
-                  )
-                ) : (
-                  <>No attributes defined yet</>
-                )}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="adv">
-              <div className="p-2">
-                <div className="form-group rounded">
-                  <Field
-                    size="legacy"
-                    label="JSON Values"
-                    value={jsonAttributes}
-                    onChange={(e) => {
-                      setJsonAttributes(e.target.value);
-                      setJsonErrors(null);
-                    }}
-                    onBlur={(e) => {
-                      try {
-                        const parsed = JSON.parse(e.target.value);
-                        setFormValues(parsed);
-                        onChange(parsed);
-                      } catch (e) {
-                        setJsonErrors(e.message);
-                      }
-                    }}
-                    textarea={true}
-                    minRows={30}
-                    containerClassName="mb-0"
-                    helpText="Enter user attributes in JSON format."
-                  />
-                  {jsonErrors && (
-                    <div className="text-danger">
-                      Error parsing JSON: {jsonErrors}
-                    </div>
-                  )}
-                  {useJSONButton && (
-                    <div className="text-right">
-                      <button
-                        type="submit"
-                        className="btn btn-primary"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          try {
-                            const parsed = JSON.parse(jsonAttributes);
-                            setFormValues(parsed);
-                            onChange(parsed);
-                          } catch (e) {
-                            setJsonErrors(e.message);
-                          }
-                        }}
-                      >
-                        {jsonCTA}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </TabsContent>
-          </div>
-        </Tabs>
-      </div>
+            <div className={styles.attrHeader}>
+              <span>Name</span>
+              <span>Value</span>
+            </div>
+            {orderedAttributes.length ? (
+              orderedAttributes.map((attribute, i) =>
+                attributeInput(attribute, i),
+              )
+            ) : (
+              <div className={styles.row}>No attributes defined yet</div>
+            )}
+          </ScrollArea>
+        </div>
+      ) : (
+        <>
+          <Field
+            label="JSON values"
+            value={jsonAttributes}
+            onChange={(e) => {
+              setJsonAttributes(e.target.value);
+              setJsonErrors(null);
+            }}
+            onBlur={(e) => applyJson(e.target.value)}
+            textarea={true}
+            minRows={16}
+            containerClassName="mb-0"
+            helpText="Enter user attributes in JSON format"
+            error={jsonErrors ? `Error parsing JSON: ${jsonErrors}` : undefined}
+          />
+          {useJSONButton && (
+            <Flex justify="end" mt="3">
+              <Button type="submit" onClick={() => applyJson(jsonAttributes)}>
+                {jsonCTA}
+              </Button>
+            </Flex>
+          )}
+        </>
+      )}
+      {footer && <Box mt="4">{footer}</Box>}
     </>
+  );
+
+  return (
+    <SectionFrame
+      title={
+        collapsible ? (
+          <CollapseTrigger
+            open={collapsible.open}
+            onOpenChange={collapsible.setOpen}
+            caret="start"
+          >
+            <Text size="md" weight="medium">
+              {open ? title : "Edit attributes"}
+            </Text>
+          </CollapseTrigger>
+        ) : (
+          title
+        )
+      }
+      actions={
+        open ? (
+          <SegmentedControl
+            aria-label="View"
+            narrow={phone}
+            cycle={phone}
+            value={activeTab}
+            setValue={switchTab}
+            options={
+              phone
+                ? [
+                    {
+                      value: "simple",
+                      ariaLabel: "Form",
+                      label: <PiTable size={16} />,
+                    },
+                    {
+                      value: "adv",
+                      ariaLabel: "JSON",
+                      label: <PiBracketsCurly size={16} />,
+                    },
+                  ]
+                : [
+                    { value: "simple", label: "Form" },
+                    { value: "adv", label: "JSON" },
+                  ]
+            }
+          />
+        ) : undefined
+      }
+      collapsed={!open}
+      description={
+        open
+          ? undefined
+          : setValues.length
+            ? `${setValues.slice(0, 4).join(", ")}${
+                setValues.length > 4 ? `, and ${setValues.length - 4} more` : ""
+              }`
+            : "No attributes set yet, so these results are for an anonymous user"
+      }
+    >
+      {body}
+    </SectionFrame>
   );
 }

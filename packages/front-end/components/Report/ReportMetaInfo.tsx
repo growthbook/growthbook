@@ -23,6 +23,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import SelectField from "@/components/Forms/SelectField";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
+import useStackedTitleBar from "@/hooks/useStackedTitleBar";
 import ReportResultMoreMenu from "@/components/Report/ReportResultMoreMenu";
 import Field from "@/components/Forms/Field";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
@@ -263,6 +264,7 @@ export default function ReportMetaInfo({
       </Button>
     );
 
+  const titleBarRef = useStackedTitleBar();
   const isBandit = experiment?.type === "multi-armed-bandit";
   const isHoldout = experiment?.type === "holdout";
 
@@ -270,140 +272,165 @@ export default function ReportMetaInfo({
 
   return (
     <>
-      <div className="mb-3">
-        <div className="d-flex">
-          <div className="flex-1">
-            <Heading
-              as="h1"
-              size="xl"
-              weight="semibold"
-              color="text-high"
-              overflowWrap="anywhere"
-              mt="1"
-              mb="4"
-              mr="2"
+      <Box mb="4">
+        {/* As a details page's title: the buttons beside the name while they
+            fit, then a full-width row under it, with the menu at the top
+            right (.details-title-bar in global.scss). */}
+        <Flex
+          align="start"
+          gap="4"
+          className="details-title-bar"
+          ref={titleBarRef}
+        >
+          <Flex
+            align="start"
+            justify="between"
+            gapX="5"
+            gapY={{ initial: "3", sm: "2" }}
+            flexGrow="1"
+            minWidth="0"
+            className="details-title-row"
+          >
+            <Flex
+              align="center"
+              minHeight="var(--space-6)"
+              flexGrow="1"
+              minWidth="0"
+              className="details-title"
             >
-              {report.title}
-              {showEditControls && (
-                <div
-                  className="d-inline-block ml-2 position-relative"
-                  style={{ top: -2 }}
-                >
-                  <ShareStatusBadge
-                    shareLevel={report.shareLevel}
-                    editLevel={report.editLevel}
-                    isOwner={isOwner}
-                  />
-                </div>
-              )}
-            </Heading>
-
-            <Flex gap="3" mt="2" mb="1">
-              {showEditControls && (
-                <Metadata
-                  label="Report by"
-                  value={
-                    <Owner
-                      ownerId={report.userId}
-                      gap="1"
-                      textColor="text-mid"
-                    />
-                  }
-                />
-              )}
-              <Metadata
-                label="Report created"
-                value={date(report.dateCreated)}
-              />
-              <Metadata
-                label={
-                  isBandit ? `Bandit` : isHoldout ? `Holdout` : `Experiment`
-                }
-                value={
-                  <ConditionalWrapper
-                    condition={
-                      !!experiment?.id &&
-                      (!isHoldout ? true : !!experiment?.holdoutId) &&
-                      (!!showPrivateLink || !!showEditControls)
-                    }
-                    wrapper={
-                      <Link
-                        href={
-                          !isHoldout
-                            ? experiment?.id
-                              ? `/${isBandit ? `bandit` : `experiment`}/${
-                                  experiment.id
-                                }`
-                              : undefined
-                            : experiment.holdoutId
-                              ? `/holdout/${experiment.holdoutId}`
-                              : undefined
-                        }
-                      />
-                    }
+              <Heading
+                as="h1"
+                size="xl"
+                weight="semibold"
+                color="text-high"
+                overflowWrap="anywhere"
+                mb="0"
+              >
+                {report.title}
+                {showEditControls && (
+                  <div
+                    className="d-inline-block ml-2 position-relative"
+                    style={{ top: -2 }}
                   >
-                    {experiment?.name ||
-                      experiment?.id ||
-                      "(unknown experiment)"}
-                  </ConditionalWrapper>
-                }
-              />
+                    <ShareStatusBadge
+                      shareLevel={report.shareLevel}
+                      editLevel={report.editLevel}
+                      isOwner={isOwner}
+                    />
+                  </div>
+                )}
+              </Heading>
             </Flex>
-          </div>
-          <div className="flex-shrink-0">
-            <Flex align="center" gap="3">
-              {showPrivateLink && (
-                <LinkButton variant="outline" href={`/report/${report.id}`}>
-                  Edit Report
-                </LinkButton>
-              )}
-              {showEditControls ? (
-                <div className="d-flex flex-column align-items-end">
-                  {shareLevel === "public" && !publicSharingDisabled ? (
-                    <SplitButton menu={shareLinkButtonTiny}>
+            {showPrivateLink || shareLinkButton || showEditControls ? (
+              <Flex
+                align="center"
+                gap="3"
+                flexShrink="0"
+                className="details-title-buttons phone-full-width-buttons"
+                // Into the menu button's padding, as on other details pages.
+                style={showEditControls ? { marginRight: -9 } : undefined}
+              >
+                {showPrivateLink && (
+                  <LinkButton variant="outline" href={`/report/${report.id}`}>
+                    Edit Report
+                  </LinkButton>
+                )}
+                {showEditControls ? (
+                  <>
+                    {shareLevel === "public" && !publicSharingDisabled ? (
+                      <SplitButton menu={shareLinkButtonTiny}>
+                        <Button onClick={() => setShareModalOpen(true)}>
+                          Share...
+                        </Button>
+                      </SplitButton>
+                    ) : (
                       <Button onClick={() => setShareModalOpen(true)}>
                         Share...
                       </Button>
-                    </SplitButton>
-                  ) : (
-                    <Button onClick={() => setShareModalOpen(true)}>
-                      Share...
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                shareLinkButton
-              )}
-              {showEditControls ? (
-                <ReportResultMoreMenu
-                  report={report}
-                  hasData={hasData}
-                  supportsNotebooks={!!datasource?.settings?.notebookRunQuery}
-                  notebookUrl={`/report/${report.id}/notebook`}
-                  notebookFilename={report.title}
-                  queries={snapshot?.queries}
-                  queryError={snapshot?.error}
-                  results={analysis?.results}
-                  variations={variations}
-                  metrics={
-                    snapshot?.settings
-                      ? getAllMetricIdsFromExperiment(
-                          snapshot.settings,
-                          false,
-                          metricGroups,
-                        )
-                      : undefined
-                  }
-                  trackingKey={report.title}
-                  dimension={snapshot?.dimension ?? undefined}
-                  setNameModalOpen={canEdit ? setGeneralModalOpen : undefined}
-                  canDelete={canDelete}
-                />
-              ) : null}
+                    )}
+                  </>
+                ) : (
+                  shareLinkButton
+                )}
+              </Flex>
+            ) : null}
+          </Flex>
+          {showEditControls ? (
+            <Flex
+              align="center"
+              height="var(--space-6)"
+              flexShrink="0"
+              className="details-title-menu"
+            >
+              <ReportResultMoreMenu
+                report={report}
+                hasData={hasData}
+                supportsNotebooks={!!datasource?.settings?.notebookRunQuery}
+                notebookUrl={`/report/${report.id}/notebook`}
+                notebookFilename={report.title}
+                queries={snapshot?.queries}
+                queryError={snapshot?.error}
+                results={analysis?.results}
+                variations={variations}
+                metrics={
+                  snapshot?.settings
+                    ? getAllMetricIdsFromExperiment(
+                        snapshot.settings,
+                        false,
+                        metricGroups,
+                      )
+                    : undefined
+                }
+                trackingKey={report.title}
+                dimension={snapshot?.dimension ?? undefined}
+                setNameModalOpen={canEdit ? setGeneralModalOpen : undefined}
+                canDelete={canDelete}
+              />
             </Flex>
-          </div>
-        </div>
-      </div>
+          ) : null}
+        </Flex>
+
+        <Flex gapX="5" gapY="2" wrap="wrap" mt="3">
+          {showEditControls && (
+            <Metadata
+              label="Report by"
+              value={
+                <Owner ownerId={report.userId} gap="1" textColor="text-mid" />
+              }
+            />
+          )}
+          <Metadata label="Report created" value={date(report.dateCreated)} />
+          <Metadata
+            label={isBandit ? `Bandit` : isHoldout ? `Holdout` : `Experiment`}
+            value={
+              <ConditionalWrapper
+                condition={
+                  !!experiment?.id &&
+                  (!isHoldout ? true : !!experiment?.holdoutId) &&
+                  (!!showPrivateLink || !!showEditControls)
+                }
+                wrapper={
+                  <Link
+                    href={
+                      !isHoldout
+                        ? experiment?.id
+                          ? `/${isBandit ? `bandit` : `experiment`}/${
+                              experiment.id
+                            }`
+                          : undefined
+                        : experiment.holdoutId
+                          ? `/holdout/${experiment.holdoutId}`
+                          : undefined
+                    }
+                  />
+                }
+              >
+                {experiment?.name || experiment?.id || "(unknown experiment)"}
+              </ConditionalWrapper>
+            }
+          />
+        </Flex>
+      </Box>
 
       <div className="mb-4">
         <Markdown isPublic={isPublic} shareUid={report.uid} shareType="report">
@@ -504,19 +531,17 @@ export default function ReportMetaInfo({
                     : [{ value: "public", label: "Anyone with the link" }]),
                 ]}
               />
-              <Box style={{ height: 24 }}>
-                {saveShareLevelStatus === "loading" ? (
-                  <LoadingSpinner />
-                ) : saveShareLevelStatus === "success" ? (
-                  <HelperText status="success" size="sm">
-                    Sharing status has been updated
-                  </HelperText>
-                ) : saveShareLevelStatus === "fail" ? (
-                  <HelperText status="error" size="sm">
-                    Unable to update sharing status
-                  </HelperText>
-                ) : null}
-              </Box>
+              {saveShareLevelStatus === "loading" ? (
+                <LoadingSpinner />
+              ) : saveShareLevelStatus === "success" ? (
+                <HelperText status="success" size="sm">
+                  Sharing status has been updated
+                </HelperText>
+              ) : saveShareLevelStatus === "fail" ? (
+                <HelperText status="error" size="sm">
+                  Unable to update sharing status
+                </HelperText>
+              ) : null}
             </Flex>
 
             <Flex direction="column" gap="2">
@@ -535,19 +560,17 @@ export default function ReportMetaInfo({
                   { value: "private", label: "Only me" },
                 ]}
               />
-              <Box style={{ height: 24 }}>
-                {saveEditLevelStatus === "loading" ? (
-                  <LoadingSpinner />
-                ) : saveEditLevelStatus === "success" ? (
-                  <HelperText status="success" size="sm">
-                    Editing status has been updated
-                  </HelperText>
-                ) : saveEditLevelStatus === "fail" ? (
-                  <HelperText status="error" size="sm">
-                    Unable to update editing status
-                  </HelperText>
-                ) : null}
-              </Box>
+              {saveEditLevelStatus === "loading" ? (
+                <LoadingSpinner />
+              ) : saveEditLevelStatus === "success" ? (
+                <HelperText status="success" size="sm">
+                  Editing status has been updated
+                </HelperText>
+              ) : saveEditLevelStatus === "fail" ? (
+                <HelperText status="error" size="sm">
+                  Unable to update editing status
+                </HelperText>
+              ) : null}
             </Flex>
           </Flex>
         </ModalStandard>

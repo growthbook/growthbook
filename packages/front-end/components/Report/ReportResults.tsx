@@ -15,7 +15,8 @@ import {
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import React, { RefObject } from "react";
+import React, { ComponentProps, RefObject } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { SignificanceThresholds } from "shared/types/stats";
@@ -28,11 +29,16 @@ import Callout from "@/ui/Callout";
 import DateResults from "@/components/Experiment/DateResults";
 import BreakDownResults from "@/components/Experiment/BreakDownResults";
 import CompactResults from "@/components/Experiment/CompactResults";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+  useResultsRedesign,
+} from "@/components/Experiment/ResultsRedesign";
 import ReportAnalysisSettingsBar from "@/components/Report/ReportAnalysisSettingsBar";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 
-export default function ReportResults({
+function ReportResultsContents({
   report,
   experiment,
   snapshot,
@@ -57,6 +63,7 @@ export default function ReportResults({
   runQueriesButtonRef?: RefObject<HTMLButtonElement>;
   showDetails?: boolean;
 }) {
+  const resultsRedesign = useResultsRedesign();
   const phases = report.experimentMetadata.phases;
   const phase = phases.length - 1;
   const phaseObj = phases[phase];
@@ -155,7 +162,7 @@ export default function ReportResults({
         setEditAnalysisOpen={setEditAnalysisOpen}
         runQueriesButtonRef={runQueriesButtonRef}
       />
-      <div className="appbox pt-3">
+      <div className={resultsRedesign ? undefined : "appbox pt-3"}>
         {snapshotError ? (
           <div className="mx-3 mb-3">
             <Callout status="error">
@@ -288,6 +295,7 @@ export default function ReportResults({
               />
             ) : showCompactResults ? (
               <CompactResults
+                redesign={resultsRedesign ? { showValue: true } : undefined}
                 experimentId={snapshot.experiment}
                 significanceThresholds={significanceThresholds}
                 variations={variations}
@@ -339,5 +347,21 @@ export default function ReportResults({
         )}
       </div>
     </>
+  );
+}
+
+/** As on the experiment page, so the toolbar and dimension picker see it too. */
+export default function ReportResults(
+  props: ComponentProps<typeof ReportResultsContents>,
+) {
+  const type = props.report.experimentMetadata.type;
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    type !== "multi-armed-bandit" &&
+    type !== "holdout";
+  return (
+    <ResultsRedesignContext.Provider value={resultsRedesign}>
+      <ReportResultsContents {...props} />
+    </ResultsRedesignContext.Provider>
   );
 }

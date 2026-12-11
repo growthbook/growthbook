@@ -27,7 +27,7 @@ import VariationLabel from "@/ui/VariationLabel";
 import {
   DropdownMenu,
   DropdownMenuItem,
-  MoreMenuTrigger,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
@@ -145,7 +145,11 @@ function RowCells({
           {editable && (
             <span className={styles.actions}>
               <DropdownMenu
-                trigger={<MoreMenuTrigger label="Override actions" />}
+                trigger={
+                  <RowMenuTrigger
+                    label={`Actions for override ${priority} in ${override.environment}`}
+                  />
+                }
                 menuPlacement="end"
                 variant="soft"
               >
@@ -242,7 +246,7 @@ function Group({
         )}
       </SortableRow>
     ) : (
-      <TableRow key={override.id} className={styles.row}>
+      <TableRow key={override.id} className={styles.row} align="start">
         <RowCells
           override={override}
           priority={priority}

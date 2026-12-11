@@ -97,6 +97,7 @@ const ImportExperimentModal: FC<{
       header="Import Experiment"
       open={true}
       size="max"
+      fitHeight
       close={() => onClose()}
       closeCta="Close"
     >

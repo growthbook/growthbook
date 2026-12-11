@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { FC, ReactElement, useMemo, useState, useEffect, useRef } from "react";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
 import {
@@ -850,16 +851,7 @@ export function getRenderLabelColumn({
       !sliceTagsFilter?.length;
 
     const funnelIcon = isFactFunnelMetric(metric) ? (
-      <PiFunnelSimple
-        size={14}
-        style={{
-          marginLeft: 4,
-          // "middle" centers on x-height, leaving the icon low against the
-          // Title Case label; nudge to sit on the cap-height center.
-          verticalAlign: "-0.15em",
-          color: "var(--color-text-mid)",
-        }}
-      />
+      <PiFunnelSimple size={14} style={{ color: "var(--color-text-mid)" }} />
     ) : null;
 
     const statsAdjustmentImpacts = row
@@ -965,7 +957,12 @@ export function getRenderLabelColumn({
                     {label.includes(" ")
                       ? label.slice(0, label.lastIndexOf(" ") + 1)
                       : ""}
-                    <span className={styles.metricLabelLastWord}>
+                    <span
+                      className={clsx(
+                        styles.metricLabelIcons,
+                        styles.metricLabelLastWord,
+                      )}
+                    >
                       {label.includes(" ")
                         ? label.slice(label.lastIndexOf(" ") + 1)
                         : label}
@@ -975,7 +972,7 @@ export function getRenderLabelColumn({
                         managedBy={metric.managedBy || ""}
                         color="var(--blue-11)"
                         disableTooltip={false}
-                        leftGap={false}
+                        mr="0"
                       />
                       {inlineExternalLinkIcon}
                     </span>
@@ -987,16 +984,18 @@ export function getRenderLabelColumn({
                     href={getMetricLink(metric.id)}
                     target="_blank"
                   >
-                    {label}
-                    {funnelIcon}
-                    <OfficialBadge
-                      type="metric"
-                      managedBy={metric.managedBy || ""}
-                      color="var(--blue-11)"
-                      disableTooltip={false}
-                      leftGap={false}
-                    />
-                    {inlineExternalLinkIcon}
+                    <span className={styles.metricLabelIcons}>
+                      {label}
+                      {funnelIcon}
+                      <OfficialBadge
+                        type="metric"
+                        managedBy={metric.managedBy || ""}
+                        color="var(--blue-11)"
+                        disableTooltip={false}
+                        mr="0"
+                      />
+                      {inlineExternalLinkIcon}
+                    </span>
                   </Link>
                 )}
               </Text>
