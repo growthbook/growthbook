@@ -42,20 +42,6 @@ export function findOrCreateConnection(
   datasource?: GuardedDataSource,
 ): Promise<mssql.ConnectionPool> {
   const guard = getEgressGuard(datasource);
-  const existing = pools.get(datasourceId);
-
-  // The mode is part of the key, so changing it replaces the pool's connector
-  const configKey = createHash("sha256")
-    .update(JSON.stringify([config, guard?.mode]))
-    .digest("hex");
-  if (existing?.configKey === configKey) {
-    return existing.connected;
-  }
-
-  // Config changed: replace the stale pool
-  if (existing) {
-    void closeMssqlPool(datasourceId);
-  }
 
   // tedious finds a named instance by asking the server's UDP port 1434, which
   // the connector can't guard
@@ -72,9 +58,24 @@ export function findOrCreateConnection(
     );
   }
 
+  const existing = pools.get(datasourceId);
+
+  const configKey = createHash("sha256")
+    .update(JSON.stringify(config))
+    .digest("hex");
+  if (existing?.configKey === configKey) {
+    return existing.connected;
+  }
+
+  // Config changed: replace the stale pool
+  if (existing) {
+    void closeMssqlPool(datasourceId);
+  }
+
   const pool = new mssql.ConnectionPool({
     ...config,
-    // Last, so stored options can't replace the connector
+    // Last, so stored options can't replace the connector. A pool keeps the
+    // guard it was created with until it is replaced or the server restarts.
     options: {
       ...config.options,
       ...(guard && { connector: getConnector(guard) }),
