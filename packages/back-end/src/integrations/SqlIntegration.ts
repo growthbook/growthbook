@@ -573,6 +573,7 @@ export default abstract class SqlIntegration
       hasQuantileSketch: this.hasQuantileSketch(),
       hasIncrementalRefresh: this.canRunIncrementalRefreshQueries(),
       hasArrayQuantileGrid: this.getSqlDialect().hasArrayQuantileGrid(),
+      streamsQueryResults: !!this.streamQuery,
       maxColumns: 1000,
     };
   }

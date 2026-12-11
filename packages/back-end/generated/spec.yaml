@@ -81244,6 +81244,23 @@ components:
               - dateUpdated
             additionalProperties: false
           description: Each data store's latest report on loading this upload
+        source:
+          anyOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: warehouseImport
+                warehouseImportId:
+                  type: string
+              required:
+                - type
+                - warehouseImportId
+              additionalProperties: false
+            - type: 'null'
+          description: >-
+            The warehouse import that created this version. Null for a CSV
+            upload.
       required:
         - savedGroupId
         - version
@@ -81254,6 +81271,7 @@ components:
         - createdBy
         - status
         - loads
+        - source
       additionalProperties: false
     Constant:
       type: object

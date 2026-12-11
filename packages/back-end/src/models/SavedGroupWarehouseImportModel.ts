@@ -114,8 +114,7 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
         }
         return {
           status: "error",
-          error:
-            "The warehouse import stopped before it finished. Start a new one.",
+          error: "The warehouse import stopped before it finished.",
         };
       },
     );
