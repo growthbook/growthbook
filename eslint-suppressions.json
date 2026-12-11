@@ -2197,12 +2197,6 @@
     }
   },
   "packages/front-end/components/Share/ShareModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 6
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
