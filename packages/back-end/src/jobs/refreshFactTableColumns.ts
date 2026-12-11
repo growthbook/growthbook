@@ -22,18 +22,22 @@ const QUEUE_JOB_NAME = "queueScheduledFactTableColumnsRefreshes";
 type RefreshFactTableColumnsJob = Job<{
   organization: string;
   factTableId: string;
+  // Queued by the weekly sweep; any other queue overwrites the data, clearing it
+  scheduled?: boolean;
 }>;
 
 const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
-  const { organization, factTableId } = job.attrs.data;
+  const { organization, factTableId, scheduled } = job.attrs.data;
 
   if (!factTableId || !organization) return;
 
   const context = await getContextForAgendaJobByOrgId(organization);
 
   const factTable = await getFactTable(context, factTableId);
-  // An archived table may still have a refresh queued from before
-  if (!factTable || factTable.archived) return;
+  if (!factTable) return;
+  // The sweep may have queued a table that was archived since. A refresh a
+  // user asked for still runs, so it clears columnRefreshPending.
+  if (factTable.archived && scheduled) return;
 
   const datasource = await getDataSourceById(context, factTable.datasource);
   if (!datasource) {
@@ -159,10 +163,12 @@ export default async function (ag: Agenda) {
 function createRefreshJob(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,
+  scheduled = false,
 ) {
   const job = agenda.create(JOB_NAME, {
     organization: factTable.organization,
     factTableId: factTable.id,
+    ...(scheduled && { scheduled }),
   }) as RefreshFactTableColumnsJob;
   job.unique({
     organization: factTable.organization,
@@ -191,21 +197,30 @@ function refreshAtWrite(
 ): AnyBulkWriteOperation[] {
   if (pending?.nextRunAt && pending.nextRunAt <= runAt) return [];
   if (pending) {
+    // A refresh that already ran becomes the sweep's; one due later keeps
+    // whoever queued it
+    const ran = !pending.nextRunAt;
     return [
       {
         updateOne: {
           filter: {
             _id: pending._id,
-            $or: [{ nextRunAt: null }, { nextRunAt: { $gt: runAt } }],
+            nextRunAt: ran ? null : { $gt: runAt },
           },
-          update: { $set: { nextRunAt: runAt, lastModifiedBy: agenda._name } },
+          update: {
+            $set: {
+              nextRunAt: runAt,
+              lastModifiedBy: agenda._name,
+              ...(ran && { "data.scheduled": true }),
+            },
+          },
         },
       },
     ];
   }
   // What agenda's unique save inserts; an insert only, so it never moves a
   // refresh queued after the read
-  const props = createRefreshJob(factTable, runAt).toJSON();
+  const props = createRefreshJob(factTable, runAt, true).toJSON();
   const unique = props.unique;
   delete props._id;
   delete props.unique;

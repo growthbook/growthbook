@@ -177,3 +177,86 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
     expect(second - first).toBeLessThan(7 * DAY_MS);
   });
 });
+
+describe("a queued refresh of an archived fact table", () => {
+  const facttables = () => mongoose.connection.db!.collection("facttables");
+  // Runs the queued job; the table's datasource is gone, so a run that isn't
+  // skipped clears the pending status with an error
+  async function runQueuedRefresh(factTableId: string) {
+    const job = await agenda._collection.findOne({
+      name: "refreshFactTableColumns",
+      factTableId,
+    });
+    await agenda._definitions.refreshFactTableColumns.fn({
+      attrs: { data: job!.data },
+    });
+    return facttables().findOne({ id: factTableId });
+  }
+
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  beforeEach(async () => {
+    await addRefreshFactTableColumnsJob(agenda);
+    await mongoose.connection.db!.collection("organizations").insertOne({
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "",
+      url: "",
+      dateCreated: new Date(),
+      members: [],
+      invites: [],
+      settings: {},
+    });
+  });
+
+  afterEach(async () => {
+    await mongoose.connection.db!.dropDatabase();
+  });
+
+  it("still runs when a user asked for it, so the table isn't left pending", async () => {
+    await facttables().insertOne(
+      factTableFactory.build({
+        id: "ftb_archived",
+        archived: true,
+        columnRefreshPending: true,
+      }),
+    );
+    await queueFactTableColumnsRefresh({
+      id: "ftb_archived",
+      organization: "org_1",
+    });
+
+    expect(await runQueuedRefresh("ftb_archived")).toMatchObject({
+      columnRefreshPending: false,
+      columnsError: "Datasource not found",
+    });
+  });
+
+  it("is skipped when the sweep queued it", async () => {
+    await facttables().insertMany([
+      factTableFactory.build({ id: "ftb_swept" }),
+      factTableFactory.build({ id: "ftb_ran" }),
+    ]);
+    // A refresh a user asked for earlier, which already ran
+    await queueFactTableColumnsRefresh({
+      id: "ftb_ran",
+      organization: "org_1",
+    });
+    await agenda._collection.updateOne(
+      { name: "refreshFactTableColumns", factTableId: "ftb_ran" },
+      { $set: { nextRunAt: null } },
+    );
+    await queueScheduledFactTableColumnsRefreshes();
+    await facttables().updateMany({}, { $set: { archived: true } });
+
+    for (const id of ["ftb_swept", "ftb_ran"]) {
+      expect((await runQueuedRefresh(id))?.columnsError).toBeUndefined();
+    }
+  });
+});
