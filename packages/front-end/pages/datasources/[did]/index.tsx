@@ -1136,7 +1136,7 @@ const DataSourcePage: FC = () => {
               />
 
               <Frame mb="0">
-                <HistoryTable type="datasource" id={d.id} />
+                <HistoryTable type="datasource" id={d.id} showHeading />
               </Frame>
 
               {canDelete && (
