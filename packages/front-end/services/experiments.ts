@@ -1176,7 +1176,7 @@ export function convertExperimentToTemplate(
   return template;
 }
 
-export function datasourceHasWritableEphemeralPipeline(
+export function datasourceHasWritablePipeline(
   datasource: DataSourceInterfaceWithParams | null | undefined,
   hasPipelineModeFeature: boolean,
 ): boolean {
@@ -1184,9 +1184,18 @@ export function datasourceHasWritableEphemeralPipeline(
   return (
     !!datasource?.properties?.supportsWritingTables &&
     !!pipelineSettings?.allowWriting &&
-    pipelineSettings?.mode === "ephemeral" &&
     !!pipelineSettings?.writeDataset &&
     hasPipelineModeFeature
+  );
+}
+
+export function datasourceHasWritableEphemeralPipeline(
+  datasource: DataSourceInterfaceWithParams | null | undefined,
+  hasPipelineModeFeature: boolean,
+): boolean {
+  return (
+    datasource?.settings?.pipelineSettings?.mode === "ephemeral" &&
+    datasourceHasWritablePipeline(datasource, hasPipelineModeFeature)
   );
 }
 

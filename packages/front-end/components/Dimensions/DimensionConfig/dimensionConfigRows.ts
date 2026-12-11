@@ -1,0 +1,121 @@
+import { DimensionInterface } from "shared/types/dimension";
+import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integrations";
+import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
+import {
+  DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+  getExperimentDimensionKey,
+  trimPrecomputedDimensionsToMaxCells,
+} from "shared/experiments";
+import { getExposureQueryIdentifierTypes } from "shared/util";
+
+export type DimensionConfigRow = {
+  // Dimension key for assignment query columns, dimension id for SQL dimensions
+  dimension: string;
+  name: string;
+  source: "exposureQuery" | "sql";
+  // Assignment queries that have the column; empty for SQL dimensions
+  exposureQueryIds: string[];
+  identifierTypes: string[];
+  precompute: boolean;
+  // Assignment queries whose post-stratification list includes the dimension
+  postStratificationExposureQueryIds: string[];
+  // Assignment queries whose post-stratification list includes the flagged
+  // column but can't fit it in the cell budget
+  overBudgetExposureQueryIds: string[];
+};
+
+// Only post-stratified dimensions count against the cell budget. The list is
+// kept in order, so the ones at the end are the first to go.
+function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
+  const listed = [
+    ...new Set(exposureQuery.postStratificationDimensions ?? []),
+  ].flatMap((key): ExperimentDimensionWithSpecifiedSlices[] => {
+    const metadata = exposureQuery.dimensionMetadata?.find(
+      (m) => getExperimentDimensionKey(m.dimension) === key,
+    );
+    return metadata?.specifiedSlices?.length
+      ? [
+          {
+            type: "experiment",
+            id: metadata.dimension,
+            specifiedSlices: metadata.specifiedSlices,
+          },
+        ]
+      : [];
+  });
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(
+      listed,
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+    ).map((d) => d.id),
+  );
+  return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
+}
+
+// Expects settings as returned by the API, where unconfirmed settings are
+// already derived.
+export function getDimensionConfigRows({
+  settings,
+  dimensions,
+}: {
+  settings: DataSourceSettings;
+  dimensions: Pick<
+    DimensionInterface,
+    "id" | "name" | "userIdType" | "precompute"
+  >[];
+}): DimensionConfigRow[] {
+  const exposureQueries = settings.queries?.exposure ?? [];
+  const flags = new Set(
+    (settings.exposureDimensionSettings ?? [])
+      .filter((s) => s.precompute)
+      .map((s) => s.dimension),
+  );
+  const overBudget = new Map(
+    exposureQueries.map((q) => [q.id, getOverBudgetColumns(q)]),
+  );
+  const columns = [
+    ...new Set(exposureQueries.flatMap((q) => q.dimensions ?? [])),
+  ];
+
+  const columnRows = columns.map((column): DimensionConfigRow => {
+    const dimension = getExperimentDimensionKey(column);
+    const queries = exposureQueries.filter((q) =>
+      (q.dimensions ?? []).includes(column),
+    );
+    const precompute = flags.has(dimension);
+    const overBudgetExposureQueryIds = precompute
+      ? queries
+          .filter((q) => overBudget.get(q.id)?.has(column))
+          .map((q) => q.id)
+      : [];
+    return {
+      dimension,
+      name: column,
+      source: "exposureQuery",
+      exposureQueryIds: queries.map((q) => q.id),
+      identifierTypes: [
+        ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
+      ],
+      precompute,
+      postStratificationExposureQueryIds: queries
+        .filter((q) => q.postStratificationDimensions?.includes(dimension))
+        .map((q) => q.id),
+      overBudgetExposureQueryIds,
+    };
+  });
+
+  const sqlRows = dimensions.map(
+    (d): DimensionConfigRow => ({
+      dimension: d.id,
+      name: d.name,
+      source: "sql",
+      exposureQueryIds: [],
+      identifierTypes: [d.userIdType],
+      precompute: !!d.precompute,
+      postStratificationExposureQueryIds: [],
+      overBudgetExposureQueryIds: [],
+    }),
+  );
+
+  return [...columnRows, ...sqlRows];
+}

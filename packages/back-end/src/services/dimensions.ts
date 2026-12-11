@@ -4,14 +4,22 @@ import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
-import { resolveAnalysisIdentifierType } from "shared/util";
+import {
+  getSavedQueriesSharingId,
+  resolveAnalysisIdentifierType,
+} from "shared/util";
 import {
   ExperimentInterface,
   ExposureDimensionsForSnapshot,
+  DimensionConfigSetting,
   dimensionTimingValidator,
 } from "shared/validators";
 import {
+  applyDimensionConfigChanges,
+  countPrecomputedSqlDimensions,
+  getColumnsWithValues,
   DEFAULT_DIMENSION_TIMING,
+  DimensionConfigChange,
   getDimensionsWithSpecifiedSlices,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
@@ -34,9 +42,14 @@ import {
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import {
+  canReadDimension,
   findDimensionsByOrganization,
   findDimensionsByIds,
+  findDimensionsByDataSource,
+  updateDimension,
 } from "back-end/src/models/DimensionModel";
+import { updateDataSource } from "back-end/src/models/DataSourceModel";
+import { BadRequestError } from "back-end/src/util/errors";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import {
@@ -760,5 +773,137 @@ export async function validateDimensionBeforeSave(
   );
   if (error) {
     throw new Error(`Dimension SQL is invalid: ${error}`);
+  }
+}
+
+// Saves pre-compute flags from the Dimensions list. Keys are `exp:<column>` for
+// assignment query columns and the id for SQL dimensions. Everything is checked
+// before anything is written, so a rejected save leaves both collections as
+// they were.
+export async function saveDimensionConfig(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimensionSettings: DimensionConfigSetting[],
+): Promise<void> {
+  const isExposureDimension = (s: DimensionConfigSetting) =>
+    parseDimensionId(s.dimension).kind === "experiment";
+  const exposureDimensionSettings =
+    dimensionSettings.filter(isExposureDimension);
+  const sqlSettings = new Map(
+    dimensionSettings
+      .filter((s) => !isExposureDimension(s))
+      .map((s) => [s.dimension, s.precompute]),
+  );
+
+  const sqlDimensions = await findDimensionsByDataSource(
+    datasource.id,
+    context.org.id,
+  );
+  const readableIds = new Set([datasource.id]);
+  const sqlUpdates = [...sqlSettings].flatMap(([id, precompute]) => {
+    const dimension = sqlDimensions.find((d) => d.id === id);
+    // Hidden dimensions get the same error as missing ones
+    if (!dimension || !canReadDimension(context, dimension, readableIds)) {
+      throw new BadRequestError(`Unknown dimension: ${id}`);
+    }
+    if (!!dimension.precompute === precompute) return [];
+    if (dimension.managedBy) {
+      throw new BadRequestError(
+        `${dimension.name} is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"} and can't be changed here`,
+      );
+    }
+    if (!context.permissions.canUpdateDimension(dimension, dimension)) {
+      context.permissions.throwPermissionError();
+    }
+    return [{ dimension, precompute }];
+  });
+  const turnedOn = sqlUpdates.filter((u) => u.precompute);
+  if (
+    turnedOn.length &&
+    !datasourceHasWritablePipeline({ context, datasource })
+  ) {
+    throw new BadRequestError(
+      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
+    );
+  }
+  // Counted on the result of the whole save, so turning on several at once
+  // can't pass the cap. Turning dimensions off never fails, even where an
+  // identifier type is already over it.
+  const counts = countPrecomputedSqlDimensions(
+    sqlDimensions.map((d) => ({
+      ...d,
+      precompute: sqlSettings.get(d.id) ?? d.precompute,
+    })),
+  );
+  if (
+    turnedOn.some(
+      ({ dimension }) =>
+        (counts.get(dimension.userIdType) ?? 0) >
+        MAX_PRECOMPUTED_UNIT_DIMENSIONS,
+    )
+  ) {
+    throw new BadRequestError(
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
+    );
+  }
+
+  let changes: DimensionConfigChange[] = [];
+  let settings = datasource.settings;
+  if (exposureDimensionSettings.length) {
+    if (!context.permissions.canUpdateDataSourceSettings(datasource)) {
+      context.permissions.throwPermissionError();
+    }
+    try {
+      ({ settings, changes } = applyDimensionConfigChanges(
+        datasource.settings,
+        exposureDimensionSettings,
+      ));
+    } catch (e) {
+      throw new BadRequestError(e.message);
+    }
+    const saved = datasource.settings?.queries?.exposure ?? [];
+    // Without incremental refresh, only the queries with values pre-compute
+    // a column, so one with no values anywhere would never run
+    const hasIncrementalRefresh =
+      datasource.settings.pipelineSettings?.mode === "incremental" &&
+      datasourceHasWritablePipeline({ context, datasource });
+    if (
+      !hasIncrementalRefresh &&
+      changes.some((c) => {
+        const parsed = parseDimensionId(c.dimension);
+        return (
+          c.precompute &&
+          parsed.kind === "experiment" &&
+          !saved.some((q) => getColumnsWithValues(q).has(parsed.column))
+        );
+      })
+    ) {
+      throw new BadRequestError(
+        "Pre-computing a dimension without values requires a Data Source with incremental refresh enabled",
+      );
+    }
+    const changedQueryIds = new Set(
+      changes.flatMap((c) => c.postStratificationExposureQueryIds),
+    );
+    if (
+      [...changedQueryIds]
+        .flatMap((id) => getSavedQueriesSharingId(saved, id))
+        .some((q) => !context.permissions.canUpdateExposureQuery(q, datasource))
+    ) {
+      context.permissions.throwPermissionError();
+    }
+  }
+
+  if (changes.length) {
+    await updateDataSource(
+      context,
+      datasource,
+      { settings, dateUpdated: new Date() },
+      // Only dimension settings change, never the queries' SQL
+      { skipExposureQueryValidation: true },
+    );
+  }
+  for (const { dimension, precompute } of sqlUpdates) {
+    await updateDimension(context, dimension, { precompute });
   }
 }

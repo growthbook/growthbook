@@ -1,7 +1,9 @@
 import {
   useState,
   useMemo,
+  ButtonHTMLAttributes,
   ChangeEvent,
+  forwardRef,
   FC,
   MouseEvent,
   ReactNode,
@@ -10,13 +12,14 @@ import {
   useRef,
 } from "react";
 import { FaSort, FaSortDown, FaSortUp } from "react-icons/fa";
-import { PiCaretDown, PiCaretUp, PiCaretUpDown } from "react-icons/pi";
+import { PiCaretDown, PiCaretUp, PiCaretUpDown, PiInfo } from "react-icons/pi";
 import { useRouter } from "next/router";
 import MiniSearch from "minisearch";
 import clsx from "clsx";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Pagination from "@/components/Pagination";
 import { TableColumnHeader } from "@/ui/Table";
+import Tooltip from "@/ui/Tooltip";
 import sortStyles from "./SortButton.module.scss";
 
 export function useAddComputedFields<T, ExtraFields>(
@@ -207,6 +210,8 @@ export interface SearchReturn<T> {
     style?: React.CSSProperties;
     /** Rendered as a sibling of the sort target, e.g. a resize handle. */
     endAdornment?: ReactNode;
+    /** Shown in a tooltip on the sort button, with an info icon by the label. */
+    help?: ReactNode;
   }>;
   page: number;
   setPage: (page: number) => void;
@@ -222,21 +227,31 @@ export function ariaSort(
   return dir < 0 ? "descending" : "ascending";
 }
 
-export function SortButton({
-  active,
-  dir,
-  subtle = false,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  dir: number;
-  subtle?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+// Forwards a ref and extra props, so it can be a tooltip trigger.
+export const SortButton = forwardRef<
+  HTMLButtonElement,
+  {
+    active: boolean;
+    dir: number;
+    subtle?: boolean;
+    onClick: () => void;
+    children: ReactNode;
+  } & Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    "onClick" | "children" | "dir"
+  >
+>(function SortButton(
+  { active, dir, subtle = false, onClick, children, ...rest },
+  ref,
+) {
   return (
-    <button type="button" onClick={onClick} className={sortStyles.button}>
+    <button
+      {...rest}
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      className={sortStyles.button}
+    >
       {children}
       {subtle ? (
         <span
@@ -265,7 +280,7 @@ export function SortButton({
       )}
     </button>
   );
-}
+});
 
 export function useSearch<T extends { id: string }>({
   items,
@@ -559,8 +574,28 @@ export function useSearch<T extends { id: string }>({
       style?: React.CSSProperties;
       /** Rendered as a sibling of the sort target, e.g. a resize handle. */
       endAdornment?: ReactNode;
-    }> = ({ children, field, className, style, endAdornment }) => {
+      help?: ReactNode;
+    }> = ({ children, field, className, style, endAdornment, help }) => {
       const showSortDirection = !isRelevanceSortActive && sort.field === field;
+      const button = (
+        <SortButton
+          active={showSortDirection}
+          dir={sort.dir}
+          subtle={subtleSortIcons}
+          onClick={() => {
+            setDisableRelevanceSort(true);
+            setSort({
+              field,
+              dir: sort.field === field ? sort.dir * -1 : 1,
+            });
+          }}
+        >
+          {children}
+          {help ? (
+            <PiInfo aria-hidden="true" color="var(--color-text-low)" />
+          ) : null}
+        </SortButton>
+      );
 
       return (
         <TableColumnHeader
@@ -568,20 +603,7 @@ export function useSearch<T extends { id: string }>({
           style={style}
           aria-sort={ariaSort(showSortDirection, sort.dir)}
         >
-          <SortButton
-            active={showSortDirection}
-            dir={sort.dir}
-            subtle={subtleSortIcons}
-            onClick={() => {
-              setDisableRelevanceSort(true);
-              setSort({
-                field,
-                dir: sort.field === field ? sort.dir * -1 : 1,
-              });
-            }}
-          >
-            {children}
-          </SortButton>
+          {help ? <Tooltip content={help}>{button}</Tooltip> : button}
           {endAdornment}
         </TableColumnHeader>
       );

@@ -16,6 +16,19 @@ export const dimensionTimingValidator = z.enum([
 ]);
 export type DimensionTiming = z.infer<typeof dimensionTimingValidator>;
 
+// A pre-compute flag from the Dimensions list: `exp:<column>` for an
+// assignment query column, or a SQL dimension's id.
+export const dimensionConfigSettingValidator = z
+  .object({ dimension: z.string(), precompute: z.boolean() })
+  .strict();
+export type DimensionConfigSetting = z.infer<
+  typeof dimensionConfigSettingValidator
+>;
+
+export const putDimensionConfigBodyValidator = z
+  .object({ dimensionSettings: z.array(dimensionConfigSettingValidator) })
+  .strict();
+
 const DIMENSION_NULL_LABEL_DESCRIPTION =
   "Label used in experiment results for units with no dimension value. Leave empty to use the default null label.";
 
