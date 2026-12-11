@@ -1315,6 +1315,59 @@ describe("assertSafeReadOnlySQL", () => {
       assertSafeReadOnlySQL("  \n  SELECT 1 FROM t", BACKSLASH),
     ).not.toThrow();
   });
+
+  it.each([
+    ["SELECT * FROM users /*!INTO OUTFILE '/tmp/x'*/", BACKSLASH],
+    ["SELECT 1 /*M! INTO OUTFILE '/tmp/x' */", BACKSLASH],
+    ["SELECT `LOAD_FILE`('/etc/passwd')", BACKSLASH],
+    ["SELECT pg_catalog.\"pg_read_file\"('/etc/passwd')", POSTGRES],
+    ["SELECT U&\"pg_r\\0065ad_file\"('/etc/passwd')", POSTGRES],
+    ["SELECT lo_export(1234, '/tmp/x')", POSTGRES],
+    ["SELECT dblink_exec('dbname=postgres', 'DROP TABLE t')", POSTGRES],
+    [
+      "SELECT query_to_xml('select pg_ls_dir(''.'')', true, true, '')",
+      POSTGRES,
+    ],
+    ["SELECT * FROM `url`('http://10.0.0.1/', CSV, 'a String')", BACKSLASH],
+    ["SELECT * FROM remote('10.0.0.1:9000', system.one)", BACKSLASH],
+    ["SELECT * FROM s3Cluster('c', 'http://10.0.0.1/b/k', CSV)", BACKSLASH],
+    ["SELECT * FROM mysql('10.0.0.1:3306', 'db', 't', 'u', 'p')", BACKSLASH],
+    ["SELECT * FROM OPENROWSET(BULK 'C:\\secrets.txt', SINGLE_CLOB) x", TSQL],
+    ["SELECT * FROM OPENQUERY(linked, 'DROP TABLE t')", TSQL],
+    ["SELECT 1 BACKUP DATABASE x TO DISK = 'x'", TSQL],
+    ["SELECT 1 SHUTDOWN WITH NOWAIT", TSQL],
+    ["SELECT * FROM EXTERNAL_QUERY('conn', 'DELETE FROM t')", BACKSLASH],
+    ["SELECT reflect('java.lang.System', 'getenv', 'X')", BACKSLASH],
+  ])("rejects %s", (sql, rules) => {
+    expect(() => assertSafeReadOnlySQL(sql, rules)).toThrow();
+  });
+
+  it.each([
+    ['SELECT "MyUdf"(a), "url" FROM t', POSTGRES],
+    ["SELECT kill, deny FROM matches", BACKSLASH],
+    ["SELECT parse_url(u), profile(x) FROM t /* url( */", BACKSLASH],
+    ["SELECT '/*! INTO OUTFILE */' AS note", BACKSLASH],
+  ])("allows %s", (sql, rules) => {
+    expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
+  });
+
+  it("allows metadata statements only when asked to", () => {
+    for (const sql of ["SHOW TABLES", "DESCRIBE t", "EXPLAIN SELECT 1"]) {
+      expect(() => assertSafeReadOnlySQL(sql, BACKSLASH)).toThrow(
+        "Only SELECT and WITH",
+      );
+      expect(() =>
+        assertSafeReadOnlySQL(sql, BACKSLASH, {
+          allowMetadataStatements: true,
+        }),
+      ).not.toThrow();
+    }
+    expect(() =>
+      assertSafeReadOnlySQL("EXPLAIN ANALYZE DELETE FROM t", POSTGRES, {
+        allowMetadataStatements: true,
+      }),
+    ).toThrow("DELETE");
+  });
 });
 
 describe("encodeSQLResults", () => {

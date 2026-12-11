@@ -26,7 +26,7 @@ import {
   resolveSavedPopulation,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
-import { isReadOnlySQL } from "shared/sql";
+import { assertSafeReadOnlySQL, getSqlStringRules } from "shared/sql";
 import {
   journeyMinUnusedLookahead,
   validateJourneyDataset,
@@ -50,6 +50,7 @@ import {
 import { logger } from "back-end/src/util/logger";
 import {
   getDatasourceIdentifierQuote,
+  getIntegrationSqlDialect,
   getSourceIntegrationObject,
 } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
@@ -343,8 +344,16 @@ export async function runProductAnalyticsExploration(
     if (!dataset.sql.trim()) {
       throw new BadRequestError("SQL query is required");
     }
-    if (!isReadOnlySQL(dataset.sql)) {
-      throw new BadRequestError("Only SELECT queries are allowed");
+    const dialect = getIntegrationSqlDialect(
+      getSourceIntegrationObject(context, datasource),
+    );
+    if (!dialect) {
+      throw new BadRequestError("Datasource is not a SQL datasource");
+    }
+    try {
+      assertSafeReadOnlySQL(dataset.sql, getSqlStringRules(dialect));
+    } catch (e) {
+      throw new BadRequestError(getErrorMessage(e));
     }
     if (hasTimestampColumn(dataset.timestampColumn)) {
       if (!dataset.columnTypes[dataset.timestampColumn]) {

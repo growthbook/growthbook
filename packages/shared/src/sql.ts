@@ -335,13 +335,54 @@ const DOLLAR_QUOTE_OPENER =
   /(?<![\w$\u0080-\uffff])\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/;
 
 const DIALECT_ESCAPE_HATCHES =
-  /\b(INTO\s+OUTFILE|INTO\s+DUMPFILE|COPY\s+.{1,200}\s+TO|pg_read_file|pg_read_binary_file|LOAD_FILE|EXECUTE\s+IMMEDIATE)\b|(?<!\w)(file|url|s3)\s*\(/i;
+  /\b(INTO\s+OUTFILE|INTO\s+DUMPFILE|COPY\s+.{1,200}\s+TO|EXECUTE\s+IMMEDIATE)\b/i;
+
+// Functions that read or write files, open a network connection, run SQL
+// passed as a string, or change server state.
+const DENIED_FUNCTIONS = new RegExp(
+  "(?<![\\w$])(" +
+    [
+      // Postgres
+      "pg_read_file|pg_read_binary_file|pg_stat_file|pg_ls_\\w+|pg_file_\\w+",
+      "lo_\\w+|lowrite|loread|dblink\\w*|query_to_xml\\w*|cursor_to_xml\\w*",
+      "set_config|setval|nextval|pg_notify|pg_logical_emit_message",
+      "pg_terminate_backend|pg_cancel_backend|pg_reload_conf",
+      // MySQL
+      "LOAD_FILE",
+      // ClickHouse table functions
+      "url|urlCluster|s3|s3Cluster|s3Queue|gcs|azureBlobStorage\\w*|hdfs|hdfsCluster",
+      "file|fileCluster|remote|remoteSecure|cluster|clusterAllReplicas",
+      "mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|executable",
+      "deltaLake\\w*|iceberg\\w*|hudi\\w*|paimon\\w*|hive|arrowFlight|ytsaurus",
+      // SQL Server
+      "OPENROWSET|OPENQUERY|OPENDATASOURCE",
+      // BigQuery, Spark, Databricks
+      "EXTERNAL_QUERY|reflect|try_reflect|java_method|read_files|http_request",
+    ].join("|") +
+    ")\\s*\\(",
+  "i",
+);
+
+// T-SQL runs statements one after another with no `;` between them, so a
+// statement that neither writes nor reads can follow the SELECT.
+const TSQL_BATCH_STATEMENTS =
+  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE)\b/i;
+
+// Postgres `U&"d\0061ta"`: an identifier whose name is written in escapes
+const UNICODE_ESCAPED_IDENTIFIER = /(?<![\w$])U&"/i;
+
+const READ_ONLY_FIRST_KEYWORD = /^\s*(SELECT|WITH)\b/i;
+const READ_ONLY_OR_METADATA_FIRST_KEYWORD =
+  /^\s*(SELECT|WITH|EXPLAIN|SHOW|DESCRIBE|DESC)\b/i;
 
 /**
- * Stricter read-only SQL guard for agent-generated queries. Unlike
+ * Read-only SQL guard for queries a user or an agent writes. Unlike
  * `isReadOnlySQL` (first-keyword only), this scans the entire stripped
  * statement for DML/DDL keywords, multi-statement boundaries, and
  * dialect-specific escape hatches. Throws on violation.
+ *
+ * It is a deny list, so it narrows what a query can do but cannot make a
+ * read-write credential safe: the data source's own grants are the boundary.
  *
  * `rules` must match the data source's dialect (see `getSqlStringRules`):
  * reading `'C:\'`, `E'\''` or `[it's]` with the wrong rules puts the end of a
@@ -350,6 +391,9 @@ const DIALECT_ESCAPE_HATCHES =
 export function assertSafeReadOnlySQL(
   sql: string,
   rules: SqlStringRules,
+  {
+    allowMetadataStatements = false,
+  }: { allowMetadataStatements?: boolean } = {},
 ): void {
   if (sql.length > MAX_AGENT_SQL_LENGTH) {
     throw new Error(
@@ -357,7 +401,8 @@ export function assertSafeReadOnlySQL(
     );
   }
 
-  const { strippedSql, parseError } = stripCommentsAndStrings(sql, rules);
+  const { strippedSql, sqlWithIdentifiers, executableComment, parseError } =
+    stripCommentsAndStrings(sql, rules);
 
   // Looking at the stripped SQL leaves a `$$` inside a string or comment
   // alone.
@@ -373,9 +418,23 @@ export function assertSafeReadOnlySQL(
     );
   }
 
-  // First keyword must be SELECT or WITH
-  if (!/^\s*(SELECT|WITH)\b/i.test(strippedSql)) {
-    throw new Error("Only SELECT and WITH queries are allowed");
+  if (executableComment) {
+    throw new Error("Executable comments (/*! ... */) are not allowed");
+  }
+
+  if (UNICODE_ESCAPED_IDENTIFIER.test(strippedSql)) {
+    throw new Error('Unicode-escaped identifiers (U&"...") are not allowed');
+  }
+
+  const firstKeyword = allowMetadataStatements
+    ? READ_ONLY_OR_METADATA_FIRST_KEYWORD
+    : READ_ONLY_FIRST_KEYWORD;
+  if (!firstKeyword.test(strippedSql)) {
+    throw new Error(
+      allowMetadataStatements
+        ? "Only SELECT, WITH, EXPLAIN, SHOW and DESCRIBE queries are allowed"
+        : "Only SELECT and WITH queries are allowed",
+    );
   }
 
   // Single statement only
@@ -389,11 +448,24 @@ export function assertSafeReadOnlySQL(
     throw new Error(`Disallowed expression: ${escapeMatch[0].trim()}`);
   }
 
+  // Read with quoted names kept, so `"pg_read_file"(...)` is seen too
+  const functionMatch = sqlWithIdentifiers.match(DENIED_FUNCTIONS);
+  if (functionMatch) {
+    throw new Error(`Disallowed expression: ${functionMatch[0].trim()}`);
+  }
+
   // DML/DDL deny-list anywhere in the stripped SQL. Checked before INTO so
   // INSERT INTO and MERGE INTO report the statement, not SELECT INTO.
   const dmlMatch = strippedSql.match(DML_DDL_DENY_LIST);
   if (dmlMatch) {
     throw new Error(`Disallowed keyword: ${dmlMatch[0].toUpperCase()}`);
+  }
+
+  if (rules.bracketIdentifiers) {
+    const batchMatch = strippedSql.match(TSQL_BATCH_STATEMENTS);
+    if (batchMatch) {
+      throw new Error(`Disallowed keyword: ${batchMatch[0].toUpperCase()}`);
+    }
   }
 
   // SELECT INTO (but not INTO OUTFILE/DUMPFILE — caught above). The query
@@ -510,17 +582,26 @@ export function isMultiStatementSQL(sql: string, rules: SqlStringRules) {
 
 // Empties strings and quoted identifiers (keeping their delimiters) and
 // replaces comments with a space, so what is left is only the SQL's own
-// keywords and punctuation.
+// keywords and punctuation. `sqlWithIdentifiers` is the same text with each
+// quoted identifier's name kept in place of its delimiters.
 function stripCommentsAndStrings(
   sql: string,
   rules: SqlStringRules,
 ): {
   strippedSql: string;
+  sqlWithIdentifiers: string;
+  executableComment: boolean;
   parseError: boolean;
 } {
   const n = sql.length;
   let strippedSql = "";
+  let sqlWithIdentifiers = "";
+  let executableComment = false;
   let parseError = false;
+  const keep = (text: string) => {
+    strippedSql += text;
+    sqlWithIdentifiers += text;
+  };
 
   let i = 0;
   while (i < n) {
@@ -528,22 +609,26 @@ function stripCommentsAndStrings(
     const nextChar = sql[i + 1];
     const quoteEnd = quotedSpanEnd(sql, i, rules);
     if (quoteEnd !== null) {
-      strippedSql += char;
       if (quoteEnd === -1) {
+        keep(char);
         parseError = true;
         break;
       }
-      strippedSql += sql[quoteEnd];
+      strippedSql += char + sql[quoteEnd];
+      sqlWithIdentifiers +=
+        char === "'" ? "''" : ` ${sql.slice(i + 1, quoteEnd)} `;
       i = quoteEnd + 1;
     } else if (char === "-" && nextChar === "-") {
       // A comment separates tokens like whitespace, so keep a space:
       // `INTO/**/t` must still read as `INTO t`, not `INTOt`.
-      strippedSql += " ";
+      keep(" ");
       i += 2;
       while (i < n && sql[i] !== "\n" && sql[i] !== "\r") i++;
       i++; // Skip the line break that ends the comment
     } else if (char === "/" && nextChar === "*") {
-      strippedSql += " ";
+      keep(" ");
+      // MySQL and MariaDB run the text of `/*! ... */` and `/*M! ... */`
+      if (/^M?!/.test(sql.slice(i + 2, i + 4))) executableComment = true;
       const end = sql.indexOf("*/", i + 2);
       if (end === -1) {
         parseError = true;
@@ -551,7 +636,7 @@ function stripCommentsAndStrings(
       }
       i = end + 2;
     } else {
-      strippedSql += char;
+      keep(char);
       i++;
     }
   }
@@ -561,6 +646,8 @@ function stripCommentsAndStrings(
 
   return {
     strippedSql,
+    sqlWithIdentifiers,
+    executableComment,
     parseError,
   };
 }
