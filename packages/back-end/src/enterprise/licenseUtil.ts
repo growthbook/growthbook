@@ -375,14 +375,12 @@ export async function postVerifyEmailToLicenseServer(
 export async function getCustomerDataFromServer(
   organizationId: string,
 ): Promise<{
-  customerData: {
-    name: string;
-    email: string;
-    address?: StripeAddress;
-    taxConfig: {
-      type: TaxIdType;
-      value: string;
-    };
+  name: string;
+  email: string;
+  address?: StripeAddress;
+  taxConfig: {
+    type: TaxIdType;
+    value: string;
   };
 }> {
   const url = `${LICENSE_SERVER_URL}subscription/customer-data`;

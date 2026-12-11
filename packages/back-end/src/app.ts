@@ -663,6 +663,10 @@ if (IS_CLOUD) {
     "/subscription/customer-data",
     subscriptionController.getCustomerData,
   );
+  app.get(
+    "/subscription/billing-address-status",
+    subscriptionController.getBillingAddressStatus,
+  );
   app.post(
     "/subscription/update-customer-data",
     subscriptionController.updateCustomerData,

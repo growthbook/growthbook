@@ -15,6 +15,7 @@ import { Container } from "@radix-ui/themes";
 import { OrganizationMessagesContainer } from "@/components/OrganizationMessages/OrganizationMessages";
 import { OrgSuspendedBannerContainer } from "@/components/OrgSuspendedBanner/OrgSuspendedBanner";
 import { DemoDataSourceGlobalBannerContainer } from "@/components/DemoDataSourceGlobalBanner/DemoDataSourceGlobalBanner";
+import { BillingAddressBannerContainer } from "@/components/BillingAddressBanner/BillingAddressBanner";
 import NPSSurvey from "@/components/NPSSurvey/NPSSurvey";
 import { PageHeadProvider } from "@/components/Layout/PageHead";
 import { RadixTheme } from "@/services/RadixTheme";
@@ -261,6 +262,7 @@ function App({
                                           >
                                             <OrgSuspendedBannerContainer />
                                             <OrganizationMessagesContainer />
+                                            <BillingAddressBannerContainer />
                                             <DemoDataSourceGlobalBannerContainer />
                                             <NPSSurvey />
                                             <OrgPageContent>
