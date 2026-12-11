@@ -14,18 +14,12 @@ export const MAX_SUGGESTIONS = 20;
 export const ORG_PATTERN_THRESHOLD = 2;
 export const MAX_TOP_VALUES_PER_COLUMN = 5;
 
-export type SuggestionKind =
-  | "base"
-  | "orgPattern"
-  | "currency"
-  | "numeric"
-  | "topValue";
+export type SuggestionReason =
+  | { kind: "base" | "currency" | "numeric" }
+  | { kind: "orgPattern"; count: number }
+  | { kind: "topValue"; column: string };
 
-export type SuggestionReason = {
-  kind: SuggestionKind;
-  count?: number;
-  column?: string;
-};
+export type SuggestionKind = SuggestionReason["kind"];
 
 export type RecommendedMetric = Pick<
   CreateStandardFactMetricProps,
@@ -357,8 +351,16 @@ export function getRecommendedFactMetrics(
   });
 
   // Org Patterns rank by usage. A merged base row stays in the base tier.
-  const usage = (c: { metric: RecommendedMetric; tier: number }) =>
-    c.tier === TIERS.orgPattern ? (c.metric.reason.count ?? 0) : 0;
+  const usage = ({
+    metric,
+    tier,
+  }: {
+    metric: RecommendedMetric;
+    tier: number;
+  }) =>
+    tier === TIERS.orgPattern && metric.reason.kind === "orgPattern"
+      ? metric.reason.count
+      : 0;
   return [...candidates.values()]
     .sort((a, b) => a.tier - b.tier || usage(b) - usage(a))
     .slice(0, MAX_SUGGESTIONS)
