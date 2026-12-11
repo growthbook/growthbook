@@ -104,10 +104,12 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
 // Queues a refresh of every fact table, spread over the period so the
 // warehouses aren't all queried at once. Pending refreshes are read once, so
 // the sweep stays linear in the number of fact tables.
-export async function queueScheduledFactTableColumnsRefreshes() {
+export async function queueScheduledFactTableColumnsRefreshes(
+  refreshHours = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
+) {
   const now = Date.now();
   const factTables = await getAllFactTablesForColumnRefresh();
-  const periodMs = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS * 60 * 60 * 1000;
+  const periodMs = refreshHours * 60 * 60 * 1000;
   const pending = new Map(
     (
       await agenda._collection
@@ -129,17 +131,20 @@ export async function queueScheduledFactTableColumnsRefreshes() {
 }
 
 let agenda: Agenda;
-export default async function (ag: Agenda) {
+export default async function (
+  ag: Agenda,
+  refreshHours = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
+) {
   agenda = ag;
 
   agenda.define(JOB_NAME, refreshFactTableColumns);
   // A sweep over many fact tables can outlast the default 10-minute lock
   agenda.define(QUEUE_JOB_NAME, { lockLifetime: 60 * 60 * 1000 }, () =>
-    queueScheduledFactTableColumnsRefreshes(),
+    queueScheduledFactTableColumnsRefreshes(refreshHours),
   );
 
   // Restarts keep the sweep's next run; a changed interval replaces the sweep
-  const repeatInterval = `${FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS} hours`;
+  const repeatInterval = `${refreshHours} hours`;
   await agenda.cancel({
     name: QUEUE_JOB_NAME,
     repeatInterval: { $ne: repeatInterval },

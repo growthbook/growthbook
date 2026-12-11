@@ -13,21 +13,12 @@ import {
   testMongoUri,
 } from "../test-helpers";
 
-let mockRefreshHours = 168;
-jest.mock("back-end/src/util/secrets", () => ({
-  ...jest.requireActual("back-end/src/util/secrets"),
-  get FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS() {
-    return mockRefreshHours;
-  },
-}));
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 const factTable = { id: "ftb_1", organization: "org_1" };
 
 let agenda: Agenda;
 
 beforeEach(async () => {
-  mockRefreshHours = 168;
   agenda = new Agenda({
     db: { address: testMongoUri(), collection: "agendaJobs" },
   });
@@ -77,9 +68,8 @@ describe("the weekly fact table refresh sweep", () => {
   });
 
   it("uses a changed refresh interval", async () => {
-    await addRefreshFactTableColumnsJob(agenda);
-    mockRefreshHours = 24;
-    await addRefreshFactTableColumnsJob(agenda);
+    await addRefreshFactTableColumnsJob(agenda, 168);
+    await addRefreshFactTableColumnsJob(agenda, 24);
 
     const jobs = await sweepJobs();
     expect(jobs.map((j) => j.repeatInterval)).toEqual(["24 hours"]);
