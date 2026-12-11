@@ -2,7 +2,7 @@ import {
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
@@ -239,12 +239,16 @@ export function RecommendedFactMetricsCallout({
   const [open, setOpen] = useState(false);
   const permissionsUtil = usePermissionsUtil();
   const { factTables, factMetrics } = useDefinitions();
+  const recommended = useMemo(
+    () =>
+      getRecommendedFactMetrics(factTable, metrics, {
+        factTables,
+        factMetrics,
+      }),
+    [factTable, metrics, factTables, factMetrics],
+  );
   if (!permissionsUtil.canCreateFactMetric({ projects: factTable.projects }))
     return null;
-  const recommended = getRecommendedFactMetrics(factTable, metrics, {
-    factTables,
-    factMetrics,
-  });
   if (!recommended.length) return null;
   const numRecommended = recommended.filter(isRecommended).length;
   return (
