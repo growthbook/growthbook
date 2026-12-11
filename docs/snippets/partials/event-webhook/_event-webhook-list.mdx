@@ -4778,6 +4778,19 @@ Triggered when an experiment is created
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
+                /** Minimum runtime, measured from the start of the running phase. An `endCondition` never ends the experiment before it has passed. It does not delay `stopAt`/`stopAfter`. */
+                minRuntime?: {
+                    value: number;
+                    unit: "hours" | "days";
+                } | undefined;
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. `powered` ends once every goal metric is expected to detect its target minimum detectable effect. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt`/`stopAfter` set alongside it is a hard cap that still applies. */
+                endCondition?: ({
+                    type: "sample-size";
+                    /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
+                    units: number;
+                } | {
+                    type: "powered";
+                }) | undefined;
                 /** What happens at the scheduled end date. `notify` keeps the experiment running and just notifies (soft). `auto-ship` (requires the Decision Framework) ships the winning variation and stops; multi-winner ties break on `tiebreakerMetricId` (higher lift); with no clear winner, `fallback` either keeps running (`notify`) or ships `fallbackVariationId`. `force-ship` stops and rolls out `fallbackVariationId`. `stop` is a hard deadline that stops with no rollout. For `force-ship` and `stop`, the Decision Framework verdict (won/lost/inconclusive) is recorded as metadata when available. */
                 scheduledStopPlan?: {
                     mode: "notify" | "auto-ship" | "force-ship" | "stop";
@@ -4785,6 +4798,18 @@ Triggered when an experiment is created
                     /** What to do at the scheduled end when there is no clear winner. Required when `mode` is `"auto-ship"`; ignored for other modes. */
                     fallback?: ("notify" | "force-ship") | undefined;
                     fallbackVariationId?: string | undefined;
+                } | undefined;
+                endConditionMetAt?: string | undefined;
+                endConditionProgress?: {
+                    /** Units collected so far. null for `powered`. */
+                    collected: number | null;
+                    /** Units to collect. null for `powered`. */
+                    target: number | null;
+                    /** Days until the condition is expected to be met at recent traffic. null when unknown or not expected to be met. */
+                    estimatedDaysRemaining: number | null;
+                    /** The condition is not expected to be met before `stopAt`, or at all, at recent traffic. */
+                    unlikelyToReachTarget: boolean;
+                    targetMDEs?: Record<string, number> | undefined;
                 } | undefined;
             } | null) | undefined;
             nextScheduledStatusUpdate?: ({
@@ -5104,6 +5129,19 @@ Triggered when an experiment is updated
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
+                /** Minimum runtime, measured from the start of the running phase. An `endCondition` never ends the experiment before it has passed. It does not delay `stopAt`/`stopAfter`. */
+                minRuntime?: {
+                    value: number;
+                    unit: "hours" | "days";
+                } | undefined;
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. `powered` ends once every goal metric is expected to detect its target minimum detectable effect. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt`/`stopAfter` set alongside it is a hard cap that still applies. */
+                endCondition?: ({
+                    type: "sample-size";
+                    /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
+                    units: number;
+                } | {
+                    type: "powered";
+                }) | undefined;
                 /** What happens at the scheduled end date. `notify` keeps the experiment running and just notifies (soft). `auto-ship` (requires the Decision Framework) ships the winning variation and stops; multi-winner ties break on `tiebreakerMetricId` (higher lift); with no clear winner, `fallback` either keeps running (`notify`) or ships `fallbackVariationId`. `force-ship` stops and rolls out `fallbackVariationId`. `stop` is a hard deadline that stops with no rollout. For `force-ship` and `stop`, the Decision Framework verdict (won/lost/inconclusive) is recorded as metadata when available. */
                 scheduledStopPlan?: {
                     mode: "notify" | "auto-ship" | "force-ship" | "stop";
@@ -5111,6 +5149,18 @@ Triggered when an experiment is updated
                     /** What to do at the scheduled end when there is no clear winner. Required when `mode` is `"auto-ship"`; ignored for other modes. */
                     fallback?: ("notify" | "force-ship") | undefined;
                     fallbackVariationId?: string | undefined;
+                } | undefined;
+                endConditionMetAt?: string | undefined;
+                endConditionProgress?: {
+                    /** Units collected so far. null for `powered`. */
+                    collected: number | null;
+                    /** Units to collect. null for `powered`. */
+                    target: number | null;
+                    /** Days until the condition is expected to be met at recent traffic. null when unknown or not expected to be met. */
+                    estimatedDaysRemaining: number | null;
+                    /** The condition is not expected to be met before `stopAt`, or at all, at recent traffic. */
+                    unlikelyToReachTarget: boolean;
+                    targetMDEs?: Record<string, number> | undefined;
                 } | undefined;
             } | null) | undefined;
             nextScheduledStatusUpdate?: ({
@@ -5356,6 +5406,19 @@ Triggered when an experiment is updated
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
+                /** Minimum runtime, measured from the start of the running phase. An `endCondition` never ends the experiment before it has passed. It does not delay `stopAt`/`stopAfter`. */
+                minRuntime?: {
+                    value: number;
+                    unit: "hours" | "days";
+                } | undefined;
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. `powered` ends once every goal metric is expected to detect its target minimum detectable effect. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt`/`stopAfter` set alongside it is a hard cap that still applies. */
+                endCondition?: ({
+                    type: "sample-size";
+                    /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
+                    units: number;
+                } | {
+                    type: "powered";
+                }) | undefined;
                 /** What happens at the scheduled end date. `notify` keeps the experiment running and just notifies (soft). `auto-ship` (requires the Decision Framework) ships the winning variation and stops; multi-winner ties break on `tiebreakerMetricId` (higher lift); with no clear winner, `fallback` either keeps running (`notify`) or ships `fallbackVariationId`. `force-ship` stops and rolls out `fallbackVariationId`. `stop` is a hard deadline that stops with no rollout. For `force-ship` and `stop`, the Decision Framework verdict (won/lost/inconclusive) is recorded as metadata when available. */
                 scheduledStopPlan?: {
                     mode: "notify" | "auto-ship" | "force-ship" | "stop";
@@ -5363,6 +5426,18 @@ Triggered when an experiment is updated
                     /** What to do at the scheduled end when there is no clear winner. Required when `mode` is `"auto-ship"`; ignored for other modes. */
                     fallback?: ("notify" | "force-ship") | undefined;
                     fallbackVariationId?: string | undefined;
+                } | undefined;
+                endConditionMetAt?: string | undefined;
+                endConditionProgress?: {
+                    /** Units collected so far. null for `powered`. */
+                    collected: number | null;
+                    /** Units to collect. null for `powered`. */
+                    target: number | null;
+                    /** Days until the condition is expected to be met at recent traffic. null when unknown or not expected to be met. */
+                    estimatedDaysRemaining: number | null;
+                    /** The condition is not expected to be met before `stopAt`, or at all, at recent traffic. */
+                    unlikelyToReachTarget: boolean;
+                    targetMDEs?: Record<string, number> | undefined;
                 } | undefined;
             } | null) | undefined;
             nextScheduledStatusUpdate?: ({
@@ -5687,6 +5762,19 @@ Triggered when an experiment is deleted
                     value: number;
                     unit: "hours" | "days";
                 } | undefined;
+                /** Minimum runtime, measured from the start of the running phase. An `endCondition` never ends the experiment before it has passed. It does not delay `stopAt`/`stopAfter`. */
+                minRuntime?: {
+                    value: number;
+                    unit: "hours" | "days";
+                } | undefined;
+                /** A data-driven end, checked on every results update. `sample-size` ends once `units` have been collected. `powered` ends once every goal metric is expected to detect its target minimum detectable effect. When it is met (and any `minRuntime` has passed) the `scheduledStopPlan` is applied once, as it is at a scheduled end date. A `stopAt`/`stopAfter` set alongside it is a hard cap that still applies. */
+                endCondition?: ({
+                    type: "sample-size";
+                    /** Total units to collect across all variations, counted on the experiment's assignment identifier. */
+                    units: number;
+                } | {
+                    type: "powered";
+                }) | undefined;
                 /** What happens at the scheduled end date. `notify` keeps the experiment running and just notifies (soft). `auto-ship` (requires the Decision Framework) ships the winning variation and stops; multi-winner ties break on `tiebreakerMetricId` (higher lift); with no clear winner, `fallback` either keeps running (`notify`) or ships `fallbackVariationId`. `force-ship` stops and rolls out `fallbackVariationId`. `stop` is a hard deadline that stops with no rollout. For `force-ship` and `stop`, the Decision Framework verdict (won/lost/inconclusive) is recorded as metadata when available. */
                 scheduledStopPlan?: {
                     mode: "notify" | "auto-ship" | "force-ship" | "stop";
@@ -5694,6 +5782,18 @@ Triggered when an experiment is deleted
                     /** What to do at the scheduled end when there is no clear winner. Required when `mode` is `"auto-ship"`; ignored for other modes. */
                     fallback?: ("notify" | "force-ship") | undefined;
                     fallbackVariationId?: string | undefined;
+                } | undefined;
+                endConditionMetAt?: string | undefined;
+                endConditionProgress?: {
+                    /** Units collected so far. null for `powered`. */
+                    collected: number | null;
+                    /** Units to collect. null for `powered`. */
+                    target: number | null;
+                    /** Days until the condition is expected to be met at recent traffic. null when unknown or not expected to be met. */
+                    estimatedDaysRemaining: number | null;
+                    /** The condition is not expected to be met before `stopAt`, or at all, at recent traffic. */
+                    unlikelyToReachTarget: boolean;
+                    targetMDEs?: Record<string, number> | undefined;
                 } | undefined;
             } | null) | undefined;
             nextScheduledStatusUpdate?: ({
@@ -5827,6 +5927,14 @@ Triggered when a warning condition is detected on an experiment, such as a sampl
             experimentName: string;
             ownerEmail?: string | undefined;
             experimentId: string;
+        } | {
+            type: "schedule-target-unlikely";
+            experimentName: string;
+            ownerEmail?: string | undefined;
+            experimentId: string;
+            endConditionType: "sample-size" | "powered";
+            estimatedDaysRemaining: number | null;
+            daysToMax: number | null;
         };
     };
     user: {

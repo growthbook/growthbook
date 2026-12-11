@@ -2009,6 +2009,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary,
     status = "running",
     isClusterExperiment,
+    endCondition,
   }: {
     stopAt?: Date;
     dateStarted?: Date;
@@ -2018,6 +2019,7 @@ describe("getExperimentResultStatus schedule-driven states", () => {
     analysisSummary?: ExperimentDataForStatus["analysisSummary"];
     status?: ExperimentDataForStatus["status"];
     isClusterExperiment?: boolean;
+    endCondition?: { type: "sample-size"; units: number } | { type: "powered" };
   } = {}): ExperimentDataForStatus {
     return {
       type: "standard",
@@ -2032,7 +2034,14 @@ describe("getExperimentResultStatus schedule-driven states", () => {
       secondaryMetrics,
       guardrailMetrics,
       datasource: "ds_1",
-      ...(stopAt ? { statusUpdateSchedule: { stopAt } } : {}),
+      ...(stopAt || endCondition
+        ? {
+            statusUpdateSchedule: {
+              ...(stopAt ? { stopAt } : {}),
+              ...(endCondition ? { endCondition } : {}),
+            },
+          }
+        : {}),
       ...(analysisSummary ? { analysisSummary } : {}),
       ...(isClusterExperiment ? { isClusterExperiment } : {}),
     } as unknown as ExperimentDataForStatus;
@@ -2512,6 +2521,214 @@ describe("getExperimentResultStatus schedule-driven states", () => {
 
     expect(result).toMatchObject({ status: "days-left", daysLeft: 10 });
     expect(result?.tooltip ?? "").not.toContain("scheduled to end");
+  });
+
+  describe("data-driven scheduled end", () => {
+    const healthyScheduleSummary = (
+      scheduleProgress: NonNullable<
+        ExperimentDataForStatus["analysisSummary"]
+      >["scheduleProgress"],
+    ): ExperimentDataForStatus["analysisSummary"] => ({
+      snapshotId: "snap-1",
+      health: { srm: 0.5, multipleExposures: 0, totalUsers: 1000 },
+      scheduleProgress,
+    });
+
+    // The schedule's end condition is the one the progress was computed for
+    // unless a test says otherwise.
+    const conditionFor = (
+      scheduleProgress: NonNullable<
+        ExperimentDataForStatus["analysisSummary"]
+      >["scheduleProgress"],
+    ) =>
+      scheduleProgress?.type === "sample-size"
+        ? { type: "sample-size" as const, units: scheduleProgress.target ?? 0 }
+        : { type: "powered" as const };
+    const statusFor = (
+      scheduleProgress: NonNullable<
+        ExperimentDataForStatus["analysisSummary"]
+      >["scheduleProgress"],
+      stopAtOrOverrides?:
+        | Date
+        | {
+            stopAt?: Date;
+            endCondition?:
+              | { type: "sample-size"; units: number }
+              | { type: "powered" };
+          },
+    ) => {
+      const overrides =
+        stopAtOrOverrides instanceof Date
+          ? { stopAt: stopAtOrOverrides }
+          : (stopAtOrOverrides ?? {});
+      return getExperimentResultStatus({
+        experimentData: makeExperimentData({
+          stopAt: overrides.stopAt,
+          endCondition:
+            overrides.endCondition ?? conditionFor(scheduleProgress),
+          analysisSummary: healthyScheduleSummary(scheduleProgress),
+        }),
+        healthSettings: {
+          ...baseHealthSettings,
+          decisionFrameworkEnabled: false,
+        },
+        decisionCriteria: PRESET_DECISION_CRITERIA,
+        metricGroups: [],
+      });
+    };
+
+    it("counts down to the sample-size estimate ahead of the scheduled stop", () => {
+      const result = statusFor(
+        {
+          type: "sample-size",
+          target: 5000,
+          collected: 1000,
+          estimatedDaysRemaining: 4,
+          unreachable: false,
+          met: false,
+          minRuntimeMet: true,
+          daysToMax: 10,
+          exceedsMax: false,
+        },
+        hoursFromNow(240),
+      );
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 4 });
+      expect(result?.tooltip).toContain("5,000 units");
+      expect(result).not.toHaveProperty("scheduleWarning");
+    });
+
+    it("keeps the scheduled countdown but warns when the target runs past it", () => {
+      const result = statusFor(
+        {
+          type: "sample-size",
+          target: 5000,
+          collected: 1000,
+          estimatedDaysRemaining: 40,
+          unreachable: false,
+          met: false,
+          minRuntimeMet: true,
+          daysToMax: 3,
+          exceedsMax: true,
+        },
+        hoursFromNow(60),
+      );
+      expect(result).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+        scheduleWarning: "unlikely-to-reach-target",
+      });
+      expect(result?.tooltip).toContain("40 more days");
+    });
+
+    it("ignores a stored progress for a condition the schedule no longer has", () => {
+      const progress = {
+        type: "sample-size" as const,
+        target: 5000,
+        collected: 1000,
+        estimatedDaysRemaining: 3,
+        unreachable: false,
+        met: false,
+        minRuntimeMet: true,
+        minRuntimeDaysRemaining: 0,
+        daysToMax: 20,
+        exceedsMax: false,
+      };
+      // Same condition: the progress drives the countdown.
+      expect(statusFor(progress)).toMatchObject({
+        status: "days-left",
+        daysLeft: 3,
+      });
+      // The target was raised since the refresh: fall back to the stop date.
+      expect(
+        statusFor(progress, {
+          stopAt: hoursFromNow(480),
+          endCondition: { type: "sample-size", units: 9000 },
+        }),
+      ).toMatchObject({ status: "days-left", daysLeft: 20 });
+    });
+
+    it("counts down to the end of the minimum runtime when it is the later of the two", () => {
+      const result = statusFor({
+        type: "sample-size",
+        target: 5000,
+        collected: 5000,
+        estimatedDaysRemaining: 0,
+        unreachable: false,
+        met: true,
+        minRuntimeMet: false,
+        minRuntimeDaysRemaining: 6,
+        daysToMax: 20,
+        exceedsMax: false,
+      });
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 6 });
+      expect(result?.tooltip).toContain("minimum runtime ends in 6 days");
+    });
+
+    it("warns without a countdown cap when the target is unreachable and no stop is set", () => {
+      const result = statusFor({
+        type: "powered",
+        target: null,
+        collected: null,
+        estimatedDaysRemaining: null,
+        unreachable: true,
+        met: false,
+        minRuntimeMet: true,
+        daysToMax: null,
+        exceedsMax: false,
+      });
+      // Nothing to count down to: falls through to the regular statuses.
+      expect(result?.status).not.toBe("days-left");
+    });
+
+    it("treats a met end condition as the scheduled end, even with the stop date ahead", () => {
+      const experimentData = makeExperimentData({
+        stopAt: hoursFromNow(240),
+        analysisSummary: healthyScheduleSummary({
+          type: "sample-size",
+          target: 1000,
+          collected: 1000,
+          estimatedDaysRemaining: 0,
+          unreachable: false,
+          met: true,
+          minRuntimeMet: true,
+          daysToMax: 10,
+          exceedsMax: false,
+        }),
+      });
+      (
+        experimentData.statusUpdateSchedule as { endConditionMetAt?: Date }
+      ).endConditionMetAt = daysAgo(0);
+
+      const result = getExperimentResultStatus({
+        experimentData,
+        healthSettings: {
+          ...baseHealthSettings,
+          decisionFrameworkEnabled: false,
+        },
+        decisionCriteria: PRESET_DECISION_CRITERIA,
+        metricGroups: [],
+      });
+      expect(result?.status).toBe("scheduled-end-review");
+    });
+
+    it("falls through to the scheduled date when the estimate is unknown", () => {
+      const result = statusFor(
+        {
+          type: "sample-size",
+          target: 5000,
+          collected: 10,
+          estimatedDaysRemaining: null,
+          unreachable: false,
+          met: false,
+          minRuntimeMet: true,
+          daysToMax: 3,
+          exceedsMax: false,
+        },
+        hoursFromNow(60),
+      );
+      expect(result).toMatchObject({ status: "days-left", daysLeft: 3 });
+      expect(result?.tooltip).toContain("scheduled to end in about 3 days");
+    });
   });
 
   it("renders schedule-driven days-left even with the Decision Framework disabled", () => {

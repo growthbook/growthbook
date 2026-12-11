@@ -1,5 +1,6 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import cloneDeep from "lodash/cloneDeep";
+import omit from "lodash/omit";
 import uniqid from "uniqid";
 import {
   DEFAULT_GUARDRAIL_ALPHA,
@@ -654,7 +655,54 @@ export function getRowFilterDateDayEnd(value: string): string {
  * it instead would silently widen the result set, which is the more dangerous
  * failure for an analytics query (see `getRowFilterSQL`).
  */
-const MATCH_NO_ROWS_SQL = "(1 = 0)";
+export const MATCH_NO_ROWS_SQL = "(1 = 0)";
+
+/**
+ * Why each of these row filters may not run as written. `getRowFilterSQL`
+ * interpolates `sql_expr` values and column names verbatim, so a caller that
+ * is not trusted to write SQL may only reference the fact table's own columns.
+ * A saved filter is the fact table owner's SQL, so it only has to exist.
+ * `allowSql` is for filters that were authored under a permission that
+ * allows SQL, such as a saved Population's; a request's filters never get it.
+ */
+export function getRowFilterViolations(
+  factTable: Pick<FactTableInterface, "columns" | "filters">,
+  rowFilters: RowFilter[],
+  { allowSql = false }: { allowSql?: boolean } = {},
+): string[] {
+  const violations: string[] = [];
+  rowFilters.forEach((f, i) => {
+    const label = `Filter ${i + 1}`;
+    if (f.operator === "sql_expr") {
+      if (!allowSql) {
+        violations.push(`${label}: SQL expressions are not allowed here`);
+      } else if (!f.values?.[0]?.trim()) {
+        violations.push(`${label}: the SQL expression is empty`);
+      }
+      return;
+    }
+    if (f.operator === "saved_filter") {
+      if (!factTable.filters.some((s) => s.id === f.values?.[0])) {
+        violations.push(`${label}: saved filter not found`);
+      }
+      return;
+    }
+    if (!f.column) {
+      violations.push(`${label}: a column is required`);
+      return;
+    }
+    if (
+      getSelectedColumnDatatype({
+        factTable,
+        column: f.column,
+        excludeDeleted: true,
+      }) === undefined
+    ) {
+      violations.push(`${label}: unknown column "${f.column}"`);
+    }
+  });
+  return violations;
+}
 
 export function getRowFilterSQL({
   rowFilter,
@@ -3451,8 +3499,17 @@ type ScheduledEndLike = {
   startAt?: Date | string | null;
   stopAt?: Date | string | null;
   stopAfter?: { value: number; unit: string } | null;
+  endCondition?: { type: string } | null;
   scheduledStopPlan?: { mode?: string } | null;
 };
+
+// A scheduled end is a date, a deferred offset, or a data-driven condition;
+// any of them gives the stop plan something to fire at.
+export function scheduleHasEnd(
+  schedule: ScheduledEndLike | null | undefined,
+): boolean {
+  return !!(schedule?.stopAt || schedule?.stopAfter || schedule?.endCondition);
+}
 
 // A schedule stages a status change when it starts the experiment or ends it
 // with a plan other than "notify" (stop or ship); no stop plan means "notify".
@@ -3461,7 +3518,7 @@ export function scheduleStagesStatusChange(
 ): boolean {
   if (!schedule) return false;
   if (schedule.startAt) return true;
-  if (!(schedule.stopAt || schedule.stopAfter)) return false;
+  if (!scheduleHasEnd(schedule)) return false;
   return (schedule.scheduledStopPlan?.mode ?? "notify") !== "notify";
 }
 
@@ -3474,6 +3531,47 @@ export function withScheduledBy<T extends object>(
   if (by?.userId) return { ...staged, scheduledBy: by.userId };
   if (by?.apiKey) return { ...staged, scheduledByApiKey: by.apiKey };
   return staged;
+}
+
+// Re-stamps who armed a data-driven end, discarding any client-supplied armer.
+export function stampEndConditionArmer<
+  T extends { scheduledBy?: string; scheduledByApiKey?: string },
+>(
+  endCondition: T | null | undefined,
+  by?: { userId?: string; apiKey?: string },
+): T | null {
+  if (!endCondition) return null;
+  const bare = omit(endCondition, ["scheduledBy", "scheduledByApiKey"]) as T;
+  return withScheduledBy(bare, by);
+}
+
+// `endConditionMetAt` belongs to the server and to one condition: it survives
+// a save only while the condition it was recorded for is unchanged, so a new
+// target starts fresh.
+export function carryEndConditionMetAt<D>(
+  stored:
+    | {
+        endCondition?: { type: string; units?: number } | null;
+        endConditionMetAt?: D | null;
+      }
+    | null
+    | undefined,
+  next: { type: string; units?: number } | null | undefined,
+): D | null {
+  const prev = stored?.endCondition;
+  if (!prev || !next || !stored?.endConditionMetAt) return null;
+  const same =
+    prev.type === next.type && (prev.units ?? null) === (next.units ?? null);
+  return same ? stored.endConditionMetAt : null;
+}
+
+// The stop a met end condition staged belongs to the status job, which fires
+// it within a minute and retries on failure. A save that keeps the condition
+// keeps that stop queued; clearing it would cancel an end that already came.
+export function keepStagedEndConditionStop<S extends { type: string }>(
+  staged: S | null | undefined,
+): S | null {
+  return staged?.type === "stop" ? staged : null;
 }
 
 // True when the incoming schedule stages a status change, or a staged one is

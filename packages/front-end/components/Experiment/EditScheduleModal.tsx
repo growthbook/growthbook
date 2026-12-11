@@ -328,12 +328,21 @@ export default function EditScheduleModal({
     const stopAt =
       end.mode === "on-date" ? data.stopAt || undefined : undefined;
     const stopAfter = end.mode === "after" ? end.after : undefined;
-    const hasEndDate = !!(stopAt || stopAfter);
+    // This form has no fields for a data-driven end yet. A save replaces the
+    // whole schedule, so one set elsewhere is sent back as stored.
+    const stored = experiment.statusUpdateSchedule;
+    const endCondition = stored?.endCondition ?? undefined;
+    const minRuntime = endCondition
+      ? (stored?.minRuntime ?? undefined)
+      : undefined;
+    const hasEndDate = !!(stopAt || stopAfter || endCondition);
     if (!data.startAt && !hasEndDate) return null;
     return {
       startAt: data.startAt || undefined,
       stopAt,
       stopAfter,
+      ...(endCondition ? { endCondition } : {}),
+      ...(minRuntime ? { minRuntime } : {}),
       // The stop plan only fires at a scheduled end, so a start-only schedule
       // carries none.
       ...(hasEndDate

@@ -16,6 +16,7 @@ import * as Sentry from "@sentry/node";
 import { parseEnvInt, stringToBoolean } from "shared/util";
 import { AI_PROVIDERS } from "shared/ai";
 import { populationDataRouter } from "back-end/src/routers/population-data/population-data.router";
+import { powerCalculationRouter } from "back-end/src/routers/power-calculation/power-calculation.router";
 import decisionCriteriaRouter from "back-end/src/enterprise/routers/decision-criteria/decision-criteria.router";
 import { revisionRouter } from "back-end/src/routers/revision/revision.router";
 import { scrubRevisionResponses } from "back-end/src/routers/revision/scrubRevisionResponses";
@@ -763,6 +764,7 @@ app.use(metricGroupRouter);
 
 // Population Data for power
 app.use(populationDataRouter);
+app.use(powerCalculationRouter);
 
 // Experiments
 app.use(experimentExposuresRouter);

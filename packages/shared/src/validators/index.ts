@@ -88,6 +88,7 @@ export * from "./experiment-launch-checklist";
 export * from "./metric-analysis";
 export * from "./population-data";
 export * from "./population";
+export * from "./power-calculation";
 export * from "./presentation-theme";
 export * from "./url-redirects";
 export * from "./qa-overrides";

@@ -1,4 +1,4 @@
-import { ExperimentInterface } from "shared/validators";
+import { apiExperimentValidator, ExperimentInterface } from "shared/validators";
 import { ReqContext } from "back-end/types/organization";
 import { toExperimentApiInterface } from "back-end/src/services/experiments";
 
@@ -66,5 +66,56 @@ describe("toExperimentApiInterface phase dates", () => {
     );
     expect(api.phases[0].dateStarted).toBe("");
     expect(api.phases[0].dateEnded).toBe("");
+  });
+});
+
+describe("toExperimentApiInterface data-driven scheduled end", () => {
+  it("returns the end condition and its progress without the armer stamp", async () => {
+    const metAt = new Date("2024-03-10T00:00:00.000Z");
+    const api = await toExperimentApiInterface(context, {
+      ...experimentWithPhaseDate(new Date("2024-03-01T00:00:00.000Z")),
+      statusUpdateSchedule: {
+        stopAt: new Date("2024-04-01T00:00:00.000Z"),
+        minRuntime: { value: 7, unit: "days" },
+        endCondition: { type: "sample-size", units: 5000, scheduledBy: "u_1" },
+        endConditionMetAt: metAt,
+        scheduledStopPlan: { mode: "notify" },
+      },
+      analysisSummary: {
+        snapshotId: "snp_1",
+        scheduleProgress: {
+          type: "sample-size",
+          target: 5000,
+          collected: 5200,
+          estimatedDaysRemaining: 0,
+          unreachable: false,
+          met: true,
+          minRuntimeMet: true,
+          daysToMax: 22,
+          exceedsMax: false,
+        },
+      },
+    });
+
+    expect(api.statusUpdateSchedule).toEqual({
+      stopAt: "2024-04-01T00:00:00.000Z",
+      minRuntime: { value: 7, unit: "days" },
+      endCondition: { type: "sample-size", units: 5000 },
+      endConditionMetAt: metAt.toISOString(),
+      endConditionProgress: {
+        collected: 5200,
+        target: 5000,
+        estimatedDaysRemaining: 0,
+        unlikelyToReachTarget: false,
+      },
+      scheduledStopPlan: { mode: "notify" },
+    });
+    // The fixture is too sparse for the whole schema; the schedule is the part
+    // under test.
+    expect(() =>
+      apiExperimentValidator.shape.statusUpdateSchedule.parse(
+        api.statusUpdateSchedule,
+      ),
+    ).not.toThrow();
   });
 });
