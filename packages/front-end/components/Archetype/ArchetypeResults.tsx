@@ -227,10 +227,12 @@ const ArchetypeResults: FC<{
           </Text>
         </CollapseTrigger>
         {expanded && (
-          <ArchetypeDetailsToggle
-            showDetails={showDetails}
-            setShowDetails={setShowDetails}
-          />
+          <Box ml="auto">
+            <ArchetypeDetailsToggle
+              showDetails={showDetails}
+              setShowDetails={setShowDetails}
+            />
+          </Box>
         )}
       </Flex>
       <Collapse open={expanded}>
