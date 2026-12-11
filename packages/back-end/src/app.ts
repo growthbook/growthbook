@@ -118,6 +118,10 @@ import {
   SoftWarningError,
   SQLExecutionError,
 } from "./util/errors";
+import {
+  DUPLICATE_KEY_ERROR_MESSAGE,
+  isDuplicateKeyError,
+} from "./util/mongo.util";
 import { usersRouter } from "./routers/users/users.router";
 import { organizationsRouter } from "./routers/organizations/organizations.router";
 import { uploadRouter } from "./routers/upload/upload.router";
@@ -1401,7 +1405,9 @@ const errorHandler: ErrorRequestHandler = (
     sql?: string;
   } = {
     status: status,
-    message: err.message || "An error occurred",
+    message: isDuplicateKeyError(err)
+      ? DUPLICATE_KEY_ERROR_MESSAGE
+      : err.message || "An error occurred",
     errorId: SENTRY_DSN ? res.sentry : undefined,
   };
   // Picked up by front-end (when combined with 422 status code) to show a "Save anyway" dialog

@@ -110,6 +110,11 @@ export const postConfig = createApiRequestHandler(postConfigValidator)(async (
   // "Base wins": strip inherited field keys the child re-declares identically
   // (with a warning); a re-declaration with a DIFFERING definition is rejected
   // — its intent can't be preserved by a strip.
+  // Before anything reads the bases' schemas.
+  await req.context.models.configs.assertBasesKnown(
+    { key, parent: parent || undefined, extends: extendsKeys },
+    [],
+  );
   const {
     schema: normalizedSchema,
     identical,

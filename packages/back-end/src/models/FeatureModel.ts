@@ -156,6 +156,7 @@ import {
   NotFoundError,
 } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { isDuplicateKeyError } from "back-end/src/util/mongo.util";
 import {
   applyFeatureContextualBanditLinkage,
   planFeatureContextualBanditLinkage,
@@ -1144,6 +1145,9 @@ export async function getFeatureRuleEnvironmentsByIds(
   return result;
 }
 
+export const FEATURE_KEY_EXISTS_MESSAGE =
+  "This feature key already exists. Feature keys must be unique.";
+
 export async function createFeature(
   context: ReqContext | ApiReqContext,
   data: FeatureInterface,
@@ -1195,7 +1199,14 @@ export async function createFeature(
     original: null,
   });
 
-  const feature = await FeatureModel.create(featureToCreate);
+  // The callers' existence checks only see readable features; a key taken in
+  // another project is refused here with the same message.
+  const feature = await FeatureModel.create(featureToCreate).catch((e) => {
+    if (isDuplicateKeyError(e)) {
+      throw new BadRequestError(FEATURE_KEY_EXISTS_MESSAGE);
+    }
+    throw e;
+  });
 
   // Historically, we haven't properly removed revisions when deleting a feature
   // So, clean up any conflicting revisions first before creating a new one
