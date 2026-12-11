@@ -10,7 +10,6 @@ export default function ArchetypeDetailsToggle({
 }) {
   return (
     <SegmentedControl
-      size="sm"
       aria-label="View"
       value={showDetails ? "show" : "hide"}
       setValue={(v) => setShowDetails(v === "show")}
