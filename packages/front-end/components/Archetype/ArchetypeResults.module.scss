@@ -80,8 +80,10 @@
   opacity: 0;
   transition: opacity 150ms ease;
 
+  // Touch screens get no per-cell Details link: a link in every cell is too
+  // much on a phone, and the table's "Evaluation details" toggle shows them all.
   @media (hover: none) {
-    opacity: 1;
+    display: none;
   }
 
   &:has([data-state="open"]) {
