@@ -434,7 +434,7 @@ export function ArchetypeValueDisplay({
       ) : (
         <Text color="text-low">disabled</Text>
       )}
-      <Flex align="center" gap="2" wrap="wrap">
+      <Flex align="center" gapX="3" gapY="1" wrap="wrap">
         {brief && (
           <Text size="sm" color="text-mid">
             {brief}
