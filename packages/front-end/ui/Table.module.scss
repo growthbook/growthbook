@@ -374,6 +374,12 @@ $pinned-hover-tints:
       overflow: hidden !important;
       text-overflow: ellipsis;
     }
+
+    // So does a pinned first column.
+    &[data-sticky-first-column="true"]
+      :global(.rt-TableRow > :first-child:not([colspan])) {
+      overflow: visible !important;
+    }
   }
 
   // Pins the row-actions column while the rest scrolls under it. The colspan
@@ -453,6 +459,64 @@ $pinned-hover-tints:
     }
   }
 
+  // The first column pinned to the left edge, as the last one is to the right.
+  &[data-sticky-first-column="true"] {
+    :global(.rt-TableRow > *:first-child:not([colspan])) {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+
+    :global(.rt-TableBody .rt-TableRow > *:first-child:not([colspan])) {
+      background-color: var(--color-panel-solid);
+    }
+
+    :global(.rt-TableHeader .rt-TableRow > *:first-child) {
+      z-index: 2;
+    }
+
+    &[data-sticky-header="false"] :global(.rt-TableHeader) {
+      position: relative;
+      z-index: 2;
+    }
+
+    &[data-sticky-header="false"] :global(.rt-TableCell .rt-TableHeader) {
+      position: unset;
+    }
+
+    :global(
+      .rt-TableBody
+        .rt-TableRow:not([data-no-hover]):hover
+        > *:first-child:not([colspan])
+    ) {
+      background-color: var(--color-panel-solid);
+      background-image: $pinned-hover-tints;
+    }
+
+    // Only while columns are hidden under it, as the last column's fade.
+    &[data-more-start]
+      :global(.rt-TableRow > *:first-child:not([colspan]))::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 1px;
+      left: 100%;
+      width: $scroll-fade-width;
+      pointer-events: none;
+      background-color: inherit;
+      mask-image: linear-gradient(to left, transparent, #000);
+    }
+
+    &[data-more-start]
+      :global(
+        .rt-TableBody
+          .rt-TableRow:not([data-no-hover]):hover
+          > *:first-child:not([colspan])
+      )::after {
+      background-image: $pinned-hover-tints;
+    }
+  }
+
   // A scroll box fades each edge that has columns hidden behind it, like the
   // pinned column. Table.tsx sets the data-more-* flags and the box's
   // visible height. Sticky, so it stays put while the table scrolls under it.
@@ -489,7 +553,8 @@ $pinned-hover-tints:
       }
     }
 
-    &[data-more-start] {
+    // A pinned first column draws its own fade on this side.
+    &[data-more-start]:not([data-sticky-first-column="true"]) {
       --table-fade-start: #{$scroll-fade-width};
     }
 

@@ -37,6 +37,8 @@ export type TableProps = Omit<
   scrollX?: boolean;
   /** Pins the last column to the right edge while the rest scrolls under it, in a `scrollX` region or once the table is too wide for the page. */
   stickyLastColumn?: boolean;
+  /** Pins the first column to the left edge, as `stickyLastColumn` does the last. List variant only. */
+  stickyFirstColumn?: boolean;
   /** For a tall `scrollX` table: its sideways scrollbar sticks to the window's bottom, and the wheel is left to scroll the page. */
   pinScrollbar?: boolean;
   /**
@@ -140,6 +142,7 @@ export default function Table({
   roundedCorners,
   scrollX,
   stickyLastColumn,
+  stickyFirstColumn,
   pinScrollbar,
   maxHeight,
   minTableWidth,
@@ -423,6 +426,9 @@ export default function Table({
         data-scroll-x={scrollX ? "true" : undefined}
         data-sticky-last-column={
           isScrollBox && stickyLastColumn ? "true" : undefined
+        }
+        data-sticky-first-column={
+          isScrollBox && stickyFirstColumn ? "true" : undefined
         }
         data-auto-scroll={autoScroll ? "true" : undefined}
       >
