@@ -166,6 +166,12 @@ if(
   // than JS .length but fine for the document-size guard.
   stringLength: (column: string) => `length(${column})`,
 
+  // Uppercase LAG/LEAD only resolve from ClickHouse 25.10. lagInFrame and
+  // leadInFrame work on every release with window functions, but they read
+  // inside the frame, so the frame has to cover the whole partition.
+  lagLead: (fn, column, offset, window) =>
+    `${fn}InFrame(${column}, ${offset}) OVER (${window} ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)`,
+
   // topK(k, 3, 'counts')(expr) returns the k most frequent values as
   // (value, approximate count, error) tuples, in descending-count order.
   // The 'counts' argument needs ClickHouse 24.3+; 3 is topK's default

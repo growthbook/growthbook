@@ -215,4 +215,7 @@ export const baseDialect: Omit<SqlDialect, "unpivotLabeledPairs"> = {
 
   arrayElement: (arrayCol: string, index: number) =>
     `${arrayCol}[${index + 1}]`,
+
+  lagLead: (fn, column, offset, window) =>
+    `${fn.toUpperCase()}(${column}, ${offset}) OVER (${window})`,
 };
