@@ -421,6 +421,23 @@ describe("ClickHouse password with TLS", () => {
       Buffer.from(CA),
     );
   });
+
+  it("guards every host on Cloud except those on ClickHouse Cloud's domain", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const agentFor = async (url: string) =>
+      (await sentOptions({ url }))?.http_agent;
+
+    expect(
+      await agentFor("https://abc123.us-east-1.aws.clickhouse.cloud"),
+    ).toBeUndefined();
+    // Names that only look like the domain
+    expect(
+      await agentFor("https://clickhouse.cloud.example.com"),
+    ).toBeDefined();
+    expect(await agentFor("https://notclickhouse.cloud")).toBeDefined();
+    expect(await agentFor("https://x.clickhouse.cloud@10.0.0.5")).toBeDefined();
+  });
 });
 
 describe("ClickHouse streamQuery", () => {

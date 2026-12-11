@@ -93,6 +93,13 @@ export function getClickHouseUrl(
   return host;
 }
 
+// ClickHouse runs this domain, so its names can't point at an internal address,
+// and the client follows no redirects. These hosts, the managed warehouse among
+// them, keep the client's own connection handling.
+function isClickHouseCloud(url: string | undefined): boolean {
+  return !!url && new URL(url).hostname.endsWith(".clickhouse.cloud");
+}
+
 // The client applies `tls` only to the agent it builds itself, so with our own
 // agent the certificates and the certificate auth headers are set here instead.
 function getGuardedClientOptions(
@@ -353,7 +360,9 @@ export default class ClickHouse extends SqlIntegration {
     return createClient({
       url,
       ...(tls ? { tls } : {}),
-      ...(IS_CLOUD && getGuardedClientOptions(url, tls, this.params.username)),
+      ...(IS_CLOUD &&
+        !isClickHouseCloud(url) &&
+        getGuardedClientOptions(url, tls, this.params.username)),
       username: this.params.username,
       // ClickHouse rejects a password sent alongside certificate auth
       password: tls && "cert" in tls ? undefined : this.params.password,
