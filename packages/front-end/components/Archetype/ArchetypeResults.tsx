@@ -2,7 +2,16 @@ import React, { FC, Fragment, useState } from "react";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature } from "shared/util";
+import { Box } from "@radix-ui/themes";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -187,21 +196,21 @@ const ArchetypeResults: FC<{
   };
 
   return (
-    <div className={`mb-3`} style={{ overflowX: "auto" }}>
-      <table className="table gbtable appbox">
-        <thead>
-          <tr>
-            <th>
+    <Box mb="5">
+      <Table variant="list" roundedCorners scrollX stickyHeader={false}>
+        <TableHeader>
+          <TableRow>
+            <TableColumnHeader style={{ minWidth: 160 }}>
               <Link href="/archetypes">Archetype</Link>
-            </th>
+            </TableColumnHeader>
             {environments.map((env) => (
-              <th key={env.id} title={env.description}>
+              <TableColumnHeader key={env.id} style={{ minWidth: 130 }}>
                 {env.id}
-              </th>
+              </TableColumnHeader>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {archetype.map((archetype: ArchetypeInterface) => {
             if (!archetype.attributes) {
               archetype.attributes = "{}";
@@ -215,7 +224,7 @@ const ArchetypeResults: FC<{
             }
             return (
               <Fragment key={archetype.id}>
-                <tr
+                <TableRow
                   key={archetype.id}
                   className={`${
                     showExpandedResultsId === archetype.id
@@ -223,7 +232,7 @@ const ArchetypeResults: FC<{
                       : ""
                   }`}
                 >
-                  <td>
+                  <TableCell>
                     <Tooltip
                       body={
                         <>
@@ -234,32 +243,25 @@ const ArchetypeResults: FC<{
                     >
                       {archetype.name}
                       {archetype.description && (
-                        <>
-                          <br />
-                          <span className="small text-muted">
-                            {archetype.description}
-                          </span>
-                        </>
+                        <Text as="div" size="sm" color="text-mid">
+                          {archetype.description}
+                        </Text>
                       )}
                     </Tooltip>
-                  </td>
+                  </TableCell>
                   {environments.map((env) => {
                     const result = featureResults[archetype.id]?.find(
                       (r) => r.env === env.id,
                     );
                     if (!result) {
                       return (
-                        <td
-                          key={env.id}
-                          className={styles.valueCell}
-                          title="Archetype not evaluated for this environment"
-                        >
-                          <span className="text-muted">—</span>
-                        </td>
+                        <TableCell key={env.id} className={styles.valueCell}>
+                          <Text color="text-low">—</Text>
+                        </TableCell>
                       );
                     }
                     return (
-                      <td
+                      <TableCell
                         key={result.env}
                         className={`${styles.valueCell} cursor-pointer ${
                           showExpandedResultsId === archetype.id &&
@@ -288,12 +290,12 @@ const ArchetypeResults: FC<{
                         {result.enabled ? (
                           <>{ArchetypeValueDisplay({ result, feature })}</>
                         ) : (
-                          <span className="text-muted">disabled</span>
+                          <Text color="text-low">disabled</Text>
                         )}
-                      </td>
+                      </TableCell>
                     );
                   })}
-                </tr>
+                </TableRow>
                 {showExpandedResults &&
                   showExpandedResultsId === archetype.id && (
                     <>
@@ -307,8 +309,8 @@ const ArchetypeResults: FC<{
               </Fragment>
             );
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {editArchetype && (
         <ArchetypeAttributesModal
           close={() => {
@@ -323,7 +325,7 @@ const ArchetypeResults: FC<{
           }
         />
       )}
-    </div>
+    </Box>
   );
 };
 

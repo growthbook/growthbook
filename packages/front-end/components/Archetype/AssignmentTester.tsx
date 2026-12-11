@@ -4,7 +4,7 @@ import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { FaChevronRight } from "react-icons/fa";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FiAlertTriangle } from "react-icons/fi";
-import { Box, Flex, Heading, Text } from "@radix-ui/themes";
+import { Box, Flex, Grid, Heading, Text } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -126,7 +126,7 @@ export default function AssignmentTester({
     }
 
     return (
-      <div className="row">
+      <Flex direction="column" gap="3">
         {displayResults.map((tr, i) => {
           let matchedRule;
           const debugLog: string[] = [];
@@ -183,9 +183,9 @@ export default function AssignmentTester({
           }
 
           return (
-            <div className={`col-12`} key={i}>
+            <Box key={i}>
               <div
-                className={`appbox bg-light ${styles.resultsBox} ${
+                className={`appbox bg-light mb-0 ${styles.resultsBox} ${
                   tr?.enabled ? "" : styles.disabledResult
                 }`}
               >
@@ -194,12 +194,12 @@ export default function AssignmentTester({
                   <strong>{tr.env}</strong>
                 </div>
                 <div className="px-3 pb-1">
-                  <div className="row align-items-top pt-3">
-                    <div className="col-auto">
-                      <span className="text-muted">Value served:</span>
-                    </div>
+                  <Flex align="start" gap="3" pt="3">
+                    <Text color="gray" style={{ flexShrink: 0 }}>
+                      Value served:
+                    </Text>
                     {tr?.result?.value !== undefined ? (
-                      <div className="col">
+                      <Box minWidth="0" flexGrow="1">
                         <ValueDisplay
                           value={
                             typeof tr.result.value === "string"
@@ -208,11 +208,11 @@ export default function AssignmentTester({
                           }
                           type={feature.valueType}
                         />
-                      </div>
+                      </Box>
                     ) : (
                       <strong>null</strong>
                     )}
-                  </div>
+                  </Flex>
                 </div>
                 {!tr?.enabled && (
                   <div className="px-3 pb-3">
@@ -254,8 +254,8 @@ export default function AssignmentTester({
                             <h5>Log</h5>
                             <div className="bg-white border border-light rounded  p-3">
                               {debugLog.map((log, i) => (
-                                <div className="row my-2" key={i}>
-                                  <div className="col">{log}</div>
+                                <div className="my-2" key={i}>
+                                  {log}
                                 </div>
                               ))}
                             </div>
@@ -288,17 +288,24 @@ export default function AssignmentTester({
                   </>
                 )}
               </div>
-            </div>
+            </Box>
           );
         })}
-      </div>
+      </Flex>
     );
   };
 
   return (
     <>
-      <Flex align="start" justify="between" mb="5" gap="4">
-        <Box flexShrink="1">
+      <Flex
+        align="start"
+        justify="between"
+        mb="5"
+        gapX="5"
+        gapY="3"
+        wrap="wrap"
+      >
+        <Box flexGrow="1" flexBasis="240px">
           <Heading mb="1" size="4" as="h3">
             Simulate Feature Rules
           </Heading>
@@ -308,9 +315,9 @@ export default function AssignmentTester({
           </Text>
         </Box>
         {(hasPrerequisites || hasScheduled) && (
-          <Box flexShrink="0">
+          <Box flexShrink="1" minWidth="0">
             {hasPrerequisites && (
-              <Flex align="center" justify="end" mb="2" gap="3">
+              <Flex align="center" mb="2" gapX="3" gapY="1" wrap="wrap">
                 <span className="font-weight-bold">Prereq evaluation:</span>{" "}
                 <span>
                   Top-level: <span className="text-success">pass</span>.
@@ -326,7 +333,7 @@ export default function AssignmentTester({
                 </span>
               </Flex>
             )}
-            <Flex align="center">
+            <Flex align="center" gapX="4" gapY="2" wrap="wrap">
               {hasPrerequisites && (
                 <Switch
                   label="Skip rules with prerequisite targeting"
@@ -336,7 +343,7 @@ export default function AssignmentTester({
                 />
               )}
               {hasScheduled && (
-                <Box ml="2">
+                <Box>
                   <Flex align="center">
                     <label
                       className="small text-muted mr-2 mb-0 small text-muted text-ellipsis"
@@ -386,76 +393,74 @@ export default function AssignmentTester({
             </Button>
           </Flex>
           {open && (
-            <div>
-              <div className="row">
-                <div className="col-6">
-                  <AttributeForm
-                    attributeValues={formValues}
-                    onChange={(attrs) => {
-                      setFormValues(attrs);
-                    }}
-                    hideTitle={true}
-                    headerContent={
-                      featureEnvironments.length > 1 ? (
-                        <MultiSelectField
-                          label="Environments"
-                          placeholder="All environments"
-                          value={selectedEnvs}
-                          options={featureEnvironments.map((env) => ({
-                            label: env.id,
-                            value: env.id,
-                          }))}
-                          onChange={setSelectedEnvs}
-                          helpText="Limit results and saved archetype to these environments. Leave empty for all."
-                        />
-                      ) : null
-                    }
-                  />
-                  <div className="mt-2">
-                    <PremiumTooltip commercialFeature="archetypes">
-                      <a
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setOpenArchetypeModal({
-                            attributes: JSON.stringify(formValues),
-                            environments: selectedEnvs,
-                          });
-                        }}
-                        href="#"
-                        className="btn btn-outline-primary"
-                      >
-                        Save Archetype
-                      </a>
-                    </PremiumTooltip>
-                  </div>
-                </div>
-                <div className="mb-2 col-6" style={{ paddingTop: "13px" }}>
-                  <h4>
-                    Results{isNow ? " " : ` for ${evalDateStr}`}{" "}
-                    <div className="text-warning float-right">
-                      <Tooltip
-                        body={
-                          <>
-                            These results use the JS SDK, which supports the V2
-                            hashing algorithm. If you use one of the older or
-                            unsupported SDKs, you may want to change the hashing
-                            algorithm of the experiment to v1 to ensure accurate
-                            results.
-                            <br />
-                            <br />
-                            The following SDK versions support V2 hashing:
-                            <MinSDKVersionsList capability="bucketingV2" />
-                          </>
-                        }
-                      >
-                        <FiAlertTriangle />
-                      </Tooltip>
-                    </div>
-                  </h4>
-                  {showResults()}
-                </div>
-              </div>
-            </div>
+            <Grid columns={{ initial: "1", md: "2" }} gap="5" mt="3">
+              <Box minWidth="0">
+                <AttributeForm
+                  attributeValues={formValues}
+                  onChange={(attrs) => {
+                    setFormValues(attrs);
+                  }}
+                  hideTitle={true}
+                  headerContent={
+                    featureEnvironments.length > 1 ? (
+                      <MultiSelectField
+                        label="Environments"
+                        placeholder="All environments"
+                        value={selectedEnvs}
+                        options={featureEnvironments.map((env) => ({
+                          label: env.id,
+                          value: env.id,
+                        }))}
+                        onChange={setSelectedEnvs}
+                        helpText="Limit results and saved archetype to these environments. Leave empty for all."
+                      />
+                    ) : null
+                  }
+                />
+                <Box mt="3">
+                  <PremiumTooltip commercialFeature="archetypes">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setOpenArchetypeModal({
+                          attributes: JSON.stringify(formValues),
+                          environments: selectedEnvs,
+                        });
+                      }}
+                    >
+                      Save Archetype
+                    </Button>
+                  </PremiumTooltip>
+                </Box>
+              </Box>
+              <Box minWidth="0">
+                <Flex align="center" justify="between" gap="2" mb="3">
+                  <Heading as="h4" size="3" mb="0">
+                    Results{isNow ? "" : ` for ${evalDateStr}`}
+                  </Heading>
+                  <Flex style={{ color: "var(--amber-11)" }}>
+                    <Tooltip
+                      body={
+                        <>
+                          These results use the JS SDK, which supports the V2
+                          hashing algorithm. If you use one of the older or
+                          unsupported SDKs, you may want to change the hashing
+                          algorithm of the experiment to v1 to ensure accurate
+                          results.
+                          <br />
+                          <br />
+                          The following SDK versions support V2 hashing:
+                          <MinSDKVersionsList capability="bucketingV2" />
+                        </>
+                      }
+                    >
+                      <FiAlertTriangle />
+                    </Tooltip>
+                  </Flex>
+                </Flex>
+                {showResults()}
+              </Box>
+            </Grid>
           )}
         </Box>
       </Frame>
