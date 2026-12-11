@@ -31,6 +31,7 @@ import {
 } from "back-end/src/util/factTable";
 import {
   canHaveTopValues,
+  topValuesDisabled,
   type TopValuesUpdate,
 } from "back-end/src/util/topValues";
 import { logger } from "back-end/src/util/logger";
@@ -172,14 +173,7 @@ export async function runColumnsTopValueCountsQuery(
   // build their own columns; a JSON field path uses its JSON column's setting.
   const columns = requestedColumns.filter(
     (c) =>
-      !c.disableTopValues &&
-      !factTable.columns.some(
-        (saved) =>
-          saved.disableTopValues &&
-          (columnNamesMatch(saved.column, c.column) ||
-            (saved.datatype === "json" &&
-              columnNamesMatch(saved.column, c.column.split(".")[0]))),
-      ),
+      !c.disableTopValues && !topValuesDisabled(factTable.columns, c.column),
   );
   if (columns.length === 0) {
     return {};

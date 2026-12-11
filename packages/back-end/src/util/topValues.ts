@@ -7,6 +7,7 @@ import {
   JSONColumnFields,
   TopValuesSnapshot,
 } from "shared/types/fact-table";
+import { columnNamesMatch } from "back-end/src/util/sql";
 
 // Only updateColumnsTopValues writes these; every other column write keeps the
 // stored ones
@@ -112,6 +113,22 @@ export function canHaveTopValues(
   );
 }
 
+// Whether top values are off for a column or JSON field path, by its own
+// setting or its JSON column's. Names match case-insensitively, like the
+// warehouse's.
+export function topValuesDisabled(
+  columns: ColumnInterface[],
+  path: string,
+): boolean {
+  const base = path.split(".")[0];
+  return columns.some(
+    (c) =>
+      c.disableTopValues &&
+      (columnNamesMatch(c.column, path) ||
+        (c.datatype === "json" && columnNamesMatch(c.column, base))),
+  );
+}
+
 // The fields an update writes onto a column: its top values as a unit, and
 // Auto Slice levels when the update says how they follow
 function getTopValuesUpdateFields(
@@ -169,16 +186,13 @@ export function buildTopValuesWrite(
     { fields: JSONColumnFields; refreshedAt: Date }
   >();
   updates.forEach((update, i) => {
+    if (topValuesDisabled(current.columns, update.column)) return;
     const column = current.columns.find((c) => c.column === update.column);
     if (!column && update.snapshot.values.length) {
       const [base, ...path] = update.column.split(".");
       const field = path.join(".");
       const jsonColumn = current.columns.find(
-        (c) =>
-          c.column === base &&
-          c.datatype === "json" &&
-          !c.deleted &&
-          !c.disableTopValues,
+        (c) => c.column === base && c.datatype === "json" && !c.deleted,
       );
       if (!jsonColumn?.jsonFields?.[field]) return;
       const fields = jsonWrites.get(jsonColumn)?.fields ?? {
@@ -194,12 +208,7 @@ export function buildTopValuesWrite(
       });
       return;
     }
-    if (
-      !column ||
-      column.deleted ||
-      column.disableTopValues ||
-      !update.snapshot.values.length
-    ) {
+    if (!column || column.deleted || !update.snapshot.values.length) {
       return;
     }
     const id = `c${i}`;
