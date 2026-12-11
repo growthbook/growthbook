@@ -22,7 +22,6 @@ import DimensionChooser from "@/components/Dimensions/DimensionChooser";
 import DifferenceTypeChooser from "@/components/Experiment/DifferenceTypeChooser";
 import { useAuth } from "@/services/auth";
 import Callout from "@/ui/Callout";
-import Button from "@/ui/Button";
 import Metadata from "@/ui/Metadata";
 import Tooltip from "@/ui/Tooltip";
 import Link from "@/ui/Link";
@@ -233,15 +232,6 @@ export default function ReportAnalysisSettingsBar({
               }}
             />
           ) : null}
-          {canUpdateReport && setEditAnalysisOpen ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditAnalysisOpen(true)}
-            >
-              Edit Analysis
-            </Button>
-          ) : null}
         </Flex>
 
         <Flex
@@ -286,6 +276,15 @@ export default function ReportAnalysisSettingsBar({
                   : `${lookbackOverride.value} ${lookbackOverride.valueUnit}`,
               )
             : null}
+          {canUpdateReport && setEditAnalysisOpen ? (
+            <Link
+              type="button"
+              onClick={() => setEditAnalysisOpen(true)}
+              aria-label="Edit analysis settings"
+            >
+              Edit
+            </Link>
+          ) : null}
         </Flex>
       </Flex>
 

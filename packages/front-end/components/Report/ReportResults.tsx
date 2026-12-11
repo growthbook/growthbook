@@ -28,6 +28,7 @@ import Callout from "@/ui/Callout";
 import DateResults from "@/components/Experiment/DateResults";
 import BreakDownResults from "@/components/Experiment/BreakDownResults";
 import CompactResults from "@/components/Experiment/CompactResults";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import ReportAnalysisSettingsBar from "@/components/Report/ReportAnalysisSettingsBar";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
@@ -57,6 +58,7 @@ export default function ReportResults({
   runQueriesButtonRef?: RefObject<HTMLButtonElement>;
   showDetails?: boolean;
 }) {
+  const resultsRedesign = useResultsRedesign();
   const phases = report.experimentMetadata.phases;
   const phase = phases.length - 1;
   const phaseObj = phases[phase];
@@ -155,7 +157,7 @@ export default function ReportResults({
         setEditAnalysisOpen={setEditAnalysisOpen}
         runQueriesButtonRef={runQueriesButtonRef}
       />
-      <div className="appbox pt-3">
+      <div className={resultsRedesign ? undefined : "appbox pt-3"}>
         {snapshotError ? (
           <div className="mx-3 mb-3">
             <Callout status="error">
@@ -288,6 +290,7 @@ export default function ReportResults({
               />
             ) : showCompactResults ? (
               <CompactResults
+                redesign={resultsRedesign ? { showValue: true } : undefined}
                 experimentId={snapshot.experiment}
                 significanceThresholds={significanceThresholds}
                 variations={variations}
