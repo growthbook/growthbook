@@ -12,6 +12,7 @@ import {
 import { OrganizationSettings } from "shared/types/organization";
 import {
   ColumnInterface,
+  FactTableColumnType,
   FactTableInterface,
   TopValuesSnapshot,
 } from "shared/types/fact-table";
@@ -418,4 +419,132 @@ export async function refreshColumnTopValues(
   }
 
   return updates;
+}
+
+function mergeColumnsWithTypeMap(
+  existingColumns: ColumnInterface[],
+  typeMap: Map<string, FactTableColumnType>,
+  caseSensitive: boolean,
+): ColumnInterface[] {
+  const columns = cloneDeep(existingColumns);
+
+  columns.forEach((col) => {
+    // Virtual columns are user-defined and never appear in the SQL output
+    // schema, so preserve them instead of marking them deleted.
+    if (col.isVirtual) {
+      return;
+    }
+    const type = getColumnByName(typeMap, col.column, caseSensitive);
+    if (type === undefined) {
+      col.deleted = true;
+      col.dateUpdated = new Date();
+    } else {
+      if (col.deleted) {
+        col.deleted = false;
+        col.dateUpdated = new Date();
+      }
+      if (col.datatype === "" && type !== "") {
+        col.datatype = type;
+        col.dateUpdated = new Date();
+      }
+    }
+  });
+
+  typeMap.forEach((datatype, column) => {
+    if (
+      !columns.some((c) => columnNamesMatch(c.column, column, caseSensitive))
+    ) {
+      columns.push({
+        column,
+        datatype,
+        dateCreated: new Date(),
+        dateUpdated: new Date(),
+        description: "",
+        name: column,
+        numberFormat: "",
+        deleted: false,
+      });
+    }
+  });
+
+  return columns;
+}
+
+export type RefreshColumnsResult = {
+  columns: ColumnInterface[];
+  // Persisted with updateColumnsTopValues after the columns are saved
+  topValuesUpdates: TopValuesUpdate[];
+  needsBackgroundRefresh: boolean;
+};
+
+export async function refreshColumns(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  factTable: Pick<
+    FactTableInterface,
+    | "sql"
+    | "eventName"
+    | "columns"
+    | "userIdTypes"
+    | "userIdColumns"
+    | "timestampColumn"
+  > & {
+    // null only when the fact table hasn't been created yet
+    id: string | null;
+  },
+  forceColumnRefresh?: boolean,
+): Promise<RefreshColumnsResult> {
+  if (!context.permissions.canRunFactQueries(datasource)) {
+    context.permissions.throwPermissionError();
+  }
+
+  const integration = getSourceIntegrationObject(context, datasource, true);
+
+  if (!integration.getTestQuery || !integration.runTestQuery) {
+    throw new Error("Testing not supported on this data source");
+  }
+
+  if (!forceColumnRefresh) {
+    const timestampColumn = getFactTableTimestampColumn(factTable);
+
+    const sql = integration.getTestQuery({
+      query: factTable.sql,
+      templateVariables: { eventName: factTable.eventName },
+      testDays: context.org.settings?.testQueryDays,
+      limit: 0,
+      timestampColumn,
+    });
+
+    const result = await integration.runTestQuery(
+      sql,
+      [timestampColumn],
+      "factTableValidation",
+      factTable.id,
+    );
+
+    if (!result.columns?.length) {
+      throw new Error("SQL did not return any columns");
+    }
+
+    const { datatypes } = buildColumnTypeMaps(result);
+    const columns = mergeColumnsWithTypeMap(
+      factTable.columns || [],
+      datatypes,
+      integration.columnNamesAreCaseSensitive,
+    );
+
+    return { columns, topValuesUpdates: [], needsBackgroundRefresh: true };
+  }
+
+  const columns = await runColumnDetectionQuery(context, datasource, factTable);
+  return {
+    columns,
+    topValuesUpdates: await refreshColumnTopValues(
+      context,
+      datasource,
+      factTable,
+      columns,
+    ),
+    needsBackgroundRefresh: false,
+  };
 }

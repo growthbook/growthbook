@@ -980,6 +980,44 @@ describe("Experiments", () => {
             ).toStrictEqual("(1 = 0)");
           }
         });
+        it("moves a date with a UTC offset to the same instant in UTC", () => {
+          const call = (value: string) =>
+            getRowFilterSQL({
+              factTable,
+              rowFilter: {
+                column: dateColumn.column,
+                operator: ">",
+                values: [value],
+              },
+              escapeStringLiteral,
+              jsonExtract,
+              evalBoolean,
+              stringMatch,
+              castToTimestamp,
+            });
+
+          // A UTC offset names the same instant in another zone's wall-clock
+          for (const [value, utc] of [
+            ["2024-01-01T19:00:00+02:00", "2024-01-01 17:00:00"],
+            ["2024-01-01 12:00-05", "2024-01-01 17:00:00"],
+            ["2024-01-01 17:00:00+0000", "2024-01-01 17:00:00"],
+            ["2024-01-01 17:00:00 UTC", "2024-01-01 17:00:00"],
+            ["2024-01-01T23:30:00-05:30", "2024-01-02 05:00:00"],
+          ]) {
+            expect(call(value)).toStrictEqual(
+              `(CAST(${dateColumn.column} AS TIMESTAMP) > CAST('${utc}' AS TIMESTAMP))`,
+            );
+          }
+          // Not an offset any zone uses, and none at all without a time
+          for (const value of [
+            "2024-01-01T17:00:00+15:00",
+            "2024-01-01T17:00:00+02:60",
+            "2024-01-01+02:00",
+            "2024-01-01Z",
+          ]) {
+            expect(call(value)).toStrictEqual("(1 = 0)");
+          }
+        });
         it("accepts an all-zero fractional part but rejects sub-second precision", () => {
           const call = (value: string) =>
             getRowFilterSQL({

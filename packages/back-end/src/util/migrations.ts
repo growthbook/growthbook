@@ -85,6 +85,15 @@ export function upgradeMetricDoc(doc: LegacyMetricInterface): MetricInterface {
     newDoc.runStarted = new Date(newDoc.runStarted);
   }
 
+  // They skip array defaults too, so a doc written outside Mongoose has none
+  if (!newDoc.queries) {
+    newDoc.queries = [];
+  }
+
+  // Documents from before these fields existed leave them out
+  newDoc.description ??= "";
+  newDoc.inverse ??= false;
+
   if (doc.windowSettings === undefined) {
     if (doc.conversionDelayHours == null && doc.earlyStart) {
       newDoc.windowSettings = {
