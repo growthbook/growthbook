@@ -1,4 +1,9 @@
 import { getMetricLink } from "shared/experiments";
+import {
+  auditUserToEventUser,
+  eventUserCredit,
+  eventUserPersonId,
+} from "shared/validators";
 import type {
   AuditInterface,
   EntityType,
@@ -124,9 +129,11 @@ export function lastChange(
     if (`${entity.object}:${entity.id}` !== item.key || at <= change.at) {
       continue;
     }
-    if ("id" in user && user.id === userId) continue;
-    const name =
-      ("name" in user && user.name) || ("email" in user && user.email);
+    const eventUser = auditUserToEventUser(user);
+    // An org key that assumed a member's role acted as that member.
+    if (eventUserPersonId(eventUser) === userId) continue;
+    const credit = eventUserCredit(eventUser);
+    const name = credit.name || credit.email;
     change = { at, verb: activityVerb(event), actor: name ? { name } : null };
   }
   return change;
