@@ -23,7 +23,7 @@ function event(
   entity: HistoryEvent["entity"],
   dateCreated: string,
 ): HistoryEvent {
-  return { entity, dateCreated: new Date(dateCreated) };
+  return { entity, dateCreated };
 }
 
 describe("recentItems", () => {
@@ -190,7 +190,7 @@ describe("lastChange", () => {
     dateCreated: string,
     entity: ActivityEvent["entity"] = { object: "experiment", id: "exp_1" },
   ): ActivityEvent {
-    return { event, user, entity, dateCreated: new Date(dateCreated) };
+    return { event, user, entity, dateCreated };
   }
 
   function label(events: ActivityEvent[]) {
@@ -288,7 +288,7 @@ describe("withLastChange", () => {
           event: "experiment.start",
           user: ana,
           entity: { object: "experiment", id: "exp_1" },
-          dateCreated: new Date("2026-12-03T11:00:00.000Z"),
+          dateCreated: "2026-12-03T11:00:00.000Z",
         },
       ],
       "u_me",
@@ -307,7 +307,7 @@ describe("withLastChange", () => {
           event: "experiment.start",
           user: ana,
           entity: { object: "experiment", id: "exp_1" },
-          dateCreated: new Date("2026-12-03T11:00:00.000Z"),
+          dateCreated: "2026-12-03T11:00:00.000Z",
         },
       ],
       undefined,
