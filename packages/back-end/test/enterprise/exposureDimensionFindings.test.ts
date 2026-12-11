@@ -85,13 +85,14 @@ function makeContext(dimensions: Record<string, { status: string }>) {
     completedAt: null,
     dimensions,
   });
+  const markDimensionFindingsFailed = jest.fn().mockResolvedValue(true);
   const context = {
     models: {
-      dimensionFindings: { getById },
+      dimensionFindings: { getById, markDimensionFindingsFailed },
       metricGroups: { getAll: jest.fn().mockResolvedValue([]) },
     },
   } as unknown as ApiReqContext;
-  return { context, getById };
+  return { context, getById, markDimensionFindingsFailed };
 }
 
 const pending = { status: "pending" };
@@ -237,24 +238,48 @@ describe("computeMissingDimensionFindingsForExposureDimensions", () => {
   });
 
   it.each([
-    [
-      "the analysis fails",
-      () =>
-        jest
-          .mocked(analyzeExperimentResults)
-          .mockRejectedValue(new Error("Stats engine unavailable")),
-    ],
-    [
-      "the findings cannot be read",
-      (getById: jest.Mock) =>
-        getById.mockRejectedValue(new Error("Mongo unavailable")),
-    ],
-  ])("does not throw when %s", async (_label, fail) => {
-    const { context, getById } = makeContext({
+    ["and the failure is stored", true],
+    ["and the failure cannot be stored", false],
+  ])(
+    "marks the pending exposure dimensions failed when the analysis fails, %s",
+    async (_label, stored) => {
+      const { context, markDimensionFindingsFailed } = makeContext({
+        "precomputed:country": pending,
+        "precomputed:browser": { status: "succeeded" },
+        dim_unit: pending,
+      });
+      jest
+        .mocked(analyzeExperimentResults)
+        .mockRejectedValue(new Error("Stats engine unavailable"));
+      if (!stored) {
+        markDimensionFindingsFailed.mockRejectedValue(
+          new Error("Mongo unavailable"),
+        );
+      }
+
+      await expect(compute(context)).resolves.toBeUndefined();
+
+      expect(markDimensionFindingsFailed.mock.calls).toEqual([
+        [
+          "snp_main",
+          "precomputed:country",
+          {
+            breakdownSnapshotId: "snp_main",
+            error: "The dimension findings could not be computed",
+          },
+        ],
+      ]);
+    },
+  );
+
+  it("does not throw when the findings cannot be read", async () => {
+    const { context, getById, markDimensionFindingsFailed } = makeContext({
       "precomputed:country": pending,
     });
-    fail(getById);
+    getById.mockRejectedValue(new Error("Mongo unavailable"));
 
     await expect(compute(context)).resolves.toBeUndefined();
+
+    expect(markDimensionFindingsFailed).not.toHaveBeenCalled();
   });
 });

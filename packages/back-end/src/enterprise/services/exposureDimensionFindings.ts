@@ -30,10 +30,13 @@ export async function computeMissingDimensionFindingsForExposureDimensions(
   context: ReqContext | ApiReqContext,
   findingsId: string,
 ): Promise<void> {
+  let snapshotId = "";
+  let dimensionIds: string[] = [];
   try {
     const doc = await context.models.dimensionFindings.getById(findingsId);
     if (!doc || doc.completedAt !== null) return;
-    const dimensionIds = Object.keys(doc.dimensions).filter(
+    snapshotId = doc.snapshotId;
+    dimensionIds = Object.keys(doc.dimensions).filter(
       (id) =>
         id.startsWith(PRECOMPUTED_DIMENSION_PREFIX) &&
         doc.dimensions[id].status === "pending",
@@ -98,6 +101,20 @@ export async function computeMissingDimensionFindingsForExposureDimensions(
     logger.error(
       { err: e, findingsId },
       "Failed to compute the missing exposure dimension findings of an update",
+    );
+    // A pending entry would show as skipped once the document is completed.
+    // Entries that already succeeded are not changed.
+    await Promise.allSettled(
+      dimensionIds.map((dimensionId) =>
+        context.models.dimensionFindings.markDimensionFindingsFailed(
+          snapshotId,
+          dimensionId,
+          {
+            breakdownSnapshotId: snapshotId,
+            error: "The dimension findings could not be computed",
+          },
+        ),
+      ),
     );
   }
 }

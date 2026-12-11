@@ -457,15 +457,10 @@ export async function publishDimensionFindingsForExposureDimension({
       }),
     );
 
-    await context.models.dimensionFindings.prepareDimensionFindingsEntry(
+    await context.models.dimensionFindings.publishDimensionFindingsEntry(
       snapshot.id,
       dimensionId,
       { snapshotId: snapshot.id, testsRun, testsByMetric, findings },
-    );
-    await context.models.dimensionFindings.promoteDimensionFindingsEntry(
-      snapshot.id,
-      dimensionId,
-      snapshot.id,
     );
   } catch (e) {
     logger.error(

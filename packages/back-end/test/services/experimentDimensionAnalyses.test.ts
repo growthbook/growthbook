@@ -206,8 +206,7 @@ function makeContext({ findings = null }: { findings?: unknown } = {}) {
     models: {
       dimensionFindings: {
         getBySnapshotId: jest.fn().mockResolvedValue(findings),
-        prepareDimensionFindingsEntry: jest.fn().mockResolvedValue(true),
-        promoteDimensionFindingsEntry: jest.fn().mockResolvedValue(true),
+        publishDimensionFindingsEntry: jest.fn().mockResolvedValue(true),
         markDimensionFindingsFailed: jest.fn().mockResolvedValue(true),
       },
       metricGroups: {
@@ -379,15 +378,10 @@ describe("runEagerExperimentAndUnitDimensionsAnalyses", () => {
     it("publishes a planned exposure dimension's findings under the snapshot's own ID", async () => {
       const model = await run(makeFindings({ "precomputed:country": pending }));
 
-      expect(model.prepareDimensionFindingsEntry).toHaveBeenCalledWith(
+      expect(model.publishDimensionFindingsEntry).toHaveBeenCalledWith(
         "snp_1",
         "precomputed:country",
         expect.objectContaining({ snapshotId: "snp_1" }),
-      );
-      expect(model.promoteDimensionFindingsEntry).toHaveBeenCalledWith(
-        "snp_1",
-        "precomputed:country",
-        "snp_1",
       );
     });
 
@@ -408,7 +402,7 @@ describe("runEagerExperimentAndUnitDimensionsAnalyses", () => {
       async (_label, findings, settings) => {
         const model = await run(findings, settings);
 
-        expect(model.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
+        expect(model.publishDimensionFindingsEntry).not.toHaveBeenCalled();
         expect(model.markDimensionFindingsFailed).not.toHaveBeenCalled();
       },
     );
@@ -427,7 +421,7 @@ describe("runEagerExperimentAndUnitDimensionsAnalyses", () => {
 
       const model = await run(makeFindings({ "precomputed:country": pending }));
 
-      expect(model.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
+      expect(model.publishDimensionFindingsEntry).not.toHaveBeenCalled();
       expect(model.markDimensionFindingsFailed).not.toHaveBeenCalled();
     });
   });
