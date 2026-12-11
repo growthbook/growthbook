@@ -1511,7 +1511,7 @@ export default function EditSavedGroupPage() {
                       <>
                         <TabCount count={displayedValues.length} />
                         {canEditView && selected.size > 0 ? (
-                          <Flex align="center" gap="4" ml="2">
+                          <Flex align="center" gap="4">
                             <Text color="text-mid">
                               {selected.size} selected
                             </Text>
@@ -1616,7 +1616,10 @@ export default function EditSavedGroupPage() {
                           <TableColumnHeader>
                             <Flex justify="between" align="center" gap="3">
                               <span>{savedGroup.attributeKey}</span>
-                              <Box style={{ width: 240 }}>
+                              <Box
+                                flexGrow="1"
+                                style={{ maxWidth: 240, minWidth: 100 }}
+                              >
                                 <Field
                                   size="sm"
                                   placeholder="Search..."
