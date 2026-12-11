@@ -1,7 +1,7 @@
 import type { IconType } from "react-icons";
-import { PiFlag, PiFlask } from "react-icons/pi";
+import { PiChartLineUp, PiFlag, PiFlask, PiUsersThree } from "react-icons/pi";
 
-export type ItemType = "experiment" | "feature-flag";
+export type ItemType = "experiment" | "feature-flag" | "metric" | "saved-group";
 
 export const ITEM_TYPES: Record<
   ItemType,
@@ -9,4 +9,6 @@ export const ITEM_TYPES: Record<
 > = {
   experiment: { label: "Experiment", Icon: PiFlask, mono: false },
   "feature-flag": { label: "Feature Flag", Icon: PiFlag, mono: true },
+  metric: { label: "Metric", Icon: PiChartLineUp, mono: false },
+  "saved-group": { label: "Saved Group", Icon: PiUsersThree, mono: false },
 };
