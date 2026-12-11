@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from "react";
 import {
   getHealthSettings,
   getExperimentResultStatus,
@@ -15,13 +16,9 @@ import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 
 export function useRunningExperimentStatus() {
-  const { hasCommercialFeature } = useUser();
   const { decisionCriteria, metricGroups } = useDefinitions();
   const settings = useOrgSettings();
-  const healthSettings = getHealthSettings(
-    settings,
-    hasCommercialFeature("decision-framework"),
-  );
+  const healthSettings = useHealthSettings();
 
   const getDecisionCriteria = (experimentCriteriaId?: string) =>
     resolveDecisionCriteria({
@@ -46,34 +43,49 @@ export function useRunningExperimentStatus() {
   };
 }
 
+export function useHealthSettings(): ExperimentHealthSettings {
+  const settings = useOrgSettings();
+  const hasDecisionFramework =
+    useUser().hasCommercialFeature("decision-framework");
+  return useMemo(
+    () => getHealthSettings(settings, hasDecisionFramework),
+    [settings, hasDecisionFramework],
+  );
+}
+
 export function useExperimentStatusIndicator() {
-  const { hasCommercialFeature } = useUser();
+  const settings = useOrgSettings();
   const { decisionCriteria, metricGroups, getExperimentMetricById } =
     useDefinitions();
-  const settings = useOrgSettings();
-  const healthSettings = getHealthSettings(
-    settings,
-    hasCommercialFeature("decision-framework"),
-  );
+  const healthSettings = useHealthSettings();
 
-  return (
-    experimentData: ExperimentDataForStatusStringDates,
-    skipArchived: boolean = false,
-  ) =>
-    getStatusIndicatorData({
-      experimentData,
-      skipArchived,
-      healthSettings,
-      decisionCriteria: resolveDecisionCriteria({
-        experimentCriteriaId:
-          experimentData.decisionFrameworkSettings?.decisionCriteriaId,
-        orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
-        customCriteria: decisionCriteria,
+  return useCallback(
+    (
+      experimentData: ExperimentDataForStatusStringDates,
+      skipArchived: boolean = false,
+    ) =>
+      getStatusIndicatorData({
+        experimentData,
+        skipArchived,
+        healthSettings,
+        decisionCriteria: resolveDecisionCriteria({
+          experimentCriteriaId:
+            experimentData.decisionFrameworkSettings?.decisionCriteriaId,
+          orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
+          customCriteria: decisionCriteria,
+        }),
+        metricGroups,
+        resolveMetricName: (metricId) =>
+          getExperimentMetricById(metricId)?.name ?? metricId,
       }),
+    [
+      healthSettings,
+      decisionCriteria,
+      settings?.defaultDecisionCriteriaId,
       metricGroups,
-      resolveMetricName: (metricId) =>
-        getExperimentMetricById(metricId)?.name ?? metricId,
-    });
+      getExperimentMetricById,
+    ],
+  );
 }
 
 function getRunningExperimentResultStatus({

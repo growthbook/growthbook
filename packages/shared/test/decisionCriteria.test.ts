@@ -18,6 +18,7 @@ import {
   clearLeader,
   getExperimentResultStatus,
   getSafeRolloutResultStatus,
+  getSafeRolloutDaysLeft,
   resolveDecisionCriteria,
 } from "../src/enterprise/decision-criteria/decisionCriteria";
 import {
@@ -26,7 +27,10 @@ import {
 } from "../src/enterprise/decision-criteria/constants";
 import { getStatusIndicatorData } from "../src/enterprise/decision-criteria/statusIndicatorData";
 import { MetricGroupInterface } from "../types/metric-groups";
-import { SafeRolloutInterface } from "../types/safe-rollout";
+import {
+  SafeRolloutInterface,
+  SafeRolloutSnapshotInterface,
+} from "../types/safe-rollout";
 
 function shipNow(variationIds: string[]): ExperimentResultStatusData {
   return {
@@ -64,6 +68,46 @@ function setMetricsOnResultsStatus({
     ],
   };
 }
+
+describe("getSafeRolloutDaysLeft", () => {
+  const startedAt = new Date("2020-01-01T00:00:00Z");
+  const rollout = (
+    maxDuration: SafeRolloutInterface["maxDuration"],
+  ): SafeRolloutInterface =>
+    ({ startedAt, maxDuration }) as SafeRolloutInterface;
+  const now = new Date("2020-01-02T00:00:00Z");
+
+  it("converts the planned duration's unit to days", () => {
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 48, unit: "hours" }),
+        now,
+      }),
+    ).toBe(1);
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 1, unit: "weeks" }),
+        now,
+      }),
+    ).toBe(6);
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 2880, unit: "minutes" }),
+      }),
+    ).toBe(2);
+  });
+
+  it("measures from the latest snapshot when no time is given", () => {
+    expect(
+      getSafeRolloutDaysLeft({
+        safeRollout: rollout({ amount: 36, unit: "hours" }),
+        snapshotWithResults: {
+          runStarted: new Date("2020-01-01T12:00:00Z"),
+        } as SafeRolloutSnapshotInterface,
+      }),
+    ).toBe(1);
+  });
+});
 
 describe("getSafeRolloutResultStatus with errored guardrails", () => {
   const healthSettings: ExperimentHealthSettings = {
