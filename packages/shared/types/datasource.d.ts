@@ -142,6 +142,8 @@ export interface DataSourceProperties {
   hasQuantileSketch?: boolean;
   hasIncrementalRefresh?: boolean;
   hasArrayQuantileGrid?: boolean;
+  // Implements streamQuery, so a result doesn't have to fit in memory
+  streamsQueryResults?: boolean;
   maxColumns: number;
 }
 

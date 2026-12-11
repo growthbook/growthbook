@@ -724,6 +724,9 @@ tags:
       <SchemaDefinition
       schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
       />
+  - name: Advisories_model
+    x-displayName: Advisories
+    description: <SchemaDefinition schemaRef="#/components/schemas/Advisories" />
   - name: Advisory_model
     x-displayName: Advisory
     description: <SchemaDefinition schemaRef="#/components/schemas/Advisory" />
@@ -17988,13 +17991,9 @@ paths:
                     $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
                   advisories:
                     description: >-
-                      Interesting findings about these results that are worth a
-                      look, most important first. At most 10 are returned, so
-                      less important findings may be left out. An empty list
-                      means there is nothing to surface.
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Advisory'
+                      Interesting findings about these results, and whether the
+                      list is complete. Absent when there was nothing to check.
+                    $ref: '#/components/schemas/Advisories'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:
@@ -78397,6 +78396,31 @@ components:
         - phases
         - settings
       additionalProperties: false
+    Advisories:
+      type: object
+      properties:
+        status:
+          description: >-
+            Whether everything behind `items` has finished computing.
+            `analyzing` means more advisories may still appear for this
+            snapshot, so it is worth asking again; `done` means the list is
+            complete. Absent when nothing beyond the results themselves was
+            checked.
+          type: string
+          enum:
+            - analyzing
+            - done
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Advisory'
+          description: >-
+            Interesting findings about these results that are worth a look, most
+            important first. At most 20 are returned, so less important findings
+            may be left out. An empty list means there is nothing to surface.
+      required:
+        - items
+      additionalProperties: false
     Advisory:
       type: object
       properties:
@@ -81750,6 +81774,23 @@ components:
               - dateUpdated
             additionalProperties: false
           description: Each data store's latest report on loading this upload
+        source:
+          anyOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: warehouseImport
+                warehouseImportId:
+                  type: string
+              required:
+                - type
+                - warehouseImportId
+              additionalProperties: false
+            - type: 'null'
+          description: >-
+            The warehouse import that created this version. Null for a CSV
+            upload.
       required:
         - savedGroupId
         - version
@@ -81760,6 +81801,7 @@ components:
         - createdBy
         - status
         - loads
+        - source
       additionalProperties: false
     Constant:
       type: object
@@ -102307,6 +102349,38 @@ components:
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
+        seed:
+          type: string
+          description: Seed for the hash function. Defaults to the tracking key.
+        hashVersion:
+          anyOf:
+            - type: number
+              const: 1
+            - type: number
+              const: 2
+          description: Hash algorithm version for bucketing.
+        coverage:
+          type: number
+          description: >-
+            Proportion of traffic included in the Holdout experiment: the
+            holdout group plus the equally sized comparison group, so 2×
+            `holdoutSize`.
+        trafficSplit:
+          type: array
+          items:
+            type: object
+            properties:
+              variationId:
+                type: string
+              weight:
+                type: number
+            required:
+              - variationId
+              - weight
+            additionalProperties: false
+          description: >-
+            Per-variation weights, in the same order as `variations`. The first
+            variation is the holdout group.
         targetingCondition:
           type: string
           description: Targeting condition as a JSON string.
@@ -102515,6 +102589,10 @@ components:
         - skipAsDefaultHoldout
         - holdoutSize
         - hashAttribute
+        - seed
+        - hashVersion
+        - coverage
+        - trafficSplit
         - targetingCondition
         - datasourceId
         - assignmentQuery
@@ -105229,6 +105307,7 @@ x-tagGroups:
   - name: Models
     tags:
       - AdobeExperiencePlatformQueryServiceConnection_model
+      - Advisories_model
       - Advisory_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model

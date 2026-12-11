@@ -5,6 +5,8 @@ import {
   getAllowedHoldoutStageSources,
   getEnabledHoldoutEnvironments,
   getHoldoutStage,
+  HOLDOUT_HASH_VERSION,
+  HOLDOUT_TRAFFIC_WEIGHTS,
   HoldoutStage,
   isHoldoutStageTransitionAllowed,
   stringToBoolean,
@@ -243,6 +245,13 @@ export function toApiHoldout(
 
     holdoutSize: coverageToHoldoutSize(activePhase?.coverage ?? 0),
     hashAttribute: experiment.hashAttribute,
+    seed: activePhase?.seed || experiment.trackingKey,
+    hashVersion: HOLDOUT_HASH_VERSION,
+    coverage: activePhase?.coverage ?? 0,
+    trafficSplit: experiment.variations.map((v, i) => ({
+      variationId: v.id,
+      weight: HOLDOUT_TRAFFIC_WEIGHTS[i] ?? 0,
+    })),
     targetingCondition: activePhase?.condition ?? "",
     savedGroupTargeting: activePhase?.savedGroups,
 

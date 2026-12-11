@@ -33,6 +33,7 @@ import {
   applyDerivedExposureDimensionSettings,
   getLatestPhaseVariations,
   parseDimensionId,
+  precomputedDimensionsEnabled,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
@@ -617,13 +618,12 @@ export async function planSnapshotDimensions({
       })
     : [];
 
-  const disabledByOrg = context.org.settings?.disablePrecomputedDimensions;
+  const enabledByOrg = precomputedDimensionsEnabled(context.org.settings);
   const precomputesBreakdowns =
     snapshotType === "standard" &&
     experiment.type !== "multi-armed-bandit" &&
     !dimension;
-  const precomputesExposureBreakdowns =
-    precomputesBreakdowns && disabledByOrg === false;
+  const precomputesExposureBreakdowns = precomputesBreakdowns && enabledByOrg;
   const isClusterExperiment =
     !!experiment.isClusterExperiment && !!experiment.clusterSubUnitIdentifier;
 
@@ -663,8 +663,7 @@ export async function planSnapshotDimensions({
       (snapshotType === "exploratory" && !dimension));
 
   // TODO(dimensions): the runners disagree. The Incremental Pipeline
-  // post-stratifies any Overall Results run, and reads an unset organization
-  // setting as enabled.
+  // post-stratifies any Overall Results run.
   let postStratifies: boolean;
   let unitsQuery: ExposureDimensionsForSnapshot["unitsQuery"];
   let healthQuery: ExposureDimensionsForSnapshot["healthQuery"];
@@ -679,7 +678,7 @@ export async function planSnapshotDimensions({
       break;
     case "incremental-full":
     case "incremental-update":
-      postStratifies = disabledByOrg !== true;
+      postStratifies = enabledByOrg;
       unitsQuery = availableExposureDimensions.map((d) => ({
         id: d.id,
         slices: null,

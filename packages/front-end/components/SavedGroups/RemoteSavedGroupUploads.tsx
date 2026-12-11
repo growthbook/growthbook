@@ -9,11 +9,10 @@ import {
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ApiSavedGroupUpload,
-  SavedGroupUploadDetails,
   SavedGroupUploadUrlResponse,
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiDownloadSimple, PiTrash, PiUploadSimple } from "react-icons/pi";
+import { PiDownloadSimple, PiTrash } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
@@ -29,8 +28,14 @@ import RemoteSavedGroupUploadDetailsModal, {
   UploadStatusBadge,
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
-import Modal, { useModalContext } from "@/ui/Modal";
-import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
+import PopulationImportModal from "@/components/SavedGroups/PopulationImportModal";
+import AddVersionButton, {
+  useCanImportFromPopulation,
+} from "@/components/SavedGroups/AddVersionButton";
+import NewVersionModal, {
+  NewVersionContext,
+} from "@/components/SavedGroups/NewVersionModal";
+import { useModalContext } from "@/ui/Modal";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
@@ -38,7 +43,6 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
-import { ProgressBar } from "@/ui/ProgressBar";
 import Pagination from "@/ui/Pagination";
 import Table, {
   TableBody,
@@ -51,15 +55,6 @@ import Table, {
 type UploadsPage = { uploads: ApiSavedGroupUpload[]; total: number };
 
 const UPLOADS_PER_PAGE = 50;
-
-function SubmitButton({ disabled }: { disabled: boolean }) {
-  const { loading } = useModalForm();
-  return (
-    <Button type="submit" disabled={disabled} loading={loading}>
-      Upload
-    </Button>
-  );
-}
 
 /** Picks the CSV to upload. Choosing a file clears the last file's error. */
 function CsvFileInput({
@@ -104,61 +99,6 @@ function CsvFileInput({
   );
 }
 
-/** How often the upload modal checks whether a new upload is valid yet. */
-const CHECK_INTERVAL_MS = 2000;
-
-/** Where a submitted upload is, from sending the file to its check passing. */
-type UploadStage =
-  | { type: "uploading"; progress: number }
-  | { type: "saving" }
-  | { type: "validating" }
-  | { type: "valid"; version: number; idCount: number };
-
-/**
- * The upload's progress: the file transfer, then the check. It keeps the same
- * lines through every stage, so the modal doesn't change size as the upload
- * moves along.
- */
-function UploadProgress({ stage }: { stage: UploadStage }) {
-  const percent =
-    stage.type === "uploading" ? Math.round(stage.progress * 100) : 100;
-  const label =
-    stage.type === "uploading"
-      ? "Uploading..."
-      : stage.type === "saving"
-        ? "Saving the upload..."
-        : stage.type === "validating"
-          ? "Validating the file..."
-          : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
-  const color = stage.type === "valid" ? "green" : "violet";
-  return (
-    <Box mt="3">
-      {/* Announces each stage; the percentage is visual only, so it isn't
-          read on every tick */}
-      <Box role="status">
-        <Text as="p" color="text-mid">
-          {label}
-          {stage.type === "uploading" && (
-            <span aria-hidden="true"> {percent}%</span>
-          )}
-        </Text>
-      </Box>
-      {/* The check's part stays unfilled until the file is valid */}
-      <ProgressBar
-        segments={[
-          { id: "upload", weight: 80, completion: percent, color },
-          {
-            id: "check",
-            weight: 20,
-            completion: stage.type === "valid" ? 100 : 0,
-            color,
-          },
-        ]}
-      />
-    </Box>
-  );
-}
-
 function UploadModal({
   savedGroup,
   canUseVersion,
@@ -176,7 +116,6 @@ function UploadModal({
   const { apiCall } = useAuth();
   const attributeSchema = useAttributeSchema(true);
   const [file, setFile] = useState<File | null>(null);
-  const [stage, setStage] = useState<UploadStage | null>(null);
   // A file already in storage whose upload wasn't recorded yet. Retrying
   // submits the same key, so the file isn't sent again and the server can
   // finish an upload it recorded before failing.
@@ -186,35 +125,6 @@ function UploadModal({
   const recorded = useRef<{ file: File; upload: ApiSavedGroupUpload } | null>(
     null,
   );
-  // Stops waiting for validation once the modal is closed or unmounted. Set
-  // again on mount, since a dev hot reload runs the cleanup without closing.
-  const closed = useRef(false);
-  useEffect(() => {
-    closed.current = false;
-    return () => {
-      closed.current = true;
-    };
-  }, []);
-  // Cancels the file transfer when the modal is closed during it
-  const transfer = useRef<AbortController | null>(null);
-  const closeModal = () => {
-    closed.current = true;
-    transfer.current?.abort();
-    close();
-  };
-
-  // Waits for the background check of a new upload
-  const waitForCheck = async (version: number) => {
-    for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-      if (closed.current) return null;
-      const { upload } = await apiCall<SavedGroupUploadDetails>(
-        `/saved-groups/${savedGroup.id}/uploads/${version}`,
-      );
-      if (closed.current) return null;
-      if (upload.status.type !== "pending") return upload.status;
-    }
-  };
 
   // Catches common mistakes, like extra columns, before a long upload. The
   // back end still checks the whole file afterwards.
@@ -234,7 +144,10 @@ function UploadModal({
     });
   };
 
-  const sendToStorage = async (file: File) => {
+  const sendToStorage = async (
+    file: File,
+    { setStage, isClosed, signal }: NewVersionContext,
+  ) => {
     await checkStart(file);
     const target = await apiCall<SavedGroupUploadUrlResponse>(
       `/saved-groups/${savedGroup.id}/upload-url`,
@@ -245,154 +158,76 @@ function UploadModal({
         `The file is larger than ${formatByteSizeString(target.maxBytes)}.`,
       );
     }
-    if (closed.current) return null;
+    if (isClosed()) return null;
     setStage({ type: "uploading", progress: 0 });
-    transfer.current = new AbortController();
-    try {
-      await uploadToSignedUrl({
-        signedUrl: target.signedUrl,
-        fields: target.fields,
-        file,
-        contentType: "text/csv",
-        onProgress: (progress) => setStage({ type: "uploading", progress }),
-        signal: transfer.current.signal,
-      });
-    } finally {
-      transfer.current = null;
-    }
+    await uploadToSignedUrl({
+      signedUrl: target.signedUrl,
+      fields: target.fields,
+      file,
+      contentType: "text/csv",
+      onProgress: (progress) => setStage({ type: "uploading", progress }),
+      signal,
+    });
     return target.fileKey;
   };
 
-  const upload = async () => {
-    try {
-      await uploadAndCheck();
-    } catch (e) {
-      // Closing cancels the upload; that's not an error to show
-      if (closed.current) return;
-      setStage(null);
-      throw e;
+  const createVersion = async (context: NewVersionContext) => {
+    if (!file) return null;
+    if (recorded.current?.file === file) return recorded.current.upload;
+    if (staged.current?.file !== file) {
+      const fileKey = await sendToStorage(file, context);
+      if (fileKey === null) return null;
+      staged.current = { file, fileKey };
     }
-  };
-
-  const uploadAndCheck = async () => {
-    if (!file) return;
-    let upload =
-      recorded.current?.file === file ? recorded.current.upload : null;
-    if (!upload) {
-      if (staged.current?.file !== file) {
-        const fileKey = await sendToStorage(file);
-        if (fileKey === null) return;
-        staged.current = { file, fileKey };
-      }
-      // Closed after the transfer finished: don't record the upload
-      if (closed.current) return;
-      setStage({ type: "saving" });
-      ({ upload } = await apiCall<{ upload: ApiSavedGroupUpload }>(
-        `/saved-groups/${savedGroup.id}/uploads`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            fileKey: staged.current.fileKey,
-            fileName: file.name,
-          }),
-        },
-      ));
-      staged.current = null;
-      recorded.current = { file, upload };
-      await onUploaded();
-    }
-
-    setStage({ type: "validating" });
-    const status =
-      upload.status.type === "pending"
-        ? await waitForCheck(upload.version)
-        : upload.status;
-    if (!status) return;
-    recorded.current = null;
-    await onUploaded();
-    if (closed.current) return;
-    if (status.type === "invalid") {
-      throw new Error(
-        "The file is invalid, so the group won't use it. See the upload's details for the problems found.",
-      );
-    }
-    if (status.type === "valid") {
-      // Waits for "Add to revision" or Close, so the next dialog doesn't open
-      // on its own
-      setStage({
-        type: "valid",
-        version: upload.version,
-        idCount: status.idCount,
-      });
-    }
+    // Closed after the transfer finished: don't record the upload
+    if (context.isClosed()) return null;
+    context.setStage({ type: "saving" });
+    const { upload } = await apiCall<{ upload: ApiSavedGroupUpload }>(
+      `/saved-groups/${savedGroup.id}/uploads`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          fileKey: staged.current.fileKey,
+          fileName: file.name,
+        }),
+      },
+    );
+    staged.current = null;
+    recorded.current = { file, upload };
+    return upload;
   };
 
   return (
-    <Modal.Root
-      open={true}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) closeModal();
-      }}
+    <NewVersionModal
+      savedGroupId={savedGroup.id}
+      title="Upload IDs"
       trackingEventModalType="remote-saved-group-upload"
+      submitLabel="Upload"
+      submitDisabled={!file}
+      invalidMessage="The file is invalid, so the group won't use it. See the upload's details for the problems found."
+      canUseVersion={canUseVersion}
+      createVersion={createVersion}
+      onCheckFinished={() => {
+        recorded.current = null;
+      }}
+      onVersionsChanged={onUploaded}
+      onUseVersion={onUseVersion}
+      close={close}
     >
-      <ModalForm onSubmit={upload}>
-        <Modal.Header>
-          <Modal.Title>Upload IDs</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <Text as="p" mb="3">
-            Upload a CSV with one <code>{savedGroup.attributeKey}</code> value
-            per line. A first line equal to the attribute name is skipped.
+      {({ disabled }) => (
+        <>
+          <Text as="p">
+            Upload a CSV with one <Text mono>{savedGroup.attributeKey}</Text>{" "}
+            value per line. A first line equal to the attribute name is skipped.
           </Text>
-          <Text as="p" mb="3">
+          <Text as="p">
             Each upload is a complete list of values. Earlier uploads stay until
             you delete them.
           </Text>
-          <CsvFileInput
-            file={file}
-            setFile={setFile}
-            disabled={stage !== null}
-          />
-          {stage && <UploadProgress stage={stage} />}
-        </Modal.Body>
-        <Modal.Footer justify="between">
-          {/* Saving is brief; closing then would still record the upload. A
-              disabled button gets no hover events, so the tooltip wraps a span */}
-          <Tooltip
-            content="Saving the upload. This takes a moment."
-            enabled={stage?.type === "saving"}
-          >
-            <span>
-              <Modal.Close>
-                <Button
-                  variant="ghost"
-                  disabled={stage?.type === "saving"}
-                  onClick={closeModal}
-                >
-                  {stage?.type === "validating" || stage?.type === "valid"
-                    ? "Close"
-                    : "Cancel"}
-                </Button>
-              </Modal.Close>
-            </span>
-          </Tooltip>
-          {stage?.type !== "valid" ? (
-            <SubmitButton disabled={!file} />
-          ) : (
-            canUseVersion && (
-              <Button
-                onClick={() => {
-                  closeModal();
-                  onUseVersion(stage.version);
-                }}
-              >
-                Add to revision
-              </Button>
-            )
-          )}
-        </Modal.Footer>
-      </ModalForm>
-    </Modal.Root>
+          <CsvFileInput file={file} setFile={setFile} disabled={disabled} />
+        </>
+      )}
+    </NewVersionModal>
   );
 }
 
@@ -458,6 +293,8 @@ export default function RemoteSavedGroupUploads({
 }) {
   const { apiCall } = useAuth();
   const [uploadModal, setUploadModal] = useState(false);
+  const [importModal, setImportModal] = useState(false);
+  const canImport = useCanImportFromPopulation();
   const [deleteVersion, setDeleteVersion] = useState<number | null>(null);
   const [detailsVersion, setDetailsVersion] = useState<number | null>(null);
   const { download, downloadingVersion, downloadError } = useDownloadUpload(
@@ -555,6 +392,15 @@ export default function RemoteSavedGroupUploads({
           onUseVersion={onUseVersion}
         />
       )}
+      {importModal && (
+        <PopulationImportModal
+          savedGroup={savedGroup}
+          canUseVersion={!useVersionDisabledReason}
+          close={() => setImportModal(false)}
+          onImported={refresh}
+          onUseVersion={onUseVersion}
+        />
+      )}
       {deleteVersion !== null && (
         <ConfirmDialog
           title={`Delete version ${deleteVersion}?`}
@@ -588,21 +434,12 @@ export default function RemoteSavedGroupUploads({
         <Heading size="md" as="h2" mb="0">
           Uploads
         </Heading>
-        <Tooltip
-          content={uploadDisabledReason ?? ""}
-          enabled={!!uploadDisabledReason}
-        >
-          <span>
-            <Button
-              variant="outline"
-              icon={<PiUploadSimple />}
-              disabled={!!uploadDisabledReason}
-              onClick={() => setUploadModal(true)}
-            >
-              Upload CSV
-            </Button>
-          </span>
-        </Tooltip>
+        <AddVersionButton
+          canImport={canImport}
+          disabledReason={uploadDisabledReason}
+          onUpload={() => setUploadModal(true)}
+          onImport={() => setImportModal(true)}
+        />
       </Flex>
       {downloadError && (
         <Callout status="error" size="sm" mb="3">
@@ -628,8 +465,10 @@ export default function RemoteSavedGroupUploads({
         </Callout>
       ) : !data ? null : !data.total ? (
         <Callout status="info" size="sm">
-          No uploads yet. Upload a CSV of IDs, or manage membership in your own
-          storage. <DocLink docSection="remoteSavedGroups">View docs</DocLink>
+          No uploads yet. Upload a CSV of IDs
+          {canImport && ", import them from a Population,"} or manage membership
+          in your own storage.{" "}
+          <DocLink docSection="remoteSavedGroups">View docs</DocLink>
         </Callout>
       ) : (
         <Table variant="list">
@@ -638,6 +477,7 @@ export default function RemoteSavedGroupUploads({
               <TableColumnHeader style={{ width: 40 }} />
               <TableColumnHeader>Version</TableColumnHeader>
               <TableColumnHeader>File</TableColumnHeader>
+              <TableColumnHeader>Source</TableColumnHeader>
               <TableColumnHeader>Status</TableColumnHeader>
               <TableColumnHeader>Size</TableColumnHeader>
               <TableColumnHeader>Uploaded</TableColumnHeader>
@@ -684,6 +524,7 @@ export default function RemoteSavedGroupUploads({
                 <TableCell>
                   {upload.fileName ?? <Text color="text-low">Unnamed</Text>}
                 </TableCell>
+                <TableCell>{upload.source ? "Population" : "CSV"}</TableCell>
                 <TableCell>
                   <UploadStatusBadge status={upload.status} />
                 </TableCell>

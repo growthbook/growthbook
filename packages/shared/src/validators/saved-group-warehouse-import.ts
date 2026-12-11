@@ -67,6 +67,7 @@ export const savedGroupWarehouseImportResponseValidator =
       dateCreated: true,
       createdBy: true,
       fileName: true,
+      runStarted: true,
       status: true,
       error: true,
       memberCount: true,

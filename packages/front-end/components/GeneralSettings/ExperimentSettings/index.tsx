@@ -446,7 +446,7 @@ export default function ExperimentSettings() {
                     </p>
                     <p>
                       This setting will also enable post-stratification, a
-                      forthcoming variance reduction technique.
+                      variance reduction technique.
                     </p>
                   </>
                 }
