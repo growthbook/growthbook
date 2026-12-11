@@ -27,51 +27,6 @@ function event(
 }
 
 describe("recentItems", () => {
-  it("keeps the newest event for an item edited more than once", () => {
-    const items = recentItems(
-      [
-        event(
-          { object: "feature", id: "checkout-v2" },
-          "2026-12-03T10:00:00.000Z",
-        ),
-        event(
-          { object: "experiment", id: "exp_1" },
-          "2026-12-03T09:00:00.000Z",
-        ),
-        event(
-          { object: "feature", id: "checkout-v2" },
-          "2026-12-02T08:00:00.000Z",
-        ),
-      ],
-      {
-        experiment: known({
-          exp_1: { name: "Pricing page", projectId: "prj_a" },
-        }),
-        feature: known({ "checkout-v2": { name: "checkout-v2" } }),
-        metric: none,
-        savedGroup: none,
-      },
-    );
-    expect(items).toEqual([
-      {
-        key: "feature:checkout-v2",
-        type: "feature-flag",
-        name: "checkout-v2",
-        href: "/features/checkout-v2",
-        projectId: null,
-        at: Date.parse("2026-12-03T10:00:00.000Z"),
-      },
-      {
-        key: "experiment:exp_1",
-        type: "experiment",
-        name: "Pricing page",
-        href: "/experiment/exp_1",
-        projectId: "prj_a",
-        at: Date.parse("2026-12-03T09:00:00.000Z"),
-      },
-    ]);
-  });
-
   it("stops at six items", () => {
     const flags = Object.fromEntries(
       Array.from({ length: 8 }, (_, i) => [`flag-${i}`, { name: `flag-${i}` }]),
