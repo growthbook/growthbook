@@ -40,7 +40,11 @@ export function BillingAddressBannerContainer() {
         status="warning"
         action={
           canManageBilling ? (
-            <Button size="sm" onClick={() => setUpdateInvoiceDetails(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setUpdateInvoiceDetails(true)}
+            >
               Update invoice details
             </Button>
           ) : undefined

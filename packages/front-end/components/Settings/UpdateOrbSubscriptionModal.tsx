@@ -255,7 +255,7 @@ export default function UpdateOrbSubscriptionModal({
             </Flex>
             <hr />
             <Box mb="3">
-              <Heading as="h3" size="sm" mb="1">
+              <Heading as="h4" size="sm" mb="1">
                 Billing Address
               </Heading>
               <UIText color="text-low">
