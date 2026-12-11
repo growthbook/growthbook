@@ -7,7 +7,12 @@ import {
   createClient,
   ResponseJSON,
 } from "@clickhouse/client";
-import { ExternalIdCallback, QueryResponse } from "shared/types/integrations";
+import {
+  ExternalIdCallback,
+  FeatureUsageAggregateRow,
+  FeatureUsageLookback,
+  QueryResponse,
+} from "shared/types/integrations";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import {
   isManagedWarehouse,
@@ -335,5 +340,94 @@ export default class ClickHouse extends SqlIntegration {
         : "";
 
     return `table_schema IN ('${this.params.database}')${extraWhere}`;
+  }
+
+  /**
+   * The old usage sparkline's query.
+   * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+   * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+   * org.
+   */
+  async getFeatureUsage(
+    feature: string,
+    lookback: FeatureUsageLookback,
+  ): Promise<{ start: number; rows: FeatureUsageAggregateRow[] }> {
+    logger.info(
+      `Getting feature usage for ${feature} with lookback ${lookback}`,
+    );
+    const start = new Date();
+    start.setSeconds(0, 0);
+    let roundedTimestamp = "";
+    if (lookback === "15minute") {
+      roundedTimestamp = "toStartOfMinute(timestamp)";
+      start.setMinutes(start.getMinutes() - 15);
+    } else if (lookback === "hour") {
+      start.setHours(start.getHours() - 1);
+      start.setMinutes(0);
+      roundedTimestamp = "toStartOfFiveMinutes(timestamp)";
+    } else if (lookback === "day") {
+      start.setHours(start.getHours() - 24);
+      start.setMinutes(0);
+      roundedTimestamp = "toStartOfHour(timestamp)";
+    } else if (lookback === "week") {
+      start.setDate(start.getDate() - 7);
+      start.setHours(0);
+      start.setMinutes(0);
+      roundedTimestamp = "toStartOfInterval(timestamp, INTERVAL 6 HOUR)";
+    } else {
+      throw new Error(`Invalid lookback: ${lookback}`);
+    }
+
+    const res = await this.runQuery(
+      `
+WITH _data as (
+	SELECT
+	  ${this.getSqlDialect().formatDateTimeString(roundedTimestamp)} as ts,
+    environment,
+    value,
+    source,
+    ruleId,
+    variationId
+  FROM feature_usage
+	WHERE
+	  timestamp > ${this.getSqlDialect().toTimestamp(start)}
+	  AND feature = '${this.getSqlDialect().escapeStringLiteral(feature)}'
+)
+  SELECT
+    ts,
+    environment,
+    value,
+    source,
+    ruleId,
+    variationId,
+    COUNT(*) as evaluations
+  FROM _data
+  GROUP BY
+    ts,
+    environment,
+    value,
+    source,
+    ruleId,
+    variationId
+  ORDER BY evaluations DESC
+  LIMIT 200
+      `,
+      undefined,
+      { queryType: "featureUsage" },
+    );
+
+    return {
+      start: start.getTime(),
+      rows: res.rows.map((row) => ({
+        timestamp: new Date(row.ts.includes("T") ? row.ts : row.ts + "Z"),
+        environment: "" + row.environment,
+        value: "" + row.value,
+        source: "" + row.source,
+        revision: "" + row.revision,
+        ruleId: "" + row.ruleId,
+        variationId: "" + row.variationId,
+        evaluations: parseFloat(row.evaluations),
+      })),
+    };
   }
 }

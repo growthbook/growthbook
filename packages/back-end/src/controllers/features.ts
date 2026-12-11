@@ -92,7 +92,10 @@ import {
   FeatureTestResult,
   FeatureMetaInfo,
   JSONSchemaDef,
+  FeatureUsageData,
+  FeatureUsageDataPoint,
 } from "shared/types/feature";
+import { FeatureUsageLookback } from "shared/types/integrations";
 import { FeatureUsageRecords } from "shared/types/realtime";
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import {
@@ -291,7 +294,11 @@ import {
 import { ApiReqContext } from "back-end/types/api";
 import { getAllCodeRefsForFeature } from "back-end/src/models/FeatureCodeRefs";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import {
+  getDataSourceById,
+  getGrowthbookDatasource,
+} from "back-end/src/models/DataSourceModel";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import {
   FeatureUsageGraphResponse,
   getFeatureUsageGraph,
@@ -6386,6 +6393,125 @@ export async function getFeatureUsage(
     range: query.range ?? "30d",
   });
   res.status(200).json({ status: 200, ...response });
+}
+
+/**
+ * The old usage sparkline's data, from the Managed Warehouse.
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
+export async function getFeatureUsageSparkline(
+  req: AuthRequest<null, { id: string }, { lookback?: FeatureUsageLookback }>,
+  res: Response<{ status: 200; usage: FeatureUsageData }>,
+) {
+  const context = getContextFromReq(req);
+  const { org } = context;
+
+  const { id } = req.params;
+  const feature = await getFeature(context, id);
+
+  if (!feature) {
+    throw new NotFoundError("Could not find feature");
+  }
+
+  const allEnvironments = getEnvironments(org);
+
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+
+  //TODO: handle multiple datasources with feature tracking
+  const ds = await getGrowthbookDatasource(context);
+  if (!ds) {
+    throw new Error("No tracking datasource configured");
+  }
+
+  const integration = getSourceIntegrationObject(context, ds, true);
+  if (!integration.getFeatureUsage) {
+    throw new Error("Tracking datasource does not support feature usage");
+  }
+
+  const lookback = req.query.lookback || "15minute";
+
+  const { start, rows } = await integration.getFeatureUsage(
+    feature.id,
+    lookback,
+  );
+
+  function createTimeseries() {
+    const datapoints: FeatureUsageDataPoint[] = [];
+    for (let i = 0; i < 50; i++) {
+      const ts = new Date(start);
+      if (lookback === "15minute") {
+        ts.setMinutes(ts.getMinutes() + i);
+      } else if (lookback === "hour") {
+        ts.setMinutes(ts.getMinutes() + 5 * i);
+      } else if (lookback === "day") {
+        ts.setHours(ts.getHours() + i);
+      } else {
+        ts.setHours(ts.getHours() + 6 * i);
+      }
+
+      if (ts > new Date()) {
+        break;
+      }
+
+      datapoints.push({
+        t: ts.getTime(),
+        v: {},
+      });
+    }
+    return datapoints;
+  }
+
+  const getTSIndex = (timestamp: Date, data: FeatureUsageDataPoint[]) => {
+    const t = timestamp.getTime();
+
+    for (let i = 0; i < data.length; i++) {
+      if (data[i].t > t) {
+        return i - 1;
+      }
+    }
+    // If we get here, the timestamp is in the future
+    return data.length - 1;
+  };
+
+  const usage: FeatureUsageData = {
+    byRuleId: createTimeseries(),
+    bySource: createTimeseries(),
+    byValue: createTimeseries(),
+    total: 0,
+  };
+
+  const validEnvs = new Set(environments.map((e) => e.id));
+
+  function updateRecord(
+    data: FeatureUsageDataPoint[],
+    key: string,
+    ts: Date,
+    evaluations: number,
+  ) {
+    const idx = getTSIndex(ts, data);
+    if (!data[idx]) return;
+    data[idx].v[key] = (data[idx].v[key] || 0) + evaluations;
+  }
+
+  rows.forEach((d) => {
+    // Skip invalid environments (sanity check)
+    if (!d.environment || !validEnvs.has(d.environment)) return;
+
+    // Overall
+    usage.total += d.evaluations;
+    updateRecord(usage.bySource, d.source, d.timestamp, d.evaluations);
+    updateRecord(usage.byValue, d.value, d.timestamp, d.evaluations);
+    if (d.ruleId) {
+      updateRecord(usage.byRuleId, d.ruleId, d.timestamp, d.evaluations);
+    }
+  });
+
+  res.status(200).json({
+    status: 200,
+    usage,
+  });
 }
 
 export async function getRealtimeUsage(

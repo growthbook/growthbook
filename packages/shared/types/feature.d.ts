@@ -131,6 +131,29 @@ export interface FeatureTestResult {
   log?: [string, any][];
   featureDefinition?: FeatureDefinition;
 }
+
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
+export type FeatureUsageDataPoint = {
+  t: number;
+  v: Record<string, number>;
+};
+
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
+export interface FeatureUsageData {
+  total: number;
+  bySource: FeatureUsageDataPoint[];
+  byValue: FeatureUsageDataPoint[];
+  byRuleId: FeatureUsageDataPoint[];
+}
+
 export type AttributeMap = Map<string, string>;
 
 export type FeatureMetaInfo = Pick<

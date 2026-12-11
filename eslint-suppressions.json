@@ -1138,6 +1138,11 @@
       "count": 2
     }
   },
+  "packages/front-end/components/Features/FeatureUsageGraph.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "no-restricted-imports": {
       "count": 1

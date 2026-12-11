@@ -1136,6 +1136,28 @@ export interface InsertFeatureUsageProps {
   variationId: string;
 }
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
+export interface FeatureUsageAggregateRow {
+  timestamp: Date;
+  environment: string;
+  value: string;
+  source: string;
+  revision: string;
+  ruleId: string;
+  variationId: string;
+  evaluations: number;
+}
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
+export type FeatureUsageLookback = "15minute" | "hour" | "day" | "week";
+
 // One metric and every analysis requested on it. The metric's numerator
 // (column, aggregation, row filters) is resolved with the same helpers as
 // experiment fact metrics.

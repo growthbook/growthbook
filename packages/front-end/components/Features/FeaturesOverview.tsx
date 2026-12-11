@@ -101,6 +101,10 @@ import {
   SCHEDULE_EDIT_LOCK_REASON,
 } from "@/components/Features/ScheduleLock";
 import SectionFrame from "@/components/SectionFrame";
+import {
+  FeatureUsageSparkline,
+  useFeatureUsage,
+} from "@/components/Features/FeatureUsageGraph";
 import { useHoldouts } from "@/hooks/useHoldouts";
 import { EnvironmentToggleChange } from "@/components/Features/FeatureDiffRenders";
 import EnvironmentStatusCards, {
@@ -223,7 +227,8 @@ export default function FeaturesOverview({
   }, [revision.version]);
   const { apiCall } = useAuth();
 
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, featureDiagnostics } = useUser();
+  const { showFeatureUsage } = useFeatureUsage();
 
   const allEnvironments = useEnvironments();
   const environments = useMemo(
@@ -1068,14 +1073,19 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
-        <Box mb="4" minWidth="0">
-          <EvaluationsGraph />
-        </Box>
+        {featureDiagnostics?.enabled ? (
+          <Box mb="4" minWidth="0">
+            <EvaluationsGraph />
+          </Box>
+        ) : null}
         <SectionFrame
           title="Environments"
           mb="4"
           actions={
             <Flex align="center" gap="5">
+              {showFeatureUsage ? (
+                <FeatureUsageSparkline valueType={feature.valueType} />
+              ) : null}
               {environmentActions}
             </Flex>
           }

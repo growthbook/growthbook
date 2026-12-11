@@ -29,6 +29,7 @@ import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusB
 import { getRevisionStatus } from "@/services/revisionStatus";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 
 const featureTabs = [
   "overview",
@@ -196,7 +197,7 @@ export default function FeaturePage() {
         unavailableVersions,
       }}
     >
-      <>
+      <FeatureUsageProvider feature={feature}>
         <PageHead
           breadcrumb={[
             { display: "Feature Flags", href: "/features" },
@@ -351,7 +352,7 @@ export default function FeaturePage() {
             rampSchedules={rampSchedules}
           />
         )}
-      </>
+      </FeatureUsageProvider>
     </FeatureRevisionsContext.Provider>
   );
 }

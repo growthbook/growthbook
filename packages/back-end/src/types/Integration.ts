@@ -38,6 +38,8 @@ import {
   ExperimentExposuresQueryResponse,
   FeatureEvalDiagnosticsQueryParams,
   FeatureEvalDiagnosticsQueryResponse,
+  FeatureUsageAggregateRow,
+  FeatureUsageLookback,
   IncrementalRefreshStatisticsQueryParams,
   IncrementalWithNoOutputQueryResponse,
   InformationSchema,
@@ -362,4 +364,14 @@ export interface SourceIntegrationInterface<
   ): Promise<ExternalQueryStatus>;
   getFeatureUsageGraphQuery?(params: FeatureUsageGraphQueryParams): string;
   runFeatureUsageGraphQuery?(query: string): Promise<FeatureUsageResultRow[]>;
+  /**
+   * The old usage sparkline's query, on the Managed Warehouse only.
+   * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+   * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+   * org.
+   */
+  getFeatureUsage?(
+    feature: string,
+    lookback: FeatureUsageLookback,
+  ): Promise<{ start: number; rows: FeatureUsageAggregateRow[] }>;
 }
