@@ -224,12 +224,14 @@ const HistoryTable: FC<{
   id?: string;
   /** Off inside a modal, whose title already names it. */
   showHeading?: boolean;
+  maxHeight?: string;
 }> = ({
   id,
   type,
   showName = false,
   showType = false,
   showHeading = false,
+  maxHeight,
 }) => {
   const { apiCall } = useAuth();
   const [cursor, setCursor] = useState<string | null>(null);
@@ -377,7 +379,7 @@ const HistoryTable: FC<{
           </UiButton>
         </Flex>
       </Flex>
-      <Table variant="list" scrollX>
+      <Table variant="list" scrollX maxHeight={maxHeight}>
         <TableHeader>
           <TableRow>
             <TableColumnHeader>Date</TableColumnHeader>

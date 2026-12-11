@@ -685,7 +685,7 @@ export const AuthProvider: React.FC<{
         // No way out but signing back in.
         close={() => {}}
         closeCta={null}
-        header="You've been logged out"
+        header="You've Been Logged Out"
         cta="OK"
         submit={async () => {
           await redirectWithTimeout(window.location.href);

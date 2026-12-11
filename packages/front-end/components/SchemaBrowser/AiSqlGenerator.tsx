@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { BsStars } from "react-icons/bs";
@@ -131,6 +131,7 @@ export default function AiSqlGenerator({
     setIsOpen(!isOpen);
   };
 
+  const anchorRef = useRef<HTMLDivElement>(null);
   const button = (
     <Button
       size="sm"
@@ -151,8 +152,14 @@ export default function AiSqlGenerator({
       open={isOpen}
       onOpenChange={setIsOpen}
       anchorOnly
+      // The button toggles the prompt itself, so a press on it isn't "outside".
+      onInteractOutside={(e) => {
+        if (e.target instanceof Node && anchorRef.current?.contains(e.target)) {
+          e.preventDefault();
+        }
+      }}
       trigger={
-        <Box display="inline-block">
+        <Box display="inline-block" ref={anchorRef}>
           <Tooltip
             body={
               aiEnabled ? (

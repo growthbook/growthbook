@@ -28,6 +28,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
@@ -336,7 +337,10 @@ export default function QaOverridesTable({
           <TableColumnHeader>Variation</TableColumnHeader>
           <TableColumnHeader style={{ width: 124 }}>Status</TableColumnHeader>
           {showActions && (
-            <TableColumnHeader aria-label="Actions" style={{ width: 44 }} />
+            <TableColumnHeader
+              aria-label="Actions"
+              style={{ width: ROW_MENU_COLUMN_WIDTH }}
+            />
           )}
         </TableRow>
       </TableHeader>

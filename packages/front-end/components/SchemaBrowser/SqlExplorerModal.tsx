@@ -14,10 +14,9 @@ import {
   QueryExecutionResult,
 } from "shared/validators";
 import { computeAIUsageData } from "shared/ai";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { getValidDate } from "shared/dates";
 import { isReadOnlySQL, SQL_ROW_LIMIT } from "shared/sql";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
@@ -1023,14 +1022,11 @@ export default function SqlExplorerModal({
                                       </Tooltip>
                                       <DropdownMenu
                                         trigger={
-                                          <IconButton
-                                            variant="ghost"
-                                            color="gray"
-                                            radius="full"
-                                            size="3"
-                                          >
-                                            <BsThreeDotsVertical size={16} />
-                                          </IconButton>
+                                          <MoreMenuTrigger
+                                            type="button"
+                                            size="lg"
+                                            label="Query actions"
+                                          />
                                         }
                                       >
                                         <DropdownMenuItem

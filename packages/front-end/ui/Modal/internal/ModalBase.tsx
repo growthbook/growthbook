@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Button from "@/ui/Button";
 import Modal, { Size, TrackingEventModalProps } from "@/ui/Modal";
 import Tooltip from "@/ui/Tooltip";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import ModalForm, { useModalForm } from "../ModalForm";
 
 export type CtaColor = "red" | "violet";
@@ -17,6 +18,12 @@ export const focusFirstField: NonNullable<
 > = (e) => {
   const content = e.currentTarget as HTMLElement;
   e.preventDefault();
+  // On a phone the modal is a sheet: focusing a field would raise the
+  // keyboard over it.
+  if (window.matchMedia(PHONE_QUERY).matches) {
+    content.focus({ preventScroll: true });
+    return;
+  }
   const fields = content.querySelectorAll<HTMLElement>(
     "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([disabled]), textarea:not([disabled]), [contenteditable='true']",
   );

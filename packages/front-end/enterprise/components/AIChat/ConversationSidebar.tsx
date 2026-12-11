@@ -147,7 +147,7 @@ export default function ConversationSidebar({
                 No chats yet
               </Text>
               <Text size="sm" color="text-low" align="center">
-                Start a new conversation to explore data.
+                Start a new conversation to explore data
               </Text>
             </Flex>
           ) : (
@@ -232,7 +232,7 @@ export default function ConversationSidebar({
                       <Button
                         variant="ghost"
                         size="sm"
-                        title="Delete conversation"
+                        aria-label="Delete conversation"
                         stopPropagation
                         onClick={() => setConfirmDeleteId(conv.conversationId)}
                       >

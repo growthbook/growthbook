@@ -19,6 +19,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
@@ -140,7 +141,7 @@ export default function ExperimentReportsList({
             <SortableTableColumnHeader field="owner">
               By
             </SortableTableColumnHeader>
-            <TableColumnHeader style={{ width: 50 }} />
+            <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
           </TableRow>
         </TableHeader>
         <TableBody>

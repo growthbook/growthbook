@@ -12,6 +12,8 @@
   // page's app header.
   --page-top-offset: 0px;
   --page-sticky-top: 0px;
+  // The modal body is the only scroller: tables don't cap their own height.
+  --table-max-height: none;
   label:not(:global(.rt-Text)) {
     color: var(--text-color-main);
     font-weight: var(--font-weight-bold);

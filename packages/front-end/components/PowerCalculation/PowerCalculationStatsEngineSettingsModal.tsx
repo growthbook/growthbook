@@ -147,7 +147,7 @@ export default function PowerCalculationStatsEngineSettingsModal({
               <Field
                 label="P-value threshold"
                 type="number"
-                step="0.001"
+                step="any"
                 max="0.5"
                 min="0.001"
                 containerStyle={{ marginBottom: 0 }}

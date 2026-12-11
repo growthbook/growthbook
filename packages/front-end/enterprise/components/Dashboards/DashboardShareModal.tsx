@@ -185,7 +185,7 @@ export default function DashboardShareModal({
       size="lg"
       trackingEventModalType="product-analytics-dashboard-share"
       header="Update Dashboard Access Settings"
-      subheader="Share product analytics dashboards with other members of your organization, and control edit access."
+      subheader="Share product analytics dashboards with other members of your organization, and control edit access"
       close={onClose}
       closeCta="Close"
       secondaryAction={shareLinkButton}

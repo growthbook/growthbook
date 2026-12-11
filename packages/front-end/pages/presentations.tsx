@@ -238,7 +238,7 @@ const PresentationPage = (): React.ReactElement => {
         <ModalStandard
           trackingEventModalType=""
           open={true}
-          header="Sharable link"
+          header="Shareable Link"
           close={() => setSharableLink("")}
           closeCta="Close"
           size="md"
