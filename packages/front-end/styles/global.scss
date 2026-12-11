@@ -4285,3 +4285,9 @@ input:disabled {
   animation-duration: 450ms;
   animation-timing-function: ease-in-out;
 }
+
+// A drag handle (dnd-kit's sortable attributes) keeps the touch for its drag;
+// otherwise a phone scrolls the page instead and cancels the drag.
+[aria-roledescription="sortable"] {
+  touch-action: none;
+}
