@@ -218,5 +218,34 @@ describe("ExperimentModel", () => {
         overridePrecomputedUnitDimensions: true,
       });
     });
+
+    it("clears the unit dimensions when the override is turned off", async () => {
+      const stored = {
+        ...experiment,
+        id: "exp_override",
+        type: "holdout" as const,
+        precomputedUnitDimensionIds: ["dim_a"],
+        overridePrecomputedUnitDimensions: true,
+      };
+      await ExperimentModel.collection.insertOne({ ...stored });
+
+      await updateExperiment({
+        context: {
+          org: { id: stored.organization },
+          models: { projects: { getById: async () => null } },
+        } as unknown as ReqContext,
+        experiment: stored,
+        changes: { overridePrecomputedUnitDimensions: false },
+        bypassWebhooks: true,
+      });
+
+      const raw = await ExperimentModel.collection.findOne({
+        id: "exp_override",
+      });
+      expect(raw).toMatchObject({
+        precomputedUnitDimensionIds: [],
+        overridePrecomputedUnitDimensions: false,
+      });
+    });
   });
 });

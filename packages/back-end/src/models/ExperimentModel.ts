@@ -1179,6 +1179,11 @@ export async function updateExperiment({
             !!experiment.overridePrecomputedUnitDimensions,
         }
       : {}),
+    // The list only applies while the override is on, so turning it off
+    // clears it rather than keeping one that would come back unchecked
+    ...(changes.overridePrecomputedUnitDimensions === false
+      ? { precomputedUnitDimensionIds: [] }
+      : {}),
     dateUpdated: new Date(),
   };
   if (allChanges.name === "")
