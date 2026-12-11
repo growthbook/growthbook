@@ -1,6 +1,5 @@
 import { createPrivateKey, X509Certificate } from "crypto";
 import { readFile, stat } from "fs/promises";
-import { subDays } from "date-fns";
 import {
   ClickHouseClient,
   ClickHouseClientConfigOptions,
@@ -16,7 +15,6 @@ import {
 } from "@clickhouse/client";
 import {
   ExternalIdCallback,
-  FeatureEvalDiagnosticsQueryParams,
   FeatureUsageAggregateRow,
   FeatureUsageLookback,
   QueryResponse,
@@ -409,31 +407,12 @@ export default class ClickHouse extends SqlIntegration {
     return `table_schema IN ('${this.params.database}')${extraWhere}`;
   }
 
-  getFeatureEvalDiagnosticsQuery(
-    params: FeatureEvalDiagnosticsQueryParams,
-  ): string {
-    if (this.datasource.type === "growthbook_clickhouse") {
-      const featureKey = this.getSqlDialect().escapeStringLiteral(
-        params.feature,
-      );
-      const oneWeekAgo = subDays(new Date(), 7);
-      return `SELECT
-        timestamp,
-        feature AS feature_key,
-        environment,
-        value,
-        source,
-        ruleId,
-        variationId
-      FROM feature_usage
-      WHERE feature = '${featureKey}'
-        AND timestamp >= ${this.getSqlDialect().toTimestamp(oneWeekAgo)}
-      ORDER BY timestamp DESC
-      LIMIT 100`;
-    }
-    return super.getFeatureEvalDiagnosticsQuery(params);
-  }
-
+  /**
+   * The old usage sparkline's query.
+   * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+   * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+   * org.
+   */
   async getFeatureUsage(
     feature: string,
     lookback: FeatureUsageLookback,

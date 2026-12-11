@@ -338,6 +338,8 @@ export interface OrganizationSettings {
   // base configs allow child configs / feature rules to add extra keys unless
   // a config explicitly opts out via its own `extensible` flag.
   configsExtensibleByDefault?: boolean;
+  /** Shows Feature Diagnostics' evaluations visualizations. Unset means on. */
+  enableFeatureDiagnostics?: boolean;
   // Default value of the per-config "experiment guard" for newly created configs.
   // The guard soft-blocks publishing a config whose value is served to a running
   // experiment. Seeded onto each config at creation (a concrete per-config flag),
@@ -615,6 +617,15 @@ export type GetOrganizationResponse = {
   // The new-app-shell flag for this org, evaluated here so the app knows
   // which shell to render as soon as the org loads.
   newAppShell: boolean;
+  // Feature Diagnostics for this org: `available` is the cloud feature flag
+  // (always true on self-hosted), `enabled` also needs the org setting. The
+  // server's cache times are in minutes, for the Data Source page's select.
+  featureDiagnostics: {
+    available: boolean;
+    enabled: boolean;
+    defaultCacheMinutes: number;
+    minCacheMinutes: number;
+  };
   // Resolved dictation model, null when unavailable. Hides the mic button.
   sttModel: STTModel | null;
 };

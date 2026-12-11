@@ -1,0 +1,51 @@
+.ghostBar {
+  background: var(--gray-a4);
+  border-radius: 2px 2px 0 0;
+}
+
+.setupCard {
+  max-width: 460px;
+  text-align: center;
+  background: var(--color-panel-solid);
+  border-radius: var(--radius-3);
+  box-shadow: var(--shadow-3);
+}
+
+.swatch {
+  border-radius: 2px;
+}
+
+.legendItem {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--font-size-2);
+  color: var(--color-text-mid);
+  border-radius: var(--radius-1);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+  }
+}
+
+.ruleChart {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 6px;
+  border-radius: var(--radius-2);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+  }
+}
+
+.popoverFooter {
+  border-top: 1px solid var(--gray-a5);
+}

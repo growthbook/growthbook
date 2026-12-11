@@ -661,6 +661,8 @@ export type UserExperimentExposuresQueryParams = {
 
 export type FeatureEvalDiagnosticsQueryParams = {
   feature: string;
+  /** Only evaluations in these environments; empty means all. */
+  environments?: string[];
 };
 
 export type PastExperimentParams = {
@@ -1134,6 +1136,11 @@ export interface InsertFeatureUsageProps {
   variationId: string;
 }
 
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export interface FeatureUsageAggregateRow {
   timestamp: Date;
   environment: string;
@@ -1144,6 +1151,11 @@ export interface FeatureUsageAggregateRow {
   variationId: string;
   evaluations: number;
 }
+/**
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export type FeatureUsageLookback = "15minute" | "hour" | "day" | "week";
 
 // One metric and every analysis requested on it. The metric's numerator

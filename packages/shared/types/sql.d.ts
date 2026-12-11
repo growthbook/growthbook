@@ -70,7 +70,13 @@ export type SQLVars = {
 // SQL formatter dialect type - uses sql-formatter's SqlLanguage, plus "" for no formatting
 export type FormatDialect = SqlLanguage | "";
 
-export type DateTruncGranularity = "hour" | "day" | "week" | "month" | "year";
+export type DateTruncGranularity =
+  | "minute"
+  | "hour"
+  | "day"
+  | "week"
+  | "month"
+  | "year";
 
 // The character a dialect uses to quote identifiers (column/table names).
 // Standard SQL (Postgres, Snowflake, Redshift, Athena, Databricks, ...) uses
@@ -126,10 +132,7 @@ export interface SqlDialect {
   evalBoolean: (col: string, value: boolean) => string;
   // Start of the bucket `column` falls in. Weeks start on Monday in every
   // dialect, so date buckets line up across warehouses.
-  dateTrunc: (
-    column: string,
-    granularity: "hour" | "day" | "week" | "month" | "year",
-  ) => string;
+  dateTrunc: (column: string, granularity: DateTruncGranularity) => string;
   dateDiff: (startCol: string, endCol: string) => string;
   /**
    * Millisecond difference `endCol - startCol`. Used by funnel SQL for
@@ -154,6 +157,8 @@ export interface SqlDialect {
   castToFloat: (column: string) => string;
   castToString: (column: string) => string;
   castToFilterString?: (column: string) => string;
+  /** Text form of a JSON column, when `castToString` can't convert JSON. */
+  jsonToString?: (column: string) => string;
   lowerString: (column: string) => string;
   castToDate: (column: string) => string;
   /**

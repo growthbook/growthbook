@@ -1,6 +1,5 @@
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
-import { FeatureEvalDiagnosticsQueryResponseRows } from "shared/types/integrations";
 import { isActiveDraftStatus } from "shared/validators";
 import { isRevisionEditLockedBySchedule } from "shared/enterprise";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -10,11 +9,12 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import FeaturesOverview from "@/components/Features/FeaturesOverview";
 import FeaturesStats from "@/components/Features/FeaturesStats";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 import FeatureTest from "@/components/Features/FeatureTest";
 import ReviewAndPublish from "@/components/Reviews/Feature/ReviewAndPublish";
 import { useUser } from "@/services/UserContext";
-import FeatureDiagnostics from "@/components/Features/FeatureDiagnostics";
+import FeatureDiagnostics, {
+  FeatureDiagnosticsResults,
+} from "@/components/Features/FeatureDiagnostics";
 import FeatureValidationTab from "@/components/Features/FeatureValidationTab";
 import CompareRevisionsModal from "@/components/Reviews/Feature/CompareRevisionsModal";
 import { useFeaturePageData } from "@/hooks/useFeaturePageData";
@@ -29,6 +29,7 @@ import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusB
 import { getRevisionStatus } from "@/services/revisionStatus";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 
 const featureTabs = [
   "overview",
@@ -46,9 +47,8 @@ export default function FeaturePage() {
   const { fid } = router.query;
   const permissionsUtil = usePermissionsUtil();
   const [compareRevisionsOpen, setCompareRevisionsOpen] = useState(false);
-  const [diagnosticsResults, setDiagnosticsResults] = useState<Array<
-    FeatureEvalDiagnosticsQueryResponseRows[number] & { id: string }
-  > | null>(null);
+  const [diagnosticsResults, setDiagnosticsResults] =
+    useState<FeatureDiagnosticsResults | null>(null);
 
   // Clean state when feature id changes
   useEffect(() => {
@@ -318,8 +318,8 @@ export default function FeaturePage() {
             {tab === "diagnostics" && (
               <FeatureDiagnostics
                 feature={feature}
-                results={diagnosticsResults}
-                setResults={setDiagnosticsResults}
+                savedResults={diagnosticsResults}
+                setSavedResults={setDiagnosticsResults}
               />
             )}
 

@@ -43,7 +43,7 @@ function BranchesField() {
 }
 
 export default function FeatureSettings() {
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, featureDiagnostics } = useUser();
   const environments = useEnvironments();
   const form = useFormContext();
 
@@ -228,6 +228,29 @@ export default function FeatureSettings() {
           </Box>
         </SettingsField>
       </SettingsGroup>
+
+      {featureDiagnostics?.available ? (
+        <SettingsGroup
+          id="ff-diagnostics"
+          title="Feature Diagnostics"
+          description="Evaluation counts from each Data Source's feature usage query."
+          keywords="feature diagnostics evaluations usage graph live refresh cache"
+        >
+          <UnsavedMark name="enableFeatureDiagnostics">
+            <Checkbox
+              id="toggle-enableFeatureDiagnostics"
+              label="Show evaluations on Feature Flags"
+              description="Each Feature Flag's Overview shows how often it was evaluated, by value and rule. Viewing it runs the Data Source's feature usage query, and results are saved for the Data Source's cache time."
+              value={!!form.watch("enableFeatureDiagnostics")}
+              setValue={(value) =>
+                form.setValue("enableFeatureDiagnostics", value, {
+                  shouldDirty: true,
+                })
+              }
+            />
+          </UnsavedMark>
+        </SettingsGroup>
+      ) : null}
 
       <SettingsGroup
         id="ff-configs"

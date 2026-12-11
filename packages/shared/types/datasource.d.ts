@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   exposureQueryColumnMappingValidator,
+  featureUsageQueryColumnMappingValidator,
   schemaFormatValidator,
 } from "shared/validators";
 import { AthenaConnectionParams } from "./integrations/athena";
@@ -209,6 +210,14 @@ export type ExposureQueryColumnMapping = z.infer<
   typeof exposureQueryColumnMappingValidator
 >;
 
+/**
+ * The columns a feature usage query's standard columns read from, for queries
+ * that don't alias them to the standard names.
+ */
+export type FeatureUsageQueryColumnMapping = z.infer<
+  typeof featureUsageQueryColumnMappingValidator
+>;
+
 export interface FeatureUsageQuery {
   id: string;
   query: string;
@@ -216,6 +225,26 @@ export interface FeatureUsageQuery {
   error?: string;
   /** Set to "api" for queries auto-created by Event Forwarder. */
   managedBy?: "" | "api";
+  /** Identifier types the query returns a column for. */
+  userIdTypes?: string[];
+  columnMapping?: FeatureUsageQueryColumnMapping;
+  /**
+   * Columns the query returned when it was last tested in the editor, so the
+   * column mapping can be edited without re-running the query.
+   */
+  columns?: Pick<DetectedColumn, "column" | "datatype">[];
+  /**
+   * Offers a past hour graph of the flag's evaluations that refreshes every
+   * few seconds. Off by default, since each refresh queries the warehouse.
+   */
+  liveRefresh?: boolean;
+  /**
+   * How long a Feature Flag's evaluations result is reused before the query
+   * runs again, in minutes. 0 means results aren't saved. Unset uses the
+   * server default (`FEATURE_DIAGNOSTICS_CACHE_MINUTES`). Doesn't apply to the
+   * live past hour range.
+   */
+  cacheMinutes?: number;
 }
 
 export interface UserIdType {
@@ -434,6 +463,11 @@ interface DataSourceBase {
   dateUpdated: Date | null;
   params: string;
   projects?: string[];
+  /**
+   * Environments this Data Source holds data for; empty means any. An Event
+   * Forwarder Data Source uses its forwarder's environments instead.
+   */
+  environments?: string[];
   settings: DataSourceSettings;
   type: DataSourceType;
   // Postgres family with a CA cert: true rejects a server cert the CA doesn't

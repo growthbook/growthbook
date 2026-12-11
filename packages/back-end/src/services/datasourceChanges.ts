@@ -41,6 +41,7 @@ import { cancelQueryAndConfirm } from "back-end/src/services/queryCancellation";
 import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
 import { BadRequestError } from "back-end/src/util/errors";
+import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { logger } from "back-end/src/util/logger";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -138,6 +139,27 @@ export async function deleteDataSourceWithChecks(
   }
 }
 
+export function assertKnownEnvironments(
+  context: Context,
+  environments: string[],
+) {
+  const known = new Set(getEnvironmentIdsFromOrg(context.org));
+  const unknown = environments.filter((e) => !known.has(e));
+  if (unknown.length) {
+    throw new BadRequestError(`Unknown environments: ${unknown.join(", ")}.`);
+  }
+}
+
+/** Each Event Forwarder's environments, by Data Source id. */
+export async function getForwarderEnvironmentsByDataSource(
+  context: Context,
+): Promise<Map<string, string[]>> {
+  // Environments aren't sensitive, like the forwarder's region
+  const configs =
+    await context.models.eventForwarderConfigs.getAllBypassingReadPermissions();
+  return new Map(configs.map((c) => [c.datasourceId, c.environments ?? []]));
+}
+
 export type DataSourceChanges = {
   name?: string;
   description?: string;
@@ -145,6 +167,7 @@ export type DataSourceChanges = {
   params?: Partial<DataSourceParams>;
   settings?: DataSourceSettings;
   projects?: string[];
+  environments?: string[];
   eventForwarderConfig?: EventForwarderConfigDraft | null;
 };
 
@@ -238,7 +261,8 @@ export async function updateDataSourceWithChecks(
   datasource: DataSourceInterface,
   changes: DataSourceChanges,
 ) {
-  const { name, type, params, projects, eventForwarderConfig } = changes;
+  const { name, type, params, projects, environments, eventForwarderConfig } =
+    changes;
   const clientSettings =
     changes.settings &&
     keepManagedWarehouseMigrationSettings(datasource, changes.settings);
@@ -283,6 +307,30 @@ export async function updateDataSourceWithChecks(
       "The managed warehouse's connection settings can't be changed.",
     );
   }
+  // Kept for the Data Source itself; one with a forwarder reads the forwarder's
+  let environmentsUpdate = environments;
+  if (environments) {
+    const forwarder =
+      await context.models.eventForwarderConfigs.getByDatasourceId(
+        datasource.id,
+      );
+    if (forwarder) {
+      // A REST client may send back what it read, which is the forwarder's list
+      const current = new Set(forwarder.environments ?? []);
+      const sent = new Set(environments);
+      if (
+        current.size !== sent.size ||
+        [...sent].some((e) => !current.has(e))
+      ) {
+        throw new BadRequestError(
+          "This Data Source's environments come from its Event Forwarder. Change them in the Event Forwarder settings.",
+        );
+      }
+      environmentsUpdate = undefined;
+    } else {
+      assertKnownEnvironments(context, environments);
+    }
+  }
   if (eventForwarderConfig === null) {
     throw new BadRequestError(
       "Cannot remove an Event Forwarder via datasource update. Use DELETE /datasource/:id/event-forwarder instead.",
@@ -294,6 +342,9 @@ export async function updateDataSourceWithChecks(
   if ("description" in changes) updates.description = changes.description;
   if (settings) updates.settings = settings;
   if (projects) updates.projects = projects;
+  if (environmentsUpdate) {
+    updates.environments = [...new Set(environmentsUpdate)];
+  }
 
   // The stored type, since REST updates don't send one
   if (

@@ -26,6 +26,7 @@ export const mysqlDialect: SqlDialect = {
     }(${col}, INTERVAL ${amount} ${unit.toUpperCase()})`,
   dateTrunc: (col: string, granularity: DateTruncGranularity = "day") => {
     const formatMap: Record<DateTruncGranularity, string> = {
+      minute: `DATE_FORMAT(${col}, '%Y-%m-%d %H:%i:00')`,
       hour: `DATE_FORMAT(${col}, '%Y-%m-%d %H:00:00')`,
       day: `DATE(${col})`,
       week: `DATE(DATE_SUB(${col}, INTERVAL WEEKDAY(${col}) DAY))`,

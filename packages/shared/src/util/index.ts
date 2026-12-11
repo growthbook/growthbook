@@ -39,6 +39,8 @@ import {
 export * from "./strings";
 export * from "./units-query-settings";
 export * from "./exposure-queries";
+export * from "./feature-usage-queries";
+export * from "./feature-usage-datasources";
 export * from "./ramp-monitoring";
 export * from "./event-forwarder-destination";
 export * from "./event-forwarder-warehouse-region";

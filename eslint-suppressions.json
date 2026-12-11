@@ -1049,9 +1049,6 @@
   },
   "packages/front-end/components/Features/FeatureDiagnostics.tsx": {
     "no-restricted-syntax": {
-      "count": 2
-    },
-    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -2361,14 +2358,6 @@
   },
   "packages/front-end/components/Settings/EditDataSource/FeatureEvaluationQueries/FeatureEvaluationQueries.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Settings/EditDataSource/FeatureEvaluationQueries/FeatureEvaluationQueryModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/incompatible-library": {
       "count": 1
     }
   },

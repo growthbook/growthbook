@@ -20,7 +20,6 @@ import Badge from "@/ui/Badge";
 import RuleEnvScopeBadges from "@/components/Features/RuleEnvScopeBadges";
 import RuleCard, {
   RuleCardSideColor,
-  RuleEditButton,
   ruleHeaderRowClass,
   RuleIdLine,
   ruleRowMenuClass,
@@ -190,10 +189,6 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                   />
                 )}
 
-                {/* Shown on hover, as the menu is. */}
-                {canEdit && !isLocked && !isDeleted ? (
-                  <RuleEditButton onClick={() => setRuleModal()} />
-                ) : null}
                 {canEdit && lockedBySchedule ? (
                   <LockedRowMenu className={ruleRowMenuClass} />
                 ) : null}
@@ -211,6 +206,16 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                     variant="soft"
                   >
                     <DropdownMenuGroup>
+                      {!isDeleted && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setDropdownOpen(false);
+                            setRuleModal();
+                          }}
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                      )}
                       {isDeleted ? (
                         <DropdownMenuItem
                           onClick={() => {

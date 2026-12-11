@@ -24803,6 +24803,11 @@ paths:
                   type: array
                   items:
                     type: string
+                environments:
+                  description: Leave out for any environment
+                  type: array
+                  items:
+                    type: string
                 connection:
                   oneOf:
                     - title: Postgres Connection
@@ -25103,6 +25108,14 @@ paths:
                   type: string
                   maxLength: 10000
                 projectIds:
+                  type: array
+                  items:
+                    type: string
+                environments:
+                  description: >-
+                    Replaces the list; send `[]` for any environment. Not
+                    accepted for an Event Forwarder Data Source, whose
+                    environments are set on the forwarder.
                   type: array
                   items:
                     type: string
@@ -79468,6 +79481,14 @@ components:
           type: array
           items:
             type: string
+        environments:
+          type: array
+          items:
+            type: string
+          description: >-
+            Environments this Data Source holds data for; empty means any. An
+            Event Forwarder Data Source uses its forwarder's environments
+            instead.
         eventTracker:
           type: string
         identifierTypes:
@@ -79555,6 +79576,87 @@ components:
               - dimensionColumns
               - projects
             additionalProperties: false
+        featureUsageQueries:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              description:
+                type: string
+                maxLength: 10000
+              sql:
+                type: string
+              identifierTypes:
+                type: array
+                items:
+                  type: string
+                description: Identifier types the query returns a column for
+              columnMapping:
+                description: >-
+                  The column `sql` returns for each role, where it isn't the
+                  standard name (`timestamp`, `feature_key`, `environment`,
+                  `value`, `rule_id`, `variation_id`, `source`, or the
+                  identifier type's own name). An identifier can be a field
+                  inside a JSON column, like `attributes.customerId`. Roles not
+                  listed use the standard name.
+                type: object
+                properties:
+                  timestampColumn:
+                    type: string
+                  featureKeyColumn:
+                    type: string
+                  environmentColumn:
+                    type: string
+                  valueColumn:
+                    type: string
+                  ruleIdColumn:
+                    type: string
+                  variationIdColumn:
+                    type: string
+                  sourceColumn:
+                    type: string
+                  attributesColumn:
+                    description: JSON column holding the attributes the SDK sent
+                    type: string
+                  userIdColumns:
+                    description: Column for each identifier type, keyed by type
+                    type: object
+                    propertyNames:
+                      type: string
+                    additionalProperties:
+                      type: string
+                additionalProperties: false
+              managed:
+                type: boolean
+                description: >-
+                  Generated and kept up to date by GrowthBook, for example by
+                  the Event Forwarder
+              liveRefresh:
+                description: >-
+                  Offers a past hour graph of evaluations that refreshes every
+                  few seconds
+                type: boolean
+              cacheMinutes:
+                description: >-
+                  How long a Feature Flag's evaluations are reused before the
+                  query runs again, in minutes. 0 means they aren't saved. Unset
+                  uses the server default.
+                type: integer
+                minimum: 0
+              error:
+                type: string
+            required:
+              - id
+              - description
+              - sql
+              - identifierTypes
+              - managed
+            additionalProperties: false
+          description: >-
+            Queries Feature Diagnostics reads flag evaluations from. Diagnostics
+            uses the first one, or the managed one if there is one.
         identifierJoinQueries:
           type: array
           items:
@@ -79640,9 +79742,11 @@ components:
         - name
         - description
         - projectIds
+        - environments
         - eventTracker
         - identifierTypes
         - assignmentQueries
+        - featureUsageQueries
         - identifierJoinQueries
       additionalProperties: false
     PostgresConnection:

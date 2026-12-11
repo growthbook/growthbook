@@ -1,5 +1,6 @@
-import { getValidDate } from "shared/dates";
+import { getValidDate, parseWarehouseDate } from "shared/dates";
 import {
+  getActiveFeatureUsageQuery,
   getExposureQueryExperimentIdColumn,
   getExposureQueryIdentifierColumn,
   getExposureQueryTimestampColumn,
@@ -134,6 +135,8 @@ import {
 } from "shared/types/fact-table";
 import {
   ExplorationConfig,
+  FEATURE_USAGE_OTHER_VALUE,
+  FeatureUsageResultRow,
   ResolvedExplorationPopulation,
 } from "shared/validators";
 import {
@@ -210,7 +213,14 @@ import { getExperimentResultsQuery } from "back-end/src/integrations/sql/queries
 import { getExperimentUnitsQuery as buildExperimentUnitsQuerySql } from "back-end/src/integrations/sql/queries/experiment-units-query";
 import { getFactMetricCTE } from "back-end/src/integrations/sql/ctes/fact-metric-cte";
 import { getExperimentExposuresQuery as getExperimentExposuresQueryFromSql } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
-import { getFeatureEvalDiagnosticsQuery as getFeatureEvalDiagnosticsQueryFromSql } from "back-end/src/integrations/sql/queries/feature-eval-diagnostics-query";
+import {
+  getFeatureEvalDiagnosticsQuery as getFeatureEvalDiagnosticsQueryFromSql,
+  shapeFeatureEvalDiagnosticsRows,
+} from "back-end/src/integrations/sql/queries/feature-eval-diagnostics-query";
+import {
+  FeatureUsageGraphQueryParams,
+  getFeatureUsageGraphQuery as getFeatureUsageGraphQueryFromSql,
+} from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import { getFilterColumnsClause } from "back-end/src/integrations/sql/clauses/filter-columns-clause";
 import { getFreeFormQuery } from "back-end/src/integrations/sql/queries/free-form-query";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
@@ -1332,6 +1342,46 @@ export default abstract class SqlIntegration
     );
   }
 
+  getFeatureUsageGraphQuery(params: FeatureUsageGraphQueryParams): string {
+    return getFeatureUsageGraphQueryFromSql(
+      this.getSqlDialect(),
+      this.datasource,
+      params,
+    );
+  }
+
+  public async runFeatureUsageGraphQuery(
+    query: string,
+  ): Promise<FeatureUsageResultRow[]> {
+    const { rows } = await this.runQuery(query, undefined, {
+      queryType: "featureUsageGraph",
+    });
+    return rows.flatMap((row) => {
+      const t = parseWarehouseDate(row.t);
+      // A timestamp the warehouse returns in a form that can't be read
+      if (isNaN(t.getTime())) return [];
+      return [
+        {
+          t: t.toISOString(),
+          // An empty string means the column isn't mapped or was empty
+          ...(row.environment ? { environment: String(row.environment) } : {}),
+          value:
+            Number(row.is_other) === 1
+              ? FEATURE_USAGE_OTHER_VALUE
+              : row.value === null || row.value === undefined
+                ? ""
+                : typeof row.value === "object"
+                  ? JSON.stringify(row.value)
+                  : String(row.value),
+          // An empty string means the column isn't mapped or was empty
+          ...(row.source ? { source: String(row.source) } : {}),
+          ...(row.rule_id ? { ruleId: String(row.rule_id) } : {}),
+          evaluations: Number(row.evaluations) || 0,
+        },
+      ];
+    });
+  }
+
   public async runUserExperimentExposuresQuery(
     query: string,
   ): Promise<UserExperimentExposuresQueryResponse> {
@@ -1367,13 +1417,12 @@ export default abstract class SqlIntegration
     const truncated = rows.length === SQL_ROW_LIMIT;
 
     return {
-      rows: rows.map((row) => {
-        return {
-          timestamp: row.timestamp,
-          feature_key: row.feature_key,
-          ...row,
-        };
-      }),
+      rows: shapeFeatureEvalDiagnosticsRows(
+        rows,
+        getActiveFeatureUsageQuery(
+          this.datasource.settings?.queries?.featureUsage,
+        ),
+      ),
       statistics,
       truncated,
     };

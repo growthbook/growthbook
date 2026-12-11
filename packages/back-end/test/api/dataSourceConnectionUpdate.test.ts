@@ -74,6 +74,9 @@ function update(
         throw new PermissionError("You do not have access");
       },
     },
+    models: {
+      eventForwarderConfigs: { getAllBypassingReadPermissions: async () => [] },
+    },
   };
   return runApiHandler(
     { params: { id: "ds_1" }, query: {}, body, context } as never,

@@ -1,0 +1,248 @@
+import { createContext, ReactNode, useContext, useMemo, useState } from "react";
+import { FeatureInterface } from "shared/types/feature";
+import { FeatureRevisionInterface } from "shared/types/feature-revision";
+import {
+  DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
+  FeatureUsageLiveRefresh,
+  FeatureUsageRange,
+  featureUsageRanges,
+  FeatureUsageGraphResult,
+  FeatureUsageResultRow,
+} from "shared/validators";
+import {
+  featureUsageQueryReturnsColumn,
+  getActiveFeatureUsageQuery,
+  isManagedWarehouseAwaitingProvisioning,
+  stemRuleId,
+} from "shared/util";
+import useApi from "@/hooks/useApi";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
+import usePageAttention from "@/hooks/usePageAttention";
+import { useUser } from "@/services/UserContext";
+import useFeatureUsageSource from "./useFeatureUsageSource";
+
+export type ChartType = "bar" | "area";
+
+/** What the evaluations are stacked by. */
+export type Breakdown = "value" | "source" | "rule";
+
+export type FeatureUsageResponse = {
+  result: FeatureUsageGraphResult | null;
+  error?: string;
+  liveRefresh: FeatureUsageLiveRefresh;
+};
+
+/** The rule ID the SDK sends when the default value is served. */
+export const DEFAULT_RULE_ID = "$default";
+
+// Value sources the SDKs send, as the rule list names them
+const SOURCE_LABELS: Record<string, string> = {
+  defaultValue: "Default value",
+  force: "Force",
+  rollout: "Rollout",
+  experiment: "Experiment",
+  override: "Override",
+  prerequisite: "Prerequisite",
+  cyclicPrerequisite: "Cyclic prerequisite",
+  unknownFeature: "Unknown feature",
+};
+
+export function getSourceLabel(source: string) {
+  return SOURCE_LABELS[source] ?? (source || "Unknown");
+}
+
+/**
+ * Labels for the rules still on the flag, keyed by the rule ID the SDK sends
+ * (the stem, without an environment suffix), like the old usage graph.
+ */
+function getRuleLabels(
+  revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
+  hasHoldout: boolean,
+): Map<string, string> {
+  const labels = new Map<string, string>([[DEFAULT_RULE_ID, "Default value"]]);
+  const rules = Array.isArray(revision?.rules) ? revision.rules : [];
+  // A holdout takes rule slot #1, as in Rule.tsx. The revision only carries a
+  // holdout it changed, so the feature says whether there is one.
+  const offset = hasHoldout ? 2 : 1;
+  rules.forEach((rule, i) => {
+    if (!rule.id) return;
+    const stem = stemRuleId(rule.id);
+    if (!labels.has(stem)) {
+      labels.set(stem, rule.description?.trim() || `Rule #${i + offset}`);
+    }
+  });
+  return labels;
+}
+
+/** The key a row is stacked under for a breakdown. */
+export function getBreakdownKey(
+  row: FeatureUsageResultRow,
+  breakdown: Breakdown,
+): string {
+  if (breakdown === "source") return row.source ?? "";
+  if (breakdown === "rule") {
+    // Some SDKs (Java) send no rule ID when the default value is served
+    if (!row.ruleId && row.source === "defaultValue") return DEFAULT_RULE_ID;
+    return stemRuleId(row.ruleId ?? "");
+  }
+  return row.value;
+}
+
+function useFeatureUsageGraphState(
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">,
+  revision: Pick<FeatureRevisionInterface, "rules"> | undefined,
+) {
+  const source = useFeatureUsageSource(feature);
+  const { datasource, environments } = source;
+  const [pickedRange, setRange] = useLocalStorage<FeatureUsageRange>(
+    "evaluations-graph-range",
+    "30d",
+  );
+  const [chartType, setChartType] = useLocalStorage<ChartType>(
+    "evaluations-graph-chart-type",
+    "bar",
+  );
+
+  const activeQuery = datasource
+    ? getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
+    : undefined;
+  // The past hour is only offered when the query has live refresh on
+  const ranges = featureUsageRanges.filter(
+    (r) => r !== "1h" || !!activeQuery?.liveRefresh,
+  );
+  const range = ranges.includes(pickedRange) ? pickedRange : "30d";
+  const attention = usePageAttention();
+  const breakdowns: Breakdown[] = [
+    "value",
+    ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "source")
+      ? (["source"] as const)
+      : []),
+    ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "rule_id")
+      ? (["rule"] as const)
+      : []),
+  ];
+  // Like the old usage graph: booleans by value, other types by value source,
+  // since numbers and JSON have too many values to read as a stack
+  const defaultBreakdown: Breakdown =
+    feature.valueType !== "boolean" && breakdowns.includes("source")
+      ? "source"
+      : "value";
+  const [pickedBreakdown, setBreakdown] = useState<Breakdown | null>(null);
+  const breakdown =
+    pickedBreakdown && breakdowns.includes(pickedBreakdown)
+      ? pickedBreakdown
+      : defaultBreakdown;
+
+  const unavailable = datasource
+    ? isManagedWarehouseAwaitingProvisioning(datasource)
+    : false;
+  const path = useMemo(() => {
+    if (!datasource) return "";
+    const params = new URLSearchParams({
+      datasourceId: datasource.id,
+      range,
+      environments: [...environments].sort().join(","),
+    });
+    return `/feature/${feature.id}/evaluations?${params.toString()}`;
+  }, [feature.id, datasource, range, environments]);
+
+  const { data, error } = useApi<FeatureUsageResponse>(path, {
+    shouldRun: () => !!datasource && !unavailable,
+    // The live range polls at the server's intervals, which also set how long
+    // the server reuses a live result: sooner when there are evaluations,
+    // slower when no one has touched the page for a minute, and not at all
+    // when the tab is hidden or an interval is 0. SWR also refetches when the
+    // window regains focus.
+    refreshInterval: (latest) => {
+      if (range !== "1h" || attention === "away") return 0;
+      const intervals =
+        latest?.liveRefresh ?? DEFAULT_FEATURE_USAGE_LIVE_REFRESH;
+      const active = latest?.result?.rows.length
+        ? intervals.withData
+        : intervals.withoutData;
+      if (!active) return 0;
+      if (attention === "idle") {
+        return intervals.unfocused ? Math.max(active, intervals.unfocused) : 0;
+      }
+      return active;
+    },
+  });
+
+  const ruleLabels = useMemo(
+    () => getRuleLabels(revision, !!feature.holdout),
+    [revision, feature.holdout],
+  );
+
+  return {
+    featureId: feature.id,
+    valueType: feature.valueType,
+    source,
+    ranges,
+    range,
+    setRange,
+    chartType,
+    setChartType,
+    breakdowns,
+    breakdown,
+    setBreakdown,
+    canBreakDownByRule: breakdowns.includes("rule"),
+    ruleLabels,
+    unavailable,
+    data,
+    error,
+  };
+}
+
+export type FeatureUsageGraphState = ReturnType<
+  typeof useFeatureUsageGraphState
+>;
+
+const FeatureUsageGraphContext = createContext<FeatureUsageGraphState | null>(
+  null,
+);
+
+/**
+ * Loads a Feature Flag's evaluation counts once for the Overview tab, so the
+ * Evaluations graph and each rule's chart share the same query and options.
+ * Loads nothing when Feature Diagnostics is off for the org.
+ */
+export function FeatureUsageGraphProvider({
+  feature,
+  revision,
+  children,
+}: {
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  revision?: Pick<FeatureRevisionInterface, "rules">;
+  children: ReactNode;
+}) {
+  const { featureDiagnostics } = useUser();
+  // Without Feature Diagnostics, the graphs read no state and render nothing
+  if (!featureDiagnostics?.enabled) return <>{children}</>;
+  return (
+    <EnabledFeatureUsageGraphProvider feature={feature} revision={revision}>
+      {children}
+    </EnabledFeatureUsageGraphProvider>
+  );
+}
+
+function EnabledFeatureUsageGraphProvider({
+  feature,
+  revision,
+  children,
+}: {
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  revision?: Pick<FeatureRevisionInterface, "rules">;
+  children: ReactNode;
+}) {
+  const state = useFeatureUsageGraphState(feature, revision);
+  return (
+    <FeatureUsageGraphContext.Provider value={state}>
+      {children}
+    </FeatureUsageGraphContext.Provider>
+  );
+}
+
+/** The shared graph state, or null outside the Overview tab. */
+export function useFeatureUsageGraph(): FeatureUsageGraphState | null {
+  return useContext(FeatureUsageGraphContext);
+}

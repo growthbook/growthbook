@@ -7,7 +7,11 @@ import {
   DEFAULT_STICKY_BUCKETING_ON_BY_DEFAULT,
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
-import { stringifyFeatureValue, withIsProduction } from "shared/util";
+import {
+  buildManagedWarehouseFeatureUsageQuery,
+  stringifyFeatureValue,
+  withIsProduction,
+} from "shared/util";
 import { applyDerivedExposureDimensionSettings } from "shared/experiments";
 import { accountFeatures } from "shared/enterprise";
 import {
@@ -303,6 +307,15 @@ export function upgradeDatasourceObject(
     !settings.pipelineSettings.mode
   ) {
     settings.pipelineSettings.mode = "ephemeral";
+  }
+
+  // GrowthBook owns a Managed Warehouse's feature_usage table, so its feature
+  // usage query is built from its settings rather than stored
+  if (datasource.type === "growthbook_clickhouse") {
+    settings.queries = {
+      ...settings.queries,
+      featureUsage: [buildManagedWarehouseFeatureUsageQuery(settings)],
+    };
   }
 
   return datasource;

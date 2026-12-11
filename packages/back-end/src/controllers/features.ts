@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
   canCommentOnRevisionEntity,
@@ -54,6 +55,8 @@ import {
   getFeaturePageDefaultVersion,
   naiveFlattenV1Rules,
   evalDeterministicPrereqValue,
+  getDataSourceEnvironments,
+  isFeatureUsageDataSource,
 } from "shared/util";
 import {
   statusFromStandingVerdicts,
@@ -78,8 +81,8 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  featureUsageRangeValidator,
 } from "shared/validators";
-import { FeatureUsageLookback } from "shared/types/integrations";
 import {
   ContextualBanditRefRule,
   ExperimentRefRule,
@@ -92,6 +95,7 @@ import {
   FeatureUsageData,
   FeatureUsageDataPoint,
 } from "shared/types/feature";
+import { FeatureUsageLookback } from "shared/types/integrations";
 import { FeatureUsageRecords } from "shared/types/realtime";
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import {
@@ -289,9 +293,17 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { ApiReqContext } from "back-end/types/api";
 import { getAllCodeRefsForFeature } from "back-end/src/models/FeatureCodeRefs";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
-import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
+import {
+  getDataSourceById,
+  getGrowthbookDatasource,
+} from "back-end/src/models/DataSourceModel";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import {
+  FeatureUsageGraphResponse,
+  getFeatureUsageGraph,
+  isFeatureDiagnosticsEnabled,
+} from "back-end/src/services/featureUsageGraph";
 import {
   assertCanPublishPendingFeatureDrafts,
   assertValidExperimentPhases,
@@ -309,7 +321,11 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  UnrecoverableApiError,
+  NotFoundError,
+} from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -351,6 +367,7 @@ import {
   NewFeatureInput,
   prepareNewFeature,
 } from "back-end/src/services/featureCreate";
+import { getEventForwarderMetadataForDatasource } from "back-end/src/services/eventForwarder/config";
 import {
   getSavedGroupIdsForFeatureDefinitions,
   loadSavedGroupsWithNested,
@@ -6316,6 +6333,12 @@ export async function getFeatureById(
   });
 }
 
+/**
+ * The old usage sparkline's data, from the Managed Warehouse.
+ * @deprecated The old usage sparkline, replaced by the Evaluations graph when
+ * Feature Diagnostics is on. Remove once Feature Diagnostics is on for every
+ * org.
+ */
 export async function getFeatureUsage(
   req: AuthRequest<null, { id: string }, { lookback?: FeatureUsageLookback }>,
   res: Response<{ status: 200; usage: FeatureUsageData }>,
@@ -6427,6 +6450,68 @@ export async function getFeatureUsage(
     status: 200,
     usage,
   });
+}
+
+const featureUsageQueryValidator = z.object({
+  datasourceId: z.string(),
+  environments: z.string().optional(),
+  range: featureUsageRangeValidator.optional(),
+});
+
+export async function getFeatureEvaluations(
+  req: AuthRequest<null, { id: string }, unknown>,
+  res: Response<{ status: 200 } & FeatureUsageGraphResponse>,
+) {
+  const context = getContextFromReq(req);
+  const query = featureUsageQueryValidator.parse(req.query);
+  if (!isFeatureDiagnosticsEnabled(context.org)) {
+    throw new BadRequestError(
+      "Feature Diagnostics is turned off for this organization.",
+    );
+  }
+
+  const feature = await getFeature(context, req.params.id);
+  if (!feature) {
+    throw new NotFoundError("Could not find Feature Flag");
+  }
+  const datasource = await getDataSourceById(context, query.datasourceId);
+  if (!datasource) {
+    throw new NotFoundError("Could not find Data Source");
+  }
+  if (!isFeatureUsageDataSource(datasource, feature.project)) {
+    throw new BadRequestError(
+      "This Data Source can't show evaluations for this Feature Flag.",
+    );
+  }
+
+  // Only the environments the picker offers are accepted: the Data Source's
+  // own (or its Event Forwarder's), or every environment when it lists none
+  const environments = [
+    ...new Set((query.environments ?? "").split(",").filter(Boolean)),
+  ].sort();
+  const orgEnvironments = getEnvironmentIdsFromOrg(context.org);
+  // The stored Data Source has no Event Forwarder config, whose environments
+  // replace its own list, so it's loaded the way the picker gets it
+  const datasourceEnvironments = getDataSourceEnvironments({
+    ...datasource,
+    eventForwarderConfig: await getEventForwarderMetadataForDatasource(
+      context,
+      datasource,
+    ),
+  }).filter((e) => orgEnvironments.includes(e));
+  const known = new Set(
+    datasourceEnvironments.length ? datasourceEnvironments : orgEnvironments,
+  );
+  const unknown = environments.filter((e) => !known.has(e));
+  if (unknown.length) {
+    throw new BadRequestError(`Unknown environments: ${unknown.join(", ")}.`);
+  }
+
+  const response = await getFeatureUsageGraph(context, feature, datasource, {
+    environments,
+    range: query.range ?? "30d",
+  });
+  res.status(200).json({ status: 200, ...response });
 }
 
 export async function getRealtimeUsage(

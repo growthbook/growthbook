@@ -1,0 +1,187 @@
+import EChartsReact from "echarts-for-react";
+import escape from "lodash/escape";
+import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
+import { cssColorToHex } from "@/components/DataViz/chart-theme";
+import { formatDateByGranularity } from "@/enterprise/components/ProductAnalytics/util";
+import { ChartType, FeatureUsageResponse } from "./FeatureUsageGraphContext";
+import {
+  bucketKey,
+  compactNumber,
+  getBuckets,
+  percent,
+  Series,
+} from "./featureUsageGraphUtil";
+
+// A theme variable's value, read from the Radix root, for the tooltip, which
+// ECharts adds to <body> outside it
+function themeVar(name: string) {
+  if (typeof document === "undefined") return "";
+  return getComputedStyle(
+    document.querySelector(".radix-themes") ?? document.documentElement,
+  )
+    .getPropertyValue(name)
+    .trim();
+}
+
+/** Rounds up to 1, 2, 2.5 or 5 times a power of 10, for the y-axis top. */
+function niceCeil(n: number): number {
+  const power = 10 ** Math.floor(Math.log10(n));
+  const step = [1, 2, 2.5, 5, 10].find((m) => m * power >= n) ?? 10;
+  return step * power;
+}
+
+/**
+ * Stacked evaluations per hour or day. The mini size, on each rule, has no
+ * axes and is scaled to its own busiest bucket.
+ */
+export default function EvaluationsChart({
+  result,
+  series,
+  chartType,
+  mini = false,
+}: {
+  result: NonNullable<FeatureUsageResponse["result"]>;
+  series: Series;
+  chartType: ChartType;
+  mini?: boolean;
+}) {
+  const { theme } = useAppearanceUITheme();
+  const axisLabelColor = cssColorToHex("var(--gray-11)");
+  const buckets = getBuckets(result);
+  const keys = buckets.map((b) => bucketKey(b, result.bucket));
+  const maxTotal = niceCeil(
+    Math.max(
+      1,
+      ...keys.map((k) =>
+        series.reduce((sum, s) => sum + (s.counts.get(k) ?? 0), 0),
+      ),
+    ),
+  );
+  // Only the first, middle and last dates are labeled
+  const labeled = new Set([
+    0,
+    Math.floor(buckets.length / 2),
+    buckets.length - 1,
+  ]);
+  // In UTC, like Product Analytics
+  const formatBucket = (iso: string, compact = true) =>
+    result.bucket === "minute"
+      ? iso.slice(11, 16)
+      : formatDateByGranularity(new Date(iso), result.bucket, "utc", {
+          compact,
+          showYear: false,
+        });
+  // Top of the stack first, as the bars read; each row's share of its bucket
+  const formatTooltip = (params: unknown) => {
+    const points = Array.isArray(params) ? params : [params];
+    const index = (points[0] as { dataIndex?: number } | undefined)?.dataIndex;
+    if (index === undefined) return "";
+    const key = keys[index];
+    const bucketTotal = series.reduce(
+      (sum, s) => sum + (s.counts.get(key) ?? 0),
+      0,
+    );
+    const muted = themeVar("--gray-11");
+    // Laid out like RuleEvaluations' popover
+    const rows = [...series]
+      .reverse()
+      .map((s) => {
+        const n = s.counts.get(key) ?? 0;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span style="display:flex;align-items:center;gap:8px;min-width:0">
+            <span style="flex-shrink:0;width:10px;height:10px;border-radius:2px;background:${s.color}"></span>
+            <span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escape(s.label)}</span>
+          </span>
+          <span style="display:flex;gap:8px;white-space:nowrap">
+            <span style="font-weight:600">${n.toLocaleString()}</span>
+            <span style="width:36px;text-align:right;color:${muted}">${percent(n, bucketTotal)}</span>
+          </span>
+        </div>`;
+      })
+      .join("");
+    return `<div style="display:flex;flex-direction:column;gap:8px">
+      <div style="color:${muted}">${escape(formatBucket(buckets[index], false))} (UTC)</div>
+      ${rows}
+      <div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid ${themeVar("--gray-a5")};padding-top:8px">
+        <span>Total</span>
+        <span style="display:flex;gap:8px;white-space:nowrap">
+          <span style="font-weight:600">${bucketTotal.toLocaleString()}</span>
+          <span style="width:36px"></span>
+        </span>
+      </div>
+    </div>`;
+  };
+
+  return (
+    <EChartsReact
+      key={`${theme}-${chartType}`}
+      notMerge
+      option={{
+        // Describes the chart to screen readers
+        aria: { enabled: true },
+        grid: mini
+          ? { top: 0, right: 0, bottom: 0, left: 0 }
+          : { top: 6, right: 0, bottom: 20, left: 36 },
+        tooltip: {
+          appendTo: "body",
+          trigger: "axis",
+          // Styled like the design system's Popover
+          backgroundColor: themeVar("--color-panel-solid"),
+          borderWidth: 0,
+          padding: [12, 14],
+          textStyle: {
+            color: themeVar("--gray-12"),
+            fontSize: parseInt(themeVar("--font-size-1"), 10) || 12,
+          },
+          extraCssText: `border-radius: ${themeVar("--radius-3")}; box-shadow: ${themeVar("--shadow-5")}; min-width: 220px;`,
+          formatter: formatTooltip,
+          axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
+        },
+        xAxis: {
+          type: "category",
+          data: buckets,
+          boundaryGap: chartType === "bar",
+          show: !mini,
+          axisTick: { show: false },
+          axisLine: { lineStyle: { color: cssColorToHex("var(--gray-5)") } },
+          axisLabel: {
+            color: axisLabelColor,
+            fontSize: 11,
+            interval: (i: number) => labeled.has(i),
+            formatter: (iso: string) => formatBucket(iso),
+          },
+        },
+        // Just 0 and the busiest bucket
+        yAxis: {
+          type: "value",
+          show: !mini,
+          min: 0,
+          max: maxTotal,
+          interval: maxTotal,
+          splitLine: { show: false },
+          axisLabel: {
+            color: axisLabelColor,
+            fontSize: 11,
+            formatter: (v: number) => compactNumber.format(v),
+          },
+        },
+        series: series.map((s) => ({
+          name: s.label,
+          type: chartType === "bar" ? "bar" : "line",
+          stack: "evaluations",
+          ...(chartType === "area"
+            ? {
+                areaStyle: { opacity: 1 },
+                symbol: "none",
+                lineStyle: { width: 0 },
+              }
+            : { barCategoryGap: mini ? "20%" : "10%" }),
+          itemStyle: { color: s.color },
+          data: keys.map((k) => s.counts.get(k) ?? 0),
+        })),
+      }}
+      // echarts-for-react sets an inline 300px height, which a class can't override
+      style={{ width: "100%", height: mini ? 24 : 100 }}
+    />
+  );
+}
