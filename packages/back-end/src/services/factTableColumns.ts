@@ -173,7 +173,12 @@ export async function runColumnsTopValueCountsQuery(
   // build their own columns; a JSON field path uses its JSON column's setting.
   const columns = requestedColumns.filter(
     (c) =>
-      !c.disableTopValues && !topValuesDisabled(factTable.columns, c.column),
+      !c.disableTopValues &&
+      !topValuesDisabled(
+        factTable.columns,
+        c.column,
+        integration.columnNamesAreCaseSensitive,
+      ),
   );
   if (columns.length === 0) {
     return {};

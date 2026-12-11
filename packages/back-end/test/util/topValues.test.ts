@@ -263,6 +263,23 @@ describe("buildTopValuesWrite", () => {
     ).toBeNull();
   });
 
+  it("writes a column whose name differs only in case from one that turns them off", () => {
+    expect(
+      buildTopValuesWrite(
+        {
+          ...current,
+          columns: [
+            { column: "Country", datatype: "string", disableTopValues: true },
+            { column: "country", datatype: "string" },
+          ] as ColumnInterface[],
+        },
+        [{ column: "country", snapshot }],
+      )?.arrayFilters,
+    ).toEqual([
+      { "c0.column": "country", "c0.disableTopValues": { $ne: true } },
+    ]);
+  });
+
   it("guards rewritten Auto Slice levels on the slice settings they used", () => {
     expect(
       buildTopValuesWrite(current, [

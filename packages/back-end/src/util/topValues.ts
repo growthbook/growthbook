@@ -114,18 +114,19 @@ export function canHaveTopValues(
 }
 
 // Whether top values are off for a column or JSON field path, by its own
-// setting or its JSON column's. Names match case-insensitively, like the
-// warehouse's.
+// setting or its JSON column's. Names match the way the warehouse's do.
 export function topValuesDisabled(
   columns: ColumnInterface[],
   path: string,
+  caseSensitive: boolean,
 ): boolean {
   const base = path.split(".")[0];
   return columns.some(
     (c) =>
       c.disableTopValues &&
-      (columnNamesMatch(c.column, path) ||
-        (c.datatype === "json" && columnNamesMatch(c.column, base))),
+      (columnNamesMatch(c.column, path, caseSensitive) ||
+        (c.datatype === "json" &&
+          columnNamesMatch(c.column, base, caseSensitive))),
   );
 }
 
@@ -186,7 +187,8 @@ export function buildTopValuesWrite(
     { fields: JSONColumnFields; refreshedAt: Date }
   >();
   updates.forEach((update, i) => {
-    if (topValuesDisabled(current.columns, update.column)) return;
+    // Updates carry stored column names, so they match exactly
+    if (topValuesDisabled(current.columns, update.column, true)) return;
     const column = current.columns.find((c) => c.column === update.column);
     if (!column && update.snapshot.values.length) {
       const [base, ...path] = update.column.split(".");

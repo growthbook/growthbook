@@ -277,7 +277,10 @@ describe("runColumnsTopValueCountsQuery", () => {
 
   // A warehouse that returns these rows; the result lists the columns each
   // query asked for
-  function stubWarehouse(rows: Record<string, unknown>[] = []) {
+  function stubWarehouse(
+    rows: Record<string, unknown>[] = [],
+    columnNamesAreCaseSensitive = false,
+  ) {
     const getColumnsTopValuesQuery = jest
       .fn()
       .mockReturnValue("SELECT top_values");
@@ -286,6 +289,7 @@ describe("runColumnsTopValueCountsQuery", () => {
     const integration: SourceIntegrationInterface = {
       getColumnsTopValuesQuery,
       runColumnsTopValuesQuery,
+      columnNamesAreCaseSensitive,
     };
     getSourceIntegrationObjectMock.mockReturnValue(integration);
     return {
@@ -351,6 +355,24 @@ describe("runColumnsTopValueCountsQuery", () => {
       },
       // Built fresh by the caller, as the AI agent does
       [makeCol("ip"), makeCol("attributes.plan"), makeCol("country")],
+    );
+
+    expect(queriedColumns()).toEqual([["country"]]);
+  });
+  it("keeps a column whose name differs only in case on a case-sensitive warehouse", async () => {
+    const { queriedColumns } = stubWarehouse([], true);
+
+    await runColumnsTopValueCountsQuery(
+      context,
+      datasource,
+      {
+        ...factTable,
+        columns: [
+          makeCol("Country", { disableTopValues: true }),
+          makeCol("country"),
+        ],
+      },
+      [makeCol("country")],
     );
 
     expect(queriedColumns()).toEqual([["country"]]);
