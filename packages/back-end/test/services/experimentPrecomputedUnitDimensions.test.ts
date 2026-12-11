@@ -569,4 +569,44 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
       "dim_prj_a",
     ]);
   });
+
+  it("plans a legacy experiment's dimensions from the default query of its user id type", async () => {
+    mockPipelineEligible();
+    (getExposureQuery as jest.Mock).mockImplementation(
+      jest.requireActual("back-end/src/integrations/sql/queries/exposure-query")
+        .getExposureQuery,
+    );
+    (findDimensionsByIds as jest.Mock).mockImplementation(async (ids) =>
+      ids.map((id: string) => makeDimension({ id })),
+    );
+    const planned = await planSnapshotDimensions({
+      context: precomputeOn,
+      experiment: {
+        ...experiment({ exposureQueryId: "", userIdType: "user" }),
+        type: "standard",
+        variations: [{ name: "Control" }, { name: "Treatment" }],
+        phases: [{}],
+      } as unknown as ExperimentInterface,
+      datasource: {
+        id: "ds_1",
+        settings: {
+          pipelineSettings: writableEphemeralPipeline,
+          queries: {
+            exposure: [
+              { id: "user_id", userIdType: "user_id" },
+              { id: "anonymous_id", userIdType: "anonymous_id" },
+            ],
+          },
+        },
+      } as unknown as DataSourceInterface,
+      runnerKind: "results",
+      snapshotType: "standard",
+      dimension: null,
+      unitsTableDimensions: null,
+    });
+    expect(planned.precomputedUnitDimensionIds).toEqual([
+      "dim_flagged",
+      "dim_prj_a",
+    ]);
+  });
 });

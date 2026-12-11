@@ -69,12 +69,15 @@ export async function resolvePrecomputedUnitDimensions({
   datasource,
   exposureQueryId,
   exposureQueryIdentifierType,
+  userIdType,
   dimensionIds,
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
+  // Picks the default query of a legacy experiment without a query id
+  userIdType?: "anonymous" | "user";
   dimensionIds: string[];
 }): Promise<{
   dimensions: DimensionInterface[];
@@ -99,7 +102,11 @@ export async function resolvePrecomputedUnitDimensions({
 
   let exposureQueryUserIdType: string;
   try {
-    const exposureQuery = getExposureQuery(datasource, exposureQueryId ?? "");
+    const exposureQuery = getExposureQuery(
+      datasource,
+      exposureQueryId ?? "",
+      userIdType,
+    );
     exposureQueryUserIdType = resolveAnalysisIdentifierType(
       exposureQuery,
       exposureQueryIdentifierType,
@@ -197,6 +204,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
     datasource,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    userIdType: experiment.userIdType,
     dimensionIds,
   });
 
@@ -265,6 +273,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   experimentId,
   exposureQueryId,
   exposureQueryIdentifierType,
+  userIdType,
   dimensionIds,
   previousDimensionIds = [],
 }: {
@@ -274,6 +283,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   experimentId?: string;
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
+  userIdType?: "anonymous" | "user";
   dimensionIds: string[];
   // Already on the experiment: not re-checked for read access, so other edits
   // keep working after a dimension's projects change.
@@ -317,6 +327,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     datasource,
     exposureQueryId,
     exposureQueryIdentifierType,
+    userIdType,
     dimensionIds,
   });
 
@@ -532,6 +543,7 @@ async function getQueuedUnitDimensionIds({
     datasource,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    userIdType: experiment.userIdType,
     dimensionIds: requestedDimensionIds,
   });
   if (skipped.length > 0) {

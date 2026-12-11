@@ -444,6 +444,7 @@ export const updateExperiment = createApiRequestHandler(
         exposureQueryId:
           payload.assignmentQueryId ?? experiment.exposureQueryId,
         exposureQueryIdentifierType,
+        userIdType: experiment.userIdType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
         // Dimensions already on the experiment skip validation, but a list
         // saved while the override was off was never validated
