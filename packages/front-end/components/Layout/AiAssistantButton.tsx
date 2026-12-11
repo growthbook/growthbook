@@ -18,9 +18,11 @@ export default function AiAssistantButton({
 }) {
   const {
     available: agentAvailable,
-    open: agentOpen,
+    open: panelOpen,
+    pageAssistant,
     togglePanel: toggleAgentPanel,
   } = useAgentPanel();
+  const agentOpen = pageAssistant ? pageAssistant.open : panelOpen;
   const besidePanel = useAgentPanelBesidePage();
 
   if (!agentAvailable) return null;
@@ -47,13 +49,15 @@ export default function AiAssistantButton({
         icon={<PiSparkleBold />}
         onClick={toggleAgentPanel}
         aria-label={
-          agentOpen
-            ? "Close GrowthBook AI assistant"
-            : "Open GrowthBook AI assistant"
+          pageAssistant
+            ? `${agentOpen ? "Close" : "Open"} ${pageAssistant.label}`
+            : agentOpen
+              ? "Close GrowthBook AI assistant"
+              : "Open GrowthBook AI assistant"
         }
         aria-pressed={agentOpen}
       >
-        AI Assistant
+        {pageAssistant?.label ?? "AI Assistant"}
       </Button>
     </span>
   );

@@ -274,6 +274,10 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
+import {
+  createDimensionFindingsForUpdate,
+  planDimensionFindingsForUpdate,
+} from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
@@ -1896,8 +1900,9 @@ export type PlannedSnapshot = {
 
 export type PlannedResultsUpdate = {
   main: PlannedSnapshot;
-  // Stored as queued. The DAG starts each once the main snapshot succeeds.
-  queuedSnapshots: RunnableSnapshot[];
+  // One per dimension. Its snapshot is stored as queued, and the DAG starts
+  // it once the main snapshot succeeds.
+  queuedBreakdowns: { dimension: string; snapshot: RunnableSnapshot }[];
   dag: { nodes: DagNode[] } | null;
 };
 
@@ -2353,16 +2358,17 @@ export function planUpdateSnapshots({
 }): PlannedResultsUpdate {
   const mainAnalysisSettings = main.snapshot.analyses[0]?.settings;
   if (!queuedDimensions.length || !mainAnalysisSettings) {
-    return { main, queuedSnapshots: [], dag: null };
+    return { main, queuedBreakdowns: [], dag: null };
   }
-  const queuedSnapshots = queuedDimensions.map((dimension) =>
-    planQueuedSnapshot({
+  const queuedBreakdowns = queuedDimensions.map((dimension) => ({
+    dimension,
+    snapshot: planQueuedSnapshot({
       dimension,
       settings: queuedSettings,
       mainSnapshot: main.snapshot,
       mainAnalysisSettings,
     }),
-  );
+  }));
 
   const nodes: DagNode[] = [
     {
@@ -2373,18 +2379,18 @@ export function planUpdateSnapshots({
       previousTargetIds: [],
       maxAttempts: 1,
     },
-    ...queuedDimensions.map(
-      (dimension, i): DagNode => ({
+    ...queuedBreakdowns.map(
+      ({ dimension, snapshot }): DagNode => ({
         id: dimension,
         dependsOn: ["main"],
         type: "experiment-snapshot",
-        targetId: queuedSnapshots[i].id,
+        targetId: snapshot.id,
         previousTargetIds: [],
         maxAttempts: 3,
       }),
     ),
   ];
-  return { main, queuedSnapshots, dag: { nodes } };
+  return { main, queuedBreakdowns, dag: { nodes } };
 }
 
 // The runner and parent snapshot are set here rather than resolved
@@ -2432,15 +2438,15 @@ function planQueuedSnapshot({
 // Swaps in a rewritten main snapshot. The queued snapshots take their source
 // dates from the main one, so they are stamped again.
 export function replaceMainSnapshot(
-  { main, queuedSnapshots, dag }: PlannedResultsUpdate,
+  { main, queuedBreakdowns, dag }: PlannedResultsUpdate,
   snapshot: RunnableSnapshot,
 ): PlannedResultsUpdate {
   return {
     main: { ...main, snapshot },
-    queuedSnapshots: queuedSnapshots.map((queued) => {
-      const stamped = { ...queued };
+    queuedBreakdowns: queuedBreakdowns.map((queued) => {
+      const stamped = { ...queued.snapshot };
       setSourceSnapshot(stamped, snapshot);
-      return stamped;
+      return { ...queued, snapshot: stamped };
     }),
     dag,
   };
@@ -2686,9 +2692,30 @@ async function createQueuedSnapshots({
 }): Promise<void> {
   if (!plan.dag) return;
 
-  // Create the DAG before any snapshots that it contains start
-  await context.models.dags.create({ status: "active", ...plan.dag });
-  for (const data of plan.queuedSnapshots) {
+  const findings = planDimensionFindingsForUpdate({
+    context,
+    experimentId: plan.main.snapshot.experiment,
+    snapshot: plan.main.snapshot,
+    dimensionIds: plan.queuedBreakdowns.map(({ dimension }) => dimension),
+  });
+  const nodes: DagNode[] = [...plan.dag.nodes];
+  if (findings) {
+    nodes.push({
+      id: "cleanup",
+      dependsOn: plan.dag.nodes.map((node) => node.id),
+      startsWhenDependencies: "finished",
+      type: "dimension-findings-cleanup",
+      targetId: findings.id,
+      previousTargetIds: [],
+      maxAttempts: 1,
+    });
+  }
+  // Create the DAG before anything it names: a node whose target was never
+  // stored counts as finished, but a target with no DAG is never cleaned up.
+  await context.models.dags.create({ status: "active", nodes });
+  // Before the breakdowns, whose runners fill it in
+  if (findings) await createDimensionFindingsForUpdate(context, findings);
+  for (const { snapshot: data } of plan.queuedBreakdowns) {
     try {
       await createExperimentSnapshotModel({ context, data });
     } catch (e) {

@@ -2,10 +2,16 @@ import { createPrivateKey, X509Certificate } from "crypto";
 import { readFile, stat } from "fs/promises";
 import { subDays } from "date-fns";
 import {
+  ClickHouseClient,
   ClickHouseClientConfigOptions,
   ClickHouseError,
   ClickHouseLogLevel,
   createClient,
+  isException,
+  isProgressRow,
+  isRow,
+  parseError,
+  ProgressRow,
   ResponseJSON,
 } from "@clickhouse/client";
 import {
@@ -22,7 +28,7 @@ import {
   ManagedWarehouseOutOfMemoryError,
   ManagedWarehousePendingError,
 } from "shared/util";
-import { RunQueryMetadata } from "shared/types/query";
+import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import { getHost } from "back-end/src/util/sql";
 import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseColumnTypes";
@@ -192,6 +198,14 @@ export async function getClickHouseTLSOptions(
   return ca;
 }
 
+async function closeClient(client: ClickHouseClient): Promise<void> {
+  try {
+    await client.close();
+  } catch (e) {
+    logger.warn(e, "Failed to close ClickHouse client");
+  }
+}
+
 export default class ClickHouse extends SqlIntegration {
   params!: ClickHouseConnectionParams;
   requiresDatabase = false;
@@ -223,13 +237,92 @@ export default class ClickHouse extends SqlIntegration {
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse> {
+    const client = await this.createQueryClient();
+    try {
+      const results = await client.query({ query: sql, format: "JSON" });
+      // eslint-disable-next-line
+      const data: ResponseJSON<Record<string, any>[]> = await results.json();
+      const rows = data.data ? data.data : [];
+      if (isManagedWarehouse(this.datasource)) {
+        normalizeManagedWarehouseDatetimes(rows, data.meta);
+      }
+      return {
+        rows,
+        columns: data.meta?.map((col) => {
+          const dataType = getFactTableTypeFromClickHouseType(col.type);
+          return { name: col.name, ...(dataType && { dataType }) };
+        }),
+        statistics: data.statistics
+          ? {
+              // ClickHouse reports elapsed in seconds
+              executionDurationMs: data.statistics.elapsed * 1000,
+              rowsProcessed: data.statistics.rows_read,
+              bytesProcessed: data.statistics.bytes_read,
+            }
+          : undefined,
+      };
+    } catch (e) {
+      throw this.toQueryError(e, metadata);
+    } finally {
+      await closeClient(client);
+    }
+  }
+
+  async *streamQuery(
+    sql: string,
+    metadata: RunQueryMetadata,
+  ): AsyncGenerator<Record<string, unknown>[], QueryStatistics | undefined> {
+    const client = await this.createQueryClient();
+    const startedAt = Date.now();
+    let progress: ProgressRow["progress"] | undefined;
+    try {
+      // One JSON object per line: a row, running progress totals, or an error.
+      // Closing this generator closes the client, which aborts the HTTP query
+      // when the caller stops early.
+      const results = await client.query({
+        query: sql,
+        format: "JSONEachRowWithProgress",
+      });
+      for await (const lines of results.stream<Record<string, unknown>>()) {
+        const rows: Record<string, unknown>[] = [];
+        for (const line of lines) {
+          const event: unknown = line.json();
+          // An error raised after rows were sent arrives as an
+          // {"exception": ...} line in an otherwise normal response, which
+          // servers before 25.1 wrap as a row. Parsed as a ClickHouseError
+          // so toQueryError sees its code.
+          const error = isRow(event) ? event.row : event;
+          if (isException(error)) throw parseError(error.exception);
+          if (isRow<Record<string, unknown>>(event)) rows.push(event.row);
+          // The last one, sent after the last row, is the query's total.
+          else if (isProgressRow(event)) progress = event.progress;
+        }
+        if (rows.length) yield rows;
+      }
+      return progress
+        ? {
+            // Servers before 25.1 report elapsed_ns as 0.
+            executionDurationMs:
+              Number(progress.elapsed_ns) / 1e6 || Date.now() - startedAt,
+            rowsProcessed: Number(progress.read_rows),
+            bytesProcessed: Number(progress.read_bytes),
+          }
+        : undefined;
+    } catch (e) {
+      throw this.toQueryError(e, metadata);
+    } finally {
+      await closeClient(client);
+    }
+  }
+
+  private async createQueryClient() {
     // Block queries until provisioned; the pending error makes existing UI
     // surfaces show the managed-warehouse callout.
     if (isManagedWarehouseAwaitingProvisioning(this.datasource)) {
       throw new ManagedWarehousePendingError();
     }
     const tls = await getClickHouseTLSOptions(this.params);
-    const client = createClient({
+    return createClient({
       url: getClickHouseUrl(this.params),
       ...(tls ? { tls } : {}),
       username: this.params.username,
@@ -262,71 +355,43 @@ export default class ClickHouse extends SqlIntegration {
           : {}),
       },
     });
-    try {
-      const results = await client.query({ query: sql, format: "JSON" });
-      // eslint-disable-next-line
-      const data: ResponseJSON<Record<string, any>[]> = await results.json();
-      const rows = data.data ? data.data : [];
-      if (isManagedWarehouse(this.datasource)) {
-        normalizeManagedWarehouseDatetimes(rows, data.meta);
-      }
-      return {
-        rows,
-        columns: data.meta?.map((col) => {
-          const dataType = getFactTableTypeFromClickHouseType(col.type);
-          return { name: col.name, ...(dataType && { dataType }) };
-        }),
-        statistics: data.statistics
-          ? {
-              // ClickHouse reports elapsed in seconds
-              executionDurationMs: data.statistics.elapsed * 1000,
-              rowsProcessed: data.statistics.rows_read,
-              bytesProcessed: data.statistics.bytes_read,
-            }
-          : undefined,
-      };
-    } catch (e) {
-      // QueryRunner only logs failures at debug level (suppressed in prod), so this is
-      // the only place Managed Warehouse failure rate/detail is visible in prod logs.
-      if (isManagedWarehouse(this.datasource)) {
-        // Network failures (ECONNRESET etc.) aren't ClickHouseErrors but carry a Node errno code.
-        const code =
-          e instanceof ClickHouseError
-            ? e.code
-            : (e as NodeJS.ErrnoException)?.code || "unknown";
-        try {
-          logger.error(
-            {
-              err: e,
-              orgId: this.datasource.organization,
-              datasourceId: this.datasource.id,
-              queryId: metadata.queryId,
-            },
-            `Managed Warehouse query failed (code ${code})`,
-          );
-          metrics
-            .getCounter("clickhouse.managed_warehouse_errors")
-            .increment({ code });
-        } catch (telemetryError) {
-          // Don't let a metrics/logging failure replace the query error below.
-          logger.warn(
-            telemetryError,
-            "Failed to record Managed Warehouse query failure telemetry",
-          );
-        }
+  }
 
-        if (code === CLICKHOUSE_MEMORY_LIMIT_EXCEEDED_CODE) {
-          throw new ManagedWarehouseOutOfMemoryError();
-        }
-      }
-      throw e;
-    } finally {
-      try {
-        await client.close();
-      } catch (e) {
-        logger.warn(e, "Failed to close ClickHouse client");
-      }
+  /** Records a managed warehouse failure and returns the error to throw. */
+  private toQueryError(e: unknown, metadata: RunQueryMetadata): unknown {
+    // QueryRunner only logs failures at debug level (suppressed in prod), so this is
+    // the only place Managed Warehouse failure rate/detail is visible in prod logs.
+    if (!isManagedWarehouse(this.datasource)) return e;
+    // Network failures (ECONNRESET etc.) aren't ClickHouseErrors but carry a Node errno code.
+    const code =
+      e instanceof ClickHouseError
+        ? e.code
+        : (e as NodeJS.ErrnoException)?.code || "unknown";
+    try {
+      logger.error(
+        {
+          err: e,
+          orgId: this.datasource.organization,
+          datasourceId: this.datasource.id,
+          queryId: metadata.queryId,
+        },
+        `Managed Warehouse query failed (code ${code})`,
+      );
+      metrics
+        .getCounter("clickhouse.managed_warehouse_errors")
+        .increment({ code });
+    } catch (telemetryError) {
+      // Don't let a metrics/logging failure replace the query error below.
+      logger.warn(
+        telemetryError,
+        "Failed to record Managed Warehouse query failure telemetry",
+      );
     }
+
+    if (code === CLICKHOUSE_MEMORY_LIMIT_EXCEEDED_CODE) {
+      return new ManagedWarehouseOutOfMemoryError();
+    }
+    return e;
   }
 
   getInformationSchemaWhereClause(): string {

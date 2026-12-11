@@ -23,12 +23,7 @@ import {
   StatsEngine,
 } from "shared/types/stats";
 import { FactTableDefinition } from "shared/types/fact-table";
-import {
-  PiArrowSquareOut,
-  PiCaretCircleRight,
-  PiCaretCircleDown,
-  PiFunnelSimple,
-} from "react-icons/pi";
+import { PiArrowSquareOut, PiFunnelSimple } from "react-icons/pi";
 import {
   expandMetricGroups,
   ExperimentMetricDefinition,
@@ -53,7 +48,12 @@ import FunnelStepSliceLink, {
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
-import ResultsTable from "@/components/Experiment/ResultsTable";
+import ResultsTable, {
+  REDESIGN_SLICE_INDENT,
+} from "@/components/Experiment/ResultsTable";
+import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
+import UIText from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { ReplacedMetricWarning } from "@/components/Metrics/MetricReplacement";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
@@ -61,6 +61,7 @@ import StatsAdjustmentBadge, {
   useLargeAdjustmentImpacts,
 } from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import styles from "./CompactResults.module.scss";
+import resultsTableStyles from "./ResultsTable.module.scss";
 import { ExperimentTab } from "./TabbedPage";
 import MultipleExposureWarning from "./MultipleExposureWarning";
 import DataQualityWarning from "./DataQualityWarning";
@@ -123,6 +124,7 @@ const CompactResults: FC<{
   analysisBarSettings?: {
     variationFilter: number[];
   };
+  redesign?: { showValue: boolean };
   setBaselineRow?: (baselineRow: number) => void;
   snapshot?: ExperimentSnapshotInterface;
   analysis?: ExperimentSnapshotAnalysis;
@@ -181,6 +183,7 @@ const CompactResults: FC<{
   sortDirection,
   setSortDirection,
   analysisBarSettings,
+  redesign,
   setBaselineRow,
   snapshot,
   analysis,
@@ -447,6 +450,7 @@ const CompactResults: FC<{
           onRowClick={onRowClick}
           id={id}
           resultGroup="goal"
+          redesign={redesign}
           tableRowAxis="metric"
           labelHeader={
             experimentType !== "multi-armed-bandit"
@@ -472,6 +476,7 @@ const CompactResults: FC<{
             getChildRowCounts,
             sliceTagsFilter,
             customMetricSlices,
+            redesign: !!redesign,
             getStatsAdjustmentImpacts,
             onStatsAdjustmentClick,
           })}
@@ -514,6 +519,7 @@ const CompactResults: FC<{
             onRowClick={onRowClick}
             id={id}
             resultGroup="secondary"
+            redesign={redesign}
             tableRowAxis="metric"
             labelHeader="Secondary Metrics"
             editMetrics={editMetrics}
@@ -533,6 +539,7 @@ const CompactResults: FC<{
               getChildRowCounts,
               sliceTagsFilter,
               customMetricSlices,
+              redesign: !!redesign,
               getStatsAdjustmentImpacts,
               onStatsAdjustmentClick,
             })}
@@ -575,6 +582,7 @@ const CompactResults: FC<{
             onRowClick={onRowClick}
             id={id}
             resultGroup="guardrail"
+            redesign={redesign}
             tableRowAxis="metric"
             labelHeader="Guardrail Metrics"
             editMetrics={editMetrics}
@@ -594,6 +602,7 @@ const CompactResults: FC<{
               getChildRowCounts,
               sliceTagsFilter,
               customMetricSlices,
+              redesign: !!redesign,
               getStatsAdjustmentImpacts,
               onStatsAdjustmentClick,
             })}
@@ -630,6 +639,7 @@ export function getRenderLabelColumn({
   getChildRowCounts,
   sliceTagsFilter,
   customMetricSlices,
+  redesign = false,
   getStatsAdjustmentImpacts,
   onStatsAdjustmentClick,
 }: {
@@ -644,6 +654,7 @@ export function getRenderLabelColumn({
   getChildRowCounts?: (metricId: string) => number;
   sliceTagsFilter?: string[];
   customMetricSlices?: CustomMetricSlice[];
+  redesign?: boolean;
   getStatsAdjustmentImpacts?: (row: ExperimentTableRow) => AdjustmentImpact[];
   onStatsAdjustmentClick?: (row: ExperimentTableRow) => void;
 }) {
@@ -687,8 +698,67 @@ export function getRenderLabelColumn({
     if (isFunnelStepRow) {
       return (
         <Flex justify="between" align="start" width="100%">
-          <FunnelStepLabel label={label} row={row} />
+          <FunnelStepLabel
+            label={label}
+            row={row}
+            redesign={redesign}
+            indent={redesign ? REDESIGN_SLICE_INDENT : undefined}
+          />
           {hasFunnelSlices(row.metric) && <FunnelStepSliceLink row={row} />}
+        </Flex>
+      );
+    }
+
+    if (isSliceRow && redesign) {
+      // Two lines at most: one column's value drops under its name when both
+      // don't fit, and several columns take a line each.
+      const wrapValue = row?.sliceLevels?.length === 1;
+      return (
+        <Flex
+          align="baseline"
+          wrap="wrap"
+          gapX="1"
+          position="relative"
+          pl={`${REDESIGN_SLICE_INDENT}px`}
+          minWidth="0"
+          maxHeight="40px"
+          overflow="hidden"
+        >
+          {row?.sliceLevels
+            ? row.sliceLevels.map((dl, index) => (
+                <Flex
+                  align="baseline"
+                  wrap={wrapValue ? "wrap" : undefined}
+                  gapX="1"
+                  key={`${dl.column}-${index}`}
+                  minWidth="0"
+                >
+                  <TruncatedText text={`${dl.column}:`} color="text-mid" />
+                  {dl.levels.length ? (
+                    <TruncatedText
+                      text={dl.levels[0]}
+                      weight="semibold"
+                      color="text-high"
+                    />
+                  ) : (
+                    <UIText
+                      weight="semibold"
+                      color="text-high"
+                      whiteSpace="nowrap"
+                    >
+                      <span style={{ fontVariant: "small-caps" }}>
+                        {dl.datatype === "string" ? "other" : "null"}
+                      </span>
+                    </UIText>
+                  )}
+                  {index < (row.sliceLevels?.length || 0) - 1 ? (
+                    <UIText weight="regular" color="text-mid">
+                      +
+                    </UIText>
+                  ) : null}
+                </Flex>
+              ))
+            : label}
         </Flex>
       );
     }
@@ -866,12 +936,11 @@ export function getRenderLabelColumn({
                     disabled={
                       row?.labelOnly || sliceTagsFilter?.includes("overall")
                     }
+                    className={
+                      redesign ? resultsTableStyles.expandButton : undefined
+                    }
                   >
-                    {isExpanded ? (
-                      <PiCaretCircleDown size={16} />
-                    ) : (
-                      <PiCaretCircleRight size={16} />
-                    )}
+                    <ResultsRowCaret open={isExpanded} redesign={redesign} />
                   </IconButton>
                 </RadixTooltip>
               </div>

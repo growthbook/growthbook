@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER } from "shared/constants";
-import { StatsEngineSettings } from "shared/power";
+import {
+  StatsEngineSettings,
+  alphaToChanceToWinThreshold,
+  chanceToWinThresholdToAlpha,
+} from "shared/power";
 import Collapsible from "react-collapsible";
 import { PiCaretRightFill } from "react-icons/pi";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -16,12 +20,14 @@ export type StatsEngineSettingsWithAlpha = StatsEngineSettings & {
   alpha: number;
 };
 
-export function alphaToChanceToWin(alpha: number): number {
-  return parseFloat((100 * (1 - alpha)).toFixed(6));
+export function alphaToChanceToWinPercent(alpha: number): number {
+  return parseFloat((100 * alphaToChanceToWinThreshold(alpha)).toFixed(6));
 }
 
-export function chanceToWinToAlpha(chanceToWin: number): number {
-  return parseFloat(((100 - chanceToWin) / 100).toFixed(6));
+export function chanceToWinPercentToAlpha(chanceToWinPercent: number): number {
+  return parseFloat(
+    chanceToWinThresholdToAlpha(chanceToWinPercent / 100).toFixed(6),
+  );
 }
 
 export type Props = {
@@ -37,8 +43,8 @@ export default function PowerCalculationStatsEngineSettingsModal({
 }: Props) {
   const orgSettings = useOrgSettings();
   const pValueThresholdOrgDefault = usePValueThreshold(undefined);
-  const { ciLower: ciLowerOrgDefault, ciUpper: ciUpperOrgDefault } =
-    useConfidenceLevels(undefined);
+  const { ciUpper: ciUpperOrgDefault } = useConfidenceLevels(undefined);
+  const bayesianDefaultAlpha = chanceToWinThresholdToAlpha(ciUpperOrgDefault);
 
   const sequentialTestingTuningParameter =
     orgSettings.sequentialTestingTuningParameter ||
@@ -49,13 +55,11 @@ export default function PowerCalculationStatsEngineSettingsModal({
     params.alpha,
   );
   const [ciUpperPercent, setCiUpperPercent] = useState<number | undefined>(
-    alphaToChanceToWin(params.alpha),
+    alphaToChanceToWinPercent(params.alpha),
   );
 
-  const defaultAlpha =
-    params.type === "frequentist"
-      ? pValueThresholdOrgDefault
-      : ciLowerOrgDefault;
+  const defaultAlphaFor = (type: StatsEngineSettings["type"]) =>
+    type === "frequentist" ? pValueThresholdOrgDefault : bayesianDefaultAlpha;
   const currentEngine =
     currentParams.type === "bayesian"
       ? "bayesian"
@@ -131,7 +135,9 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 type === "sequential"
                   ? sequentialTestingTuningParameter
                   : false,
-              alpha: unsetThreshold ? defaultAlpha : params.alpha,
+              alpha: unsetThreshold
+                ? defaultAlphaFor(type === "sequential" ? "frequentist" : type)
+                : currentParams.alpha,
             });
           }}
           mt="3"
@@ -167,7 +173,7 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 setPValueThreshold(value);
                 setCurrentParams({
                   ...currentParams,
-                  alpha: value ?? defaultAlpha,
+                  alpha: value ?? defaultAlphaFor("frequentist"),
                 });
               }}
               helpText={
@@ -198,7 +204,9 @@ export default function PowerCalculationStatsEngineSettingsModal({
                 setCiUpperPercent(value);
                 setCurrentParams({
                   ...currentParams,
-                  alpha: value ? chanceToWinToAlpha(value) : defaultAlpha,
+                  alpha: value
+                    ? chanceToWinPercentToAlpha(value)
+                    : defaultAlphaFor("bayesian"),
                 });
               }}
               helpText={

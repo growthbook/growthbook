@@ -6,15 +6,19 @@ import {
   formatAdjustmentQualifiers,
   getAdjustmentApiName,
   getAdjustmentImpactsByVariation,
+  getMetricRoleRank,
+  METRIC_ROLE_RANKS,
+  MetricRoles,
+  parseDimensionId,
   toMetricResultsList,
   VariationAdjustmentImpact,
 } from "shared/experiments";
+import { DimensionFindingComputedRow } from "shared/enterprise";
 import { getSnapshotAnalysis } from "shared/util";
 import { ApiAdvisory, MAX_API_ADVISORIES, Variation } from "shared/validators";
 import { DifferenceType } from "shared/types/stats";
 import {
   ExperimentSnapshotInterface,
-  ExperimentSnapshotSettings,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -26,6 +30,7 @@ import {
   getPhaseVariationsInSnapshotOrder,
   safeFloatOrNull,
 } from "back-end/src/services/experiments";
+import { getDimensionFindingsForSnapshot } from "back-end/src/enterprise/services/dimensionFindingsRead";
 
 interface SnapshotAdvisoryArgs
   extends Omit<AdjustmentImpactArgs, "baselineIndex" | "settings"> {
@@ -109,18 +114,6 @@ function formatEffectPair(
     if (texts[0] !== texts[1] && !hidesEffect) return texts;
   }
   return format(MAX_EXTRA_EFFECT_DIGITS);
-}
-
-type MetricRoles = Pick<
-  ExperimentSnapshotSettings,
-  "goalMetrics" | "guardrailMetrics"
->;
-
-// Goal metrics come before guardrails, and guardrails before everything else.
-function getMetricRoleRank(metricId: string, roles: MetricRoles): number {
-  if (roles.goalMetrics.includes(metricId)) return 0;
-  if (roles.guardrailMetrics.includes(metricId)) return 1;
-  return 2;
 }
 
 // The one advisory type so far: an adjustment with a large effect on a
@@ -218,6 +211,150 @@ export function computeSnapshotAdvisories({
     );
 }
 
+// The dimension as a reader names it, without a lookup: an experiment
+// dimension is its column, a unit dimension keeps its id.
+function getDimensionLabel(dimensionId: string): string {
+  const parsed = parseDimensionId(dimensionId);
+  switch (parsed.kind) {
+    case "experiment":
+      return parsed.column;
+    case "date":
+      return "date";
+    case "activation":
+      return "activation status";
+    case "datecutoff":
+      return "date cutoff";
+    case "combo":
+      return parsed.constituentIds.map(getDimensionLabel).join(" and ");
+    case "user":
+    case "invalid":
+      return dimensionId;
+  }
+}
+
+type TieredRow = {
+  row: DimensionFindingComputedRow;
+  tier: "high";
+  pValueAdjusted: number;
+  metric: ExperimentMetricInterface;
+  variation: Pick<Variation, "id" | "name">;
+};
+
+function toDimensionFindingAdvisory(
+  { row, tier, pValueAdjusted, metric, variation }: TieredRow,
+  differenceType: DifferenceType,
+): ApiAdvisory {
+  const where = `${getDimensionLabel(row.dimensionId)} is "${row.value}"`;
+  const effect = formatEffect(row.lift ?? undefined, differenceType, 0);
+  const share = `${(row.unitShare * 100).toFixed(1)}%`;
+  return {
+    type: "dimension-finding",
+    kind: "insight",
+    message: `Strong evidence that "${metric.name}" for "${variation.name}" differs between units where ${where} and the rest (adjusted p-value ${Number(pValueAdjusted.toPrecision(2))}): ${effect} within that slice, which is ${share} of units.`,
+    subject: {
+      metricId: row.metricId,
+      variationId: variation.id,
+      // The id as `?dimension=` takes it, so a caller can fetch the breakdown.
+      dimensionId: row.dimensionId,
+      dimensionValue: row.value,
+    },
+    evidence: {
+      tier,
+      // The effect within the slice and the test of the slice against the
+      // rest are different quantities, so each has its own object.
+      slice: finiteOnly({
+        unitShare: row.unitShare,
+        percentChange: row.lift,
+        ciLow: row.ciLower,
+        ciHigh: row.ciUpper,
+      }),
+      sliceVsRest: finiteOnly({ pValueAdjusted }),
+    },
+  };
+}
+
+export function toDimensionFindingAdvisories({
+  rows,
+  metricMap,
+  variationsByKey,
+  metricRoles,
+  differenceType,
+  limit,
+}: {
+  rows: DimensionFindingComputedRow[];
+  metricMap: Map<string, ExperimentMetricInterface>;
+  variationsByKey: Map<string, Pick<Variation, "id" | "name">>;
+  metricRoles: MetricRoles;
+  differenceType: DifferenceType;
+  limit: number;
+}): ApiAdvisory[] {
+  return rows
+    .flatMap((row): TieredRow[] => {
+      // Only the strongest tier is surfaced for now.
+      if (row.tier !== "high" || row.pValueAdjusted === null) return [];
+      const metric = metricMap.get(row.metricId);
+      const variation = variationsByKey.get(row.variationId);
+      if (!metric || !variation) return [];
+      return [
+        {
+          row,
+          tier: row.tier,
+          pValueAdjusted: row.pValueAdjusted,
+          metric,
+          variation,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        getMetricRoleRank(a.row.metricId, metricRoles) -
+          getMetricRoleRank(b.row.metricId, metricRoles) ||
+        a.pValueAdjusted - b.pValueAdjusted ||
+        b.row.unitShare - a.row.unitShare,
+    )
+    .slice(0, limit)
+    .map((tiered) => toDimensionFindingAdvisory(tiered, differenceType));
+}
+
+// Both advisory types name their metric, and one that does not ranks last.
+function getAdvisoryMetricId(advisory: ApiAdvisory): string | undefined {
+  const metricId = advisory.subject?.metricId;
+  return typeof metricId === "string" ? metricId : undefined;
+}
+
+/**
+ * The first `MAX_API_ADVISORIES` by descending importance: within each metric
+ * role, dimension findings before adjustment impacts. Each list keeps its own
+ * order inside a bucket, which `Array.sort` being stable preserves.
+ */
+export function mergeAdvisories(
+  adjustments: ApiAdvisory[],
+  findings: ApiAdvisory[],
+  metricRoles: MetricRoles,
+): ApiAdvisory[] {
+  const bucket = (advisory: ApiAdvisory) => {
+    const metricId = getAdvisoryMetricId(advisory);
+    const role =
+      metricId === undefined
+        ? METRIC_ROLE_RANKS - 1
+        : getMetricRoleRank(metricId, metricRoles);
+    return role * 2 + (advisory.type === "dimension-finding" ? 0 : 1);
+  };
+
+  return [...findings, ...adjustments]
+    .map((advisory) => ({ advisory, bucket: bucket(advisory) }))
+    .sort((a, b) => a.bucket - b.bucket)
+    .slice(0, MAX_API_ADVISORIES)
+    .map(({ advisory }) => advisory);
+}
+
+export type SnapshotAdvisories = {
+  advisories: {
+    status?: "analyzing" | "done";
+    items: ApiAdvisory[];
+  };
+};
+
 /**
  * The advisories for a snapshot's default analysis. Advisories are an addition
  * to the results, so a failure to compute them is logged and leaves them out
@@ -233,22 +370,75 @@ export async function getSnapshotAdvisories({
   experiment: ExperimentInterface;
   snapshot: ExperimentSnapshotInterface;
   metricMap: Map<string, ExperimentMetricInterface>;
-}): Promise<ApiAdvisory[] | undefined> {
+}): Promise<SnapshotAdvisories | undefined> {
   try {
     const analysis = getSnapshotAnalysis(snapshot);
     if (!analysis) return undefined;
-    return computeSnapshotAdvisories({
+
+    const variations = getPhaseVariationsInSnapshotOrder(experiment, snapshot);
+    const resultSettings = await getMetricResultStatusSettings(
+      context,
+      experiment.project,
+      analysis.settings,
+    );
+    const adjustments = computeSnapshotAdvisories({
       results: analysis.results,
       isDimensionBreakdown: !!snapshot.dimension,
       metricMap,
       metricRoles: snapshot.settings,
-      variations: getPhaseVariationsInSnapshotOrder(experiment, snapshot),
-      ...(await getMetricResultStatusSettings(
-        context,
-        experiment.project,
-        analysis.settings,
-      )),
+      variations,
+      ...resultSettings,
     });
+    if (!adjustments) return undefined;
+
+    // Caught on its own so a findings failure still returns the adjustments.
+    try {
+      const findings = snapshot.dimension
+        ? null
+        : await getDimensionFindingsForSnapshot({
+            context,
+            snapshotId: snapshot.id,
+          });
+      if (!findings) return { advisories: { items: adjustments } };
+
+      if (findings.status === "analyzing") {
+        return {
+          advisories: { status: "analyzing", items: adjustments },
+        };
+      }
+
+      const variationsByKey = new Map(
+        snapshot.settings.variations.flatMap(({ id }, i) => {
+          const variation = variations[i];
+          return variation
+            ? [[id, { id: variation.id, name: variation.name }] as const]
+            : [];
+        }),
+      );
+
+      return {
+        advisories: {
+          status: findings.status,
+          items: mergeAdvisories(
+            adjustments,
+            toDimensionFindingAdvisories({
+              rows: findings.rows,
+              metricMap,
+              variationsByKey,
+              metricRoles: snapshot.settings,
+              differenceType: resultSettings.differenceType,
+              limit: MAX_API_ADVISORIES,
+            }),
+            snapshot.settings,
+          ),
+        },
+      };
+    } catch (e) {
+      logger.warn(e, "Failed to add dimension finding advisories");
+      // No status, which a caller reads as nothing further to wait for: a
+      // failing read is more likely permanent than worth polling.
+      return { advisories: { items: adjustments } };
+    }
   } catch (e) {
     logger.warn(e, "Failed to compute result advisories");
     return undefined;

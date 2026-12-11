@@ -38,8 +38,8 @@ $pinned-hover-tints:
 .wrapper[data-table-list][data-auto-scroll="true"] {
   overflow-x: auto;
   overflow-y: hidden;
-  border: 1px solid var(--slate-a5, rgba(0, 9, 50, 0.12));
-  border-radius: var(--radius-4);
+  border: var(--table-card-border);
+  border-radius: var(--table-card-radius);
   // Not for scrolling to: it resolves --table-sticky-top to pixels for
   // Table.tsx.
   scroll-margin-top: var(--table-sticky-top, 0px);
@@ -120,9 +120,9 @@ $pinned-hover-tints:
     overflow: visible !important;
     border-collapse: separate;
     border-spacing: 0;
-    border: 1px solid var(--slate-a5, rgba(0, 9, 50, 0.12));
+    border: var(--table-card-border);
     border-top: none;
-    border-radius: var(--radius-4);
+    border-radius: var(--table-card-radius);
     background-color: var(--color-panel-solid);
     box-sizing: border-box;
   }
@@ -308,8 +308,8 @@ $pinned-hover-tints:
     // The frame moves onto the scroll container, so it stays put while the
     // content scrolls under it. All four sides, so the corners are one curve:
     // the header's own top line is straight and met them badly.
-    border: 1px solid var(--slate-a5, rgba(0, 9, 50, 0.12)) !important;
-    border-radius: var(--radius-4);
+    border: var(--table-card-border) !important;
+    border-radius: var(--table-card-radius);
 
     :global(.rt-TableRootTable) {
       border: none;

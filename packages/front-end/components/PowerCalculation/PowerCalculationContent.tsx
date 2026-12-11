@@ -27,7 +27,7 @@ import { ensureAndReturn } from "@/types/utils";
 import { GBHeadingArrowLeft } from "@/components/Icons";
 import Frame from "@/ui/Frame";
 import PowerCalculationStatsEngineSettingsModal, {
-  alphaToChanceToWin,
+  alphaToChanceToWinPercent,
   StatsEngineSettingsWithAlpha,
 } from "./PowerCalculationStatsEngineSettingsModal";
 
@@ -113,7 +113,7 @@ const AnalysisSettings = ({
                   : "disabled"
               }; ${params.alpha} p-value threshold)
               `
-                : ` (${alphaToChanceToWin(params.alpha)}% chance to win threshold)
+                : ` (${alphaToChanceToWinPercent(params.alpha)}% chance to win threshold)
               `}{" "}
               ·{" "}
               <Link
