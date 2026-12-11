@@ -35,6 +35,43 @@
   }
 }
 
+// A panel down the left edge, leaving a strip of the dimmed page to tap away.
+@mixin left-sheet {
+  margin: 0 auto 0 0;
+  // Matches the details rails' phone sheet (CollapsiblePanelLayout).
+  width: min(440px, 100vw - 56px);
+  max-width: none;
+  height: var(--sheet-viewport-height, 100dvh);
+  max-height: none;
+  border-radius: 0 var(--radius-5) var(--radius-5) 0;
+
+  &[data-state="open"] {
+    animation: sheetInLeft 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  &[data-state="closed"] {
+    animation: sheetOutLeft 0.18s ease-in forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-state] {
+      animation: none;
+    }
+  }
+
+  @keyframes sheetInLeft {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+
+  @keyframes sheetOutLeft {
+    to {
+      transform: translateX(-100%);
+    }
+  }
+}
+
 // At the root: Radix centers a dialog in a padded scroll layer, while a sheet
 // scrolls itself and meets the bottom edge.
 @mixin sheet-layers($sheet) {

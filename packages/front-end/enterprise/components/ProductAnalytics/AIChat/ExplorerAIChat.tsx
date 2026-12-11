@@ -8,7 +8,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import track from "@/services/track";
 import Button from "@/ui/Button";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { PHONE_QUERY } from "@/components/Layout/constants";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import { useAIChat } from "@/enterprise/hooks/useAIChat";
 import ConversationSidebar from "@/enterprise/components/AIChat/ConversationSidebar";
 import AIChatGatingScreen from "@/enterprise/components/AIChat/AIChatGatingScreen";
@@ -38,7 +38,7 @@ export default function ExplorerAIChat() {
   );
 
   // On a phone the list is a sheet over the chat, so it starts closed there.
-  const isPhone = useMediaQuery(PHONE_QUERY);
+  const isPhone = useMediaQuery(SMALL_PHONE_QUERY);
   const [sidebarToggled, setSidebarOpen] = useState<boolean | null>(null);
   const sidebarOpen = sidebarToggled ?? !isPhone;
 

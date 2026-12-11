@@ -22,7 +22,7 @@ export interface ConversationSidebarProps {
   onDelete?: (id: string) => void;
   loading?: boolean;
   collapsed?: boolean;
-  /** A bottom sheet over the page instead of a column beside the chat. */
+  /** A sheet over the page instead of a column beside the chat. */
   overlay?: boolean;
   onClose?: () => void;
 }
@@ -262,8 +262,9 @@ export default function ConversationSidebar({
             if (!open) onClose?.();
           }}
           title="Chats"
+          side="left"
         >
-          <Flex direction="column" style={{ height: "70dvh" }}>
+          <Flex direction="column" height="100%">
             {list}
           </Flex>
         </BottomSheet>
