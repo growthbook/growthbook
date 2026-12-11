@@ -2,17 +2,13 @@ import { Response } from "express";
 import scimMiddleware from "back-end/src/scim/middleware/scimMiddleware";
 import { BaseScimRequest } from "back-end/types/scim";
 
-const SIGN_IN_REFUSAL = "SCIM requires an API key";
-
 function run(overrides: {
   isJwtAuth?: boolean;
-  apiKeyData?: { oauthClientId?: string; userId?: string };
+  apiKeyData?: { oauthClientId?: string; userId?: string; role?: string };
 }) {
   const json = jest.fn();
-  const res = {
-    setHeader: jest.fn(),
-    status: jest.fn().mockReturnValue({ json }),
-  } as unknown as Response;
+  const status = jest.fn().mockReturnValue({ json });
+  const res = { setHeader: jest.fn(), status } as unknown as Response;
   const next = jest.fn();
   const req = {
     get: () => undefined,
@@ -24,22 +20,28 @@ function run(overrides: {
     },
   } as unknown as BaseScimRequest;
   scimMiddleware(req, res, next);
-  return { detail: json.mock.calls[0]?.[0]?.detail as string | undefined };
+  return {
+    status: status.mock.calls[0]?.[0],
+    detail: json.mock.calls[0]?.[0]?.detail,
+    next,
+  };
 }
 
 describe("scimMiddleware", () => {
-  it("refuses an OAuth token even when its member can manage the team", () => {
-    const { detail } = run({
-      apiKeyData: { oauthClientId: "oac_1", userId: "u_admin" },
-    });
-    expect(detail).toContain(SIGN_IN_REFUSAL);
-  });
-
-  it("refuses a signed-in session", () => {
-    expect(run({ isJwtAuth: true }).detail).toContain(SIGN_IN_REFUSAL);
-  });
-
-  it("lets an API key through to the checks that follow", () => {
-    expect(run({ apiKeyData: {} }).detail ?? "").not.toContain(SIGN_IN_REFUSAL);
+  it.each([
+    [
+      "an OAuth token",
+      { apiKeyData: { oauthClientId: "oac_1", userId: "u_admin" } },
+    ],
+    ["a signed-in session", { isJwtAuth: true }],
+    [
+      "the visual editor's key",
+      { apiKeyData: { role: "visualEditor", userId: "u_admin" } },
+    ],
+  ])("refuses %s even when its member can manage the team", (_name, caller) => {
+    const { status, detail, next } = run(caller);
+    expect(status).toBe(403);
+    expect(detail).toContain("SCIM requires an API key");
+    expect(next).not.toHaveBeenCalled();
   });
 });
