@@ -251,15 +251,9 @@ export function getRecommendedFactMetrics(
       column,
       values: (column.topValues ?? []).slice(0, MAX_TOP_VALUES_PER_COLUMN),
     }));
-  // Values in more than one inline filter column get the column in their name
-  const valueCounts = new Map<string, number>();
-  inlineColumns.forEach(({ values }) =>
-    new Set(values.map((v) => v.trim())).forEach((v) =>
-      valueCounts.set(v, (valueCounts.get(v) ?? 0) + 1),
-    ),
-  );
-
   const candidates = new Map<string, RecommendedMetric>();
+  // Filters of the candidates, by key, so names get prefixed once all are in
+  const filters = new Map<string, NonNullable<Shape["filter"]>>();
 
   function add(reason: SuggestionReason, shape: Shape) {
     const { metricType, column, filter } = shape;
@@ -272,12 +266,7 @@ export function getRecommendedFactMetrics(
       return;
     }
 
-    let prefix = "";
-    if (filter) {
-      const value = filter.value.trim();
-      const shared = (valueCounts.get(value) ?? 0) > 1;
-      prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
-    }
+    if (filter) filters.set(key, filter);
     const match = filter
       ? ` matching (${columnLabel(filter.column)} = ${filter.value})`
       : "";
@@ -287,12 +276,11 @@ export function getRecommendedFactMetrics(
       numerator,
       reason,
       name:
-        prefix +
-        (metricType === "proportion"
+        metricType === "proportion"
           ? "Proportion of Users"
           : column
             ? `${columnLabel(column)} per User`
-            : "Count per User"),
+            : "Count per User",
       description:
         (metricType === "proportion"
           ? "Proportion of experiment users with at least one row in this table"
@@ -332,6 +320,13 @@ export function getRecommendedFactMetrics(
     add({ kind: "orgPattern", count }, shape),
   );
 
+  // Values filtered on in more than one column get the column in their name
+  const valueColumns = new Map<string, Set<string>>();
+  filters.forEach(({ column, value }) => {
+    const columns = valueColumns.get(value.trim()) ?? new Set();
+    valueColumns.set(value.trim(), columns.add(column.column));
+  });
+
   // Org Patterns rank by usage
   const usage = (reason: SuggestionReason) =>
     reason.kind === "orgPattern" ? reason.count : 0;
@@ -341,5 +336,13 @@ export function getRecommendedFactMetrics(
         RANKS[a.reason.kind] - RANKS[b.reason.kind] ||
         usage(b.reason) - usage(a.reason),
     )
-    .slice(0, MAX_SUGGESTIONS);
+    .slice(0, MAX_SUGGESTIONS)
+    .map((metric) => {
+      const filter = filters.get(metric.key);
+      if (!filter) return metric;
+      const value = filter.value.trim();
+      const shared = (valueColumns.get(value)?.size ?? 0) > 1;
+      const prefix = `${shared ? `${columnLabel(filter.column)} = ` : ""}${value} - `;
+      return { ...metric, name: prefix + metric.name };
+    });
 }
