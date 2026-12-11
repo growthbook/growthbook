@@ -4,7 +4,11 @@ import { BaseScimRequest } from "back-end/types/scim";
 
 function run(overrides: {
   isJwtAuth?: boolean;
-  apiKeyData?: { oauthClientId?: string; userId?: string; role?: string };
+  apiKeyData?: {
+    oauthClientId?: string;
+    userId?: string;
+    isVisualEditorKey?: boolean;
+  };
 }) {
   const json = jest.fn();
   const status = jest.fn().mockReturnValue({ json });
@@ -36,7 +40,8 @@ describe("scimMiddleware", () => {
     ["a signed-in session", { isJwtAuth: true }],
     [
       "the visual editor's key",
-      { apiKeyData: { role: "visualEditor", userId: "u_admin" } },
+      // As authentication passes it: the stored role is gone, the marker stays
+      { apiKeyData: { userId: "u_admin", isVisualEditorKey: true } },
     ],
   ])("refuses %s even when its member can manage the team", (_name, caller) => {
     const { status, detail, next } = run(caller);

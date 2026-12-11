@@ -19,7 +19,7 @@ export default function scimMiddleware(
   // provision users, whether it's their own session, an app they connected or
   // the visual editor's key.
   const key = req.context?.apiKeyData;
-  if (req.isJwtAuth || key?.oauthClientId || key?.role === "visualEditor") {
+  if (req.isJwtAuth || key?.oauthClientId || key?.isVisualEditorKey) {
     return res.status(403).json({
       schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
       status: "403",
