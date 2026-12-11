@@ -461,6 +461,21 @@ export function getManagedWarehouseBuiltinIdentifiers(
   ];
 }
 
+/** Built-ins an older warehouse lists that schema-derived identifiers would drop. */
+export function getManagedWarehouseUnmappedBuiltinIdentifiers(
+  settings: Pick<GrowthbookClickhouseSettings, "identifiersFromAttributes">,
+  attributeSchema: SDKAttributeSchema | undefined,
+): string[] {
+  if (settings.identifiersFromAttributes) return [];
+  const mapped = getManagedWarehouseBuiltinIdentifiers(
+    { identifiersFromAttributes: true },
+    attributeSchema,
+  );
+  return MANAGED_WAREHOUSE_BUILTIN_IDENTIFIERS.filter(
+    (b) => !mapped.includes(b),
+  );
+}
+
 // Identifiers aliased into the SELECT list: custom ones, plus `id` when the
 // warehouse treats it as its own identifier.
 function getAliasedIdentifiers(
@@ -563,6 +578,26 @@ export function getManagedWarehouseAttributeIdentifierMap(
     if (identifier) map.set(attribute, identifier);
   }
   return map;
+}
+
+/**
+ * The identifier types linked to an attribute on a Data Source. Managed
+ * warehouses don't fill userIdType.attributes, so they link by their fixed
+ * attribute -> identifier mapping instead.
+ */
+export function getDataSourceUserIdTypesForAttribute(
+  datasource: Pick<DataSourceInterface, "type" | "settings">,
+  attribute: string,
+): string[] {
+  if (isManagedWarehouse(datasource)) {
+    const identifier = getManagedWarehouseAttributeIdentifierMap(
+      datasource.settings ?? {},
+    ).get(attribute);
+    return identifier ? [identifier] : [];
+  }
+  return (datasource.settings?.userIdTypes ?? [])
+    .filter((type) => type.attributes?.includes(attribute))
+    .map((type) => type.userIdType);
 }
 
 // Resolve the exposure query (Experiment Assignment Query) a hash attribute maps

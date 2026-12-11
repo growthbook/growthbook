@@ -78,7 +78,7 @@ import {
   getLinkedFeatureInfo,
   resetExperimentBanditSettings,
   SnapshotAnalysisParams,
-  createExperimentSnapshot,
+  startExperimentResultsUpdate,
   updateExperimentBanditSettings,
   validateVariationIds,
   validateExperimentData,
@@ -1630,7 +1630,7 @@ export async function postExperiments(
 
     if (datasource && req.query.autoRefreshResults && metricIds.length > 0) {
       try {
-        await createExperimentSnapshot({
+        await startExperimentResultsUpdate({
           context,
           experiment,
           datasource,
@@ -2218,6 +2218,7 @@ export async function deleteExperimentPhase(
     });
 
     await updateSnapshotsOnPhaseDelete(context, id, phaseIndex);
+    await context.models.dimensionFindings.updateOnPhaseDelete(id, phaseIndex);
 
     await context.models.incrementalRefresh.deleteByExperimentIdAndPhase(
       id,
@@ -2644,7 +2645,7 @@ export async function postSnapshot(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }
@@ -2691,7 +2692,7 @@ export async function postSnapshot(
     datasource,
     phase: phaseIndex,
     updateAllMetrics: () =>
-      createExperimentSnapshot({
+      startExperimentResultsUpdate({
         context,
         experiment,
         datasource,
@@ -2851,7 +2852,7 @@ export async function postBanditSnapshot(
   let snapshot: ExperimentSnapshotInterface | undefined = undefined;
 
   try {
-    const { queryRunner } = await createExperimentSnapshot({
+    const { queryRunner } = await startExperimentResultsUpdate({
       context,
       experiment,
       datasource,

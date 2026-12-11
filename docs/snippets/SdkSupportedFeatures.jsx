@@ -247,7 +247,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     php: {
       name: "PHP SDK",
-      version: "3.0.1",
+      version: "3.1.0",
       github: "https://github.com/growthbook/growthbook-php",
       examples: [],
       packageRepos: [
@@ -262,6 +262,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v3.1.0",
         },
         {
           savedGroupReferencesV2: "≥ v3.0.0",
@@ -719,7 +722,7 @@ export const SdkSupportedFeatures = ({ sdk }) => {
     },
     csharp: {
       name: "C# SDK",
-      version: "2.1.1",
+      version: "2.2.0",
       github: "https://github.com/growthbook/growthbook-c-sharp",
       examples: [
         {
@@ -739,6 +742,9 @@ export const SdkSupportedFeatures = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.2.0",
         },
         {
           savedGroupReferencesV2: "≥ v2.0.0",

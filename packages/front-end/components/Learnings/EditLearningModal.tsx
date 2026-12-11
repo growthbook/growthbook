@@ -161,9 +161,7 @@ const EditLearningModal: FC<{
         </Box>
         <Box>
           <label>Tags</label>
-          {/* TagsInput autofocuses by default and would steal focus from the
-              Title field, which mounts first. */}
-          <TagsInput value={tags} onChange={setTags} autoFocus={false} />
+          <TagsInput value={tags} onChange={setTags} />
         </Box>
       </Grid>
       {orgProjects.length > 0 && (

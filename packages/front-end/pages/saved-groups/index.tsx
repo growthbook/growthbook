@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import { SavedGroupWithoutValues } from "shared/types/saved-group";
 import { PiArrowSquareOut } from "react-icons/pi";
 import { Flex, Heading, Text } from "@radix-ui/themes";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import IdLists from "@/components/SavedGroups/IdLists";
 import RemoteGroups from "@/components/SavedGroups/RemoteGroups";
 import ConditionGroups from "@/components/SavedGroups/ConditionGroups";
@@ -15,7 +14,6 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useApi from "@/hooks/useApi";
-import { isCloud } from "@/services/env";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
@@ -49,9 +47,6 @@ export default function SavedGroupsPage() {
   };
 
   const { refreshOrganization } = useUser();
-  // The flag only applies on Cloud
-  const remoteGroupsFlagOn = useFeatureIsOn("remote-saved-groups");
-  const remoteGroupsEnabled = !isCloud() || remoteGroupsFlagOn;
 
   // Initialize activeTab from URL hash, default to conditionGroups
   const getInitialTab = () => {
@@ -65,11 +60,6 @@ export default function SavedGroupsPage() {
   };
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
-  // The flag can load after the hash is read, so fall back when it's off
-  const shownTab =
-    activeTab === "remoteGroups" && !remoteGroupsEnabled
-      ? "conditionGroups"
-      : activeTab;
 
   // Sync activeTab with URL hash changes (e.g., browser back/forward)
   useEffect(() => {
@@ -152,9 +142,7 @@ export default function SavedGroupsPage() {
         Create reusable user groups as targets for Feature Flags or experiments.
       </Text>
       <HelperText status="info" my="4">
-        {remoteGroupsEnabled
-          ? "Learn more about using Condition Groups, ID Lists and Remote Groups."
-          : "Learn more about using Condition Groups and ID Lists."}
+        Learn more about using Condition Groups, ID Lists and Remote Groups.
         <Link href={docUrl("savedGroups")} external ml="1">
           Docs <PiArrowSquareOut />
         </Link>
@@ -167,7 +155,7 @@ export default function SavedGroupsPage() {
       ) : (
         <>
           <Tabs
-            value={shownTab}
+            value={activeTab}
             onValueChange={(newTab) => {
               setActiveTab(newTab);
               // Clear search query and update hash when switching tabs
@@ -201,17 +189,15 @@ export default function SavedGroupsPage() {
                   {idLists.length}
                 </span>
               </TabsTrigger>
-              {remoteGroupsEnabled && (
-                <TabsTrigger value="remoteGroups">
-                  Remote Groups
-                  <span
-                    className="round-text-background text-main"
-                    style={{ marginLeft: 8 }}
-                  >
-                    {remoteGroups.length}
-                  </span>
-                </TabsTrigger>
-              )}
+              <TabsTrigger value="remoteGroups">
+                Remote Groups
+                <span
+                  className="round-text-background text-main"
+                  style={{ marginLeft: 8 }}
+                >
+                  {remoteGroups.length}
+                </span>
+              </TabsTrigger>
               <TabsTrigger value="drafts">
                 Drafts
                 <span className="ml-2 round-text-background text-main">
@@ -230,11 +216,9 @@ export default function SavedGroupsPage() {
               <IdLists groups={allSavedGroups} mutate={mutateGroups} />
             </TabsContent>
 
-            {remoteGroupsEnabled && (
-              <TabsContent value="remoteGroups">
-                <RemoteGroups groups={allSavedGroups} mutate={mutateGroups} />
-              </TabsContent>
-            )}
+            <TabsContent value="remoteGroups">
+              <RemoteGroups groups={allSavedGroups} mutate={mutateGroups} />
+            </TabsContent>
 
             <TabsContent value="drafts">
               <SavedGroupReviews />

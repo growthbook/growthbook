@@ -24,6 +24,7 @@ import {
   PiFlask,
   PiGearSix,
   PiMagnifyingGlass,
+  PiShieldCheck,
   PiSidebarSimple,
   PiX,
 } from "react-icons/pi";
@@ -85,6 +86,7 @@ import styles from "./Sidebar.module.scss";
 const SearchIcon = withOpticalWeight(PiMagnifyingGlass);
 const SettingsIcon = withOpticalWeight(PiGearSix);
 const UpgradeIcon = withOpticalWeight(PiArrowCircleUp);
+const AdminIcon = withOpticalWeight(PiShieldCheck);
 
 /**
  * Phosphor's regular lightbulb without the inner highlight, thickened like
@@ -1124,6 +1126,16 @@ export default function Sidebar() {
                 className={styles.upgrade}
               />
             ) : null}
+            {ADMIN_LINK && showAdmin ? (
+              <SidebarItem
+                collapsed={contentCollapsed}
+                Icon={AdminIcon}
+                label={ADMIN_LINK.name}
+                href={ADMIN_LINK.href}
+                active={isActive(ADMIN_LINK)}
+                tooltipDelay={BOTTOM_TOOLTIP_DELAY_MS}
+              />
+            ) : null}
             <SidebarItem
               collapsed={contentCollapsed}
               Icon={SettingsIcon}
@@ -1135,12 +1147,6 @@ export default function Sidebar() {
             <ProfileMenu
               sidebarItem={sidebarItem}
               inPlace={menuInPlace("profile")}
-              // In the profile menu, not the side nav.
-              adminLink={
-                ADMIN_LINK && showAdmin
-                  ? { name: ADMIN_LINK.name, href: ADMIN_LINK.href }
-                  : null
-              }
             />
             <HelpMenu sidebarItem={sidebarItem} inPlace={menuInPlace("help")} />
           </div>

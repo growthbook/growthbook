@@ -42,7 +42,12 @@ import {
   getFactTablesByIds,
 } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  getErrorMessage,
+} from "back-end/src/util/errors";
+import { logger } from "back-end/src/util/logger";
 import {
   getDatasourceIdentifierQuote,
   getSourceIntegrationObject,
@@ -559,7 +564,24 @@ export async function runProductAnalyticsExploration(
       timeout,
     ]);
   } catch (e) {
-    // Ignore errors here, still return the model
+    // startAnalysis threw before it could persist an outcome. Record the
+    // error, or the exploration stays "running" with nothing driving it.
+    logger.error(e, `Failed to start exploration ${exploration.id}`);
+    await queryRunner
+      .updateModel({
+        status: "failed",
+        queries: queryRunner.model.queries,
+        error: `Error starting queries: ${getErrorMessage(e)}`,
+      })
+      .then((updated) => {
+        queryRunner.model = updated;
+      })
+      .catch((writeErr) =>
+        logger.error(
+          writeErr,
+          `Failed to persist start error for exploration ${exploration.id}`,
+        ),
+      );
   } finally {
     // Clear the timer so the fast path doesn't leave a dangling timeout.
     if (syncTimer) clearTimeout(syncTimer);

@@ -9,6 +9,8 @@
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-bold: 600;
+  --table-card-border: 1px solid var(--slate-a5, rgba(0, 9, 50, 0.12));
+  --table-card-radius: var(--radius-4);
 }
 
 .light-theme :root,

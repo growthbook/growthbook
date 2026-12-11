@@ -62,15 +62,17 @@ export const getExperimentResults = createApiRequestHandler(
     exposureQueries,
   );
 
+  const advisories = await getSnapshotAdvisories({
+    context: req.context,
+    experiment,
+    snapshot,
+    metricMap: metricsById,
+  });
+
   return {
     experiment: apiExperiment,
     // NB: intentionally ahead of the much larger result, for agents
-    advisories: await getSnapshotAdvisories({
-      context: req.context,
-      experiment,
-      snapshot,
-      metricMap: metricsById,
-    }),
+    ...(advisories ?? {}),
     result: {
       ...result,
       health: toApiResultHealth({
