@@ -376,7 +376,9 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     nVariations = 2,
     experiment,
     unitsTableDimensions = null,
+    dimension = null,
   }: {
+    dimension?: string | null;
     datasource?: DataSourceInterface;
     runnerKind?: SnapshotQueryRunnerKind;
     snapshotType?: SnapshotType;
@@ -405,7 +407,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       datasource,
       runnerKind,
       snapshotType,
-      dimension: null,
+      dimension,
       unitsTableDimensions,
     });
 
@@ -509,6 +511,20 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       os,
       country,
     ]);
+  });
+
+  it("buckets a manual Incremental Pipeline breakdown by the column's saved values", async () => {
+    const manual = (dimension: string) =>
+      plan({
+        runnerKind: "incremental-exploratory",
+        snapshotType: "exploratory",
+        dimension,
+      });
+    expect((await manual("exp:browser")).dimensions).toEqual([
+      { id: "exp:browser", slices: ["chrome"] },
+    ]);
+    // A column without saved values still splits by its raw values
+    expect((await manual("exp:plan")).dimensions).toEqual([{ id: "exp:plan" }]);
   });
 
   it("plans an unconfirmed Data Source as before the settings existed", async () => {

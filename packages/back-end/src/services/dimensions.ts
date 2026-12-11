@@ -746,7 +746,17 @@ export async function planSnapshotDimensions({
           MAX_PRECOMPUTED_DIMENSION_CELLS,
       );
 
-  let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
+  // A breakdown on the Incremental Pipeline is bucketed by the column's saved
+  // values, as its queued breakdown is, so a manual refresh shows the same rows
+  const savedValues =
+    dimension && runnerKind === "incremental-exploratory"
+      ? availableExposureDimensionsWithSlices.find(
+          (d) => getExperimentDimensionKey(d.id) === dimension,
+        )?.specifiedSlices
+      : undefined;
+  let dimensions: DimensionForSnapshot[] = dimension
+    ? [savedValues ? { id: dimension, slices: savedValues } : { id: dimension }]
+    : [];
   if (precomputesExposureBreakdowns) {
     dimensions = snapshotExposureDimensions.map((d) => ({
       id: PRECOMPUTED_DIMENSION_PREFIX + d.id,
