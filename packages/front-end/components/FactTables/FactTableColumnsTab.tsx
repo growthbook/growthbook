@@ -1,5 +1,6 @@
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
-import { Fragment, ReactNode, useMemo, useState } from "react";
+import { SDKConnectionInterface } from "shared/types/sdk-connection";
+import { Fragment, ReactNode, useState } from "react";
 import {
   PiArrowClockwise,
   PiCaretRightBold,
@@ -25,13 +26,28 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { getColumnRole } from "@/services/columnEditModel";
+import { ColumnRole, getColumnRole } from "@/services/columnEditModel";
+import {
+  getMatchingJsonFields,
+  jsonFieldPath,
+} from "@/services/factTableColumns";
 import EditColumnModal from "./EditColumnModal";
 import VirtualColumnModal from "./VirtualColumnModal";
-import ColumnValues, { ColumnValuesPanel } from "./ColumnValues";
+import ColumnValues, {
+  ColumnValuesPanel,
+  useSdkConnectionsByKey,
+} from "./ColumnValues";
 import styles from "./FactTableDetailsPage.module.scss";
 
-type Row = ColumnInterface & { jsonFieldParent?: string };
+// Holds SDK keys wherever GrowthBook's event forwarders write events, so its
+// values name SDK Connections
+const SDK_KEY_COLUMN = "client_key";
+
+// Badges for a column or JSON sub-field mapped to one of the table's roles
+const ROLE_LABELS: Record<NonNullable<ColumnRole>, string> = {
+  identifier: "Identifier",
+  timestamp: "Timestamp",
+};
 
 export default function FactTableColumnsTab({
   factTable,
@@ -69,6 +85,11 @@ export default function FactTableColumnsTab({
   }
 
   const physical = factTable.columns.filter((c) => !c.deleted && !c.isVirtual);
+  const sdkConnections = useSdkConnectionsByKey(
+    physical.some((c) => c.column === SDK_KEY_COLUMN),
+  );
+  const sdkConnectionsFor = (col: ColumnInterface) =>
+    col.column === SDK_KEY_COLUMN ? sdkConnections : undefined;
 
   // Shown even with no columns, since a failed detection is when it's needed
   const refreshButton = canEdit ? (
@@ -136,46 +157,39 @@ export default function FactTableColumnsTab({
               ) : null}
             </>
           )}
-          renderExpanded={(col) => (
-            <Flex justify="between" align="start" gap="3" py="2">
-              <Box flexGrow="1">
-                {/* Only string columns get top values, and never identifiers,
-                    which the server doesn't collect values for */}
-                {getColumnRole(factTable, col.column) === "identifier" ? (
-                  <Text color="text-mid">
-                    No value summary for identifier columns.
-                  </Text>
-                ) : col.datatype === "string" ? (
-                  <ColumnValuesPanel
-                    column={col}
-                    counts={valueCounts.counts[col.column]}
-                    loading={!!valueCounts.loading[col.column]}
-                    error={valueCounts.errors[col.column]}
-                    onLoad={
-                      canLoadCounts
-                        ? () => valueCounts.load(col.column)
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <Text color="text-mid">
-                    No value summary for {col.datatype || "unknown"} columns.
-                  </Text>
-                )}
-              </Box>
-              {canEdit ? (
-                <Box flexShrink="0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setEditOpen(col)}
-                  >
-                    Edit column
-                  </Button>
-                </Box>
-              ) : null}
-            </Flex>
-          )}
+          sdkConnectionsFor={sdkConnectionsFor}
+          onEdit={canEdit ? setEditOpen : undefined}
+          // JSON columns list their sub-fields. Only string columns get top
+          // values, and never identifiers, which the server doesn't collect
+          // values for.
+          renderSummary={(col, matchingJsonFields) =>
+            col.datatype === "json" ? (
+              <JsonFieldsPanel
+                factTable={factTable}
+                column={col}
+                matching={matchingJsonFields}
+              />
+            ) : getColumnRole(factTable, col.column) === "identifier" ? (
+              <Text color="text-mid">
+                No value summary for identifier columns.
+              </Text>
+            ) : col.datatype === "string" ? (
+              <ColumnValuesPanel
+                column={col}
+                counts={valueCounts.counts[col.column]}
+                loading={!!valueCounts.loading[col.column]}
+                error={valueCounts.errors[col.column]}
+                onLoad={
+                  canLoadCounts ? () => valueCounts.load(col.column) : undefined
+                }
+                sdkConnections={sdkConnectionsFor(col)}
+              />
+            ) : (
+              <Text color="text-mid">
+                No value summary for {col.datatype || "unknown"} columns.
+              </Text>
+            )
+          }
         />
       ) : (
         <Callout status="warning" mt="3" action={refreshButton}>
@@ -206,31 +220,21 @@ export default function FactTableColumnsTab({
               <span className={styles.mono}>{col.sql}</span>
             </Text>
           )}
-          renderExpanded={(col) => (
-            <Flex justify="between" align="start" gap="3" py="2">
-              <Box flexGrow="1">
-                <Text
-                  as="div"
-                  size="sm"
-                  weight="semibold"
-                  color="text-mid"
-                  textTransform="uppercase"
-                  mb="2"
-                >
-                  Expression
-                </Text>
-                <div className={styles.expression}>{col.sql}</div>
-              </Box>
-              {canManageVirtual ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setEditOpen(col)}
-                >
-                  Edit column
-                </Button>
-              ) : null}
-            </Flex>
+          onEdit={canManageVirtual ? setEditOpen : undefined}
+          renderSummary={(col) => (
+            <>
+              <Text
+                as="div"
+                size="sm"
+                weight="semibold"
+                color="text-mid"
+                textTransform="uppercase"
+                mb="2"
+              >
+                Expression
+              </Text>
+              <div className={styles.expression}>{col.sql}</div>
+            </>
           )}
         />
       ) : (
@@ -246,7 +250,9 @@ function ColumnsTable({
   toolbar,
   label = "columns",
   renderDetail,
-  renderExpanded,
+  renderSummary,
+  onEdit,
+  sdkConnectionsFor,
 }: {
   factTable: FactTableInterface;
   columns: ColumnInterface[];
@@ -254,40 +260,29 @@ function ColumnsTable({
   // What the rows are, for the search placeholder and empty state
   label?: string;
   renderDetail: (column: ColumnInterface) => ReactNode;
-  renderExpanded: (column: ColumnInterface) => ReactNode;
+  // The expanded row's summary, given the JSON sub-fields the search names
+  renderSummary: (
+    column: ColumnInterface,
+    matchingJsonFields: string[],
+  ) => ReactNode;
+  // Omitted when the viewer can't edit these columns
+  onEdit?: (column: ColumnInterface) => void;
+  // SDK Connections to name a column's values by, for columns that hold SDK keys
+  sdkConnectionsFor?: (
+    column: ColumnInterface,
+  ) => Map<string, SDKConnectionInterface> | undefined;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Each detected JSON sub-field gets its own read-only row
-  const rows = useMemo(() => {
-    const out: Row[] = [];
-    for (const col of columns) {
-      out.push(col);
-      if (col.datatype === "json" && col.jsonFields) {
-        for (const [field, data] of Object.entries(col.jsonFields)) {
-          out.push({
-            ...col,
-            column: `${col.column}.${field}`,
-            name: `${col.column}.${field}`,
-            datatype: data.datatype,
-            jsonFields: undefined,
-            isAutoSliceColumn: false,
-            alwaysInlineFilter: false,
-            autoSlices: undefined,
-            jsonFieldParent: col.column,
-          });
-        }
-      }
-    }
-    return out;
-  }, [columns]);
-
-  const computed = useAddComputedFields(rows, (column) => ({
+  const computed = useAddComputedFields(columns, (column) => ({
     ...column,
     name: column.name || column.column,
     id: column.name || column.column,
     role: getColumnRole(factTable, column.column),
-    isJsonField: !!column.jsonFieldParent,
+    // JSON sub-fields live in their column's panel, but search still finds them
+    jsonFieldPaths: Object.keys(column.jsonFields || {})
+      .map((field) => jsonFieldPath(column.column, field))
+      .join(" "),
     type:
       column.datatype === "number"
         ? column.numberFormat || "number"
@@ -299,7 +294,7 @@ function ColumnsTable({
       items: computed,
       defaultSortField: "dateCreated",
       localStorageKey: "factColumns",
-      searchFields: ["name^3", "description", "column^2"],
+      searchFields: ["name^3", "description", "column^2", "jsonFieldPaths"],
       pageSize: 10,
       // Several tables on this page search, so none of them owns ?q=
       disableUrlSearchTerm: true,
@@ -342,52 +337,47 @@ function ColumnsTable({
           </TableHeader>
           <TableBody>
             {items.map((col) => {
-              // JSON sub-fields are read-only, so they have no panel
-              const expandable = !col.isJsonField;
-              const isOpen = expandable && expanded === col.column;
+              const matchingJsonFields = getMatchingJsonFields(
+                col,
+                searchInputProps.value,
+              );
+              const isOpen = expanded === col.column;
               const toggle = () => setExpanded(isOpen ? null : col.column);
               return (
                 <Fragment key={col.column}>
                   <TableRow
                     align="center"
                     className={isOpen ? styles.openRow : undefined}
-                    onClick={expandable ? toggle : undefined}
-                    style={expandable ? { cursor: "pointer" } : undefined}
+                    onClick={toggle}
+                    style={{ cursor: "pointer" }}
                   >
                     <TableCell className={styles.iconCell}>
-                      {expandable ? (
-                        <IconButton
-                          variant="ghost"
-                          size="1"
-                          aria-expanded={isOpen}
-                          aria-label={`${isOpen ? "Collapse" : "Expand"} ${col.column}`}
-                        >
-                          <PiCaretRightBold
-                            style={{
-                              transform: isOpen ? "rotate(90deg)" : undefined,
-                            }}
-                          />
-                        </IconButton>
-                      ) : null}
+                      <IconButton
+                        variant="ghost"
+                        size="1"
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? "Collapse" : "Expand"} ${col.column}`}
+                      >
+                        <PiCaretRightBold
+                          style={{
+                            transform: isOpen ? "rotate(90deg)" : undefined,
+                          }}
+                        />
+                      </IconButton>
                     </TableCell>
                     <TableCell>
-                      {col.isJsonField ? (
-                        <Text color="text-mid">
-                          <span
-                            className={styles.mono}
-                            style={{ paddingLeft: 16 }}
-                          >
-                            {col.column}
+                      <span className={`${styles.mono} ${styles.name}`}>
+                        {col.column}
+                      </span>
+                      {renderDetail(col)}
+                      {matchingJsonFields.length > 0 ? (
+                        <Text as="div" size="sm" color="text-mid">
+                          Matching fields:{" "}
+                          <span className={styles.mono}>
+                            {matchingJsonFields.join(", ")}
                           </span>
                         </Text>
-                      ) : (
-                        <>
-                          <span className={`${styles.mono} ${styles.name}`}>
-                            {col.column}
-                          </span>
-                          {renderDetail(col)}
-                        </>
-                      )}
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       {col.datatype || "unknown"}{" "}
@@ -403,8 +393,7 @@ function ColumnsTable({
                     <TableCell>
                       <Flex gap="1" wrap="wrap">
                         {[
-                          col.role === "identifier" && "Identifier",
-                          col.role === "timestamp" && "Timestamp",
+                          col.role && ROLE_LABELS[col.role],
                           col.alwaysInlineFilter && "Filter",
                           col.isAutoSliceColumn && "Auto Slice",
                         ]
@@ -420,14 +409,34 @@ function ColumnsTable({
                       </Flex>
                     </TableCell>
                     <TableCell>
-                      {col.isJsonField ? null : <ColumnValues column={col} />}
+                      <ColumnValues
+                        values={col.topValues}
+                        sdkConnections={sdkConnectionsFor?.(col)}
+                      />
                     </TableCell>
                   </TableRow>
                   {isOpen ? (
                     // Starts under the name so it reads as part of the row
                     <TableRow data-no-hover>
                       <TableCell />
-                      <TableCell colSpan={4}>{renderExpanded(col)}</TableCell>
+                      <TableCell colSpan={4}>
+                        <Flex justify="between" align="start" gap="3" py="2">
+                          <Box flexGrow="1">
+                            {renderSummary(col, matchingJsonFields)}
+                          </Box>
+                          {onEdit ? (
+                            <Box flexShrink="0">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => onEdit(col)}
+                              >
+                                Edit column
+                              </Button>
+                            </Box>
+                          ) : null}
+                        </Flex>
+                      </TableCell>
                     </TableRow>
                   ) : null}
                 </Fragment>
@@ -445,5 +454,63 @@ function ColumnsTable({
       </Flex>
       {pagination}
     </>
+  );
+}
+
+// A JSON column's detected sub-fields, or only those the search names
+function JsonFieldsPanel({
+  factTable,
+  column,
+  matching,
+}: {
+  factTable: FactTableInterface;
+  column: ColumnInterface;
+  matching: string[];
+}) {
+  const fields = Object.entries(column.jsonFields || {}).filter(
+    ([field]) => !matching.length || matching.includes(field),
+  );
+  if (!fields.length) {
+    return (
+      <Text color="text-mid">No fields detected in this JSON column.</Text>
+    );
+  }
+  return (
+    <Table variant="list" roundedCorners>
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader>Field</TableColumnHeader>
+          <TableColumnHeader>Type</TableColumnHeader>
+          <TableColumnHeader>Values</TableColumnHeader>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {fields.map(([field, data]) => {
+          const path = jsonFieldPath(column.column, field);
+          // An identifier or timestamp can be mapped to a sub-field
+          const role = getColumnRole(factTable, path);
+          return (
+            <TableRow key={field}>
+              <TableCell>
+                <Flex align="center" gap="2" wrap="wrap">
+                  <span className={styles.mono}>{path}</span>
+                  {role ? (
+                    <Badge
+                      label={ROLE_LABELS[role]}
+                      color="violet"
+                      variant="soft"
+                    />
+                  ) : null}
+                </Flex>
+              </TableCell>
+              <TableCell>{data.datatype || "unknown"}</TableCell>
+              <TableCell>
+                <ColumnValues values={data.topValues} />
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

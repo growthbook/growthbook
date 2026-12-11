@@ -1,13 +1,16 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { ColumnInterface } from "shared/types/fact-table";
 import { DEFAULT_TOP_VALUES_LOOKBACK_VALUE } from "shared/settings";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { PiArrowClockwise, PiInfo } from "react-icons/pi";
 import { ago } from "shared/dates";
 import useOrgSettings from "@/hooks/useOrgSettings";
+import useSDKConnections from "@/hooks/useSDKConnections";
 import { FreshValueCounts } from "@/hooks/useColumnValueCounts";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
 import Table, {
   TableBody,
@@ -33,16 +36,50 @@ export function useTopValuesLookbackDays(): number {
   return topValuesLookbackValue ?? DEFAULT_TOP_VALUES_LOOKBACK_VALUE;
 }
 
+// SDK Connections by key, for columns whose values are SDK keys. Empty until
+// `enabled`, or when the viewer can't list connections (they see raw keys).
+export function useSdkConnectionsByKey(
+  enabled: boolean,
+): Map<string, SDKConnectionInterface> {
+  const { data } = useSDKConnections({
+    includeArchived: true,
+    shouldRun: () => enabled,
+    shouldRetryOnError: false,
+  });
+  return useMemo(
+    () => new Map((data?.connections ?? []).map((c) => [c.key, c])),
+    [data],
+  );
+}
+
 // Compact chips for the collapsed row; the full list lives in ColumnValuesPanel
-export default function ColumnValues({ column }: { column: ColumnInterface }) {
-  const values = column.topValues || [];
-  if (!values.length) return null;
+export default function ColumnValues({
+  values,
+  sdkConnections,
+}: {
+  values: ColumnInterface["topValues"];
+  // For a column of SDK keys: values show as the connections they name
+  sdkConnections?: Map<string, SDKConnectionInterface>;
+}) {
+  if (!values?.length) return null;
 
   return (
     <Flex gap="1" align="center" wrap="wrap">
-      {values.slice(0, CHIPS).map((v) => (
-        <Badge key={v} label={v} color="gray" variant="soft" />
-      ))}
+      {values.slice(0, CHIPS).map((v) => {
+        const connection = sdkConnections?.get(v);
+        return connection ? (
+          <Tooltip key={v} content={v}>
+            <Badge
+              label={connection.name}
+              color="gray"
+              variant="soft"
+              tabIndex={0}
+            />
+          </Tooltip>
+        ) : (
+          <Badge key={v} label={v} color="gray" variant="soft" />
+        );
+      })}
       {values.length > CHIPS ? (
         <Text color="text-low">+{values.length - CHIPS} more</Text>
       ) : null}
@@ -142,6 +179,7 @@ export function ColumnValuesPanel({
   loading,
   error,
   onLoad,
+  sdkConnections,
 }: {
   column: ColumnInterface;
   counts?: FreshValueCounts;
@@ -149,6 +187,8 @@ export function ColumnValuesPanel({
   error?: string;
   // Omitted when the viewer can't run the top-values query
   onLoad?: () => void;
+  // For a column of SDK keys: values link to the connections they name
+  sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
   const [search, setSearch] = useState("");
   const lookbackDays = useTopValuesLookbackDays();
@@ -156,7 +196,12 @@ export function ColumnValuesPanel({
   const topValues = getColumnTopValues(column, counts);
   const rows = topValues.values.slice(0, MAX_VALUE_ROWS);
   const q = search.trim().toLowerCase();
-  const visible = rows.filter((r) => !q || r.value.toLowerCase().includes(q));
+  const visible = rows.filter(
+    (r) =>
+      !q ||
+      r.value.toLowerCase().includes(q) ||
+      !!sdkConnections?.get(r.value)?.name.toLowerCase().includes(q),
+  );
   const showCounts = topValues.hasCounts;
   // Total of the listed values only; the table's full row count is unknown
   const totalCount = Math.max(
@@ -225,16 +270,30 @@ export function ColumnValuesPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visible.map((r) => (
-              <TableRow key={r.value}>
-                <TableCell>
-                  <code>{r.value}</code>
-                </TableCell>
-                {showCounts ? (
-                  <CountCells count={r.count} max={totalCount} />
-                ) : null}
-              </TableRow>
-            ))}
+            {visible.map((r) => {
+              const connection = sdkConnections?.get(r.value);
+              return (
+                <TableRow key={r.value}>
+                  <TableCell>
+                    {connection ? (
+                      <Flex direction="column">
+                        <Link href={`/sdks/${connection.id}`}>
+                          {connection.name}
+                        </Link>
+                        <Text size="sm" color="text-low" mono>
+                          {r.value}
+                        </Text>
+                      </Flex>
+                    ) : (
+                      <code>{r.value}</code>
+                    )}
+                  </TableCell>
+                  {showCounts ? (
+                    <CountCells count={r.count} max={totalCount} />
+                  ) : null}
+                </TableRow>
+              );
+            })}
             {!visible.length ? (
               <TableRow>
                 <TableCell colSpan={showCounts ? 3 : 1}>

@@ -5,6 +5,7 @@ import {
 } from "shared/types/fact-table";
 import {
   getColumnTopValues,
+  getMatchingJsonFields,
   getTopValuesNote,
   isRowCountStale,
   pluralize,
@@ -461,5 +462,95 @@ describe("isRowCountStale", () => {
   it("is fresh without counts or a recorded SQL change", () => {
     expect(isRowCountStale(new Date(), null)).toBe(false);
     expect(isRowCountStale(undefined, run)).toBe(false);
+  });
+});
+
+describe("getMatchingJsonFields", () => {
+  const column = {
+    column: "properties",
+    jsonFields: {
+      path: { datatype: "string" as const },
+      "page.title": { datatype: "string" as const },
+      referrer: { datatype: "string" as const },
+    },
+  };
+
+  it("finds sub-fields by part of their name, ignoring case", () => {
+    expect(getMatchingJsonFields(column, "PA")).toEqual(["path", "page.title"]);
+    expect(getMatchingJsonFields(column, "title")).toEqual(["page.title"]);
+  });
+
+  it("finds sub-fields by their full path under the column", () => {
+    expect(getMatchingJsonFields(column, "properties.ref")).toEqual([
+      "referrer",
+    ]);
+  });
+
+  it("matches any of several words", () => {
+    expect(getMatchingJsonFields(column, "title referrer")).toEqual([
+      "page.title",
+      "referrer",
+    ]);
+  });
+
+  it("tolerates a typo, like the search that found the column", () => {
+    expect(getMatchingJsonFields(column, "referer")).toEqual(["referrer"]);
+  });
+
+  it("matches at word starts only, so a word from the description doesn't narrow the fields", () => {
+    // "view" finds the column through a description like "Page view data"
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "properties",
+          jsonFields: { preview_url: { datatype: "string" } },
+        },
+        "view",
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds sub-fields when the path is written with other separators or part of the column name", () => {
+    const eventProps = {
+      column: "event_props",
+      jsonFields: {
+        page: { datatype: "string" as const },
+        path: { datatype: "string" as const },
+      },
+    };
+    for (const search of [
+      "event_props_page",
+      "event_props-page",
+      "props.page",
+      "EVENT_PROPS.PAGE",
+    ]) {
+      expect(getMatchingJsonFields(eventProps, search)).toEqual(["page"]);
+    }
+    expect(getMatchingJsonFields(eventProps, "event_props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "props")).toEqual([]);
+    expect(getMatchingJsonFields(eventProps, "event-props.")).toEqual([]);
+  });
+
+  it("doesn't read a sub-field that shares a word with the column as a path", () => {
+    // "props" ends the column's name, but here it starts the sub-field's
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "event_props",
+          jsonFields: {
+            props_id: { datatype: "string" },
+            user_id: { datatype: "string" },
+          },
+        },
+        "props_id",
+      ),
+    ).toEqual(["props_id"]);
+  });
+
+  it("matches nothing for the column's own name or an empty search", () => {
+    expect(getMatchingJsonFields(column, "properties")).toEqual([]);
+    expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
+    expect(getMatchingJsonFields(column, "  ")).toEqual([]);
+    expect(getMatchingJsonFields({ column: "x" }, "path")).toEqual([]);
   });
 });

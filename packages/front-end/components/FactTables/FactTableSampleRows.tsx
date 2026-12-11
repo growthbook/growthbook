@@ -15,6 +15,9 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
+import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import styles from "./FactTableSampleRows.module.scss";
 
 // e.g. "Oct 1, 07:00"; the year and seconds are in the tooltip
@@ -27,8 +30,8 @@ const shortTimestamp = new Intl.DateTimeFormat(undefined, {
 });
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/;
 
-// Fixed-width, truncated cells so every column reads at a glance; the
-// full value is in the tooltip
+// Fixed-width, truncated cells so every column reads at a glance; a cut-off
+// value opens in full, with a copy button, on a click or Enter
 function renderSampleCell(key: string, value: unknown) {
   if ((value ?? null) === null) {
     return <span className={`${styles.cell} ${styles.null}`}>NULL</span>;
@@ -44,10 +47,33 @@ function renderSampleCell(key: string, value: unknown) {
     typeof value === "string" && TIMESTAMP_RE.test(value)
       ? parseWarehouseDate(value)
       : null;
+  if (when && !isNaN(when.getTime())) {
+    return (
+      <Tooltip content={text}>
+        <span className={styles.cell} tabIndex={0}>
+          {shortTimestamp.format(when)}
+        </span>
+      </Tooltip>
+    );
+  }
+  // Only a cut-off value opens, so the rest stay plain text
   return (
-    <span className={styles.cell} title={text}>
-      {when && !isNaN(when.getTime()) ? shortTimestamp.format(when) : text}
-    </span>
+    <TruncatedText
+      text={text}
+      className={styles.cell}
+      openPopoverOn="click"
+      // Opened to read or copy a whole value, so a long one scrolls instead of
+      // covering the page
+      popoverMaxHeight={320}
+      popover={
+        <Box className={styles.cellPopover}>
+          {/* Copy the raw number, not the rounded, localized display */}
+          <CopyableValue
+            value={typeof value === "number" ? String(value) : text}
+          />
+        </Box>
+      }
+    />
   );
 }
 
@@ -122,27 +148,36 @@ export default function FactTableSampleRows({
           </Box>
         ))}
         <Flex className={styles.overlay}>
-          {error ? <Callout status="error">{error}</Callout> : null}
-          {canRun ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                setError={setError}
-                onClick={load}
-              >
-                {error ? "Try again" : "Load sample rows"}
-              </Button>
+          <Flex
+            direction="column"
+            align="center"
+            gap="2"
+            p="4"
+            className={styles.overlayPanel}
+          >
+            {error ? <Callout status="error">{error}</Callout> : null}
+            {canRun ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  setError={setError}
+                  onClick={load}
+                >
+                  {error ? "Try again" : "Load sample rows"}
+                </Button>
+                <Text size="sm" color="text-mid">
+                  Runs a small query
+                  {datasource ? ` on ${datasource.name}` : ""}
+                </Text>
+              </>
+            ) : (
               <Text size="sm" color="text-mid">
-                Runs a small query
-                {datasource ? ` on ${datasource.name}` : ""}
+                You don&apos;t have permission to run queries on this Data
+                Source.
               </Text>
-            </>
-          ) : (
-            <Text size="sm" color="text-mid">
-              You don&apos;t have permission to run queries on this Data Source.
-            </Text>
-          )}
+            )}
+          </Flex>
         </Flex>
       </Box>
     );
