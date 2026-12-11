@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { ArchetypeInterface } from "shared/types/archetype";
+import { SavedGroupMetadata } from "shared/types/saved-group";
+import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
+import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -18,6 +21,8 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
 import ArchetypeResults from "@/components/Archetype/ArchetypeResults";
 import AttributeForm from "@/components/Archetype/AttributeForm";
+import RemoteSavedGroupsField from "@/components/Archetype/RemoteSavedGroupsField";
+import useApi from "@/hooks/useApi";
 import SectionFrame from "@/components/SectionFrame";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
@@ -63,11 +68,46 @@ export default function AssignmentTester({ feature, version, project }: Props) {
     [allEnvironments, feature],
   );
 
+  // Remote groups' members can't be looked up here, so the simulated users
+  // are in the ones picked, and no others
+  const referencedGroupIds = useMemo(
+    () => [...new Set((feature.rules ?? []).flatMap(savedGroupIdsInTargeting))],
+    [feature.rules],
+  );
+  const metadataPath = referencedGroupIds.length
+    ? `/saved-groups/metadata?ids=${encodeURIComponent(
+        referencedGroupIds.join(","),
+      )}`
+    : "";
+  const { data: groupMetadata } = useApi<{
+    savedGroups: SavedGroupMetadata[];
+  }>(metadataPath, { shouldRun: () => !!metadataPath });
+  const remoteGroups = useMemo(
+    () =>
+      (groupMetadata?.savedGroups ?? [])
+        .filter((g) => g.type === "remote")
+        .map((g) => ({ id: g.id, name: g.groupName })),
+    [groupMetadata],
+  );
+  const [pickedRemoteGroupIds, setPickedRemoteGroupIds] = useState<string[]>(
+    [],
+  );
+  const remoteGroupIds = useMemo(
+    () =>
+      remoteGroups.length
+        ? remoteGroups
+            .map((g) => g.id)
+            .filter((id) => pickedRemoteGroupIds.includes(id))
+        : null,
+    [remoteGroups, pickedRemoteGroupIds],
+  );
+
   const { data, mutate: mutateData } = useArchetype({
     feature,
     version,
     project,
     skipRulesWithPrerequisites,
+    remoteGroupIds,
   });
 
   const { apiCall } = useAuth();
@@ -93,7 +133,9 @@ export default function AssignmentTester({ feature, version, project }: Props) {
     }>(`/feature/${feature.id}/${version}/eval`, {
       method: "POST",
       body: JSON.stringify({
-        attributes: formValues,
+        attributes: remoteGroupIds
+          ? { ...formValues, [REMOTE_GROUP_IDS_ATTRIBUTE]: remoteGroupIds }
+          : formValues,
         skipRulesWithPrerequisites,
         evalDate: evalDate?.toISOString() ?? new Date().toISOString(),
       }),
@@ -109,6 +151,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
     version,
     skipRulesWithPrerequisites,
     evalDate,
+    remoteGroupIds,
   ]);
 
   const showResults = () => {
@@ -277,7 +320,10 @@ export default function AssignmentTester({ feature, version, project }: Props) {
           <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
         </Text>
       </Box>
-      {(featureEnvironments.length > 1 || hasPrerequisites || hasScheduled) && (
+      {(featureEnvironments.length > 1 ||
+        hasPrerequisites ||
+        hasScheduled ||
+        remoteGroups.length > 0) && (
         <SectionFrame title="Evaluation settings" compact mb="5">
           <Box {...stacksSetupRows}>
             {featureEnvironments.length > 1 && (
@@ -313,6 +359,18 @@ export default function AssignmentTester({ feature, version, project }: Props) {
                 />
               </SetupFieldRow>
             )}
+            {remoteGroups.length > 0 && (
+              <SetupFieldRow
+                label="Remote saved groups"
+                tooltip="Members of remote groups can't be looked up here. Pick the groups the simulated users are in"
+              >
+                <RemoteSavedGroupsField
+                  groups={remoteGroups}
+                  value={pickedRemoteGroupIds}
+                  setValue={setPickedRemoteGroupIds}
+                />
+              </SetupFieldRow>
+            )}
             {hasPrerequisites && (
               <SetupFieldRow
                 label="Prerequisites"
@@ -345,15 +403,17 @@ export default function AssignmentTester({ feature, version, project }: Props) {
       </div>
 
       <Box mt="6">
-        <CollapseTrigger
-          caret="start"
-          open={adHocOpen}
-          onOpenChange={setAdHocOpen}
-        >
-          <Text size="lg" weight="semibold">
-            Ad hoc attributes
-          </Text>
-        </CollapseTrigger>
+        <Flex>
+          <CollapseTrigger
+            caret="start"
+            open={adHocOpen}
+            onOpenChange={setAdHocOpen}
+          >
+            <Text size="lg" weight="semibold">
+              Ad hoc attributes
+            </Text>
+          </CollapseTrigger>
+        </Flex>
         <Collapse open={adHocOpen}>
           <Box mt="3">
             <AttributeForm

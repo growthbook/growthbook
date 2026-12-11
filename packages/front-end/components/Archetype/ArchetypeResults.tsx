@@ -216,23 +216,23 @@ const ArchetypeResults: FC<{
 
   return (
     <Box mt="6" mb="5">
-      <CollapseTrigger
-        caret="start"
-        open={expanded}
-        onOpenChange={setExpanded}
-        action={
-          expanded ? (
-            <ArchetypeDetailsToggle
-              showDetails={showDetails}
-              setShowDetails={setShowDetails}
-            />
-          ) : null
-        }
-      >
-        <Text size="lg" weight="semibold">
-          Archetypes
-        </Text>
-      </CollapseTrigger>
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <CollapseTrigger
+          caret="start"
+          open={expanded}
+          onOpenChange={setExpanded}
+        >
+          <Text size="lg" weight="semibold">
+            Archetypes
+          </Text>
+        </CollapseTrigger>
+        {expanded && (
+          <ArchetypeDetailsToggle
+            showDetails={showDetails}
+            setShowDetails={setShowDetails}
+          />
+        )}
+      </Flex>
       <Collapse open={expanded}>
         <Box pt="3">
           <Table
