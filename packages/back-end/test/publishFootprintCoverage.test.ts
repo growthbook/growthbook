@@ -7,6 +7,7 @@ const ATOM_SUFFIX: Record<string, string> = {
   constant: "Constants",
   config: "Configs",
   "sdk-connection": "SDKConnections",
+  dashboard: "Dashboards",
 };
 
 describe("publish footprint covers every environment-scoped family", () => {

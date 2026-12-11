@@ -17,6 +17,8 @@ export const dashboardVersionContent = dashboardInterface.pick({
 });
 export type DashboardVersionContent = z.infer<typeof dashboardVersionContent>;
 
+// A dashboard revision as the dashboard pages read it: whole content, not a patch.
+
 // The dashboard-wide settings a draft can change or revert one at a time.
 export const dashboardVersionSetting = z.enum([
   "title",
@@ -30,7 +32,6 @@ export const dashboardVersionChange = z
     type: z.enum(["block-added", "block-edited", "block-removed", "settings"]),
     blockId: z.string().optional(),
     userId: z.string(),
-    byAI: z.boolean().optional(),
     // Only the block's place or size on the grid changed.
     moved: z.boolean().optional(),
     date: z.date(),
@@ -43,11 +44,10 @@ export const dashboardVersionInterface = z
     id: z.string(),
     organization: z.string(),
     dashboardId: z.string(),
-    version: z.number().int().min(1), // The draft is always one above the published version
+    version: z.number().int().min(1), // The revision's number: each person's draft takes the next one
     status: z.enum(["draft", "published"]),
     content: dashboardVersionContent,
     changes: z.array(dashboardVersionChange),
-    undo: z.array(dashboardVersionContent).optional(), // Earlier contents, newest last
     note: z.string().optional(),
     publishedBy: z.string().optional(),
     datePublished: z.date().optional(),
@@ -57,38 +57,6 @@ export const dashboardVersionInterface = z
   .strict();
 export type DashboardVersionInterface = z.infer<
   typeof dashboardVersionInterface
->;
-
-// A discussion on one block, or a dated note on its chart. Resolving it is not versioned.
-export const dashboardCommentThreadInterface = z
-  .object({
-    id: z.string(),
-    organization: z.string(),
-    dashboardId: z.string(),
-    blockId: z.string(),
-    version: z.number().int().min(1), // The version it was started on
-    resolved: z.boolean().optional(),
-    annotationDate: z.iso.date().optional(), // Set on an annotation: the day its note marks
-    annotationEndDate: z.iso.date().optional(), // Set when the note covers a range of days
-    comments: z.array(
-      z
-        .object({
-          userId: z.string(),
-          content: z.string(),
-          date: z.date(),
-          sentToAI: z.boolean().optional(), // The author also sent it to the AI Assistant
-          replyTo: z.number().int().min(0).optional(), // Index of the comment in this thread it answers
-          resolvedBy: z.string().optional(), // Who resolved this comment
-          resolvedAt: z.date().optional(),
-        })
-        .strict(),
-    ),
-    dateCreated: z.date(),
-    dateUpdated: z.date(),
-  })
-  .strict();
-export type DashboardCommentThreadInterface = z.infer<
-  typeof dashboardCommentThreadInterface
 >;
 
 const removeBlockOp = z.strictObject({

@@ -24,11 +24,12 @@ import {
   DashboardBlockType,
   DashboardDraftOpInput,
   DashboardInterface,
+  DashboardVersionContent,
+  diffDashboardContent,
   DashboardVersionInterface,
 } from "shared/enterprise";
 import { usePageAssistant } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -53,7 +54,7 @@ import DashboardBlockEditPanel, {
 } from "./DashboardBlockEditPanel";
 import type { UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardModal from "./DashboardModal";
-import { DashboardCommentsProvider } from "./DashboardComments";
+import { DashboardAssistantContext } from "./DashboardBlockAskAI";
 import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
@@ -170,7 +171,6 @@ export default function DashboardBuilderView({
   mutate: () => Promise<unknown> | void;
 }) {
   const { apiCall } = useAuth();
-  const permissionsUtil = usePermissionsUtil();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
   const router = useRouter();
@@ -208,7 +208,7 @@ export default function DashboardBuilderView({
     error: draftError,
     mutate: mutateDraft,
   } = useApi<{
-    draft: (DashboardVersionInterface & { undoSteps?: number }) | null;
+    draft: DashboardVersionInterface | null;
   }>(`/dashboards/${dashboard.id}/draft`);
   const draft = draftData?.draft ?? null;
   // The draft a whole-content save starts from; a save moves it on before the next.
@@ -328,6 +328,34 @@ export default function DashboardBuilderView({
     });
     saveQueue.current = save.catch(() => undefined);
     return save;
+  };
+
+  // Earlier contents of the draft as this page saw them, newest last; Undo saves the last one back.
+  // ponytail: gone on reload, and a cleared date range or filter is not put back; keep steps on the revision if that matters.
+  const [undoSteps, setUndoSteps] = useState<DashboardVersionContent[]>([]);
+  const lastContent = useRef<DashboardVersionContent | null>(null);
+  const undoing = useRef(false);
+  useEffect(() => {
+    if (!draft) return;
+    const before = lastContent.current;
+    lastContent.current = draft.content;
+    // New results alone are no step, and neither is the undo's own save.
+    if (!before || !diffDashboardContent(before, draft.content).length) return;
+    if (undoing.current) undoing.current = false;
+    else setUndoSteps((steps) => [...steps.slice(-19), before]);
+  }, [draft]);
+  const undo = async () => {
+    const step = undoSteps[undoSteps.length - 1];
+    if (!step) return;
+    setActionError(null);
+    undoing.current = true;
+    setUndoSteps((steps) => steps.slice(0, -1));
+    try {
+      await saveContent(step);
+    } catch (e) {
+      undoing.current = false;
+      setActionError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   // Stable between saves: the editor resets its blocks whenever this changes.
@@ -537,8 +565,8 @@ export default function DashboardBuilderView({
           <Button
             variant="outline"
             icon={<PiArrowCounterClockwise />}
-            onClick={() => draftCall("/undo")}
-            disabled={loading || !draft?.undoSteps}
+            onClick={undo}
+            disabled={loading || !undoSteps.length}
           >
             Undo
           </Button>
@@ -586,13 +614,8 @@ export default function DashboardBuilderView({
         ) : null}
 
         {blockCount > 0 ? (
-          <DashboardCommentsProvider
-            canComment={permissionsUtil.canAddComment(dashboard.projects ?? [])}
-            // Only people who can edit the dashboard reach the builder.
-            canEdit
-            dashboardId={dashboard.id}
-            version={draft?.version ?? 1}
-            assistant={
+          <DashboardAssistantContext.Provider
+            value={
               assistantOn
                 ? {
                     open: () => setRailOpen(true),
@@ -604,7 +627,7 @@ export default function DashboardBuilderView({
                           send(text);
                         },
                   }
-                : undefined
+                : null
             }
           >
             <DashboardSnapshotProvider
@@ -713,7 +736,7 @@ export default function DashboardBuilderView({
                 />
               ) : null}
             </DashboardSnapshotProvider>
-          </DashboardCommentsProvider>
+          </DashboardAssistantContext.Provider>
         ) : buildingBlocks.length === 0 ? (
           <Flex
             direction="column"

@@ -42,11 +42,8 @@ import type { AppFeatures } from "shared/types/app-features";
 import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import {
   BlockActionButton,
-  DashboardBlockAnnotationBadge,
-  DashboardBlockAnnotations,
   DashboardBlockAskAI,
-  DashboardBlockComments,
-} from "@/enterprise/components/Dashboards/DashboardComments";
+} from "@/enterprise/components/Dashboards/DashboardBlockAskAI";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import {
   DropdownMenu,
@@ -778,9 +775,6 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 ml="2"
               />
             ) : null}
-            {"id" in block && block.id ? (
-              <DashboardBlockAnnotationBadge blockId={block.id} />
-            ) : null}
           </Flex>
         )}
         {"id" in block && block.id ? (
@@ -791,20 +785,6 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
             data-block-actions
           >
             <DashboardBlockAskAI blockId={block.id} blockTitle={blockTitle} />
-            {/* Only a chart over time has a day to mark. */}
-            {["line", "area"].includes(
-              (block as { config?: { chartType?: string } }).config
-                ?.chartType ?? "",
-            ) ? (
-              <DashboardBlockAnnotations
-                blockId={block.id}
-                blockTitle={blockTitle}
-              />
-            ) : null}
-            <DashboardBlockComments
-              blockId={block.id}
-              blockTitle={blockTitle}
-            />
             {/* Where the menu below is hidden, this one edits or deletes the block. */}
             {!isEditing &&
             canEdit &&

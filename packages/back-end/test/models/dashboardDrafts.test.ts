@@ -1,0 +1,220 @@
+import mongoose from "mongoose";
+import type { Request } from "express";
+import type { OrganizationInterface } from "shared/types/organization";
+import type { DashboardBlockInterface } from "shared/enterprise";
+import { ReqContextClass } from "back-end/src/services/context";
+import {
+  editDashboardDraft,
+  getDashboardDraft,
+  publishDashboardDraft,
+  saveDashboardDraftContent,
+} from "back-end/src/enterprise/services/dashboardVersions";
+import { setupApp } from "../api/api.setup";
+
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  getBackendFeatureValue: (key: string, fallback: unknown) =>
+    key === "new-dashboard-builder" ? true : fallback,
+}));
+
+const ORG_ID = "org_dashboard_draft_save";
+const DASH_ID = "dash_draft_save";
+const ALICE = "u_alice";
+const BOB = "u_bob";
+
+const org = {
+  id: ORG_ID,
+  name: "Dashboard Draft Save",
+  ownerEmail: "test@test.com",
+  url: "",
+  dateCreated: new Date(),
+  settings: {},
+  members: [ALICE, BOB].map((id) => ({
+    id,
+    role: "admin",
+    limitAccessByEnvironment: false,
+    environments: [],
+  })),
+} as unknown as OrganizationInterface;
+
+const block = (id: string): DashboardBlockInterface => ({
+  organization: ORG_ID,
+  id,
+  uid: id,
+  type: "markdown",
+  title: "",
+  description: "",
+  content: "",
+});
+const published = block("blk_published");
+
+const contextFor = (userId: string) => {
+  const context = new ReqContextClass({
+    org,
+    user: { id: userId, email: `${userId}@t.co` },
+    auditUser: { type: "dashboard", id: userId, email: "", name: "" },
+    req: { query: {}, headers: {}, body: {} } as unknown as Request,
+  });
+  context.hasPremiumFeature = () => true;
+  return context;
+};
+
+const insertDashboard = (extra: Record<string, unknown> = {}) =>
+  mongoose.connection.collection("dashboards").insertOne({
+    id: DASH_ID,
+    uid: DASH_ID,
+    organization: ORG_ID,
+    isDefault: false,
+    isDeleted: false,
+    userId: ALICE,
+    editLevel: "published",
+    shareLevel: "published",
+    enableAutoUpdates: false,
+    title: "Dash",
+    projects: [],
+    blocks: [published],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    ...extra,
+  });
+const live = async () => {
+  const dashboard = await contextFor(ALICE).models.dashboards.getById(DASH_ID);
+  if (!dashboard) throw new Error("no dashboard");
+  return dashboard;
+};
+const ids = (blocks: DashboardBlockInterface[]) => blocks.map((b) => b.id);
+
+describe("dashboard drafts as revisions", () => {
+  setupApp();
+
+  beforeEach(async () => {
+    for (const name of ["dashboards", "revisions"]) {
+      await mongoose.connection
+        .collection(name)
+        .deleteMany({ organization: ORG_ID });
+    }
+  });
+
+  it("gives each editor a draft that publishes over what the other published", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "add-block",
+      block: block("blk_alice"),
+    });
+    const bobs = await editDashboardDraft(bob, DASH_ID, {
+      op: "add-block",
+      block: block("blk_bob"),
+    });
+    expect(ids(bobs.content.blocks)).toEqual(["blk_published", "blk_bob"]);
+
+    await publishDashboardDraft(bob, DASH_ID);
+    // Alice's draft now shows Bob's block under hers, and publishing keeps both.
+    const alices = await getDashboardDraft(alice, DASH_ID);
+    expect(ids(alices?.content.blocks ?? []).sort()).toEqual([
+      "blk_alice",
+      "blk_bob",
+      "blk_published",
+    ]);
+    await publishDashboardDraft(alice, DASH_ID);
+    expect(ids((await live()).blocks).sort()).toEqual([
+      "blk_alice",
+      "blk_bob",
+      "blk_published",
+    ]);
+    // The baseline, then one version each.
+    const revisions = await alice.models.revisions.getByTarget(
+      "dashboard",
+      DASH_ID,
+    );
+    expect(revisions.map((r) => r.status)).toEqual([
+      "merged",
+      "merged",
+      "merged",
+    ]);
+  });
+
+  it("publishes over a results refresh of the live dashboard", async () => {
+    const chart = { ...block("blk_chart"), snapshotId: "snp_old" };
+    await insertDashboard({ blocks: [published, chart] });
+    const alice = contextFor(ALICE);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "set-settings",
+      settings: { title: "Renamed" },
+    });
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "update-block",
+      block: { ...chart, content: "edited" } as DashboardBlockInterface,
+    });
+    // The nightly refresh rewrites result ids inside the live blocks.
+    await mongoose.connection
+      .collection("dashboards")
+      .updateOne(
+        { id: DASH_ID },
+        { $set: { "blocks.1.snapshotId": "snp_new" } },
+      );
+
+    const { dashboard } = await publishDashboardDraft(alice, DASH_ID);
+    expect(dashboard.title).toBe("Renamed");
+    // The refresh is no edit of the block, so the draft's edit of it still lands.
+    expect(dashboard.blocks).toMatchObject([
+      { id: "blk_published" },
+      { id: "blk_chart", content: "edited" },
+    ]);
+  });
+
+  it("publishes a new dashboard as its first version", async () => {
+    await insertDashboard({ isDraft: true, blocks: [] });
+    const alice = contextFor(ALICE);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "add-block",
+      block: block("blk_first"),
+    });
+    const { version, dashboard } = await publishDashboardDraft(alice, DASH_ID, {
+      note: "First",
+    });
+    expect(version).toMatchObject({ version: 1, note: "First" });
+    expect(dashboard.isDraft).toBeFalsy();
+    expect(await getDashboardDraft(alice, DASH_ID)).toBeNull();
+  });
+
+  it("logs a run of one person's edits once", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    for (const title of ["One", "Two", "Three"]) {
+      await editDashboardDraft(alice, DASH_ID, {
+        op: "set-settings",
+        settings: { title },
+      });
+    }
+    const [draft] = await alice.models.revisions.getOpenByTarget(
+      "dashboard",
+      DASH_ID,
+    );
+    expect(draft.activityLog.map((e) => e.action)).toEqual([
+      "created",
+      "updated",
+    ]);
+  });
+
+  it("keeps a whole-content save from overwriting a draft edited since", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const opened = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: [published, block("blk_one")],
+    });
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "add-block",
+      block: block("blk_two"),
+    });
+    await expect(
+      saveDashboardDraftContent(
+        alice,
+        DASH_ID,
+        { blocks: [published] },
+        opened.dateUpdated,
+      ),
+    ).rejects.toThrow("changed after you opened it");
+  });
+});

@@ -32,6 +32,7 @@ import {
 } from "shared/validators";
 import omit from "lodash/omit";
 import isEqual from "lodash/isEqual";
+import groupBy from "lodash/groupBy";
 import { getValidDate } from "shared/dates";
 import {
   MakeModelClass,
@@ -65,7 +66,7 @@ import {
   shouldRecalculateNextUpdate,
   updateDashboardExplorations,
 } from "back-end/src/enterprise/services/dashboards";
-import { BadRequestError, ConflictError } from "back-end/src/util/errors";
+import { BadRequestError } from "back-end/src/util/errors";
 import {
   resolveOwnerEmail,
   resolveOwnerEmails,
@@ -284,22 +285,29 @@ export class DashboardModel extends BaseClass {
   > {
     const [dashboards, drafts] = await Promise.all([
       this._find({}, { bypassReadPermissionChecks: true }),
-      this.context.models.dashboardVersions.getAllDrafts(),
+      this.context.models.revisions.dangerousGetOpenChangesByType("dashboard"),
     ]);
-    // A draft's blocks go live on publish, and undo can bring earlier ones back.
+    // A draft's blocks go live on publish.
     // ponytail: earlier published versions are not counted, or one would block a column for good; restore does not check columns yet.
-    const draftBlocks = new Map(
-      drafts.map((d) => [
-        d.dashboardId,
-        [
-          ...d.content.blocks,
-          ...(d.undo ?? []).flatMap((content) => content.blocks),
-        ],
-      ]),
+    const draftBlocks = groupBy(
+      drafts.flatMap((d) =>
+        d.proposedChanges.flatMap((op) =>
+          op.path === "/blocks" && "value" in op && Array.isArray(op.value)
+            ? (op.value as DashboardBlockInterface[]).map((block) => ({
+                id: d.id,
+                block,
+              }))
+            : [],
+        ),
+      ),
+      "id",
     );
     return dashboards.map((d) => ({
       ...d,
-      blocks: [...d.blocks, ...(draftBlocks.get(d.id) ?? [])],
+      blocks: [
+        ...d.blocks,
+        ...(draftBlocks[d.id] ?? []).map(({ block }) => block),
+      ],
     }));
   }
 
@@ -432,6 +440,13 @@ export class DashboardModel extends BaseClass {
     }
   }
 
+  // What revision listings read to decide who may see a draft.
+  // ponytail: whole documents; project the blocks out if listings get slow.
+  public getReadScopesByIds(ids: string[]) {
+    if (!ids.length) return Promise.resolve([]);
+    return this._find({ id: { $in: ids } } as Parameters<typeof this._find>[0]);
+  }
+
   public canEdit(doc: DashboardInterface): boolean {
     const isOwner = this.context.userId === doc.userId;
     const isAdmin = this.context.permissions.canSuperDeleteReport();
@@ -541,11 +556,6 @@ export class DashboardModel extends BaseClass {
       if (initialQueryIdSet.has(queryId)) continue;
       await this.linkSavedQuery(queryId, newDoc);
     }
-  }
-
-  protected async afterDelete(doc: DashboardDocument) {
-    await this.context.models.dashboardVersions.deleteAllForDashboard(doc.id);
-    await this.context.models.dashboardComments.deleteAllForDashboard(doc.id);
   }
 
   protected async linkSavedQuery(queryId: string, doc: DashboardDocument) {
@@ -777,44 +787,6 @@ export class DashboardModel extends BaseClass {
       );
     }
   }
-  // While a draft exists, publishing it replaces the live content: a direct content edit
-  // would be lost, so it is refused, and a rename is copied into the draft.
-  public async reconcileLiveEditWithDraft(
-    dashboard: DashboardInterface,
-    // The fields a write is about to change; only the title's value is read.
-    updates: { title?: string } & Partial<
-      Record<"blocks" | "globalControls" | "comparison", unknown>
-    >,
-    // Returns the step to run once the live write has succeeded, so a rejected write leaves the draft alone.
-  ): Promise<() => Promise<void>> {
-    const nothing = async () => undefined;
-    // Someone who cannot edit is refused by the write that follows; nothing changes for them here.
-    if (dashboard.experimentId || !this.canEdit(dashboard)) return nothing;
-    const versions = this.context.models.dashboardVersions;
-    const draft = await versions.getDraft(dashboard.id);
-    if (!draft) return nothing;
-    // A value sent back unchanged is no edit, so a full body can still rename or re-share.
-    const changed = (["blocks", "globalControls", "comparison"] as const).some(
-      (key) =>
-        updates[key] !== undefined && !isEqual(updates[key], dashboard[key]),
-    );
-    if (changed) {
-      throw new ConflictError(
-        "This dashboard has unpublished changes. Edit its draft, or discard the draft, before changing it directly.",
-      );
-    }
-    const { title } = updates;
-    if (title === undefined || title === draft.content.title) return nothing;
-    return async () => {
-      // Merged into whatever the draft holds now, and only while it is still a draft.
-      await versions.updateWithCas(draft.id, ["dateUpdated"], (current) =>
-        current.status === "draft"
-          ? { content: { ...current.content, title } }
-          : null,
-      );
-    };
-  }
-
   public override async handleApiUpdate(
     req: Parameters<InstanceType<typeof BaseClass>["handleApiUpdate"]>[0],
   ): Promise<ApiDashboardInterface> {
@@ -841,29 +813,6 @@ export class DashboardModel extends BaseClass {
       { ...dashboard, ...nonBlockUpdates },
       dashboard,
     );
-    // Blocks copied from a GET, or sent as bare ids in the saved order, change nothing.
-    const serverKeys = ["uid", "organization"];
-    const sameBlocks =
-      blocks?.length === dashboard.blocks.length &&
-      blocks.every((block, i) => {
-        const saved = dashboard.blocks[i];
-        if (!("id" in block) || block.id !== saved.id) return false;
-        return (
-          isDashboardBlockRef(block) ||
-          isEqual(
-            omit(block, serverKeys),
-            omit(
-              JSON.parse(JSON.stringify(toBlockApiInterface(saved))),
-              serverKeys,
-            ),
-          )
-        );
-      });
-    const syncDraft = await this.reconcileLiveEditWithDraft(dashboard, {
-      ...nonBlockUpdates,
-      blocks: sameBlocks ? undefined : blocks,
-    });
-
     // After the permission check: this rejects an id the dashboard doesn't have,
     // and a caller who may not write here should hear that before anything else.
     const toUpdate = await this.buildApiUpdates(
@@ -876,7 +825,6 @@ export class DashboardModel extends BaseClass {
     // between take long enough for someone else to have edited the dashboard.
     // A 409 telling the caller to re-read beats silently dropping their work.
     const updated = await this.updateIfUnchanged(dashboard, toUpdate);
-    await syncDraft();
     return resolveOwnerEmail(this.toApiInterface(updated), this.context);
   }
   private async buildApiUpdates(

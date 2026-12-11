@@ -148,6 +148,7 @@ export const REVISION_MODEL = {
   constant: "constant",
   config: "config",
   "sdk-connection": "sdkConnection",
+  dashboard: "dashboard",
 } as const satisfies Record<
   RevisionTargetType | "feature",
   ConfirmationLink["type"]
@@ -179,6 +180,7 @@ const LINK_PAGES: Record<ConfirmationLink["type"], (id: string) => string> = {
   customField: () => "settings/customfields",
   team: (id) => `settings/team/${id}`,
   sdkConnection: (id) => `sdks/${id}`,
+  dashboard: (id) => `product-analytics/dashboards/${id}`,
   metric: (id) => `metric/${id}`,
   factMetric: (id) => `fact-metrics/${id}`,
   metricGroup: (id) => `metric-groups/${id}`,
@@ -703,13 +705,17 @@ async function armedRevisionActions(
   const draft = tags?.map((tag) => DRAFT_REVISIONS[tag]).find(Boolean);
   // "new" asks for a fresh draft, which nothing has armed yet.
   if (!draft || !params.version || params.version === "new") return [];
-  const editing = actions.includes(`${draft.model}.draft`);
+  const editing = actions.includes(draftAction(draft.model));
   const arming = armedActions(tags, body).length > 0;
   if (!editing && !arming) return [];
   const state = await draft.load(context, params);
   if (editing) return arming || state?.armed ? everyLanding(draft.model) : [];
   return state?.lands ?? landingActions(draft.model, false);
 }
+
+// Dashboards have no confirm actions of their own: any write to one is "other.write".
+export const draftAction = (model: RevisionModelName): ConfirmAction =>
+  model === "dashboard" ? "other.write" : `${model}.draft`;
 
 // Publishing a draft: the publish, plus any archive or ramp plan it carries.
 // SDK connections have no publish/archive actions; any landing is an edit.
@@ -720,11 +726,13 @@ export const landingActions = (
 ): ConfirmAction[] =>
   model === "sdkConnection"
     ? ["sdkConnection.edit"]
-    : [
-        `${model}.publish`,
-        ...(archives ? ([`${model}.archive`] as const) : []),
-        ...ramps,
-      ];
+    : model === "dashboard"
+      ? ["other.write"]
+      : [
+          `${model}.publish`,
+          ...(archives ? ([`${model}.archive`] as const) : []),
+          ...ramps,
+        ];
 const featureLanding = (revision: FeatureRevisionInterface) =>
   landingActions(
     "feature",
