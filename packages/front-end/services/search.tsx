@@ -602,6 +602,14 @@ export function useSearch<T extends { id: string }>({
     setValue(e.target.value);
   }, []);
 
+  const applySort = useCallback(
+    (newSort: { field: keyof T; dir: number }) => {
+      setDisableRelevanceSort(true);
+      setSort(newSort);
+    },
+    [setSort],
+  );
+
   return {
     items: paginated,
     unpaginatedItems: sorted,
@@ -616,10 +624,7 @@ export function useSearch<T extends { id: string }>({
     setSearchValue: setValue,
     sort,
     isRelevanceSortActive,
-    setSort: (newSort) => {
-      setDisableRelevanceSort(true);
-      setSort(newSort);
-    },
+    setSort: applySort,
     SortableTH,
     SortableTableColumnHeader,
     page,
