@@ -6,7 +6,6 @@ import { baseDialect } from "./base";
 export const mssqlDialect: SqlDialect = {
   ...baseDialect,
   bracketIdentifiers: true,
-  unquotedIdentifierChars: "#@",
   formatDialect: "tsql",
   selectStarLimit: (
     from: string,

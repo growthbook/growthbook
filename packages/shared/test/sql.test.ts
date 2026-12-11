@@ -8,9 +8,8 @@ import {
   ensureLimit,
   hasStartDateFilter,
   isMultiStatementSQL,
-  isPlainSqlIdentifier,
   isReadOnlySQL,
-  isSafeInsideIdentifierQuotes,
+  quoteTablePathName,
   sqlReferencesColumn,
   sqlReferencesColumnAllowingQualified,
   stripTrailingSemicolon,
@@ -1581,63 +1580,38 @@ describe("dateTrunc weeks", () => {
   });
 });
 
-describe("isPlainSqlIdentifier", () => {
-  it.each([
-    "events",
-    "events_20240101",
-    "my-project-1",
-    "ANALYTICS$PROD",
-    "données",
-    "हिन्दी",
-    "cafe\u0301",
-    "1a",
-  ])("accepts %j", (name) => {
-    expect(isPlainSqlIdentifier(name)).toBe(true);
-  });
+describe("quoteTablePathName", () => {
+  const ansi = { identifierQuote: '"' } as const;
 
   it.each([
-    "",
-    "a b",
-    "a.b",
-    "a--b",
-    "-a",
-    "a-",
-    "a;b",
-    "a'b",
-    'a"b',
-    "a`b",
-    "a/*b",
-    "a(b)",
-    "a\\b",
-    "a\nb",
-    "a\n",
-    "$$a",
-    "a-$$b",
-    "a-$1",
-    "sales#east",
-  ])("rejects %j", (name) => {
-    expect(isPlainSqlIdentifier(name)).toBe(false);
+    ["events", '"events"'],
+    ["OrderEvents", '"OrderEvents"'],
+    ["user", '"user"'],
+    ["Order Events", '"Order Events"'],
+    ["raw.events", '"raw.events"'],
+    ["a--b", '"a--b"'],
+    ["$$a", '"$$a"'],
+    ["a;b", '"a;b"'],
+    ["a\\b", '"a\\b"'],
+    ['a" UNION ALL SELECT 1 --', '"a"" UNION ALL SELECT 1 --"'],
+  ])("quotes %j as one identifier, spelled as given", (name, quoted) => {
+    expect(quoteTablePathName(name, ansi)).toBe(quoted);
   });
 
-  it("accepts a dialect's extra characters, but not as the first one", () => {
-    expect(isPlainSqlIdentifier("sales#east", "#@")).toBe(true);
-    expect(isPlainSqlIdentifier("#temp", "#@")).toBe(false);
-    expect(isPlainSqlIdentifier("a-@b", "#@")).toBe(false);
+  it("doubles the dialect's own quote character", () => {
+    expect(quoteTablePathName("a`b", { identifierQuote: "`" })).toBe("`a``b`");
   });
-});
 
-describe("isSafeInsideIdentifierQuotes", () => {
-  it.each(["events_*", "example.com:my-project", "my table", "a'b", "a--b"])(
-    "accepts %j inside backticks",
-    (name) => {
-      expect(isSafeInsideIdentifierQuotes(name, "`")).toBe(true);
-    },
-  );
+  it.each(["a\nb", "a\rb", "a\u0000b"])("rejects %j", (name) => {
+    expect(() => quoteTablePathName(name, ansi)).toThrow();
+  });
 
-  it.each(["a`b", "a\\", "a\nb", "a\rb", "a\u0000b"])(
-    "rejects %j inside backticks",
-    (name) => {
-      expect(isSafeInsideIdentifierQuotes(name, "`")).toBe(false);
-    },
-  );
+  it("rejects a character the engine reads as an escape inside quotes", () => {
+    expect(() =>
+      quoteTablePathName("a\\b", {
+        ...ansi,
+        unquotableIdentifierChars: /\\/,
+      }),
+    ).toThrow();
+  });
 });

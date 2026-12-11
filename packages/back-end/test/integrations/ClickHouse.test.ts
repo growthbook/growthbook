@@ -48,9 +48,25 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
   "%s column previews",
   (type) => {
     it.each([
-      ["the schema that was asked for", "public", /FROM\s+public\.events\s/],
-      ["the default schema when none is given", "", /FROM\s+events\s/],
-    ])("previews the table in %s", async (_, tableSchema, from) => {
+      [
+        "in the schema that was asked for",
+        "public",
+        "events",
+        /FROM\s+"public"\."events"\s/,
+      ],
+      [
+        "in the default schema when none is given",
+        "",
+        "events",
+        /FROM\s+"events"\s/,
+      ],
+      [
+        "under a name that is not a single identifier",
+        "public",
+        'raw."events"',
+        /FROM\s+"public"\."raw\.""events"""\s/,
+      ],
+    ])("previews the table %s", async (_, tableSchema, tableName, from) => {
       const query = jest
         .fn()
         .mockResolvedValue({ json: async () => ({ data: [], meta: [] }) });
@@ -68,7 +84,7 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
           {
             databaseName: "analytics",
             tableSchema,
-            tableName: "events",
+            tableName,
             columns: ['Order"Total'],
             limit: 5,
           },

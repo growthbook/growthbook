@@ -220,10 +220,7 @@ export async function previewWarehouseColumnValues(
   },
 ): Promise<unknown> {
   const integration = getSourceIntegrationObject(ctx, datasource);
-  if (
-    !integration.generateTablePath ||
-    !integration.assertPlainTablePathNames
-  ) {
+  if (!integration.generateTablePath || !integration.quoteTablePathNames) {
     throw new Error("This Data Source does not support column previews.");
   }
   const q = getIntegrationIdentifierQuote(integration);
@@ -239,16 +236,13 @@ export async function previewWarehouseColumnValues(
   // A named schema is always part of the path. Without one, the table is read
   // from the connection's default schema on engines that allow it.
   const hasSchema = input.tableSchema !== "";
-  integration.assertPlainTablePathNames(
-    input.tableName,
-    input.tableSchema,
-    input.databaseName,
-    hasSchema,
-  );
   const tablePath = integration.generateTablePath(
-    input.tableName,
-    input.tableSchema,
-    input.databaseName,
+    ...integration.quoteTablePathNames(
+      input.tableName,
+      input.tableSchema,
+      input.databaseName,
+      hasSchema,
+    ),
     hasSchema,
   );
 

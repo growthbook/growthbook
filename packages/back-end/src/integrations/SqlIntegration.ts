@@ -33,8 +33,8 @@ import {
   ensureLimit,
   format,
   isMultiStatementSQL,
-  isPlainSqlIdentifier,
-  isSafeInsideIdentifierQuotes,
+  assertQuotableIdentifier,
+  quoteTablePathName,
   SQL_ROW_LIMIT,
   getSqlStringRules,
 } from "shared/sql";
@@ -1398,43 +1398,31 @@ export default abstract class SqlIntegration
       : path;
   }
 
-  // generateTablePath splices names in as given, so a caller-supplied name it
-  // uses must not be able to end the path: a single identifier when the path is
-  // unquoted, or free of the quote character when it is quoted.
-  assertPlainTablePathNames(
-    tableName: string | null,
-    schema?: string,
-    database?: string,
+  // generateTablePath splices names in as given, so caller-supplied names must
+  // pass through here first. Only the names the path will hold are quoted, and
+  // an absent one stays absent so the path can fall back to a default. Where
+  // the whole path is quoted as one (BigQuery), a name only has to be safe
+  // inside those quotes.
+  quoteTablePathNames<T extends string | null>(
+    tableName: T,
+    schema: string,
+    database: string,
     queryRequiresSchema?: boolean,
-  ): void {
-    const names = [
-      tableName,
-      this.requiresSchema || queryRequiresSchema ? schema : null,
-      this.requiresDatabase ? database : null,
-    ];
-    const quote = this.escapePathCharacter;
-    const { unquotedIdentifierChars } = this.getSqlDialect();
-    for (const name of names) {
-      if (!name) continue;
-      if (
-        quote
-          ? isSafeInsideIdentifierQuotes(name, quote)
-          : isPlainSqlIdentifier(name, unquotedIdentifierChars)
-      ) {
-        continue;
+  ): [T, string, string] {
+    const dialect = this.getSqlDialect();
+    const quote = <N extends string | null>(name: N, inPath: boolean): N => {
+      if (!name || !inPath) return name;
+      if (this.escapePathCharacter) {
+        assertQuotableIdentifier(name, dialect.unquotableIdentifierChars);
+        return name;
       }
-      throw new Error(
-        quote
-          ? `Table, schema, and database names cannot contain ${quote}, a backslash, or a control character.`
-          : "Table, schema, and database names must each be a single identifier.",
-      );
-    }
-  }
-
-  // Whether getInformationSchemaTable builds its path from the schema and
-  // database it is given.
-  informationSchemaTableUsesPath(): boolean {
-    return true;
+      return quoteTablePathName(name, dialect) as N;
+    };
+    return [
+      quote(tableName, true),
+      quote(schema, this.requiresSchema || !!queryRequiresSchema),
+      quote(database, this.requiresDatabase),
+    ];
   }
 
   getInformationSchemaTable(schema?: string, database?: string): string {
@@ -1488,9 +1476,11 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
-    if (this.informationSchemaTableUsesPath()) {
-      this.assertPlainTablePathNames(null, tableSchema, databaseName);
-    }
+    const [, pathSchema, pathDatabase] = this.quoteTablePathNames(
+      null,
+      tableSchema,
+      databaseName,
+    );
     const { escapeStringLiteral } = this.getSqlDialect();
     const names = [tableName, tableSchema, databaseName];
     const bindNames = this.datasource.type === "postgres";
@@ -1507,7 +1497,7 @@ export default abstract class SqlIntegration
         : ""
     }
   FROM
-    ${this.getInformationSchemaTable(tableSchema, databaseName)}
+    ${this.getInformationSchemaTable(pathSchema, pathDatabase)}
   WHERE
     table_name = ${table}
     AND table_schema = ${schema}

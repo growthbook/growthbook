@@ -110,10 +110,6 @@ export interface SqlDialect {
   // and the quote itself where doubling it is not an escape (BigQuery). A
   // name containing one must be rejected, not quoted.
   unquotableIdentifierChars?: RegExp;
-  // Characters the engine accepts in an unquoted identifier after the first
-  // one, beyond letters, digits, `_` and `$`. Written as the body of a regex
-  // character class.
-  unquotedIdentifierChars?: string;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;
   globMatch: GlobMatchFn;

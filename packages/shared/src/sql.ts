@@ -121,28 +121,6 @@ export function quoteIdentifier(name: string, q: SqlIdentifierQuote): string {
   return `${q}${name.replace(new RegExp(q, "g"), q + q)}${q}`;
 }
 
-// Whether a name can be spliced into SQL unquoted as one identifier. Hyphens
-// are allowed singly between word characters; a doubled hyphen would start a
-// comment. `$` may not lead a segment, where Postgres reads `$$` as a string
-// delimiter and `$1` as a parameter. `extraChars` are the dialect's
-// `unquotedIdentifierChars`, also allowed after the first character.
-export function isPlainSqlIdentifier(name: string, extraChars = ""): boolean {
-  const first = "[\\p{L}\\p{N}_]";
-  const rest = `[\\p{L}\\p{M}\\p{N}_$${extraChars}]*`;
-  return new RegExp(`^${first}${rest}(?:-${first}${rest})*$`, "u").test(name);
-}
-
-// Whether a name can sit between `quote` characters as it is, with no
-// escaping. The quote itself ends a quoted identifier, and where the engine
-// reads backslash escapes, so can a backslash. Control characters are never
-// part of a real name.
-export function isSafeInsideIdentifierQuotes(
-  name: string,
-  quote: string,
-): boolean {
-  return !name.includes(quote) && !/[\\\p{Cc}]/u.test(name);
-}
-
 // Quotes a column the user named in their own SQL. Quoting is exact-match, so
 // the name must first be folded the way the warehouse folded their unquoted
 // alias: Snowflake's `AS user_id` becomes USER_ID, which `"user_id"` misses.
@@ -157,6 +135,30 @@ export function quoteColumnIdentifier(
         ? name.toLowerCase()
         : name;
   return quoteIdentifier(folded, dialect.identifierQuote);
+}
+
+// Writes a caller-supplied database, schema or table name as one quoted segment
+// of a table path. Quoting is exact-match, so the name must be spelled the way
+// the warehouse stores it, as the information schema reports it.
+export function quoteTablePathName(
+  name: string,
+  dialect: Pick<SqlDialect, "identifierQuote" | "unquotableIdentifierChars">,
+): string {
+  assertQuotableIdentifier(name, dialect.unquotableIdentifierChars);
+  return quoteIdentifier(name, dialect.identifierQuote);
+}
+
+// Throws for a name that quoting cannot make safe: one with a control
+// character, or with one of the engine's `unquotableIdentifierChars`.
+export function assertQuotableIdentifier(
+  name: string,
+  unquotable?: RegExp,
+): void {
+  if (/\p{Cc}/u.test(name) || unquotable?.test(name)) {
+    throw new Error(
+      "A table, schema, or database name contains a character that cannot be used in a query.",
+    );
+  }
 }
 
 export const SQL_ROW_LIMIT = 1000;
