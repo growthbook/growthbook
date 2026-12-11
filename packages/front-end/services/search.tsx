@@ -193,6 +193,11 @@ export interface SearchReturn<T> {
     onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   };
   setSearchValue: (value: string) => void;
+  sort: { field: keyof T; dir: number };
+  /** True while a search term orders results by relevance instead of `sort`. */
+  isRelevanceSortActive: boolean;
+  /** Sets the sort the way a header click does, overriding relevance sort. */
+  setSort: (sort: { field: keyof T; dir: number }) => void;
   SortableTH: FC<{
     field: keyof T;
     className?: string;
@@ -597,6 +602,14 @@ export function useSearch<T extends { id: string }>({
     setValue(e.target.value);
   }, []);
 
+  const applySort = useCallback(
+    (newSort: { field: keyof T; dir: number }) => {
+      setDisableRelevanceSort(true);
+      setSort(newSort);
+    },
+    [setSort],
+  );
+
   return {
     items: paginated,
     unpaginatedItems: sorted,
@@ -609,6 +622,9 @@ export function useSearch<T extends { id: string }>({
       onChange,
     },
     setSearchValue: setValue,
+    sort,
+    isRelevanceSortActive,
+    setSort: applySort,
     SortableTH,
     SortableTableColumnHeader,
     page,

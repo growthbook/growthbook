@@ -10,6 +10,7 @@ import {
 } from "shared/experiments";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { useRouter } from "next/router";
+import { useGrowthBook } from "@growthbook/growthbook-react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { FaArchive } from "react-icons/fa";
@@ -34,6 +35,7 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
+import { pluralize } from "@/services/factTableColumns";
 import AutoGenerateMetricsModal from "@/components/AutoGenerateMetricsModal";
 import AutoGenerateMetricsButton from "@/components/AutoGenerateMetricsButton";
 import {
@@ -55,6 +57,10 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import Text from "@/ui/Text";
+import Callout from "@/ui/Callout";
+import Button from "@/ui/Button";
+import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
@@ -68,6 +74,14 @@ import Table, {
   TableColumnHeader,
   TableCell,
 } from "@/ui/Table";
+
+const SORT_OPTIONS = [
+  { field: "name", dir: 1, label: "Name" },
+  { field: "usageCount", dir: -1, label: "Most used", needsUsage: true },
+  { field: "lastUsed", dir: -1, label: "Recently used", needsUsage: true },
+  { field: "dateCreated", dir: -1, label: "Newest" },
+  { field: "dateUpdated", dir: -1, label: "Last updated" },
+] as const;
 
 function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
   const [open, setOpen] = useState(false);
@@ -412,12 +426,20 @@ const MetricsList = (): React.ReactElement => {
   const { disableLegacyMetricCreation } = settings;
 
   const [showArchived, setShowArchived] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const factMetricFlow = useFactMetricFlow("blank-state");
   const combinedMetrics = useCombinedMetrics({
     setMetricModalProps: setModalData,
     onDuplicateFactMetric: (m) => factMetricFlow.open({ duplicate: m }),
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
+
+  const {
+    enabled: usageEnabled,
+    usage,
+    error: usageError,
+    mutate: mutateUsage,
+  } = useMetricUsage({ refetchOnMount: true });
 
   const showOfficial = hasOfficialItem(combinedMetrics);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
@@ -432,8 +454,11 @@ const MetricsList = (): React.ReactElement => {
         ? getDatasourceById(m.datasource)?.description || undefined
         : undefined,
       ownerName: getOwnerDisplay(m.owner),
+      // Left undefined until usage loads, so the Usage cell stays empty.
+      usageCount: usage ? (usage.get(m.id)?.usageCount ?? 0) : undefined,
+      lastUsed: usage?.get(m.id)?.lastUsed ?? undefined,
     }),
-    [getDatasourceById, getOwnerDisplay],
+    [getDatasourceById, getOwnerDisplay, usage],
   );
   const filteredMetrics = project
     ? metrics.filter((m) => isProjectListValidForProject(m.projects, project))
@@ -470,11 +495,16 @@ const MetricsList = (): React.ReactElement => {
     isFiltered,
     syntaxFilters,
     setSearchValue,
+    sort,
+    isRelevanceSortActive,
+    setSort,
     SortableTableColumnHeader,
     pagination,
   } = useSearch({
     items: filteredMetrics,
     defaultSortField: "name",
+    // Plain values for missing ones, so they sort as unused / oldest.
+    defaultMappings: { usageCount: 0, lastUsed: "", dateCreated: "" },
     localStorageKey: "metrics",
     searchFields: ["name^3", "description"],
     updateSearchQueryOnChange: true,
@@ -515,6 +545,22 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
+  // The flag reads false until flags load, so wait before dropping a saved sort.
+  const flagsReady = useGrowthBook()?.ready ?? false;
+  // A usage sort persisted while the flag was on has no column or menu now.
+  useEffect(() => {
+    if (
+      flagsReady &&
+      !usageEnabled &&
+      SORT_OPTIONS.some((o) => "needsUsage" in o && o.field === sort.field)
+    ) {
+      setSort({ field: "name", dir: 1 });
+    }
+  }, [flagsReady, usageEnabled, sort.field, setSort]);
+  // A search term orders by relevance, so no sort option applies.
+  const activeSort = isRelevanceSortActive
+    ? undefined
+    : SORT_OPTIONS.find((o) => o.field === sort.field && o.dir === sort.dir);
   // watch to see if we should include archived features or not:
   useEffect(() => {
     const isArchivedFilter = syntaxFilters.some(
@@ -653,12 +699,34 @@ const MetricsList = (): React.ReactElement => {
           </Box>
         }
         filters={
-          <MetricSearchFilters
-            combinedMetrics={combinedMetrics}
-            searchInputProps={searchInputProps}
-            setSearchValue={setSearchValue}
-            syntaxFilters={syntaxFilters}
-          />
+          <Flex gap="5" align="center">
+            <MetricSearchFilters
+              combinedMetrics={combinedMetrics}
+              searchInputProps={searchInputProps}
+              setSearchValue={setSearchValue}
+              syntaxFilters={syntaxFilters}
+            />
+            {usageEnabled ? (
+              <DropdownMenu
+                trigger={FilterHeading({
+                  // Labels imply a direction, so match both; a header sort shows plain "sort"
+                  heading: activeSort ? `sort: ${activeSort.label}` : "sort",
+                  open: sortOpen,
+                })}
+                open={sortOpen}
+                onOpenChange={setSortOpen}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <DropdownMenuItem
+                    key={o.field}
+                    onClick={() => setSort({ field: o.field, dir: o.dir })}
+                  >
+                    <FilterItem item={o.label} exists={o === activeSort} />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenu>
+            ) : null}
+          </Flex>
         }
       />
       {metrics.length > 4 && !metricGroups.length ? (
@@ -672,6 +740,25 @@ const MetricsList = (): React.ReactElement => {
           <strong>Metric Groups</strong> help you organize and manage your
           metrics at scale.
         </PremiumCallout>
+      ) : null}
+      {usageEnabled && usageError ? (
+        <Callout
+          status="error"
+          size="sm"
+          contentAlign="center"
+          mb="2"
+          action={
+            <Button
+              color="inherit"
+              variant="soft"
+              onClick={() => mutateUsage()}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Couldn&apos;t load how many experiments use each metric.
+        </Callout>
       ) : null}
       <Table variant="list" stickyHeader roundedCorners className="appbox">
         <TableHeader>
@@ -691,6 +778,11 @@ const MetricsList = (): React.ReactElement => {
             >
               Last Updated
             </SortableTableColumnHeader>
+            {usageEnabled ? (
+              <SortableTableColumnHeader field="usageCount">
+                Usage
+              </SortableTableColumnHeader>
+            ) : null}
             <TableColumnHeader />
             <TableColumnHeader
               style={{
@@ -701,6 +793,16 @@ const MetricsList = (): React.ReactElement => {
         </TableHeader>
         <TableBody>
           {items.map((metric) => {
+            const usageDetails = [
+              metric.lastUsed
+                ? `Last used ${date(metric.lastUsed)}`
+                : metric.usageCount
+                  ? "Not analyzed yet"
+                  : "Not used in any experiment",
+              ...(metric.dateCreated
+                ? [`Created ${date(metric.dateCreated)}`]
+                : []),
+            ].join(" · ");
             return (
               <TableRow
                 key={metric.id}
@@ -772,6 +874,20 @@ const MetricsList = (): React.ReactElement => {
                     ? ""
                     : date(metric.dateUpdated || "")}
                 </TableCell>
+                {usageEnabled ? (
+                  <TableCell>
+                    {metric.usageCount === undefined ? null : (
+                      <Tooltip content={usageDetails}>
+                        <span
+                          tabIndex={0}
+                          aria-label={`${pluralize(metric.usageCount, "experiment")}. ${usageDetails}`}
+                        >
+                          {metric.usageCount}
+                        </span>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                ) : null}
                 <TableCell style={{ color: "var(--gray-11)" }}>
                   {metric.archived && (
                     <Tooltip content="Archived">
@@ -802,7 +918,7 @@ const MetricsList = (): React.ReactElement => {
           {!items.length && isFiltered && (
             <TableRow>
               <TableCell
-                colSpan={showOfficial ? 8 : 7}
+                colSpan={7 + Number(showOfficial) + Number(usageEnabled)}
                 style={{ textAlign: "center" }}
               >
                 No matching metrics
