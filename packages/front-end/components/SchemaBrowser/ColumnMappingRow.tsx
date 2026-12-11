@@ -33,6 +33,7 @@ import {
 } from "@/ui/Select";
 import { TableCell, TableRow } from "@/ui/Table";
 import Text from "@/ui/Text";
+import styles from "./ColumnMappingRow.module.scss";
 
 // Select value for the "type a value" option; never a real column name
 const CUSTOM_VALUE = "__custom__";
@@ -185,16 +186,7 @@ export default function ColumnMappingRow({
           label={
             <Text size="sm" weight="medium">
               {label}
-              {markRequired ? (
-                <span
-                  style={{
-                    color: "var(--red-11)",
-                    marginLeft: "var(--space-1)",
-                  }}
-                >
-                  *
-                </span>
-              ) : null}
+              {markRequired ? <span className={styles.required}>*</span> : null}
             </Text>
           }
         />
