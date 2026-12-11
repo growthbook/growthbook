@@ -21,6 +21,7 @@ import { formatPreviewHeadline } from "@/components/QueryPreview/previewUtils";
 import { getDailyBuckets } from "@/components/QueryPreview/activityChart";
 import DailyBarChart from "@/components/QueryPreview/DailyBarChart";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import FunnelChart from "./FunnelChart";
 
 // The metric editor's preview: a headline value over daily bars for one
@@ -48,11 +49,11 @@ export default function MetricPreviewChart({
   const rows = exploration.result?.rows ?? [];
   if (!rows.some((row) => row.values?.length)) {
     return (
-      <Flex p="4" align="center" justify="center">
-        <Text color="text-mid" weight="medium">
-          The query ran successfully, but no data was returned.
-        </Text>
-      </Flex>
+      <PreviewEmptyState
+        title="No data"
+        description="Nothing matched this metric in the last 7 complete days"
+        placeholder={false}
+      />
     );
   }
 

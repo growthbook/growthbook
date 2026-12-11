@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
-import { date } from "shared/dates";
-import { hasSuperAdminPermission } from "shared/permissions";
+import { date, datetime } from "shared/dates";
+import {
+  hasSuperAdminPermission,
+  holdsAllSuperAdminPermissions,
+  normalizeSuperAdmin,
+} from "shared/permissions";
 import useApi from "@/hooks/useApi";
+import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { isCloud } from "@/services/env";
 import PageHead from "@/components/Layout/PageHead";
@@ -17,7 +22,9 @@ import EditMember, {
 import KeyValues from "@/components/Admin/KeyValues";
 import CardHeading from "@/components/Admin/CardHeading";
 import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -38,16 +45,19 @@ type UserDetailResponse = {
     role?: string;
     lastLoginDate?: string;
   }[];
+  logins: { ip: string; userAgent: string; dateCreated: string }[];
 };
 
 export default function AdminUserPage() {
   const router = useRouter();
   const userId = router.query.userId as string | undefined;
   const { superAdmin, license, userId: currentUserId } = useUser();
+  const { apiCall } = useAuth();
   const canView = hasSuperAdminPermission(superAdmin, "view");
   const [editOpen, setEditOpen] = useState<"account" | "superAdmin" | null>(
     null,
   );
+  const [suspendOpen, setSuspendOpen] = useState(false);
 
   const { data, error, mutate } = useApi<UserDetailResponse>(
     `/admin/user/${userId}`,
@@ -73,7 +83,13 @@ export default function AdminUserPage() {
     return <LoadingOverlay />;
   }
 
-  const { user, organizations } = data;
+  const { user, organizations, logins } = data;
+  const suspendBlockedReason =
+    user.id === currentUserId
+      ? "You can't suspend your own account."
+      : !holdsAllSuperAdminPermissions(superAdmin, user.superAdmin)
+        ? "This user has super admin access that you don't."
+        : null;
 
   return (
     <Box className="pagecontents" p="3">
@@ -97,6 +113,30 @@ export default function AdminUserPage() {
           close={() => setEditOpen(null)}
         />
       )}
+      {suspendOpen && (
+        <ConfirmDialog
+          title={user.suspended ? "Unsuspend User" : "Suspend User"}
+          content={
+            user.suspended
+              ? `${user.email} will regain access.`
+              : `${user.email} won't be able to use the app, and their personal access tokens will stop working.`
+          }
+          yesText={user.suspended ? "Unsuspend" : "Suspend"}
+          color={user.suspended ? "violet" : "red"}
+          onConfirm={async () => {
+            await apiCall("/admin/member", {
+              method: "PUT",
+              body: JSON.stringify({
+                userId: user.id,
+                suspended: !user.suspended,
+              }),
+            });
+            await mutate();
+            setSuspendOpen(false);
+          }}
+          onCancel={() => setSuspendOpen(false)}
+        />
+      )}
 
       <Flex justify="between" align="start" gap="4" wrap="wrap" mb="4">
         <Flex direction="column" gap="1" minWidth="0">
@@ -105,6 +145,7 @@ export default function AdminUserPage() {
           </Heading>
           <Flex gap="4" wrap="wrap" align="center">
             <CopyableCode value={user.id} muted />
+            {user.suspended && <Badge label="Suspended" color="red" />}
             {user.dateCreated && (
               <Text color="text-mid" size="sm">
                 Created {date(user.dateCreated)}
@@ -115,13 +156,17 @@ export default function AdminUserPage() {
       </Flex>
 
       <Flex gap="4" wrap="wrap" align="start">
-        <Flex direction="column" flexGrow="999" flexBasis="640px" minWidth="0">
-          <Frame px="0" pt="4" pb="0">
-            <Box px="5" mb="3">
-              <Heading as="h2" size="md" mb="0">
-                Organizations
-              </Heading>
-            </Box>
+        <Flex
+          direction="column"
+          gap="4"
+          flexGrow="999"
+          flexBasis="640px"
+          minWidth="0"
+        >
+          <Box>
+            <Heading as="h2" size="md" mb="3">
+              Organizations
+            </Heading>
             <Table variant="list" stickyHeader scrollX>
               <TableHeader>
                 <TableRow>
@@ -147,7 +192,7 @@ export default function AdminUserPage() {
                         <Link href={`/admin/org/${o.id}`}>{o.name}</Link>
                       </TableCell>
                       <TableCell>
-                        <code>{o.id}</code>
+                        <CopyableCode value={o.id} />
                       </TableCell>
                       <TableCell>{o.role ?? "-"}</TableCell>
                       <TableCell>
@@ -158,7 +203,45 @@ export default function AdminUserPage() {
                 )}
               </TableBody>
             </Table>
-          </Frame>
+          </Box>
+
+          <Box>
+            <Heading as="h2" size="md" mb="3">
+              Recent Logins
+            </Heading>
+            <Table variant="list" stickyHeader scrollX>
+              <TableHeader>
+                <TableRow>
+                  <TableColumnHeader>Date</TableColumnHeader>
+                  <TableColumnHeader>IP address</TableColumnHeader>
+                  <TableColumnHeader>User agent</TableColumnHeader>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {logins.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3}>
+                      <Text color="text-mid">
+                        No logins recorded in the last 90 days
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  logins.map((login, i) => (
+                    <TableRow key={`${login.dateCreated}-${i}`}>
+                      <TableCell>{datetime(login.dateCreated)}</TableCell>
+                      <TableCell>
+                        <CopyableCode value={login.ip} />
+                      </TableCell>
+                      <TableCell>
+                        <Text overflowWrap="anywhere">{login.userAgent}</Text>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </Box>
         </Flex>
 
         <Flex direction="column" flexGrow="1" flexBasis="360px" minWidth="0">
@@ -208,12 +291,44 @@ export default function AdminUserPage() {
                   : undefined
               }
             />
-            <KeyValues
-              items={[
-                { label: "Access", value: formatSuperAdmin(user.superAdmin) },
-              ]}
-            />
+            {normalizeSuperAdmin(user.superAdmin) ? (
+              <KeyValues
+                items={[
+                  {
+                    label: "Access",
+                    value: formatSuperAdmin(user.superAdmin),
+                  },
+                ]}
+              />
+            ) : (
+              <Text color="text-mid">Regular user. No super admin access.</Text>
+            )}
           </Frame>
+
+          {hasSuperAdminPermission(superAdmin, "suspend") && (
+            <Frame py="4" px="5">
+              <CardHeading title="Danger Zone" />
+              <Flex align="center" justify="between" gap="3">
+                <Flex direction="column">
+                  <Text>{user.suspended ? "Unsuspend" : "Suspend"} user</Text>
+                  {suspendBlockedReason && (
+                    <Text size="sm" color="text-mid">
+                      {suspendBlockedReason}
+                    </Text>
+                  )}
+                </Flex>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  color={user.suspended ? "violet" : "red"}
+                  disabled={!!suspendBlockedReason}
+                  onClick={() => setSuspendOpen(true)}
+                >
+                  {user.suspended ? "Unsuspend" : "Suspend"}
+                </Button>
+              </Flex>
+            </Frame>
+          )}
         </Flex>
       </Flex>
     </Box>

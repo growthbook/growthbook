@@ -675,12 +675,11 @@ pre {
   --page-content-max-width: none;
   .experiment-column,
   .details-column {
-    // Select menus match their field, as wide as it and no wider, so they
-    // don't run over the details panel or off the window (the app's menus
-    // otherwise size to their longest option, react-select.scss).
+    // Select menus fit their options, at least as wide as their field, and
+    // past it by no more than 20rem, so they stay off the window's edge.
     .gb-select__menu,
     .gb-multi-select__menu {
-      width: auto !important;
+      max-width: max(100%, 20rem);
     }
   }
   // The column beside the details panel carries the tabs' gutter
@@ -695,14 +694,29 @@ pre {
   }
 }
 
-// The page's background, which the page and anything pinned over it read.
-// Experiment pages are white (the panel color, dark in dark mode).
 .radix-themes {
+  // The whole page's background, which the page and anything pinned over it
+  // read.
   --page-bg: var(--color-background);
-  &:has(> .main:is(.experiment, .bandit, .holdout)),
+  // The app header's alone. It follows the page's unless a rule below says
+  // otherwise.
+  --header-bg: var(--page-bg);
+  // Experiment and metric pages are the panel color (white, dark in dark mode)
+  // from top to bottom, so the header is too.
+  &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
+  // A page that keeps its own background but starts with a panel-colored bar
+  // running up under the header (DetailsPageHeader.tsx): only the header
+  // changes, to match that bar.
+  &:has([data-header-bg="panel"]) {
+    --header-bg: var(--color-panel-solid);
+  }
+}
+// The bar itself, painted by the same attribute that sets the header's color.
+[data-header-bg="panel"] {
+  background-color: var(--color-panel-solid);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it
@@ -715,6 +729,8 @@ pre {
 .main.bandit,
 .main.holdout,
 .main.interleaving,
+.main.fact-metrics,
+.main.metric,
 .public.experiment,
 .public.bandit,
 .public.holdout {
@@ -727,6 +743,9 @@ pre {
   .experiment-tabs {
     // Sticky, so it has to match the page it scrolls over.
     background-color: var(--page-bg);
+    position: sticky;
+    // Over sticky table headers (900), under the demo datasource banner (940).
+    z-index: 930;
     // NB: make sure shared reports & shared experiments look good
     top: var(--tabs-top);
     height: var(--tabs-bar-height);
@@ -745,70 +764,12 @@ pre {
       // Tabs as tall as the row, so their labels centre with what's beside
       // them and the active underline lands on the row's.
       .rt-BaseTabList {
-        --tab-height: 45px;
+        --tab-height: var(--tabs-bar-height);
       }
-      .date-dropdown {
-        text-align: right;
-        .dropdown-toggle {
-          white-space: normal;
-        }
-        @media (max-width: 750px) {
-          font-size: 10px;
-          max-width: 140px;
-        }
-      }
-      .users {
-        text-align: right;
-        @media (max-width: 500px) {
-          margin-right: 0;
-          padding: 0 !important;
-        }
-      }
-      .experiment-date-range {
-        position: absolute;
-        right: 0;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        text-align: right;
-        font-size: 12px;
-        @media (max-width: 750px) {
-          max-width: 100px;
-          font-size: 11px;
-          line-height: 1.25;
-          margin-right: 0 !important;
-          padding: 0 !important;
-        }
-        @media (max-width: 500px) {
-          display: none;
-        }
-      }
-    }
-    &.pinned {
-      position: sticky;
-      z-index: 930;
     }
   }
   .analysis-settings-top {
     background-color: var(--color-panel-translucent);
-  }
-}
-.tabwrap.sticky {
-  position: sticky;
-  z-index: 830;
-
-  &.pinned {
-    background-color: var(--color-surface-solid);
-    // ensure no shadow bleeds above component, otherwise noticeable when scrolling quickly
-    box-shadow:
-      0 1px 2px var(--lift-shadow-near),
-      0 4px 4px var(--lift-shadow-far);
-    .header-tabs .tab-wrapper {
-      overflow: hidden;
-    }
-    .rt-BaseTabList {
-      box-shadow: none !important;
-    }
   }
 }
 // The tab row of a page built on the details panel, which a revision status bar
@@ -816,8 +777,10 @@ pre {
 .details-tabs {
   // White, as the header above it is, over the page's violet.
   background-color: var(--color-panel-solid);
+  position: sticky;
+  // Over sticky table headers (900), under the demo datasource banner (940).
+  z-index: 930;
   top: var(--tabs-top);
-  transition: box-shadow 150ms;
   .header-tabs {
     height: var(--tabs-bar-height);
     // Tabs as tall as the row, so their labels centre with what's beside
@@ -827,16 +790,10 @@ pre {
     }
   }
   // The underline belongs to the whole row, so it meets the details panel's
-  // border, past the tab list and under anything beside it. Pinned, it keeps
-  // it and casts no shadow, as the experiment page's tabs do.
+  // border, past the tab list and under anything beside it.
   box-shadow: inset 0 -1px 0 0 var(--gray-a5);
   .rt-BaseTabList {
     box-shadow: none;
-  }
-
-  &.pinned {
-    position: sticky;
-    z-index: 930;
   }
 }
 .analysis-settings-bar {
@@ -1511,63 +1468,6 @@ main.main {
 .shiftdown-1 {
   position: relative;
   top: 1px;
-}
-.paged-modal-default {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0;
-  a {
-    color: var(--text-color-main);
-  }
-  .step {
-    white-space: nowrap;
-    width: 100%;
-
-    .step-number {
-      display: inline-block;
-      text-align: center;
-      margin: 0 4px;
-      background-color: rgba(colors.$highlight-purple, 0.15);
-      width: 24px;
-      height: 24px;
-      line-height: 24px;
-    }
-    &.active {
-      .step-number {
-        background-color: var(--step-color);
-        color: var(--text-color-on-bright);
-      }
-    }
-    &.completed {
-      .step-number {
-        background-color: var(--step-completed-background);
-        color: var(--step-completed-color);
-      }
-    }
-  }
-}
-@media only screen and (min-width: 502px) {
-  .paged-modal-default {
-    padding: 0 0;
-    flex-wrap: inherit;
-    .step {
-      &:not(:last-of-type)::after {
-        content: "";
-        display: inline-block;
-        width: 100%;
-        border-bottom: 1px dashed var(--step-color);
-        height: 1px;
-      }
-      &.completed:not(:last-of-type)::after {
-        border-bottom: 1px solid var(--step-color);
-      }
-      &:last-of-type {
-        width: auto !important;
-      }
-    }
-  }
 }
 .modal {
   label:not(.rt-Text) {
@@ -3961,12 +3861,6 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
-.ace_editor {
-  background-color: var(--color-background) !important;
-}
-.ace_editor .ace_gutter {
-  background: var(--color-panel-solid) !important;
-}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;
@@ -4273,5 +4167,21 @@ input:disabled {
 ::view-transition-new(*) {
   animation-duration: 150ms;
 }
+// A metric page section clips to its changing height, so its taller state
+// doesn't paint over the sections below while it grows.
+::view-transition-group(metric-section-details),
+::view-transition-group(metric-section-definition),
+::view-transition-group(metric-section-slices),
+::view-transition-group(metric-section-advanced) {
+  overflow: clip;
+}
 
 @import "../components/Layout/legacy/shell-globals";
+
+// The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
+::view-transition-group(dashboard-composer),
+::view-transition-old(dashboard-composer),
+::view-transition-new(dashboard-composer) {
+  animation-duration: 450ms;
+  animation-timing-function: ease-in-out;
+}

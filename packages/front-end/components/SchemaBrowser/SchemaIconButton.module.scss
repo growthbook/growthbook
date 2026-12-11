@@ -1,0 +1,27 @@
+.wrapper {
+  display: inline-flex;
+}
+
+// Radix styles a ghost button with single-class rules, so the element name
+// keeps these ahead of them whichever stylesheet loads first.
+// A ghost button bleeds past its box by its padding; here the box is the edge.
+button.button {
+  margin: 0;
+}
+
+// A disabled button fires no hover, so the pointer has to reach the wrapper.
+button.button:disabled {
+  pointer-events: none;
+}
+
+// A ghost icon button sizes to its icon; rows want the full 24px target.
+button.square {
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+}
+
+button.square:hover,
+button.square:active {
+  background-color: var(--accent-a4);
+}

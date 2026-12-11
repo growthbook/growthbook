@@ -1,0 +1,78 @@
+// Matches WIPE_MS in EnvironmentScopeField.tsx.
+$wipe: 200ms;
+
+// Open is a little wider than the chip, so the wipe fills its duration. Each
+// direction needs its own name: flipping one finished animation doesn't replay it.
+@keyframes wipeIn {
+  from {
+    max-width: 0;
+    padding-right: 0;
+    margin-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+  }
+  to {
+    max-width: 160px;
+    padding-right: 8px;
+    margin-right: 12px;
+    border-right-width: 1px;
+    opacity: 1;
+  }
+}
+
+@keyframes wipeOut {
+  from {
+    max-width: 160px;
+    padding-right: 8px;
+    margin-right: 12px;
+    border-right-width: 1px;
+    opacity: 1;
+  }
+  to {
+    max-width: 0;
+    padding-right: 0;
+    margin-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+  }
+}
+
+// The "All Environments" chip wipes open from its left edge and closes back into it.
+:global(.gb-multi-select__multi-value):has(.wipeIn, .wipeOut) {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+:global(.gb-multi-select__multi-value):has(.wipeIn) {
+  animation: wipeIn $wipe ease-out;
+}
+
+:global(.gb-multi-select__multi-value):has(.wipeOut) {
+  animation: wipeOut $wipe ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.gb-multi-select__multi-value):has(.wipeIn, .wipeOut) {
+    animation: none;
+  }
+}
+
+// "All" goes away by unchecking it or an environment it covers. The remove
+// button sets its display inline.
+:global(.gb-multi-select__multi-value):has(.allChip)
+  :global(.gb-multi-select__multi-value__remove) {
+  display: none !important;
+}
+
+:global(.gb-multi-select__control .gb-multi-select__multi-value):has(.envChip) {
+  border-radius: var(--radius-3);
+}
+
+// The check column marks what's picked, so picked rows keep a plain background.
+:global(
+  .gb-multi-select__option--is-selected:not(
+    .gb-multi-select__option--is-focused
+  )
+):has(.option) {
+  background-color: transparent !important;
+}

@@ -16,6 +16,7 @@ import {
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
   isCustomDimensionId,
+  isDimensionOfferedForProject,
   parseDimensionId,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
@@ -29,7 +30,8 @@ import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { analysisUpdate } from "@/services/snapshots";
 import { useAuth } from "@/services/auth";
-import track from "@/services/track";
+import track, { parseSnapshotDimension } from "@/services/track";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { getHonoredPrecomputedUnitDimensionIds } from "@/services/experiments";
 import { useUser } from "@/services/UserContext";
@@ -49,6 +51,7 @@ import {
 } from "@/ui/DropdownMenu";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Button from "@/ui/Button";
 
 // UI-only sentinel values for the two configurable dimensions; never persisted
 export const CUSTOM_CUTOFF_OPTION = "custom:cutoff";
@@ -67,6 +70,7 @@ export interface Props {
   labelClassName?: string;
   showHelp?: boolean;
   newUi?: boolean;
+  buttonTrigger?: boolean;
   resetAnalysisBarSettings?: () => void;
   analysis?: ExperimentSnapshotAnalysis;
   snapshot?: ExperimentSnapshotInterface;
@@ -344,6 +348,7 @@ export default function DimensionChooser({
   labelClassName,
   showHelp,
   newUi = true,
+  buttonTrigger = false,
   analysis,
   snapshot,
   mutate,
@@ -372,6 +377,25 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const selectedDimensionIds = useMemo(() => {
+    const parsed = parseDimensionId(value);
+    return parsed.kind === "combo" ? parsed.constituentIds : [value];
+  }, [value]);
+  const projectDimensions = useMemo(
+    () =>
+      dimensions.filter((d) =>
+        isDimensionOfferedForProject(d, experiment?.project, [
+          ...selectedDimensionIds,
+          ...(experiment?.precomputedUnitDimensionIds ?? []),
+        ]),
+      ),
+    [
+      dimensions,
+      experiment?.project,
+      experiment?.precomputedUnitDimensionIds,
+      selectedDimensionIds,
+    ],
+  );
 
   const { incrementalRefresh } = useIncrementalRefresh(experiment?.id ?? "");
   // If activation metric is not selected, don't allow using that dimension
@@ -418,7 +442,7 @@ export default function DimensionChooser({
     exposureQueryId,
     userIdType,
     datasource,
-    dimensions,
+    dimensions: projectDimensions,
     activationMetric,
     includeCustomDimensions: enableCustomDimensions && !disabled,
   });
@@ -428,11 +452,17 @@ export default function DimensionChooser({
       getCombinationConstituentOptions({
         incrementalRefresh,
         datasource,
-        dimensions,
+        dimensions: projectDimensions,
         exposureQueryId,
         userIdType,
       }),
-    [incrementalRefresh, datasource, dimensions, exposureQueryId, userIdType],
+    [
+      incrementalRefresh,
+      datasource,
+      projectDimensions,
+      exposureQueryId,
+      userIdType,
+    ],
   );
 
   const { cutoffMin, cutoffMax } = useMemo(() => {
@@ -460,9 +490,16 @@ export default function DimensionChooser({
   const displayName = (dimValue: string): string =>
     getDimensionDisplayName(dimValue, resolveDimensionName);
 
+  const redesign = useResultsRedesign();
   const handleDimensionChange = useCallback(
     async (v: string) => {
       if (v === value) return;
+      track("Experiment Analysis: select dimension", {
+        dimensionType: precomputedAnalysisDimensions.has(v)
+          ? "precomputed"
+          : parseSnapshotDimension(v).type,
+        redesign,
+      });
       setPostLoading(true);
       try {
         setValue?.(v);
@@ -528,6 +565,7 @@ export default function DimensionChooser({
     },
     [
       value,
+      redesign,
       setValue,
       precomputedAnalysisDimensions,
       standardSnapshot,
@@ -707,17 +745,31 @@ export default function DimensionChooser({
     return items;
   };
 
-  return (
-    <Flex direction="row" gap="2" align="center">
-      <Text weight="semibold" color="text-high">
-        Unit Dimension:
-      </Text>
+  const body = (
+    <>
+      {buttonTrigger ? null : (
+        <Text weight="semibold" color="text-high">
+          Unit Dimension:
+        </Text>
+      )}
       <DropdownMenu
         trigger={
-          <Link type="button" style={{ color: "var(--color-text-high)" }}>
-            <Text mr="1">{currentDimensionName}</Text>
-            <PiCaretDownFill style={{ fontSize: "12px" }} />
-          </Link>
+          buttonTrigger ? (
+            <Button
+              variant="outline"
+              color="gray"
+              icon={<PiCaretDownFill style={{ fontSize: "12px" }} />}
+              iconPosition="right"
+            >
+              <Text color="text-low">Dimension:</Text>{" "}
+              <Text color="text-high">{currentDimensionName}</Text>
+            </Button>
+          ) : (
+            <Link type="button" style={{ color: "var(--color-text-high)" }}>
+              <Text mr="1">{currentDimensionName}</Text>
+              <PiCaretDownFill style={{ fontSize: "12px" }} />
+            </Link>
+          )
         }
         open={dropdownOpen}
         onOpenChange={setDropdownOpen}
@@ -743,6 +795,14 @@ export default function DimensionChooser({
           }
         />
       )}
+    </>
+  );
+
+  return buttonTrigger ? (
+    body
+  ) : (
+    <Flex direction="row" gap="2" align="center">
+      {body}
     </Flex>
   );
 }

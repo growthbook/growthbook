@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { namedSchema } from "./openapi-helpers";
+import { booleanQueryField } from "./shared";
 import {
   ATTRIBUTE_PROPERTY_DESCRIPTION,
   MARKDOWN_DESCRIPTION,
@@ -133,6 +134,9 @@ export const listAttributesValidator = {
         .describe(
           "Filter to attributes available in this project — includes org-wide attributes (no project restriction) and attributes explicitly scoped to this project.",
         ),
+      includeArchived: booleanQueryField.describe(
+        "Whether to include archived attributes. Defaults to `false`.",
+      ),
     })
     .strict(),
   paramsSchema: z.never(),

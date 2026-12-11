@@ -76,6 +76,7 @@ import { SafeRolloutModel } from "back-end/src/models/SafeRolloutModel";
 import { SafeRolloutSnapshotModel } from "back-end/src/models/SafeRolloutSnapshotModel";
 import { IncrementalRefreshModel } from "back-end/src/models/IncrementalRefreshModel";
 import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { AggregatedFactTableModel } from "back-end/src/models/AggregatedFactTableModel";
 import { AggregatedFactTableRunModel } from "back-end/src/models/AggregatedFactTableRunModel";
 import { DecisionCriteriaModel } from "back-end/src/enterprise/models/DecisionCriteriaModel";
@@ -85,6 +86,7 @@ import { HoldoutModel } from "back-end/src/models/HoldoutModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
 import { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { SavedGroupUploadModel } from "back-end/src/models/SavedGroupUploadModel";
+import { SavedGroupWarehouseImportModel } from "back-end/src/models/SavedGroupWarehouseImportModel";
 import { ConstantModel } from "back-end/src/models/ConstantModel";
 import { ConfigModel } from "back-end/src/models/ConfigModel";
 import { FeatureRevisionLogModel } from "back-end/src/models/FeatureRevisionLogModel";
@@ -166,6 +168,7 @@ export type ModelName =
   | "customHooks"
   | "incrementalRefresh"
   | "dags"
+  | "dimensionFindings"
   | "aggregatedFactTables"
   | "aggregatedFactTableRuns"
   | "experimentSnapshotAnalysisChunks"
@@ -174,6 +177,7 @@ export type ModelName =
   | "sdkWebhooks"
   | "savedGroups"
   | "savedGroupUploads"
+  | "savedGroupWarehouseImports"
   | "constants"
   | "configs"
   | "teams"
@@ -237,6 +241,7 @@ export const modelClasses = {
   customHooks: CustomHookModel,
   incrementalRefresh: IncrementalRefreshModel,
   dags: DagModel,
+  dimensionFindings: DimensionFindingsModel,
   aggregatedFactTables: AggregatedFactTableModel,
   aggregatedFactTableRuns: AggregatedFactTableRunModel,
   experimentSnapshotAnalysisChunks: ExperimentSnapshotAnalysisChunkModel,
@@ -245,6 +250,7 @@ export const modelClasses = {
   sdkWebhooks: SdkWebhookModel,
   savedGroups: SavedGroupModel,
   savedGroupUploads: SavedGroupUploadModel,
+  savedGroupWarehouseImports: SavedGroupWarehouseImportModel,
   constants: ConstantModel,
   configs: ConfigModel,
   teams: TeamModel,
@@ -441,6 +447,7 @@ export class ReqContextClass {
       customHooks: new CustomHookModel(this),
       incrementalRefresh: new IncrementalRefreshModel(this),
       dags: new DagModel(this),
+      dimensionFindings: new DimensionFindingsModel(this),
       aggregatedFactTables: new AggregatedFactTableModel(this),
       aggregatedFactTableRuns: new AggregatedFactTableRunModel(this),
       experimentSnapshotAnalysisChunks:
@@ -450,6 +457,7 @@ export class ReqContextClass {
       sdkWebhooks: new SdkWebhookModel(this),
       savedGroups: new SavedGroupModel(this),
       savedGroupUploads: new SavedGroupUploadModel(this),
+      savedGroupWarehouseImports: new SavedGroupWarehouseImportModel(this),
       constants: new ConstantModel(this),
       configs: new ConfigModel(this),
       teams: new TeamModel(this),
