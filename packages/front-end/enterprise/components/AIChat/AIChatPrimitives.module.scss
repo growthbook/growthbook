@@ -98,7 +98,10 @@
 
   &:hover {
     background: var(--gray-a3);
+  }
 
+  &:hover,
+  &:focus-within {
     .conversationDeleteBtn {
       opacity: 1;
       pointer-events: auto;
