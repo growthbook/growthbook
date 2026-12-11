@@ -97,7 +97,7 @@ function NeedsAttentionRow({
 }): ReactElement {
   const { project, getProjectById } = useDefinitions();
   const { userId, getOwnerDisplay } = useUser();
-  const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
+  const { label: typeLabel, Icon } = ITEM_TYPES[item.type];
   const descriptionId = useId();
   const status = NEEDS_ATTENTION_STATUS[item.status];
   const isMine = (userId ?? null) !== null && item.ownerId === userId;
@@ -139,7 +139,7 @@ function NeedsAttentionRow({
         >
           <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
           <Flex direction="column" minWidth="0">
-            <Text weight="medium" color="text-high" mono={mono} truncate>
+            <Text weight="medium" color="text-high" truncate>
               {item.name}
             </Text>
             <Text size="sm" color="text-mid" truncate>
