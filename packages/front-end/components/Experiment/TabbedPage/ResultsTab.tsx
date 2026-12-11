@@ -6,6 +6,7 @@ import {
   isDimensionPrecomputed,
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
+  getEffectivePrecomputedSqlDimensionIds,
   precomputedDimensionsEnabled,
 } from "shared/experiments";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
@@ -165,6 +166,7 @@ export default function ResultsTab({
     getSegmentById,
     getFactTableById,
     metricGroups,
+    dimensions,
   } = useDefinitions();
 
   const { apiCall } = useAuth();
@@ -211,12 +213,18 @@ export default function ResultsTab({
     !!experiment.project &&
     experiment.project ===
       getDemoDatasourceProjectIdForOrganization(organization.id);
+  const experimentDatasource = experiment.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
   const honoredPrecomputedUnitDimensionIds =
     getHonoredPrecomputedUnitDimensionIds(
-      experiment.precomputedUnitDimensionIds,
-      experiment.datasource
-        ? getDatasourceById(experiment.datasource)
-        : undefined,
+      getEffectivePrecomputedSqlDimensionIds(
+        experiment,
+        experimentDatasource,
+        dimensions,
+        organization?.settings,
+      ),
+      experimentDatasource,
       hasCommercialFeature("pipeline-mode"),
     );
 

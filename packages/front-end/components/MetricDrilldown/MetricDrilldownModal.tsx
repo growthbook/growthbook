@@ -5,6 +5,7 @@ import {
   getMetricLink,
   ExperimentMetricDefinition,
   ExperimentSortBy,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
   isFactFunnelMetric,
 } from "shared/experiments";
@@ -206,9 +207,12 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
   isReportContext,
 }) => {
   const { isAuthenticated } = useAuth();
-  const { hasCommercialFeature } = useUser();
-  const { getDatasourceById } = useDefinitions();
+  const { hasCommercialFeature, settings: orgSettings } = useUser();
+  const { getDatasourceById, dimensions } = useDefinitions();
   const { analysis, experiment } = useSnapshot();
+  const experimentDatasource = experiment?.datasource
+    ? getDatasourceById(experiment.datasource)
+    : undefined;
 
   const liveResults = useMemo(() => {
     if (!dimensionInfo) {
@@ -266,10 +270,15 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
     isDimensionPrecomputed(
       dimensionInfo.id,
       getHonoredPrecomputedUnitDimensionIds(
-        experiment?.precomputedUnitDimensionIds,
-        experiment?.datasource
-          ? getDatasourceById(experiment.datasource)
-          : undefined,
+        experiment
+          ? getEffectivePrecomputedSqlDimensionIds(
+              experiment,
+              experimentDatasource,
+              dimensions,
+              orgSettings,
+            )
+          : [],
+        experimentDatasource,
         hasCommercialFeature("pipeline-mode"),
       ),
     );

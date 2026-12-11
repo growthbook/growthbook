@@ -1,7 +1,6 @@
 import { isEqual } from "lodash";
 import {
   Dimension,
-  ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
 import { resolveAnalysisIdentifierType } from "shared/util";
@@ -11,10 +10,15 @@ import {
   dimensionTimingValidator,
 } from "shared/validators";
 import {
+  countDimensionLevels,
   DEFAULT_DIMENSION_TIMING,
   getDimensionsWithSpecifiedSlices,
+  getExperimentDimensionKey,
+  getEffectivePrecomputedSqlDimensionIds,
   getExposureQueryDimensions,
   getLatestPhaseVariations,
+  MAX_PRECOMPUTED_DIMENSION_CELLS,
+  inheritsDatasourceSqlDimensions,
   parseDimensionId,
   precomputedDimensionsEnabled,
   trimPrecomputedDimensionsToMaxCells,
@@ -25,7 +29,11 @@ import {
   PRECOMPUTED_DIMENSION_PREFIX,
 } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface } from "shared/types/datasource";
+import {
+  DataSourceInterface,
+  DataSourceSettings,
+  ExposureQuery,
+} from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DimensionForSnapshot,
@@ -61,12 +69,15 @@ export async function resolvePrecomputedUnitDimensions({
   datasource,
   exposureQueryId,
   exposureQueryIdentifierType,
+  userIdType,
   dimensionIds,
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
+  // Picks the default query of a legacy experiment without a query id
+  userIdType?: "anonymous" | "user";
   dimensionIds: string[];
 }): Promise<{
   dimensions: DimensionInterface[];
@@ -91,7 +102,11 @@ export async function resolvePrecomputedUnitDimensions({
 
   let exposureQueryUserIdType: string;
   try {
-    const exposureQuery = getExposureQuery(datasource, exposureQueryId ?? "");
+    const exposureQuery = getExposureQuery(
+      datasource,
+      exposureQueryId ?? "",
+      userIdType,
+    );
     exposureQueryUserIdType = resolveAnalysisIdentifierType(
       exposureQuery,
       exposureQueryIdentifierType,
@@ -189,6 +204,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
     datasource,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    userIdType: experiment.userIdType,
     dimensionIds,
   });
 
@@ -257,6 +273,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   experimentId,
   exposureQueryId,
   exposureQueryIdentifierType,
+  userIdType,
   dimensionIds,
   previousDimensionIds = [],
 }: {
@@ -266,6 +283,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   experimentId?: string;
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
+  userIdType?: "anonymous" | "user";
   dimensionIds: string[];
   // Already on the experiment: not re-checked for read access, so other edits
   // keep working after a dimension's projects change.
@@ -309,6 +327,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     datasource,
     exposureQueryId,
     exposureQueryIdentifierType,
+    userIdType,
     dimensionIds,
   });
 
@@ -484,7 +503,9 @@ export function planResultsRunnerQueryDimensions({
   };
 }
 
-async function getQueuedUnitDimensionIds({
+// An experiment's own list overrides the dimensions its Data Source
+// pre-computes for the experiment's identifier type and Project.
+export async function getRequestedPrecomputedSqlDimensionIds({
   context,
   experiment,
   datasource,
@@ -493,14 +514,36 @@ async function getQueuedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  const requestedDimensionIds = [
-    ...new Set(experiment.precomputedUnitDimensionIds),
-  ];
+  // SQL dimensions only run on a writable pipeline, so skip the lookup without
+  // one
+  const lookup =
+    inheritsDatasourceSqlDimensions(experiment, context.org.settings) &&
+    !!datasource.settings.pipelineSettings?.allowWriting;
+  return getEffectivePrecomputedSqlDimensionIds(
+    experiment,
+    datasource,
+    lookup ? await findDimensionsByOrganization(context.org.id) : [],
+    context.org.settings,
+  );
+}
+
+async function getQueuedUnitDimensionIds({
+  context,
+  experiment,
+  datasource,
+  requestedDimensionIds,
+}: {
+  context: ReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  requestedDimensionIds: string[];
+}): Promise<string[]> {
   const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
     context,
     datasource,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    userIdType: experiment.userIdType,
     dimensionIds: requestedDimensionIds,
   });
   if (skipped.length > 0) {
@@ -511,6 +554,111 @@ async function getQueuedUnitDimensionIds({
   }
   const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
   return requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id));
+}
+
+// The Overall Results query can only expand as many post-stratification
+// dimensions as fit its cell limit. Every other pre-computed dimension runs as
+// its own breakdown.
+export function splitPrecomputedDimensions({
+  precomputedDimensions,
+  postStratificationDimensions,
+  nVariations,
+}: {
+  precomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  nVariations: number;
+}): {
+  expanded: ExperimentDimensionWithSpecifiedSlices[];
+  queued: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  const expanded = trimPrecomputedDimensionsToMaxCells(
+    postStratificationDimensions,
+    nVariations,
+  );
+  const queued = precomputedDimensions.filter(
+    (d) => !expanded.some((e) => e.id === d.id),
+  );
+  return { expanded, queued };
+}
+
+function getPrecomputedExposureDimensionKeys(
+  settings: Pick<DataSourceSettings, "exposureDimensionSettings">,
+): string[] {
+  return (settings.exposureDimensionSettings ?? [])
+    .filter((s) => s.precompute)
+    .map((s) => s.dimension);
+}
+
+// Until a Data Source's dimension settings are confirmed, every Exposure
+// dimension with values is post-stratified and none is pre-computed only, as before the
+// settings existed. The derived settings assume 2 variations, so following
+// them for an experiment with more would queue a breakdown for every
+// Exposure dimension that no longer fits.
+export function planExposureDimensionSettings({
+  settings,
+  exposureQuery,
+  dimensionsWithSlices,
+  nVariations,
+}: {
+  settings: Pick<
+    DataSourceSettings,
+    "exposureDimensionSettings" | "exposureDimensionSettingsConfirmed"
+  >;
+  exposureQuery: ExposureQuery | undefined;
+  // The Exposure dimensions with values that this run can read
+  dimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
+  nVariations: number;
+}): {
+  postStratification: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnly: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  if (!settings.exposureDimensionSettingsConfirmed) {
+    return {
+      postStratification: trimPrecomputedDimensionsToMaxCells(
+        dimensionsWithSlices,
+        nVariations,
+      ),
+      precomputedOnly: [],
+    };
+  }
+  const byKey = new Map(
+    dimensionsWithSlices.map((d) => [getExperimentDimensionKey(d.id), d]),
+  );
+  const pick = (keys: string[]) =>
+    [...new Set(keys)].flatMap((key) => {
+      const dimension = byKey.get(key);
+      return dimension ? [dimension] : [];
+    });
+  const { expanded, queued } = splitPrecomputedDimensions({
+    precomputedDimensions: pick(getPrecomputedExposureDimensionKeys(settings)),
+    postStratificationDimensions: pick(
+      exposureQuery?.postStratificationDimensions ?? [],
+    ),
+    nVariations,
+  });
+  return { postStratification: expanded, precomputedOnly: queued };
+}
+
+function getPrecomputedExposureDimensionsWithoutValues({
+  settings,
+  columns,
+  dimensionsWithSlices,
+}: {
+  settings: Pick<
+    DataSourceSettings,
+    "exposureDimensionSettings" | "exposureDimensionSettingsConfirmed"
+  >;
+  columns: string[];
+  dimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
+}): string[] {
+  if (!settings.exposureDimensionSettingsConfirmed) return [];
+  const withValues = new Set(
+    dimensionsWithSlices.map((d) => getExperimentDimensionKey(d.id)),
+  );
+  const available = new Set(columns.map(getExperimentDimensionKey));
+  return [...new Set(getPrecomputedExposureDimensionKeys(settings))].filter(
+    (key) => available.has(key) && !withValues.has(key),
+  );
 }
 
 // An Overall Results update on the Incremental Pipeline: the run that builds
@@ -542,7 +690,7 @@ export async function planSnapshotDimensions({
   unitsTableDimensions: string[] | null;
 }): Promise<
   SnapshotDimensionSettings & {
-    queuedExposureDimensions: string[];
+    queuedExposureDimensions: DimensionForSnapshot[];
     queuedStandaloneDimensions: string[];
   }
 > {
@@ -576,15 +724,41 @@ export async function planSnapshotDimensions({
   const isClusterExperiment =
     !!experiment.isClusterExperiment && !!experiment.clusterSubUnitIdentifier;
 
-  // TODO(dimensions): replace with the explicitly post-stratified dimensions.
-  const trimmedExposureDimensions = trimPrecomputedDimensionsToMaxCells(
-    availableExposureDimensionsWithSlices,
-    getLatestPhaseVariations(experiment).length,
-  );
+  const nVariations = getLatestPhaseVariations(experiment).length;
+  const {
+    postStratification: trimmedExposureDimensions,
+    precomputedOnly: precomputedOnlyDimensions,
+  } = planExposureDimensionSettings({
+    settings: datasource.settings,
+    exposureQuery,
+    dimensionsWithSlices: availableExposureDimensionsWithSlices,
+    nVariations,
+  });
 
-  let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
+  // A cluster experiment queries each Exposure dimension on its own, so it also takes the
+  // pre-compute-only ones, each within the cell limit by itself. Elsewhere
+  // every snapshot dimension is post-stratified.
+  const snapshotExposureDimensions = !isClusterExperiment
+    ? trimmedExposureDimensions
+    : [...trimmedExposureDimensions, ...precomputedOnlyDimensions].filter(
+        (d) =>
+          countDimensionLevels([d], nVariations) <=
+          MAX_PRECOMPUTED_DIMENSION_CELLS,
+      );
+
+  // A breakdown on the Incremental Pipeline is bucketed by the dimension's saved
+  // values, as its queued breakdown is, so a manual refresh shows the same rows
+  const savedValues =
+    dimension && runnerKind === "incremental-exploratory"
+      ? availableExposureDimensionsWithSlices.find(
+          (d) => getExperimentDimensionKey(d.id) === dimension,
+        )?.specifiedSlices
+      : undefined;
+  let dimensions: DimensionForSnapshot[] = dimension
+    ? [savedValues ? { id: dimension, slices: savedValues } : { id: dimension }]
+    : [];
   if (precomputesExposureBreakdowns) {
-    dimensions = trimmedExposureDimensions.map((d) => ({
+    dimensions = snapshotExposureDimensions.map((d) => ({
       id: PRECOMPUTED_DIMENSION_PREFIX + d.id,
       slices: d.specifiedSlices,
     }));
@@ -649,33 +823,66 @@ export async function planSnapshotDimensions({
   // Kept apart from `dimensions`, which would cross every one of them into
   // every main metric query: each gets a units table column and its own
   // metric queries instead.
+  const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
+  // A failed lookup pre-computes nothing rather than failing the update
+  const requestedSqlDimensionIds =
+    precomputesBreakdowns || queuesBreakdowns
+      ? await getRequestedPrecomputedSqlDimensionIds({
+          context,
+          experiment,
+          datasource,
+        }).catch((e) => {
+          logger.error(
+            { err: e, experimentId: experiment.id },
+            "Failed to look up the Data Source's pre-computed dimensions",
+          );
+          return [];
+        })
+      : [];
+
   const precomputedUnitDimensionIds = precomputesBreakdowns
     ? await getEligiblePrecomputedUnitDimensionIds({
         context,
         experiment,
         datasource,
-        dimensionIds: experiment.precomputedUnitDimensionIds ?? [],
+        dimensionIds: requestedSqlDimensionIds,
       })
     : [];
 
-  // TODO(dimensions): not implemented yet. At some point we will need to accept
-  // desiredPrecomputedDimensions and make sure to remove any dimensions not in
-  // availableExposureDimensions AND not already covered in postStratification
-  const precomputedOnlyDimensions: ExperimentDimension[] = [];
-
-  const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
-
-  let queuedExposureDimensions: string[] = [];
+  let queuedExposureDimensions: DimensionForSnapshot[] = [];
   let queuedStandaloneDimensions: string[] = [];
   if (queuesBreakdowns) {
-    queuedExposureDimensions = precomputedOnlyDimensions.map(
-      (d) => "exp:" + d.id,
-    );
+    if (precomputesExposureBreakdowns) {
+      // A cluster experiment pre-computes these in its own snapshot, so it
+      // queues only the ones that didn't fit there
+      const inSnapshot = new Set(dimensions.map((d) => d.id));
+      // Bucketed by their saved values, as in the main update
+      queuedExposureDimensions = precomputedOnlyDimensions
+        .filter(
+          (d) =>
+            !isClusterExperiment ||
+            !inSnapshot.has(PRECOMPUTED_DIMENSION_PREFIX + d.id),
+        )
+        .map((d) => ({
+          id: getExperimentDimensionKey(d.id),
+          slices: d.specifiedSlices,
+        }));
+      // A pre-computed Exposure dimension without saved values can't be bucketed in the
+      // main query, so it is queued for every experiment
+      queuedExposureDimensions.push(
+        ...getPrecomputedExposureDimensionsWithoutValues({
+          settings: datasource.settings,
+          columns: availableExposureDimensions.map((d) => d.id),
+          dimensionsWithSlices: availableExposureDimensionsWithSlices,
+        }).map((id) => ({ id })),
+      );
+    }
     // A failed lookup queues nothing rather than failing the update
     queuedStandaloneDimensions = await getQueuedUnitDimensionIds({
       context,
       experiment,
       datasource,
+      requestedDimensionIds: requestedSqlDimensionIds,
     }).catch((e) => {
       logger.error(
         { err: e, experimentId: experiment.id },

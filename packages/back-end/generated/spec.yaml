@@ -16861,9 +16861,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 statusUpdateSchedule:
                   type: object
                   properties:
@@ -17748,9 +17758,19 @@ paths:
                   items:
                     type: string
                   description: >-
-                    A list of unit dimension ids that will be calculated every
-                    update and generate timeseries data. Requires the datasource
-                    to have pipeline mode enabled.
+                    SQL dimension IDs pre-computed on every update, with
+                    timeseries data. Requires the datasource to have pipeline
+                    mode enabled. Used instead of the Data Source's pre-computed
+                    SQL dimensions while `overridePrecomputedUnitDimensions` is
+                    true. If a request leaves
+                    `overridePrecomputedUnitDimensions` out, a non-empty list
+                    sets it to true.
+                overridePrecomputedUnitDimensions:
+                  description: >-
+                    Whether `precomputedUnitDimensionIds` replaces the SQL
+                    dimensions the Data Source pre-computes for every
+                    experiment. When false, the Data Source's are used.
+                  type: boolean
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -76631,6 +76651,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.
@@ -77792,6 +77817,11 @@ components:
           type: array
           items:
             type: string
+        overridePrecomputedUnitDimensions:
+          description: >-
+            Whether `precomputedUnitDimensionIds` replaces the SQL dimensions
+            the Data Source pre-computes for every experiment.
+          type: boolean
         defaultDashboardId:
           type: string
           description: ID of the default dashboard for this experiment.

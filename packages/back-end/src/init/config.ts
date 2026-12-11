@@ -3,6 +3,7 @@ import path from "path";
 import { env } from "string-env-interpolation";
 import yaml from "js-yaml";
 import md5 from "md5";
+import { cloneDeep } from "lodash";
 import { SegmentInterface } from "shared/types/segment";
 import {
   DataSourceInterface,
@@ -179,7 +180,9 @@ export function getConfigDatasources(
       description: d.description,
       organization,
       params: encryptParams(d.params),
-      settings: d.settings,
+      // Reading upgrades the settings in place. A copy keeps the derived values
+      // out of the cached config.
+      settings: cloneDeep(d.settings),
       type: d.type,
       // Only set here: a file-config source can't record a query's check
       verifyServerCert: d.verifyServerCert,

@@ -750,6 +750,10 @@ function sqlStringLiteral(value: string | number): string {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+// Feature flag and rollout experiment for the Dimensions page revamp, hashed on
+// the org.
+export const DIMENSION_CONFIG_FLAG = "dimension-config-revamp";
+
 // GrowthBook assignments are stamped on LLM traces as tags shaped
 // `gb.exp:<experimentKey>=<variationKey>` (emitted by the SDK `tracing` plugin).
 // Experiment keys may contain ":", so the queries split on the first "=".

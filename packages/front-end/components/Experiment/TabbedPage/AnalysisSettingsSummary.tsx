@@ -29,6 +29,7 @@ import {
   getResultsOutdatedReasonLabel,
   getNewMetricsUpdateRefusal,
   getPlannedCopiedMetricSettings,
+  getEffectivePrecomputedSqlDimensionIds,
 } from "shared/experiments";
 import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
@@ -40,6 +41,7 @@ import {
 } from "shared/enterprise";
 import {
   resolveAnalysisIdentifierType,
+  getExperimentExposureQueryId,
   getSnapshotCutoffDate,
 } from "shared/util";
 import { getValidDate } from "shared/dates";
@@ -234,6 +236,7 @@ export default function AnalysisSettingsSummary({
     factMetrics,
     metrics,
     mutateDefinitions,
+    dimensions,
   } = useDefinitions();
 
   const datasourceSettings = experiment.datasource
@@ -241,7 +244,7 @@ export default function AnalysisSettingsSummary({
     : undefined;
   const userIdType = resolveAnalysisIdentifierType(
     datasourceSettings?.queries?.exposure?.find(
-      (e) => e.id === experiment.exposureQueryId,
+      (e) => e.id === getExperimentExposureQueryId(experiment),
     ),
     experiment.exposureQueryIdentifierType,
   );
@@ -407,15 +410,16 @@ export default function AnalysisSettingsSummary({
   const honoredPrecomputedUnitDimensionIds = useMemo(
     () =>
       getHonoredPrecomputedUnitDimensionIds(
-        experiment.precomputedUnitDimensionIds,
+        getEffectivePrecomputedSqlDimensionIds(
+          experiment,
+          datasource,
+          dimensions,
+          orgSettings,
+        ),
         datasource ?? undefined,
         hasPipelineModeFeature,
       ),
-    [
-      experiment.precomputedUnitDimensionIds,
-      datasource,
-      hasPipelineModeFeature,
-    ],
+    [experiment, datasource, dimensions, orgSettings, hasPipelineModeFeature],
   );
   const hasOverallResults = !!dimensionless && !dimensionless.dimension;
   // Overall-first rules apply only while incremental updates are active.
@@ -431,7 +435,7 @@ export default function AnalysisSettingsSummary({
       segment: experiment.segment ?? "",
       skipPartialData: experiment.skipPartialData ?? false,
       datasourceId: experiment.datasource,
-      exposureQueryId: experiment.exposureQueryId ?? "",
+      exposureQueryId: getExperimentExposureQueryId(experiment),
       exposureQueryIdentifierType: userIdType,
       isClusterExperiment: experiment.isClusterExperiment,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
@@ -444,6 +448,11 @@ export default function AnalysisSettingsSummary({
         ? new Date(phaseStart)
         : getValidDate(experiment.phases?.[0]?.dateStarted ?? ""),
     };
+    // A legacy experiment's older snapshots stored no query id
+    const baselineExposureQueryId = getExperimentExposureQueryId({
+      exposureQueryId: dimensionless.settings.exposureQueryId,
+      userIdType: experiment.userIdType,
+    });
     const baselineComparable: IncrementalFullRefreshComparable = {
       activationMetric: dimensionless.settings.activationMetric,
       attributionModel: dimensionless.settings.attributionModel,
@@ -451,10 +460,10 @@ export default function AnalysisSettingsSummary({
       segment: dimensionless.settings.segment,
       skipPartialData: dimensionless.settings.skipPartialData,
       datasourceId: dimensionless.settings.datasourceId,
-      exposureQueryId: dimensionless.settings.exposureQueryId,
+      exposureQueryId: baselineExposureQueryId,
       exposureQueryIdentifierType: resolveAnalysisIdentifierType(
         datasourceSettings?.queries?.exposure?.find(
-          (e) => e.id === dimensionless.settings.exposureQueryId,
+          (e) => e.id === baselineExposureQueryId,
         ),
         dimensionless.settings.exposureQueryIdentifierType,
       ),

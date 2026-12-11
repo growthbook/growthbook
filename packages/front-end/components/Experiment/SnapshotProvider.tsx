@@ -152,13 +152,14 @@ export function getPrecomputedUnitDimensionIds(
   const getSnapshotUnitDimensionIds = (
     snapshot: ExperimentSnapshotInterface,
   ) => {
-    const experimentUnitDimensionIds = experiment?.precomputedUnitDimensionIds;
     const snapshotUnitDimensionIds =
       snapshot.settings.precomputedUnitDimensionIds ?? [];
 
-    return experimentUnitDimensionIds
+    // Without an override the snapshot ran the Data Source's dimensions, so
+    // all of them count
+    return experiment?.overridePrecomputedUnitDimensions
       ? snapshotUnitDimensionIds.filter((id) =>
-          experimentUnitDimensionIds.includes(id),
+          (experiment.precomputedUnitDimensionIds ?? []).includes(id),
         )
       : snapshotUnitDimensionIds;
   };
