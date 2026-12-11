@@ -45,6 +45,10 @@ import {
 } from "../../experiments/experiments";
 import { DataVizConfig } from "../../../validators";
 import { getInitialConfigByBlockType } from "../product-analytics/utils";
+import {
+  calculateProductAnalyticsDateRange,
+  getDateGranularity,
+} from "../product-analytics/sql";
 
 export const differenceTypes = ["absolute", "relative", "scaled"] as const;
 
@@ -639,6 +643,10 @@ export function getDashboardExperimentFilterApplicability(
  * this fingerprint instead of the whole config so unrelated fields (or future
  * server-side normalization of other fields) can't produce a spurious
  * "controls changed" state.
+ *
+ * Granularity is resolved against the config's own range, the way the cache
+ * key resolves it, so `auto` matches the granularity it stands for. The date
+ * range stays raw so a relative range doesn't go stale from one day to the next.
  */
 export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
@@ -655,7 +663,12 @@ export function getExplorationDateControlFingerprint(config: {
   );
   return {
     dateRange: config.dateRange,
-    dateGranularity: dateDimension?.dateGranularity ?? null,
+    dateGranularity: dateDimension?.dateGranularity
+      ? getDateGranularity(
+          dateDimension.dateGranularity,
+          calculateProductAnalyticsDateRange(config.dateRange),
+        )
+      : null,
   };
 }
 
