@@ -1318,7 +1318,6 @@ export async function getDimensionValues(
       source: { type: "exposureQuery", id: q.id },
       name: q.name,
       identifierTypes: getExposureQueryIdentifierTypes(q),
-      savedRunId: applied?.id ?? null,
       lastUpdated: applied?.runStarted ?? null,
       latestRun:
         latest && status
@@ -1342,6 +1341,11 @@ export async function getDimensionValues(
           values: metadata?.specifiedSlices ?? [],
           traffic: applied ? getColumnTraffic(applied, c) : null,
           pendingTraffic: pending ? getColumnTraffic(pending, c) : null,
+          runId:
+            !metadata?.customSlices &&
+            applied?.results.some((r) => r.dimension === c)
+              ? applied.id
+              : null,
         };
       }),
     };
@@ -1549,6 +1553,34 @@ const DIMENSION_VALUES_LOOKBACK_DAYS = 14;
 
 // Saves nothing unless applyWhenFinished is set; otherwise a values save
 // applies the run once it has finished
+// The query's refresh that is still running, which a new request joins
+// rather than starting another
+export async function getJoinableDimensionValuesRun(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  exposureQueryId: string,
+  applyWhenFinished: boolean,
+): Promise<DimensionSlicesInterface | null> {
+  const latest = (
+    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
+  ).get(exposureQueryId);
+  if (
+    !latest ||
+    (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) !==
+      "running"
+  ) {
+    return null;
+  }
+  // Turning the save on for a run already going could miss its finish, and
+  // the save would run as whoever started it
+  if (applyWhenFinished && !latest.applyWhenFinished) {
+    throw new ConflictError(
+      "A refresh of this assignment query is already running. Once it finishes, save it with a `topValues` update that names its `runId`.",
+    );
+  }
+  return latest;
+}
+
 export async function startDimensionValuesRun(
   context: ReqContext,
   datasource: DataSourceInterface,
@@ -1565,23 +1597,13 @@ export async function startDimensionValuesRun(
   }
 
   // One run per query at a time; a second click waits on the first
-  const latest = (
-    await getLatestDimensionSlicesByQuery(context.org.id, datasource.id)
-  ).get(query.id);
-  if (
-    latest &&
-    (await getDimensionValuesRunStatuses(context, [latest])).get(latest.id) ===
-      "running"
-  ) {
-    // Turning the save on for a run already going could miss its finish, and
-    // the save would run as whoever started it
-    if (applyWhenFinished && !latest.applyWhenFinished) {
-      throw new ConflictError(
-        "A refresh of this assignment query is already running. Once it finishes, save it with a `topValues` update that names its `runId`.",
-      );
-    }
-    return latest;
-  }
+  const running = await getJoinableDimensionValuesRun(
+    context,
+    datasource,
+    query.id,
+    applyWhenFinished,
+  );
+  if (running) return running;
 
   const integration = await getIntegrationFromDatasourceId(
     context,
@@ -1794,23 +1816,16 @@ export function toDimensionSettingsApiInterface(
           assignmentQueries: queries
             .filter((q) => (q.dimensions ?? []).includes(column))
             .map((q) => {
-              const valuesQuery = valuesQueries.find(
-                (v) => v.source.id === q.id,
-              );
-              const entry = valuesQuery?.dimensions.find(
-                (d) => d.column === column,
-              );
-              const valuesSource = entry?.mode ?? "topValues";
+              const entry = valuesQueries
+                .find((v) => v.source.id === q.id)
+                ?.dimensions.find((d) => d.column === column);
               return {
                 id: q.id,
                 postStratified: (q.postStratificationDimensions ?? []).includes(
                   key,
                 ),
-                valuesSource,
-                runId:
-                  valuesSource === "topValues"
-                    ? (valuesQuery?.savedRunId ?? null)
-                    : null,
+                valuesSource: entry?.mode ?? "topValues",
+                runId: entry?.runId ?? null,
                 values: entry?.values ?? [],
                 traffic: entry?.traffic?.topValues ?? null,
               };

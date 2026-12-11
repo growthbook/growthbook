@@ -20,6 +20,7 @@ import {
   getDimensionValuesRunColumns,
   getDimensionValuesRunStatuses,
   getEditableDataSource,
+  getJoinableDimensionValuesRun,
   getLatestFinishedDimensionValuesRun,
   planDimensionSettings,
   sortByPath,
@@ -207,6 +208,12 @@ export const postTopValuesRefresh = createApiRequestHandler(
       errors,
       "These refreshes can't be started, so none were:",
     );
+  }
+  // A conflict found while starting would leave earlier refreshes saving
+  if (applyWhenFinished) {
+    for (const id of queryIds) {
+      await getJoinableDimensionValuesRun(req.context, datasource, id, true);
+    }
   }
   if (applyWhenFinished) {
     await requireConfirmation(req.context, {

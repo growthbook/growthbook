@@ -590,10 +590,13 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     const latest = await api.post(settingsPath, topValues());
     expect(latest.status).toBe(200);
-    const browser = latest.body.dimensionSettings.dimensions.find(
-      (d: { column?: string }) => d.column === "browser",
-    );
-    expect(browser.assignmentQueries[0].runId).toBe("dimslice_done");
+    const runIdOf = (column: string) =>
+      latest.body.dimensionSettings.dimensions.find(
+        (d: { column?: string }) => d.column === column,
+      ).assignmentQueries[0].runId;
+    expect(runIdOf("browser")).toBe("dimslice_done");
+    // The refresh has no device results, so device's values are older
+    expect(runIdOf("device")).toBeNull();
     const saved = await storedSettings();
     expect(saved?.queries.exposure[0].dimensionSlicesId).toBe("dimslice_done");
     expect(savedBrowserValues(saved)).toEqual(["chrome", "safari"]);
@@ -692,6 +695,24 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.status).toBe(409);
     const run = await getDimensionSlicesById(org.id, "dimslice_running");
     expect(run?.applyWhenFinished).toBeFalsy();
+
+    // Listed first, the other query must not start before the conflict
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: { "settings.queries.exposure": { ...query, id: "eq_other" } },
+      },
+    );
+    const batch = await api.post(
+      "/api/v1/data-sources/ds_shared/dimension-settings/top-values/refresh",
+      { assignmentQueryIds: ["eq_other", "eq_users"], applyWhenFinished: true },
+    );
+    expect(batch.status).toBe(409);
+    expect(
+      await mongoose.connection
+        .db!.collection("dimensionslices")
+        .countDocuments({ exposureQueryId: "eq_other" }),
+    ).toBe(0);
   });
 
   it("warns when incremental refresh runs a pre-computed column as its own query", async () => {

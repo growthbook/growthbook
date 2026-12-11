@@ -80795,8 +80795,9 @@ components:
                         runId:
                           description: >-
                             Read-only. For `topValues`, the refresh the values
-                            came from, or null if there's none. Always null for
-                            `custom`
+                            came from. Null when the saved refresh didn't return
+                            this column, so the values are older, or when
+                            there's none. Always null for `custom`
                           type:
                             - string
                             - 'null'

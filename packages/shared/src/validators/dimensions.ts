@@ -110,14 +110,16 @@ export type DimensionValuesEntry = {
   traffic: DimensionValuesTraffic | null;
   // From the latest run when it finished but hasn't been saved
   pendingTraffic: DimensionValuesTraffic | null;
+  // The refresh the saved Top Values came from. Null for custom values, and
+  // when the saved refresh didn't return this column, so its values are older.
+  runId: string | null;
 };
 
 export type DimensionValuesQuery = {
   source: DimensionValuesSource;
   name: string;
   identifierTypes: string[];
-  // The run the saved values came from, and when it started
-  savedRunId: string | null;
+  // When the run the saved values came from started
   lastUpdated: Date | null;
   // The most recent values run, whether or not it was applied
   latestRun: {
@@ -376,7 +378,7 @@ const apiDimensionSettingsColumnValidator = z
               .string()
               .nullable()
               .describe(
-                "Read-only. For `topValues`, the refresh the values came from, or null if there's none. Always null for `custom`",
+                "Read-only. For `topValues`, the refresh the values came from. Null when the saved refresh didn't return this column, so the values are older, or when there's none. Always null for `custom`",
               ),
             values: z
               .array(z.string())

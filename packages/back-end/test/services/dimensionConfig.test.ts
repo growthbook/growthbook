@@ -539,6 +539,7 @@ describe("dimension values runs", () => {
           totalValues: null,
         },
         pendingTraffic: null,
+        runId: null,
       },
     ]);
   });
