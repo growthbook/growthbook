@@ -2831,6 +2831,68 @@ describe("switchback experiment mean analysis - bigquery", () => {
     expect(sql).toContain("AS m0_control_mean");
   });
 
+  it("resolves a timed user dimension at the unit's global first exposure", () => {
+    // A timed user dimension whose value changes between periods would, if
+    // resolved against each period's first_exposure_timestamp, place one unit
+    // in multiple breakdown groups and double-count it. On a switchback it must
+    // resolve against the unit's GLOBAL first exposure so each unit stays
+    // single-valued across its (unit, period) rows.
+    const planDimension: DimensionInterface = {
+      id: "dim_plan_changes",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "user_id",
+      name: "Plan (change log)",
+      sql: "SELECT user_id, plan AS value, changed_at AS timestamp FROM plan_changes",
+      timing: "rowTimestamp",
+      nullLabel: "No plan",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [
+      { type: "user", dimension: planDimension },
+    ];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings: { ...settings, dimensions },
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The timed-dimension step reads a wrapper that computes the unit's global
+    // first exposure (a window MIN partitioned by the unit), and resolves the
+    // dimension against that column rather than the per-period one.
+    expect(sql).toContain(
+      "MIN(u.first_exposure_timestamp) OVER ( PARTITION BY u.user_id ) AS global_first_exposure_timestamp",
+    );
+    // The time comparison that picks the dimension row uses the global column.
+    expect(sql).toMatch(/<= u\.global_first_exposure_timestamp/);
+    // And it does NOT fall back to the per-period first_exposure_timestamp for
+    // the timed resolution (the only use of that column here is the window MIN).
+    const timedStep = sql.substring(
+      sql.indexOf("__experimentUnitsTimed"),
+      sql.indexOf("__experimentUnits AS"),
+    );
+    expect(timedStep).not.toMatch(/<= u\.first_exposure_timestamp/);
+  });
+
   it("anchors period bucketing to periodAnchorDate, not a report's custom startDate", () => {
     // A report can set a startDate that doesn't fall on a period boundary (here
     // the phase started at midnight, but the report starts 10.5h later). Period

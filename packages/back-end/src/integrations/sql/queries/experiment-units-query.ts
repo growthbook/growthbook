@@ -281,6 +281,7 @@ export function getExperimentUnitsQuery(
     carriedColumns: coreColumns.map((c) => c.alias),
     stringIds: false,
     castExposure: false,
+    switchback: !!switchbackPeriodIndexExpr,
   }).sql;
 
   // The bandit CTEs replace the raw attribute columns with bucketed ones

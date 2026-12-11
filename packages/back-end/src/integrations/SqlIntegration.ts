@@ -3341,6 +3341,7 @@ export default abstract class SqlIntegration
       cteName: "__experimentUnitsTimed",
       stepPrefix: "__experimentUnitsTimed",
       rowIdType: unitsIdType,
+      switchback: useSwitchbackPeriods,
       carriedColumns: [
         unitsIdType,
         ...(unitsClusterColumn ? [unitsClusterColumn] : []),
