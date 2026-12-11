@@ -125,6 +125,37 @@ jest.mock("back-end/src/revisions/bulkPublish/registry", () => {
   );
 });
 
+// Slows the background reach lookup, as a loaded CI runner does, so a release that
+// stops waiting for it fails every time instead of now and then.
+let mockReachDelayMs = 0;
+jest.mock("back-end/src/events/relatedEntities", () => {
+  return new Proxy(
+    {},
+    {
+      get(_target, prop: string) {
+        const actual = jest.requireActual(
+          "back-end/src/events/relatedEntities",
+        );
+        if (prop !== "refreshThenReport") return actual[prop];
+        return (
+          org: unknown,
+          refresh: unknown,
+          onReach?: (reach: unknown) => Promise<unknown>,
+        ) =>
+          actual.refreshThenReport(
+            org,
+            refresh,
+            onReach &&
+              (async (reach: unknown) => {
+                await new Promise((r) => setTimeout(r, mockReachDelayMs));
+                return onReach(reach);
+              }),
+          );
+      },
+    },
+  );
+});
+
 // A Constant or Config update logs its `.updated` event from a fire-and-forget payload
 // refresh, so it can land after the request returns — and after the shared cleanup,
 // inside the next test. Track those refreshes so they can be awaited.
@@ -191,6 +222,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
   // Runs before the shared cleanup, so no Constant or Config event outlives its test.
   afterEach(async () => {
     await settleRefreshes();
+    mockReachDelayMs = 0;
     mockConstantNoOpReplay = null;
     mockFailConstantNoOpMerge = false;
     mockFailFeatureApply = false;
@@ -1454,6 +1486,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       dateUpdated: now,
     });
 
+    mockReachDelayMs = 20;
     let replayCalls = 0;
     mockConstantNoOpReplay = async (context) => {
       replayCalls++;

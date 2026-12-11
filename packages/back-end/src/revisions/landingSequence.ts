@@ -3,7 +3,10 @@ import type { RevisionTargetType } from "shared/enterprise";
 import { getAdapter } from "back-end/src/revisions";
 import { CasConflictError, Context } from "back-end/src/models/BaseModel";
 import type { DeferredEventBuffer } from "back-end/src/events/bulkPublishCorrelation";
-import { entityKey } from "back-end/src/events/bulkPublishCorrelation";
+import {
+  drainPendingEmits,
+  entityKey,
+} from "back-end/src/events/bulkPublishCorrelation";
 import { ConflictError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
@@ -304,6 +307,7 @@ export async function withBufferedPayloadRefreshes<T>(
   context.bulkPublishRestoredEntities = buffer.restored;
   try {
     const result = await fn();
+    await drainPendingEmits(buffer);
     const deferred = buffer.entries;
     // The landing stands, so nothing is in `restored` and every straggler emits. The
     // buffer belongs to the landing, not the context: hand the context back to an
@@ -319,6 +323,7 @@ export async function withBufferedPayloadRefreshes<T>(
     }
     return result;
   } catch (e) {
+    await drainPendingEmits(buffer);
     const deferred = buffer.entries;
     // Whatever survived is already decided. A straggler is judged per document by
     // `buffer.restored`, exactly like the entries below.

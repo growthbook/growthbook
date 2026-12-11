@@ -179,6 +179,7 @@ import {
   emitOrDeferBulkPublishEvent,
   entityKey,
   holdoutLinkageOwner,
+  trackPendingEmit,
 } from "back-end/src/events/bulkPublishCorrelation";
 import { determineNextSafeRolloutSnapshotAttempt } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
 import {
@@ -1618,6 +1619,28 @@ export async function onFeatureUpdate(
   updatedFeature: FeatureInterface,
   skipRefreshForProject?: string,
 ) {
+  const emitted = refreshAndEmitFeatureUpdate(
+    context,
+    feature,
+    updatedFeature,
+    skipRefreshForProject,
+  );
+  trackPendingEmit(context, emitted);
+  await emitted;
+
+  if (context.org.isVercelIntegration)
+    await updateVercelExperimentationItemFromFeature({
+      feature: updatedFeature,
+      organization: context.org,
+    });
+}
+
+async function refreshAndEmitFeatureUpdate(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+  updatedFeature: FeatureInterface,
+  skipRefreshForProject?: string,
+) {
   // BEFORE the first await: this runs fire-and-forget, and by the time
   // `getAllProjectIds` resolves, the next landing in a bulk publish may have
   // opened its own buffer — reading the context then misattributes this write.
@@ -1665,12 +1688,6 @@ export async function onFeatureUpdate(
       buffer,
     );
   }
-
-  if (context.org.isVercelIntegration)
-    await updateVercelExperimentationItemFromFeature({
-      feature: updatedFeature,
-      organization: context.org,
-    });
 }
 
 export async function updateFeature(
