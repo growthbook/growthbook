@@ -7,7 +7,6 @@ import {
 import type {
   AuditInterface,
   EntityType,
-  EventType,
   WatchedEvent,
 } from "shared/types/audit";
 import type { ItemType } from "./itemTypes";
@@ -16,10 +15,9 @@ import type { ItemType } from "./itemTypes";
 export type HistoryEvent = Pick<AuditInterface, "entity"> & {
   dateCreated: string;
 };
-export type ActivityEvent = Pick<
-  AuditInterface,
-  "entity" | "event" | "user"
-> & {
+// /activity returns only watched events.
+export type ActivityEvent = Pick<AuditInterface, "entity" | "user"> & {
+  event: WatchedEvent;
   dateCreated: string;
 };
 
@@ -101,12 +99,6 @@ const ACTIVITY_VERBS: Record<WatchedEvent, string> = {
   "feature.delete": "Deleted",
 };
 
-function activityVerb(event: EventType): string {
-  return Object.hasOwn(ACTIVITY_VERBS, event)
-    ? ACTIVITY_VERBS[event as WatchedEvent]
-    : "Updated";
-}
-
 // actor is null when someone else made the change but has no name or email.
 export type LastChange =
   | { at: number; actor: "you" }
@@ -132,7 +124,7 @@ export function lastChange(
     if (eventUserPersonId(eventUser) === userId) continue;
     const credit = eventUserCredit(eventUser);
     const name = credit.name || credit.email;
-    change = { at, verb: activityVerb(event), actor: name ? { name } : null };
+    change = { at, verb: ACTIVITY_VERBS[event], actor: name ? { name } : null };
   }
   return change;
 }
