@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import { Box, Flex, ScrollArea, Separator } from "@radix-ui/themes";
-import { PiMagnifyingGlass, PiPlus, PiChat, PiTrash } from "react-icons/pi";
+import {
+  PiArrowLineLeft,
+  PiMagnifyingGlass,
+  PiPlus,
+  PiChat,
+  PiTrash,
+} from "react-icons/pi";
 import { formatShortAgo } from "shared/dates";
 import track from "@/services/track";
 import Button from "@/ui/Button";
@@ -21,6 +27,9 @@ export interface ConversationSidebarProps {
   onDelete?: (id: string) => void;
   loading?: boolean;
   collapsed?: boolean;
+  /** Opens over the chat instead of beside it, with its own close button. */
+  overlay?: boolean;
+  onClose?: () => void;
 }
 
 export default function ConversationSidebar({
@@ -30,6 +39,8 @@ export default function ConversationSidebar({
   onNewChat,
   onDelete,
   collapsed = false,
+  overlay = false,
+  onClose,
 }: ConversationSidebarProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -44,6 +55,16 @@ export default function ConversationSidebar({
         background: "var(--color-panel-solid)",
         overflow: "hidden",
         transition: "width 220ms ease",
+        ...(overlay
+          ? {
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 0,
+              zIndex: 2,
+              boxShadow: collapsed ? undefined : "var(--shadow-4)",
+            }
+          : {}),
       }}
     >
       {searchOpen && (
@@ -89,14 +110,28 @@ export default function ConversationSidebar({
         }}
       >
         <Flex direction="column" gap="2">
-          <Button onClick={onNewChat}>
-            <Flex align="center" justify="center" gap="1">
-              <PiPlus size={13} />
-              <Text size="md" weight="medium">
-                New chat
-              </Text>
-            </Flex>
-          </Button>
+          <Flex align="center" gap="2">
+            <Box flexGrow="1">
+              <Button onClick={onNewChat} style={{ width: "100%" }}>
+                <Flex align="center" justify="center" gap="1">
+                  <PiPlus size={13} />
+                  <Text size="md" weight="medium">
+                    New chat
+                  </Text>
+                </Flex>
+              </Button>
+            </Box>
+            {overlay && onClose ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onClose}
+                aria-label="Close chat list"
+              >
+                <PiArrowLineLeft size={16} />
+              </Button>
+            ) : null}
+          </Flex>
 
           <Button
             variant="soft"

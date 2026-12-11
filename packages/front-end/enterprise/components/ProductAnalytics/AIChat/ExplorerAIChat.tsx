@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowLineLeft, PiArrowLineRight } from "react-icons/pi";
 import type { AIChatMention } from "shared/ai-chat";
 import { useUser } from "@/services/UserContext";
@@ -7,6 +7,8 @@ import { useAISettings } from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import track from "@/services/track";
 import Button from "@/ui/Button";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import { useAIChat } from "@/enterprise/hooks/useAIChat";
 import ConversationSidebar from "@/enterprise/components/AIChat/ConversationSidebar";
 import AIChatGatingScreen from "@/enterprise/components/AIChat/AIChatGatingScreen";
@@ -35,7 +37,10 @@ export default function ExplorerAIChat() {
     takeInitialChatMessage(),
   );
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // On a phone the list opens over the chat, so it starts closed there.
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const [sidebarToggled, setSidebarOpen] = useState<boolean | null>(null);
+  const sidebarOpen = sidebarToggled ?? !isPhone;
 
   const { hasCommercialFeature } = useUser();
   const { aiEnabled, defaultAIModel } = useAISettings();
@@ -249,6 +254,7 @@ export default function ExplorerAIChat() {
         background: "var(--color-background)",
         border: "1px solid var(--gray-a6)",
         minWidth: 0,
+        position: "relative",
       }}
     >
       <ConversationSidebar
@@ -259,11 +265,25 @@ export default function ExplorerAIChat() {
           void loadConversation(id);
           const conv = rawConversations?.find((c) => c.conversationId === id);
           setChatModel(conv?.model ?? defaultAIModel);
+          if (isPhone) setSidebarOpen(false);
         }}
-        onNewChat={handleNewChat}
+        onNewChat={() => {
+          handleNewChat();
+          if (isPhone) setSidebarOpen(false);
+        }}
         onDelete={handleDeleteConversation}
         collapsed={!sidebarOpen}
+        overlay={isPhone}
+        onClose={() => setSidebarOpen(false)}
       />
+      {isPhone && sidebarOpen ? (
+        <Box
+          position="absolute"
+          inset="0"
+          style={{ zIndex: 1 }}
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
 
       <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
         <Flex
@@ -281,7 +301,7 @@ export default function ExplorerAIChat() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setSidebarOpen((o) => !o)}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
               title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             >
               {sidebarOpen ? (

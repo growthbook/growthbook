@@ -208,7 +208,15 @@ export default function DashboardModal({
               ? "Create New Dashboard"
               : "Duplicate Dashboard"
       }
-      cta={dashboardFirstSave ? "Save" : initial ? "Done" : "Create"}
+      cta={
+        dashboardFirstSave
+          ? "Save"
+          : mode === "duplicate"
+            ? "Duplicate"
+            : initial
+              ? "Done"
+              : "Create"
+      }
       submit={() => submit(form.getValues())}
       ctaEnabled={!!form.watch("title") && !cronError}
       close={close}
