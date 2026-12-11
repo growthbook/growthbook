@@ -12,7 +12,7 @@ import { MetricParamsInput } from "@/components/PowerCalculation/PowerCalculatio
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import RunQueriesButton from "@/components/Queries/RunQueriesButton";
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
-import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -40,10 +40,10 @@ const DataInput = ({
     <Flex direction="column" gap="4">
       <Field
         label={
-          <>
-            Estimated Users Per Week{" "}
-            <InfoTip content="Total users across all variations" />
-          </>
+          <LabelWithHelp
+            label="Estimated Users Per Week"
+            help="Total users across all variations"
+          />
         }
         type="number"
         {...form.register("usersPerWeek", {

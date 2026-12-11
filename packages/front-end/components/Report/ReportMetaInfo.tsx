@@ -328,7 +328,7 @@ export default function ReportMetaInfo({
                 flexShrink="0"
                 className="details-title-buttons phone-full-width-buttons"
                 // Into the menu button's padding, as on other details pages.
-                style={{ marginRight: -9 }}
+                style={showEditControls ? { marginRight: -9 } : undefined}
               >
                 {showPrivateLink && (
                   <LinkButton variant="outline" href={`/report/${report.id}`}>

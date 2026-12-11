@@ -1,10 +1,10 @@
 import React, { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
 import { ReportInterface } from "shared/types/report";
 import { ExperimentInterface } from "shared/types/experiment";
 import { datetime, date } from "shared/dates";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiInfo, PiWarningFill } from "react-icons/pi";
+import Link from "@/ui/Link";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAddComputedFields, useSearch } from "@/services/search";
 import Tooltip from "@/ui/Tooltip";

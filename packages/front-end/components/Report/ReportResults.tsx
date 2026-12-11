@@ -15,7 +15,8 @@ import {
   DEFAULT_STATS_ENGINE,
 } from "shared/constants";
 import { getValidDate } from "shared/dates";
-import React, { RefObject } from "react";
+import React, { ComponentProps, RefObject } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { SignificanceThresholds } from "shared/types/stats";
@@ -28,12 +29,16 @@ import Callout from "@/ui/Callout";
 import DateResults from "@/components/Experiment/DateResults";
 import BreakDownResults from "@/components/Experiment/BreakDownResults";
 import CompactResults from "@/components/Experiment/CompactResults";
-import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+  useResultsRedesign,
+} from "@/components/Experiment/ResultsRedesign";
 import ReportAnalysisSettingsBar from "@/components/Report/ReportAnalysisSettingsBar";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 
-export default function ReportResults({
+function ReportResultsContents({
   report,
   experiment,
   snapshot,
@@ -342,5 +347,21 @@ export default function ReportResults({
         )}
       </div>
     </>
+  );
+}
+
+/** As on the experiment page, so the toolbar and dimension picker see it too. */
+export default function ReportResults(
+  props: ComponentProps<typeof ReportResultsContents>,
+) {
+  const type = props.report.experimentMetadata.type;
+  const resultsRedesign =
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
+    type !== "multi-armed-bandit" &&
+    type !== "holdout";
+  return (
+    <ResultsRedesignContext.Provider value={resultsRedesign}>
+      <ReportResultsContents {...props} />
+    </ResultsRedesignContext.Provider>
   );
 }

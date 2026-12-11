@@ -202,17 +202,11 @@ button.expandButton {
   }
 }
 
-// Full-row panels measure against what's visible of the table, not its full
-// width, without a measurement that would feed back into the scroll.
-.scrollBox {
-  container-type: inline-size;
-}
-
-// Stays in view while the table scrolls sideways under it.
+// Stays in view while the table scrolls sideways under it, as wide as what's
+// visible of the table.
 .timeSeriesCell {
   position: sticky;
   left: 0;
-  width: 100cqw;
   padding: 0;
   padding-bottom: 0.75rem;
   box-shadow:

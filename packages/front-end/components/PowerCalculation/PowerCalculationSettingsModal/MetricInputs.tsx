@@ -8,7 +8,7 @@ import { ensureAndReturn } from "@/types/utils";
 import Checkbox from "@/ui/Checkbox";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
-import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 
 const sortParams = (params: PartialMetricParams): PartialMetricParams => {
   const overridePrior = {
@@ -101,13 +101,7 @@ export const InputField = ({
   })();
 
   const commonOptions = {
-    label: tooltip ? (
-      <>
-        {title} <InfoTip content={tooltip} />
-      </>
-    ) : (
-      title
-    ),
+    label: <LabelWithHelp label={title} help={tooltip} />,
     ...(c.type !== "boolean" ? { min: c.minValue, max: c.maxValue } : {}),
     error: isKeyInvalid ? helpText : undefined,
     containerStyle: { marginBottom: 0 },
