@@ -251,7 +251,14 @@ export default function SqlExplorerModal({
 
   const handleSubmit = async () => {
     setLoading(true);
+    try {
+      await saveQuery();
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  const saveQuery = async () => {
     // Validate required name field
     const currentName = form.watch("name")?.trim();
     if (!currentName) {
