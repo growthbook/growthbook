@@ -2,7 +2,8 @@ import React, { FC, Fragment, useState } from "react";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature } from "shared/util";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Table, {
@@ -15,7 +16,10 @@ import Table, {
 import styles from "@/components/Archetype/ArchetypeResults.module.scss";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
 import Code from "@/components/SyntaxHighlighting/Code";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
+import ScrollArea from "@/ui/ScrollArea";
+import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
 import { useEnvironments } from "@/services/features";
 import { parseFeatureResult } from "@/hooks/useArchetype";
@@ -239,23 +243,19 @@ const ArchetypeResults: FC<{
                   }`}
                 >
                   <TableCell>
-                    <Tooltip
-                      body={
-                        <>
-                          <Code code={attrDisplay} language="json" />
-                        </>
-                      }
-                      flipTheme={false}
-                      // Above the pinned cells of the rows under it.
-                      usePortal
-                    >
-                      {archetype.name}
-                      {archetype.description && (
-                        <Text as="div" size="sm" color="text-mid">
-                          {archetype.description}
-                        </Text>
+                    <Flex align="start" gap="2">
+                      <Box minWidth="0">
+                        {archetype.name}
+                        {archetype.description && (
+                          <Text as="div" size="sm" color="text-mid">
+                            {archetype.description}
+                          </Text>
+                        )}
+                      </Box>
+                      {attrDisplay && (
+                        <AttributesPopover attributes={attrDisplay} />
                       )}
-                    </Tooltip>
+                    </Flex>
                   </TableCell>
                   {environments.map((env) => {
                     const result = featureResults[archetype.id]?.find(
@@ -338,3 +338,68 @@ const ArchetypeResults: FC<{
 };
 
 export default ArchetypeResults;
+
+function AttributesPopover({ attributes }: { attributes: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    // Off while the popover is open, so it can't show on top of it.
+    <Tooltip content="View attributes" enabled={!open}>
+      <span
+        className={styles.revealOnHover}
+        data-open={open || undefined}
+        style={{ display: "inline-flex", flexShrink: 0 }}
+      >
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          side="right"
+          align="start"
+          showCloseButton
+          triggerAsChild
+          trigger={
+            <IconButton
+              type="button"
+              variant="ghost"
+              color="gray"
+              size="1"
+              radius="full"
+              highContrast
+              aria-label="View attributes"
+              // Centered on the name's first line rather than lifted by
+              // ghost's negative margin.
+              style={{ marginBlock: -1 }}
+            >
+              <PiMagnifyingGlass />
+            </IconButton>
+          }
+          content={
+            <Box style={{ maxWidth: "min(92vw, 440px)" }}>
+              <Box mb="2">
+                <Text size="sm" weight="medium" color="text-mid">
+                  Attributes
+                </Text>
+              </Box>
+              <ScrollArea
+                direction="both"
+                edgeCue="fade"
+                style={{
+                  maxHeight: 360,
+                  background: "var(--slate-a2)",
+                  borderRadius: 6,
+                }}
+              >
+                <Box style={{ padding: "8px 10px" }}>
+                  <InlineCode
+                    language="json"
+                    code={attributes}
+                    fontSize="12px"
+                  />
+                </Box>
+              </ScrollArea>
+            </Box>
+          }
+        />
+      </span>
+    </Tooltip>
+  );
+}
