@@ -160,13 +160,23 @@ export function applyDerivedExposureDimensionSettings(
   });
 }
 
+// Only confirmed settings are ever stored, so stored ones mean confirmed
+export function markStoredExposureDimensionSettingsConfirmed(
+  settings: DataSourceSettings,
+): void {
+  if (settings.exposureDimensionSettings !== undefined) {
+    settings.exposureDimensionSettingsConfirmed = true;
+  }
+}
+
 // Unconfirmed settings are derived on every read, so storing them would only
-// leave copies that nothing reads.
+// leave copies that nothing reads. The marker itself is never stored.
 export function omitUnconfirmedExposureDimensionSettings(
   settings: DataSourceSettings,
 ): DataSourceSettings {
-  if (settings.exposureDimensionSettingsConfirmed) return settings;
-  const rest = omit(settings, "exposureDimensionSettings");
+  const stored = omit(settings, "exposureDimensionSettingsConfirmed");
+  if (settings.exposureDimensionSettingsConfirmed) return stored;
+  const rest = omit(stored, "exposureDimensionSettings");
   const exposure = rest.queries?.exposure;
   if (!rest.queries || !exposure) return rest;
   return {

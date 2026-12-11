@@ -228,7 +228,7 @@ describe("deriving dimension settings", () => {
     expect(readBack).toEqual(read);
 
     const confirmed = { ...read, exposureDimensionSettingsConfirmed: true };
-    expect(omitUnconfirmedExposureDimensionSettings(confirmed)).toBe(confirmed);
+    expect(omitUnconfirmedExposureDimensionSettings(confirmed)).toEqual(read);
   });
 });
 

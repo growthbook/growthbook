@@ -767,6 +767,15 @@ describe("storing dimension settings", () => {
     expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(
       [],
     );
+    // Stored settings are what mark it confirmed on the next read
+    expect(confirmed).not.toHaveProperty("exposureDimensionSettingsConfirmed");
+    const readBack = upgradeDatasourceObject(
+      stored(cloneDeep(confirmed)) as DataSourceInterface,
+    );
+    expect(readBack.settings.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(readBack.settings.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
   });
 
   it("post-stratifies by the query's column order", async () => {
@@ -809,8 +818,12 @@ describe("storing dimension settings", () => {
       },
       { skipExposureQueryValidation: true },
     );
-    const saved = (await datasources().findOne({ id: "ds_dims" }))?.settings;
-    const savedQuery: ExposureQuery = saved.queries.exposure[0];
+    const { settings: saved } = upgradeDatasourceObject(
+      (await datasources().findOne({
+        id: "ds_dims",
+      })) as unknown as DataSourceInterface,
+    );
+    const savedQuery: ExposureQuery = saved.queries!.exposure![0];
 
     // 31 x 31 cells x 2 variations is over the budget, so only one fits
     const { postStratification } = planExposureDimensionSettings({
