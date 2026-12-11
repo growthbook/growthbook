@@ -113,7 +113,8 @@ export default function DrawerStories() {
         </Drawer.Body>
         <Drawer.Footer justify={footerJustify}>
           <Drawer.Close>
-            <Button variant="ghost">Cancel</Button>
+            {/* @/ui Button prevents default, so Radix's close needs a handler. */}
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
           </Drawer.Close>
           <FailingSave buttonRef={saveRef} />
         </Drawer.Footer>
