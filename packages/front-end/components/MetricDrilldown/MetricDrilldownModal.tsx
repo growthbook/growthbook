@@ -1,6 +1,6 @@
 import { FC, useState, useMemo, useEffect } from "react";
 import { PiArrowSquareOut } from "react-icons/pi";
-import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
+import { Box, Flex, Text } from "@radix-ui/themes";
 import {
   getMetricLink,
   ExperimentMetricDefinition,
@@ -32,6 +32,7 @@ import {
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
+import Link from "@/ui/Link";
 import {
   revealedByQuickEdit,
   revealsQuickEdit,
@@ -595,30 +596,36 @@ const MetricDrilldownModal = ({
       <ModalStandard
         open={true}
         header={
-          <Flex align="center" gap="2" className={revealsQuickEdit}>
-            {metric.name}
-            <OfficialBadge
-              type="metric"
-              managedBy={metric.managedBy || ""}
-              mr="0"
-            />
-            <IconButton
-              asChild
-              variant="ghost"
-              radius="full"
-              size="2"
-              className={revealedByQuickEdit}
+          <Link
+            color="dark"
+            href={getMetricLink(metric.id)}
+            target="_blank"
+            rel="noreferrer"
+            className={revealsQuickEdit}
+          >
+            {/* Takes its link's hover underline, which an inline-flex box
+                otherwise doesn't. */}
+            <Flex
+              as="span"
+              display="inline-flex"
+              align="center"
+              gap="1"
+              style={{ textDecoration: "inherit" }}
             >
-              <a
-                href={getMetricLink(metric.id)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open metric in a new tab"
-              >
-                <PiArrowSquareOut size={16} />
-              </a>
-            </IconButton>
-          </Flex>
+              {metric.name}
+              <OfficialBadge
+                type="metric"
+                managedBy={metric.managedBy || ""}
+                iconSize="0.7em"
+                mr="0"
+              />
+              <PiArrowSquareOut
+                size={16}
+                aria-label="Opens in a new tab"
+                className={revealedByQuickEdit}
+              />
+            </Flex>
+          </Link>
         }
         close={close}
         closeCta="Close"
