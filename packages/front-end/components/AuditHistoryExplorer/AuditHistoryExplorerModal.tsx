@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -6,6 +6,7 @@ import Button from "@/ui/Button";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Pagination from "@/ui/Pagination";
+import Callout from "@/ui/Callout";
 import Table, {
   TableBody,
   TableCell,
@@ -35,10 +36,12 @@ function RawAuditLogTab<T>({
   const {
     allAuditEvents,
     loading,
+    loadingAll,
     refreshing,
+    error,
     hasMore,
     total,
-    loadMore,
+    loadUntil,
     refresh,
   } = auditEntries;
   const [openId, setOpenId] = useState<string>("");
@@ -51,13 +54,19 @@ function RawAuditLogTab<T>({
   const goToPage = (page: number) => {
     setCurrentPage(page);
     setOpenId("");
-    // If this page's data isn't loaded yet, fetch it
-    if (allAuditEvents.length < page * PAGE_LIMIT && hasMore) {
-      loadMore();
-    }
   };
 
-  const isPageLoading = pageEvents.length === 0 && loading;
+  // A far page needs every page before it; a click during a fetch is picked
+  // up once it lands.
+  const needsFetch =
+    allAuditEvents.length < currentPage * PAGE_LIMIT && hasMore && !error;
+  useEffect(() => {
+    if (needsFetch && !loading && !loadingAll) {
+      loadUntil(currentPage * PAGE_LIMIT);
+    }
+  }, [needsFetch, loading, loadingAll, loadUntil, currentPage]);
+
+  const isPageLoading = pageEvents.length === 0 && (loading || needsFetch);
 
   return (
     <Box>
@@ -83,6 +92,11 @@ function RawAuditLogTab<T>({
           </Button>
         </Box>
       </Flex>
+      {error ? (
+        <Callout status="error" mb="3">
+          {error}
+        </Callout>
+      ) : null}
       <Table variant="list" scrollX>
         <TableHeader>
           <TableRow>
