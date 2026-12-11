@@ -77,8 +77,8 @@ import Table, {
 
 const SORT_OPTIONS = [
   { field: "name", dir: 1, label: "Name" },
-  { field: "usageCount", dir: -1, label: "Most used" },
-  { field: "lastUsed", dir: -1, label: "Recently used" },
+  { field: "usageCount", dir: -1, label: "Most used", needsUsage: true },
+  { field: "lastUsed", dir: -1, label: "Recently used", needsUsage: true },
   { field: "dateCreated", dir: -1, label: "Newest" },
   { field: "dateUpdated", dir: -1, label: "Last updated" },
 ] as const;
@@ -552,7 +552,7 @@ const MetricsList = (): React.ReactElement => {
     if (
       flagsReady &&
       !usageEnabled &&
-      (sort.field === "usageCount" || sort.field === "lastUsed")
+      SORT_OPTIONS.some((o) => "needsUsage" in o && o.field === sort.field)
     ) {
       setSort({ field: "name", dir: 1 });
     }
