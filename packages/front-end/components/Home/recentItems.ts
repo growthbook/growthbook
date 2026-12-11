@@ -126,7 +126,8 @@ export function lastChange(
     change = {
       kind: "others",
       at,
-      verb: ACTIVITY_VERBS[event],
+      // /activity isn't validated, so an event this build doesn't know falls back.
+      verb: ACTIVITY_VERBS[event] ?? "Updated",
       actorName: credit.name || credit.email || null,
     };
   }
