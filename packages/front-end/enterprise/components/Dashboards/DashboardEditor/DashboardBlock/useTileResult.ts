@@ -181,8 +181,10 @@ export function useTileResult(request: TileRequest) {
 
       const finished = isUpdate ? undefined : finishedResults.get(key);
       if (finished) {
+        // A no-op on mount; repaints when the key changes on a mounted tile
         setState({ status: "ready", result: finished });
-        if (!latest.current.request.readCache) return;
+        const { readCache, config } = latest.current.request;
+        if (!readCache || !config) return;
         // Someone else's Update may have cached a newer result since this one
         // was kept. Swap it in quietly; on any failure keep what's shown.
         const loaded = await load().catch(() => null);
@@ -191,7 +193,7 @@ export function useTileResult(request: TileRequest) {
         if (
           run.isCurrent() &&
           loaded &&
-          next &&
+          next?.status === "success" &&
           next.id !== shown.id &&
           new Date(next.dateCreated).getTime() >
             new Date(shown.dateCreated).getTime()
