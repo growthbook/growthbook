@@ -1,9 +1,10 @@
 import { Box, Flex } from "@radix-ui/themes";
 import ValueDisplay from "@/components/Features/ValueDisplay";
-import CopyableValue from "@/components/SavedGroups/CopyableValue";
 import Button from "./Button";
+import Text from "./Text";
 import TruncatedText from "./TruncatedText";
 
+const RUN_ID = "9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55";
 const RETRY_POLICY = { attempts: 3, timeoutMs: 1500, backoff: "exponential" };
 
 export default function TruncatedTextStories() {
@@ -56,11 +57,22 @@ export default function TruncatedTextStories() {
       </Box>
       <Box width="200px">
         <TruncatedText
-          text="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55"
+          text={RUN_ID}
           openPopoverOn="click"
           popoverMaxHeight={120}
           popover={
-            <CopyableValue value="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55" />
+            <Flex direction="column" align="start" gap="2">
+              <Text mono overflowWrap="anywhere">
+                {RUN_ID}
+              </Text>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigator.clipboard.writeText(RUN_ID)}
+              >
+                Copy
+              </Button>
+            </Flex>
           }
         />
       </Box>
