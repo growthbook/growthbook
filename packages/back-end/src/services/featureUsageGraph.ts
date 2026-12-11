@@ -1,12 +1,19 @@
 import { createHash } from "crypto";
 import { FeatureInterface } from "shared/types/feature";
-import { DataSourceInterface } from "shared/types/datasource";
 import {
+  DataSourceInterface,
+  FeatureUsageQuery,
+} from "shared/types/datasource";
+import { OrganizationInterface } from "shared/types/organization";
+import {
+  DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
   ExplorationConfig,
+  FeatureUsageLiveRefresh,
   FeatureUsageRange,
   FeatureUsageGraphResult,
   FeatureUsageResultInterface,
   FeatureUsageResultRow,
+  readFeatureUsageLiveRefresh,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -19,32 +26,68 @@ import {
 } from "shared/util";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import {
-  FEATURE_USAGE_CACHE_MINUTES,
-  FEATURE_USAGE_LIVE_REFRESH_SECONDS,
+  FEATURE_DIAGNOSTICS_CACHE_MINUTES,
+  FEATURE_DIAGNOSTICS_LIVE_REFRESH,
+  FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES,
+  IS_CLOUD,
 } from "back-end/src/util/secrets";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+  isCloudFeatureFlagOn,
+} from "back-end/src/services/growthbook";
 import { ReqContext } from "back-end/types/request";
 import { readFeatureUsageRows } from "back-end/src/models/FeatureUsageResultModel";
 import { logger } from "back-end/src/util/logger";
 
-// Any viewer runs the query when the saved result is older than the cache
-// time. It returns only counts by value and environment, and the cache keeps
-// warehouse load to one query per cache period for each Feature Flag, Data
-// Source and range. Picking environments only filters the saved rows.
-const FEATURE_USAGE_CACHE_MS = FEATURE_USAGE_CACHE_MINUTES * 60 * 1000;
-
-// Error results are rerun sooner, so a fixed query shows up quickly
+// A failed query is saved too, so it isn't rerun on every view: 5 minutes, or
+// a minute for the live range, which polls every few seconds
 const FEATURE_USAGE_ERROR_CACHE_MS = 5 * 60 * 1000;
+const FEATURE_USAGE_LIVE_ERROR_CACHE_MS = 60 * 1000;
+const FEATURE_USAGE_LIVE_MIN_CACHE_MS = 5 * 1000;
 
-// The live graph polls every few seconds, so its results are reused for only
-// that long. A failing live query waits a minute before it runs again.
-const FEATURE_USAGE_LIVE_CACHE_MS = FEATURE_USAGE_LIVE_REFRESH_SECONDS * 1000;
-const FEATURE_USAGE_LIVE_ERROR_CACHE_MS = Math.max(
-  FEATURE_USAGE_LIVE_CACHE_MS,
-  60 * 1000,
-);
+/**
+ * Whether the org has Feature Diagnostics' evaluations visualizations: the
+ * org setting, on by default, and on cloud the `feature-diagnostics` flag.
+ */
+export function isFeatureDiagnosticsEnabled(org: OrganizationInterface) {
+  return (
+    (org.settings?.enableFeatureDiagnostics ?? true) &&
+    isCloudFeatureFlagOn("feature-diagnostics", org)
+  );
+}
 
-// Results kept per Feature Flag, across its Data Sources and ranges
-const MAX_RESULTS_PER_FEATURE = 20;
+/**
+ * How often the live range refreshes: the `feature-usage-auto-refresh-interval`
+ * flag on cloud, the `FEATURE_DIAGNOSTICS_LIVE_REFRESH` env var on self-hosted.
+ */
+export function getFeatureUsageLiveRefresh(
+  org: OrganizationInterface,
+): FeatureUsageLiveRefresh {
+  if (!IS_CLOUD) return FEATURE_DIAGNOSTICS_LIVE_REFRESH;
+  return readFeatureUsageLiveRefresh(
+    getBackendFeatureValue(
+      "feature-usage-auto-refresh-interval",
+      DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
+      getTrustedOrgAttributes(org),
+    ),
+  );
+}
+
+/**
+ * Minutes a Data Source's results are reused: its own cache time or the
+ * server default, but never under the server minimum. 0 means not saved.
+ */
+export function getFeatureUsageCacheMinutes(
+  query: Pick<FeatureUsageQuery, "cacheMinutes"> | undefined,
+): number {
+  const set = query?.cacheMinutes;
+  const minutes =
+    set !== undefined && Number.isInteger(set) && set >= 0
+      ? set
+      : FEATURE_DIAGNOSTICS_CACHE_MINUTES;
+  return Math.max(FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES, minutes);
+}
 
 // Product Analytics' date ranges: 24 hours back from now, or from UTC
 // midnight 6 or 29 days ago
@@ -105,9 +148,15 @@ export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
     .digest("hex");
 }
 
-// Viewers who load the same stale graph at once share one query. Per server:
-// another server could still run its own.
-const inFlight = new Map<string, Promise<FeatureUsageResultInterface>>();
+/** A run's result for every environment, saved or not. */
+type FeatureUsageRun = {
+  result: FeatureUsageGraphResult | null;
+  failed: boolean;
+};
+
+// Viewers who load the same expired result at once share one query. Per
+// server: another server could still run its own.
+const inFlight = new Map<string, Promise<FeatureUsageRun>>();
 
 /**
  * The rows for the picked environments, added up across them. Empty means
@@ -137,11 +186,26 @@ export const FEATURE_USAGE_QUERY_FAILED =
 export type FeatureUsageGraphResponse = {
   result: FeatureUsageGraphResult | null;
   error?: string;
+  /** How often the browser polls the live range */
+  liveRefresh: FeatureUsageLiveRefresh;
 };
 
+function toGraphResult(
+  result: FeatureUsageResultInterface,
+): FeatureUsageGraphResult {
+  return {
+    bucket: result.bucket,
+    start: result.start,
+    end: result.end,
+    dateUpdated: result.dateUpdated,
+    ranAt: result.ranAt,
+    rows: readFeatureUsageRows(result),
+  };
+}
+
 /**
- * The saved evaluation counts for a Feature Flag, run again first when there
- * are none or they're older than the cache time.
+ * A Feature Flag's evaluation counts: the saved result while its cache time
+ * lasts, otherwise the query runs again.
  */
 export async function getFeatureUsageGraph(
   context: ReqContext,
@@ -157,50 +221,60 @@ export async function getFeatureUsageGraph(
     datasource: datasource.id,
     range: options.range,
   };
-  // Anyone who can view the Feature Flag sees the graph, so a failed query
-  // shows a general message instead of the warehouse's error
-  // Without an environment column, every row counts for any environment
+  const liveRefresh = getFeatureUsageLiveRefresh(context.org);
   const query = getActiveFeatureUsageQuery(
     datasource.settings?.queries?.featureUsage,
   );
+  // Without an environment column, every row counts for any environment
   const environments =
     query && getFeatureUsageReturnedColumn(query, "environment")
       ? options.environments
       : [];
+  // Anyone who can view the Feature Flag sees the graph, so a failed query
+  // shows a general message instead of the warehouse's error
   const respond = (
-    result: FeatureUsageResultInterface | null,
+    run: FeatureUsageRun,
     error?: string,
   ): FeatureUsageGraphResponse => ({
-    result: result && {
-      bucket: result.bucket,
-      start: result.start,
-      end: result.end,
-      dateUpdated: result.dateUpdated,
-      ranAt: result.ranAt,
-      rows: sumEnvironments(readFeatureUsageRows(result), environments),
+    result: run.result && {
+      ...run.result,
+      rows: sumEnvironments(run.result.rows, environments),
     },
-    error: error ?? (result?.error ? FEATURE_USAGE_QUERY_FAILED : undefined),
+    error: error ?? (run.failed ? FEATURE_USAGE_QUERY_FAILED : undefined),
+    liveRefresh,
   });
+  const fromSaved = (saved: FeatureUsageResultInterface): FeatureUsageRun =>
+    saved.error
+      ? { result: null, failed: true }
+      : { result: toGraphResult(saved), failed: false };
+
   const live = options.range === "1h";
   if (live && !query?.liveRefresh) {
-    return {
-      result: null,
-      error: "Live refresh is off for this Data Source's feature usage query.",
-    };
+    return respond(
+      { result: null, failed: false },
+      "Live refresh is off for this Data Source's feature usage query.",
+    );
   }
   const queryHash = getFeatureUsageQueryHash(datasource);
+  // A live result is kept for the polling interval, and at least a few
+  // seconds even when polling is off, so page loads don't each run the query
+  const cacheMs = live
+    ? Math.max(liveRefresh.withData, FEATURE_USAGE_LIVE_MIN_CACHE_MS)
+    : getFeatureUsageCacheMinutes(query) * 60 * 1000;
+  const errorCacheMs = live
+    ? Math.max(liveRefresh.withData, FEATURE_USAGE_LIVE_ERROR_CACHE_MS)
+    : FEATURE_USAGE_ERROR_CACHE_MS;
   const saved = await context.models.featureUsageResults.getLatest(key);
   if (saved && saved.queryHash === queryHash) {
-    const lastRun = saved.error ? saved.failedAt : saved.ranAt;
-    const maxAge = live
-      ? saved.error
-        ? FEATURE_USAGE_LIVE_ERROR_CACHE_MS
-        : FEATURE_USAGE_LIVE_CACHE_MS
-      : saved.error
-        ? FEATURE_USAGE_ERROR_CACHE_MS
-        : FEATURE_USAGE_CACHE_MS;
-    if (lastRun && Date.now() - lastRun.getTime() < maxAge) {
-      return respond(saved);
+    // Measured against the current cache time too, so shortening it takes
+    // effect at once. Mongo deletes expired results only about once a minute.
+    const savedAt = (saved.error ? saved.failedAt : saved.ranAt) ?? new Date(0);
+    const reuseUntil = Math.min(
+      saved.expiresAt.getTime(),
+      savedAt.getTime() + (saved.error ? errorCacheMs : cacheMs),
+    );
+    if (reuseUntil > Date.now()) {
+      return respond(fromSaved(saved));
     }
   }
 
@@ -209,7 +283,10 @@ export async function getFeatureUsageGraph(
     !integration.getFeatureUsageGraphQuery ||
     !integration.runFeatureUsageGraphQuery
   ) {
-    return respond(saved, "This Data Source can't chart feature evaluations.");
+    return respond(
+      { result: null, failed: false },
+      "This Data Source can't chart feature evaluations.",
+    );
   }
 
   const getQuery = integration.getFeatureUsageGraphQuery.bind(integration);
@@ -224,7 +301,7 @@ export async function getFeatureUsageGraph(
   ]);
   let run = inFlight.get(inFlightKey);
   if (!run) {
-    run = (async () => {
+    run = (async (): Promise<FeatureUsageRun> => {
       const { start, end, bucket } = getFeatureUsageDateRange(options.range);
       try {
         const sql = getQuery({
@@ -234,37 +311,46 @@ export async function getFeatureUsageGraph(
           bucket,
         });
         const rows = await runQuery(sql);
-        return await context.models.featureUsageResults.save(key, {
-          bucket,
-          start,
-          end,
-          queryHash,
-          rows,
-        });
+        // The Data Source's cache time is 0: return the rows without saving
+        if (!cacheMs) {
+          const now = new Date();
+          return {
+            result: { bucket, start, end, dateUpdated: now, ranAt: now, rows },
+            failed: false,
+          };
+        }
+        return fromSaved(
+          await context.models.featureUsageResults.save(key, {
+            bucket,
+            start,
+            end,
+            queryHash,
+            expiresAt: new Date(Date.now() + cacheMs),
+            rows,
+          }),
+        );
       } catch (e) {
         logger.warn(e, "Feature usage graph query failed");
-        // Saved too, so a failing query isn't rerun on every view
-        return context.models.featureUsageResults.save(key, {
-          bucket,
-          start,
-          end,
-          queryHash,
-          error: formatQueryExecutionErrorForApi(e),
-        });
+        // Saved even when results aren't, so a failing query isn't rerun on
+        // every view
+        await context.models.featureUsageResults
+          .save(key, {
+            bucket,
+            start,
+            end,
+            queryHash,
+            expiresAt: new Date(Date.now() + errorCacheMs),
+            error: formatQueryExecutionErrorForApi(e),
+          })
+          .catch((saveError) =>
+            logger.error(saveError, "Failed to save feature usage graph error"),
+          );
+        return { result: null, failed: true };
       }
     })().finally(() => {
       inFlight.delete(inFlightKey);
-      // Not awaited: a failure here shouldn't affect the graph
-      context.models.featureUsageResults
-        .prune(
-          feature.id,
-          MAX_RESULTS_PER_FEATURE,
-          new Date(Date.now() - FEATURE_USAGE_CACHE_MS),
-        )
-        .catch((e) => logger.error(e, "Failed to prune feature usage results"));
     });
     inFlight.set(inFlightKey, run);
   }
-  const result = await run;
-  return respond(result);
+  return respond(await run);
 }

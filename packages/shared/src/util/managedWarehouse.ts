@@ -821,7 +821,7 @@ FROM (
         datatype: "string" as const,
       })),
     ],
-    // FEATURE_USAGE_LIVE_REFRESH_SECONDS caps how often it's queried
+    // The live refresh intervals cap how often it's queried
     liveRefresh: true,
   };
 }

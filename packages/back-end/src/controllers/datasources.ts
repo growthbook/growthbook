@@ -559,6 +559,18 @@ export async function putDataSource(
   // The whole body, so metricsToCreate still needs data source-wide permission
   assertCanUpdateDataSource(context, datasource, req.body);
 
+  for (const query of settings?.queries?.featureUsage ?? []) {
+    const { cacheMinutes } = query;
+    if (
+      cacheMinutes !== undefined &&
+      !(Number.isInteger(cacheMinutes) && cacheMinutes >= 0)
+    ) {
+      throw new BadRequestError(
+        "Cache time must be a whole number of minutes, 0 or more.",
+      );
+    }
+  }
+
   const autoMetrics =
     (metricsToCreate ?? null) === null
       ? []

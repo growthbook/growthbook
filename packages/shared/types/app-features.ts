@@ -42,6 +42,7 @@ export type AppFeatures = {
   "fact-metric-sql-preview": boolean;
   "fact-table-table-mode": boolean;
   "fact-tables": boolean;
+  "feature-diagnostics": boolean;
   "feature-list-realtime-graphs": boolean;
   "feature-usage": boolean;
   "feature-usage-auto-refresh-interval": Record<string, unknown>;

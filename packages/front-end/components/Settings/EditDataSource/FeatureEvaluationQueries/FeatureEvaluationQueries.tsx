@@ -26,6 +26,8 @@ import AdvancedSection from "@/components/AdvancedSection";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { hasFileConfig } from "@/services/env";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import { Select, SelectItem } from "@/ui/Select";
+import { useUser } from "@/services/UserContext";
 import { FeatureEvaluationQueryModal } from "./FeatureEvaluationQueryModal";
 
 type FeatureEvaluationQueriesProps = Omit<
@@ -34,6 +36,22 @@ type FeatureEvaluationQueriesProps = Omit<
 >;
 type UIMode = "view" | "edit" | "add" | "dimension";
 
+// The cache times offered, in minutes; 0 means results aren't saved
+const CACHE_MINUTES_OPTIONS = [0, 15, 60, 6 * 60, 24 * 60];
+
+function formatCacheMinutes(minutes: number): string {
+  if (minutes === 0) return "Don't save";
+  if (minutes % (24 * 60) === 0) {
+    const days = minutes / (24 * 60);
+    return days === 1 ? "1 day" : `${days} days`;
+  }
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return hours === 1 ? "1 hour" : `${hours} hours`;
+  }
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
 export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
   dataSource,
   onSave,
@@ -41,8 +59,14 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
 }) => {
   const [uiMode, setUiMode] = useState<UIMode>("view");
   const [validatingQuery, setValidatingQuery] = useState(false);
-  const [savingLiveRefresh, setSavingLiveRefresh] = useState(false);
-  const [liveRefreshError, setLiveRefreshError] = useState<string | null>(null);
+  const [savingSetting, setSavingSetting] = useState<
+    "liveRefresh" | "cacheMinutes" | null
+  >(null);
+  const [settingError, setSettingError] = useState<{
+    setting: "liveRefresh" | "cacheMinutes";
+    message: string;
+  } | null>(null);
+  const { featureDiagnostics } = useUser();
 
   const permissionsUtil = usePermissionsUtil();
   canEdit = canEdit && permissionsUtil.canUpdateDataSourceSettings(dataSource);
@@ -93,9 +117,31 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
     [dataSource, onSave],
   );
 
-  // Opens on its own when Live refresh is on, so that's visible at a glance
+  // Opens on its own when a setting is changed, so that's visible at a glance
   const [advancedOpen, setAdvancedOpen] = useState(
-    !!featureUsageQuery?.liveRefresh,
+    !!featureUsageQuery?.liveRefresh ||
+      featureUsageQuery?.cacheMinutes !== undefined,
+  );
+
+  const saveSetting = useCallback(
+    async (
+      setting: "liveRefresh" | "cacheMinutes",
+      query: FeatureUsageQuery,
+    ) => {
+      setSettingError(null);
+      setSavingSetting(setting);
+      try {
+        await handleSave()(query);
+      } catch (e) {
+        setSettingError({
+          setting,
+          message: e instanceof Error ? e.message : "Couldn't save.",
+        });
+      } finally {
+        setSavingSetting(null);
+      }
+    },
+    [handleSave],
   );
 
   const handleValidate = useCallback(
@@ -115,6 +161,15 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
 
   const isManaged =
     !!featureUsageQuery && isEventForwarderManaged(featureUsageQuery);
+  // A saved time below the server minimum shows as the minimum, which is
+  // what the server uses
+  const savedCacheMinutes =
+    featureUsageQuery?.cacheMinutes === undefined
+      ? null
+      : Math.max(
+          featureUsageQuery.cacheMinutes,
+          featureDiagnostics?.minCacheMinutes ?? 0,
+        );
   const managedTooltip = isManaged
     ? EVENT_FORWARDER_MANAGED_TOOLTIP
     : undefined;
@@ -226,44 +281,107 @@ export const FeatureEvaluationQueries: FC<FeatureEvaluationQueriesProps> = ({
             containerClassName="mb-0"
             expandable
           />
-          <Box mt="3">
-            <AdvancedSection open={advancedOpen} setOpen={setAdvancedOpen}>
-              <Switch
-                value={!!featureUsageQuery.liveRefresh}
-                disabled={!canEdit || isManaged || savingLiveRefresh}
-                onChange={async (liveRefresh) => {
-                  setLiveRefreshError(null);
-                  setSavingLiveRefresh(true);
-                  try {
-                    await handleSave()(
+          {featureDiagnostics?.enabled ? (
+            <Box mt="3">
+              <AdvancedSection open={advancedOpen} setOpen={setAdvancedOpen}>
+                <Switch
+                  value={!!featureUsageQuery.liveRefresh}
+                  disabled={!canEdit || !!savingSetting}
+                  onChange={(liveRefresh) =>
+                    saveSetting(
+                      "liveRefresh",
                       liveRefresh
                         ? { ...featureUsageQuery, liveRefresh }
                         : omit(featureUsageQuery, "liveRefresh"),
-                    );
-                  } catch (e) {
-                    setLiveRefreshError(
-                      e instanceof Error ? e.message : "Couldn't save.",
-                    );
-                  } finally {
-                    setSavingLiveRefresh(false);
+                    )
                   }
-                }}
-                label="Live refresh"
-                description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
-                state={liveRefreshError ? "error" : "default"}
-                stateLabel={liveRefreshError ?? undefined}
-              />
-              {isManaged || !canEdit ? (
-                <HelperText status="info" size="sm" mt="2">
-                  {isManaged
-                    ? EVENT_FORWARDER_MANAGED_TOOLTIP
-                    : hasFileConfig()
+                  label="Live refresh"
+                  description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
+                  state={
+                    settingError?.setting === "liveRefresh"
+                      ? "error"
+                      : "default"
+                  }
+                  stateLabel={
+                    settingError?.setting === "liveRefresh"
+                      ? settingError.message
+                      : undefined
+                  }
+                />
+                <Box mt="3" maxWidth="300px">
+                  <Select
+                    label="Cache results for"
+                    value={
+                      savedCacheMinutes === null
+                        ? "default"
+                        : String(savedCacheMinutes)
+                    }
+                    setValue={(value) =>
+                      saveSetting(
+                        "cacheMinutes",
+                        value === "default"
+                          ? omit(featureUsageQuery, "cacheMinutes")
+                          : {
+                              ...featureUsageQuery,
+                              cacheMinutes: Number(value),
+                            },
+                      )
+                    }
+                    disabled={!canEdit || !!savingSetting}
+                    error={
+                      settingError?.setting === "cacheMinutes"
+                        ? settingError.message
+                        : undefined
+                    }
+                  >
+                    <SelectItem value="default">
+                      Default (
+                      {formatCacheMinutes(
+                        Math.max(
+                          featureDiagnostics.defaultCacheMinutes,
+                          featureDiagnostics.minCacheMinutes,
+                        ),
+                      ).toLowerCase()}
+                      )
+                    </SelectItem>
+                    {[
+                      ...new Set([
+                        ...CACHE_MINUTES_OPTIONS,
+                        // A time set through the API is still shown
+                        ...(savedCacheMinutes === null
+                          ? []
+                          : [savedCacheMinutes]),
+                      ]),
+                    ]
+                      .filter(
+                        (minutes) =>
+                          minutes >= featureDiagnostics.minCacheMinutes,
+                      )
+                      .sort((a, b) => a - b)
+                      .map((minutes) => (
+                        <SelectItem key={minutes} value={String(minutes)}>
+                          {formatCacheMinutes(minutes)}
+                        </SelectItem>
+                      ))}
+                  </Select>
+                  <HelperText status="info" size="sm" mt="1">
+                    How long a Feature Flag&apos;s evaluations are reused before
+                    this query runs again. Doesn&apos;t apply to the live past
+                    hour.
+                  </HelperText>
+                </Box>
+                {/* An Event Forwarder's query is locked, but these two
+                    settings stay editable and survive its rebuilds */}
+                {!canEdit ? (
+                  <HelperText status="info" size="sm" mt="2">
+                    {hasFileConfig()
                       ? "This Data Source is managed in a config.yml file."
                       : "You don't have permission to edit this Data Source."}
-                </HelperText>
-              ) : null}
-            </AdvancedSection>
-          </Box>
+                  </HelperText>
+                ) : null}
+              </AdvancedSection>
+            </Box>
+          ) : null}
         </Box>
       )}
 

@@ -295,6 +295,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   FeatureUsageGraphResponse,
   getFeatureUsageGraph,
+  isFeatureDiagnosticsEnabled,
 } from "back-end/src/services/featureUsageGraph";
 import {
   assertCanPublishPendingFeatureDrafts,
@@ -6337,6 +6338,11 @@ export async function getFeatureUsage(
 ) {
   const context = getContextFromReq(req);
   const query = featureUsageQueryValidator.parse(req.query);
+  if (!isFeatureDiagnosticsEnabled(context.org)) {
+    throw new BadRequestError(
+      "Feature Diagnostics is turned off for this organization.",
+    );
+  }
 
   const feature = await getFeature(context, req.params.id);
   if (!feature) {

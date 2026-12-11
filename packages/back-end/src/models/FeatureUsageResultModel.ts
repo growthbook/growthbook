@@ -20,8 +20,8 @@ const BaseClass = MakeModelClass({
       },
       unique: true,
     },
-    // Results nobody has viewed for 30 days
-    { fields: { dateUpdated: 1 }, expireAfterSeconds: 30 * 24 * 60 * 60 },
+    // Deleted once their cache time ends
+    { fields: { expiresAt: 1 }, expireAfterSeconds: 0 },
   ],
 });
 
@@ -86,81 +86,42 @@ export class FeatureUsageResultModel extends BaseClass {
     });
   }
 
-  /**
-   * Saves a run. A failed run keeps the last good rows if they came from the
-   * same query, and records the error and when it happened.
-   */
+  /** Saves a run's rows, or its error when it failed, until `expiresAt`. */
   public async save(
     key: ResultKey,
-    run:
-      | (Pick<
-          FeatureUsageResultInterface,
-          "bucket" | "start" | "end" | "queryHash"
-        > & { rows: FeatureUsageResultRow[] })
-      | (Pick<
-          FeatureUsageResultInterface,
-          "bucket" | "start" | "end" | "queryHash"
-        > & { error: string }),
+    run: Pick<
+      FeatureUsageResultInterface,
+      "bucket" | "start" | "end" | "queryHash" | "expiresAt"
+    > &
+      ({ rows: FeatureUsageResultRow[] } | { error: string }),
   ): Promise<FeatureUsageResultInterface> {
     const result =
-      "rows" in run ? { ...run, ...storeFeatureUsageRows(run.rows) } : run;
-    const existing = await this.getLatest(key);
-    const update = (saved: FeatureUsageResultInterface | null) =>
-      "error" in result
-        ? saved && saved.queryHash === result.queryHash
-          ? { error: result.error, failedAt: new Date() }
-          : {
-              ...result,
-              values: [],
-              rows: [],
-              ranAt: undefined,
-              failedAt: new Date(),
-            }
-        : {
-            ...result,
+      "rows" in run
+        ? {
+            ...run,
+            ...storeFeatureUsageRows(run.rows),
             ranAt: new Date(),
             error: undefined,
             failedAt: undefined,
+          }
+        : {
+            ...run,
+            values: [],
+            rows: [],
+            ranAt: undefined,
+            failedAt: new Date(),
           };
+    const existing = await this.getLatest(key);
     if (existing) {
-      return this._updateOne(existing, update(existing));
+      return this._updateOne(existing, result);
     }
     try {
-      return await this._createOne({
-        ...key,
-        ...result,
-        values: "values" in result ? result.values : [],
-        rows: "rows" in result ? result.rows : [],
-        ...("error" in result
-          ? { failedAt: new Date() }
-          : { ranAt: new Date() }),
-      });
+      return await this._createOne({ ...key, ...result });
     } catch (e) {
       // Another server saved the same key first
       const saved = await this.getLatest(key);
       if (!saved) throw e;
-      return this._updateOne(saved, update(saved));
+      return this._updateOne(saved, result);
     }
-  }
-
-  /**
-   * Deletes a Feature Flag's results past the most recent `keep`, but only
-   * ones updated before `staleBefore`. A fresh result is never deleted, so
-   * cycling through options can't force its query to run again.
-   */
-  public async prune(feature: string, keep: number, staleBefore: Date) {
-    const results = await this._find(
-      { feature },
-      {
-        sort: { dateUpdated: -1 },
-        skip: keep,
-        projection: { values: 0, rows: 0 },
-      },
-    );
-    await Promise.all(
-      results
-        .filter((r) => r.dateUpdated < staleBefore)
-        .map((r) => this._deleteOne(r)),
-    );
   }
 }

@@ -141,6 +141,9 @@ export interface UserContextValue {
   organization: Partial<OrganizationInterface>;
   // Whether this org gets the new app shell; null until the org loads.
   newAppShell: boolean | null;
+  // Feature Diagnostics' evaluations visualizations and the server's cache
+  // times; null until the org loads.
+  featureDiagnostics: GetOrganizationResponse["featureDiagnostics"] | null;
   agreements?: AgreementType[];
   // AI providers with a usable API key, from the org's own stored keys or the
   // host's environment variables.
@@ -201,6 +204,7 @@ export const UserContext = createContext<UserContextValue>({
   },
   organization: {},
   newAppShell: null,
+  featureDiagnostics: null,
   agreements: [],
   aiKeyProviders: [],
   sttModel: null,
@@ -659,6 +663,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         sttModel: currentOrg?.sttModel || null,
         organization: organization || {},
         newAppShell: currentOrg ? !!currentOrg.newAppShell : null,
+        featureDiagnostics: currentOrg?.featureDiagnostics ?? null,
         seatsInUse: currentOrg?.seatsInUse || 0,
         teams,
         error: error?.message || orgLoadingError?.message,

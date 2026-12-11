@@ -510,6 +510,8 @@ function assertEventForwarderManagedRecordsIntact(
       after: updated?.queries?.featureUsage,
       identify: (record) => record.id,
       label: "feature usage query",
+      // Feature Diagnostics settings, which GrowthBook's rebuilds keep
+      editable: ["liveRefresh", "cacheMinutes"],
     });
 
   if (violation) {
@@ -1084,6 +1086,7 @@ export function toDataSourceApiInterface(
       ...(q.columnMapping ? { columnMapping: q.columnMapping } : {}),
       managed: isEventForwarderManaged(q),
       ...(q.liveRefresh ? { liveRefresh: true } : {}),
+      ...(q.cacheMinutes !== undefined ? { cacheMinutes: q.cacheMinutes } : {}),
       ...(q.error ? { error: q.error } : {}),
     })),
     identifierJoinQueries: (settings?.queries?.identityJoins || []).map(

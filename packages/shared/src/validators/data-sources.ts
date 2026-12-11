@@ -156,6 +156,14 @@ export const apiDataSourceValidator = namedSchema(
               .describe(
                 "Offers a past hour graph of evaluations that refreshes every few seconds",
               ),
+            cacheMinutes: z
+              .number()
+              .int()
+              .nonnegative()
+              .optional()
+              .describe(
+                "How long a Feature Flag's evaluations are reused before the query runs again, in minutes. 0 means they aren't saved. Unset uses the server default.",
+              ),
             error: z.string().optional(),
           }),
         )

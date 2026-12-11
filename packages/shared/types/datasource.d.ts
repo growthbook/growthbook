@@ -236,6 +236,13 @@ export interface FeatureUsageQuery {
    * few seconds. Off by default, since each refresh queries the warehouse.
    */
   liveRefresh?: boolean;
+  /**
+   * How long a Feature Flag's evaluations result is reused before the query
+   * runs again, in minutes. 0 means results aren't saved. Unset uses the
+   * server default (`FEATURE_DIAGNOSTICS_CACHE_MINUTES`). Doesn't apply to the
+   * live past hour range.
+   */
+  cacheMinutes?: number;
 }
 
 export interface UserIdType {

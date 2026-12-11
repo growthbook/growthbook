@@ -2,6 +2,8 @@ import { createContext, ReactNode, useContext, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
+  DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
+  FeatureUsageLiveRefresh,
   FeatureUsageRange,
   featureUsageRanges,
   FeatureUsageGraphResult,
@@ -16,6 +18,7 @@ import {
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import usePageAttention from "@/hooks/usePageAttention";
+import { useUser } from "@/services/UserContext";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 
 export type ChartType = "bar" | "area";
@@ -26,15 +29,8 @@ export type Breakdown = "value" | "source" | "rule";
 export type FeatureUsageResponse = {
   result: FeatureUsageGraphResult | null;
   error?: string;
+  liveRefresh: FeatureUsageLiveRefresh;
 };
-
-// How often the live graph refreshes, as the old usage graph did: sooner when
-// there are evaluations, slower when no one has touched the page for a minute,
-// and not at all when the tab is hidden. The server caches results for
-// FEATURE_USAGE_LIVE_REFRESH_SECONDS, which caps warehouse load.
-const LIVE_REFRESH_MS = 5_000;
-const LIVE_REFRESH_EMPTY_MS = 15_000;
-const LIVE_REFRESH_IDLE_MS = 60_000;
 
 /** The rule ID the SDK sends when the default value is served. */
 export const DEFAULT_RULE_ID = "$default";
@@ -152,15 +148,24 @@ function useFeatureUsageGraphState(
 
   const { data, error } = useApi<FeatureUsageResponse>(path, {
     shouldRun: () => !!datasource && !unavailable,
-    // SWR also refetches as soon as the window regains focus
-    refreshInterval: (latest) =>
-      range !== "1h" || attention === "away"
-        ? 0
-        : attention === "idle"
-          ? LIVE_REFRESH_IDLE_MS
-          : latest?.result?.rows.length
-            ? LIVE_REFRESH_MS
-            : LIVE_REFRESH_EMPTY_MS,
+    // The live range polls at the server's intervals, which also set how long
+    // the server reuses a live result: sooner when there are evaluations,
+    // slower when no one has touched the page for a minute, and not at all
+    // when the tab is hidden or an interval is 0. SWR also refetches when the
+    // window regains focus.
+    refreshInterval: (latest) => {
+      if (range !== "1h" || attention === "away") return 0;
+      const intervals =
+        latest?.liveRefresh ?? DEFAULT_FEATURE_USAGE_LIVE_REFRESH;
+      const active = latest?.result?.rows.length
+        ? intervals.withData
+        : intervals.withoutData;
+      if (!active) return 0;
+      if (attention === "idle") {
+        return intervals.unfocused ? Math.max(active, intervals.unfocused) : 0;
+      }
+      return active;
+    },
   });
 
   const ruleLabels = useMemo(
@@ -199,8 +204,28 @@ const FeatureUsageGraphContext = createContext<FeatureUsageGraphState | null>(
 /**
  * Loads a Feature Flag's evaluation counts once for the Overview tab, so the
  * Evaluations graph and each rule's chart share the same query and options.
+ * Loads nothing when Feature Diagnostics is off for the org.
  */
 export function FeatureUsageGraphProvider({
+  feature,
+  revision,
+  children,
+}: {
+  feature: Pick<FeatureInterface, "id" | "project" | "valueType" | "holdout">;
+  revision?: Pick<FeatureRevisionInterface, "rules">;
+  children: ReactNode;
+}) {
+  const { featureDiagnostics } = useUser();
+  // Without Feature Diagnostics, the graphs read no state and render nothing
+  if (!featureDiagnostics?.enabled) return <>{children}</>;
+  return (
+    <EnabledFeatureUsageGraphProvider feature={feature} revision={revision}>
+      {children}
+    </EnabledFeatureUsageGraphProvider>
+  );
+}
+
+function EnabledFeatureUsageGraphProvider({
   feature,
   revision,
   children,

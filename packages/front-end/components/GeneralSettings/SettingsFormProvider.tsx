@@ -258,6 +258,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       requireRebaseBeforePublish: false,
       revertsBypassApproval: false,
       configsExtensibleByDefault: true,
+      enableFeatureDiagnostics: true,
       configExperimentGuardDefault: false,
       blockPublishOnSchemaError: true,
       maxConcurrentDrafts: 0,

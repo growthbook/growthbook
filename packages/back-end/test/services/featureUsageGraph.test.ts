@@ -5,14 +5,21 @@ import {
   postgresDialect,
 } from "shared/dialects";
 import { DataSourceInterface } from "shared/types/datasource";
+import { OrganizationInterface } from "shared/types/organization";
 import { buildManagedWarehouseFeatureUsageQuery } from "shared/util";
-import { FeatureUsageResultInterface } from "shared/validators";
+import {
+  DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
+  FeatureUsageResultInterface,
+  readFeatureUsageLiveRefresh,
+} from "shared/validators";
 import { getFeatureUsageGraphQuery } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import {
   FEATURE_USAGE_QUERY_FAILED,
   getFeatureUsageDateRange,
   getFeatureUsageGraph,
+  getFeatureUsageCacheMinutes,
   getFeatureUsageQueryHash,
+  isFeatureDiagnosticsEnabled,
   sumEnvironments,
 } from "back-end/src/services/featureUsageGraph";
 import {
@@ -20,6 +27,7 @@ import {
   storeFeatureUsageRows,
 } from "back-end/src/models/FeatureUsageResultModel";
 import { ReqContext } from "back-end/types/request";
+import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 
 const now = new Date("2026-11-30T15:42:10Z");
 const range = {
@@ -415,9 +423,11 @@ describe("getFeatureUsageGraph with picked environments", () => {
       ...storeFeatureUsageRows(rows),
       queryHash: getFeatureUsageQueryHash(datasource),
       ranAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
     };
-    // The result is fresh, so it's reused without running the query
+    // The result hasn't expired, so it's reused without running the query
     const context = {
+      org: { id: "org_1", settings: {} },
       models: { featureUsageResults: { getLatest: async () => saved } },
     } as ReqContext;
     return getFeatureUsageGraph(
@@ -451,7 +461,7 @@ describe("getFeatureUsageGraph for the past hour", () => {
       },
     });
     // Returns before reading saved results or the warehouse
-    const context = {} as ReqContext;
+    const context = { org: { id: "org_1", settings: {} } } as ReqContext;
     await expect(
       getFeatureUsageGraph(
         context,
@@ -462,6 +472,7 @@ describe("getFeatureUsageGraph for the past hour", () => {
     ).resolves.toEqual({
       result: null,
       error: "Live refresh is off for this Data Source's feature usage query.",
+      liveRefresh: DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
     });
   });
 });
@@ -488,9 +499,11 @@ describe("getFeatureUsageGraph after a failed query", () => {
       queryHash: getFeatureUsageQueryHash(datasource),
       error: "Syntax error: Unexpected identifier SELEC at [1:1]",
       failedAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
     };
-    // The failure is recent, so it's reused without running the query
+    // The failure hasn't expired, so it's reused without running the query
     const context = {
+      org: { id: "org_1", settings: {} },
       models: { featureUsageResults: { getLatest: async () => saved } },
     } as ReqContext;
     const response = await getFeatureUsageGraph(
@@ -501,6 +514,157 @@ describe("getFeatureUsageGraph after a failed query", () => {
     );
     expect(response.error).toBe(FEATURE_USAGE_QUERY_FAILED);
     expect(JSON.stringify(response)).not.toMatch(/SELEC/);
+  });
+});
+
+describe("getFeatureUsageGraph after the cache time is shortened", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("runs the query when the saved result is older than the new cache time", async () => {
+    const datasource = bigQueryDatasource({
+      queries: {
+        featureUsage: [
+          { id: "fuq_1", query: "SELECT * FROM evals", cacheMinutes: 15 },
+        ],
+      },
+    });
+    // Saved 30 minutes ago while the cache time was 1 day
+    const ranAt = new Date(Date.now() - 30 * 60 * 1000);
+    const saved: FeatureUsageResultInterface = {
+      id: "fur_1",
+      organization: "org_1",
+      dateCreated: ranAt,
+      dateUpdated: ranAt,
+      feature: "my-flag",
+      datasource: "ds_1",
+      range: "30d",
+      bucket: "day",
+      start: range.start,
+      ...storeFeatureUsageRows([
+        { t: "2026-11-29", value: "on", evaluations: 1 },
+      ]),
+      queryHash: getFeatureUsageQueryHash(datasource),
+      ranAt,
+      expiresAt: new Date(ranAt.getTime() + 24 * 60 * 60 * 1000),
+    };
+    // The warehouse is the external service here
+    const fresh = [{ t: "2026-11-30", value: "on", evaluations: 7 }];
+    const runQuery = jest
+      .spyOn(SqlIntegration.prototype, "runFeatureUsageGraphQuery")
+      .mockResolvedValue(fresh);
+    const context = {
+      org: { id: "org_1", settings: {} },
+      models: {
+        featureUsageResults: {
+          getLatest: async () => saved,
+          save: async () => ({
+            ...saved,
+            ...storeFeatureUsageRows(fresh),
+            ranAt: new Date(),
+          }),
+        },
+      },
+    } as ReqContext;
+    const response = await getFeatureUsageGraph(
+      context,
+      { id: "my-flag", project: "" },
+      datasource,
+      { environments: [], range: "30d" },
+    );
+    expect(runQuery).toHaveBeenCalledTimes(1);
+    expect(response.result?.rows).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 7 },
+    ]);
+  });
+});
+
+describe("getFeatureUsageGraph saving results", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const run = async (queryOptions: { cacheMinutes?: number }) => {
+    const datasource = bigQueryDatasource({
+      queries: {
+        featureUsage: [
+          { id: "fuq_1", query: "SELECT * FROM evals", ...queryOptions },
+        ],
+      },
+    });
+    const rows = [{ t: "2026-11-30", value: "on", evaluations: 7 }];
+    // The warehouse is the external service here
+    jest
+      .spyOn(SqlIntegration.prototype, "runFeatureUsageGraphQuery")
+      .mockResolvedValue(rows);
+    const save = jest.fn(async () => {
+      throw new Error("not saved in this test");
+    });
+    const context = {
+      org: { id: "org_1", settings: {} },
+      models: {
+        featureUsageResults: { getLatest: async () => null, save },
+      },
+    } as ReqContext;
+    const response = await getFeatureUsageGraph(
+      context,
+      { id: "my-flag", project: "" },
+      datasource,
+      { environments: [], range: "30d" },
+    );
+    return { response, save };
+  };
+
+  it("returns the rows without saving them when the cache time is 0", async () => {
+    const { response, save } = await run({ cacheMinutes: 0 });
+    expect(save).not.toHaveBeenCalled();
+    expect(response.result?.rows).toEqual([
+      { t: "2026-11-30", value: "on", evaluations: 7 },
+    ]);
+  });
+});
+
+describe("readFeatureUsageLiveRefresh", () => {
+  it("keeps the keys it can read and defaults the rest", () => {
+    expect(
+      readFeatureUsageLiveRefresh({ withData: 10000, withoutData: 30000 }),
+    ).toEqual({ withData: 10000, withoutData: 30000, unfocused: 60000 });
+  });
+
+  it("keeps 0, which turns polling off", () => {
+    expect(readFeatureUsageLiveRefresh({ withData: 0 }).withData).toBe(0);
+  });
+
+  it("defaults a key under a second", () => {
+    expect(readFeatureUsageLiveRefresh({ withData: 50 }).withData).toBe(5000);
+  });
+});
+
+describe("getFeatureUsageCacheMinutes", () => {
+  it("uses the Data Source's cache time when it sets one", () => {
+    expect(getFeatureUsageCacheMinutes({ cacheMinutes: 15 })).toBe(15);
+  });
+
+  it("keeps 0, which means results aren't saved", () => {
+    expect(getFeatureUsageCacheMinutes({ cacheMinutes: 0 })).toBe(0);
+  });
+
+  it("uses the server default when the Data Source sets none or a bad value", () => {
+    expect(getFeatureUsageCacheMinutes({})).toBe(60);
+    expect(getFeatureUsageCacheMinutes({ cacheMinutes: -5 })).toBe(60);
+    expect(getFeatureUsageCacheMinutes(undefined)).toBe(60);
+  });
+});
+
+describe("isFeatureDiagnosticsEnabled on self-hosted", () => {
+  const org = (settings: OrganizationInterface["settings"]) =>
+    ({ id: "org_1", settings }) as OrganizationInterface;
+
+  it("is on when the org setting is unset", () => {
+    expect(isFeatureDiagnosticsEnabled(org({}))).toBe(true);
+  });
+
+  it("follows the org setting", () => {
+    expect(
+      isFeatureDiagnosticsEnabled(org({ enableFeatureDiagnostics: false })),
+    ).toBe(false);
   });
 });
 

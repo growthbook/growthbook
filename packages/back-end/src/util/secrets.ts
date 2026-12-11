@@ -1,4 +1,10 @@
-import { WEBHOOK_SECRET_REFERENCE, webhookSecretKey } from "shared/validators";
+import {
+  DEFAULT_FEATURE_USAGE_LIVE_REFRESH,
+  featureUsageLiveRefreshValidator,
+  readFeatureUsageLiveRefresh,
+  WEBHOOK_SECRET_REFERENCE,
+  webhookSecretKey,
+} from "shared/validators";
 import trimEnd from "lodash/trimEnd";
 import {
   parseEnvInt,
@@ -252,19 +258,43 @@ export const JOB_TIMEOUT_MS = parseEnvInt(
   { min: 1, name: "JOB_TIMEOUT_MS" },
 ); // Defaults to 2 hours
 
-/** How long a Feature Flag's evaluations graph result is reused before any viewer runs it again (default 60). */
-export const FEATURE_USAGE_CACHE_MINUTES = parseEnvInt(
-  process.env.FEATURE_USAGE_CACHE_MINUTES,
+/** How long a Feature Flag's evaluations result is reused when its Data Source doesn't set one, in minutes (default 60). 0 means results aren't saved. */
+export const FEATURE_DIAGNOSTICS_CACHE_MINUTES = parseEnvInt(
+  process.env.FEATURE_DIAGNOSTICS_CACHE_MINUTES,
   60,
-  { min: 1, name: "FEATURE_USAGE_CACHE_MINUTES" },
+  { min: 0, name: "FEATURE_DIAGNOSTICS_CACHE_MINUTES" },
 );
 
-/** How long a live (past hour) evaluations graph result is reused before any viewer runs it again (default 5). */
-export const FEATURE_USAGE_LIVE_REFRESH_SECONDS = parseEnvInt(
-  process.env.FEATURE_USAGE_LIVE_REFRESH_SECONDS,
-  5,
-  { min: 1, name: "FEATURE_USAGE_LIVE_REFRESH_SECONDS" },
+/** The shortest cache time a Data Source can set for evaluations results, in minutes (default 15 on cloud, 0 on self-hosted). */
+export const FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES = parseEnvInt(
+  process.env.FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES,
+  IS_CLOUD ? 15 : 0,
+  { min: 0, name: "FEATURE_DIAGNOSTICS_MIN_CACHE_MINUTES" },
 );
+
+/**
+ * How often the live evaluations visualization refreshes on self-hosted, as
+ * JSON like `{"withData":5000,"withoutData":15000,"unfocused":60000}` in
+ * milliseconds; a missing key keeps its default and 0 turns polling off. Cloud
+ * reads the `feature-usage-auto-refresh-interval` GrowthBook flag instead.
+ */
+const featureDiagnosticsLiveRefreshString =
+  process.env.FEATURE_DIAGNOSTICS_LIVE_REFRESH;
+let featureDiagnosticsLiveRefresh = DEFAULT_FEATURE_USAGE_LIVE_REFRESH;
+try {
+  if (featureDiagnosticsLiveRefreshString) {
+    featureDiagnosticsLiveRefresh = readFeatureUsageLiveRefresh(
+      featureUsageLiveRefreshValidator
+        .strict()
+        .parse(JSON.parse(featureDiagnosticsLiveRefreshString)),
+    );
+  }
+} catch (error) {
+  throw Error(
+    `FEATURE_DIAGNOSTICS_LIVE_REFRESH in env file is malformed: ${error.message}`,
+  );
+}
+export const FEATURE_DIAGNOSTICS_LIVE_REFRESH = featureDiagnosticsLiveRefresh;
 
 // Upper bound for the per-webhook request timeout users can configure
 export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(

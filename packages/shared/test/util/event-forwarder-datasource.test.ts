@@ -537,6 +537,30 @@ describe("findEventForwarderManagedViolation", () => {
     ).toBe(null);
   });
 
+  it("allows changing only the fields marked editable", () => {
+    const query = { ...before[0], liveRefresh: false };
+    expect(
+      findEventForwarderManagedViolation({
+        before: [query],
+        after: [{ ...query, liveRefresh: true }],
+        identify,
+        label,
+        editable: ["liveRefresh"],
+      }),
+    ).toBe(null);
+    expect(
+      findEventForwarderManagedViolation({
+        before: [query],
+        after: [{ ...query, liveRefresh: true, description: "mine now" }],
+        identify,
+        label,
+        editable: ["liveRefresh"],
+      }),
+    ).toBe(
+      "Cannot edit identifier type user_id because it is managed by Event Forwarder",
+    );
+  });
+
   it("allows anything when nothing was managed", () => {
     expect(
       findEventForwarderManagedViolation({
