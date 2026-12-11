@@ -125,6 +125,7 @@ const SECTION_FIELDS: Record<string, string[]> = {
     "multipleExposureMinPercent",
     "clusterIssueMinPercent",
     "attributionModel",
+    "excludeInProgressConversionsByDefault",
     "disablePrecomputedDimensions",
     "showExperimentResultsValues",
     "useStickyBucketing",

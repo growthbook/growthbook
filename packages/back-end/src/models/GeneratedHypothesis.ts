@@ -103,6 +103,7 @@ export const findOrCreateGeneratedHypothesis = async (
     | "trackingKey"
     | "variations"
     | "phases"
+    | "skipPartialData"
   > = (() => {
     const controlId = uniqid("var_");
     const treatmentId = uniqid("var_");
@@ -114,6 +115,7 @@ export const findOrCreateGeneratedHypothesis = async (
       hashAttribute: "id",
       status: "draft" as const,
       trackingKey: slug,
+      skipPartialData: !!org.settings?.excludeInProgressConversionsByDefault,
       variations: [
         {
           name: "Control",

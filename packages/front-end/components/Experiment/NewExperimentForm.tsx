@@ -688,14 +688,6 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
       if (!template) return;
       const templateAsExperiment = convertTemplateToExperiment(template);
 
-      if (templateAsExperiment.skipPartialData === true) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "strict";
-      } else if (templateAsExperiment.skipPartialData === false) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "loose";
-      }
-
       form.reset(templateAsExperiment, {
         keepDefaultValues: true,
       });

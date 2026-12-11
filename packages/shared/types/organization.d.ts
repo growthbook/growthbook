@@ -324,6 +324,9 @@ export interface OrganizationSettings {
   visualEditorAIContext?: string;
   implementationTypes?: ImplementationType[];
   attributionModel?: AttributionModel;
+  // Copied onto each new experiment and template as its skipPartialData, so
+  // changing it leaves existing ones as they are.
+  excludeInProgressConversionsByDefault?: boolean;
   sequentialTestingEnabled?: boolean;
   sequentialTestingTuningParameter?: number;
   displayCurrency?: string;
