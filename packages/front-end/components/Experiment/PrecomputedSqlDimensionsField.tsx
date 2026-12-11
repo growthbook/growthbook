@@ -8,14 +8,14 @@ import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 
-type PrecomputedUnitDimensionsChange = {
+type PrecomputedSqlDimensionsChange = {
   overridePrecomputedUnitDimensions?: boolean;
   precomputedUnitDimensionIds?: string[];
 };
 
 type Option = { label: string; value: string; tooltip?: string };
 
-export default function PrecomputedUnitDimensionsField({
+export default function PrecomputedSqlDimensionsField({
   override,
   dimensionIds,
   options,
@@ -29,7 +29,7 @@ export default function PrecomputedUnitDimensionsField({
   options: Option[];
   // What the Data Source pre-computes for this experiment
   datasourceDimensions: { id: string; name: string }[];
-  onChange: (changes: PrecomputedUnitDimensionsChange) => void;
+  onChange: (changes: PrecomputedSqlDimensionsChange) => void;
   disabled?: boolean;
   orgPrecomputeOff?: boolean;
 }) {
@@ -40,16 +40,16 @@ export default function PrecomputedUnitDimensionsField({
     : datasourceDimensions.map((d) => d.id);
   const limitReached = selectedIds.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS;
   const picker = (
-    onSelect: (value: string[]) => PrecomputedUnitDimensionsChange,
+    onSelect: (value: string[]) => PrecomputedSqlDimensionsChange,
   ) => (
     <MultiSelectField
-      aria-label="Unit dimensions"
+      aria-label="Pre-computed SQL dimensions"
       value={selectedIds}
       options={options.map((option) => ({
         ...option,
         tooltip:
           limitReached && !selectedIds.includes(option.value)
-            ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} unit dimensions.`
+            ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions.`
             : option.tooltip,
       }))}
       isOptionDisabled={(option) =>
@@ -78,7 +78,7 @@ export default function PrecomputedUnitDimensionsField({
   return (
     <Flex direction="column" gap="2">
       <Checkbox
-        label="Override Data Source dimensions"
+        label="Override the Data Source's SQL dimensions"
         weight="regular"
         value={override}
         disabled={disabled}

@@ -101,7 +101,7 @@ import {
   getSnapshotSideEffects,
   getNewMetricsUpdate,
   getResultsDateEnd,
-  overridesPrecomputedUnitDimensions,
+  overridesPrecomputedSqlDimensions,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -5817,7 +5817,7 @@ export function postExperimentApiPayloadToInterface(
     customMetricSlices: payload.customMetricSlices || [],
     precomputedUnitDimensionIds: payload.precomputedUnitDimensionIds || [],
     overridePrecomputedUnitDimensions:
-      overridesPrecomputedUnitDimensions(payload),
+      overridesPrecomputedSqlDimensions(payload),
     customFields: payload.customFields,
     templateId: payload.templateId || undefined,
     ...(payload.defaultDashboardId !== undefined
@@ -6205,9 +6205,10 @@ export function updateExperimentApiPayloadToInterface(
     ...(overridePrecomputedUnitDimensions !== undefined ||
     precomputedUnitDimensionIds?.length
       ? {
-          overridePrecomputedUnitDimensions: overridesPrecomputedUnitDimensions(
-            { overridePrecomputedUnitDimensions, precomputedUnitDimensionIds },
-          ),
+          overridePrecomputedUnitDimensions: overridesPrecomputedSqlDimensions({
+            overridePrecomputedUnitDimensions,
+            precomputedUnitDimensionIds,
+          }),
         }
       : {}),
     ...(customFields !== undefined ? { customFields } : {}),

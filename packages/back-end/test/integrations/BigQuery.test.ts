@@ -2255,7 +2255,7 @@ describe("BigQuery incremental refresh statistics query with custom dimensions",
     expect(sql).not.toContain("__experimentUnitsFinal");
   });
 
-  it("groups an experiment dimension by its saved values", () => {
+  it("groups an Exposure dimension by its saved values", () => {
     const sql = buildSql([
       { type: "experiment", id: "country", specifiedSlices: ["US", "CA"] },
     ]);

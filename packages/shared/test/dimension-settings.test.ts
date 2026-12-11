@@ -11,7 +11,7 @@ import {
   deriveExposureDimensionSettings,
   derivePostStratificationDimensions,
   getDimensionsWithSpecifiedSlices,
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
   omitUnconfirmedExposureDimensionSettings,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
@@ -297,7 +297,7 @@ describe("queries without a dimensions list", () => {
   });
 });
 
-describe("getEffectivePrecomputedUnitDimensionIds", () => {
+describe("getEffectivePrecomputedSqlDimensionIds", () => {
   const datasource = {
     id: "ds_1",
     settings: {
@@ -343,7 +343,7 @@ describe("getEffectivePrecomputedUnitDimensionIds", () => {
       disablePrecomputedDimensions: false,
     },
   ) =>
-    getEffectivePrecomputedUnitDimensionIds(
+    getEffectivePrecomputedSqlDimensionIds(
       { exposureQueryId: "exposure", project: "prj_a", ...experiment },
       datasource,
       dimensions,

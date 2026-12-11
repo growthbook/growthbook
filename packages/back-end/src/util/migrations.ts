@@ -871,7 +871,7 @@ export function upgradeExperimentDoc(
   }
 
   // An experiment saved before the flag existed overrides its Data Source when
-  // it has unit dimensions of its own
+  // it has SQL dimensions of its own
   experiment.overridePrecomputedUnitDimensions ??=
     !!experiment.precomputedUnitDimensionIds?.length;
 

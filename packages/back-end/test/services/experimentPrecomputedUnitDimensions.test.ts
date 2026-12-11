@@ -5,7 +5,7 @@ import {
   assertExperimentPrecomputedUnitDimensionIdsAreValid,
   datasourceHasWritableEphemeralPipeline,
   getEligiblePrecomputedUnitDimensionIds,
-  getRequestedPrecomputedUnitDimensionIds,
+  getRequestedPrecomputedSqlDimensionIds,
   planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -469,7 +469,7 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
   });
 });
 
-describe("getRequestedPrecomputedUnitDimensionIds", () => {
+describe("getRequestedPrecomputedSqlDimensionIds", () => {
   const datasource = (pipelineSettings: Record<string, unknown>) =>
     ({
       id: "ds_1",
@@ -522,7 +522,7 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
 
   it("requests none without a writable pipeline", async () => {
     expect(
-      await getRequestedPrecomputedUnitDimensionIds({
+      await getRequestedPrecomputedSqlDimensionIds({
         context: precomputeOn,
         experiment: experiment(),
         datasource: datasource({ allowWriting: false }),

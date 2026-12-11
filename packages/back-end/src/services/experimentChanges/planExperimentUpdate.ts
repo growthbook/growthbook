@@ -10,7 +10,7 @@ import {
   getTargetingDefaults,
   isPhaseField,
   onlyTrafficFields,
-  overridesPrecomputedUnitDimensions,
+  overridesPrecomputedSqlDimensions,
   sameFieldValue,
 } from "shared/experiments";
 import type {
@@ -633,7 +633,7 @@ export async function planExperimentUpdate(
     experiment.precomputedUnitDimensionIds ??
     [];
   // While the override is off the saved list isn't used, so it isn't validated
-  const overrides = overridesPrecomputedUnitDimensions({
+  const overrides = overridesPrecomputedSqlDimensions({
     overridePrecomputedUnitDimensions:
       "overridePrecomputedUnitDimensions" in changes
         ? changes.overridePrecomputedUnitDimensions

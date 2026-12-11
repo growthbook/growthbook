@@ -2,7 +2,7 @@ import { omit } from "lodash";
 import {
   datasourceChangeDrops,
   getAllMetricIdsFromExperiment,
-  overridesPrecomputedUnitDimensions,
+  overridesPrecomputedSqlDimensions,
 } from "shared/experiments";
 import { getScopedSettings } from "shared/settings";
 import {
@@ -410,14 +410,14 @@ export const updateExperiment = createApiRequestHandler(
     }
   }
 
-  // Moving to another Data Source drops the saved unit dimensions, unless the
+  // Moving to another Data Source drops the saved SQL dimensions, unless the
   // request sends a list.
   const effectivePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds ??
     (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
     [];
   // While the override is off the saved list isn't used, so it isn't validated
-  const overrides = overridesPrecomputedUnitDimensions({
+  const overrides = overridesPrecomputedSqlDimensions({
     overridePrecomputedUnitDimensions:
       payload.overridePrecomputedUnitDimensions ??
       (payload.precomputedUnitDimensionIds?.length

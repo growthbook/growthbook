@@ -15,7 +15,7 @@ import {
   buildComboDimensionId,
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
   isCustomDimensionId,
   isDimensionOfferedForProject,
   parseDimensionId,
@@ -381,7 +381,7 @@ export default function DimensionChooser({
   const experimentUnitDimensionIds = useMemo(
     () =>
       experiment
-        ? getEffectivePrecomputedUnitDimensionIds(
+        ? getEffectivePrecomputedSqlDimensionIds(
             experiment,
             datasource,
             dimensions,

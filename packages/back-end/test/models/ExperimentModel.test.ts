@@ -190,7 +190,7 @@ describe("ExperimentModel", () => {
       expect(raw).not.toHaveProperty("exposureQueryIdentifierType");
     });
 
-    it("keeps an older experiment overriding after it clears its unit dimensions", async () => {
+    it("keeps an older experiment overriding after it clears its SQL dimensions", async () => {
       // Saved before the flag existed, which is derived on read
       const stored = { ...experiment, id: "exp_old", type: "holdout" as const };
       await ExperimentModel.collection.insertOne({
@@ -219,7 +219,7 @@ describe("ExperimentModel", () => {
       });
     });
 
-    it("clears the unit dimensions when the override is turned off", async () => {
+    it("clears the SQL dimensions when the override is turned off", async () => {
       const stored = {
         ...experiment,
         id: "exp_override",

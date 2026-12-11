@@ -43,7 +43,7 @@ export function datasourceChangeDrops(
   if (experiment.precomputedUnitDimensionIds?.length) {
     drops.precomputedUnitDimensionIds = [];
   }
-  // Its unit dimensions are dropped, so go back to the new Data Source's own
+  // Its SQL dimensions are dropped, so go back to the new Data Source's own
   if (experiment.overridePrecomputedUnitDimensions) {
     drops.overridePrecomputedUnitDimensions = false;
   }

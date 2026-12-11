@@ -2222,7 +2222,7 @@ describe("Experiment Migration", () => {
     });
   });
 
-  it("overrides the Data Source's unit dimensions for an experiment saved with its own", () => {
+  it("overrides the Data Source's SQL dimensions for an experiment saved with its own", () => {
     const upgrade = (fields: {
       precomputedUnitDimensionIds: string[];
       overridePrecomputedUnitDimensions?: boolean;

@@ -5,7 +5,7 @@ import {
   getMetricLink,
   ExperimentMetricDefinition,
   ExperimentSortBy,
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
   isFactFunnelMetric,
 } from "shared/experiments";
@@ -271,7 +271,7 @@ const MetricDrilldownContent: FC<MetricDrilldownContentProps> = ({
       dimensionInfo.id,
       getHonoredPrecomputedUnitDimensionIds(
         experiment
-          ? getEffectivePrecomputedUnitDimensionIds(
+          ? getEffectivePrecomputedSqlDimensionIds(
               experiment,
               experimentDatasource,
               dimensions,

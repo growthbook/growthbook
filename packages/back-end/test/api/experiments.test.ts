@@ -2244,7 +2244,7 @@ describe("experiments API", () => {
         });
       });
 
-      it("doesn't check a unit dimension list kept while the override is off", async () => {
+      it("doesn't check a SQL dimension list kept while the override is off", async () => {
         (getExperimentById as jest.Mock).mockResolvedValue({
           ...withSelection,
           precomputedUnitDimensionIds: ["dim_old"],

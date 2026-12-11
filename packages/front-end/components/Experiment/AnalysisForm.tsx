@@ -18,7 +18,7 @@ import {
 import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
   getClusterSubUnit,
-  getDatasourcePrecomputedUnitDimensions,
+  getDatasourcePrecomputedSqlDimensions,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
   precomputedDimensionsEnabled,
@@ -68,7 +68,7 @@ import AdvancedSection from "@/components/AdvancedSection";
 import MetricAnalysisWindowSelector from "./MetricAnalysisWindowSelector";
 import MetricsOverridesSelector from "./MetricsOverridesSelector";
 import CustomMetricSlicesSelector from "./CustomMetricSlicesSelector";
-import PrecomputedUnitDimensionsField from "./PrecomputedUnitDimensionsField";
+import PrecomputedSqlDimensionsField from "./PrecomputedSqlDimensionsField";
 import {
   EditMetricsFormInterface,
   fixMetricOverridesBeforeSaving,
@@ -481,7 +481,7 @@ const AnalysisForm: FC<{
     form.watch("guardrailMetrics").length > 0 ||
     form.watch("secondaryMetrics").length > 0;
   // Under the Incremental Pipeline each one runs as its own breakdown
-  const hasEligiblePrecomputedUnitDimensions =
+  const hasEligiblePrecomputedSqlDimensions =
     precomputedUnitDimensionOptions.length > 0 &&
     (datasourceHasWritableEphemeralPipelineEnabled ||
       isExperimentIncludedInIncrementalRefresh);
@@ -491,14 +491,12 @@ const AnalysisForm: FC<{
   const hasExposureSettings =
     showSegments || datasourceProperties?.queryLanguage === "sql";
   const hasMetricSettings =
-    !!datasourceProperties?.separateExperimentResultQueries ||
-    hasEligiblePrecomputedUnitDimensions ||
-    hasMetrics;
+    !!datasourceProperties?.separateExperimentResultQueries || hasMetrics;
   const selectedPrecomputedUnitDimensionIds =
     form.watch("precomputedUnitDimensionIds") || [];
-  const datasourcePrecomputedUnitDimensions =
+  const datasourcePrecomputedSqlDimensions =
     precomputedDimensionsEnabled(orgSettings) && exposureQuery
-      ? getDatasourcePrecomputedUnitDimensions(dimensions, {
+      ? getDatasourcePrecomputedSqlDimensions(dimensions, {
           datasourceId: datasourceField,
           userIdType: resolveAnalysisIdentifierType(
             exposureQuery,
@@ -782,7 +780,7 @@ const AnalysisForm: FC<{
                   removeInvalidPrecomputedUnitDimensionIds({
                     datasourceId: newDatasource,
                   });
-                  // Its unit dimensions don't apply to the new Data Source,
+                  // Its SQL dimensions don't apply to the new Data Source,
                   // so go back to that Data Source's own
                   form.setValue("overridePrecomputedUnitDimensions", false);
                 }}
@@ -1206,44 +1204,6 @@ const AnalysisForm: FC<{
                           </SetupFieldRow>
                         </>
                       )}
-                      {hasEligiblePrecomputedUnitDimensions && (
-                        <SetupFieldRow
-                          label="Unit dimensions"
-                          tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
-                          content="text"
-                        >
-                          <PrecomputedUnitDimensionsField
-                            override={
-                              !!form.watch("overridePrecomputedUnitDimensions")
-                            }
-                            dimensionIds={selectedPrecomputedUnitDimensionIds}
-                            options={precomputedUnitDimensionOptions}
-                            datasourceDimensions={
-                              datasourcePrecomputedUnitDimensions
-                            }
-                            orgPrecomputeOff={
-                              !precomputedDimensionsEnabled(orgSettings)
-                            }
-                            onChange={(changes) => {
-                              if (
-                                changes.overridePrecomputedUnitDimensions !==
-                                undefined
-                              ) {
-                                form.setValue(
-                                  "overridePrecomputedUnitDimensions",
-                                  changes.overridePrecomputedUnitDimensions,
-                                );
-                              }
-                              if (changes.precomputedUnitDimensionIds) {
-                                form.setValue(
-                                  "precomputedUnitDimensionIds",
-                                  changes.precomputedUnitDimensionIds,
-                                );
-                              }
-                            }}
-                          />
-                        </SetupFieldRow>
-                      )}
                       {hasMetrics && (
                         <SetupFieldRow
                           label="Metric overrides"
@@ -1275,6 +1235,46 @@ const AnalysisForm: FC<{
                           )}
                         </SetupFieldRow>
                       )}
+                    </SettingsCard>
+                  )}
+                  {hasEligiblePrecomputedSqlDimensions && (
+                    <SettingsCard title="Dimensions">
+                      <SetupFieldRow
+                        label="Pre-computed SQL dimensions"
+                        tooltip={`Computed on every update, so their breakdowns are ready without a refresh. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
+                        content="text"
+                      >
+                        <PrecomputedSqlDimensionsField
+                          override={
+                            !!form.watch("overridePrecomputedUnitDimensions")
+                          }
+                          dimensionIds={selectedPrecomputedUnitDimensionIds}
+                          options={precomputedUnitDimensionOptions}
+                          datasourceDimensions={
+                            datasourcePrecomputedSqlDimensions
+                          }
+                          orgPrecomputeOff={
+                            !precomputedDimensionsEnabled(orgSettings)
+                          }
+                          onChange={(changes) => {
+                            if (
+                              changes.overridePrecomputedUnitDimensions !==
+                              undefined
+                            ) {
+                              form.setValue(
+                                "overridePrecomputedUnitDimensions",
+                                changes.overridePrecomputedUnitDimensions,
+                              );
+                            }
+                            if (changes.precomputedUnitDimensionIds) {
+                              form.setValue(
+                                "precomputedUnitDimensionIds",
+                                changes.precomputedUnitDimensionIds,
+                              );
+                            }
+                          }}
+                        />
+                      </SetupFieldRow>
                     </SettingsCard>
                   )}
                 </AdvancedSection>

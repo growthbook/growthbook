@@ -6,7 +6,7 @@ import {
   isDimensionPrecomputed,
   getEffectiveLookbackOverride,
   getComputableNewMetricIds,
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
   precomputedDimensionsEnabled,
 } from "shared/experiments";
 import React, { useState, useCallback, useEffect, useMemo } from "react";
@@ -218,7 +218,7 @@ export default function ResultsTab({
     : undefined;
   const honoredPrecomputedUnitDimensionIds =
     getHonoredPrecomputedUnitDimensionIds(
-      getEffectivePrecomputedUnitDimensionIds(
+      getEffectivePrecomputedSqlDimensionIds(
         experiment,
         experimentDatasource,
         dimensions,

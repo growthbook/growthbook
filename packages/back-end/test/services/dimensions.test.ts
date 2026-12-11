@@ -414,7 +414,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
   const os = { id: "os", slices: ["ios"] };
   const country = { id: "country", slices: ["US"] };
 
-  it("post-stratifies the saved list and queues the other pre-computed columns", async () => {
+  it("post-stratifies the saved list and queues the other pre-computed Exposure dimensions", async () => {
     const planned = await plan({});
     expect(planned.exposureDimensions.postStratification).toEqual([
       os,
@@ -430,7 +430,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
   });
 
-  it("queues a saved post-stratification column that does not fit the cell limit", async () => {
+  it("queues a saved post-stratification dimension that does not fit the cell limit", async () => {
     // 300 * 2 * 2 = 1200 cells, so only os is expanded
     const planned = await plan({ nVariations: 300 });
     expect(planned.exposureDimensions.postStratification).toEqual([os]);
@@ -441,14 +441,14 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
   });
 
-  it("queues only the columns without values for a cluster experiment", async () => {
+  it("queues only the Exposure dimensions without values for a cluster experiment", async () => {
     const planned = await plan({
       experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
     });
     expect(planned.queuedExposureDimensions).toEqual([{ id: "exp:plan" }]);
   });
 
-  it("queues only the columns an update's units table holds", async () => {
+  it("queues only the Exposure dimensions an update's units table holds", async () => {
     const planned = await plan({
       runnerKind: "incremental-update",
       unitsTableDimensions: ["country", "os"],
@@ -487,8 +487,8 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     },
   );
 
-  it("holds each of a cluster experiment's columns to the cell limit by itself", async () => {
-    // 2 * 300 = 600 cells per column, though 1200 for any two together
+  it("holds each of a cluster experiment's Exposure dimensions to the cell limit by itself", async () => {
+    // 2 * 300 = 600 cells per dimension, though 1200 for any two together
     const planned = await plan({
       nVariations: 300,
       experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
@@ -500,8 +500,8 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
   });
 
-  it("pre-computes only the post-stratified columns on the results runner", async () => {
-    // The runner post-stratifies by every column of the snapshot
+  it("pre-computes only the post-stratified Exposure dimensions on the results runner", async () => {
+    // The runner post-stratifies by every dimension of the snapshot
     const planned = await plan({ runnerKind: "results" });
     expect(planned.dimensions).toEqual([
       { id: "precomputed:os", slices: ["ios"] },
@@ -513,7 +513,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
   });
 
-  it("buckets a manual Incremental Pipeline breakdown by the column's saved values", async () => {
+  it("buckets a manual Incremental Pipeline breakdown by the Exposure dimension's saved values", async () => {
     const manual = (dimension: string) =>
       plan({
         runnerKind: "incremental-exploratory",
@@ -523,12 +523,12 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     expect((await manual("exp:browser")).dimensions).toEqual([
       { id: "exp:browser", slices: ["chrome"] },
     ]);
-    // A column without saved values still splits by its raw values
+    // An Exposure dimension without saved values still splits by its raw values
     expect((await manual("exp:plan")).dimensions).toEqual([{ id: "exp:plan" }]);
   });
 
   it("plans an unconfirmed Data Source as before the settings existed", async () => {
-    // What reading the Data Source derives: every column with values fits the
+    // What reading the Data Source derives: every Exposure dimension with values fits the
     // budget at 2 variations
     const unconfirmed = datasourceWith(
       {
@@ -538,7 +538,7 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
       },
       ["exp:country", "exp:browser", "exp:device", "exp:os"],
     );
-    // 300 * 2 * 2 = 1200 cells, so only the first column with values fits
+    // 300 * 2 * 2 = 1200 cells, so only the first Exposure dimension with values fits
     const planned = await plan({ datasource: unconfirmed, nVariations: 300 });
     expect(planned.exposureDimensions.postStratification).toEqual([country]);
     expect(planned.queuedExposureDimensions).toEqual([]);

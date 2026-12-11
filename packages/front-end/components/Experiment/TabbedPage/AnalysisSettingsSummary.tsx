@@ -29,7 +29,7 @@ import {
   getResultsOutdatedReasonLabel,
   getNewMetricsUpdateRefusal,
   getPlannedCopiedMetricSettings,
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
 } from "shared/experiments";
 import type { SnapshotQueryRunnerKind } from "shared/types/experiment-snapshot";
 import {
@@ -409,7 +409,7 @@ export default function AnalysisSettingsSummary({
   const honoredPrecomputedUnitDimensionIds = useMemo(
     () =>
       getHonoredPrecomputedUnitDimensionIds(
-        getEffectivePrecomputedUnitDimensionIds(
+        getEffectivePrecomputedSqlDimensionIds(
           experiment,
           datasource,
           dimensions,

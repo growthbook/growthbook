@@ -192,7 +192,7 @@ export function omitUnconfirmedExposureDimensionSettings(
   };
 }
 
-// Post-stratification keeps columns while they fit the cell budget, so the
+// Post-stratification keeps Exposure dimensions while they fit the cell budget, so the
 // query's column order is their priority.
 export function orderByExposureQueryColumns(
   exposureQuery: Pick<ExposureQuery, "dimensions">,
@@ -266,7 +266,7 @@ export function syncExposureDimensionSettingsWithSavedValues({
 
 // For a request that may leave the flag out: a list of dimensions turns it
 // on. A stored experiment has it set when it is read.
-export function overridesPrecomputedUnitDimensions(experiment: {
+export function overridesPrecomputedSqlDimensions(experiment: {
   overridePrecomputedUnitDimensions?: boolean;
   precomputedUnitDimensionIds?: string[];
 }): boolean {
@@ -279,7 +279,7 @@ export function overridesPrecomputedUnitDimensions(experiment: {
 // The dimensions an experiment inherits from its Data Source. The cap is
 // enforced when `precompute` is saved; the slice covers two saves racing past
 // it.
-export function getDatasourcePrecomputedUnitDimensions<
+export function getDatasourcePrecomputedSqlDimensions<
   T extends Pick<
     DimensionInterface,
     "id" | "datasource" | "userIdType" | "precompute" | "projects"
@@ -308,7 +308,7 @@ export function getDatasourcePrecomputedUnitDimensions<
 
 // Whether an experiment runs the dimensions its Data Source pre-computes.
 // Those follow the org's pre-compute setting; an experiment's own list doesn't.
-export function inheritsDatasourceUnitDimensions(
+export function inheritsDatasourceSqlDimensions(
   experiment: { overridePrecomputedUnitDimensions?: boolean; type?: string },
   orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
 ): boolean {
@@ -319,7 +319,7 @@ export function inheritsDatasourceUnitDimensions(
   );
 }
 
-export function getEffectivePrecomputedUnitDimensionIds<
+export function getEffectivePrecomputedSqlDimensionIds<
   T extends Pick<
     DimensionInterface,
     "id" | "datasource" | "userIdType" | "precompute" | "projects"
@@ -346,7 +346,7 @@ export function getEffectivePrecomputedUnitDimensionIds<
   if (experiment.overridePrecomputedUnitDimensions) {
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
-  if (!inheritsDatasourceUnitDimensions(experiment, orgSettings)) return [];
+  if (!inheritsDatasourceSqlDimensions(experiment, orgSettings)) return [];
   // A legacy experiment has no assignment query id and uses the default query
   // for its user id type
   const exposureQueryId =
@@ -356,7 +356,7 @@ export function getEffectivePrecomputedUnitDimensionIds<
     (q) => q.id === exposureQueryId,
   );
   if (!datasource || !exposureQuery) return [];
-  return getDatasourcePrecomputedUnitDimensions(dimensions, {
+  return getDatasourcePrecomputedSqlDimensions(dimensions, {
     datasourceId: datasource.id,
     userIdType: resolveAnalysisIdentifierType(
       exposureQuery,

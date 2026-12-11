@@ -5,7 +5,7 @@ import {
   SnapshotUpdateScopeKind,
 } from "shared/types/experiment-snapshot";
 import {
-  getEffectivePrecomputedUnitDimensionIds,
+  getEffectivePrecomputedSqlDimensionIds,
   isDimensionPrecomputed,
 } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
@@ -86,7 +86,7 @@ function getSnapshotDimensionForPostRequest({
   return isDimensionPrecomputed(
     dimension,
     getHonoredPrecomputedUnitDimensionIds(
-      getEffectivePrecomputedUnitDimensionIds(
+      getEffectivePrecomputedSqlDimensionIds(
         experiment,
         datasource,
         dimensions,
