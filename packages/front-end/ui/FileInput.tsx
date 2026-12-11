@@ -107,7 +107,12 @@ const FileInput: FC<FileInputProps> = ({
         // From the control or the label: so picking the same file again, e.g.
         // after editing it, still fires a change.
         onClick={(e) => {
-          previousFiles.current = e.currentTarget.files;
+          // A copy: clearing the input empties its FileList in place.
+          const copy = new DataTransfer();
+          Array.from(e.currentTarget.files ?? []).forEach((f) =>
+            copy.items.add(f),
+          );
+          previousFiles.current = copy.files;
           e.currentTarget.value = "";
         }}
         className={styles.native}
