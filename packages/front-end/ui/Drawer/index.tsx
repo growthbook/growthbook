@@ -58,17 +58,13 @@ function getDrawerSize(side: Side, size: Size): string {
 const DescriptionsContext = createContext<{
   add: (id: string) => void;
   remove: (id: string) => void;
-} | null>(null);
+}>({ add: () => {}, remove: () => {} });
 
 function DescriptionText(
   props: Omit<ComponentProps<typeof Dialog.Description>, "id">,
 ) {
-  const descriptions = useContext(DescriptionsContext);
-  if (!descriptions) {
-    throw new Error("Drawer primitives must be rendered inside <Drawer.Root>.");
-  }
+  const { add, remove } = useContext(DescriptionsContext);
   const id = useId();
-  const { add, remove } = descriptions;
   useEffect(() => {
     add(id);
     return () => remove(id);
