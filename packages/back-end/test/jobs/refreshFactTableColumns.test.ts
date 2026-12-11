@@ -87,18 +87,15 @@ describe("queueFactTableColumnsRefreshAt", () => {
     await addRefreshFactTableColumnsJob(agenda);
   });
 
-  it("doesn't delay a refresh that is already due sooner", async () => {
-    await queueFactTableColumnsRefresh(factTable);
-    const [due] = await refreshJobs();
+  // Event forwarder syncs push the refresh out until the warehouse has the
+  // new columns
+  it("moves a pending refresh to the latest runAt", async () => {
+    const sooner = new Date(Date.now() + DAY_MS);
+    const later = new Date(Date.now() + 3 * DAY_MS);
+    await queueFactTableColumnsRefreshAt(factTable, sooner);
+    await queueFactTableColumnsRefreshAt(factTable, later);
 
-    await queueFactTableColumnsRefreshAt(
-      factTable,
-      new Date(Date.now() + 3 * DAY_MS),
-    );
-
-    const jobs = await refreshJobs();
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0].nextRunAt).toEqual(due.nextRunAt);
+    expect((await refreshJobs()).map((j) => j.nextRunAt)).toEqual([later]);
   });
 
   it("schedules a refresh that already ran or is due later", async () => {

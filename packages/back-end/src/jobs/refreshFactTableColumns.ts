@@ -221,19 +221,13 @@ function refreshAtWrite(
   ];
 }
 
-/** Same job as queueFactTableColumnsRefresh, but scheduled for a future runAt. */
+/**
+ * Same job as queueFactTableColumnsRefresh, but scheduled for a future runAt.
+ * Moves a pending refresh to runAt even when later, so repeated calls debounce.
+ */
 export async function queueFactTableColumnsRefreshAt(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,
 ) {
-  const pending = await agenda._collection.findOne<PendingRefresh>(
-    {
-      name: JOB_NAME,
-      organization: factTable.organization,
-      factTableId: factTable.id,
-    },
-    { projection: PENDING_PROJECTION },
-  );
-  const ops = refreshAtWrite(factTable, runAt, pending);
-  if (ops.length) await agenda._collection.bulkWrite(ops);
+  await createRefreshJob(factTable, runAt).save();
 }
