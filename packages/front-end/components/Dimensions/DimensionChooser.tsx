@@ -579,12 +579,10 @@ export default function DimensionChooser({
   );
 
   if (disabled) {
-    const dimensionName = displayName(value);
     return (
-      <div>
-        <div className="uppercase-title text-muted">Dimension</div>
-        <div>{dimensionName}</div>
-      </div>
+      <Text size="sm" color="text-low" whiteSpace="nowrap">
+        Dimension <Text color="text-high">{displayName(value)}</Text>
+      </Text>
     );
   }
 

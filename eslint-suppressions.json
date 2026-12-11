@@ -1735,11 +1735,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Report/ReportAnalysisSettingsBar.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Report/ReportMetaInfo.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1

@@ -270,9 +270,10 @@ export default function ReportMetaInfo({
 
   return (
     <>
-      <div className="mb-3">
-        <div className="d-flex">
-          <div className="flex-1">
+      <Box mb="4">
+        {/* Narrow, the buttons take a row of their own under the title. */}
+        <Flex align="start" justify="between" gapX="5" gapY="3" wrap="wrap">
+          <Box flexGrow="1" minWidth="0" style={{ flexBasis: "320px" }}>
             <Heading
               as="h1"
               size="xl"
@@ -280,8 +281,7 @@ export default function ReportMetaInfo({
               color="text-high"
               overflowWrap="anywhere"
               mt="1"
-              mb="4"
-              mr="2"
+              mb="0"
             >
               {report.title}
               {showEditControls && (
@@ -298,7 +298,7 @@ export default function ReportMetaInfo({
               )}
             </Heading>
 
-            <Flex gap="3" mt="2" mb="1">
+            <Flex gapX="5" gapY="2" wrap="wrap" mt="3">
               {showEditControls && (
                 <Metadata
                   label="Report by"
@@ -349,61 +349,59 @@ export default function ReportMetaInfo({
                 }
               />
             </Flex>
-          </div>
-          <div className="flex-shrink-0">
-            <Flex align="center" gap="3">
-              {showPrivateLink && (
-                <LinkButton variant="outline" href={`/report/${report.id}`}>
-                  Edit Report
-                </LinkButton>
-              )}
-              {showEditControls ? (
-                <div className="d-flex flex-column align-items-end">
-                  {shareLevel === "public" && !publicSharingDisabled ? (
-                    <SplitButton menu={shareLinkButtonTiny}>
-                      <Button onClick={() => setShareModalOpen(true)}>
-                        Share...
-                      </Button>
-                    </SplitButton>
-                  ) : (
+          </Box>
+          <Flex align="center" gap="3" flexShrink="0">
+            {showPrivateLink && (
+              <LinkButton variant="outline" href={`/report/${report.id}`}>
+                Edit Report
+              </LinkButton>
+            )}
+            {showEditControls ? (
+              <div className="d-flex flex-column align-items-end">
+                {shareLevel === "public" && !publicSharingDisabled ? (
+                  <SplitButton menu={shareLinkButtonTiny}>
                     <Button onClick={() => setShareModalOpen(true)}>
                       Share...
                     </Button>
-                  )}
-                </div>
-              ) : (
-                shareLinkButton
-              )}
-              {showEditControls ? (
-                <ReportResultMoreMenu
-                  report={report}
-                  hasData={hasData}
-                  supportsNotebooks={!!datasource?.settings?.notebookRunQuery}
-                  notebookUrl={`/report/${report.id}/notebook`}
-                  notebookFilename={report.title}
-                  queries={snapshot?.queries}
-                  queryError={snapshot?.error}
-                  results={analysis?.results}
-                  variations={variations}
-                  metrics={
-                    snapshot?.settings
-                      ? getAllMetricIdsFromExperiment(
-                          snapshot.settings,
-                          false,
-                          metricGroups,
-                        )
-                      : undefined
-                  }
-                  trackingKey={report.title}
-                  dimension={snapshot?.dimension ?? undefined}
-                  setNameModalOpen={canEdit ? setGeneralModalOpen : undefined}
-                  canDelete={canDelete}
-                />
-              ) : null}
-            </Flex>
-          </div>
-        </div>
-      </div>
+                  </SplitButton>
+                ) : (
+                  <Button onClick={() => setShareModalOpen(true)}>
+                    Share...
+                  </Button>
+                )}
+              </div>
+            ) : (
+              shareLinkButton
+            )}
+            {showEditControls ? (
+              <ReportResultMoreMenu
+                report={report}
+                hasData={hasData}
+                supportsNotebooks={!!datasource?.settings?.notebookRunQuery}
+                notebookUrl={`/report/${report.id}/notebook`}
+                notebookFilename={report.title}
+                queries={snapshot?.queries}
+                queryError={snapshot?.error}
+                results={analysis?.results}
+                variations={variations}
+                metrics={
+                  snapshot?.settings
+                    ? getAllMetricIdsFromExperiment(
+                        snapshot.settings,
+                        false,
+                        metricGroups,
+                      )
+                    : undefined
+                }
+                trackingKey={report.title}
+                dimension={snapshot?.dimension ?? undefined}
+                setNameModalOpen={canEdit ? setGeneralModalOpen : undefined}
+                canDelete={canDelete}
+              />
+            ) : null}
+          </Flex>
+        </Flex>
+      </Box>
 
       <div className="mb-4">
         <Markdown isPublic={isPublic} shareUid={report.uid} shareType="report">
