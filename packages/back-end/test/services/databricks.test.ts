@@ -28,20 +28,49 @@ describe("buildDatabricksConnectionOptions", () => {
     mockSecrets.WEBHOOK_PROXY = "";
   });
 
-  it("routes through the egress proxy on GrowthBook Cloud", () => {
-    mockSecrets.IS_CLOUD = true;
-    mockSecrets.WEBHOOK_PROXY = "http://smokescreen.test:4750";
+  describe("on GrowthBook Cloud", () => {
+    const proxyFor = (params: Record<string, unknown>) =>
+      buildDatabricksConnectionOptions({
+        ...sharedParams,
+        authType: "pat",
+        token: "dapi-secret-token",
+        ...params,
+      }).proxy;
 
-    const options = buildDatabricksConnectionOptions({
-      ...sharedParams,
-      authType: "pat",
-      token: "dapi-secret-token",
+    beforeEach(() => {
+      mockSecrets.IS_CLOUD = true;
+      mockSecrets.WEBHOOK_PROXY = "http://user:pass@smokescreen.test";
     });
 
-    expect(options.proxy).toEqual({
-      protocol: "http",
-      host: "smokescreen.test",
-      port: 4750,
+    it.each([
+      {},
+      { host: "adb-123.4.azuredatabricks.net", path: "sql/1.0/endpoints/a1" },
+      { host: "123.4.gcp.databricks.com", port: "443" },
+    ])("connects directly to a Databricks SQL warehouse: %j", (params) => {
+      expect(proxyFor(params)).toBeUndefined();
+    });
+
+    it.each([
+      { host: "databricks.example.com" },
+      { host: "10.0.0.5#.cloud.databricks.com" },
+      { host: "10.0.0.5/.cloud.databricks.com" },
+      { port: "443@10.0.0.5" },
+      { path: "/driver-proxy-api/o/0/cluster/8080" },
+      { path: "/sql/protocolv1/o/123/cluster" },
+    ])("routes anything else through the egress proxy: %j", (params) => {
+      expect(proxyFor(params)).toEqual({
+        protocol: "http",
+        host: "smokescreen.test",
+        port: 80,
+        auth: { username: "user", password: "pass" },
+      });
+    });
+
+    it("does not connect directly when the egress proxy is not configured", () => {
+      mockSecrets.WEBHOOK_PROXY = "";
+      expect(() => proxyFor({ host: "databricks.example.com" })).toThrow(
+        "requires WEBHOOK_PROXY",
+      );
     });
   });
 

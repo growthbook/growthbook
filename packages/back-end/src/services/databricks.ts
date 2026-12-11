@@ -10,21 +10,43 @@ import {
 } from "shared/types/integrations";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
+import { getEgressProxy } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
-import {
-  ENVIRONMENT,
-  IS_CLOUD,
-  WEBHOOK_PROXY,
-} from "back-end/src/util/secrets";
+import { ENVIRONMENT, IS_CLOUD } from "back-end/src/util/secrets";
 
 type ConnectionOptions = Parameters<DBSQLClient["connect"]>[0];
 
-// The driver opens its own sockets, so on Cloud it goes through WEBHOOK_PROXY,
-// the egress proxy that blocks internal addresses (an http:// URL with a port).
-function getEgressProxy(): Pick<ConnectionOptions, "proxy"> {
-  if (!IS_CLOUD || !WEBHOOK_PROXY) return {};
-  const { hostname, port } = new URL(WEBHOOK_PROXY);
-  return { proxy: { protocol: "http", host: hostname, port: Number(port) } };
+// A SQL warehouse on a domain Databricks or Azure runs: the name can't point at
+// an internal address, and the path is answered by Databricks' own service.
+const WORKSPACE_HOST =
+  /^[a-z0-9.-]+\.(cloud\.databricks\.com|gcp\.databricks\.com|azuredatabricks\.net)$/i;
+const SQL_WAREHOUSE_PATH = /^\/?sql\/1\.0\/(warehouses|endpoints)\/\w+\/?$/;
+
+// The driver opens its own sockets, and follows redirects and result links from
+// whatever answers. So on Cloud anything but a Databricks-run SQL warehouse goes
+// through the egress proxy. The driver builds its URL by joining host, port and
+// path, so all three are checked.
+function getProxyOptions(
+  conn: DatabricksConnectionParams,
+): Pick<ConnectionOptions, "proxy"> {
+  if (
+    !IS_CLOUD ||
+    (WORKSPACE_HOST.test(conn.host) &&
+      SQL_WAREHOUSE_PATH.test(conn.path) &&
+      /^\d+$/.test(String(conn.port || 443)))
+  ) {
+    return {};
+  }
+
+  const { protocol, host, port, username, password } = getEgressProxy();
+  return {
+    proxy: {
+      protocol: protocol === "https" ? "https" : "http",
+      host,
+      port,
+      ...(username && { auth: { username, password } }),
+    },
+  };
 }
 
 export function buildDatabricksConnectionOptions(
@@ -35,7 +57,7 @@ export function buildDatabricksConnectionOptions(
     port: conn.port || 443,
     path: conn.path,
     userAgentEntry: conn.clientId || "GrowthBook",
-    ...getEgressProxy(),
+    ...getProxyOptions(conn),
   };
 
   if (conn.authType === "oauth-m2m") {
