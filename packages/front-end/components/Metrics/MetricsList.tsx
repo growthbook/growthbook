@@ -10,6 +10,7 @@ import {
 } from "shared/experiments";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { useRouter } from "next/router";
+import { useGrowthBook } from "@growthbook/growthbook-react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { FaArchive } from "react-icons/fa";
@@ -544,15 +545,18 @@ const MetricsList = (): React.ReactElement => {
     filterResults,
     pageSize: 20,
   });
+  // The flag reads false until flags load, so wait before dropping a saved sort.
+  const flagsReady = useGrowthBook()?.ready ?? false;
   // A usage sort persisted while the flag was on has no column or menu now.
   useEffect(() => {
     if (
+      flagsReady &&
       !usageEnabled &&
       (sort.field === "usageCount" || sort.field === "lastUsed")
     ) {
       setSort({ field: "name", dir: 1 });
     }
-  }, [usageEnabled, sort.field, setSort]);
+  }, [flagsReady, usageEnabled, sort.field, setSort]);
   // A search term orders by relevance, so no sort option applies.
   const activeSort = isRelevanceSortActive
     ? undefined
