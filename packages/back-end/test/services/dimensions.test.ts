@@ -500,6 +500,21 @@ describe("planSnapshotDimensions with saved dimension settings", () => {
     ]);
   });
 
+  it("queues a cluster experiment's pre-computed Exposure dimensions that its snapshot has no room for", async () => {
+    // 2 * 600 = 1200 cells, over the limit for each dimension by itself
+    const planned = await plan({
+      nVariations: 600,
+      experiment: { isClusterExperiment: true, clusterSubUnitIdentifier: "u" },
+    });
+    expect(planned.dimensions).toEqual([]);
+    expect(planned.queuedExposureDimensions).toEqual([
+      { id: "exp:country", slices: ["US"] },
+      { id: "exp:os", slices: ["ios"] },
+      { id: "exp:browser", slices: ["chrome"] },
+      { id: "exp:plan" },
+    ]);
+  });
+
   it("pre-computes only the post-stratified Exposure dimensions on the results runner", async () => {
     // The runner post-stratifies by every dimension of the snapshot
     const planned = await plan({ runnerKind: "results" });

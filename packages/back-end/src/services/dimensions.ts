@@ -853,14 +853,20 @@ export async function planSnapshotDimensions({
   let queuedStandaloneDimensions: string[] = [];
   if (queuesBreakdowns) {
     if (precomputesExposureBreakdowns) {
-      // A cluster experiment already has these in its own snapshot
-      if (!isClusterExperiment) {
-        // Bucketed by their saved values, as in the main update
-        queuedExposureDimensions = precomputedOnlyDimensions.map((d) => ({
+      // A cluster experiment pre-computes these in its own snapshot, so it
+      // queues only the ones that didn't fit there
+      const inSnapshot = new Set(dimensions.map((d) => d.id));
+      // Bucketed by their saved values, as in the main update
+      queuedExposureDimensions = precomputedOnlyDimensions
+        .filter(
+          (d) =>
+            !isClusterExperiment ||
+            !inSnapshot.has(PRECOMPUTED_DIMENSION_PREFIX + d.id),
+        )
+        .map((d) => ({
           id: getExperimentDimensionKey(d.id),
           slices: d.specifiedSlices,
         }));
-      }
       // A pre-computed Exposure dimension without saved values can't be bucketed in the
       // main query, so it is queued for every experiment
       queuedExposureDimensions.push(
