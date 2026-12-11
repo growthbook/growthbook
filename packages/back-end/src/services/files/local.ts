@@ -1,5 +1,7 @@
 import path from "path";
 import fs from "fs";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { FileStorage, ListedFile } from "./types";
 
 // Local disk, for development and simple self-hosted installs. Files are
@@ -52,6 +54,17 @@ export const localFileStorage: FileStorage = {
 
   async *readStream(key) {
     yield* fs.createReadStream(resolveUploadPath(key));
+  },
+
+  async writeStream(key, contentType, body) {
+    const fullPath = resolveUploadPath(key);
+    await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+    try {
+      await pipeline(Readable.from(body), fs.createWriteStream(fullPath));
+    } catch (e) {
+      await fs.promises.rm(fullPath, { force: true });
+      throw e;
+    }
   },
 
   async readRange(key, start, end) {

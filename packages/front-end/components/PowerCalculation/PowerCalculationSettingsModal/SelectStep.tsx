@@ -287,6 +287,8 @@ export const SelectStep = ({
         });
         break;
       }
+      case undefined:
+        break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -314,6 +316,8 @@ export const SelectStep = ({
         return "Segment";
       case "manual":
         return "Manual entry";
+      case undefined:
+        return "";
     }
   };
 

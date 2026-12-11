@@ -35,7 +35,7 @@ const TagsInput: FC<{
 }> = ({
   onChange,
   value,
-  autoFocus = true,
+  autoFocus = false,
   label,
   closeMenuOnSelect = false,
   tagOptions,

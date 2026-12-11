@@ -4,8 +4,16 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
-import { getWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
-import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
+import {
+  expireDeadImportsAndCount,
+  getWarehouseImport,
+  runWarehouseImport,
+  startWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
+import {
+  QUEUED_WAREHOUSE_IMPORT_STALE_MS,
+  WAREHOUSE_IMPORT_STALE_MS,
+} from "back-end/src/models/SavedGroupWarehouseImportModel";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -69,6 +77,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
   );
 });
@@ -128,5 +137,165 @@ describe("getWarehouseImport", () => {
       expect.objectContaining({ importId: "sgwimp_1", uploadVersion: 3 }),
       "Warehouse import published a Saved Group version after it was no longer running",
     );
+  });
+});
+
+const insertImport = (
+  id: string,
+  savedGroupId: string,
+  runStarted: Date | null,
+  heartbeatAgeMs: number,
+) => {
+  const now = new Date();
+  return getCollection("savedgroupwarehouseimports").insertOne({
+    id,
+    organization: "org_1",
+    savedGroupId,
+    createdBy: "u_1",
+    source: {
+      type: "population",
+      populationId: "pop_1",
+      unit: "user_id",
+      dateRange: { predefined: "last30Days" },
+      dateStart: now.toISOString(),
+      dateEnd: now.toISOString(),
+      populationSnapshot: [],
+    },
+    stagingKey: `org_1/remote-saved-groups/${savedGroupId}/staging/${id}.csv`,
+    fileName: "Buyers.csv",
+    queries: [],
+    runStarted,
+    status: "running",
+    heartbeat: new Date(now.getTime() - heartbeatAgeMs),
+    error: null,
+    memberCount: null,
+    uploadVersion: null,
+    dateCreated: now,
+    dateUpdated: now,
+  });
+};
+
+describe("expireDeadImportsAndCount", () => {
+  it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {
+    const now = new Date();
+    // Its process died mid-run
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      now,
+      WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+    // No job ever picked it up
+    await insertImport(
+      "sgwimp_2",
+      "grp_2",
+      null,
+      QUEUED_WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+    // Still running
+    await insertImport("sgwimp_3", "grp_3", now, 0);
+    const context = makeContext();
+
+    expect(await expireDeadImportsAndCount(context)).toBe(1);
+
+    const statuses = await getCollection("savedgroupwarehouseimports")
+      .find({}, { sort: { id: 1 } })
+      .map((doc) => doc.status)
+      .toArray();
+    expect(statuses).toEqual(["error", "error", "running"]);
+    expect(deleteFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("runWarehouseImport", () => {
+  it("expires an import that waited in the queue past its limit, instead of running it", async () => {
+    await getCollection("organizations").insertOne({
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "admin@example.com",
+      url: "",
+      dateCreated: new Date(),
+      members: [{ id: "u_1", role: "admin" }],
+    });
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      null,
+      QUEUED_WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+
+    await runWarehouseImport("org_1", "sgwimp_1");
+
+    const record = await getCollection("savedgroupwarehouseimports").findOne({
+      id: "sgwimp_1",
+    });
+    expect(record).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import stopped before it finished. Start a new one.",
+      runStarted: null,
+    });
+    expect(deleteFile).toHaveBeenCalledWith(
+      "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+    );
+  });
+});
+
+describe("claimQueued", () => {
+  it("lets one job start a queued import, which then expires on the running limit", async () => {
+    const imports = makeContext().models.savedGroupWarehouseImports;
+    // Queued for longer than a running import's limit, but not a queued one's
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      null,
+      WAREHOUSE_IMPORT_STALE_MS * 2,
+    );
+
+    const claimed = await imports.claimQueued("sgwimp_1");
+    expect(claimed?.runStarted).toBeInstanceOf(Date);
+    expect(await imports.expireIfStale("sgwimp_1")).toBeNull();
+    // A second job for the same import
+    expect(await imports.claimQueued("sgwimp_1")).toBeNull();
+
+    // Its process dies before the query starts.
+    await getCollection("savedgroupwarehouseimports").updateOne(
+      { id: "sgwimp_1" },
+      {
+        $set: {
+          heartbeat: new Date(Date.now() - WAREHOUSE_IMPORT_STALE_MS - 1000),
+        },
+      },
+    );
+    expect(await imports.expireIfStale("sgwimp_1")).toMatchObject({
+      status: "error",
+    });
+  });
+});
+
+describe("startWarehouseImport", () => {
+  it("refuses a super admin who isn't a member, before queuing an import that couldn't run", async () => {
+    // Super admins can open organizations they aren't members of
+    const context = new ReqContextClass({
+      org: makeContext().org,
+      user: {
+        id: "u_2",
+        email: "support@example.com",
+        superAdmin: ["impersonate"],
+      },
+      auditUser: { id: "u_2", email: "support@example.com", name: "Support" },
+    });
+
+    await expect(
+      startWarehouseImport(context, "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow("Only members of this organization");
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
   });
 });

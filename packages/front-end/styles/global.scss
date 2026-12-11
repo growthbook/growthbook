@@ -675,12 +675,11 @@ pre {
   --page-content-max-width: none;
   .experiment-column,
   .details-column {
-    // Select menus match their field, as wide as it and no wider, so they
-    // don't run over the details panel or off the window (the app's menus
-    // otherwise size to their longest option, react-select.scss).
+    // Select menus fit their options, at least as wide as their field, and
+    // past it by no more than 20rem, so they stay off the window's edge.
     .gb-select__menu,
     .gb-multi-select__menu {
-      width: auto !important;
+      max-width: max(100%, 20rem);
     }
   }
   // The column beside the details panel carries the tabs' gutter
@@ -702,9 +701,9 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
-  // Experiment pages are the panel color (white, dark in dark mode) from top
-  // to bottom, so the header is too.
-  &:has(> .main:is(.experiment, .bandit, .holdout)),
+  // Experiment and metric pages are the panel color (white, dark in dark mode)
+  // from top to bottom, so the header is too.
+  &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
@@ -730,6 +729,8 @@ pre {
 .main.bandit,
 .main.holdout,
 .main.interleaving,
+.main.fact-metrics,
+.main.metric,
 .public.experiment,
 .public.bandit,
 .public.holdout {
@@ -1467,63 +1468,6 @@ main.main {
 .shiftdown-1 {
   position: relative;
   top: 1px;
-}
-.paged-modal-default {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0;
-  a {
-    color: var(--text-color-main);
-  }
-  .step {
-    white-space: nowrap;
-    width: 100%;
-
-    .step-number {
-      display: inline-block;
-      text-align: center;
-      margin: 0 4px;
-      background-color: rgba(colors.$highlight-purple, 0.15);
-      width: 24px;
-      height: 24px;
-      line-height: 24px;
-    }
-    &.active {
-      .step-number {
-        background-color: var(--step-color);
-        color: var(--text-color-on-bright);
-      }
-    }
-    &.completed {
-      .step-number {
-        background-color: var(--step-completed-background);
-        color: var(--step-completed-color);
-      }
-    }
-  }
-}
-@media only screen and (min-width: 502px) {
-  .paged-modal-default {
-    padding: 0 0;
-    flex-wrap: inherit;
-    .step {
-      &:not(:last-of-type)::after {
-        content: "";
-        display: inline-block;
-        width: 100%;
-        border-bottom: 1px dashed var(--step-color);
-        height: 1px;
-      }
-      &.completed:not(:last-of-type)::after {
-        border-bottom: 1px solid var(--step-color);
-      }
-      &:last-of-type {
-        width: auto !important;
-      }
-    }
-  }
 }
 .modal {
   label:not(.rt-Text) {
@@ -3917,12 +3861,6 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
-.ace_editor {
-  background-color: var(--color-background) !important;
-}
-.ace_editor .ace_gutter {
-  background: var(--color-panel-solid) !important;
-}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;
@@ -4229,5 +4167,21 @@ input:disabled {
 ::view-transition-new(*) {
   animation-duration: 150ms;
 }
+// A metric page section clips to its changing height, so its taller state
+// doesn't paint over the sections below while it grows.
+::view-transition-group(metric-section-details),
+::view-transition-group(metric-section-definition),
+::view-transition-group(metric-section-slices),
+::view-transition-group(metric-section-advanced) {
+  overflow: clip;
+}
 
 @import "../components/Layout/legacy/shell-globals";
+
+// The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
+::view-transition-group(dashboard-composer),
+::view-transition-old(dashboard-composer),
+::view-transition-new(dashboard-composer) {
+  animation-duration: 450ms;
+  animation-timing-function: ease-in-out;
+}

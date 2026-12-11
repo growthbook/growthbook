@@ -1,12 +1,12 @@
 import React from "react";
 import { useFormContext, UseFormReturn } from "react-hook-form";
 import {
-  DEFAULT_CONFIDENCE_LEVEL,
   DEFAULT_P_VALUE_THRESHOLD,
   DEFAULT_POST_STRATIFICATION_ENABLED,
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
+  NEW_ORG_DEFAULT_CONFIDENCE_LEVEL,
 } from "shared/constants";
 import { StatsEngine, PValueCorrection } from "shared/types/stats";
 import { MetricDefaults } from "shared/types/organization";
@@ -22,6 +22,7 @@ import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import { GBSequential } from "@/components/Icons";
 import {
   SettingsField,
@@ -29,8 +30,15 @@ import {
   SettingsSubheading,
   UnsavedMark,
 } from "@/components/GeneralSettings/SettingsGroup";
-import { getConfidenceLevelHighlight } from "./ChanceToWinThresholdField";
+import {
+  CHANCE_TO_WIN_THRESHOLD_TOOLTIP,
+  getConfidenceLevelHighlight,
+} from "./ChanceToWinThresholdField";
 import { getPValueThresholdHighlight } from "./PValueThresholdField";
+
+// Round to one decimal so values like 0.975 display as 97.5 (not 98).
+const NEW_ORG_DEFAULT_CONFIDENCE_PCT =
+  Math.round(NEW_ORG_DEFAULT_CONFIDENCE_LEVEL * 1000) / 10;
 
 interface FormValues {
   decisionFrameworkEnabled: boolean;
@@ -80,8 +88,10 @@ export default function StatsEngineSettings() {
 
   const sequentialEnabled = form.watch("sequentialTestingEnabled");
   const properPriors = form.watch("metricDefaults.priorSettings.proper");
-  const priorMean = form.watch("metricDefaults.priorSettings.mean");
-  const priorStdDev = form.watch("metricDefaults.priorSettings.stddev");
+  const priorMean = form.watch("metricDefaults.priorSettings.mean") ?? 0;
+  const priorStdDev =
+    form.watch("metricDefaults.priorSettings.stddev") ??
+    DEFAULT_PROPER_PRIOR_STDDEV;
 
   const highlight = (color: string) => ({
     borderColor: color,
@@ -120,8 +130,13 @@ export default function StatsEngineSettings() {
         <SettingsField
           name="confidenceLevel"
           htmlFor="settings-confidenceLevel"
-          label="Chance to win threshold"
-          help={`A variation is a winner above this probability. Default is ${Math.round(DEFAULT_CONFIDENCE_LEVEL * 100)}%.`}
+          label={
+            <LabelWithHelp
+              label="Chance to win threshold"
+              help={CHANCE_TO_WIN_THRESHOLD_TOOLTIP}
+            />
+          }
+          help={`A variation is a winner above this probability. Default for new organizations is ${NEW_ORG_DEFAULT_CONFIDENCE_PCT}%.`}
         >
           <Box width="150px">
             <Field
@@ -210,7 +225,7 @@ export default function StatsEngineSettings() {
                     {...form.register("metricDefaults.priorSettings.stddev", {
                       valueAsNumber: true,
                       validate: (v) => {
-                        return !(v <= 0);
+                        return !(v !== undefined && v <= 0);
                       },
                     })}
                   />
