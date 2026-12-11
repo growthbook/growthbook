@@ -3827,13 +3827,9 @@ export async function putRevisionComment(
     throw new NotFoundError("Could not find feature");
   }
 
-  // Editing a comment is commenting, judged by the same shared predicate as posting
-  // one — see the POST route above for why it is shared rather than restated.
-  if (
-    !canCommentOnRevisionEntity(context.permissions, "feature", null, {
-      project: feature.project,
-    })
-  ) {
+  // This edits the draft's own description, not a comment thread, so it takes
+  // draft authority like the title does.
+  if (!context.permissions.canEditFeatureDrafts(feature)) {
     context.permissions.throwPermissionError();
   }
 
