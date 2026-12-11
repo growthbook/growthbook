@@ -159,6 +159,27 @@ describe("features", () => {
     setGlobalCrypto(originalCrypto);
   });
 
+  it("reports ids named like Object.prototype members as unknown features", () => {
+    const growthbook = new GrowthBook({
+      user: { id: "1" },
+      features: { real: { defaultValue: 1 } },
+    });
+
+    for (const id of [
+      "constructor",
+      "toString",
+      "hasOwnProperty",
+      "__proto__",
+    ]) {
+      const res = growthbook.evalFeature(id);
+      expect(res.source).toEqual("unknownFeature");
+      expect(res.value).toEqual(null);
+    }
+    expect(growthbook.evalFeature("real").source).toEqual("defaultValue");
+
+    growthbook.destroy();
+  });
+
   it("can set features asynchronously", () => {
     const growthbook = new GrowthBook({
       attributes: {
