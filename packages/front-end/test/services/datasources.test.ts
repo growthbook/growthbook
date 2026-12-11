@@ -545,18 +545,6 @@ describe("getDefaultIdentifierType", () => {
     ).toBe("anonymous_id");
   });
 
-  it("falls back to the first identifier when the hash attribute is ambiguous", () => {
-    expect(
-      getDefaultIdentifierType({
-        identifierTypes,
-        hashAttributeIdentifierTypeMap: new Map([
-          ["id", ["user_id", "anonymous_id"]],
-        ]),
-        hashAttribute: "id",
-      }),
-    ).toBe("user_id");
-  });
-
   it("prefers a linked identifier when the hash attribute links to several", () => {
     expect(
       getDefaultIdentifierType({

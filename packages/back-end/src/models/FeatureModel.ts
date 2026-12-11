@@ -3510,11 +3510,6 @@ async function createRampSchedulesForRevision(
           environment: action.environment,
         });
 
-    const [targetRule] = resolveRampTargets(
-      { ruleId: action.ruleId, environment: action.environment ?? null },
-      result.rules ?? feature.rules ?? [],
-    );
-
     if (action.mode === "create") {
       if (!startActions.length) {
         throw new Error(
@@ -3540,6 +3535,11 @@ async function createRampSchedulesForRevision(
         );
         continue;
       }
+
+      const [targetRule] = resolveRampTargets(
+        { ruleId: action.ruleId, environment: action.environment ?? null },
+        result.rules ?? feature.rules ?? [],
+      );
 
       const created = await context.models.rampSchedules.create({
         name: action.name ?? defaultName,

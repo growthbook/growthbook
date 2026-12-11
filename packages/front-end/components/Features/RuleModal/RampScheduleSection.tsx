@@ -648,7 +648,7 @@ function normalizeStructural(
           ? ["exposureQueryId", "exposureQueryIdentifierType"]
           : []),
       ])
-    : rawMonitoringConfig;
+    : null;
   return JSON.stringify({
     steps,
     endPatch,
