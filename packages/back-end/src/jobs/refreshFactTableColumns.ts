@@ -32,7 +32,8 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
   const context = await getContextForAgendaJobByOrgId(organization);
 
   const factTable = await getFactTable(context, factTableId);
-  if (!factTable) return;
+  // An archived table may still have a refresh queued from before
+  if (!factTable || factTable.archived) return;
 
   const datasource = await getDataSourceById(context, factTable.datasource);
   if (!datasource) {
