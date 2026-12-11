@@ -54,6 +54,7 @@ export default function DeletePrerequisiteModal({
       open={true}
       close={close}
       cta="Delete"
+      ctaColor="red"
       submit={async () => {
         close();
         track("Delete Prerequisite", {
