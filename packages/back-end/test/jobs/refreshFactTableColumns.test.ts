@@ -143,6 +143,10 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
     await addRefreshFactTableColumnsJob(agenda);
   });
 
+  afterEach(async () => {
+    await mongoose.connection.db!.dropDatabase();
+  });
+
   it("spreads refreshes over the period, keeps sooner ones, and skips archived tables", async () => {
     await mongoose.connection
       .db!.collection("facttables")
@@ -175,6 +179,41 @@ describe("queueScheduledFactTableColumnsRefreshes", () => {
     const second = jobs.get("ftb_later").getTime();
     expect(second).toBeGreaterThan(first);
     expect(second - first).toBeLessThan(7 * DAY_MS);
+  });
+
+  it("recreates a refresh that was cleaned up after it ran", async () => {
+    await mongoose.connection
+      .db!.collection("facttables")
+      .insertOne(factTableFactory.build({ id: "ftb_ran" }));
+    await queueFactTableColumnsRefresh({
+      id: "ftb_ran",
+      organization: "org_1",
+    });
+    await agenda._collection.updateMany(
+      { name: "refreshFactTableColumns" },
+      { $set: { nextRunAt: null } },
+    );
+    // Old job cleanup deletes the finished job after the sweep has read it
+    const bulkWrite = agenda._collection.bulkWrite.bind(agenda._collection);
+    jest
+      .spyOn(agenda._collection, "bulkWrite")
+      .mockImplementationOnce(async (...args) => {
+        await agenda._collection.deleteMany({
+          name: "refreshFactTableColumns",
+        });
+        return bulkWrite(...args);
+      });
+    const before = Date.now();
+
+    await queueScheduledFactTableColumnsRefreshes();
+
+    const jobs = await agenda._collection
+      .find({ name: "refreshFactTableColumns" })
+      .toArray();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].data).toMatchObject({ scheduled: true });
+    expect(jobs[0].nextRunAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(jobs[0].nextRunAt.getTime()).toBeLessThanOrEqual(Date.now());
   });
 });
 

@@ -187,7 +187,7 @@ export async function queueFactTableColumnsRefresh(
 const PENDING_PROJECTION = { organization: 1, factTableId: 1, nextRunAt: 1 };
 type PendingRefresh = { _id: ObjectId; nextRunAt?: Date | null };
 
-// The write that schedules a refresh for runAt, given the table's refresh job
+// The writes that schedule a refresh for runAt, given the table's refresh job
 // as read. None when a refresh is already due sooner, such as after a SQL
 // edit; the update re-checks that, so one queued after the read is kept.
 function refreshAtWrite(
@@ -196,43 +196,42 @@ function refreshAtWrite(
   pending: PendingRefresh | null,
 ): AnyBulkWriteOperation[] {
   if (pending?.nextRunAt && pending.nextRunAt <= runAt) return [];
-  if (pending) {
-    // A refresh that already ran becomes the sweep's; one due later keeps
-    // whoever queued it
-    const ran = !pending.nextRunAt;
-    return [
-      {
-        updateOne: {
-          filter: {
-            _id: pending._id,
-            nextRunAt: ran ? null : { $gt: runAt },
-          },
-          update: {
-            $set: {
-              nextRunAt: runAt,
-              lastModifiedBy: agenda._name,
-              ...(ran && { "data.scheduled": true }),
-            },
-          },
-        },
-      },
-    ];
-  }
   // What agenda's unique save inserts; an insert only, so it never moves a
-  // refresh queued after the read
+  // refresh queued after the read. It also recreates a job that old job
+  // cleanup deleted after the read, which the update then misses.
   const props = createRefreshJob(factTable, runAt, true).toJSON();
   const unique = props.unique;
   delete props._id;
   delete props.unique;
   delete props.uniqueOpts;
+  const insert: AnyBulkWriteOperation = {
+    updateOne: {
+      filter: { name: JOB_NAME, ...unique },
+      update: { $setOnInsert: { ...props, lastModifiedBy: agenda._name } },
+      upsert: true,
+    },
+  };
+  if (!pending) return [insert];
+  // A refresh that already ran becomes the sweep's; one due later keeps
+  // whoever queued it
+  const ran = !pending.nextRunAt;
   return [
     {
       updateOne: {
-        filter: { name: JOB_NAME, ...unique },
-        update: { $setOnInsert: { ...props, lastModifiedBy: agenda._name } },
-        upsert: true,
+        filter: {
+          _id: pending._id,
+          nextRunAt: ran ? null : { $gt: runAt },
+        },
+        update: {
+          $set: {
+            nextRunAt: runAt,
+            lastModifiedBy: agenda._name,
+            ...(ran && { "data.scheduled": true }),
+          },
+        },
       },
     },
+    insert,
   ];
 }
 
