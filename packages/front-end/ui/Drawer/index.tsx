@@ -15,36 +15,33 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { PiX } from "react-icons/pi";
-import { v4 as uuidv4 } from "uuid";
-import track from "@/services/track";
-import ErrorDisplay from "@/ui/ErrorDisplay";
 import { TrackingEventModalProps } from "@/ui/Modal";
 import { focusFirstField } from "@/ui/Modal/Patterns/ModalStandard";
+import { useDialogTracking } from "@/ui/Modal/internal/useDialogTracking";
 import { Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
 // A panel that slides in from an edge of the screen. Built on Radix Dialog,
-// with the same composable primitives as Modal.
+// with the same tracking and focus behavior as Modal.
 
 export type Side = "right" | "left" | "top" | "bottom";
 
 export type Size = SharedSize<"sm" | "md" | "lg" | "xl"> | "full";
 
-// Width for left/right drawers, height for top/bottom. "full" fills the
-// viewport.
-const SIDE_SIZES: Record<Size, string> = {
+// "full" fills the viewport.
+const WIDTHS: Record<Size, string> = {
   sm: "400px",
   md: "560px",
   lg: "800px",
   xl: "1120px",
   full: "100vw",
 };
-const EDGE_SIZES: Record<Size, string> = {
+const HEIGHTS: Record<Size, string> = {
   sm: "25vh",
   md: "40vh",
   lg: "60vh",
@@ -53,27 +50,30 @@ const EDGE_SIZES: Record<Size, string> = {
 };
 
 function getDrawerSize(side: Side, size: Size): string {
-  return side === "left" || side === "right"
-    ? SIDE_SIZES[size]
-    : EDGE_SIZES[size];
+  return side === "left" || side === "right" ? WIDTHS[size] : HEIGHTS[size];
 }
 
-// setError shows an error at the top of Drawer.Body.
-type DrawerContextValue = {
-  error: string | null;
-  errorDetails: string | null;
-  setError: (error: string | null, details?: string | null) => void;
-  bodyRef: React.RefObject<HTMLDivElement>;
-};
+// Each rendered description registers its id, so the drawer is described by
+// exactly the descriptions on screen and Radix never points at a missing one.
+const DescriptionsContext = createContext<{
+  add: (id: string) => void;
+  remove: (id: string) => void;
+} | null>(null);
 
-const DrawerContext = createContext<DrawerContextValue | null>(null);
-
-export function useDrawerContext(): DrawerContextValue {
-  const ctx = useContext(DrawerContext);
-  if (!ctx) {
+function DescriptionText(
+  props: Omit<ComponentProps<typeof Dialog.Description>, "id">,
+) {
+  const descriptions = useContext(DescriptionsContext);
+  if (!descriptions) {
     throw new Error("Drawer primitives must be rendered inside <Drawer.Root>.");
   }
-  return ctx;
+  const id = useId();
+  const { add, remove } = descriptions;
+  useEffect(() => {
+    add(id);
+    return () => remove(id);
+  }, [add, remove, id]);
+  return <Dialog.Description {...props} id={id} />;
 }
 
 type RootProps = TrackingEventModalProps & {
@@ -85,7 +85,6 @@ type RootProps = TrackingEventModalProps & {
   size?: Size;
   /** Escape and a click outside close the drawer. */
   dismissible?: boolean;
-  hasDescription?: boolean;
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof Dialog.Content>["onOpenAutoFocus"];
   children: ReactNode;
@@ -97,73 +96,28 @@ function Root({
   side = "right",
   size = "md",
   dismissible = true,
-  hasDescription = true,
   onOpenAutoFocus,
   trackingEventModalType,
   trackingEventModalSource,
-  allowlistedTrackingEventProps = {},
+  allowlistedTrackingEventProps,
   children,
 }: RootProps) {
-  // A new tracking type while open is tracked as a new drawer, as in Modal.
-  const [tracked, setTracked] = useState(() => ({
-    type: trackingEventModalType,
-    uuid: uuidv4(),
-  }));
-  if (tracked.type !== trackingEventModalType) {
-    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
-  }
-  const drawerUuid = tracked.uuid;
-  const [error, setErrorMessage] = useState<string | null>(null);
-  const [errorDetails, setErrorDetails] = useState<string | null>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-
-  const setError = useCallback(
-    (message: string | null, details: string | null = null) => {
-      setErrorMessage(message);
-      setErrorDetails(details);
-    },
-    [],
-  );
-
-  const trackOpen = useCallback(() => {
-    if (trackingEventModalType === "") return;
-    track("modal-open", {
-      type: trackingEventModalType,
-      source: trackingEventModalSource,
-      eventGroupUuid: drawerUuid,
-      ...allowlistedTrackingEventProps,
-    });
-  }, [
+  useDialogTracking(open, {
     trackingEventModalType,
     trackingEventModalSource,
     allowlistedTrackingEventProps,
-    drawerUuid,
-  ]);
+  });
 
-  // Reported as a modal-open event, same as Modal.
-  const prevOpenRef = useRef(false);
-  const prevTypeRef = useRef(trackingEventModalType);
-  useEffect(() => {
-    const prevOpen = prevOpenRef.current;
-    const prevType = prevTypeRef.current;
-    prevOpenRef.current = open;
-    prevTypeRef.current = trackingEventModalType;
-
-    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
-      trackOpen();
-    } else if (!open && prevOpen) {
-      setError(null);
-    }
-  }, [open, trackingEventModalType, trackOpen, setError]);
-
-  const ctx = useMemo<DrawerContextValue>(
-    () => ({ error, errorDetails, setError, bodyRef }),
-    [error, errorDetails, setError],
+  const [descriptionIds, setDescriptionIds] = useState<string[]>([]);
+  const add = useCallback(
+    (id: string) => setDescriptionIds((ids) => [...ids, id]),
+    [],
   );
-
-  const ariaDescribedBy = hasDescription
-    ? {}
-    : { "aria-describedby": undefined };
+  const remove = useCallback(
+    (id: string) => setDescriptionIds((ids) => ids.filter((i) => i !== id)),
+    [],
+  );
+  const descriptions = useMemo(() => ({ add, remove }), [add, remove]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -172,7 +126,7 @@ function Root({
         // Sized by --drawer-size in the stylesheet, not Themes' 600px cap.
         maxWidth="none"
         style={{ "--drawer-size": getDrawerSize(side, size) } as CSSProperties}
-        {...ariaDescribedBy}
+        aria-describedby={descriptionIds.join(" ") || undefined}
         onOpenAutoFocus={onOpenAutoFocus ?? focusFirstField}
         onEscapeKeyDown={(e) => {
           if (!dismissible) e.preventDefault();
@@ -181,7 +135,9 @@ function Root({
           if (!dismissible) e.preventDefault();
         }}
       >
-        <DrawerContext.Provider value={ctx}>{children}</DrawerContext.Provider>
+        <DescriptionsContext.Provider value={descriptions}>
+          {children}
+        </DescriptionsContext.Provider>
       </Dialog.Content>
     </Dialog.Root>
   );
@@ -193,7 +149,7 @@ function Header({
   showCloseButton = true,
 }: {
   children: ReactNode;
-  /** A line under the title. Pair it with `hasDescription` on the Root. */
+  /** A line under the title. */
   description?: ReactNode;
   /** The corner close. Leave it off only when the footer has a way out. */
   showCloseButton?: boolean;
@@ -214,13 +170,9 @@ function Header({
           {children}
         </Flex>
         {description ? (
-          <Dialog.Description
-            size="1"
-            mt="1"
-            className={styles.headerDescription}
-          >
+          <DescriptionText size="1" mt="1" className={styles.headerDescription}>
             {description}
-          </Dialog.Description>
+          </DescriptionText>
         ) : null}
       </Box>
       {showCloseButton ? (
@@ -255,27 +207,22 @@ function Title({ children }: { children: ReactNode }) {
 function Description({ children }: { children: ReactNode }) {
   return (
     <Box flexShrink="0" px="6" mt="4">
-      <Dialog.Description size="2" className={styles.description}>
+      <DescriptionText size="2" className={styles.description}>
         {children}
-      </Dialog.Description>
+      </DescriptionText>
     </Box>
   );
 }
 
 function Body({ children }: { children: ReactNode }) {
-  const { bodyRef, error, errorDetails } = useDrawerContext();
   return (
     // Radix ScrollArea, as in Modal.Body; @/ui/ScrollArea adds edge fades.
     <ScrollArea
       type="auto"
-      ref={bodyRef}
       scrollbars="vertical"
       className={styles.bodyScrollArea}
     >
-      <Box className={styles.body}>
-        {error && <ErrorDisplay error={error} details={errorDetails} mb="5" />}
-        {children}
-      </Box>
+      <Box className={styles.body}>{children}</Box>
     </ScrollArea>
   );
 }
@@ -299,8 +246,6 @@ function Footer({
   );
 }
 
-const Close = Dialog.Close;
-
 const Drawer = {
   Root,
   Header,
@@ -308,7 +253,6 @@ const Drawer = {
   Description,
   Body,
   Footer,
-  Close,
 };
 
 export default Drawer;

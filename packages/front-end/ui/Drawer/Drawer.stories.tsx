@@ -1,6 +1,6 @@
 import { Flex } from "@radix-ui/themes";
-import { RefObject, useRef, useState } from "react";
-import Drawer, { Side, Size, useDrawerContext } from "@/ui/Drawer";
+import { useRef, useState } from "react";
+import Drawer, { Side, Size } from "@/ui/Drawer";
 import Button from "../Button";
 import Checkbox from "../Checkbox";
 import {
@@ -16,25 +16,6 @@ const SIZES: Size[] = ["sm", "md", "lg", "xl", "full"];
 const FOOTER_JUSTIFY = ["start", "center", "end", "between"] as const;
 type FooterJustify = (typeof FOOTER_JUSTIFY)[number];
 
-function FailingSave({
-  buttonRef,
-}: {
-  buttonRef: RefObject<HTMLButtonElement>;
-}) {
-  const { setError } = useDrawerContext();
-  return (
-    <Button
-      ref={buttonRef}
-      setError={setError}
-      onClick={async () => {
-        throw new Error("This is a test error");
-      }}
-    >
-      Save
-    </Button>
-  );
-}
-
 export default function DrawerStories() {
   const [open, setOpen] = useState(false);
   // Kept after closing so the drawer slides out the way it came in.
@@ -49,7 +30,6 @@ export default function DrawerStories() {
   const [headerMenu, setHeaderMenu] = useState(false);
   const [footerJustify, setFooterJustify] = useState<FooterJustify>("end");
   const saveRef = useRef<HTMLButtonElement>(null);
-  const hasDescription = headerDescription || standaloneDescription;
 
   return (
     <>
@@ -59,7 +39,6 @@ export default function DrawerStories() {
         side={side}
         size={size}
         dismissible={dismissible}
-        hasDescription={hasDescription}
         onOpenAutoFocus={
           focusSave
             ? (e) => {
@@ -112,13 +91,12 @@ export default function DrawerStories() {
           </Flex>
         </Drawer.Body>
         <Drawer.Footer justify={footerJustify}>
-          <Drawer.Close>
-            {/* @/ui Button prevents default, so Radix's close needs a handler. */}
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </Drawer.Close>
-          <FailingSave buttonRef={saveRef} />
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button ref={saveRef} onClick={() => setOpen(false)}>
+            Save
+          </Button>
         </Drawer.Footer>
       </Drawer.Root>
 
