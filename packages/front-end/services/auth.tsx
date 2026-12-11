@@ -61,6 +61,8 @@ export interface AuthContextValue {
     errorHandler?: ErrorHandler,
   ) => Promise<T>;
   fetchRaw: (url: string, options?: RequestInit) => Promise<Response>;
+  // Re-read the session token; `force` asks the identity provider for a new one
+  refreshSession: (force?: boolean) => Promise<void>;
   // Show the global "Save anyway?" dialog; resolves true if the user proceeds.
   confirmIgnoreWarnings: (warnings: string[]) => Promise<boolean>;
   ssoConnectionId: string;
@@ -88,6 +90,9 @@ export const AuthContext = React.createContext<AuthContextValue>({
     return x;
   },
   fetchRaw: async () => new Response(),
+  refreshSession: async () => {
+    /* do nothing  */
+  },
   confirmIgnoreWarnings: async () => false,
   ssoConnectionId: "",
   orgId: null,
@@ -101,7 +106,7 @@ const passthroughQueryParams = ["hypgen", "hypothesis"];
 let _currentRefreshOperation: null | Promise<
   UnauthenticatedResponse | IdTokenResponse | { error: Error }
 > = null;
-async function refreshToken() {
+async function refreshToken(force = false) {
   if (!_currentRefreshOperation) {
     let url = getApiHost() + "/auth/refresh";
 
@@ -122,6 +127,11 @@ async function refreshToken() {
         url += `${url.indexOf("?") > -1 ? "&" : "?"}${k}=${v}`;
       }
     });
+
+    // Ask for a new token even if the current one hasn't expired
+    if (force) {
+      url += `${url.indexOf("?") > -1 ? "&" : "?"}force=1`;
+    }
 
     _currentRefreshOperation = fetch(url, {
       method: "POST",
@@ -318,7 +328,23 @@ export const AuthProvider: React.FC<{
         setInitialPlanFromUrl(plan);
       }
     }
-    const resp = await refreshToken();
+    // The verification email links back here with these parameters
+    const params =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const emailVerified = !!params?.has("emailVerified");
+    const verifiedEmail = params?.get("email");
+    if (emailVerified && verifiedEmail && isCloud()) {
+      // This browser may have no session, so tell the user's other sessions
+      // to fetch a new token
+      await fetch(getApiHost() + "/auth/email-verified", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: verifiedEmail }),
+      }).catch(() => undefined);
+    }
+    const resp = await refreshToken(emailVerified);
     if ("token" in resp) {
       // Let the marketing site and docs know this browser uses the app
       recordLastActive();
@@ -542,6 +568,17 @@ export const AuthProvider: React.FC<{
 
       let responseData = await _makeApiCall(url, token, options);
 
+      // The API rejects an unverified token once the user has verified their
+      // email (in another tab or on another device). A current one fixes it.
+      // Concurrent calls share one refresh; each retries once.
+      if (responseData.status === 406) {
+        const resp = await refreshToken(true).catch(() => null);
+        if (resp && "token" in resp && resp.token !== token) {
+          setToken(resp.token);
+          responseData = await _makeApiCall(url, resp.token, options);
+        }
+      }
+
       if (responseData.status && responseData.status >= 400) {
         // Id token expired, try silently refreshing and doing the API call again
         if (responseData.message === "jwt expired") {
@@ -601,6 +638,13 @@ export const AuthProvider: React.FC<{
     },
     [token, _makeApiCall, confirmIgnoreWarnings],
   );
+
+  const refreshSession = useCallback(async (force = false) => {
+    const resp = await refreshToken(force);
+    if ("token" in resp) {
+      setToken(resp.token);
+    }
+  }, []);
 
   const wrappedSetOrganizations = useCallback(
     (orgs: UserOrganizations, superAdmin: boolean) => {
@@ -706,6 +750,7 @@ export const AuthProvider: React.FC<{
         },
         apiCall,
         fetchRaw,
+        refreshSession,
         confirmIgnoreWarnings,
         ssoConnectionId,
         orgId,

@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { z } from "zod";
 import { UserInterface } from "shared/types/user";
 import {
   createForgotPasswordToken,
@@ -22,6 +23,7 @@ import {
   RefreshTokenCookie,
   SSOConnectionIdCookie,
   isIdTokenExpired,
+  isIdTokenUnverified,
   setIdTokenCookie,
 } from "back-end/src/util/cookie";
 import {
@@ -38,6 +40,7 @@ import {
   createUser,
   getUserByEmail,
   getUserById,
+  requestVerifyEmailRecheck,
 } from "back-end/src/models/UserModel";
 import { AuthRefreshModel } from "back-end/src/models/AuthRefreshModel";
 import { RetriableAuthError } from "back-end/src/services/auth/authChecks";
@@ -57,19 +60,39 @@ function getSsoConnectionIdForResponse(req: Request) {
   return SSOConnectionIdCookie.getValue(req) || undefined;
 }
 
+// The verification email's link lands here, possibly on a device with no
+// session, so the caller is unknown and the email is only a hint.
+export async function postEmailVerified(req: Request, res: Response) {
+  const email = z.string().email().safeParse(req.body?.email);
+  if (IS_CLOUD && email.success) {
+    await requestVerifyEmailRecheck(email.data);
+  }
+  // Same answer either way, so this can't be used to look up accounts
+  return res.json({ status: 200 });
+}
+
 export async function postRefresh(req: Request, res: Response) {
   // First try getting the idToken from cookies. If the cookie has outlived
   // the JWT (e.g. provider access_token TTL > id_token TTL), drop it and
   // fall through to the refresh-token flow so the session self-heals.
   const idToken = IdTokenCookie.getValue(req);
-  if (idToken && !isIdTokenExpired(idToken)) {
+  // A token issued before the user verified their email still says unverified,
+  // so the app can ask for a new one. Verified tokens are never re-fetched.
+  const force = !!req.query.force && isIdTokenUnverified(idToken);
+  if (force) {
+    // A forced refresh must stay on the session's own connection, so a crafted
+    // link can't send the refresh token to another one
+    delete req.query.ssoId;
+    delete req.headers["x-sso-connection-id"];
+  }
+  if (idToken && !isIdTokenExpired(idToken) && !force) {
     return res.json({
       status: 200,
       token: idToken,
       ssoConnectionId: getSsoConnectionIdForResponse(req),
     });
   }
-  if (idToken) {
+  if (idToken && !force) {
     IdTokenCookie.setValue("", req, res);
   }
 
@@ -104,6 +127,14 @@ export async function postRefresh(req: Request, res: Response) {
       ssoConnectionId: getSsoConnectionIdForResponse(req),
     });
   } catch (e) {
+    // A failed forced refresh keeps the session it already had
+    if (force && !isIdTokenExpired(idToken)) {
+      return res.json({
+        status: 200,
+        token: idToken,
+        ssoConnectionId: getSsoConnectionIdForResponse(req),
+      });
+    }
     // Could not refresh
     const data = await auth.getUnauthenticatedResponse(req, res);
     return res.json({

@@ -1,6 +1,7 @@
 import { FC, ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import { VerifyEmailBannerContainer } from "@/components/VerifyEmailBanner/VerifyEmailBanner";
 import { useAuth, safeLogout, switchToSSO } from "@/services/auth";
 import WatchProvider from "@/services/WatchProvider";
 import { UserContextProvider, useUser } from "@/services/UserContext";
@@ -114,7 +115,15 @@ const InitialPlanGate: FC<{ children: ReactNode }> = ({ children }) => {
     isCloud() &&
     !hasExistingPaidPlan;
 
-  if (showSelectPlanFlow) return <SelectInitialPlan />;
+  if (showSelectPlanFlow) {
+    return (
+      <>
+        {/* The app shell, and its copy of this banner, isn't rendered here */}
+        <VerifyEmailBannerContainer />
+        <SelectInitialPlan />
+      </>
+    );
+  }
   return <>{children}</>;
 };
 

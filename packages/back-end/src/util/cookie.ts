@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
@@ -86,6 +87,17 @@ function getJwtExpMs(idToken: string): number | null {
     // fall through
   }
   return null;
+}
+
+export function isIdTokenUnverified(idToken: string): boolean {
+  try {
+    const decoded = z
+      .object({ email_verified: z.boolean() })
+      .safeParse(jwt.decode(idToken));
+    return decoded.success && !decoded.data.email_verified;
+  } catch {
+    return false;
+  }
 }
 
 // Set the AUTH_ID_TOKEN cookie that expires based on the JWT's `exp` claim
