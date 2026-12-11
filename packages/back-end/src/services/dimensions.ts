@@ -1002,8 +1002,10 @@ export async function planDimensionConfig(
       datasource.settings,
       exposureDimensionSettings,
     ));
+    // Confirming freezes the flags of every query, even when no flag changes
     if (
-      changes.length &&
+      (changes.length ||
+        !datasource.settings.exposureDimensionSettingsConfirmed) &&
       !context.permissions.canUpdateDataSourceSettings(datasource)
     ) {
       forbidden = true;
@@ -1759,10 +1761,31 @@ export async function writeDimensionSettings(
   }
 }
 
+const pendingDimensionValuesApplies = new Map<string, Promise<void>>();
+
 // Saves a refresh started with applyWhenFinished to its query's Top Values
 // columns. It runs once the refresh has finished, so nothing is left to tell
-// the caller that it couldn't save.
+// the caller that it couldn't save. Each save writes the whole settings it
+// read, so refreshes finishing together on one Data Source save in turn.
 export async function applyFinishedDimensionValuesRun(
+  context: ReqContext,
+  run: DimensionSlicesInterface,
+): Promise<void> {
+  const key = `${run.organization}/${run.datasource}`;
+  const current = (pendingDimensionValuesApplies.get(key) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => saveFinishedDimensionValuesRun(context, run));
+  pendingDimensionValuesApplies.set(key, current);
+  try {
+    await current;
+  } finally {
+    if (pendingDimensionValuesApplies.get(key) === current) {
+      pendingDimensionValuesApplies.delete(key);
+    }
+  }
+}
+
+async function saveFinishedDimensionValuesRun(
   context: ReqContext,
   run: DimensionSlicesInterface,
 ): Promise<void> {

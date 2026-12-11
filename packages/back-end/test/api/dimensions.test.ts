@@ -615,6 +615,38 @@ describe("Data Source dimension settings REST endpoints", () => {
     ).toEqual(["US", "CA"]);
   });
 
+  it("saves refreshes that finish together on one Data Source", async () => {
+    const context = contextFor("u_admin");
+    await mongoose.connection.db!.collection("datasources").updateOne(
+      { id: "ds_shared" },
+      {
+        $push: { "settings.queries.exposure": { ...query, id: "eq_other" } },
+      },
+    );
+    await insertRuns([
+      { id: "dimslice_done", runStarted: "2026-12-01", error: "" },
+    ]);
+    const done = await getDimensionSlicesById(org.id, "dimslice_done");
+    await mongoose.connection.db!.collection("dimensionslices").insertOne({
+      ...done,
+      id: "dimslice_other",
+      exposureQueryId: "eq_other",
+    });
+    const other = await getDimensionSlicesById(org.id, "dimslice_other");
+
+    await Promise.all([
+      applyFinishedDimensionValuesRun(context, done!),
+      applyFinishedDimensionValuesRun(context, other!),
+    ]);
+
+    const saved = await storedSettings();
+    expect(
+      saved?.queries.exposure.map(
+        (q: { dimensionSlicesId?: string }) => q.dimensionSlicesId,
+      ),
+    ).toEqual(["dimslice_done", "dimslice_other"]);
+  });
+
   it("derives a column's first values before confirming other flags", async () => {
     contextFor("u_admin");
 
@@ -771,6 +803,28 @@ describe("Data Source dimension settings REST endpoints", () => {
         .db!.collection("dimensionslices")
         .countDocuments({ datasource: "ds_shared" }),
     ).toBe(0);
+  });
+
+  it("needs data source settings access to confirm settings", async () => {
+    contextFor("u_prj_a");
+    // country is already derived on, so only its values change
+    const res = await api.post(settingsPath, {
+      dimensions: [
+        {
+          type: "column",
+          column: "country",
+          precompute: true,
+          assignmentQueries: [
+            { id: "eq_users", valuesSource: "custom", values: ["US", "GB"] },
+          ],
+        },
+      ],
+    });
+
+    expect(res.status).toBe(403);
+    expect(
+      (await storedSettings())?.exposureDimensionSettingsConfirmed,
+    ).toBeUndefined();
   });
 
   it("refuses changes the caller can't edit", async () => {
