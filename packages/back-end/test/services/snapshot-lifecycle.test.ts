@@ -923,6 +923,44 @@ describe("snapshot lifecycle", () => {
         );
       });
 
+      it.each([
+        [
+          "plans pre-computed exposure dimensions beside the queued unit dimensions",
+          {},
+          ["precomputed:country", "precomputed:browser", "dim_a", "dim_b"],
+        ],
+        [
+          "leaves out a cluster experiment's exposure dimensions, which the main snapshot does not analyze",
+          { isClusterExperiment: true, clusterSubUnitIdentifier: "user_id" },
+          ["dim_a", "dim_b"],
+        ],
+      ])("%s", async (_label, settings, planned) => {
+        const context = makeContext();
+        const plan = makePlan({
+          runnerKind: "incremental-update",
+          snapshot: {
+            settings: {
+              dimensions: [
+                { id: "precomputed:country" },
+                { id: "precomputed:browser" },
+              ],
+              ...settings,
+            } as unknown as ExperimentSnapshotSettings,
+          },
+          ...makeQueued(),
+        });
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        expect(context.models.dimensionFindings.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            dimensions: Object.fromEntries(
+              planned.map((id) => [id, getPendingDimensionFindingsEntry()]),
+            ),
+          }),
+        );
+      });
+
       it("refuses a run of a breakdown that is already queued", async () => {
         const context = makeContext();
         findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");

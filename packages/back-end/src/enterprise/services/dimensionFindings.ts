@@ -9,8 +9,10 @@ import {
 } from "shared/enterprise";
 import {
   ExperimentMetricInterface,
+  isIsolatedDimension,
   quantileMetricType,
 } from "shared/experiments";
+import { PRECOMPUTED_DIMENSION_PREFIX } from "shared/constants";
 import { getSnapshotAnalysis } from "shared/util";
 import { ExperimentReportResultDimension } from "shared/types/report";
 import { DifferenceType } from "shared/types/stats";
@@ -119,6 +121,22 @@ function getDimensionFindingsTarget(
   if (!dimensionId || !isSafeDimensionFindingsKey(dimensionId)) return null;
 
   return { sourceSnapshotId, dimensionId };
+}
+
+// The pre-computed exposure dimensions, which no breakdown snapshot computes:
+// their findings come from the main snapshot's own analyses. A cluster
+// experiment's are isolated at the sub-unit level and left out. Only planned
+// for an update that has a DAG, whose cleanup node completes the findings.
+export function getExposureDimensionIdsForFindings(
+  settings: ExperimentSnapshotSettings,
+): string[] {
+  return (settings.dimensions ?? [])
+    .map(({ id }) => id)
+    .filter(
+      (id) =>
+        id.startsWith(PRECOMPUTED_DIMENSION_PREFIX) &&
+        !isIsolatedDimension(settings, id),
+    );
 }
 
 export type PlannedDimensionFindings = Pick<
@@ -393,4 +411,75 @@ export async function markDimensionFindingsFailedForBreakdown({
     target.dimensionId,
     { breakdownSnapshotId: snapshot.id, error },
   );
+}
+
+/**
+ * Stores and publishes what one pre-computed exposure dimension found, from
+ * its relative analysis on the main snapshot. No breakdown snapshot computes
+ * it, so there is no claim to wait for and the main snapshot's ID stands in
+ * for the breakdown's. An entry this never writes stays pending, which a
+ * completed document reports as skipped.
+ */
+export async function publishDimensionFindingsForExposureDimension({
+  context,
+  snapshot,
+  dimensionId,
+  results,
+  overall,
+  metricMap,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+  dimensionId: string;
+  results: ExperimentReportResultDimension[];
+  overall: ExperimentReportResultDimension;
+  metricMap: Map<string, ExperimentMetricInterface>;
+}): Promise<void> {
+  // A unit dimension's entry belongs to its breakdown
+  if (!dimensionId.startsWith(PRECOMPUTED_DIMENSION_PREFIX)) return;
+  if (!context.hasPremiumFeature("dimension-findings")) return;
+
+  const doc = await context.models.dimensionFindings.getBySnapshotId(
+    snapshot.id,
+  );
+  if (doc?.dimensions[dimensionId]?.status !== "pending") return;
+
+  try {
+    const { testsRun, testsByMetric, findings } = getDimensionFindingRows(
+      getDimensionFindingRowsArgs({
+        differenceType: "relative",
+        results,
+        overall,
+        settings: snapshot.settings,
+        metricMap,
+        metricDefaults: getMetricDefaultsForOrg(context),
+        srmThreshold: getHealthSettings(context.org.settings).srmThreshold,
+        fdrSome: doc.settings.fdrSome,
+      }),
+    );
+
+    await context.models.dimensionFindings.prepareDimensionFindingsEntry(
+      snapshot.id,
+      dimensionId,
+      { snapshotId: snapshot.id, testsRun, testsByMetric, findings },
+    );
+    await context.models.dimensionFindings.promoteDimensionFindingsEntry(
+      snapshot.id,
+      dimensionId,
+      snapshot.id,
+    );
+  } catch (e) {
+    logger.error(
+      { err: e, snapshotId: snapshot.id, dimensionId },
+      "Failed to compute dimension findings",
+    );
+    await context.models.dimensionFindings.markDimensionFindingsFailed(
+      snapshot.id,
+      dimensionId,
+      {
+        breakdownSnapshotId: snapshot.id,
+        error: "The dimension findings could not be computed",
+      },
+    );
+  }
 }

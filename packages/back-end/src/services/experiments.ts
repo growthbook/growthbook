@@ -276,6 +276,7 @@ import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
 import {
   createDimensionFindingsForUpdate,
+  getExposureDimensionIdsForFindings,
   planDimensionFindingsForUpdate,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
@@ -2696,7 +2697,10 @@ async function createQueuedSnapshots({
     context,
     experimentId: plan.main.snapshot.experiment,
     snapshot: plan.main.snapshot,
-    dimensionIds: plan.queuedBreakdowns.map(({ dimension }) => dimension),
+    dimensionIds: [
+      ...getExposureDimensionIdsForFindings(plan.main.snapshot.settings),
+      ...plan.queuedBreakdowns.map(({ dimension }) => dimension),
+    ],
   });
   const nodes: DagNode[] = [...plan.dag.nodes];
   if (findings) {
