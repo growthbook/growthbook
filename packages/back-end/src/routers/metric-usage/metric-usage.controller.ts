@@ -3,7 +3,7 @@ import { MetricUsageSummary } from "shared/types/metric";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getExperimentMetricRefs } from "back-end/src/models/ExperimentModel";
-import { getMetricUsageFromExperiments } from "back-end/src/services/experiments";
+import { getMetricUsageFromExperiments } from "back-end/src/services/metricUsage";
 
 // Usage of every metric referenced by an experiment the viewer can read.
 // Unused metrics are omitted.

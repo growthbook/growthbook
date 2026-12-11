@@ -51,7 +51,6 @@ import {
   assertValidExperimentPhases,
   assertValidReleasedVariationId,
   determineNextDate,
-  ExperimentMetricRefs,
   toExperimentApiInterface,
 } from "back-end/src/services/experiments";
 import { getOwnerEmail } from "back-end/src/services/owner";
@@ -713,6 +712,20 @@ export async function getAllExperimentListKeys(
     context.permissions.canReadSingleProjectResource(exp.project),
   );
 }
+
+// The stored metric fields, read without `upgradeExperimentDoc`, so the legacy
+// `metrics`/`guardrails` fields may still be set.
+export type ExperimentMetricRefs = Pick<
+  LegacyExperimentInterface,
+  | "id"
+  | "goalMetrics"
+  | "secondaryMetrics"
+  | "guardrailMetrics"
+  | "metrics"
+  | "guardrails"
+  | "activationMetric"
+  | "lastSnapshotAttempt"
+>;
 
 // Metric references of every readable, non-archived experiment, for counting
 // metric usage. Skips `upgradeExperimentDoc`, so legacy `metrics`/`guardrails`
