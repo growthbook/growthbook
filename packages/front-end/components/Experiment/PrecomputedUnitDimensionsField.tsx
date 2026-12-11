@@ -1,5 +1,6 @@
 import { Flex } from "@radix-ui/themes";
 import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import isEqual from "lodash/isEqual";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Checkbox from "@/ui/Checkbox";
@@ -62,10 +63,14 @@ export default function PrecomputedUnitDimensionsField({
   );
 
   if (!canSetDatasourceDimensions) {
-    // An empty list falls back to the Data Source, as for experiments saved
-    // before the override existed.
+    // With no checkbox, any list other than the Data Source's is an override,
+    // an empty one included.
+    const datasourceIds = datasourceDimensions.map((d) => d.id);
     return picker((value) => ({
-      overridePrecomputedUnitDimensions: value.length > 0,
+      overridePrecomputedUnitDimensions: !isEqual(
+        [...value].sort(),
+        [...datasourceIds].sort(),
+      ),
       precomputedUnitDimensionIds: value,
     }));
   }
