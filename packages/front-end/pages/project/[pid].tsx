@@ -47,7 +47,6 @@ import CopyableCode from "@/components/Settings/CopyableCode";
 import ChanceToWinThresholdField from "@/components/GeneralSettings/ExperimentSettings/ChanceToWinThresholdField";
 import PValueThresholdField from "@/components/GeneralSettings/ExperimentSettings/PValueThresholdField";
 import Callout from "@/ui/Callout";
-import ProjectDefaultDashboardSection from "@/components/Projects/ProjectDefaultDashboardSection";
 import TruncatedText from "@/ui/TruncatedText";
 
 // An ID row item, free to shrink: its value gives way, not its label.
@@ -500,21 +499,6 @@ const ProjectPage: FC = () => {
                     Save
                   </RadixButton>
                 </Flex>
-                {/* Below the Save row because it saves on change, not on Save. */}
-                {/* Without the plan, the section stays while a default is
-                    stored, so it can still be cleared. */}
-                {(hasCommercialFeature("product-analytics-dashboards") ||
-                  p?.defaultDashboardId) && (
-                  <Box mt="5">
-                    <ProjectDefaultDashboardSection
-                      projectId={pid}
-                      defaultDashboardId={p?.defaultDashboardId}
-                      canChoose={hasCommercialFeature(
-                        "product-analytics-dashboards",
-                      )}
-                    />
-                  </Box>
-                )}
               </TabsContent>
               <TabsContent value="approvals">
                 <ProjectApprovalSettings project={pid} projectName={p.name} />

@@ -125,18 +125,18 @@ export default function ProductAnalyticsExplorerSideBarWrapper({
       shouldInvalidateResults ||
       linkedMetricChanged
     ) {
-      const tilesHeight = block.layout
-        ? getBigNumberTilesHeightAfterEdit(
-            block.config,
-            nextConfig,
-            block.layout,
-          )
-        : null;
+      let tilesLayout: typeof block.layout;
+      if (block.layout) {
+        const h = getBigNumberTilesHeightAfterEdit(
+          block.config,
+          nextConfig,
+          block.layout,
+        );
+        if (h !== null) tilesLayout = { ...block.layout, h };
+      }
       setBlock({
         ...block,
-        ...(block.layout && tilesHeight !== null
-          ? { layout: { ...block.layout, h: tilesHeight } }
-          : {}),
+        ...(tilesLayout ? { layout: tilesLayout } : {}),
         config: nextConfig,
         comparison: nextComparison,
         // Only invalidate the cached analysis when the change requires new data
