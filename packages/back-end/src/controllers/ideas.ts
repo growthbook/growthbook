@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { FilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { IdeaInterface } from "shared/types/idea";
 import { Vote } from "shared/types/vote";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -331,7 +331,7 @@ export async function getRecentIdeas(
   if (intNum > 100) intNum = 100;
 
   try {
-    const query: FilterQuery<IdeaDocument> = {
+    const query: QueryFilter<IdeaDocument> = {
       organization: org.id,
     };
     if (typeof req.query.project === "string" && req.query.project) {

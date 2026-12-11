@@ -1,11 +1,11 @@
 import uniqid from "uniqid";
-import { FilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { IdeaInterface } from "shared/types/idea";
 import { IdeaDocument, IdeaModel } from "back-end/src/models/IdeasModel";
 import { addTags } from "back-end/src/models/TagModel";
 
 export function getIdeasByOrganization(organization: string, project?: string) {
-  const query: FilterQuery<IdeaDocument> = {
+  const query: QueryFilter<IdeaDocument> = {
     organization,
   };
 
@@ -16,7 +16,7 @@ export function getIdeasByOrganization(organization: string, project?: string) {
   return IdeaModel.find(query);
 }
 
-export function getIdeasByQuery(query: FilterQuery<IdeaDocument>) {
+export function getIdeasByQuery(query: QueryFilter<IdeaDocument>) {
   return IdeaModel.find(query);
 }
 

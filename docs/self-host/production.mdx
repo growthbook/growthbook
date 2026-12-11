@@ -114,6 +114,8 @@ The "Jobs Server" `/stats` endpoint has no built-in authentication, so it should
 
 All application state is stored in MongoDB. A small GrowthBook deployment can run with shared CPU/RAM and under 512MB of storage. A very large deployment with 1,000 feature flags and experiments will take up around 5GB of storage and require at least 2GB of RAM and 2vCPUs.
 
+GrowthBook requires MongoDB 4.4 or later. A MongoDB-compatible service must report compatibility with MongoDB 4.4 or later; for AWS DocumentDB, use version 5.0 or later. GrowthBook won't start against an older server and logs the version it found.
+
 The easiest option in production is to use a managed service:
 
 - [MongoDB Atlas](https://www.mongodb.com/) (recommended)

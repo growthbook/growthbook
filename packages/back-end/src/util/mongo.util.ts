@@ -5,6 +5,7 @@ import type {
   Document,
   Collection,
   IndexSpecification,
+  UpdateFilter,
 } from "mongodb";
 import type { Document as MongooseDocument } from "mongoose";
 import mongoose from "mongoose";
@@ -18,7 +19,7 @@ import { promiseAllChunks } from "./promise";
  *  - v3 fields: https://mongodb.github.io/node-mongodb-native/3.7/reference/connecting/connection-settings/
  *  - v4 fields: https://mongodb.github.io/node-mongodb-native/4.16/interfaces/MongoClientOptions.html
  *
- * @return ResultDeprecatedKeysMigrationV3to4
+ * @return ResultDeprecatedKeysMigration
  *
  * Unsupported deprecated fields that do not have 1-to-1 mappings.
  * Some fields no longer exist, while others are marked as deprecated in v4, which means they *could* be removed in the future.
@@ -37,13 +38,17 @@ import { promiseAllChunks } from "./promise";
  *  - domainsEnabled: is no longer documented
  *  - bufferMaxEntries: is no longer documented
  *  - promiseLibrary: still exists but is marked as deprecated.
- *  - loggerLevel: still exists but is marked as deprecated.
- *  - logger: still exists but is marked as deprecated.
+ *
+ * Drivers 6 and 7 reject URIs that driver 4 accepted: the ssl* aliases, the legacy logger options,
+ * some no-ops, and boolean values other than an exact `true`/`false`. Option names match in any case,
+ * as the driver reads them. The ssl* options map to their tls* names. Separate sslCert and sslKey files
+ * come back as `tlsFiles` for the caller to pass as connect options, since tlsCertificateKeyFile takes
+ * one PEM holding both.
  */
-export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
+export const getConnectionStringWithDeprecatedKeysMigrated = (
   uri: string,
-): ResultDeprecatedKeysMigrationV3to4 => {
-  const unsupportedV3FieldsInV4 = [
+): ResultDeprecatedKeysMigration => {
+  const unsupportedKeys = [
     "autoReconnect",
     "reconnectTries",
     "reconnectInterval",
@@ -71,30 +76,143 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
     j: "journal",
 
     appname: "appName",
+
+    // Removed in driver 6
+    sslCA: "tlsCAFile",
+    sslCRL: "tlsCRLFile",
+    sslPass: "tlsCertificateKeyFilePassword",
+    sslCert: "tlsCertificateKeyFile",
+    tlsCertificateFile: "tlsCertificateKeyFile",
   };
+  // Driver 4 accepted these; drivers 6 and 7 reject them. Losing them only drops legacy logging.
+  const removedKeys = [
+    "keepAlive",
+    "useNewUrlParser",
+    "useUnifiedTopology",
+    "loggerLevel",
+    "logger",
+  ];
+  // Options driver 4 parsed as booleans, accepting t/1/y/yes and f/0/n/no/-1 in any case
+  const booleanKeys = [
+    "ssl",
+    "tls",
+    "tlsInsecure",
+    "tlsAllowInvalidCertificates",
+    "tlsAllowInvalidHostnames",
+    "sslValidate",
+    "retryWrites",
+    "retryReads",
+    "directConnection",
+    "loadBalanced",
+    "journal",
+    "j",
+    "fsync",
+    "monitorCommands",
+    "noDelay",
+    "bsonRegExp",
+    "checkKeys",
+    "enableUtf8Validation",
+    "forceServerObjectId",
+    "ignoreUndefined",
+    "promoteBuffers",
+    "promoteLongs",
+    "promoteValues",
+    "raw",
+    "serializeFunctions",
+  ];
+  const truths = new Set(["true", "t", "1", "y", "yes"]);
+  const falsehoods = new Set(["false", "f", "0", "n", "no", "-1"]);
 
   try {
     const remapped: string[] = [];
+    const dropped: string[] = [];
     const [originalUrl, queryString] = uri.split("?");
 
     const searchParams = new URLSearchParams(queryString);
+    // The key as written in the URI, matched case-insensitively like the driver does
+    const keyOf = (name: string) =>
+      [...searchParams.keys()].find(
+        (k) => k.toLowerCase() === name.toLowerCase(),
+      );
+    const get = (name: string) => {
+      const key = keyOf(name);
+      return key === undefined ? null : searchParams.get(key);
+    };
+    const remove = (name: string) => {
+      const key = keyOf(name);
+      if (key !== undefined) searchParams.delete(key);
+    };
+
+    booleanKeys.forEach((name) => {
+      const key = keyOf(name);
+      const value = key === undefined ? null : searchParams.get(key);
+      if (key === undefined || value === null) return;
+      const lower = value.toLowerCase();
+      const normalized = truths.has(lower)
+        ? "true"
+        : falsehoods.has(lower)
+          ? "false"
+          : value;
+      if (normalized !== value) searchParams.set(key, normalized);
+    });
+
+    let tlsFiles: ResultDeprecatedKeysMigration["tlsFiles"];
+    const sslKey = get("sslKey");
+    const key = sslKey ?? get("tlsCertificateKeyFile");
+    const cert = get("sslCert") ?? get("tlsCertificateFile");
+    if (key && cert && cert !== key) {
+      const passphrase = get("sslPass") ?? get("tlsCertificateKeyFilePassword");
+      tlsFiles = { cert, key, ...(passphrase ? { passphrase } : {}) };
+      [
+        "sslCert",
+        "tlsCertificateFile",
+        "sslKey",
+        "tlsCertificateKeyFile",
+        "sslPass",
+        "tlsCertificateKeyFilePassword",
+      ].forEach((name) => {
+        if (keyOf(name) !== undefined) remapped.push(name);
+        remove(name);
+      });
+    } else if (sslKey) {
+      remapped.push("sslKey");
+      searchParams.set("tlsCertificateKeyFile", sslKey);
+      remove("sslKey");
+    }
+
+    // Inverted: sslValidate=false means don't validate. tlsInsecure already implies it, and the driver rejects both together.
+    const sslValidate = get("sslValidate");
+    if (sslValidate) {
+      remapped.push("sslValidate");
+      if (sslValidate === "false" && keyOf("tlsInsecure") === undefined) {
+        searchParams.set("tlsAllowInvalidCertificates", "true");
+      }
+      remove("sslValidate");
+    }
+
+    removedKeys.forEach((name) => {
+      if (keyOf(name) !== undefined) {
+        dropped.push(name);
+        remove(name);
+      }
+    });
 
     // Replacements
     const entries = Object.entries(v3to4Mappings);
     entries.forEach(([oldKey, newKey]) => {
-      const value = searchParams.get(oldKey);
-      if (value) {
-        remapped.push(oldKey);
-        searchParams.set(newKey, value);
-        searchParams.delete(oldKey);
-      }
+      const key = keyOf(oldKey);
+      const value = key === undefined ? null : searchParams.get(key);
+      // Skip a key already spelled as its replacement, e.g. tlsInsecure for tlsinsecure
+      if (key === undefined || key === newKey || !value) return;
+      remapped.push(oldKey);
+      searchParams.delete(key);
+      searchParams.set(newKey, value);
     });
 
     // Validation
     const unsupported: string[] = [];
-    unsupportedV3FieldsInV4.forEach((oldKey) => {
-      const value = searchParams.get(oldKey);
-      if (value) {
+    unsupportedKeys.forEach((oldKey) => {
+      if (get(oldKey)) {
         unsupported.push(oldKey);
       }
     });
@@ -109,6 +227,8 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
       url: modifiedUrl,
       success: true,
       remapped,
+      dropped,
+      tlsFiles,
       unsupported,
     };
   } catch (e) {
@@ -116,16 +236,17 @@ export const getConnectionStringWithDeprecatedKeysMigratedForV3to4 = (
       url: uri,
       success: false,
       remapped: [],
+      dropped: [],
       unsupported: [],
     };
   }
 };
 
 /**
- * Result object for a MongoDB URI connection string migration attempt from v3 to v4.
+ * Result object for a MongoDB URI connection string migration attempt to the current driver.
  * Includes the modified URI, the deprecated old keys list, and whether the connection string modification was successful.
  */
-type ResultDeprecatedKeysMigrationV3to4 = {
+type ResultDeprecatedKeysMigration = {
   /**
    * false when the URL fails to parse
    */
@@ -142,7 +263,17 @@ type ResultDeprecatedKeysMigrationV3to4 = {
   remapped: string[];
 
   /**
-   * Old keys that do not have a suitable v4 equivalent and/or require manual remapping.
+   * Keys newer drivers reject and that have no replacement, removed from the URL
+   */
+  dropped: string[];
+
+  /**
+   * Separate client cert and key files, to pass as the driver's cert/key connect options
+   */
+  tlsFiles?: { cert: string; key: string; passphrase?: string };
+
+  /**
+   * Old keys that do not have a suitable equivalent and/or require manual remapping.
    */
   unsupported: string[];
 };
@@ -169,7 +300,7 @@ let maxDocumentSize: number | null | undefined;
 export async function getMaxDocumentSizeBytes(): Promise<number | null> {
   if (maxDocumentSize !== undefined) return maxDocumentSize;
   try {
-    const res = await mongoose.connection.db.command({ hello: 1 });
+    const res = await getMongoDb().command({ hello: 1 });
     maxDocumentSize =
       typeof res.maxBsonObjectSize === "number" ? res.maxBsonObjectSize : null;
     return maxDocumentSize;
@@ -178,8 +309,21 @@ export async function getMaxDocumentSizeBytes(): Promise<number | null> {
   }
 }
 
+export function getMongoDb() {
+  const db = mongoose.connection.db;
+  if (!db) throw new Error("MongoDB is not connected");
+  return db;
+}
+
 export function getCollection<T extends Document>(name: string) {
-  return mongoose.connection.db.collection<T>(name);
+  return getMongoDb().collection<T>(name);
+}
+
+// The driver's $push/$pull types admit no keys on a schemaless Collection<Document>.
+export function schemalessUpdate(
+  update: Record<string, unknown>,
+): UpdateFilter<Document> {
+  return update as UpdateFilter<Document>;
 }
 
 /**

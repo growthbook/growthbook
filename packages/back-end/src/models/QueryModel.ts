@@ -171,11 +171,11 @@ export async function countRunningQueries(
   organization: string,
   datasource: string,
 ) {
-  return await QueryModel.find({
+  return await QueryModel.countDocuments({
     organization,
     datasource,
     status: "running",
-  }).count();
+  });
 }
 
 export async function setQueryExternalId(
@@ -196,7 +196,7 @@ export async function setQueryExternalId(
         ...(metadata ? { externalIdMetadata: metadata } : {}),
       },
     },
-    { new: true, projection: { status: 1 } },
+    { returnDocument: "after", projection: { status: 1 } },
   );
   return doc?.status ?? null;
 }
@@ -420,7 +420,7 @@ export async function getStaleQueries(): Promise<
   lastHeartbeat.setSeconds(lastHeartbeat.getSeconds() - 70);
 
   const query = {
-    status: "running",
+    status: "running" as const,
     heartbeat: {
       $lt: lastHeartbeat,
     },

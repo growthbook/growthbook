@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { getScopedSettings } from "shared/settings";
 import { isAutoSnapshotScheduled } from "shared/experiments";
 import {

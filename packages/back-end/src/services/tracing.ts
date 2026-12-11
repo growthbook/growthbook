@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { Job, JobAttributesData } from "agenda";
+import { Job } from "agenda";
 import { logger } from "back-end/src/util/logger";
 import { metrics, Counter, Histogram } from "back-end/src/util/metrics";
 
@@ -14,10 +14,7 @@ const normalizeJobName = (jobName: string) => {
 };
 
 export const trackJob =
-  <T extends JobAttributesData>(
-    jobNameRaw: string,
-    fn: (job: Job<T>) => Promise<void>,
-  ) =>
+  <T>(jobNameRaw: string, fn: (job: Job<T>) => Promise<void>) =>
   async (job: Job<T>) => {
     let hasMetricsStarted = false;
 

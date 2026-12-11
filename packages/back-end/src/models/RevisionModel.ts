@@ -47,6 +47,7 @@ import {
   createWithVersionRetry,
   getCollection,
   isDuplicateKeyErrorForIndex,
+  schemalessUpdate,
 } from "back-end/src/util/mongo.util";
 
 // Derived from the validator so the two can't drift apart.
@@ -2052,20 +2053,21 @@ export class RevisionModel extends BaseClass {
       status: "merged" as const,
       ...(expectedDateUpdated ? { dateUpdated: expectedDateUpdated } : {}),
     };
-    const update = (lockOthers: boolean) => ({
-      $set: buildSet(lockOthers),
-      $unset: { resolution: 1 as const },
-      $push: {
-        activityLog: {
-          id: uniqid("act_"),
-          user: this.context.auditUser,
-          userId,
-          action: "reopened" as const,
-          description: "Reopened revision — publish failed to apply",
-          dateCreated: now,
+    const update = (lockOthers: boolean) =>
+      schemalessUpdate({
+        $set: buildSet(lockOthers),
+        $unset: { resolution: 1 as const },
+        $push: {
+          activityLog: {
+            id: uniqid("act_"),
+            user: this.context.auditUser,
+            userId,
+            action: "reopened" as const,
+            description: "Reopened revision — publish failed to apply",
+            dateCreated: now,
+          },
         },
-      },
-    });
+      });
 
     let matchedCount: number;
     try {
@@ -2184,7 +2186,7 @@ export class RevisionModel extends BaseClass {
       // recovery disown its own merge.
       await coll.updateOne(
         { ...filter, status: { $in: [...ACTIVE_DRAFT_STATUSES] } },
-        {
+        schemalessUpdate({
           $set: { autoPublishOnApproval: false, dateUpdated: now },
           $unset: { ...SCHEDULED_PUBLISH_UNSET, autoPublishEnabledBy: 1 },
           $push: {
@@ -2197,7 +2199,7 @@ export class RevisionModel extends BaseClass {
               dateCreated: now,
             },
           },
-        },
+        }),
       );
       // No throw when the guard misses, unlike the arm below: the schedule the
       // caller wanted withdrawn has already run or been thrown away, which is the
@@ -2239,7 +2241,7 @@ export class RevisionModel extends BaseClass {
           status: { $in: [...ACTIVE_DRAFT_STATUSES] },
           dateUpdated: existing.dateUpdated,
         },
-        {
+        schemalessUpdate({
           $set: {
             autoPublishOnApproval: true,
             scheduledPublishAt,
@@ -2264,7 +2266,7 @@ export class RevisionModel extends BaseClass {
               : { armAcknowledgments: 1 }),
           },
           $push: { activityLog: armEntry },
-        },
+        }),
       );
       if (!matchedCount) {
         // Covers both guards: a revision that left the active statuses, and one
@@ -2368,7 +2370,7 @@ export class RevisionModel extends BaseClass {
     // already closed, and the caller emits a false `revision.publishFailed`.
     expectedScheduledPublishAt?: Date | null,
   ): Promise<number> {
-    const { value } = await this._dangerousGetCollection().findOneAndUpdate(
+    const value = await this._dangerousGetCollection().findOneAndUpdate(
       {
         organization: this.context.org.id,
         id,

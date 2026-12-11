@@ -1,4 +1,4 @@
-import Agenda, { Job } from "agenda";
+import { Agenda, Job } from "agenda";
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
 import {
   getFactTable,

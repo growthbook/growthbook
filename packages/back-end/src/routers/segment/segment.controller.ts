@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import { FilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { z } from "zod";
 import { SegmentInterface } from "shared/types/segment";
 import {
@@ -89,7 +89,7 @@ export const getSegmentUsage = async (
   if (!segment) {
     throw new NotFoundError("Could not find segment");
   }
-  const query: FilterQuery<IdeaDocument> = {
+  const query: QueryFilter<IdeaDocument> = {
     organization: org.id,
     "estimateParams.segment": id,
   };

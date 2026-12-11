@@ -761,6 +761,7 @@ export default defineConfig([
       "./packages/sdk-js/plugins/index.js",
       "./packages/sdk-js/test/*.test.ts",
       "./packages/sdk-js/.babelrc.js",
+      "./packages/back-end/test/transforms/*.js",
     ],
 
     rules: {

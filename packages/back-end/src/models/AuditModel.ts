@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery, QueryOptions } from "mongoose";
+import mongoose, { QueryFilter, QueryOptions } from "mongoose";
 import { omit, pick } from "lodash";
 import { AuditInterface, EntityType } from "shared/types/audit";
 import {
@@ -156,7 +156,7 @@ function historyQuery(
   type: EntityType,
   id: string | undefined,
   { auditId, event, before, excludeIds }: AuditHistoryFilters = {},
-): FilterQuery<AuditDocument> {
+): QueryFilter<AuditDocument> {
   const idMatch = {
     ...(id ? { $eq: id } : {}),
     ...(excludeIds?.length ? { $nin: excludeIds } : {}),
@@ -168,7 +168,7 @@ function historyQuery(
     ...(auditId ? { id: { $eq: auditId } } : {}),
     ...(event ? { event } : {}),
     ...dateCursorFilter(before),
-  };
+  } as QueryFilter<AuditDocument>; // `event` is a caller-supplied string
 }
 
 export async function insertAudit(
@@ -176,10 +176,8 @@ export async function insertAudit(
   // A fixed id makes the insert idempotent: a repeat fails as a duplicate key.
   id: string = generateId("aud_"),
 ): Promise<AuditInterface> {
-  const auditDoc = await AuditModel.create({
-    ...data,
-    id,
-  });
+  // Omit<> over the AuditInterface union drops its event/entity pairing; re-adding id restores the shape.
+  const auditDoc = await AuditModel.create({ ...data, id } as AuditInterface);
   return toInterface(auditDoc);
 }
 
@@ -234,7 +232,7 @@ export async function findAuditByEntityList(
   organization: string,
   type: EntityType,
   ids: string[],
-  customFilter?: FilterQuery<AuditDocument>,
+  customFilter?: QueryFilter<AuditDocument>,
   options?: QueryOptions,
 ): Promise<AuditInterface[]> {
   const auditDocs = await AuditModel.find(

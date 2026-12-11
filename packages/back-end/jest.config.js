@@ -42,10 +42,14 @@ const driverStubs = Object.fromEntries(
 module.exports = {
   moduleFileExtensions: ["ts", "js", "node", "json"],
   transform: {
+    "/node_modules/(agenda/dist/.+|mongodb/lib/runtime_adapters)\\.js$":
+      "<rootDir>/test/transforms/esmInterop.js",
     "^.+\\.(ts|tsx|js|mjs)$": "@swc/jest",
   },
-  // uuid@14+ ships ESM-only. Let swc transpile it for the Jest CJS runtime.
-  transformIgnorePatterns: ["node_modules/(?!\\.pnpm/uuid@|uuid/)"],
+  // uuid@14+ and agenda@6 ship ESM-only, and mongodb@7 loads `os` via import(). Transpile those for the Jest CJS runtime.
+  transformIgnorePatterns: [
+    "node_modules/(?!\\.pnpm/(uuid|agenda|@agendajs\\+mongo-backend)@|(uuid|agenda|@agendajs/mongo-backend)/|\\.pnpm/mongodb@[^/]+/node_modules/mongodb/lib/runtime_adapters\\.js$|mongodb/lib/runtime_adapters\\.js$)",
+  ],
   testMatch: ["**/test/**/*.test.(ts|js)"],
   // Pinned rather than left in the OS temp dir so CI can cache it between runs.
   cacheDirectory: "<rootDir>/.jest-cache",

@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import uniqid from "uniqid";
 import {
   getFactMetricColumnRefs,
@@ -184,7 +184,9 @@ async function persistColumns<T extends { column: string }>(
     return undefined;
   }
   for (let attempt = 0; attempt < 5; attempt++) {
-    const doc = await FactTableModel.findOne(filter, { columns: 1 });
+    const doc = await FactTableModel.findOne(filter, {
+      columns: 1,
+    } as Record<string, 1>);
     const stored = doc ? toInterface(doc).columns || [] : [];
     const next = keepStoredTopValues(stored, columns);
     const { matchedCount } = await FactTableModel.updateOne(
@@ -267,7 +269,7 @@ export async function getAllFactTablesForOrganization(
     projectId?: string;
   },
 ) {
-  const query: FilterQuery<FactTableInterface> = {
+  const query: QueryFilter<FactTableInterface> = {
     organization: context.org.id,
     ...(options?.datasourceId && { datasource: options.datasourceId }),
     ...(options?.projectId && projectFilterQuery(options.projectId)),
@@ -286,10 +288,10 @@ export async function getAllFactTablesForOrganization(
 export async function getAllFactTablesForDefinitions(
   context: ReqContext | ApiReqContext,
 ): Promise<FactTableDefinition[]> {
-  const docs = await FactTableModel.find(
-    { organization: context.org.id },
-    { sql: 0, "columns.jsonFields": 0 },
-  ).sort({ id: 1 });
+  const docs = await FactTableModel.find({ organization: context.org.id }, {
+    sql: 0,
+    "columns.jsonFields": 0,
+  } as Record<string, 0>).sort({ id: 1 });
   return docs
     .map((doc) => toInterface(doc))
     .filter((f) => context.permissions.canReadMultiProjectResource(f.projects));

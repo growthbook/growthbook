@@ -1,5 +1,5 @@
 import type { Queries, QueryRunnerFailureCause } from "shared/types/query";
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import omit from "lodash/omit";
 import pick from "lodash/pick";
 import isEqual from "lodash/isEqual";
@@ -1188,7 +1188,7 @@ export async function findSnapshotsByExperiment(
     offset: number;
   },
 ): Promise<{ snapshots: ExperimentSnapshotInterface[]; total: number }> {
-  const query: FilterQuery<ExperimentSnapshotDocument> = {
+  const query: QueryFilter<ExperimentSnapshotDocument> = {
     organization: context.org.id,
     experiment,
     dateCreated: { $gte: dateStart, $lte: dateEnd },
@@ -1269,7 +1269,7 @@ export async function errorSnapshotIfStillRunning(
       status: "running",
     },
     { $set: { ...updates, status: "error" } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) return false;
   const snapshot = toInterface(updated);
@@ -1295,7 +1295,7 @@ export async function startQueuedSnapshot(
     // Changing this requires substantial changes to the collection indices and
     // the reapers
     { $set: { status: "running", runStarted: now, dateCreated: now } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return updated ? toInterface(updated) : null;
 }
@@ -1308,7 +1308,7 @@ export async function errorQueuedSnapshot(
   const updated = await ExperimentSnapshotModel.findOneAndUpdate(
     { organization: context.org.id, id, status: "queued" },
     { $set: { status: "error", error } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) return false;
   logExperimentUpdated(context, {
@@ -1496,7 +1496,7 @@ const latestSuccessfulOverallQuery = (
   context: Context,
   experiment: string,
   phase: number,
-): FilterQuery<ExperimentSnapshotDocument> => ({
+): QueryFilter<ExperimentSnapshotDocument> => ({
   organization: context.org.id,
   experiment,
   phase,
@@ -1656,7 +1656,7 @@ export async function getLatestSuccessfulSnapshot({
 }): Promise<ExperimentSnapshotInterface | null> {
   dimension = stringOrUndefined(dimension);
   type = stringOrUndefined(type);
-  const query: FilterQuery<ExperimentSnapshotDocument> = {
+  const query: QueryFilter<ExperimentSnapshotDocument> = {
     organization: context.org.id,
     experiment,
     phase,
@@ -1766,7 +1766,7 @@ export async function getLatestSnapshotStatus({
 }): Promise<SnapshotStatusSummary | null> {
   dimension = stringOrUndefined(dimension);
   type = stringOrUndefined(type);
-  const query: FilterQuery<ExperimentSnapshotDocument> = {
+  const query: QueryFilter<ExperimentSnapshotDocument> = {
     organization: context.org.id,
     experiment,
     phase,
@@ -1846,7 +1846,7 @@ export async function getLatestSnapshotMultipleExperiments(
     Array.from(experimentPhaseMap.entries()).map(
       ([experiment, phase]) =>
         async () => {
-          const query: FilterQuery<ExperimentSnapshotDocument> = {
+          const query: QueryFilter<ExperimentSnapshotDocument> = {
             organization: context.org.id,
             experiment,
             phase,
@@ -1854,7 +1854,7 @@ export async function getLatestSnapshotMultipleExperiments(
           };
           if (!withResults) {
             return ExperimentSnapshotModel.findOne(query, null, { sort })
-              .lean<ExperimentSnapshotDocument>()
+              .lean<LegacyExperimentSnapshotInterface>()
               .exec();
           }
 
@@ -1863,7 +1863,7 @@ export async function getLatestSnapshotMultipleExperiments(
             null,
             { sort },
           )
-            .lean<ExperimentSnapshotDocument>()
+            .lean<LegacyExperimentSnapshotInterface>()
             .exec();
           if (latestSuccess) return latestSuccess;
 
@@ -1878,7 +1878,7 @@ export async function getLatestSnapshotMultipleExperiments(
             null,
             { sort },
           )
-            .lean<ExperimentSnapshotDocument>()
+            .lean<LegacyExperimentSnapshotInterface>()
             .exec();
         },
     ),
@@ -1889,7 +1889,13 @@ export async function getLatestSnapshotMultipleExperiments(
   // gains an empty `results` default, and migrateSnapshot reads that as a
   // finished legacy snapshot.
   const snapshots = docs.flatMap((doc) =>
-    doc ? [migrateSnapshot(omit(doc, ["__v", "_id"]))] : [],
+    doc
+      ? [
+          migrateSnapshot(
+            omit(doc, ["__v", "_id"]) as LegacyExperimentSnapshotInterface,
+          ),
+        ]
+      : [],
   );
 
   return populateSnapshotAnalyses(context, snapshots, hydrateMetricIds);

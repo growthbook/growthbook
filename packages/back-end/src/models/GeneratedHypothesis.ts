@@ -12,7 +12,7 @@ import { createVisualChangeset } from "./VisualChangesetModel";
 import { createFeature } from "./FeatureModel";
 
 type GeneratedHypothesisDocument = mongoose.Document &
-  GeneratedHypothesisInterface;
+  GeneratedHypothesisInterface & { weblensUuid?: string };
 
 const generatedHypothesisSchema = new mongoose.Schema({
   id: String,

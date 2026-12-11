@@ -33,7 +33,7 @@ export async function getRecentWatchedAudits(
         "experiment.stop",
         "experiment.phase",
         "experiment.results",
-      ],
+      ] as const,
     },
     dateCreated: {
       $gte: startTime,
@@ -48,7 +48,7 @@ export async function getRecentWatchedAudits(
         "feature.toggle",
         "feature.create",
         "feature.delete",
-      ],
+      ] as const,
     },
     dateCreated: {
       $gte: startTime,
