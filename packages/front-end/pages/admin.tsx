@@ -15,7 +15,6 @@ import CreateOrganization from "@/components/Admin/CreateOrganization";
 import ManagedWarehouseRecreates from "@/components/Admin/ManagedWarehouseRecreate";
 import ManagedWarehouseMigrations from "@/components/Admin/ManagedWarehouseMigrations";
 import SuperAdminTokens from "@/components/Admin/SuperAdminTokens";
-import AutoExperimentsBackfill from "@/components/Admin/AutoExperimentsBackfill";
 import { AdminMember, formatSuperAdmin } from "@/components/Admin/EditMember";
 import { PlanBadge, StatusBadge } from "@/components/Admin/OrgBadges";
 import ShowLicenseInfo from "@/components/License/ShowLicenseInfo";
@@ -620,7 +619,6 @@ export default function Admin() {
                 Managed Warehouses
               </TabsTrigger>
             )}
-            <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
           </TabsList>
         </Box>
         {!isCloud() && (
@@ -653,9 +651,6 @@ export default function Admin() {
             </Flex>
           </TabsContent>
         )}
-        <TabsContent value="maintenance">
-          <AutoExperimentsBackfill canRun={superAdmin === true} />
-        </TabsContent>
       </Tabs>
     </Box>
   );

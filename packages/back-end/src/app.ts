@@ -178,7 +178,6 @@ import { sessionReplayRouter } from "./routers/session-replay/session-replay.rou
 import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
 import { dimensionFindingsRouter } from "./routers/dimension-findings/dimension-findings.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
-import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
 import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
@@ -1301,7 +1300,6 @@ app.post(
   adminController._dangerousAdminUpsertSSOConnection,
 );
 app.use(adminManagedWarehouseRouter);
-app.use(adminAutoExperimentsRouter);
 app.use(superAdminTokensRouter);
 
 // License
