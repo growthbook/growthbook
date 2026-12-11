@@ -918,7 +918,7 @@ const MetricsList = (): React.ReactElement => {
           {!items.length && isFiltered && (
             <TableRow>
               <TableCell
-                colSpan={showOfficial ? 9 : 8}
+                colSpan={7 + Number(showOfficial) + Number(usageEnabled)}
                 style={{ textAlign: "center" }}
               >
                 No matching metrics
