@@ -404,3 +404,21 @@ it("ignores Fact Metrics with a per-user aggregate filter when counting patterns
     result.filter((m) => m.reason.kind === "orgPattern").map((m) => m.name),
   ).toEqual(["US - Proportion of Users"]);
 });
+
+it("names a top value by its column when an Org Pattern filters another column on it", () => {
+  const result = getRecommendedFactMetrics(
+    table([
+      inlineColumn("billing_country", ["US"]),
+      column("country", "string"),
+    ]),
+    [],
+    sources(2, "proportion", { column: "$$distinctUsers", ...usFilter }),
+  );
+  expect(result.map((m) => m.name)).toEqual([
+    "Proportion of Users",
+    "Count per User",
+    "country = US - Proportion of Users",
+    "billing_country = US - Proportion of Users",
+    "billing_country = US - Count per User",
+  ]);
+});
