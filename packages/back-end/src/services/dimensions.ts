@@ -989,7 +989,7 @@ export async function planDimensionConfig(
     if (columnKeys.has(s.dimension)) return true;
     problems.push({
       key: s.dimension,
-      message: `Unknown column: ${parsed.column}`,
+      message: `Unknown exposure dimension: ${parsed.column}`,
       unknown: true,
     });
     return false;
@@ -1391,7 +1391,9 @@ export async function planDimensionValues(
       const query = findEditableExposureQuery(settings, update.source.id);
       const column = getColumnFromKey(update.dimension);
       if (!(query.dimensions ?? []).includes(column)) {
-        throw new BadRequestError(`${query.name} has no ${column} column`);
+        throw new BadRequestError(
+          `${column} isn't an exposure dimension of ${query.name}`,
+        );
       }
       // A refresh is saved to every column of its query, so a second run
       // would replace the first one's values
@@ -1515,7 +1517,7 @@ export function assertCanStartDimensionValuesRun(
 ): ExposureQuery {
   const query = findEditableExposureQuery(datasource.settings, exposureQueryId);
   if (!query.dimensions?.length) {
-    throw new BadRequestError(`${query.name} has no dimension columns`);
+    throw new BadRequestError(`${query.name} has no exposure dimensions`);
   }
   if (!context.permissions.canRunHealthQueries(datasource)) {
     context.permissions.throwPermissionError();
@@ -1825,7 +1827,7 @@ export function toDimensionSettingsApiInterface(
       ...columns.map((column) => {
         const key = getExperimentDimensionKey(column);
         return {
-          type: "column" as const,
+          type: "exposure" as const,
           column,
           precompute: !!settings.exposureDimensionSettings?.find(
             (s) => s.dimension === key,

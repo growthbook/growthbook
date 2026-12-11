@@ -25475,12 +25475,12 @@ paths:
       operationId: getDataSourceDimensionSettings
       summary: Get a Data Source's dimension settings
       description: >-
-        Lists every assignment query column and SQL dimension on the Data
-        Source, with which are pre-computed, each column's values per assignment
-        query, and where it's post-stratified. Until the settings are first
-        saved, columns follow their saved values: a column with values is
-        pre-computed and post-stratified, within the Data Source's breakdown
-        budget.
+        Lists every exposure dimension and SQL dimension on the Data Source,
+        with which are pre-computed, each exposure dimension's values per
+        assignment query, and where it's post-stratified. Until the settings are
+        first saved, exposure dimensions follow their saved values: one with
+        values is pre-computed and post-stratified, within the Data Source's
+        breakdown budget.
       tags:
         - dimensions
       parameters:
@@ -25515,20 +25515,20 @@ paths:
       operationId: postDataSourceDimensionSettings
       summary: Change a Data Source's dimension settings
       description: >-
-        Sets pre-compute for columns and SQL dimensions, and the values of
-        columns per assignment query, in one call. Everything merges: anything
-        not listed keeps its current value.
+        Sets pre-compute for exposure and SQL dimensions, and the values of
+        exposure dimensions per assignment query, in one call. Everything
+        merges: anything not listed keeps its current value.
 
 
-        Values are applied before pre-compute. A column's first values on an
-        assignment query turn its pre-compute on, unless it was turned off, so
-        an explicit `precompute: false` in the same request wins.
+        Values are applied before pre-compute. An exposure dimension's first
+        values on an assignment query turn its pre-compute on, unless it was
+        turned off, so an explicit `precompute: false` in the same request wins.
 
 
-        For now, post-stratification follows pre-compute and values: a column is
-        post-stratified on an assignment query when it's pre-computed and has
-        values there. Results of running experiments change at their next
-        update.
+        For now, post-stratification follows pre-compute and values: an exposure
+        dimension is post-stratified on an assignment query when it's
+        pre-computed and has values there. Results of running experiments change
+        at their next update.
 
 
         Every problem is checked before anything is saved. If any change can't
@@ -25559,7 +25559,7 @@ paths:
                         properties:
                           type:
                             type: string
-                            const: column
+                            const: exposure
                           column:
                             type: string
                             description: The column name
@@ -25579,10 +25579,11 @@ paths:
                                       type: string
                                       const: topValues
                                       description: >-
-                                        Use the column's most common values from
-                                        a refresh of this assignment query.
+                                        Use the dimension's most common values
+                                        from a refresh of this assignment query.
                                         Saving a refresh updates every
-                                        `topValues` column of the query
+                                        `topValues` exposure dimension of the
+                                        query
                                     runId:
                                       type: string
                                       description: >-
@@ -25616,7 +25617,7 @@ paths:
                                     - values
                                   additionalProperties: false
                             description: >-
-                              Replaces the column's values on each listed
+                              Replaces the dimension's values on each listed
                               assignment query. Assignment queries not listed
                               keep theirs
                         required:
@@ -25668,8 +25669,9 @@ paths:
                       $ref: '#/components/schemas/warnings'
                     description: >-
                       Extra warehouse cost this change adds, such as a
-                      pre-computed column running as a separate query where it
-                      has no values. Nothing is blocked; empty when there's none
+                      pre-computed exposure dimension running as a separate
+                      query where it has no values. Nothing is blocked; empty
+                      when there's none
                 required:
                   - dimensionSettings
                   - dryRun
@@ -25708,14 +25710,14 @@ paths:
             \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"dimensions":[{"type":"column","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"column","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
+              -d '{"dimensions":[{"type":"exposure","column":"country","precompute":true,"assignmentQueries":[{"id":"user_id","valuesSource":"custom","values":["US","CA","GB"]}]},{"type":"exposure","column":"browser","assignmentQueries":[{"id":"user_id","valuesSource":"topValues"}]},{"type":"sql","dimensionId":"dim_123","precompute":false}],"dryRun":true}'
   /v1/data-sources/{id}/dimension-settings/top-values/refresh:
     post:
       operationId: postTopValuesRefresh
       summary: Start Top Values refreshes
       description: >-
         Runs a warehouse query per assignment query for the most common values
-        of every dimension column on it, looking back 14 days. If a refresh of
+        of every exposure dimension on it, looking back 14 days. If a refresh of
         an assignment query is already running, that run is returned instead.
         Every assignment query is checked first: if any can't be refreshed, none
         are, and one 400 lists each problem by field.
@@ -25742,14 +25744,14 @@ paths:
                   type: array
                   items:
                     type: string
-                  description: The assignment queries whose columns to refresh
+                  description: The assignment queries whose exposure dimensions to refresh
                 applyWhenFinished:
                   type: boolean
                   description: >-
-                    Save each refresh's values to the `topValues` columns of its
-                    assignment query when it succeeds. Columns with `custom`
-                    values are left alone. Defaults to false, which saves
-                    nothing
+                    Save each refresh's values to the `topValues` exposure
+                    dimensions of its assignment query when it succeeds. Ones
+                    with `custom` values are left alone. Defaults to false,
+                    which saves nothing
               required:
                 - assignmentQueryIds
               additionalProperties: false
@@ -80784,8 +80786,8 @@ components:
                 properties:
                   type:
                     type: string
-                    const: column
-                    description: A dimension column of assignment queries
+                    const: exposure
+                    description: 'An exposure dimension: a column of assignment queries'
                   column:
                     type: string
                     description: The column name
@@ -80793,8 +80795,9 @@ components:
                     type: boolean
                     description: >-
                       Whether every experiment on the Data Source gets this
-                      column's breakdown with each results update. A column only
-                      runs on an assignment query where it has values.
+                      dimension's breakdown with each results update. An
+                      exposure dimension only runs on an assignment query where
+                      it has values.
                   assignmentQueries:
                     type: array
                     items:
@@ -80806,7 +80809,7 @@ components:
                         postStratified:
                           type: boolean
                           description: >-
-                            Read-only for now. True when the column is
+                            Read-only for now. True when the dimension is
                             pre-computed and has values on this assignment query
                         valuesSource:
                           type: string
@@ -80844,7 +80847,7 @@ components:
                               description: The most common values, most common first
                             - type: 'null'
                           description: >-
-                            Read-only. The column's most common values in the
+                            Read-only. The dimension's most common values in the
                             refresh its values come from, or null if none
                       required:
                         - id
@@ -80853,7 +80856,7 @@ components:
                         - values
                         - traffic
                       additionalProperties: false
-                    description: The assignment queries that have this column
+                    description: The assignment queries that have this dimension's column
                 required:
                   - type
                   - column
@@ -80890,8 +80893,8 @@ components:
                   - precompute
                 additionalProperties: false
           description: >-
-            Every dimension column of the Data Source's assignment queries, then
-            every SQL dimension on it
+            Every exposure dimension of the Data Source's assignment queries,
+            then every SQL dimension on it
       required:
         - dimensions
       additionalProperties: false

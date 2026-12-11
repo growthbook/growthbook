@@ -86,7 +86,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
   const datasource = await getEditableDataSource(req.context, req.params.id);
   const { dimensions } = req.body;
   const keyOf = (d: (typeof dimensions)[number]) =>
-    d.type === "column" ? getExperimentDimensionKey(d.column) : d.dimensionId;
+    d.type === "exposure" ? getExperimentDimensionKey(d.column) : d.dimensionId;
 
   // Problems come back by key and values update, and are reported by field
   const indexByKey = new Map(dimensions.map((d, i) => [keyOf(d), i]));
@@ -102,7 +102,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     (datasource.settings.queries?.exposure ?? []).map((q) => q.id),
   );
   for (const [i, c] of dimensions.entries()) {
-    if (c.type !== "column") continue;
+    if (c.type !== "exposure") continue;
     for (const [j, q] of (c.assignmentQueries ?? []).entries()) {
       const target = {
         source: { type: "exposureQuery" as const, id: q.id },
@@ -137,7 +137,7 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
     if (p.index !== undefined) return valuesPaths[p.index];
     const i = indexByKey.get(p.key) ?? 0;
     const field = p.unknown
-      ? dimensions[i].type === "column"
+      ? dimensions[i].type === "exposure"
         ? "column"
         : "dimensionId"
       : "precompute";

@@ -419,7 +419,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     contextFor("u_admin");
 
     const res = await api.post(settingsPath, {
-      dimensions: [{ type: "column", column: "country", precompute: false }],
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
       dryRun: true,
     });
 
@@ -448,7 +448,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     });
 
     const res = await api.post(settingsPath, {
-      dimensions: [{ type: "column", column: "country", precompute: false }],
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
     });
 
     expect(res.status).toBe(200);
@@ -471,8 +471,8 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     const res = await api.post(settingsPath, {
       dimensions: [
-        { type: "column", column: "country", precompute: false },
-        { type: "column", column: "missing", precompute: true },
+        { type: "exposure", column: "country", precompute: false },
+        { type: "exposure", column: "missing", precompute: true },
         { type: "sql", dimensionId: "dim_4", precompute: true },
       ],
     });
@@ -480,7 +480,10 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("invalid_dimension_changes");
     expect(res.body.details.errors).toEqual([
-      { path: "dimensions[1].column", message: "Unknown column: missing" },
+      {
+        path: "dimensions[1].column",
+        message: "Unknown exposure dimension: missing",
+      },
       {
         path: "dimensions[2].precompute",
         message: expect.stringContaining("A maximum of 3"),
@@ -503,7 +506,7 @@ describe("Data Source dimension settings REST endpoints", () => {
       const res = await api.post(settingsPath, {
         dimensions: [
           {
-            type: "column",
+            type: "exposure",
             column: "browser",
             precompute,
             assignmentQueries: [values],
@@ -542,7 +545,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     const topValues = (runId?: string) => ({
       dimensions: [
         {
-          type: "column",
+          type: "exposure",
           column: "browser",
           assignmentQueries: [
             { id: "eq_users", valuesSource: "topValues", runId },
@@ -560,7 +563,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     const mixed = await api.post(settingsPath, {
       dimensions: [
         {
-          type: "column",
+          type: "exposure",
           column: "browser",
           assignmentQueries: [
             {
@@ -571,7 +574,7 @@ describe("Data Source dimension settings REST endpoints", () => {
           ],
         },
         {
-          type: "column",
+          type: "exposure",
           column: "device",
           assignmentQueries: [
             {
@@ -652,9 +655,9 @@ describe("Data Source dimension settings REST endpoints", () => {
 
     const res = await api.post(settingsPath, {
       dimensions: [
-        { type: "column", column: "country", precompute: false },
+        { type: "exposure", column: "country", precompute: false },
         {
-          type: "column",
+          type: "exposure",
           column: "browser",
           assignmentQueries: [
             { id: "eq_users", valuesSource: "custom", values: ["chrome"] },
@@ -751,7 +754,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     const browser = (assignmentQueries?: unknown[]) => ({
       dimensions: [
         {
-          type: "column",
+          type: "exposure",
           column: "browser",
           precompute: true,
           assignmentQueries,
@@ -811,7 +814,7 @@ describe("Data Source dimension settings REST endpoints", () => {
     const res = await api.post(settingsPath, {
       dimensions: [
         {
-          type: "column",
+          type: "exposure",
           column: "country",
           precompute: true,
           assignmentQueries: [
@@ -830,7 +833,7 @@ describe("Data Source dimension settings REST endpoints", () => {
   it("refuses changes the caller can't edit", async () => {
     contextFor("u_admin");
     await api.post(settingsPath, {
-      dimensions: [{ type: "column", column: "country", precompute: false }],
+      dimensions: [{ type: "exposure", column: "country", precompute: false }],
     });
     const before = await storedSettings();
 
@@ -838,7 +841,9 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(
       (
         await api.post(settingsPath, {
-          dimensions: [{ type: "column", column: "device", precompute: false }],
+          dimensions: [
+            { type: "exposure", column: "device", precompute: false },
+          ],
         })
       ).status,
     ).toBe(403);
@@ -848,7 +853,7 @@ describe("Data Source dimension settings REST endpoints", () => {
         await api.post(settingsPath, {
           dimensions: [
             {
-              type: "column",
+              type: "exposure",
               column: "browser",
               assignmentQueries: [
                 { id: "eq_users", valuesSource: "custom", values: ["chrome"] },

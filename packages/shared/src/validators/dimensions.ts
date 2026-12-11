@@ -327,7 +327,7 @@ export const deleteDimensionValidator = {
   exampleRequest: { params: { id: "abc123" } },
 };
 
-// Well above the columns and SQL dimensions a Data Source has
+// Well above the exposure and SQL dimensions a Data Source has
 const MAX_DIMENSION_CHANGES = 200;
 
 const dataSourceIdParams = z
@@ -347,16 +347,16 @@ const dimensionTrafficValidator = z
   )
   .describe("The most common values, most common first");
 
-const apiDimensionSettingsColumnValidator = z
+const apiDimensionSettingsExposureValidator = z
   .object({
     type: z
-      .literal("column")
-      .describe("A dimension column of assignment queries"),
+      .literal("exposure")
+      .describe("An exposure dimension: a column of assignment queries"),
     column: z.string().describe("The column name"),
     precompute: z
       .boolean()
       .describe(
-        "Whether every experiment on the Data Source gets this column's breakdown with each results update. A column only runs on an assignment query where it has values.",
+        "Whether every experiment on the Data Source gets this dimension's breakdown with each results update. An exposure dimension only runs on an assignment query where it has values.",
       ),
     assignmentQueries: z
       .array(
@@ -366,7 +366,7 @@ const apiDimensionSettingsColumnValidator = z
             postStratified: z
               .boolean()
               .describe(
-                "Read-only for now. True when the column is pre-computed and has values on this assignment query",
+                "Read-only for now. True when the dimension is pre-computed and has values on this assignment query",
               ),
             valuesSource: dimensionValuesModeValidator.describe(
               "`topValues`: the most common values from a refresh. `custom`: a list someone set",
@@ -379,12 +379,12 @@ const apiDimensionSettingsColumnValidator = z
             traffic: dimensionTrafficValidator
               .nullable()
               .describe(
-                "Read-only. The column's most common values in the refresh its values come from, or null if none",
+                "Read-only. The dimension's most common values in the refresh its values come from, or null if none",
               ),
           })
           .strict(),
       )
-      .describe("The assignment queries that have this column"),
+      .describe("The assignment queries that have this dimension's column"),
   })
   .strict();
 
@@ -409,12 +409,12 @@ export const apiDimensionSettingsValidator = namedSchema(
       dimensions: z
         .array(
           z.discriminatedUnion("type", [
-            apiDimensionSettingsColumnValidator,
+            apiDimensionSettingsExposureValidator,
             apiDimensionSettingsSqlValidator,
           ]),
         )
         .describe(
-          "Every dimension column of the Data Source's assignment queries, then every SQL dimension on it",
+          "Every exposure dimension of the Data Source's assignment queries, then every SQL dimension on it",
         ),
     })
     .strict(),
@@ -432,7 +432,7 @@ export const getDataSourceDimensionSettingsValidator = {
     .strict(),
   summary: "Get a Data Source's dimension settings",
   description:
-    "Lists every assignment query column and SQL dimension on the Data Source, with which are pre-computed, each column's values per assignment query, and where it's post-stratified. Until the settings are first saved, columns follow their saved values: a column with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
+    "Lists every exposure dimension and SQL dimension on the Data Source, with which are pre-computed, each exposure dimension's values per assignment query, and where it's post-stratified. Until the settings are first saved, exposure dimensions follow their saved values: one with values is pre-computed and post-stratified, within the Data Source's breakdown budget.",
   operationId: "getDataSourceDimensionSettings",
   tags: ["dimensions"],
   method: "get" as const,
@@ -447,7 +447,7 @@ const assignmentQueryValuesValidator = z.discriminatedUnion("valuesSource", [
       valuesSource: z
         .literal("topValues")
         .describe(
-          "Use the column's most common values from a refresh of this assignment query. Saving a refresh updates every `topValues` column of the query",
+          "Use the dimension's most common values from a refresh of this assignment query. Saving a refresh updates every `topValues` exposure dimension of the query",
         ),
       runId: z
         .string()
@@ -478,14 +478,14 @@ export const postDataSourceDimensionSettingsValidator = {
           z.discriminatedUnion("type", [
             z
               .object({
-                type: z.literal("column"),
+                type: z.literal("exposure"),
                 column: z.string().describe("The column name"),
                 precompute: z.boolean().optional(),
                 assignmentQueries: z
                   .array(assignmentQueryValuesValidator)
                   .max(MAX_DIMENSION_CHANGES)
                   .describe(
-                    "Replaces the column's values on each listed assignment query. Assignment queries not listed keep theirs",
+                    "Replaces the dimension's values on each listed assignment query. Assignment queries not listed keep theirs",
                   )
                   .optional(),
               })
@@ -531,15 +531,15 @@ export const postDataSourceDimensionSettingsValidator = {
             .strict(),
         )
         .describe(
-          "Extra warehouse cost this change adds, such as a pre-computed column running as a separate query where it has no values. Nothing is blocked; empty when there's none",
+          "Extra warehouse cost this change adds, such as a pre-computed exposure dimension running as a separate query where it has no values. Nothing is blocked; empty when there's none",
         ),
     })
     .strict(),
   summary: "Change a Data Source's dimension settings",
   description: [
-    "Sets pre-compute for columns and SQL dimensions, and the values of columns per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
-    "Values are applied before pre-compute. A column's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
-    "For now, post-stratification follows pre-compute and values: a column is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
+    "Sets pre-compute for exposure and SQL dimensions, and the values of exposure dimensions per assignment query, in one call. Everything merges: anything not listed keeps its current value.",
+    "Values are applied before pre-compute. An exposure dimension's first values on an assignment query turn its pre-compute on, unless it was turned off, so an explicit `precompute: false` in the same request wins.",
+    "For now, post-stratification follows pre-compute and values: an exposure dimension is post-stratified on an assignment query when it's pre-computed and has values there. Results of running experiments change at their next update.",
     "Every problem is checked before anything is saved. If any change can't be made, nothing is saved and one 400 lists each problem by field.",
   ].join("\n\n"),
   confirmation: ["settings.dataSources", "dimension.edit"] as const,
@@ -554,7 +554,7 @@ export const postDataSourceDimensionSettingsValidator = {
     body: {
       dimensions: [
         {
-          type: "column" as const,
+          type: "exposure" as const,
           column: "country",
           precompute: true,
           assignmentQueries: [
@@ -566,7 +566,7 @@ export const postDataSourceDimensionSettingsValidator = {
           ],
         },
         {
-          type: "column" as const,
+          type: "exposure" as const,
           column: "browser",
           assignmentQueries: [
             { id: "user_id", valuesSource: "topValues" as const },
@@ -624,11 +624,13 @@ export const postTopValuesRefreshValidator = {
         .array(z.string())
         .min(1)
         .max(MAX_DIMENSION_CHANGES)
-        .describe("The assignment queries whose columns to refresh"),
+        .describe(
+          "The assignment queries whose exposure dimensions to refresh",
+        ),
       applyWhenFinished: z
         .boolean()
         .describe(
-          "Save each refresh's values to the `topValues` columns of its assignment query when it succeeds. Columns with `custom` values are left alone. Defaults to false, which saves nothing",
+          "Save each refresh's values to the `topValues` exposure dimensions of its assignment query when it succeeds. Ones with `custom` values are left alone. Defaults to false, which saves nothing",
         )
         .optional(),
     })
@@ -644,7 +646,7 @@ export const postTopValuesRefreshValidator = {
     .strict(),
   summary: "Start Top Values refreshes",
   description:
-    "Runs a warehouse query per assignment query for the most common values of every dimension column on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead. Every assignment query is checked first: if any can't be refreshed, none are, and one 400 lists each problem by field.",
+    "Runs a warehouse query per assignment query for the most common values of every exposure dimension on it, looking back 14 days. If a refresh of an assignment query is already running, that run is returned instead. Every assignment query is checked first: if any can't be refreshed, none are, and one 400 lists each problem by field.",
   confirmation: ["settings.dataSources"] as const,
   confirmationInHandler: true,
   possibleErrors: ["invalid_dimension_changes"] as const,
