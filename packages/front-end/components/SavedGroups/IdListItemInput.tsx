@@ -1,6 +1,6 @@
 import { FC, useState } from "react";
 import { SAVED_GROUP_SIZE_LIMIT_BYTES } from "shared/util";
-import { Box, Container, Text } from "@radix-ui/themes";
+import { Box, Container } from "@radix-ui/themes";
 import FileInput from "@/ui/FileInput";
 import HelperText from "@/ui/HelperText";
 import StringArrayField from "@/ui/StringArrayField";
@@ -83,11 +83,9 @@ export const IdListItemInput: FC<{
       )}
       {importMethod === "file" && (
         <Box>
-          <Text as="label" weight="medium" htmlFor="savedGroupFileInput">
-            Upload CSV
-          </Text>
-          <Box mt="2">
+          <Box>
             <FileInput
+              label="Upload CSV"
               name="savedGroupFileInput"
               accept=".csv"
               placeholder="Select a .csv file..."

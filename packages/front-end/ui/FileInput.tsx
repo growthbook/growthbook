@@ -1,6 +1,8 @@
-import { ChangeEvent, FC, useRef, useState } from "react";
+import { ChangeEvent, FC, ReactNode, useId, useRef, useState } from "react";
 import clsx from "clsx";
+import { Box } from "@radix-ui/themes";
 import Button from "@/ui/Button";
+import Text from "@/ui/Text";
 import styles from "./FileInput.module.scss";
 
 interface FileInputProps {
@@ -9,6 +11,8 @@ interface FileInputProps {
   required?: boolean;
   placeholder?: string;
   name?: string;
+  /** Names the control, and opens the picker when clicked. */
+  label?: ReactNode;
 }
 
 const FileInput: FC<FileInputProps> = ({
@@ -17,9 +21,11 @@ const FileInput: FC<FileInputProps> = ({
   required = false,
   placeholder = "Choose file...",
   name,
+  label,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const id = useId();
 
   const handleClick = () => {
     fileInputRef.current?.click();
@@ -32,11 +38,19 @@ const FileInput: FC<FileInputProps> = ({
 
   return (
     <div>
+      {label ? (
+        <Box mb="2">
+          <Text as="label" weight="medium" htmlFor={id}>
+            <span id={`${id}-label`}>{label}</span>
+          </Text>
+        </Box>
+      ) : null}
       <div
         onClick={handleClick}
         className={styles.control}
         role="button"
         tabIndex={0}
+        aria-labelledby={label ? `${id}-label ${id}-name` : undefined}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -55,6 +69,7 @@ const FileInput: FC<FileInputProps> = ({
           Browse...
         </Button>
         <span
+          id={`${id}-name`}
           className={clsx(styles.name, fileName === null && styles.placeholder)}
         >
           {fileName || placeholder}
@@ -67,6 +82,7 @@ const FileInput: FC<FileInputProps> = ({
         accept={accept}
         required={required}
         name={name}
+        id={id}
         className={styles.native}
         tabIndex={-1}
       />

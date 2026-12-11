@@ -1814,11 +1814,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/SavedGroups/IdListItemInput.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/SavedGroups/IdLists.tsx": {
     "no-restricted-syntax": {
       "count": 1
