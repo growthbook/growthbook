@@ -195,10 +195,10 @@ export default function FindingsResults({
   const analysisStatsEngine: StatsEngine =
     analysis.settings?.statsEngine ?? statsEngine;
   const findingsStatsEngine: StatsEngine = (findings?.rows ?? []).some(
-    (r) => (r.chanceToWin ?? null) !== null,
+    (r) => (r.slice.chanceToWin ?? null) !== null,
   )
     ? "bayesian"
-    : (findings?.rows ?? []).some((r) => (r.pValue ?? null) !== null)
+    : (findings?.rows ?? []).some((r) => (r.slice.pValue ?? null) !== null)
       ? "frequentist"
       : analysisStatsEngine;
   const analysisBaselineRow = analysis.settings?.baselineVariationIndex ?? 0;

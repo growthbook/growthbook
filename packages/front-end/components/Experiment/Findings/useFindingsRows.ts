@@ -1,5 +1,8 @@
 import { useMemo } from "react";
-import { DimensionFindingComputedRow } from "shared/enterprise";
+import {
+  DimensionFindingArm,
+  DimensionFindingComputedRow,
+} from "shared/enterprise";
 import {
   ExperimentReportResultDimension,
   ExperimentReportVariation,
@@ -34,32 +37,33 @@ function findingRowKey(row: {
   return `${row.metricId}:${row.variationId}:${row.dimensionId}:${row.value}`;
 }
 
-function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
+function armStats(arm: DimensionFindingArm | undefined): SnapshotMetric {
   return {
-    value: row.metricValue ?? 0,
-    cr: row.cr ?? 0,
-    users: row.users ?? 0,
-    denominator: row.denominator,
-    stats: row.stats,
-    expected: row.lift ?? undefined,
+    value: arm?.value ?? 0,
+    cr: arm?.cr ?? 0,
+    users: arm?.users ?? 0,
+    denominator: arm?.denominator,
+    stats: arm?.stats,
+  };
+}
+
+function statsFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
+  const { slice } = row;
+  return {
+    ...armStats(slice.variation),
+    expected: slice.lift ?? undefined,
     ci:
-      row.ciLower === null && row.ciUpper === null
+      slice.ciLower === null && slice.ciUpper === null
         ? undefined
-        : [row.ciLower ?? -Infinity, row.ciUpper ?? Infinity],
-    pValue: row.pValue,
-    chanceToWin: row.chanceToWin,
-    uplift: row.uplift,
+        : [slice.ciLower ?? -Infinity, slice.ciUpper ?? Infinity],
+    pValue: slice.pValue,
+    chanceToWin: slice.chanceToWin,
+    uplift: slice.uplift,
   };
 }
 
 function baselineFromFinding(row: DimensionFindingComputedRow): SnapshotMetric {
-  return {
-    value: row.baselineMetricValue ?? 0,
-    cr: row.baselineCr ?? 0,
-    users: row.baselineUsers ?? 0,
-    denominator: row.baselineDenominator,
-    stats: row.baselineStats,
-  };
+  return armStats(row.slice.baseline);
 }
 
 function variationArray(

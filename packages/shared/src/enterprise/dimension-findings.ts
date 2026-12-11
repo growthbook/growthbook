@@ -1,8 +1,10 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
+import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { DifferenceType } from "shared/types/stats";
 import { getMetricRoleRank, MetricRoles } from "../experiments/metric-roles";
 import type {
+  DimensionFindingArm,
   DimensionFindingComputedRow,
   DimensionFindingRow,
   DimensionFindingTier,
@@ -28,7 +30,8 @@ export function compareDimensionFindingRows(
   return (a, b) =>
     roleRank(a.metricId) - roleRank(b.metricId) ||
     tierRank(a.tier) - tierRank(b.tier) ||
-    (a.pValueAdjusted ?? Infinity) - (b.pValueAdjusted ?? Infinity) ||
+    (a.sliceVsRest.pValueAdjusted ?? Infinity) -
+      (b.sliceVsRest.pValueAdjusted ?? Infinity) ||
     b.gap - a.gap ||
     b.unitShare - a.unitShare;
 }
@@ -52,6 +55,21 @@ function omitUndefined<T extends object>(row: T): T {
   return Object.fromEntries(
     Object.entries(row).filter(([, v]) => v !== undefined),
   ) as T;
+}
+
+// One arm's stored totals, or nothing when the arm has no result at all.
+function toArm(
+  stats: SnapshotMetric | undefined,
+): DimensionFindingArm | undefined {
+  if (!stats) return undefined;
+  const arm = omitUndefined({
+    value: stats.value,
+    denominator: stats.denominator,
+    cr: stats.cr,
+    users: stats.users,
+    stats: stats.stats,
+  });
+  return Object.keys(arm).length > 0 ? arm : undefined;
 }
 
 type Bounds = [number | null, number | null];
@@ -259,32 +277,24 @@ export function getDimensionFindingRows({
         }
         if (!(gap > 0) && !(counted && getPValue(z) <= fdrSome)) return;
 
-        findings.push(
-          omitUndefined({
-            metricId,
-            variationId: variationIds[variationIndex],
-            value: result.name,
-            unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
-            z,
-            gap,
+        findings.push({
+          metricId,
+          variationId: variationIds[variationIndex],
+          value: result.name,
+          unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
+          gap,
+          sliceVsRest: { z },
+          slice: omitUndefined({
             lift: stats.expected ?? null,
             ciLower: bounds[0],
             ciUpper: bounds[1],
             pValue: stats.pValue,
             chanceToWin: stats.chanceToWin,
-            metricValue: stats.value,
-            baselineMetricValue: baselineStats?.value,
-            denominator: stats.denominator,
-            baselineDenominator: baselineStats?.denominator,
-            cr: stats.cr,
-            baselineCr: baselineStats?.cr,
-            users: stats.users,
-            baselineUsers: baselineStats?.users,
-            stats: stats.stats,
-            baselineStats: baselineStats?.stats,
             uplift: stats.uplift,
+            variation: toArm(stats),
+            baseline: toArm(baselineStats),
           }),
-        );
+        });
       });
     }
   });
@@ -333,8 +343,9 @@ export function combineDimensionFindings({
         (testsByMetric[metricId] ?? 0) + entry.testsByMetric[metricId];
     });
     (entry.findings ?? []).forEach((row) => {
-      if (row.z !== null && countedMetricIds.has(row.metricId)) {
-        tests.push({ index: stored.length, pValue: getPValue(row.z) });
+      const z = row.sliceVsRest.z;
+      if (z !== null && countedMetricIds.has(row.metricId)) {
+        tests.push({ index: stored.length, pValue: getPValue(z) });
       }
       stored.push({ ...row, dimensionId });
     });
@@ -354,7 +365,12 @@ export function combineDimensionFindings({
 
   const rows = stored.map((row, i) => {
     const pValueAdjusted = adjusted.get(i) ?? null;
-    return { ...row, pValueAdjusted, tier: getTier(pValueAdjusted, settings) };
+    return {
+      ...row,
+      // The correction sits beside the test it corrects.
+      sliceVsRest: { ...row.sliceVsRest, pValueAdjusted },
+      tier: getTier(pValueAdjusted, settings),
+    };
   });
 
   return {

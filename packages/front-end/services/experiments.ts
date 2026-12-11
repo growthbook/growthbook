@@ -1,4 +1,5 @@
 import {
+  ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   SnapshotMetric,
   SnapshotStatusSummary,
@@ -1190,6 +1191,14 @@ export function datasourceHasWritableEphemeralPipeline(
     !!pipelineSettings?.writeDataset &&
     hasPipelineModeFeature
   );
+}
+
+export function getFindingsSnapshot(
+  dimensionless: ExperimentSnapshotInterface | undefined,
+  snapshot: ExperimentSnapshotInterface | undefined,
+): ExperimentSnapshotInterface | undefined {
+  const candidate = dimensionless ?? snapshot;
+  return candidate && !candidate.dimension ? candidate : undefined;
 }
 
 export function getHonoredPrecomputedUnitDimensionIds(

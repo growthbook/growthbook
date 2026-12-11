@@ -48,6 +48,7 @@ import Button from "@/ui/Button";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 import {
+  getFindingsSnapshot,
   getIsExperimentIncludedInIncrementalRefresh,
   NewMetricRowState,
 } from "@/services/experiments";
@@ -221,7 +222,7 @@ const Results: FC<{
         !!m.computedSettings?.regressionAdjustmentAvailable,
     })) || [];
 
-  const findingsSnapshot = dimensionless ?? snapshot;
+  const findingsSnapshot = getFindingsSnapshot(dimensionless, snapshot);
   const findingsAnalysis =
     findingsSnapshot === snapshot
       ? analysis

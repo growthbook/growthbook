@@ -85,8 +85,46 @@ const overallOf = (
   ...treatments: Record<string, SnapshotMetric>[]
 ): ExperimentReportResultDimension => slice("", 1, ...treatments);
 
-function rowsByValue<T extends { value: string }>(rows: T[]) {
-  return Object.fromEntries(rows.map((row) => [row.value, row]));
+function flatten<
+  T extends { value: string; sliceVsRest: object; slice: object },
+>(row: T) {
+  const { sliceVsRest, slice, ...rest } = row as T & {
+    sliceVsRest: Record<string, unknown>;
+    slice: Record<string, unknown> & {
+      variation?: Record<string, unknown>;
+      baseline?: Record<string, unknown>;
+    };
+  };
+  const { variation, baseline, ...sliceRest } = slice;
+  return {
+    ...rest,
+    ...sliceVsRest,
+    ...sliceRest,
+    ...(variation
+      ? {
+          metricValue: variation.value,
+          denominator: variation.denominator,
+          cr: variation.cr,
+          users: variation.users,
+          stats: variation.stats,
+        }
+      : {}),
+    ...(baseline
+      ? {
+          baselineMetricValue: baseline.value,
+          baselineDenominator: baseline.denominator,
+          baselineCr: baseline.cr,
+          baselineUsers: baseline.users,
+          baselineStats: baseline.stats,
+        }
+      : {}),
+  };
+}
+
+function rowsByValue<
+  T extends { value: string; sliceVsRest: object; slice: object },
+>(rows: T[]) {
+  return Object.fromEntries(rows.map((row) => [row.value, flatten(row)]));
 }
 
 const country = [
@@ -274,7 +312,10 @@ describe("getDimensionFindingRows", () => {
     expect(testsByMetric).toEqual({});
     // Only Germany has a gap
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ value: "Germany", z: null });
+    expect(findings[0]).toMatchObject({
+      value: "Germany",
+      sliceVsRest: { z: null },
+    });
     expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
@@ -287,7 +328,10 @@ describe("getDimensionFindingRows", () => {
 
     expect(testsRun).toBe(0);
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ z: null, unitShare: 1 });
+    expect(findings[0]).toMatchObject({
+      sliceVsRest: { z: null },
+      unitShare: 1,
+    });
     expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
@@ -318,7 +362,10 @@ describe("getDimensionFindingRows", () => {
         metricIds: ["goal"],
         minSampleSizes: { goal: minSampleSize },
       });
-      return { testsRun, zs: findings.map((row) => [row.value, row.z]) };
+      return {
+        testsRun,
+        zs: findings.map((row) => [row.value, row.sliceVsRest.z]),
+      };
     };
     const ungated = withMinimum(0);
     expect(ungated.testsRun).toBe(3);
@@ -368,7 +415,7 @@ describe("getDimensionFindingRows", () => {
     const goal = rowsByValue(findings.filter((row) => row.metricId === "goal"));
 
     expect(testsByMetric).toEqual({ goal: 4 });
-    expect(quantile.map((row) => [row.value, row.z])).toEqual([
+    expect(quantile.map((row) => [row.value, row.sliceVsRest.z])).toEqual([
       ["Germany", null],
       ["Brazil", null],
     ]);
@@ -389,7 +436,7 @@ describe("getDimensionFindingRows", () => {
     });
 
     expect(testsRun).toBe(0);
-    expect(findings.map((row) => row.z)).toEqual([null, null]);
+    expect(findings.map((row) => row.sliceVsRest.z)).toEqual([null, null]);
   });
 
   it("returns no rows for a value with a sample ratio mismatch", () => {
@@ -405,7 +452,7 @@ describe("getDimensionFindingRows", () => {
 
     expect(findings.map((row) => row.value)).toEqual(["US", "UK", "Brazil"]);
     // Germany still counts in the rest of the others
-    expect(findings[0].z).toBeCloseTo(3.94, 2);
+    expect(findings[0].sliceVsRest.z).toBeCloseTo(3.94, 2);
   });
 
   it("does not count gated tests", () => {
@@ -442,7 +489,7 @@ describe("getDimensionFindingRows", () => {
 
     expect(testsRun).toBe(0);
     // The values with a gap
-    expect(findings.map((row) => [row.value, row.z])).toEqual([
+    expect(findings.map((row) => [row.value, row.sliceVsRest.z])).toEqual([
       ["Germany", null],
       ["Brazil", null],
     ]);
@@ -470,7 +517,7 @@ describe("getDimensionFindingRows", () => {
     expect(testsByMetric).toEqual({ goal: 4 });
     // US has a p-value under 0.001 but no gap
     expect(secondary.map((row) => row.value)).toEqual(["Germany", "Brazil"]);
-    expect(secondary[0].z).toBeCloseTo(-6.11, 2);
+    expect(secondary[0].sliceVsRest.z).toBeCloseTo(-6.11, 2);
   });
 
   it("counts tests per metric and names each variation", () => {
@@ -694,10 +741,12 @@ describe("combineDimensionFindings", () => {
     // Every corrected test, stored with no row filter
     const allTests = Object.entries(run(1)).flatMap(([dimensionId, entry]) =>
       (entry.findings ?? [])
-        .filter((row) => row.z !== null && row.metricId !== "secondary")
+        .filter(
+          (row) => row.sliceVsRest.z !== null && row.metricId !== "secondary",
+        )
         .map((row) => ({
           key: key(dimensionId, row),
-          pValue: 2 * normal.cdf(-Math.abs(row.z ?? 0), 0, 1),
+          pValue: 2 * normal.cdf(-Math.abs(row.sliceVsRest.z ?? 0), 0, 1),
         })),
     );
     const expected = Object.fromEntries(
@@ -721,7 +770,7 @@ describe("combineDimensionFindings", () => {
     );
     tiered.forEach((row) => {
       const pValue = expected[key(row.dimensionId, row)];
-      expect(row.pValueAdjusted).toBeCloseTo(pValue, 12);
+      expect(row.sliceVsRest.pValueAdjusted).toBeCloseTo(pValue, 12);
       expect(row.tier).toBe(pValue <= settings.fdrHigh ? "high" : "some");
     });
 
@@ -729,7 +778,7 @@ describe("combineDimensionFindings", () => {
     // that lose their tier to the correction
     const storedTests = Object.values(stored).flatMap((entry) =>
       (entry.findings ?? []).filter(
-        (row) => row.z !== null && row.metricId !== "secondary",
+        (row) => row.sliceVsRest.z !== null && row.metricId !== "secondary",
       ),
     );
     expect(new Set(tiered.map((row) => row.tier))).toEqual(
@@ -789,11 +838,9 @@ describe("combineDimensionFindings", () => {
                 variationId: "treatment",
                 value: "free",
                 unitShare: 0.5,
-                z: 2.5,
                 gap: 1,
-                lift: 0,
-                ciLower: -1,
-                ciUpper: 1,
+                sliceVsRest: { z: 2.5 },
+                slice: { lift: 0, ciLower: -1, ciUpper: 1 },
               },
             ],
           }),
@@ -805,12 +852,12 @@ describe("combineDimensionFindings", () => {
 
     expect(tier(pValue, 1)).toMatchObject({
       tier: "high",
-      pValueAdjusted: pValue,
+      sliceVsRest: { pValueAdjusted: pValue },
     });
     expect(tier(pValue - 1e-6, pValue).tier).toBe("some");
     expect(tier(1e-6, pValue - 1e-6)).toMatchObject({
       tier: null,
-      pValueAdjusted: null,
+      sliceVsRest: { pValueAdjusted: null },
     });
   });
 
@@ -840,7 +887,7 @@ describe("combineDimensionFindings", () => {
     expect(testsByMetric).toEqual({});
     // Germany has a z of -6.11
     expect(
-      rows.map((row) => [row.value, row.pValueAdjusted, row.tier]),
+      rows.map((row) => [row.value, row.sliceVsRest.pValueAdjusted, row.tier]),
     ).toEqual([
       ["Germany", null, null],
       ["Brazil", null, null],
@@ -871,22 +918,25 @@ describe("combineDimensionFindings", () => {
 });
 
 describe("rankDimensionFindingRows", () => {
-  const row = (
-    o: Partial<DimensionFindingComputedRow>,
-  ): DimensionFindingComputedRow => ({
+  // Named flat, nested on the way in: ranking only reads a few of these.
+  const row = ({
+    z = 3,
+    pValueAdjusted = 0.001,
+    ...o
+  }: Partial<Omit<DimensionFindingComputedRow, "sliceVsRest" | "slice">> & {
+    z?: number | null;
+    pValueAdjusted?: number | null;
+  } = {}): DimensionFindingComputedRow => ({
     metricId: "goal",
     variationId: "1",
     value: "v",
     unitShare: 0.1,
-    z: 3,
     gap: 0,
-    lift: 0.1,
-    ciLower: 0,
-    ciUpper: 0.2,
     dimensionId: "dim",
-    pValueAdjusted: 0.001,
     tier: "high",
     ...o,
+    sliceVsRest: { z, pValueAdjusted },
+    slice: { lift: 0.1, ciLower: 0, ciUpper: 0.2 },
   });
   const roles = { goalMetrics: ["goal"], guardrailMetrics: ["guard"] };
   const ids = (rows: DimensionFindingComputedRow[]) => rows.map((r) => r.value);

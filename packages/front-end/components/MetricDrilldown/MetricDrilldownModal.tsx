@@ -32,6 +32,7 @@ import {
 import Modal from "@/components/Modal";
 import {
   ExperimentTableRow,
+  getFindingsSnapshot,
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
@@ -628,7 +629,10 @@ const MetricDrilldownModal = ({
   const isReportContext = isReportContextProp ?? false;
   const resultsRedesign = useResultsRedesign();
 
-  const findingsSnapshot = parentDimensionless ?? effectiveSnapshot;
+  const findingsSnapshot = getFindingsSnapshot(
+    parentDimensionless,
+    effectiveSnapshot,
+  );
   const findingsAnalysis =
     findingsSnapshot === effectiveSnapshot
       ? parentAnalysis

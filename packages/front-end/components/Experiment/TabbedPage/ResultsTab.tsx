@@ -31,6 +31,7 @@ import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
 import {
+  getFindingsSnapshot,
   getHonoredPrecomputedUnitDimensionIds,
   getIsExperimentIncludedInIncrementalRefresh,
   getNewMetricRowStates,
@@ -221,7 +222,7 @@ export default function ResultsTab({
     isLoading: findingsLoading,
   } = useDimensionFindings({
     experimentId: experiment.id,
-    snapshotId: dimensionless?.id ?? snapshot?.id,
+    snapshotId: getFindingsSnapshot(dimensionless, snapshot)?.id,
     enabled: resultsRedesign,
   });
   const [seenFindingsSnapshot, setSeenFindingsSnapshot] = useLocalStorage<
@@ -263,7 +264,7 @@ export default function ResultsTab({
         : undefined) ?? undefined,
       experiment.id,
       experiment.type,
-    ) && honoredPrecomputedUnitDimensionIds.length > 0;
+    ) && (experiment.precomputedUnitDimensionIds?.length ?? 0) > 0;
   const showFindingsSegment =
     resultsRedesign && (!!findings || findingsSettingsWillProduce);
 

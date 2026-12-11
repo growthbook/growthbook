@@ -1,6 +1,9 @@
 import { renderHook } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { DimensionFindingComputedRow } from "shared/enterprise";
+import {
+  DimensionFindingArm,
+  DimensionFindingComputedRow,
+} from "shared/enterprise";
 import {
   ExperimentReportResultDimension,
   ExperimentReportVariation,
@@ -24,24 +27,58 @@ const METRICS: Record<string, ExperimentMetricDefinition> = {
   latency: metric("latency", "Page Load Time"),
 };
 
-function finding(
-  over: Partial<DimensionFindingComputedRow> &
-    Pick<DimensionFindingComputedRow, "metricId" | "variationId" | "value">,
-): DimensionFindingComputedRow {
+type FindingOverrides = Pick<
+  DimensionFindingComputedRow,
+  "metricId" | "variationId" | "value"
+> &
+  Partial<{
+    dimensionId: string;
+    unitShare: number;
+    gap: number;
+    z: number | null;
+    pValueAdjusted: number | null;
+    tier: DimensionFindingComputedRow["tier"];
+    lift: number | null;
+    ciLower: number | null;
+    ciUpper: number | null;
+    pValue: number;
+    chanceToWin: number;
+    variation: DimensionFindingArm;
+    baseline: DimensionFindingArm;
+  }>;
+
+function finding(over: FindingOverrides): DimensionFindingComputedRow {
+  const {
+    dimensionId = "exp:browser",
+    unitShare = 0.2,
+    gap = 0,
+    z = 3,
+    pValueAdjusted = 0.004,
+    tier = "high",
+    lift = 0.069,
+    ciLower = 0.02,
+    ciUpper = 0.11,
+    pValue = 0.013,
+    chanceToWin,
+    variation = { value: 500 },
+    baseline = { value: 480 },
+    ...rest
+  } = over;
   return {
-    dimensionId: "exp:browser",
-    unitShare: 0.2,
-    z: 3,
-    gap: 0,
-    lift: 0.069,
-    ciLower: 0.02,
-    ciUpper: 0.11,
-    pValue: 0.013,
-    pValueAdjusted: 0.004,
-    tier: "high",
-    metricValue: 500,
-    baselineMetricValue: 480,
-    ...over,
+    ...rest,
+    dimensionId,
+    unitShare,
+    gap,
+    tier,
+    sliceVsRest: { z, pValueAdjusted },
+    slice: {
+      lift,
+      ciLower,
+      ciUpper,
+      ...(chanceToWin === undefined ? { pValue } : { chanceToWin }),
+      variation,
+      baseline,
+    },
   };
 }
 
@@ -173,8 +210,8 @@ describe("useFindingsRows", () => {
         ciLower: 0.04,
         ciUpper: 0.15,
         pValue: 0.0004,
-        metricValue: 620,
-        baselineMetricValue: 590,
+        variation: { value: 620 },
+        baseline: { value: 590 },
       }),
     ]);
     const safari = tables[0].rows.find((r) => r.label === "Safari");
@@ -380,10 +417,8 @@ describe("useFindingsRows", () => {
         metricId: "purchases",
         variationId: "v1",
         value: "Firefox",
-        cr: 0.31,
-        baselineCr: 0.27,
-        users: 820,
-        baselineUsers: 790,
+        variation: { value: 500, cr: 0.31, users: 820 },
+        baseline: { value: 480, cr: 0.27, users: 790 },
       }),
     ]);
     const firefox = tables[0].rows.find((r) => r.label === "Firefox");
@@ -406,8 +441,8 @@ describe("useFindingsRows", () => {
         metricId: "purchases",
         variationId: "v1",
         value: "Firefox",
-        stats: quantileStats(430),
-        baselineStats: quantileStats(410),
+        variation: { value: 500, stats: quantileStats(430) },
+        baseline: { value: 480, stats: quantileStats(410) },
       }),
     ]);
     const firefox = tables[0].rows.find((r) => r.label === "Firefox");
@@ -424,8 +459,8 @@ describe("useFindingsRows", () => {
         metricId: "purchases",
         variationId: "v1",
         value: "Firefox",
-        metricValue: undefined,
-        baselineMetricValue: undefined,
+        variation: {},
+        baseline: {},
       }),
     ]);
     const firefox = tables[0].rows.find((r) => r.label === "Firefox");
