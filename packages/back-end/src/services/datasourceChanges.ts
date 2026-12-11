@@ -9,6 +9,7 @@ import {
   getEventForwarderDatasourceParams,
   getSavedQueriesSharingId,
   getEventForwarderEventsFactTableId,
+  withUnreadableExposureQueries,
 } from "shared/util";
 import {
   DataSourceInterface,
@@ -16,6 +17,10 @@ import {
   DataSourceSettings,
   DataSourceType,
 } from "shared/types/datasource";
+import {
+  getUnreadableExposureDimensionKeys,
+  withUnreadableExposureDimensionSettings,
+} from "shared/experiments";
 import { GoogleAnalyticsParams } from "shared/types/integrations/googleanalytics";
 import { EventForwarderConfigDraft } from "shared/types/event-forwarder";
 import { QueryInterface } from "shared/types/query";
@@ -191,6 +196,48 @@ export function assertCanUpdateDataSource(
 }
 
 /**
+ * Responses leave out assignment queries the user can't read, and dimension
+ * settings for columns only those queries declare, so a client can't send them
+ * back. Restoring them before the permission checks means a save can't delete
+ * or change them, while one that reuses a hidden query's id is still checked
+ * against that query (see withUnreadableExposureQueries).
+ */
+export function withSavedUnreadableExposureQueries(
+  context: Context,
+  datasource: DataSourceInterface,
+  settings: DataSourceSettings | undefined,
+): DataSourceSettings | undefined {
+  if (!settings) return settings;
+  const saved = datasource.settings?.queries?.exposure ?? [];
+  const canRead = context.permissions.canReadMultiProjectResource;
+  const submitted = settings.queries?.exposure;
+  const exposure = submitted
+    ? withUnreadableExposureQueries(
+        saved,
+        submitted,
+        datasource.projects,
+        canRead,
+      )
+    : submitted;
+  const dimensionSettings = withUnreadableExposureDimensionSettings(
+    datasource.settings?.exposureDimensionSettings,
+    settings.exposureDimensionSettings,
+    getUnreadableExposureDimensionKeys(saved, datasource.projects, canRead),
+  );
+  if (
+    exposure === submitted &&
+    dimensionSettings === settings.exposureDimensionSettings
+  ) {
+    return settings;
+  }
+  return {
+    ...settings,
+    exposureDimensionSettings: dimensionSettings,
+    ...(exposure ? { queries: { ...settings.queries, exposure } } : {}),
+  };
+}
+
+/**
  * Auto-generated Metrics are always filed in their data source's projects,
  * never ones the request picks, so creating them needs Metric permission
  * there, not just data source settings permission. Returns those projects.
@@ -231,7 +278,8 @@ export function keepManagedWarehouseMigrationSettings(
 
 /**
  * Connection params need more permission than query settings, and are
- * re-tested before they're saved.
+ * re-tested before they're saved. `changes.settings` is the user's view of the
+ * settings, without the assignment queries they can't read.
  */
 export async function updateDataSourceWithChecks(
   context: Context,
@@ -239,23 +287,27 @@ export async function updateDataSourceWithChecks(
   changes: DataSourceChanges,
 ) {
   const { name, type, params, projects, eventForwarderConfig } = changes;
-  const clientSettings =
-    changes.settings &&
-    keepManagedWarehouseMigrationSettings(datasource, changes.settings);
-  const settings = clientSettings?.queries?.exposure
+  const restored = withSavedUnreadableExposureQueries(
+    context,
+    datasource,
+    changes.settings,
+  );
+  const submitted =
+    restored && keepManagedWarehouseMigrationSettings(datasource, restored);
+  const settings = submitted?.queries?.exposure
     ? {
-        ...clientSettings,
+        ...submitted,
         queries: {
-          ...clientSettings.queries,
+          ...submitted.queries,
           exposure: assignServerIdsToAddedExposureQueries(
             datasource.settings?.queries?.exposure ?? [],
-            clientSettings.queries.exposure,
+            submitted.queries.exposure,
             context.permissions.canUpdateDataSourceSettings(datasource),
             () => uniqid("exq_"),
           ),
         },
       }
-    : clientSettings;
+    : submitted;
 
   assertCanUpdateDataSource(
     context,

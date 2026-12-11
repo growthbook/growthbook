@@ -9,7 +9,10 @@ import {
   ExposureQuery,
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
-import { isProjectListValidForProject } from "../util";
+import {
+  getExposureQueryProjects,
+  isProjectListValidForProject,
+} from "../util";
 
 export const MAX_PRECOMPUTED_DIMENSION_CELLS = 1000;
 // Data source defaults can't know an experiment's variation count, so the
@@ -221,6 +224,65 @@ export function syncExposureDimensionSettingsWithSavedValues({
       }
     });
   return { exposureDimensionSettings, postStratificationDimensions };
+}
+
+/**
+ * Dimension keys that only unreadable assignment queries declare. Responses
+ * leave them out of the data source's dimension settings, as they leave out
+ * the queries, and saves put them back.
+ */
+export function getUnreadableExposureDimensionKeys(
+  queries: Pick<ExposureQuery, "dimensions" | "projects">[],
+  datasourceProjects: string[] | undefined,
+  canReadProjects: (projects: string[]) => boolean,
+): Set<string> {
+  const keys = (q: Pick<ExposureQuery, "dimensions">) =>
+    (q.dimensions ?? []).map(getExperimentDimensionKey);
+  const readable = new Set<string>();
+  const unreadable: string[] = [];
+  for (const q of queries) {
+    if (canReadProjects(getExposureQueryProjects(q, datasourceProjects))) {
+      keys(q).forEach((k) => readable.add(k));
+    } else {
+      unreadable.push(...keys(q));
+    }
+  }
+  return new Set(unreadable.filter((k) => !readable.has(k)));
+}
+
+/**
+ * A save only sends back the dimension settings the user was shown, so the
+ * saved ones for `hiddenKeys` are put back unchanged. Each goes right after the
+ * closest setting before it in the saved list that was submitted again, or
+ * first if there is none, so an unchanged visible list gives back the saved
+ * list. Submitted settings for those keys are ignored. Returns `submitted`
+ * itself when there is nothing to change.
+ */
+export function withUnreadableExposureDimensionSettings(
+  saved: ExposureDimensionSetting[] | undefined,
+  submitted: ExposureDimensionSetting[] | undefined,
+  hiddenKeys: Set<string>,
+): ExposureDimensionSetting[] | undefined {
+  if (!hiddenKeys.size) return submitted;
+  const kept = (submitted ?? []).filter((s) => !hiddenKeys.has(s.dimension));
+  const keptKeys = new Set(kept.map((s) => s.dimension));
+  // Hidden settings keyed by the visible one they follow; null means first.
+  const after = new Map<string | null, ExposureDimensionSetting[]>();
+  let anchor: string | null = null;
+  for (const s of saved ?? []) {
+    if (!hiddenKeys.has(s.dimension)) {
+      if (keptKeys.has(s.dimension)) anchor = s.dimension;
+      continue;
+    }
+    after.set(anchor, [...(after.get(anchor) ?? []), s]);
+  }
+  if (!after.size && kept.length === (submitted ?? []).length) return submitted;
+  const merged = [...(after.get(null) ?? [])];
+  for (const s of kept) {
+    merged.push(s, ...(after.get(s.dimension) ?? []));
+    after.delete(s.dimension);
+  }
+  return merged;
 }
 
 // Orgs created before the setting existed have it unset, which reads as on,

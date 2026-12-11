@@ -11,9 +11,11 @@ import {
   deriveExposureDimensionSettings,
   derivePostStratificationDimensions,
   getDimensionsWithSpecifiedSlices,
+  getUnreadableExposureDimensionKeys,
   omitUnconfirmedExposureDimensionSettings,
   syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
+  withUnreadableExposureDimensionSettings,
 } from "../src/experiments/dimension-settings";
 
 describe("trimPrecomputedDimensionsToMaxCells", () => {
@@ -279,5 +281,72 @@ describe("queries without a dimensions list", () => {
     applyDerivedExposureDimensionSettings(settings);
     expect(settings.exposureDimensionSettings).toEqual([]);
     expect(query.postStratificationDimensions).toEqual([]);
+  });
+});
+
+describe("dimension settings for unreadable assignment queries", () => {
+  const canRead = (projects: string[]) => projects.includes("prj_a");
+  const queries = [
+    { dimensions: ["country", "browser"], projects: ["prj_a"] },
+    { dimensions: ["country", "secret"], projects: ["prj_b"] },
+    // Falls back to the data source's projects
+    { dimensions: ["other"] },
+  ];
+
+  it("finds columns only unreadable queries declare", () => {
+    expect(
+      getUnreadableExposureDimensionKeys(queries, ["prj_b"], canRead),
+    ).toEqual(new Set(["exp:secret", "exp:other"]));
+    expect(
+      getUnreadableExposureDimensionKeys(queries, ["prj_a"], canRead),
+    ).toEqual(new Set(["exp:secret"]));
+  });
+
+  const saved = [
+    { dimension: "exp:secret", precompute: true },
+    { dimension: "exp:country", precompute: false },
+    { dimension: "exp:other", precompute: false },
+    { dimension: "exp:browser", precompute: true },
+  ];
+  const hidden = new Set(["exp:secret", "exp:other"]);
+
+  it("puts hidden settings back where they were", () => {
+    const shown = saved.filter((s) => !hidden.has(s.dimension));
+    expect(
+      withUnreadableExposureDimensionSettings(saved, shown, hidden),
+    ).toEqual(saved);
+    // After the closest visible one that's still there
+    expect(
+      withUnreadableExposureDimensionSettings(
+        saved,
+        [{ dimension: "exp:browser", precompute: false }],
+        hidden,
+      ),
+    ).toEqual([
+      { dimension: "exp:secret", precompute: true },
+      { dimension: "exp:other", precompute: false },
+      { dimension: "exp:browser", precompute: false },
+    ]);
+  });
+
+  it("ignores submitted settings for hidden columns", () => {
+    expect(
+      withUnreadableExposureDimensionSettings(
+        saved,
+        [
+          { dimension: "exp:secret", precompute: false },
+          { dimension: "exp:country", precompute: false },
+          { dimension: "exp:browser", precompute: true },
+        ],
+        hidden,
+      ),
+    ).toEqual(saved);
+  });
+
+  it("returns what was sent when nothing is hidden", () => {
+    const submitted = [{ dimension: "exp:country", precompute: true }];
+    expect(
+      withUnreadableExposureDimensionSettings(saved, submitted, new Set()),
+    ).toBe(submitted);
   });
 });

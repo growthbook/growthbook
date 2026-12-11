@@ -5,9 +5,14 @@ import {
   DataSourceType,
 } from "shared/types/datasource";
 import { EventForwarderConfigWithMetadata } from "shared/types/event-forwarder";
-import { getEventForwarderSinkTypeForDatasource } from "shared/util";
+import {
+  getEventForwarderSinkTypeForDatasource,
+  getReadableExposureQueries,
+} from "shared/util";
 import type { DataSourceParamsForType } from "shared/util";
+import { getUnreadableExposureDimensionKeys } from "shared/experiments";
 import { ReqContext } from "back-end/types/request";
+import { ApiReqContext } from "back-end/types/api";
 import {
   getNonSensitiveParams,
   getSourceIntegrationObject,
@@ -33,11 +38,48 @@ type DataSourceResponse<T extends DataSourceType> = Omit<
   eventForwarderConfig: EventForwarderConfigWithMetadata | null;
 };
 
+/**
+ * The settings as the user is shown them: without unreadable assignment
+ * queries, or dimension settings for columns only those queries declare.
+ */
+export function withReadableExposureQueries(
+  context: ReqContext | ApiReqContext,
+  datasource: DataSourceInterface,
+): DataSourceInterface["settings"] {
+  const { settings } = datasource;
+  if (!settings?.queries?.exposure) return settings;
+  const hiddenKeys = getUnreadableExposureDimensionKeys(
+    settings.queries.exposure,
+    datasource.projects,
+    context.permissions.canReadMultiProjectResource,
+  );
+  return {
+    ...settings,
+    ...(settings.exposureDimensionSettings && hiddenKeys.size
+      ? {
+          exposureDimensionSettings: settings.exposureDimensionSettings.filter(
+            (s) => !hiddenKeys.has(s.dimension),
+          ),
+        }
+      : {}),
+    queries: {
+      ...settings.queries,
+      exposure: getReadableExposureQueries(
+        settings.queries.exposure,
+        datasource.projects,
+        context.permissions.canReadMultiProjectResource,
+      ),
+    },
+  };
+}
+
 function buildDataSourceWithParams<T extends DataSourceType>(
+  context: ReqContext,
   integration: SourceIntegrationInterface<T>,
   eventForwarderConfig?: EventForwarderConfigWithMetadata | null,
 ): DataSourceWithParamsByType[T];
 function buildDataSourceWithParams(
+  context: ReqContext,
   integration: SourceIntegrationInterface,
   eventForwarderConfig?: EventForwarderConfigWithMetadata | null,
 ): unknown {
@@ -46,6 +88,7 @@ function buildDataSourceWithParams(
 
   return {
     ...otherFields,
+    settings: withReadableExposureQueries(context, datasource),
     projects: datasource.projects || [],
     params: getNonSensitiveParams(integration),
     properties: integration.getSourceProperties(),
@@ -67,7 +110,7 @@ export async function getDataSourceWithParams(
       )
     : null;
 
-  return buildDataSourceWithParams(integration, eventForwarderConfig);
+  return buildDataSourceWithParams(context, integration, eventForwarderConfig);
 }
 
 export async function getDataSourcesWithParams(

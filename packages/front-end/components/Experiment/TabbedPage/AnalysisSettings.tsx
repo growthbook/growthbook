@@ -22,7 +22,9 @@ import Heading from "@/ui/Heading";
 import Frame from "@/ui/Frame";
 import {
   getExposureQueriesInScope,
+  isExposureQueryUnavailable,
   isIdentifierUndeclared,
+  UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import { AssignmentQueryDriftIcon } from "@/components/Experiment/AssignmentQueryFields";
 
@@ -76,6 +78,10 @@ export default function AnalysisSettings({
 
   const assignmentQuery = datasource?.settings?.queries?.exposure?.find(
     (e) => e.id === experiment.exposureQueryId,
+  );
+  const assignmentQueryUnavailable = isExposureQueryUnavailable(
+    datasource?.settings,
+    experiment.exposureQueryId,
   );
   const identifierType = resolveAnalysisIdentifierType(
     assignmentQuery,
@@ -213,7 +219,11 @@ export default function AnalysisSettings({
               </Text>
               <div>
                 <Text color="text-mid">
-                  {assignmentQuery ? assignmentQuery.name : "--"}
+                  {assignmentQuery
+                    ? assignmentQuery.name
+                    : assignmentQueryUnavailable
+                      ? UNAVAILABLE_ASSIGNMENT_QUERY_LABEL
+                      : "--"}
                 </Text>{" "}
                 <AssignmentQueryDriftIcon
                   selection={{
@@ -224,6 +234,7 @@ export default function AnalysisSettings({
                       assignmentQuery,
                       identifierType,
                     ),
+                    unavailable: assignmentQueryUnavailable,
                     identifierType,
                     holdoutProjects,
                   }}
