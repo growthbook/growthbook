@@ -58,6 +58,7 @@ export default function TruncatedTextStories() {
         <TruncatedText
           text="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55"
           openPopoverOn="click"
+          popoverMaxHeight={120}
           popover={
             <CopyableValue value="9f3c2a71-5b8e-4d0a-a6c4-e21f7b9d0c55" />
           }

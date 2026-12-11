@@ -6,6 +6,35 @@ import { radixWeightMap, TextColors, TextSizes, TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 
+type TruncatedTextProps = {
+  text: string;
+  /** Inline, up to this width; without it, as wide as its container. */
+  maxWidth?: number | string;
+  /** Wraps onto this many lines before it's cut off. */
+  maxLines?: number;
+  size?: TextSizes;
+  weight?: TextWeights;
+  color?: TextColors;
+  className?: string;
+  /** Merged over the truncation styles. */
+  style?: CSSProperties;
+  /** Off inside a button or link, which is already the tab stop. */
+  focusable?: boolean;
+} & (
+  | { popover?: never; openPopoverOn?: never; popoverMaxHeight?: never }
+  | {
+      /** Shown on hover or Enter once cut off, in place of the tooltip. */
+      popover: ReactNode;
+      /**
+       * "click" opens the popover only on a click, Enter, or Space and moves
+       * focus into it, for content to act on, such as a copy button.
+       */
+      openPopoverOn?: "hover" | "click";
+      /** Past this height, the popover's content scrolls. */
+      popoverMaxHeight?: number | string;
+    }
+);
+
 /**
  * Text cut off with an ellipsis where it runs out of room, with all of it in a
  * tooltip or popover once it is. Focusable then, so a keyboard can open it
@@ -22,29 +51,9 @@ export default function TruncatedText({
   style,
   popover,
   openPopoverOn = "hover",
+  popoverMaxHeight,
   focusable = true,
-}: {
-  text: string;
-  /** Inline, up to this width; without it, as wide as its container. */
-  maxWidth?: number | string;
-  /** Wraps onto this many lines before it's cut off. */
-  maxLines?: number;
-  size?: TextSizes;
-  weight?: TextWeights;
-  color?: TextColors;
-  className?: string;
-  /** Merged over the truncation styles. */
-  style?: CSSProperties;
-  /** Shown on hover or Enter once cut off, in place of the tooltip. */
-  popover?: ReactNode;
-  /**
-   * "click" opens the popover only on a click, Enter, or Space and moves focus
-   * into it, for content to act on, such as a copy button.
-   */
-  openPopoverOn?: "hover" | "click";
-  /** Off inside a button or link, which is already the tab stop. */
-  focusable?: boolean;
-}) {
+}: TruncatedTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const wraps = maxLines > 1;
   const truncated = useIsOverflowingAxis(ref, wraps ? "y" : "x", true, text);
@@ -95,9 +104,7 @@ export default function TruncatedText({
     return (
       <Popover
         openOnHover={!opensOnClick}
-        // Opened to read or copy a whole value, so a long one scrolls instead
-        // of covering the page
-        maxHeight={opensOnClick ? 320 : undefined}
+        maxHeight={popoverMaxHeight}
         side="bottom"
         align="start"
         trigger={line}

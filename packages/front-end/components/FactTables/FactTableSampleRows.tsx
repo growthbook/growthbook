@@ -62,6 +62,9 @@ function renderSampleCell(key: string, value: unknown) {
       text={text}
       className={styles.cell}
       openPopoverOn="click"
+      // Opened to read or copy a whole value, so a long one scrolls instead of
+      // covering the page
+      popoverMaxHeight={320}
       popover={
         <Box className={styles.cellPopover}>
           {/* Copy the raw number, not the rounded, localized display */}
