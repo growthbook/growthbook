@@ -604,10 +604,12 @@ const ShareModal = ({
                                 style={{ width: 40 }}
                                 onClick={(ev) => ev.stopPropagation()}
                               >
-                                <Checkbox
-                                  value={selectedExperiments.has(e.id)}
-                                  setValue={() => setSelectedExperiments(e)}
-                                />
+                                <Flex>
+                                  <Checkbox
+                                    value={selectedExperiments.has(e.id)}
+                                    setValue={() => setSelectedExperiments(e)}
+                                  />
+                                </Flex>
                               </TableCell>
                               <TableCell>
                                 <Flex align="center" gap="2">
