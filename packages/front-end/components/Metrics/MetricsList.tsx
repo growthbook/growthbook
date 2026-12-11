@@ -60,7 +60,7 @@ import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import { FilterHeading, FilterItem } from "@/components/Search/SearchFilters";
-import { useMetricUsage } from "@/services/metrics";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {

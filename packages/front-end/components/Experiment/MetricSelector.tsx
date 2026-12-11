@@ -20,7 +20,8 @@ import {
   getArchivedFactMetricReason,
   OptionWithUsage,
 } from "@/components/Experiment/MetricOptionLabel";
-import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
+import { compareMetricOptions } from "@/services/metrics";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 
 export type MetricOption = {
   id: string;

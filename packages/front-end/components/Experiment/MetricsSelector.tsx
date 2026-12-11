@@ -46,7 +46,8 @@ import {
 } from "@/components/Experiment/MetricOptionLabel";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
-import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
+import { compareMetricOptions } from "@/services/metrics";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
 import FieldIndicator from "@/ui/FieldIndicator";
