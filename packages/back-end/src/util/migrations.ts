@@ -692,6 +692,12 @@ export function upgradeOrganizationDoc(
     delete org.settings.postStratificationDisabled;
   }
 
+  // Orgs from before the setting existed never stored it. They get the default
+  // of new orgs, so no reader has to decide what unset means.
+  if (org.settings.disablePrecomputedDimensions === undefined) {
+    org.settings.disablePrecomputedDimensions = false;
+  }
+
   // Copy first: healPriorSettings edits its argument in place
   if (org.settings.metricDefaults?.priorSettings) {
     org.settings.metricDefaults = {

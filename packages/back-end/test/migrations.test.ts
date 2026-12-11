@@ -2316,6 +2316,7 @@ describe("Organization Migration", () => {
             isProduction: true,
           },
         ],
+        disablePrecomputedDimensions: false,
       },
     });
   });
@@ -2396,6 +2397,7 @@ describe("Organization Migration", () => {
         implementationTypes: ["visual"],
         requireReviews: true,
         postStratificationDisabled: true,
+        disablePrecomputedDimensions: true,
         namespaces: [{ name: "ns1", description: "", status: "active" }],
         metricDefaults: {
           priorSettings: {
@@ -2417,6 +2419,7 @@ describe("Organization Migration", () => {
     expect(result.settings.implementationTypes).toBeUndefined();
     expect(result.settings.postStratificationEnabled).toBe(false);
     expect(result.settings.postStratificationDisabled).toBeUndefined();
+    expect(result.settings.disablePrecomputedDimensions).toBe(true);
     expect(Array.isArray(result.settings.requireReviews)).toBe(true);
     expect(result.settings.namespaces?.[0]).toMatchObject({
       label: "ns1",

@@ -352,7 +352,6 @@ describe("getEffectivePrecomputedUnitDimensionIds", () => {
 
   it("uses none of the Data Source's while the org has pre-compute off", () => {
     expect(ids({}, { disablePrecomputedDimensions: true })).toEqual([]);
-    expect(ids({}, {})).toEqual([]);
     expect(
       ids(
         {

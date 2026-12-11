@@ -315,7 +315,7 @@ export function inheritsDatasourceUnitDimensions(
   return (
     experiment.type !== "multi-armed-bandit" &&
     !experiment.overridePrecomputedUnitDimensions &&
-    orgSettings?.disablePrecomputedDimensions === false
+    precomputedDimensionsEnabled(orgSettings)
   );
 }
 
@@ -363,4 +363,12 @@ export function getEffectivePrecomputedUnitDimensionIds<
     ),
     project: experiment.project,
   }).map((d) => d.id);
+}
+
+// Orgs created before the setting existed have it unset, which reads as on,
+// the default for new orgs
+export function precomputedDimensionsEnabled(
+  orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
+): boolean {
+  return orgSettings?.disablePrecomputedDimensions !== true;
 }

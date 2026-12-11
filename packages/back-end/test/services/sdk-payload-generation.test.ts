@@ -35,6 +35,7 @@ import {
   type ConnectionPayloadOptions,
 } from "back-end/src/services/features";
 import { getFeatureDefinition } from "back-end/src/util/features";
+import { toApiHoldout } from "back-end/src/models/HoldoutModel";
 
 jest.mock("back-end/src/models/VisualChangesetModel", () => ({
   getAllCbVisualExperiments: jest.fn().mockResolvedValue([]),
@@ -2807,6 +2808,56 @@ describe("generateHoldoutsPayload saved groups", () => {
       country: "US",
     });
   });
+});
+
+describe("toApiHoldout hashing config", () => {
+  const holdout = {
+    id: "ho_1",
+    projects: [],
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    environmentSettings: {},
+    linkedFeatures: {},
+    linkedExperiments: {},
+  } as unknown as HoldoutInterface;
+
+  const experimentWith = (seed?: string) =>
+    ({
+      type: "holdout",
+      trackingKey: "ho-key",
+      hashAttribute: "id",
+      tags: [],
+      goalMetrics: [],
+      secondaryMetrics: [],
+      variations: [
+        { id: "v0", key: "0", name: "Holdout" },
+        { id: "v1", key: "1", name: "Treatment" },
+      ],
+      phases: [{ coverage: 0.1, seed, condition: "{}" }],
+    }) as unknown as ExperimentInterface;
+
+  it.each([["own-seed"], [undefined]])(
+    "matches the $holdout rule the SDK payload emits (seed %s)",
+    (seed) => {
+      const experiment = experimentWith(seed);
+      const rule = generateHoldoutsPayload({
+        holdoutsMap: new Map([
+          ["ho_1", { holdout, holdoutExperiment: experiment }],
+        ]),
+        groupMap: new Map(),
+      })["$holdout:ho_1"].rules?.[0];
+      const api = toApiHoldout(holdout, experiment, []);
+
+      expect(api.seed).toBe(seed ?? "ho-key");
+      expect(api.seed).toBe(rule?.seed ?? rule?.key);
+      expect(api.hashAttribute).toBe(rule?.hashAttribute);
+      expect(api.hashVersion).toBe(rule?.hashVersion);
+      expect(api.coverage).toBe(rule?.coverage);
+      expect(api.holdoutSize).toBe(0.05);
+      expect(api.trafficSplit.map((t) => t.weight)).toEqual(rule?.weights);
+      expect(api.trafficSplit.map((t) => t.variationId)).toEqual(["v0", "v1"]);
+    },
+  );
 });
 
 describe("getApiFeatureObj saved groups", () => {

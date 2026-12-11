@@ -21,6 +21,7 @@ import {
   getDatasourcePrecomputedUnitDimensions,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -496,7 +497,7 @@ const AnalysisForm: FC<{
   const selectedPrecomputedUnitDimensionIds =
     form.watch("precomputedUnitDimensionIds") || [];
   const datasourcePrecomputedUnitDimensions =
-    orgSettings.disablePrecomputedDimensions === false && exposureQuery
+    precomputedDimensionsEnabled(orgSettings) && exposureQuery
       ? getDatasourcePrecomputedUnitDimensions(dimensions, {
           datasourceId: datasourceField,
           userIdType: resolveAnalysisIdentifierType(
@@ -962,7 +963,7 @@ const AnalysisForm: FC<{
                   (isBandit && experiment.status !== "draft")
                 }
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
                     // Upgrading wouldn't enable it, so only the cluster reason shows.
@@ -1220,7 +1221,7 @@ const AnalysisForm: FC<{
                               datasourcePrecomputedUnitDimensions
                             }
                             orgPrecomputeOff={
-                              orgSettings.disablePrecomputedDimensions !== false
+                              !precomputedDimensionsEnabled(orgSettings)
                             }
                             onChange={(changes) => {
                               if (

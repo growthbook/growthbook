@@ -531,18 +531,19 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
   });
 
   it("requests none of the Data Source's while the org has pre-compute off", async () => {
-    for (const disablePrecomputedDimensions of [true, undefined]) {
-      expect(
-        await getRequestedPrecomputedUnitDimensionIds({
-          context: {
-            ...(context as object),
-            org: { id: "org_1", settings: { disablePrecomputedDimensions } },
-          } as never,
-          experiment: experiment(),
-          datasource: datasource(writableEphemeralPipeline),
-        }),
-      ).toEqual([]);
-    }
+    expect(
+      await getRequestedPrecomputedUnitDimensionIds({
+        context: {
+          ...(context as object),
+          org: {
+            id: "org_1",
+            settings: { disablePrecomputedDimensions: true },
+          },
+        } as never,
+        experiment: experiment(),
+        datasource: datasource(writableEphemeralPipeline),
+      }),
+    ).toEqual([]);
     expect(
       await getRequestedPrecomputedUnitDimensionIds({
         context,

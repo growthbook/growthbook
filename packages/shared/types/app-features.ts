@@ -113,7 +113,6 @@ export type AppFeatures = {
   "pylon-config": Record<string, unknown>;
   "quantile-metrics": boolean;
   "remote-evaluation": boolean;
-  "remote-saved-groups": boolean;
   "safe-rollout": boolean;
   "safe-rollout-auto-rollback": boolean;
   "safe-rollout-promo": boolean;

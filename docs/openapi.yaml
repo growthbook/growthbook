@@ -101819,6 +101819,38 @@ components:
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
+        seed:
+          type: string
+          description: Seed for the hash function. Defaults to the tracking key.
+        hashVersion:
+          anyOf:
+            - type: number
+              const: 1
+            - type: number
+              const: 2
+          description: Hash algorithm version for bucketing.
+        coverage:
+          type: number
+          description: >-
+            Proportion of traffic included in the Holdout experiment: the
+            holdout group plus the equally sized comparison group, so 2×
+            `holdoutSize`.
+        trafficSplit:
+          type: array
+          items:
+            type: object
+            properties:
+              variationId:
+                type: string
+              weight:
+                type: number
+            required:
+              - variationId
+              - weight
+            additionalProperties: false
+          description: >-
+            Per-variation weights, in the same order as `variations`. The first
+            variation is the holdout group.
         targetingCondition:
           type: string
           description: Targeting condition as a JSON string.
@@ -102027,6 +102059,10 @@ components:
         - skipAsDefaultHoldout
         - holdoutSize
         - hashAttribute
+        - seed
+        - hashVersion
+        - coverage
+        - trafficSplit
         - targetingCondition
         - datasourceId
         - assignmentQuery
