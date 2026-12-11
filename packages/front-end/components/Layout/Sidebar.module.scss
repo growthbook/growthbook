@@ -712,26 +712,43 @@
   }
 }
 
-.sectionPopover {
+// A section's popover takes the measures of the sidebar's dropdown menus
+// (@/ui/DropdownMenu, soft): the box, the heading, the rows and their hover.
+.sectionPopover.sectionPopover {
   width: 220px;
+  border-radius: var(--radius-4);
+  background-color: var(--color-panel-solid);
 }
 
 .popoverBody {
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding: var(--space-2);
+}
+
+// Fills the 16px gap to the icon (the popover's sideOffset), so crossing it
+// still counts as hovering the popover. The gap holds no other icons.
+.sectionPopover .popoverBody {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: 16px;
+  }
 }
 
 .popoverInner {
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 
-.popoverItem + .popoverItem {
-  margin-top: 3px;
-}
-
+// As a dropdown's heading (SidebarMenu.module.scss's .dropdownLabel). With the
+// body's padding it is the 36px above the first page, which the popover's
+// alignOffset in Sidebar.tsx counts on.
 .eyebrow {
-  padding: var(--space-2) 10px 6px;
+  padding: 8px var(--space-3) 6px;
   color: var(--slate-11);
   font-size: 11px;
   font-weight: var(--font-weight-bold);
@@ -741,15 +758,21 @@
 .popoverItem {
   display: flex;
   align-items: center;
-  padding: 6px 10px 6px var(--space-4);
-  border-radius: var(--radius-3);
-  color: color-mix(in srgb, var(--slate-12) 90%, var(--slate-11));
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-2);
+  color: var(--slate-12);
   font-size: var(--font-size-2);
   line-height: var(--line-height-2);
   text-decoration: none;
 
+  // The current page is bold alone, as a dropdown's current choice.
+  &.current {
+    background: transparent;
+  }
+
   &:hover {
-    background: var(--slate-a3);
+    background: var(--accent-a4);
     color: var(--slate-12);
     text-decoration: none;
   }
