@@ -246,6 +246,8 @@ const ArchetypeResults: FC<{
                         </>
                       }
                       flipTheme={false}
+                      // Above the pinned cells of the rows under it.
+                      usePortal
                     >
                       {archetype.name}
                       {archetype.description && (
