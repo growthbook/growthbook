@@ -45,16 +45,19 @@ export function useDetailsPanel({
   tab,
   homeTab,
   defaultWidth = PANEL_WIDTH_PX,
+  narrowBreakpointPx = NARROW_LAYOUT_BREAKPOINT_PX,
 }: {
   openKey: string;
   widthKey: string;
   tab: string;
   homeTab: string | string[];
   defaultWidth?: number;
+  // The widest window where the panel only opens on request.
+  narrowBreakpointPx?: number;
 }) {
   const [storedOpen, setStoredOpen] = useLocalStorage(openKey, true);
   const [width, setWidth] = useLocalStorage(widthKey, defaultWidth);
-  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const narrow = useMediaQuery(`(max-width: ${narrowBreakpointPx}px)`);
   // Reported by the layout, which knows the room beside the panel.
   const [floating, setFloating] = useState(false);
   const onRequest = narrow || floating;
@@ -81,6 +84,7 @@ export function useDetailsPanel({
     width,
     setWidth,
     setFloating,
+    narrowBreakpointPx,
     panelTab,
     setPanelTab,
   };
@@ -119,6 +123,7 @@ export function DetailsPanelLayout({
       onCollapse={() => details.setOpen(false)}
       onFloatChange={details.setFloating}
       minContentWidth={minContentWidth}
+      narrowBreakpointPx={details.narrowBreakpointPx}
       panel={panel}
       footer={footer}
       busy={busy}

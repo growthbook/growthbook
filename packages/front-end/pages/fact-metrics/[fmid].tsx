@@ -46,7 +46,11 @@ import {
   isMergeAggregationMetric,
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
-import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import {
+  PREVIEW_RAIL_WIDTH,
+  PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX,
+  PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
+} from "@/components/FactTables/MetricEditor/PreviewPanel";
 import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
 import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
 
@@ -106,6 +110,7 @@ export default function FactMetricPage() {
     openKey: "factMetricPreviewOpen",
     widthKey: "factMetricPreviewWidth",
     defaultWidth: PREVIEW_RAIL_WIDTH,
+    narrowBreakpointPx: PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
     tab: activeTab,
     homeTab: "overview",
   });
@@ -451,6 +456,7 @@ export default function FactMetricPage() {
 
       <DetailsPanelLayout
         details={preview}
+        minContentWidth={PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX}
         footer={<div ref={setRibbonEl} />}
         panel={
           activeTab === "overview" ? (

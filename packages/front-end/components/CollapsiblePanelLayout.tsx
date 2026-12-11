@@ -80,6 +80,8 @@ export interface Props {
   side?: "left" | "right";
   // The room the content needs beside a docked panel; with less, it floats.
   minContentWidth?: number;
+  // The widest window that floats the panel whatever the room beside it.
+  narrowBreakpointPx?: number;
 }
 
 // A side panel that sticks beside the content at full screen height. Wide, it
@@ -98,11 +100,10 @@ export default function CollapsiblePanelLayout({
   busy = false,
   side = "right",
   minContentWidth = MIN_CONTENT_WIDTH_PX,
+  narrowBreakpointPx = NARROW_LAYOUT_BREAKPOINT_PX,
 }: Props) {
   const left = side === "left";
-  const narrowWindow = useMediaQuery(
-    `(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`,
-  );
+  const narrowWindow = useMediaQuery(`(max-width: ${narrowBreakpointPx}px)`);
   // A sheet on a phone or phablet; a tablet keeps the overlaid panel.
   const sheet = useMediaQuery(`${PHONE_QUERY} and (hover: none)`);
   const [sheetBox, setSheetBox] = useState<HTMLDivElement | null>(null);

@@ -29,15 +29,9 @@
   }
 }
 
-// The label sits beside the card until both don't fit (label + gap + the
-// card's 360px minimum), then above it, where the card's first row no longer
-// needs matching and joins and buttons start at the left edge.
-
-.partCard,
-.partInsetFrame {
-  container-type: inline-size;
-}
-
+// Once the editor stacks its rows' labels (SetupFieldRow's `setup-rows`
+// container), a part's label goes above its card too: the card's first row no
+// longer needs matching, and joins and buttons start at the left edge.
 .partLabel {
   padding-top: var(--space-4);
 }
@@ -46,14 +40,25 @@
   padding-left: calc(180px + var(--space-4));
 }
 
-// Label 180px + gap 16px + card 360px: container queries take no var() or
-// calc().
-@container (max-width: 555px) {
+// Stacked as SetupFieldRow.module.scss stacks the editor's rows.
+@mixin stacked {
   .partLabel {
+    width: 100% !important;
     padding-top: 0;
   }
 
   .partInset {
     padding-left: 0;
+  }
+}
+
+@container setup-rows (max-width: 659px) {
+  @include stacked;
+}
+
+// Only inside an editor that stacks its rows (data-stacks-setup-rows).
+@media (max-width: 1180px) {
+  :global([data-stacks-setup-rows]) {
+    @include stacked;
   }
 }
