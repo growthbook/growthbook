@@ -1095,6 +1095,25 @@ describe("resolveIdentifierFromHashAttribute", () => {
     ).toBeNull();
   });
 
+  it("keeps the stored query when it declares the linked identifier", () => {
+    const moreVisitors = makeExposureQuery({
+      id: "exq_more_visitors",
+      userIdType: "anonymous_id",
+      userIdTypes: ["anonymous_id"],
+    });
+    expect(
+      resolveIdentifierFromHashAttribute({
+        exposureQueries: [users, visitors, moreVisitors],
+        hashAttributeIdentifierTypeMap: new Map([["id", ["anonymous_id"]]]),
+        hashAttribute: "id",
+        storedExposureQueryId: "exq_more_visitors",
+      }),
+    ).toEqual({
+      identifierType: "anonymous_id",
+      exposureQueryId: "exq_more_visitors",
+    });
+  });
+
   it("returns null when no query declares the linked identifier", () => {
     expect(
       resolveIdentifierFromHashAttribute({

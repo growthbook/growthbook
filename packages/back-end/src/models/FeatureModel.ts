@@ -150,6 +150,7 @@ import {
   getHoldoutAvailableForProject,
 } from "back-end/src/services/holdout-availability";
 import { applyPartialFeatureRuleUpdatesToRevision } from "back-end/src/util/featureRevision.util";
+import { getTemplateMonitoringConfigForRule } from "back-end/src/services/assignmentQuerySelection";
 import {
   BadRequestError,
   getErrorMessage,
@@ -3509,6 +3510,10 @@ async function createRampSchedulesForRevision(
           environment: action.environment,
         });
 
+    const targetRule = (result.rules ?? feature.rules ?? []).find(
+      (r) => stemRuleId(r.id) === stemRuleId(action.ruleId),
+    );
+
     if (action.mode === "create") {
       if (!startActions.length) {
         throw new Error(
@@ -3563,7 +3568,19 @@ async function createRampSchedulesForRevision(
           : action.cutoffDate === null
             ? null
             : undefined,
-        monitoringConfig: action.monitoringConfig ?? template?.monitoringConfig,
+        monitoringConfig:
+          action.monitoringConfig ??
+          (await getTemplateMonitoringConfigForRule(
+            context,
+            template?.monitoringConfig,
+            {
+              project: feature.project,
+              hashAttribute:
+                targetRule && "hashAttribute" in targetRule
+                  ? targetRule.hashAttribute
+                  : undefined,
+            },
+          )),
         lockdownConfig: action.lockdownConfig ?? template?.lockdownConfig,
         // Per-launch decision — deliberately sourced only from the action, never
         // from the template (templates capture reusable shape, not start-gating).

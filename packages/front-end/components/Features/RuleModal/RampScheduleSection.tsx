@@ -54,7 +54,6 @@ import {
 } from "shared/validators";
 import { date as formatDate } from "shared/dates";
 import {
-  getExposureQueryIdentifierTypes,
   resolveAnalysisIdentifierType,
   parsePlainJSONObject,
 } from "shared/util";
@@ -607,7 +606,10 @@ function normalizeActions(
   return actions.map((a) => ({ ...a, patch: normalizeActionPatch(a.patch) }));
 }
 
-function normalizeStructural(p: Record<string, unknown>) {
+function normalizeStructural(
+  p: Record<string, unknown>,
+  omitAnalysisPair: boolean,
+) {
   // Templates only compare intermediate steps, endPatch, and monitoring config.
   type StepShape = {
     actions: { patch: Record<string, unknown>; [k: string]: unknown }[];
@@ -621,11 +623,14 @@ function normalizeStructural(p: Record<string, unknown>) {
     string,
     unknown
   > | null;
-  // Rules resolve the pair from their own hash attribute, so it can differ.
-  const monitoringConfig = rawMonitoringConfig?.identifierFromHashAttribute
+  // Under "match each rule's hash attribute" a rule resolves the pair from
+  // its own hash attribute, so it can differ.
+  const monitoringConfig = rawMonitoringConfig
     ? omit(rawMonitoringConfig, [
-        "exposureQueryId",
-        "exposureQueryIdentifierType",
+        "identifierFromHashAttribute",
+        ...(omitAnalysisPair
+          ? ["exposureQueryId", "exposureQueryIdentifierType"]
+          : []),
       ])
     : rawMonitoringConfig;
   return JSON.stringify({
@@ -635,17 +640,31 @@ function normalizeStructural(p: Record<string, unknown>) {
   });
 }
 
+/** Whether `payload` has `template`'s structure. */
+function matchesTemplateStructure(
+  payload: Record<string, unknown>,
+  template: RampScheduleTemplateInterface,
+) {
+  const omitAnalysisPair =
+    !!template.monitoringConfig?.identifierFromHashAttribute;
+  return (
+    normalizeStructural(
+      pick(template, TEMPLATE_STRUCTURAL_KEYS),
+      omitAnalysisPair,
+    ) ===
+    normalizeStructural(
+      pick(payload, TEMPLATE_STRUCTURAL_KEYS),
+      omitAnalysisPair,
+    )
+  );
+}
+
 export function findMatchingTemplate(
   state: RampSectionState,
   templates: RampScheduleTemplateInterface[],
 ): string {
   const payload = buildTemplatePayload(state);
-  const current = normalizeStructural(pick(payload, TEMPLATE_STRUCTURAL_KEYS));
-  return (
-    templates.find(
-      (t) => normalizeStructural(pick(t, TEMPLATE_STRUCTURAL_KEYS)) === current,
-    )?.id ?? ""
-  );
+  return templates.find((t) => matchesTemplateStructure(payload, t))?.id ?? "";
 }
 
 function ColHeader({
@@ -1142,6 +1161,7 @@ export default function RampScheduleSection({
   const matchesEachRule =
     templateEditor &&
     !!state.monitoring.identifierFromHashAttribute &&
+    !!state.monitoring.exposureQueryId &&
     canMatchEachRule;
   const analysisSummary = getAnalysisSummary({
     templateEditor,
@@ -2874,13 +2894,8 @@ export default function RampScheduleSection({
   }
 
   const currentPayload = buildTemplatePayload(state);
-  const currentStructural = normalizeStructural(
-    pick(currentPayload, TEMPLATE_STRUCTURAL_KEYS),
-  );
-  const isIdenticalToExistingTemplate = templates.some(
-    (t) =>
-      normalizeStructural(pick(t, TEMPLATE_STRUCTURAL_KEYS)) ===
-      currentStructural,
+  const isIdenticalToExistingTemplate = templates.some((t) =>
+    matchesTemplateStructure(currentPayload, t),
   );
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
@@ -2905,6 +2920,7 @@ export default function RampScheduleSection({
             hashAttributeIdentifierTypeMap:
               getHashAttributeIdentifierTypeMap(datasource),
             hashAttribute,
+            storedExposureQueryId: newState.monitoring.exposureQueryId,
           })
         : null;
       if (resolved) {
@@ -3240,18 +3256,41 @@ export default function RampScheduleSection({
       Change
     </Link>
   );
-  const pickIdentifierType = (identifierType: string) => {
+  const clearMatchEachRule = () => {
     if (state.monitoring.identifierFromHashAttribute) {
       patchMonitoring({ identifierFromHashAttribute: undefined });
     }
+  };
+  const pickIdentifierType = (identifierType: string) => {
+    clearMatchEachRule();
     assignmentQuerySelection.changeIdentifierType(identifierType);
   };
+  const resolveLink = (attribute: string) =>
+    resolveIdentifierFromHashAttribute({
+      exposureQueries: scopedMonitoringQueries,
+      hashAttributeIdentifierTypeMap,
+      hashAttribute: attribute,
+      storedExposureQueryId: state.monitoring.exposureQueryId,
+    });
+  const fallbackLink = hashAttributeLinks
+    .map((link) => resolveLink(link.attribute))
+    .find((resolved) => resolved !== null);
+  const fallbackAnalysisPair = fallbackLink
+    ? {
+        exposureQueryId: fallbackLink.exposureQueryId,
+        exposureQueryIdentifierType: fallbackLink.identifierType,
+      }
+    : {};
   const matchOption = templateEditor
     ? canMatchEachRule
       ? {
           label: "Match each rule's hash attribute",
           onClick: () => {
-            patchMonitoring({ identifierFromHashAttribute: true });
+            patchMonitoring({
+              identifierFromHashAttribute: true,
+              // Rules whose link is missing or unclear fall back to this pair.
+              ...(state.monitoring.exposureQueryId ? {} : fallbackAnalysisPair),
+            });
             setShowAnalysisPickers(false);
           },
         }
@@ -3292,6 +3331,7 @@ export default function RampScheduleSection({
                       datasourceId: d.id,
                       exposureQueryId: "",
                       exposureQueryIdentifierType: undefined,
+                      identifierFromHashAttribute: undefined,
                     })
                   }
                 >
@@ -3342,10 +3382,10 @@ export default function RampScheduleSection({
                           {link.identifierTypes[0]}
                         </IdentifierCode>{" "}
                         in{" "}
-                        {scopedMonitoringQueries.find((q) =>
-                          getExposureQueryIdentifierTypes(q).includes(
-                            link.identifierTypes[0],
-                          ),
+                        {scopedMonitoringQueries.find(
+                          (q) =>
+                            q.id ===
+                            resolveLink(link.attribute)?.exposureQueryId,
                         )?.name ?? "—"}
                       </>
                     ) : (
@@ -3480,9 +3520,10 @@ export default function RampScheduleSection({
                   {assignmentQuerySelection.exposureQueryOptions.map((o) => (
                     <DropdownMenuItem
                       key={o.value}
-                      onClick={() =>
-                        assignmentQuerySelection.setExposureQueryId(o.value)
-                      }
+                      onClick={() => {
+                        clearMatchEachRule();
+                        assignmentQuerySelection.setExposureQueryId(o.value);
+                      }}
                     >
                       {o.label}
                     </DropdownMenuItem>

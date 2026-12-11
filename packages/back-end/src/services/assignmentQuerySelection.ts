@@ -9,6 +9,7 @@ import type { ExperimentInterface } from "shared/types/experiment";
 import type {
   ApiAssignmentQueryRefInput,
   RampMonitoringConfig,
+  RampTemplateMonitoringConfig,
 } from "shared/validators";
 import {
   apiMonitoringConfigToInternal,
@@ -17,6 +18,7 @@ import {
   isSameAssignmentQuerySelection,
   parseAssignmentQuerySelection,
   resolveAssignmentQuerySelectionChange,
+  resolveTemplateMonitoringConfig,
   toMonitoringSelection,
   withKeptIdentifierType,
 } from "shared/util";
@@ -230,4 +232,20 @@ export async function resolveApiMonitoringConfig<
   return identifierType === undefined
     ? rest
     : { ...rest, exposureQueryIdentifierType: identifierType };
+}
+
+/** A template's monitoring config as the rule hashed on `hashAttribute` gets it. */
+export async function getTemplateMonitoringConfigForRule(
+  context: ReqContext | ApiReqContext,
+  config: RampTemplateMonitoringConfig | null | undefined,
+  scope: { project: string | undefined; hashAttribute: string | undefined },
+): Promise<RampMonitoringConfig | undefined> {
+  if (!config) return undefined;
+  if (config.identifierFromHashAttribute) {
+    await context.populateForeignRefs({ datasource: [config.datasourceId] });
+  }
+  return resolveTemplateMonitoringConfig(config, {
+    ...scope,
+    datasource: context.foreignRefs.datasource.get(config.datasourceId),
+  });
 }

@@ -31,13 +31,22 @@ async function withInternalMonitoringConfig<
   previous: RampScheduleTemplateInterface["monitoringConfig"] | undefined,
 ) {
   if (!body.monitoringConfig) return body;
+  const monitoringConfig = await resolveApiMonitoringConfig(
+    context,
+    body.monitoringConfig,
+    previous,
+  );
+  // The config is replaced whole, so a client that predates the flag would
+  // otherwise turn it off.
+  const keepsFlag =
+    body.monitoringConfig.identifierFromHashAttribute === undefined &&
+    !!previous?.identifierFromHashAttribute &&
+    previous.datasourceId === body.monitoringConfig.datasourceId;
   return {
     ...body,
-    monitoringConfig: await resolveApiMonitoringConfig(
-      context,
-      body.monitoringConfig,
-      previous,
-    ),
+    monitoringConfig: keepsFlag
+      ? { ...monitoringConfig, identifierFromHashAttribute: true }
+      : monitoringConfig,
   };
 }
 
