@@ -137,6 +137,21 @@ export function quoteColumnIdentifier(
   return quoteIdentifier(folded, dialect.identifierQuote);
 }
 
+// Use the exact spelling from the warehouse. BigQuery wraps the whole path
+// in backticks, so its segments only need validation.
+export function quoteTablePathName(
+  name: string,
+  dialect: Pick<SqlDialect, "identifierQuote" | "unquotableIdentifierChars">,
+  pathQuote: string | null = null,
+): string {
+  if (/\p{Cc}/u.test(name) || dialect.unquotableIdentifierChars?.test(name)) {
+    throw new Error(
+      "A table, schema, or database name contains a character that cannot be used in a query.",
+    );
+  }
+  return pathQuote ? name : quoteIdentifier(name, dialect.identifierQuote);
+}
+
 export const SQL_ROW_LIMIT = 1000;
 export const ASK_ROW_LIMIT = 500;
 

@@ -352,6 +352,11 @@ export interface SourceIntegrationInterface<
     database?: string,
     requireSchema?: boolean,
   ): string;
+  getPreviewTablePath?(
+    tableName: string,
+    schema: string,
+    database: string,
+  ): string;
   cancelQuery?(
     externalId: string,
     metadata?: Record<string, string>,

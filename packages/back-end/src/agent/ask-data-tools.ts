@@ -6,7 +6,7 @@ import { quoteIdentifier } from "shared/sql";
 import type { ReqContext } from "back-end/types/request";
 import { createCompletedQuery } from "back-end/src/models/QueryModel";
 import {
-  getIntegrationIdentifierQuote,
+  getIntegrationSqlDialect,
   getSourceIntegrationObject,
   runFreeFormQuery,
 } from "back-end/src/services/datasource";
@@ -219,16 +219,23 @@ export async function previewWarehouseColumnValues(
   },
 ): Promise<unknown> {
   const integration = getSourceIntegrationObject(ctx, datasource);
-  const q = getIntegrationIdentifierQuote(integration);
+  const dialect = getIntegrationSqlDialect(integration);
+  if (!dialect || !integration.getPreviewTablePath) {
+    throw new Error("This Data Source does not support column previews.");
+  }
+  const { identifierQuote: q, unquotableIdentifierChars: unquotable } = dialect;
+  if (unquotable && input.columns.some((name) => unquotable.test(name))) {
+    throw new Error(
+      `Column names cannot contain ${unquotable.test(q) ? `${q}, ` : ""}a backslash, or a control character.`,
+    );
+  }
   const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
-  const tablePath = integration.generateTablePath
-    ? integration.generateTablePath(
-        input.tableName,
-        input.tableSchema,
-        input.databaseName,
-      )
-    : input.tableName;
+  const tablePath = integration.getPreviewTablePath(
+    input.tableName,
+    input.tableSchema,
+    input.databaseName,
+  );
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;
 
@@ -275,7 +282,7 @@ async function buildTableSchemaResult(
   }> = [];
 
   for (const t of input.tables) {
-    const key = `${t.databaseName}.${t.tableSchema}.${t.tableName}`;
+    const key = JSON.stringify([t.databaseName, t.tableSchema, t.tableName]);
     let data = cache.get(key);
     if (!data) {
       data = await integration.getTableData!(

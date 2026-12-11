@@ -33,6 +33,7 @@ import {
   ensureLimit,
   format,
   isMultiStatementSQL,
+  quoteTablePathName,
   SQL_ROW_LIMIT,
   getSqlStringRules,
 } from "shared/sql";
@@ -382,6 +383,7 @@ export default abstract class SqlIntegration
     sql: string,
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
+    values?: string[],
   ): Promise<QueryResponse>;
   // Chunks of rows as they arrive, then returns the query's statistics if the
   // warehouse reports them. The caller stopping this iterator ends the query.
@@ -433,6 +435,7 @@ export default abstract class SqlIntegration
       sql: string,
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
+      values?: string[],
     ) => {
       metadata = this.gateQuery(sql, metadata);
       const startedAt = new Date();
@@ -446,6 +449,7 @@ export default abstract class SqlIntegration
             await setExternalId?.(id, idMetadata);
           },
           metadata,
+          values,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
           rowsReturned: response.rows.length,
@@ -1424,15 +1428,22 @@ export default abstract class SqlIntegration
   }
 
   generateTablePath(
-    tableName: string,
+    tableNameOrPath: string,
     schema?: string,
     database?: string,
-    queryRequiresSchema?: boolean,
+    queryRequiresSchema = false,
+    mode: "raw" | "preview" | "metadata" = "raw",
   ) {
+    const dialect = mode === "raw" ? null : this.getSqlDialect();
+    const renderName = (name: string) =>
+      dialect
+        ? quoteTablePathName(name, dialect, this.escapePathCharacter)
+        : name;
+
     let path = "";
     // Add database if required
     if (this.requiresDatabase) {
-      database = database || this.getDefaultDatabase();
+      database = database ? renderName(database) : this.getDefaultDatabase();
       if (!database) {
         throw new MissingDatasourceParamsError(
           "No database provided. Please edit the connection settings and try again.",
@@ -1448,21 +1459,34 @@ export default abstract class SqlIntegration
           "No schema provided. Please edit the connection settings and try again.",
         );
       }
-      path += schema + ".";
+      path += renderName(schema) + ".";
     }
 
-    // Add table name
-    path += tableName;
+    path += mode === "preview" ? renderName(tableNameOrPath) : tableNameOrPath;
     return this.escapePathCharacter
       ? `${this.escapePathCharacter}${path}${this.escapePathCharacter}`
       : path;
   }
 
-  getInformationSchemaTable(schema?: string, database?: string): string {
+  getPreviewTablePath(tableName: string, schema: string, database: string) {
     return this.generateTablePath(
-      "information_schema.columns",
+      tableName,
       schema,
       database,
+      !!schema,
+      "preview",
+    );
+  }
+
+  protected informationSchemaTablePath = "information_schema.columns";
+
+  getInformationSchemaTable(schema?: string, database?: string): string {
+    return this.generateTablePath(
+      this.informationSchemaTablePath,
+      schema,
+      database,
+      false,
+      "metadata",
     );
   }
 
@@ -1509,6 +1533,12 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    const { escapeStringLiteral } = this.getSqlDialect();
+    const names = [tableName, tableSchema, databaseName];
+    const bindNames = this.datasource.type === "postgres";
+    const [table, schema, catalog] = names.map((name, index) =>
+      bindNames ? `$${index + 1}` : `'${escapeStringLiteral(name)}'`,
+    );
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -1521,14 +1551,15 @@ export default abstract class SqlIntegration
   FROM
     ${this.getInformationSchemaTable(tableSchema, databaseName)}
   WHERE
-    table_name = '${tableName}'
-    AND table_schema = '${tableSchema}'
-    AND table_catalog = '${databaseName}'`;
+    table_name = ${table}
+    AND table_schema = ${schema}
+    AND table_catalog = ${catalog}`;
 
     const results = await this.runQuery(
       format(sql, this.getSqlDialect().formatDialect),
       undefined,
       { queryType: "tableColumns" },
+      bindNames ? names : undefined,
     );
 
     return { tableData: results.rows };

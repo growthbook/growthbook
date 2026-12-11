@@ -9,6 +9,7 @@ import {
   hasStartDateFilter,
   isMultiStatementSQL,
   isReadOnlySQL,
+  quoteTablePathName,
   sqlReferencesColumn,
   sqlReferencesColumnAllowingQualified,
   stripTrailingSemicolon,
@@ -1576,5 +1577,41 @@ describe("dateTrunc weeks", () => {
       "date_trunc(ts, MONTH)",
     );
     expect(mssqlDialect.dateTrunc("ts", "month")).toBe("DATETRUNC(month, ts)");
+  });
+});
+
+describe("quoteTablePathName", () => {
+  const ansi = { identifierQuote: '"' } as const;
+
+  it.each([
+    ["events", '"events"'],
+    ["OrderEvents", '"OrderEvents"'],
+    ["user", '"user"'],
+    ["Order Events", '"Order Events"'],
+    ["raw.events", '"raw.events"'],
+    ["a--b", '"a--b"'],
+    ["$$a", '"$$a"'],
+    ["a;b", '"a;b"'],
+    ["a\\b", '"a\\b"'],
+    ['a" UNION ALL SELECT 1 --', '"a"" UNION ALL SELECT 1 --"'],
+  ])("quotes %j as one identifier, spelled as given", (name, quoted) => {
+    expect(quoteTablePathName(name, ansi)).toBe(quoted);
+  });
+
+  it("doubles the dialect's own quote character", () => {
+    expect(quoteTablePathName("a`b", { identifierQuote: "`" })).toBe("`a``b`");
+  });
+
+  it.each(["a\nb", "a\rb", "a\u0000b"])("rejects %j", (name) => {
+    expect(() => quoteTablePathName(name, ansi)).toThrow();
+  });
+
+  it("rejects a character the engine reads as an escape inside quotes", () => {
+    expect(() =>
+      quoteTablePathName("a\\b", {
+        ...ansi,
+        unquotableIdentifierChars: /\\/,
+      }),
+    ).toThrow();
   });
 });
