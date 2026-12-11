@@ -18,6 +18,9 @@ export type PowerEntry = {
   hasFeature: boolean;
   mutateExperiment: () => void;
   calc: PowerCalculationInterface | null;
+  // The calculation could not be fetched; null when it loaded (or there is none).
+  loadError: string | null;
+  retryLoad: () => void;
   days: number | null;
   // Why a finished calculation has no result; null when it has one.
   resultError: string | null;
@@ -61,6 +64,8 @@ export default function usePowerAnalysisEntry({
     results,
     syncStatus,
     loading,
+    error,
+    mutate: retryLoad,
     update,
     refresh,
     remove,
@@ -68,7 +73,9 @@ export default function usePowerAnalysisEntry({
   } = usePowerCalculation(experiment.id, { enabled: applies && hasFeature });
 
   if (!applies) return null;
-  if (!calc && (!editable || loading)) return null;
+  // A failed fetch is shown, to editors and viewers alike, rather than
+  // passing for an experiment without an analysis.
+  if (!calc && !error && (!editable || loading)) return null;
 
   const hasGoalMetrics = expandMetricGroups(
     experiment.goalMetrics,
@@ -113,6 +120,8 @@ export default function usePowerAnalysisEntry({
     hasFeature,
     mutateExperiment: mutate,
     calc,
+    loadError: error ? error.message || "Unknown error" : null,
+    retryLoad,
     days: getDaysToPower(results),
     resultError:
       calc?.status === "success" && results?.type === "error"

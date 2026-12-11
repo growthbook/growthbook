@@ -9,7 +9,10 @@ import {
   POWER_CALCULATION_LOOKBACK_WEEKS,
   resolvePowerPopulation,
 } from "shared/power";
-import { getExposureQueryIdentifierTypes } from "shared/util";
+import {
+  exposureQueryFiltersByExperiment,
+  getExposureQueryIdentifierTypes,
+} from "shared/util";
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { PopulationDataInterface } from "shared/types/population-data";
 import {
@@ -308,10 +311,21 @@ export async function buildPowerCalculationSettings(
           `Experiment assignment query "${exposureQuery.name}" does not have identifier type "${population.userIdType}"`,
         );
       }
+      // Without a key the query covers every experiment the assignment
+      // query knows, which a query that filters on {{experimentId}} cannot
+      // do: its template would be filled with a match-all and return no
+      // rows.
+      if (
+        !population.trackingKey &&
+        exposureQueryFiltersByExperiment(exposureQuery)
+      ) {
+        return context.throwBadRequestError(
+          `Experiment assignment query "${exposureQuery.name}" filters by experiment. Choose a past experiment to use its units.`,
+        );
+      }
       // The key names a past experiment, and it reaches the assignment
       // query's template verbatim, so it must be one of the org's own that
-      // the caller can read, not free text. Without one the query covers
-      // every experiment the assignment query knows.
+      // the caller can read, not free text.
       if (population.trackingKey) {
         const pastExperiment = await getExperimentByTrackingKey(
           context,
@@ -602,16 +616,40 @@ export async function runPowerCalculation(
     factTableMap?: FactTableMap;
   } = {},
 ): Promise<PowerCalculationInterface> {
-  // Nothing to query: every value comes from the overrides.
+  // Nothing to query: every value comes from the overrides. Conditioned on
+  // the population still being manual, so a concurrent change to a queried
+  // population (which arms a run) is not overwritten with success.
   if (calc.population.type === "manual" || !calc.datasourceId) {
-    return context.models.powerCalculations.update(calc, {
-      status: "success",
-      error: undefined,
-      populationDataId: undefined,
-      measured: undefined,
-    });
+    const updated = await context.models.powerCalculations.updateWithCas(
+      calc.id,
+      ["population", "datasourceId", "status"],
+      (fresh) =>
+        fresh.population.type === "manual" || !fresh.datasourceId
+          ? {
+              status: "success",
+              error: undefined,
+              populationDataId: undefined,
+              measured: undefined,
+            }
+          : null,
+    );
+    return updated ?? (await latestPowerCalculation(context, calc));
   }
   const datasourceId = calc.datasourceId;
+
+  // Every write below is for the run this call was asked to start. The
+  // calculation may since have been given a new run (another update, or a
+  // refresh), and that run's state must not be touched by this one.
+  const ownsRun = (fresh: PowerCalculationInterface) =>
+    fresh.runId === calc.runId &&
+    fresh.status === "running" &&
+    !fresh.populationDataId;
+  const writeIfOwned = (changes: UpdateProps<PowerCalculationInterface>) =>
+    context.models.powerCalculations.updateWithCas(
+      calc.id,
+      ["runId", "status", "populationDataId"],
+      (fresh) => (ownsRun(fresh) ? changes : null),
+    );
 
   let queryRunner: PopulationDataQueryRunner;
   try {
@@ -642,7 +680,7 @@ export async function runPowerCalculation(
     );
   } catch (e) {
     // Record the failure on the calculation so it is not left in running.
-    await context.models.powerCalculations.update(calc, {
+    await writeIfOwned({
       status: "error",
       error: e.message || "The queries could not be started",
       populationDataId: undefined,
@@ -651,12 +689,18 @@ export async function runPowerCalculation(
     throw e;
   }
 
-  const running = await context.models.powerCalculations.update(calc, {
+  const running = await writeIfOwned({
     status: "running",
     error: undefined,
     populationDataId: queryRunner.model.id,
     measured: undefined,
   });
+  if (!running) {
+    // Replaced while the queries were starting: they belong to no
+    // calculation now, so stop them and report the run that took over.
+    await queryRunner.cancelQueries();
+    return latestPowerCalculation(context, calc);
+  }
 
   const finalize = async () => {
     try {
@@ -672,6 +716,14 @@ export async function runPowerCalculation(
 
   // Cached queries can finish before startAnalysis returns.
   return finalizePowerCalculation(context, running);
+}
+
+async function latestPowerCalculation(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<PowerCalculationInterface> {
+  const latest = await context.models.powerCalculations.getById(calc.id);
+  return latest ? finalizePowerCalculation(context, latest) : calc;
 }
 
 /**
@@ -711,17 +763,25 @@ export async function cancelPowerCalculation(
   calc: PowerCalculationInterface,
 ): Promise<PowerCalculationInterface> {
   if (calc.status !== "running" || !calc.populationDataId) return calc;
+  const cancelled = calc.populationDataId;
 
-  await cancelPopulationDataQueries(context, calc.populationDataId);
+  await cancelPopulationDataQueries(context, cancelled);
 
-  const latest =
-    (await context.models.powerCalculations.getById(calc.id)) ?? calc;
-  if (latest.status !== "running") return latest;
-  // Bookkeeping for a cancellation the query permission above allowed; the
-  // calculation's own edit permission (experiment edit, for a linked one)
-  // is deliberately not required to stop queries.
-  return context.models.powerCalculations.dangerousUpdateBypassPermission(
-    latest,
-    { status: "error", error: "The queries were cancelled" },
+  // Bookkeeping for the run whose queries were just stopped, and only that
+  // one: a run that replaced it meanwhile is still going. The permission
+  // gate is skipped because the query permission above is what allows a
+  // cancellation; the calculation's own edit permission (experiment edit,
+  // for a linked one) is deliberately not required to stop queries.
+  const updated = await context.models.powerCalculations.updateWithCas(
+    calc.id,
+    ["status", "populationDataId"],
+    (fresh) =>
+      fresh.status === "running" && fresh.populationDataId === cancelled
+        ? { status: "error", error: "The queries were cancelled" }
+        : null,
+    { dangerouslyBypassCanUpdate: true },
+  );
+  return (
+    updated ?? (await context.models.powerCalculations.getById(calc.id)) ?? calc
   );
 }

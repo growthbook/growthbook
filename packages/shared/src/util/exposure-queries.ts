@@ -34,6 +34,18 @@ export function getExposureQueryIdentifierTypes(
     : [query.userIdType].filter(Boolean);
 }
 
+/**
+ * Whether the query's SQL narrows itself to one experiment through the
+ * `{{experimentId}}` template variable. Such a query only returns rows for
+ * the experiment it is run for: without one it matches nothing, so it cannot
+ * be used as a population on its own.
+ */
+export function exposureQueryFiltersByExperiment(
+  query: Pick<ExposureQuery, "query">,
+): boolean {
+  return /{{\s*experimentId\s*}}/.test(query.query);
+}
+
 type WithColumnMapping = { columnMapping?: ExposureQueryColumnMapping };
 
 // An unset mapping falls back to the canonical name, so SQL that aliases its

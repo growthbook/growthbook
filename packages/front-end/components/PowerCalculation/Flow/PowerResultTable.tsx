@@ -15,6 +15,8 @@ import Table, {
 } from "@/ui/Table";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import FlowCard from "./FlowCard";
 import PowerOverTimeChart, { getMetricColor } from "./PowerOverTimeChart";
 import { formatCompact, formatPercent, weeksToDays } from "./powerFlowUtils";
@@ -76,16 +78,23 @@ export default function PowerResultTable({
               <TableColumnHeader
                 key={i}
                 justify="end"
-                title={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} users`}
                 className={styles.nowrap}
                 style={{
                   background: allPoweredWeek === i + 1 ? HIGHLIGHT : undefined,
                 }}
               >
-                <Box>{weeksToDays(i + 1)}</Box>
-                <Text size="sm" color="text-low" weight="regular">
-                  {formatCompact(week.users)}
-                </Text>
+                <Tooltip
+                  content={`Day ${weeksToDays(i + 1)}: ${week.users.toLocaleString()} users`}
+                >
+                  <span tabIndex={0} className={styles.badgeTrigger}>
+                    <Flex direction="column" align="end">
+                      <Box>{weeksToDays(i + 1)}</Box>
+                      <Text size="sm" color="text-low" weight="regular">
+                        {formatCompact(week.users)}
+                      </Text>
+                    </Flex>
+                  </span>
+                </Tooltip>
               </TableColumnHeader>
             ))}
           </TableRow>
@@ -101,9 +110,11 @@ export default function PowerResultTable({
                       className={styles.lineSwatch}
                       style={{ background: getMetricColor(index) }}
                     />
-                    <Text color="text-high" whiteSpace="nowrap">
-                      {metric.name}
-                    </Text>
+                    <TruncatedText
+                      text={metric.name}
+                      color="text-high"
+                      maxWidth={200}
+                    />
                   </Flex>
                 </TableCell>
                 {results.weeks.map((week, i) => {

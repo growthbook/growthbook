@@ -128,6 +128,11 @@ export const powerCalculationValidator = baseSchema
 
     status: powerCalculationStatusValidator,
     error: z.string().optional(),
+    // Names the run the calculation is waiting on. Issued by the write that
+    // arms a run, so the later writes that link that run's queries, record
+    // their failure to start, or mark them cancelled apply to that run only
+    // and never to one that replaced it meanwhile.
+    runId: z.string().optional(),
     // The popdat_ document holding the query results. Not a saved Population.
     populationDataId: z.string().optional(),
     measured: powerCalculationMeasuredValidator.optional(),

@@ -11,6 +11,7 @@ import {
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import HelperText from "@/ui/HelperText";
+import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import OutOfSyncPopover from "./OutOfSyncPopover";
@@ -25,6 +26,8 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
     hasFeature,
     mutateExperiment,
     calc,
+    loadError,
+    retryLoad,
     days,
     running,
     outOfSync,
@@ -54,6 +57,17 @@ export default function PowerEntryRow({ entry }: { entry: PowerEntry }) {
       close={() => setOpen(false)}
     />
   ) : null;
+
+  if (!calc && loadError) {
+    return (
+      <Flex align="center" gap="3" wrap="wrap">
+        <HelperText status="error">
+          Couldn&apos;t load the power analysis: {loadError}
+        </HelperText>
+        <Link onClick={() => retryLoad()}>Try again</Link>
+      </Flex>
+    );
+  }
 
   if (!calc) {
     return (

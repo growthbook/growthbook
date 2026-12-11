@@ -200,6 +200,7 @@ import {
   getDailyExposure,
   getPoweredDaysNeeded,
   snapshotMatchesExperimentPlan,
+  snapshotMatchesExperimentWindow,
   getScheduleProgress,
   ScheduleProgress,
 } from "shared/enterprise";
@@ -7213,18 +7214,29 @@ export function getExperimentScheduleProgress(
   const schedule = experiment.statusUpdateSchedule;
   if (!schedule?.endCondition) return null;
 
-  // A powered estimate from a snapshot of a different plan (a goal metric
-  // added, a target lowered while the refresh ran) says nothing about this
-  // one: unknown, never met.
+  // Counts from a snapshot of a different window (the phase start edited in
+  // place while the refresh ran) are of units the experiment no longer
+  // counts: unknown, never met. Likewise a powered estimate from a snapshot
+  // of a different plan (a goal metric added, a target lowered).
+  const windowMatches = snapshotMatchesExperimentWindow(
+    experiment,
+    experimentSnapshot,
+  );
   const planMatches =
-    schedule.endCondition.type !== "powered" ||
-    snapshotMatchesExperimentPlan(experiment, experimentSnapshot, metricGroups);
+    windowMatches &&
+    (schedule.endCondition.type !== "powered" ||
+      snapshotMatchesExperimentPlan(
+        experiment,
+        experimentSnapshot,
+        metricGroups,
+      ));
 
-  const unitsCollected =
-    getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
-      (acc, a) => acc + a,
-      0,
-    ) ?? null;
+  const unitsCollected = windowMatches
+    ? (getExperimentVariationUnitsFromHealth(experimentSnapshot)?.reduce(
+        (acc, a) => acc + a,
+        0,
+      ) ?? null)
+    : null;
   const power = experimentSnapshot.health?.power;
   const phaseStart =
     experiment.phases[experiment.phases.length - 1]?.dateStarted;

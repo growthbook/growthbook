@@ -140,14 +140,25 @@ export function parseDraft(
     "metrics" | "coverage" | "variationWeights"
   >;
   body: UpdatePowerCalculationBody;
+  /** Metric ids whose typed effect size cannot be saved. */
+  invalidEffectSizes: string[];
+  coverageError: string | null;
   weightsError: string | null;
 } {
   const body: UpdatePowerCalculationBody = {};
 
+  // An invalid value is kept out of the edits and the body, so the result
+  // and a save use the stored value meanwhile; it is reported so the rail
+  // can mark it and Attach can wait for it.
   const metrics = { ...calc.metrics };
+  const invalidEffectSizes: string[] = [];
   Object.entries(draft.effectSizes).forEach(([id, value]) => {
+    if (!metrics[id]) return;
     const parsed = parseNumberInput(value);
-    if (!metrics[id] || parsed === null || parsed <= 0) return;
+    if (parsed === null || parsed <= 0) {
+      invalidEffectSizes.push(id);
+      return;
+    }
     const effectSize = parsed / 100;
     if (Math.abs(effectSize - metrics[id].effectSize) < 1e-9) return;
     metrics[id] = { ...metrics[id], effectSize };
@@ -155,12 +166,15 @@ export function parseDraft(
   });
 
   let coverage = calc.coverage;
+  let coverageError: string | null = null;
   const parsedCoverage = parseNumberInput(draft.coverage);
   if (parsedCoverage !== null && parsedCoverage > 0 && parsedCoverage <= 100) {
     if (Math.abs(parsedCoverage / 100 - coverage) > 1e-9) {
       coverage = parsedCoverage / 100;
       body.coverage = coverage;
     }
+  } else {
+    coverageError = "Traffic included must be between 0% and 100%.";
   }
 
   let variationWeights = calc.variationWeights;
@@ -182,7 +196,13 @@ export function parseDraft(
     }
   }
 
-  return { edits: { metrics, coverage, variationWeights }, body, weightsError };
+  return {
+    edits: { metrics, coverage, variationWeights },
+    body,
+    invalidEffectSizes,
+    coverageError,
+    weightsError,
+  };
 }
 
 export type OutOfSyncRow = {

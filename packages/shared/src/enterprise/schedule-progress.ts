@@ -1,5 +1,9 @@
 import { hoursBetween } from "shared/dates";
-import { ScheduledEndCondition, ScheduleStopAfter } from "shared/validators";
+import {
+  ExperimentAnalysisSummaryScheduleProgress,
+  ScheduledEndCondition,
+  ScheduleStopAfter,
+} from "shared/validators";
 import { ExperimentSnapshotTraffic } from "shared/types/experiment-snapshot";
 import type { MetricGroupInterface } from "shared/types/metric-groups";
 import { expandMetricGroups } from "../experiments/experiments";
@@ -11,26 +15,15 @@ import {
 
 export const SCHEDULE_PROGRESS_EXPOSURE_DAYS = 7;
 
-export interface ScheduleProgress {
-  type: ScheduledEndCondition["type"];
-  /** Units for `sample-size`; null for `powered`. */
-  target: number | null;
-  collected: number | null;
-  /** Days until the condition is met at current traffic; null when unknown. */
-  estimatedDaysRemaining: number | null;
-  /** The condition cannot be met at current traffic (estimate is infinite). */
-  unreachable: boolean;
-  met: boolean;
-  minRuntimeMet: boolean;
+/**
+ * The progress as computed. The same shape the experiment summary persists,
+ * with the one field summaries written before it existed may lack always
+ * present here.
+ */
+export type ScheduleProgress = ExperimentAnalysisSummaryScheduleProgress & {
   /** Days until the minimum runtime is over; 0 once it is, null without one. */
   minRuntimeDaysRemaining: number | null;
-  /** Days until the scheduled stop; null without one. */
-  daysToMax: number | null;
-  /** The estimate runs past the scheduled stop. */
-  exceedsMax: boolean;
-  /** `powered` only: the target MDE each goal metric was evaluated against. */
-  targetMDEs?: Record<string, number>;
-}
+};
 
 // An errored traffic query carries no usable counts.
 export const getDailyExposure = (
@@ -203,6 +196,27 @@ export function scheduleProgressMatches(
   return (
     endCondition.type !== "sample-size" ||
     progress.target === endCondition.units
+  );
+}
+
+/**
+ * Whether the snapshot a schedule estimate came from counts the experiment
+ * as it is now. The counts are collected from the latest phase's start, so a
+ * phase start edited in place (same phase, earlier or later date) leaves the
+ * snapshot's units and traffic describing a window the experiment no longer
+ * has. Compared as the snapshot stores it (`getSnapshotSettings`): the
+ * phase's `dateStarted`.
+ */
+export function snapshotMatchesExperimentWindow(
+  experiment: { phases: { dateStarted?: Date | string | null }[] },
+  snapshot: { settings: { startDate: Date | string } },
+): boolean {
+  const phaseStart =
+    experiment.phases[experiment.phases.length - 1]?.dateStarted;
+  if (!phaseStart) return false;
+  return (
+    new Date(phaseStart).getTime() ===
+    new Date(snapshot.settings.startDate).getTime()
   );
 }
 

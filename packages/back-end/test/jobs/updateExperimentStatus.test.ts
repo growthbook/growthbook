@@ -1,6 +1,10 @@
 import type { Job } from "agenda";
 import { PermissionError } from "shared/util";
-import { updateSingleExperimentStatus } from "back-end/src/jobs/updateExperimentStatus";
+import type { ExperimentInterface } from "shared/types/experiment";
+import {
+  maxDateStopAfterFailedEnd,
+  updateSingleExperimentStatus,
+} from "back-end/src/jobs/updateExperimentStatus";
 import {
   getExperimentById,
   updateExperiment,
@@ -129,40 +133,56 @@ describe("updateSingleExperimentStatus", () => {
       expect.objectContaining({ willRetry: true }),
     );
   });
-  it("falls back to the stop date when a stop staged by a met end condition is given up on", async () => {
-    const maxDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    const running = {
-      id: "exp_1",
-      status: "running",
-      owner: "u_owner",
+});
+
+// Pure: the decision of what a given-up stop leaves staged, apart from the
+// job's writes.
+describe("maxDateStopAfterFailedEnd", () => {
+  const maxDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+  const failedStop = {
+    type: "stop" as const,
+    date: new Date(Date.now() - 1000),
+    scheduledBy: "u_armer",
+  };
+  const experiment = (schedule: Record<string, unknown>) =>
+    ({
       statusUpdateSchedule: {
         stopAt: maxDate,
         endCondition: { type: "sample-size", units: 1000 },
         endConditionMetAt: new Date(Date.now() - 60 * 1000),
+        ...schedule,
       },
-      nextScheduledStatusUpdate: {
-        type: "stop",
-        date: new Date(Date.now() - 1000),
-        scheduledBy: "u_armer",
-      },
-    };
-    (getExperimentById as jest.Mock).mockResolvedValue(running);
-    (
-      assertCanRunExperimentInAffectedEnvironments as jest.Mock
-    ).mockRejectedValue(new PermissionError("nope"));
+    }) as unknown as ExperimentInterface;
 
-    await updateSingleExperimentStatus(job);
+  it("stages the stop date again, as the same armer, after a met end condition's stop fails", () => {
+    expect(maxDateStopAfterFailedEnd(experiment({}), failedStop)).toEqual({
+      type: "stop",
+      date: maxDate,
+      scheduledBy: "u_armer",
+    });
+  });
 
-    expect(updateExperiment).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changes: expect.objectContaining({
-          nextScheduledStatusUpdate: {
-            type: "stop",
-            date: maxDate,
-            scheduledBy: "u_armer",
-          },
-        }),
+  it("stages nothing when the failed stop was the stop date itself", () => {
+    expect(
+      maxDateStopAfterFailedEnd(
+        experiment({ endConditionMetAt: undefined }),
+        failedStop,
+      ),
+    ).toBeNull();
+  });
+
+  it("stages nothing when the stop date has passed or a start failed", () => {
+    expect(
+      maxDateStopAfterFailedEnd(
+        experiment({ stopAt: new Date(Date.now() - 1000) }),
+        failedStop,
+      ),
+    ).toBeNull();
+    expect(
+      maxDateStopAfterFailedEnd(experiment({}), {
+        ...failedStop,
+        type: "start",
       }),
-    );
+    ).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ import Table, {
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import FlowCard from "./FlowCard";
 import { MeasuredOnBadge, PopulationSourceBadge } from "./PopulationBadges";
 import {
@@ -54,8 +55,10 @@ const FIELD_WIDTH = "100px";
 const NAME_COLUMN_WIDTH = 269;
 const PRIOR_COLUMN_WIDTH = 180;
 
+// Decorative: what it marks is said in text beside it (the measured value,
+// or the Override switch), so it needs no tooltip of its own.
 function EditedDot() {
-  return <span title="Edited" className={styles.editedDot} />;
+  return <span aria-hidden="true" className={styles.editedDot} />;
 }
 
 const toFieldValue = (v: number, percent: boolean, integer: boolean) =>
@@ -204,7 +207,7 @@ export default function PowerInputs({
             const rows = [
               <TableRow key={id} align="center">
                 <TableCell>
-                  <Text color="text-high">{metric.name}</Text>
+                  <TruncatedText text={metric.name} color="text-high" />
                 </TableCell>
                 {columns.map((c) => (
                   <TableCell key={c.key}>

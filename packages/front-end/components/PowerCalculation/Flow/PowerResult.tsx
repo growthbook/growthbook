@@ -57,8 +57,11 @@ export default function PowerResult({
     draft,
     setDraft,
     commit,
+    invalidEffectSizes,
+    coverageError,
     weightsError,
     pendingChanges,
+    invalidEdits,
     results,
     days,
     effectSizeEdited,
@@ -73,9 +76,11 @@ export default function PowerResult({
     : "updates";
   const attachBlockedReason = !editable
     ? null
-    : pendingChanges
-      ? "Finish editing the settings first."
-      : null;
+    : invalidEdits
+      ? "Fix the highlighted settings first."
+      : pendingChanges
+        ? "Finish editing the settings first."
+        : null;
 
   const attach = async () => {
     // The server reads the saved experiment, so the page's edits go first.
@@ -134,6 +139,8 @@ export default function PowerResult({
             setDraft={setDraft}
             commit={commit}
             disabled={!editable}
+            invalidEffectSizes={invalidEffectSizes}
+            coverageError={coverageError}
             weightsError={weightsError}
             resetAll={resetAll}
           />

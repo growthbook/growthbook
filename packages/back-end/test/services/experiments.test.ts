@@ -27,6 +27,7 @@ import {
   assertValidReleasedVariationId,
   createMetric,
   getExperimentMetricById,
+  getExperimentScheduleProgress,
   normalizeStatusUpdateScheduleChanges,
   postExperimentApiPayloadToInterface,
   postMetricApiPayloadIsValid,
@@ -2657,5 +2658,60 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
     expect(() => run("ft_subunit")).toThrow(
       /Activation metrics aren't supported for cluster experiments/,
     );
+  });
+});
+
+describe("getExperimentScheduleProgress", () => {
+  const phaseStart = new Date("2026-01-01T00:00:00Z");
+  const now = new Date("2026-01-10T12:00:00Z");
+  const experiment = (dateStarted: Date) =>
+    ({
+      goalMetrics: ["m1"],
+      variations: [
+        { id: "var_a", key: "0", name: "Control" },
+        { id: "var_b", key: "1", name: "Variation" },
+      ],
+      phases: [{ dateStarted, variations: [] }],
+      statusUpdateSchedule: {
+        endCondition: { type: "sample-size", units: 1000 },
+      },
+    }) as unknown as ExperimentInterface;
+  const snapshot = {
+    settings: {
+      startDate: phaseStart,
+      goalMetrics: ["m1"],
+      variations: [{ id: "0" }, { id: "1" }],
+      metricSettings: [],
+    },
+    health: {
+      traffic: {
+        overall: { name: "All", srm: 1, variationUnits: [600, 600] },
+        dimension: { dim_exposure_date: [] },
+      },
+    },
+    analyses: [],
+  } as unknown as ExperimentSnapshotInterface;
+
+  it("counts the snapshot's units when it covers the current phase window", () => {
+    const progress = getExperimentScheduleProgress(
+      experiment(phaseStart),
+      snapshot,
+      [],
+      now,
+    );
+    expect(progress?.collected).toBe(1200);
+    expect(progress?.met).toBe(true);
+  });
+
+  it("counts nothing from a snapshot of a window the phase no longer has", () => {
+    // The phase start was edited in place after the snapshot was taken.
+    const progress = getExperimentScheduleProgress(
+      experiment(new Date("2026-01-04T00:00:00Z")),
+      snapshot,
+      [],
+      now,
+    );
+    expect(progress?.collected).toBeNull();
+    expect(progress?.met).toBe(false);
   });
 });

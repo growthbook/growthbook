@@ -6,24 +6,18 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { usePopulationInfo } from "./PopulationSentence";
+import styles from "./PowerFlow.module.scss";
 
 export function LabelValueBadge({
   label,
   value,
-  title,
-  tabIndex,
 }: {
   label: string;
   value: ReactNode;
-  title?: string;
-  // Set when the badge is a tooltip trigger, so keyboard users can reach it.
-  tabIndex?: number;
 }) {
   return (
     <Badge
       color="gray"
-      title={title}
-      tabIndex={tabIndex}
       label={
         <Flex align="center" gap="1">
           <Text color="text-mid">{label}</Text>
@@ -33,6 +27,27 @@ export function LabelValueBadge({
         </Flex>
       }
     />
+  );
+}
+
+/**
+ * A badge with details on hover or focus. The trigger is a focusable
+ * wrapper, because the tooltip hands its hover and focus handlers to its
+ * child and a badge is not a tab stop.
+ */
+export function BadgeWithTooltip({
+  content,
+  children,
+}: {
+  content: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip content={content}>
+      <span tabIndex={0} className={styles.badgeTrigger}>
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -46,9 +61,8 @@ export function PopulationSourceBadge({
     calc.datasourceId,
   );
   return (
-    <Tooltip content={description}>
+    <BadgeWithTooltip content={description}>
       <LabelValueBadge
-        tabIndex={0}
         label="Source"
         value={
           <>
@@ -62,7 +76,7 @@ export function PopulationSourceBadge({
           </>
         }
       />
-    </Tooltip>
+    </BadgeWithTooltip>
   );
 }
 

@@ -113,6 +113,31 @@ describe("powerFlowUtils", () => {
     expect(off.body.variationWeights).toBeUndefined();
   });
 
+  it("reports an effect size or coverage that cannot be saved, keeping the stored one", () => {
+    const valid = parseDraft(calc, toDraft(calc));
+    expect(valid.invalidEffectSizes).toEqual([]);
+    expect(valid.coverageError).toBeNull();
+
+    const zero = parseDraft(calc, {
+      ...toDraft(calc),
+      effectSizes: { conv: "0" },
+    });
+    expect(zero.invalidEffectSizes).toEqual(["conv"]);
+    expect(zero.body.metrics).toBeUndefined();
+    expect(zero.edits.metrics.conv.effectSize).toBe(0.05);
+
+    const blank = parseDraft(calc, {
+      ...toDraft(calc),
+      effectSizes: { conv: "" },
+    });
+    expect(blank.invalidEffectSizes).toEqual(["conv"]);
+
+    const over = parseDraft(calc, { ...toDraft(calc), coverage: "150" });
+    expect(over.coverageError).toMatch(/between 0% and 100%/);
+    expect(over.body.coverage).toBeUndefined();
+    expect(over.edits.coverage).toBe(1);
+  });
+
   it("follows a newer calculation only for fields the user has not moved", () => {
     const draft = toDraft(calc);
     const saved = {

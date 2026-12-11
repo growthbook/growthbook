@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Response } from "express";
 import {
   CreatePowerCalculationBody,
@@ -151,6 +152,19 @@ async function getCalculationOrThrow(context: ReqContext, id: string) {
   return calc;
 }
 
+function withMeasuredMetricsOnly(
+  metrics: PowerCalculationInterface["metrics"],
+  calc: Pick<PowerCalculationInterface, "population" | "measured">,
+): PowerCalculationInterface["metrics"] {
+  // Manual values need no measurement; a calculation that has never
+  // finished a run has nothing to keep the metrics apart by.
+  if (calc.population.type === "manual" || !calc.measured) return metrics;
+  const measured = calc.measured.metrics;
+  return Object.fromEntries(
+    Object.entries(metrics).filter(([id]) => id in measured),
+  );
+}
+
 // Applies a create or update body to a calculation that already exists.
 async function applyUpdate(
   context: ReqContext,
@@ -171,8 +185,15 @@ async function applyUpdate(
   // saves each field on blur) must not both start from the same copy, and
   // whether the change needs new queries is decided from the same copy the
   // write lands on. When it does, the write itself takes the calculation out
-  // of the previous run (status running, no PopulationData), so that run's
-  // results can no longer complete it, before its queries are stopped below.
+  // of the previous run (status running, no PopulationData, a new run id),
+  // so that run's results can no longer complete it, before its queries are
+  // stopped below.
+  //
+  // Queries run only when the request is about the population (the setup
+  // form, which sends one) or is an explicit refresh. A settings save never
+  // starts warehouse queries, even when it leaves the calculation out of
+  // date (a goal metric not yet measured): that is reported as out of sync
+  // and the user runs it when ready.
   let run = forceRun;
   let factTableMap: FactTableMap | undefined;
   let replacedRun: string | undefined;
@@ -187,6 +208,7 @@ async function applyUpdate(
       "statsEngineSettings",
       "alpha",
       "status",
+      "runId",
       "populationDataId",
     ],
     async (fresh) => {
@@ -201,16 +223,27 @@ async function applyUpdate(
         built.settings.population,
         fresh.experimentId,
       );
-      run = built.needsRun || forceRun;
+      run = forceRun || (built.needsRun && body.population !== undefined);
       factTableMap = built.factTableMap;
       replacedRun =
         run && fresh.status === "running" ? fresh.populationDataId : undefined;
       return {
         ...built.settings,
+        // Without a run, a goal metric the queries have never measured is
+        // left out rather than stored with no values: the sync status then
+        // reports it as missing, with a re-run as the fix.
+        metrics: run
+          ? built.settings.metrics
+          : withMeasuredMetricsOnly(built.settings.metrics, fresh),
         project: built.settings.project,
         datasourceId: built.settings.datasourceId,
         ...(run
-          ? { status: "running", error: undefined, populationDataId: undefined }
+          ? {
+              status: "running",
+              error: undefined,
+              runId: randomUUID(),
+              populationDataId: undefined,
+            }
           : {}),
       };
     },
@@ -275,6 +308,7 @@ export const postPowerCalculation = async (
       ...settings,
       ...(body.experimentId ? { experimentId: body.experimentId } : {}),
       status: "running",
+      runId: randomUUID(),
     });
     calc = await runPowerCalculation(context, created, {
       metricMap,

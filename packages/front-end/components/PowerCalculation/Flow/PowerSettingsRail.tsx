@@ -8,6 +8,7 @@ import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
+import TruncatedText from "@/ui/TruncatedText";
 import VariationLabel from "@/ui/VariationLabel";
 import FlowCard from "./FlowCard";
 import { parseNumberInput, RailDraft } from "./powerFlowUtils";
@@ -37,6 +38,7 @@ function PercentField({
   onChange,
   onBlur,
   disabled,
+  invalid = false,
 }: {
   // Names the field for assistive tech; the visible name is the Row's.
   label: string;
@@ -44,6 +46,7 @@ function PercentField({
   onChange: (value: string) => void;
   onBlur: () => void;
   disabled: boolean;
+  invalid?: boolean;
 }) {
   return (
     <Box width={FIELD_WIDTH}>
@@ -54,6 +57,7 @@ function PercentField({
         step="any"
         value={value}
         disabled={disabled}
+        invalid={invalid}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         append="%"
@@ -69,6 +73,8 @@ export default function PowerSettingsRail({
   setDraft,
   commit,
   disabled,
+  invalidEffectSizes,
+  coverageError,
   weightsError,
   resetAll,
 }: {
@@ -77,6 +83,8 @@ export default function PowerSettingsRail({
   setDraft: (draft: RailDraft) => void;
   commit: (draft?: RailDraft) => void;
   disabled: boolean;
+  invalidEffectSizes: string[];
+  coverageError: string | null;
   weightsError: string | null;
   resetAll: (() => void) | null;
 }) {
@@ -117,11 +125,15 @@ export default function PowerSettingsRail({
           Expected Effect Size
         </Heading>
         {Object.entries(calc.metrics).map(([id, metric]) => (
-          <Row key={id} label={metric.name}>
+          <Row
+            key={id}
+            label={<TruncatedText text={metric.name} color="text-high" />}
+          >
             <PercentField
               label={`Expected effect size for ${metric.name}`}
               value={draft.effectSizes[id] ?? ""}
               disabled={disabled}
+              invalid={invalidEffectSizes.includes(id)}
               onChange={(value) =>
                 setDraft({
                   ...draft,
@@ -132,6 +144,11 @@ export default function PowerSettingsRail({
             />
           </Row>
         ))}
+        {invalidEffectSizes.length ? (
+          <HelperText status="error">
+            Expected effect sizes must be greater than 0%.
+          </HelperText>
+        ) : null}
       </FlowCard>
 
       <FlowCard gap="3">
@@ -158,10 +175,14 @@ export default function PowerSettingsRail({
             label="Traffic included"
             value={draft.coverage}
             disabled={disabled}
+            invalid={!!coverageError}
             onChange={(value) => setDraft({ ...draft, coverage: value })}
             onBlur={() => commit()}
           />
         </Flex>
+        {coverageError ? (
+          <HelperText status="error">{coverageError}</HelperText>
+        ) : null}
 
         <Separator size="4" my="1" />
 

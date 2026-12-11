@@ -52,8 +52,16 @@ export default function useRailDraft(
     draft,
     setDraft,
     commit,
+    invalidEffectSizes: parsed.invalidEffectSizes,
+    coverageError: parsed.coverageError,
     weightsError: parsed.weightsError,
     pendingChanges: Object.keys(parsed.body).length > 0,
+    // Typed values the stored calculation does not reflect, so what is
+    // shown is not what an attach would write.
+    invalidEdits:
+      parsed.invalidEffectSizes.length > 0 ||
+      !!parsed.coverageError ||
+      !!parsed.weightsError,
     results,
     days: getDaysToPower(results),
     effectSizeEdited,

@@ -7,6 +7,7 @@ import {
   resolvePowerPopulation,
 } from "shared/power";
 import {
+  exposureQueryFiltersByExperiment,
   getExposureQueryIdentifierTypes,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
@@ -117,6 +118,10 @@ export default function PowerPopulationSetup({
       : experiment.exposureQueryId || "",
   );
   const exposureQuery = exposureQueries.find((q) => q.id === exposureQueryId);
+  // A query that filters on {{experimentId}} has users only when run for one
+  // experiment, so on its own it is not a population.
+  const exposureQueryNeedsExperiment =
+    !!exposureQuery && exposureQueryFiltersByExperiment(exposureQuery);
 
   const pastExperiments = useMemo(
     () =>
@@ -185,7 +190,7 @@ export default function PowerPopulationSetup({
       };
     }
     if (choice === "exposureQuery") {
-      if (!exposureQuery) return null;
+      if (!exposureQuery || exposureQueryNeedsExperiment) return null;
       return {
         type: "exposureQuery",
         exposureQueryId: exposureQuery.id,
@@ -287,8 +292,14 @@ export default function PowerPopulationSetup({
                 placeholder="Select an assignment query"
               >
                 {exposureQueries.map((q) => (
-                  <SelectItem key={q.id} value={q.id}>
-                    {q.name}
+                  <SelectItem
+                    key={q.id}
+                    value={q.id}
+                    disabled={exposureQueryFiltersByExperiment(q)}
+                  >
+                    {exposureQueryFiltersByExperiment(q)
+                      ? `${q.name} (filters by experiment)`
+                      : q.name}
                   </SelectItem>
                 ))}
               </Select>
@@ -327,6 +338,14 @@ export default function PowerPopulationSetup({
                   </Link>
                 ) : null}
               </Text>
+            ) : null}
+            {choice === "exposureQuery" && exposureQueryNeedsExperiment ? (
+              <Callout status="info">
+                This assignment query filters by experiment, so it only has
+                users when it is run for one. Choose{" "}
+                <strong>Past experiment</strong> to use the users of an
+                experiment that ran on it.
+              </Callout>
             ) : null}
             {choice === "pastExperiment" && !pastExperiments.length ? (
               <Text color="text-mid">

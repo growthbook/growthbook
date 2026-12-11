@@ -7,6 +7,7 @@ import {
   scheduleProgressMatches,
   scheduleProgressShouldStop,
   snapshotMatchesExperimentPlan,
+  snapshotMatchesExperimentWindow,
 } from "../src/enterprise/schedule-progress";
 
 const now = new Date("2026-01-10T12:00:00Z");
@@ -346,5 +347,54 @@ describe("snapshotMatchesExperimentPlan", () => {
         metricGroups,
       ),
     ).toBe(false);
+  });
+});
+
+describe("snapshotMatchesExperimentWindow", () => {
+  const snapshot = { settings: { startDate: phaseStart } };
+
+  it("accepts a snapshot collected from the latest phase's start", () => {
+    expect(
+      snapshotMatchesExperimentWindow(
+        { phases: [{ dateStarted: phaseStart }] },
+        snapshot,
+      ),
+    ).toBe(true);
+    // Dates arrive as strings from the API.
+    expect(
+      snapshotMatchesExperimentWindow(
+        { phases: [{ dateStarted: phaseStart.toISOString() }] },
+        { settings: { startDate: phaseStart.toISOString() } },
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects a snapshot once the phase start was edited in place", () => {
+    expect(
+      snapshotMatchesExperimentWindow(
+        { phases: [{ dateStarted: new Date("2026-01-03T00:00:00Z") }] },
+        snapshot,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a snapshot of an earlier phase", () => {
+    expect(
+      snapshotMatchesExperimentWindow(
+        {
+          phases: [
+            { dateStarted: phaseStart },
+            { dateStarted: new Date("2026-01-05T00:00:00Z") },
+          ],
+        },
+        snapshot,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects when the experiment has no phase", () => {
+    expect(snapshotMatchesExperimentWindow({ phases: [] }, snapshot)).toBe(
+      false,
+    );
   });
 });
