@@ -29,6 +29,7 @@ import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
 import SortedTags from "@/components/Tags/SortedTags";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
+import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
 import Pagination from "@/components/Pagination";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import SimulateFeatureModal from "@/components/Archetype/SimulateFeatureModal";
@@ -61,6 +62,7 @@ export const SimulateFeatureValues: FC<{
   const [attributes, setAttributes] = useState<ArchetypeAttributeValues>({});
   const [archetype, setArchetype] = useState("");
   const [openWarning, setOpenWarning] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [featureResults, setFeatureResults] = useState<
     {
       [key: string]: FeatureTestResult;
@@ -248,24 +250,30 @@ export const SimulateFeatureValues: FC<{
               />
             </Box>
             <TagsFilter filter={tagsFilter} items={items} />
-            {showEnvDropdown && (
-              <Flex align="center" gap="2" ml="auto">
-                <Text size="sm" color="text-mid">
-                  Environment
-                </Text>
-                <SelectField
-                  size="legacy"
-                  aria-label="Environment"
-                  value={!selectedEnvironment ? "all" : selectedEnvironment}
-                  options={environmentOptions}
-                  onChange={(e) => {
-                    setSelectedEnvironment(e);
-                    refreshResults();
-                  }}
-                  containerStyle={{ marginBottom: 0 }}
-                />
-              </Flex>
-            )}
+            <Flex align="center" gapX="5" gapY="2" ml="auto" wrap="wrap">
+              <ArchetypeDetailsToggle
+                showDetails={showDetails}
+                setShowDetails={setShowDetails}
+              />
+              {showEnvDropdown && (
+                <Flex align="center" gap="2">
+                  <Text size="sm" color="text-mid">
+                    Environment
+                  </Text>
+                  <SelectField
+                    size="legacy"
+                    aria-label="Environment"
+                    value={!selectedEnvironment ? "all" : selectedEnvironment}
+                    options={environmentOptions}
+                    onChange={(e) => {
+                      setSelectedEnvironment(e);
+                      refreshResults();
+                    }}
+                    containerStyle={{ marginBottom: 0 }}
+                  />
+                </Flex>
+              )}
+            </Flex>
           </Flex>
 
           <Table variant="list" stickyHeader roundedCorners scrollX>
@@ -307,7 +315,11 @@ export const SimulateFeatureValues: FC<{
                     return (
                       <TableCell key={feature.id + env + "row"}>
                         {res ? (
-                          ArchetypeValueDisplay({ result: res, feature })
+                          ArchetypeValueDisplay({
+                            result: res,
+                            feature,
+                            showDetails,
+                          })
                         ) : (
                           <Text color="text-low">—</Text>
                         )}

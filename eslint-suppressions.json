@@ -49,7 +49,7 @@
   },
   "packages/front-end/components/Archetype/AttributeForm.tsx": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 4
     },
     "react-hooks/set-state-in-effect": {
       "count": 1

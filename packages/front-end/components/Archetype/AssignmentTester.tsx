@@ -10,6 +10,8 @@ import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
 import MultiSelectField from "@/ui/MultiSelectField";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
+import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import Code from "@/components/SyntaxHighlighting/Code";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
@@ -22,7 +24,6 @@ import { useArchetype } from "@/hooks/useArchetype";
 import MinSDKVersionsList from "@/components/Features/MinSDKVersionsList";
 import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
-import Frame from "@/ui/Frame";
 import Table, {
   TableBody,
   TableCell,
@@ -38,19 +39,14 @@ export interface Props {
   feature: FeatureInterface;
   version: number;
   project?: string;
-  startOpen?: boolean;
 }
 
-export default function AssignmentTester({
-  feature,
-  version,
-  project,
-  startOpen = true,
-}: Props) {
-  const [open, setOpen] = useState(startOpen);
+export default function AssignmentTester({ feature, version, project }: Props) {
+  const [open, setOpen] = useState(false);
   const [formValues, setFormValues] = useState({});
   const [results, setResults] = useState<null | FeatureTestResult[]>(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [showRaw, setShowRaw] = useState(false);
   const [openArchetypeModal, setOpenArchetypeModal] =
     useState<null | Partial<ArchetypeInterface>>(null);
   const [skipRulesWithPrerequisites, setSkipRulesWithPrerequisites] =
@@ -111,9 +107,6 @@ export default function AssignmentTester({
     skipRulesWithPrerequisites,
     evalDate,
   ]);
-
-  const evalDateStr = evalDate?.toISOString().split("T")[0] ?? "";
-  const isNow = evalDateStr === new Date().toISOString().split("T")[0];
 
   const showResults = () => {
     if (!results) {
@@ -212,7 +205,7 @@ export default function AssignmentTester({
               {details.map(({ tr }) => (
                 <TableCell key={tr.env}>
                   {tr.enabled ? (
-                    ArchetypeValueDisplay({ result: tr, feature })
+                    ArchetypeValueDisplay({ result: tr, feature, showDetails })
                   ) : (
                     <Text color="text-low">disabled</Text>
                   )}
@@ -221,63 +214,52 @@ export default function AssignmentTester({
             </TableRow>
           </TableBody>
         </Table>
-        <Box mt="3">
-          <CollapseTrigger
-            open={showDetails}
-            onOpenChange={setShowDetails}
-            caret="start"
-          >
-            <Text weight="medium">Evaluation details</Text>
-          </CollapseTrigger>
-          <Collapse open={showDetails}>
-            <Flex direction="column" gap="5" pt="3">
-              {details.map(({ tr, matchedRule, matchedRuleName, debugLog }) => (
-                <Box key={tr.env}>
-                  <Heading as="h5" size="sm" mb="2">
-                    {tr.env}
-                  </Heading>
-                  {!tr.enabled ? (
-                    <Text color="text-mid">Feature disabled</Text>
-                  ) : (
-                    <Flex direction="column" gap="3">
-                      <Text>
-                        <Text color="text-mid">Matched rule:</Text>{" "}
-                        <Text weight="medium">{matchedRuleName || "None"}</Text>
-                      </Text>
-                      {debugLog.length > 0 && (
-                        <Flex direction="column" gap="1">
-                          {debugLog.map((log, n) => (
-                            <Text key={n} size="sm">
-                              {log}
-                            </Text>
-                          ))}
-                        </Flex>
-                      )}
-                      {tr.result?.experimentResult && (
-                        <Code
-                          language="json"
-                          filename="Experiment result"
-                          code={JSON.stringify(
-                            tr.result.experimentResult,
-                            null,
-                            2,
-                          )}
-                        />
-                      )}
-                      {tr.result?.ruleId && (
-                        <Code
-                          language="json"
-                          filename="Matched rule"
-                          code={JSON.stringify(matchedRule, null, 2)}
-                        />
-                      )}
-                    </Flex>
-                  )}
-                </Box>
-              ))}
-            </Flex>
-          </Collapse>
-        </Box>
+        {details.some(
+          ({ tr }) => tr.result?.experimentResult || tr.result?.ruleId,
+        ) && (
+          <Box mt="3">
+            <CollapseTrigger
+              open={showRaw}
+              onOpenChange={setShowRaw}
+              caret="start"
+            >
+              <Text weight="medium">Raw JSON</Text>
+            </CollapseTrigger>
+            <Collapse open={showRaw}>
+              <Flex direction="column" gap="5" pt="3">
+                {details.map(({ tr, matchedRule }) =>
+                  tr.result?.experimentResult || tr.result?.ruleId ? (
+                    <Box key={tr.env}>
+                      <Heading as="h5" size="sm" mb="2">
+                        {tr.env}
+                      </Heading>
+                      <Flex direction="column" gap="3">
+                        {tr.result?.experimentResult && (
+                          <Code
+                            language="json"
+                            filename="Experiment result"
+                            code={JSON.stringify(
+                              tr.result.experimentResult,
+                              null,
+                              2,
+                            )}
+                          />
+                        )}
+                        {tr.result?.ruleId && (
+                          <Code
+                            language="json"
+                            filename="Matched rule"
+                            code={JSON.stringify(matchedRule, null, 2)}
+                          />
+                        )}
+                      </Flex>
+                    </Box>
+                  ) : null,
+                )}
+              </Flex>
+            </Collapse>
+          </Box>
+        )}
       </>
     );
   };
@@ -294,42 +276,32 @@ export default function AssignmentTester({
         </Text>
       </Box>
       {(hasPrerequisites || hasScheduled) && (
-        <Flex align="start" gapX="7" gapY="4" wrap="wrap" mb="5">
+        <Flex align="center" gapX="6" gapY="3" wrap="wrap" mb="5">
           {hasScheduled && (
-            <DatePicker
-              id="evalDate"
-              label="Evaluation date"
-              helpText="Simulates the rules as scheduled on this date"
-              date={evalDate}
-              setDate={setEvalDate}
-              precision="date"
-              containerClassName="mb-0"
-            />
+            <Flex align="center" gap="2">
+              <label htmlFor="evalDate" className="mb-0">
+                <Text weight="medium">Evaluation date</Text>
+              </label>
+              <DatePicker
+                id="evalDate"
+                date={evalDate}
+                setDate={setEvalDate}
+                precision="date"
+                containerClassName="mb-0"
+              />
+              <InfoTip content="Simulates the rules as scheduled on this date" />
+            </Flex>
           )}
           {hasPrerequisites && (
-            <Box>
-              <Box mb="2">
-                <Text weight="medium">Prerequisites</Text>
-              </Box>
+            <Flex align="center" gap="2">
               <Switch
                 label="Skip rules with prerequisite targeting"
                 id="skipRulesWithPrerequisites"
                 value={skipRulesWithPrerequisites}
                 onChange={(c) => setSkipRulesWithPrerequisites(c)}
               />
-              <Box mt="2">
-                <Text size="sm" color="text-mid">
-                  Top-level:{" "}
-                  <span style={{ color: "var(--green-11)" }}>pass</span> ·
-                  Rules:{" "}
-                  {skipRulesWithPrerequisites ? (
-                    <span style={{ color: "var(--red-11)" }}>fail</span>
-                  ) : (
-                    <span style={{ color: "var(--green-11)" }}>pass</span>
-                  )}
-                </Text>
-              </Box>
-            </Box>
+              <InfoTip content="Prerequisite flags aren't evaluated here. The flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules" />
+            </Flex>
           )}
         </Flex>
       )}
@@ -345,57 +317,11 @@ export default function AssignmentTester({
         )}
       </div>
 
-      <Frame>
-        <CollapseTrigger open={open} onOpenChange={setOpen} caret="start">
-          <Heading as="h4" size="sm" mb="0">
-            Ad hoc attributes
-          </Heading>
-        </CollapseTrigger>
-        <Collapse open={open}>
-          <Box pt="3">
-            <AttributeForm
-              attributeValues={formValues}
-              onChange={(attrs) => {
-                setFormValues(attrs);
-              }}
-              hideTitle={true}
-              headerContent={
-                featureEnvironments.length > 1 ? (
-                  <MultiSelectField
-                    label="Environments"
-                    placeholder="All environments"
-                    value={selectedEnvs}
-                    options={featureEnvironments.map((env) => ({
-                      label: env.id,
-                      value: env.id,
-                    }))}
-                    onChange={setSelectedEnvs}
-                    helpText="Limit results and saved archetype to these environments. Leave empty for all."
-                  />
-                ) : null
-              }
-            />
-            <Box mt="3">
-              <PremiumTooltip commercialFeature="archetypes">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setOpenArchetypeModal({
-                      attributes: JSON.stringify(formValues),
-                      environments: selectedEnvs,
-                    });
-                  }}
-                >
-                  Save Archetype
-                </Button>
-              </PremiumTooltip>
-            </Box>
-          </Box>
-        </Collapse>
-        <Box mt="5">
-          <Flex align="center" gap="2" mb="3">
+      <Box mt="6">
+        <Flex align="center" justify="between" gapX="4" gapY="3" wrap="wrap">
+          <Flex align="center" gap="2">
             <Heading as="h4" size="sm" mb="0">
-              Results{isNow ? "" : ` for ${evalDateStr}`}
+              Ad hoc attributes
             </Heading>
             <Tooltip
               body={
@@ -416,9 +342,54 @@ export default function AssignmentTester({
               </Flex>
             </Tooltip>
           </Flex>
-          {showResults()}
+          {results && (
+            <ArchetypeDetailsToggle
+              showDetails={showDetails}
+              setShowDetails={setShowDetails}
+            />
+          )}
+        </Flex>
+        <Box mt="4">
+          <AttributeForm
+            attributeValues={formValues}
+            onChange={(attrs) => {
+              setFormValues(attrs);
+            }}
+            collapsible={{ open, setOpen }}
+            headerContent={
+              featureEnvironments.length > 1 ? (
+                <MultiSelectField
+                  label="Environments"
+                  placeholder="All environments"
+                  value={selectedEnvs}
+                  options={featureEnvironments.map((env) => ({
+                    label: env.id,
+                    value: env.id,
+                  }))}
+                  onChange={setSelectedEnvs}
+                  helpText="Limit results and saved archetype to these environments. Leave empty for all."
+                />
+              ) : null
+            }
+            footer={
+              <PremiumTooltip commercialFeature="archetypes">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setOpenArchetypeModal({
+                      attributes: JSON.stringify(formValues),
+                      environments: selectedEnvs,
+                    });
+                  }}
+                >
+                  Save Archetype
+                </Button>
+              </PremiumTooltip>
+            }
+          />
         </Box>
-      </Frame>
+        <Box mt="4">{showResults()}</Box>
+      </Box>
       {openArchetypeModal && (
         <>
           {hasArchetypeAccess ? (

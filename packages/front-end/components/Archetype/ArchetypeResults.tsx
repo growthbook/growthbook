@@ -6,6 +6,7 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiMagnifyingGlass } from "react-icons/pi";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
 import Table, {
   TableBody,
   TableCell,
@@ -21,6 +22,7 @@ import { Popover } from "@/ui/Popover";
 import ScrollArea from "@/ui/ScrollArea";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
+import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
 import { useEnvironments } from "@/services/features";
 import { parseFeatureResult } from "@/hooks/useArchetype";
 
@@ -33,6 +35,7 @@ const ArchetypeResults: FC<{
   const enableAdvDebug = false;
   const [showExpandedResults, setShowExpandedResults] =
     useState<boolean>(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [showExpandedResultsId, setShowExpandedResultsId] = useState<
     string | null
   >(null);
@@ -201,6 +204,15 @@ const ArchetypeResults: FC<{
 
   return (
     <Box mb="5">
+      <Flex align="center" justify="between" gap="3" wrap="wrap" mb="3">
+        <Heading as="h4" size="sm" mb="0">
+          Archetypes
+        </Heading>
+        <ArchetypeDetailsToggle
+          showDetails={showDetails}
+          setShowDetails={setShowDetails}
+        />
+      </Flex>
       <Table
         variant="list"
         roundedCorners
@@ -296,7 +308,13 @@ const ArchetypeResults: FC<{
                         }}
                       >
                         {result.enabled ? (
-                          <>{ArchetypeValueDisplay({ result, feature })}</>
+                          <>
+                            {ArchetypeValueDisplay({
+                              result,
+                              feature,
+                              showDetails,
+                            })}
+                          </>
                         ) : (
                           <Text color="text-low">disabled</Text>
                         )}

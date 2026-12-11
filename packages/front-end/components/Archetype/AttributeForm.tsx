@@ -3,9 +3,16 @@ import { SDKAttribute, SDKAttributeSchema } from "shared/types/organization";
 import { ArchetypeAttributeValues } from "shared/types/archetype";
 import isEqual from "lodash/isEqual";
 import format from "date-fns/format";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiBracketsCurly, PiTable } from "react-icons/pi";
 import { useAttributeSchema } from "@/services/features";
 import Field from "@/components/Forms/Field";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
+import SegmentedControl from "@/ui/SegmentedControl";
+import { CollapseTrigger } from "@/ui/Collapse";
+import Button from "@/ui/Button";
+import SectionFrame from "@/components/SectionFrame";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 import Switch from "@/ui/Switch";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -17,9 +24,13 @@ export interface Props {
   attributeValues: ArchetypeAttributeValues;
   archetypeId?: string;
   jsonCTA?: string;
-  hideTitle?: boolean;
   useJSONButton?: boolean;
   headerContent?: React.ReactNode;
+  title?: React.ReactNode;
+  // Below the form, in both views.
+  footer?: React.ReactNode;
+  // Folds the form under its header, which then opens and shuts it.
+  collapsible?: { open: boolean; setOpen: (open: boolean) => void };
 }
 
 export default function AttributeForm({
@@ -27,10 +38,13 @@ export default function AttributeForm({
   attributeValues = {},
   archetypeId,
   jsonCTA = "Test Attributes",
-  hideTitle = false,
   useJSONButton = true,
   headerContent,
+  title = "Attributes",
+  footer,
+  collapsible,
 }: Props) {
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
   const [formValues, setFormValues] = useState({});
   const [jsonAttributes, setJsonAttributes] = useState<string>(
     JSON.stringify(formValues),
@@ -259,106 +273,127 @@ export default function AttributeForm({
     );
   };
 
-  return (
+  const switchTab = (v: "simple" | "adv") => {
+    setActiveTab(v);
+    if (v === "adv") {
+      try {
+        const parsed = JSON.parse(jsonAttributes);
+        setFormValues(parsed);
+        onChange(parsed);
+      } catch (e) {
+        setJsonErrors(e.message);
+      }
+    } else {
+      updateFormValues(true);
+    }
+  };
+
+  const applyJson = (text: string) => {
+    try {
+      const parsed = JSON.parse(text);
+      setFormValues(parsed);
+      onChange(parsed);
+    } catch (e) {
+      setJsonErrors(e.message);
+    }
+  };
+
+  const open = collapsible ? collapsible.open : true;
+
+  const body = (
     <>
-      <div>
-        {!hideTitle && <h4>Attributes</h4>}
-        <Tabs
-          value={activeTab}
-          onValueChange={(v: "simple" | "adv") => {
-            setActiveTab(v);
-            if (v === "adv") {
-              try {
-                const parsed = JSON.parse(jsonAttributes);
-                setFormValues(parsed);
-                onChange(parsed);
-              } catch (e) {
-                setJsonErrors(e.message);
-              }
-            } else {
-              updateFormValues(true);
-            }
-          }}
-        >
-          <TabsList>
-            <TabsTrigger value="simple">Form</TabsTrigger>
-            <TabsTrigger value="adv">JSON</TabsTrigger>
-          </TabsList>
-
-          <div className={styles.attributeBox}>
-            {headerContent && (
-              <div className={styles.headerContent}>{headerContent}</div>
-            )}
-            <TabsContent value="simple">
-              <div className={styles.attrHeader}>
-                <span>Name</span>
-                <span>Value</span>
-              </div>
-              {orderedAttributes.length ? (
-                orderedAttributes.map((attribute, i) =>
-                  attributeInput(attribute, i),
-                )
-              ) : (
-                <div className={styles.row}>No attributes defined yet</div>
-              )}
-            </TabsContent>
-
-            <TabsContent value="adv">
-              <div className="p-2">
-                <div className="form-group rounded">
-                  <Field
-                    size="legacy"
-                    label="JSON Values"
-                    value={jsonAttributes}
-                    onChange={(e) => {
-                      setJsonAttributes(e.target.value);
-                      setJsonErrors(null);
-                    }}
-                    onBlur={(e) => {
-                      try {
-                        const parsed = JSON.parse(e.target.value);
-                        setFormValues(parsed);
-                        onChange(parsed);
-                      } catch (e) {
-                        setJsonErrors(e.message);
-                      }
-                    }}
-                    textarea={true}
-                    minRows={30}
-                    containerClassName="mb-0"
-                    helpText="Enter user attributes in JSON format."
-                  />
-                  {jsonErrors && (
-                    <div className="text-danger">
-                      Error parsing JSON: {jsonErrors}
-                    </div>
-                  )}
-                  {useJSONButton && (
-                    <div className="text-right">
-                      <button
-                        type="submit"
-                        className="btn btn-primary"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          try {
-                            const parsed = JSON.parse(jsonAttributes);
-                            setFormValues(parsed);
-                            onChange(parsed);
-                          } catch (e) {
-                            setJsonErrors(e.message);
-                          }
-                        }}
-                      >
-                        {jsonCTA}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </TabsContent>
+      {headerContent && <Box mb="4">{headerContent}</Box>}
+      {activeTab === "simple" ? (
+        <div className={styles.attributeBox}>
+          <div className={styles.attrHeader}>
+            <span>Name</span>
+            <span>Value</span>
           </div>
-        </Tabs>
-      </div>
+          {orderedAttributes.length ? (
+            orderedAttributes.map((attribute, i) =>
+              attributeInput(attribute, i),
+            )
+          ) : (
+            <div className={styles.row}>No attributes defined yet</div>
+          )}
+        </div>
+      ) : (
+        <>
+          <Field
+            label="JSON values"
+            value={jsonAttributes}
+            onChange={(e) => {
+              setJsonAttributes(e.target.value);
+              setJsonErrors(null);
+            }}
+            onBlur={(e) => applyJson(e.target.value)}
+            textarea={true}
+            minRows={16}
+            containerClassName="mb-0"
+            helpText="Enter user attributes in JSON format"
+            error={jsonErrors ? `Error parsing JSON: ${jsonErrors}` : undefined}
+          />
+          {useJSONButton && (
+            <Flex justify="end" mt="3">
+              <Button type="submit" onClick={() => applyJson(jsonAttributes)}>
+                {jsonCTA}
+              </Button>
+            </Flex>
+          )}
+        </>
+      )}
+      {footer && <Box mt="4">{footer}</Box>}
     </>
+  );
+
+  return (
+    <SectionFrame
+      title={
+        collapsible ? (
+          <CollapseTrigger
+            open={collapsible.open}
+            onOpenChange={collapsible.setOpen}
+            caret="start"
+          >
+            {title}
+          </CollapseTrigger>
+        ) : (
+          title
+        )
+      }
+      actions={
+        open ? (
+          <SegmentedControl
+            aria-label="View"
+            narrow={phone}
+            cycle={phone}
+            value={activeTab}
+            setValue={switchTab}
+            options={
+              phone
+                ? [
+                    {
+                      value: "simple",
+                      ariaLabel: "Form",
+                      label: <PiTable size={16} />,
+                    },
+                    {
+                      value: "adv",
+                      ariaLabel: "JSON",
+                      label: <PiBracketsCurly size={16} />,
+                    },
+                  ]
+                : [
+                    { value: "simple", label: "Form" },
+                    { value: "adv", label: "JSON" },
+                  ]
+            }
+          />
+        ) : undefined
+      }
+      collapsed={!open}
+    >
+      {body}
+    </SectionFrame>
   );
 }

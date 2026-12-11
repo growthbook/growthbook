@@ -21,6 +21,7 @@ export default function SectionFrame({
   className,
   bareOnPhone = false,
   flushOnPhone = false,
+  collapsed = false,
   children,
   mt,
   mb,
@@ -42,6 +43,8 @@ export default function SectionFrame({
   bareOnPhone?: boolean;
   // On a phone, the card spans the window, with no sides of its own.
   flushOnPhone?: boolean;
+  // Header only: no rule under it and no body.
+  collapsed?: boolean;
   children: ReactNode;
 } & Pick<BoxProps, "mt" | "mb">) {
   const sticky = stickyTop !== undefined;
@@ -75,7 +78,7 @@ export default function SectionFrame({
         className={clsx(sticky && styles.stickyHead)}
         style={{
           // Its rule stays when stuck, as the page's tabs keep theirs.
-          boxShadow: "inset 0 -1px 0 0 var(--gray-a5)",
+          boxShadow: collapsed ? undefined : "inset 0 -1px 0 0 var(--gray-a5)",
           ...(sticky && {
             position: "sticky",
             top: stickyTop,
@@ -133,9 +136,11 @@ export default function SectionFrame({
           </Box>
         ) : null}
       </Box>
-      <Box px="5" pt="4" pb={footnote ? "0" : "4"} className={styles.pad}>
-        {children}
-      </Box>
+      {collapsed ? null : (
+        <Box px="5" pt="4" pb={footnote ? "0" : "4"} className={styles.pad}>
+          {children}
+        </Box>
+      )}
       {footnote ? (
         <Box px="5" pt="3" pb="3" className={styles.pad}>
           <Text as="p" size="sm" color="text-low" align="right" mb="0">

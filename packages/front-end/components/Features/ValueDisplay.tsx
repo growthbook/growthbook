@@ -411,13 +411,41 @@ export default function ValueDisplay({
 export function ArchetypeValueDisplay({
   result,
   feature,
+  showDetails = false,
 }: {
   result: FeatureTestResult;
   feature: { valueType: FeatureInterface["valueType"] };
+  // Inline, instead of behind the cell's Details link.
+  showDetails?: boolean;
 }) {
   const { matchedRuleName, brief, debugLog } = parseFeatureResult(result);
   // The default-value line ends the log; it isn't a numbered rule.
   const endsWithDefault = result?.result?.source === "defaultValue";
+  const details = (
+    <Flex direction="column" gap="3">
+      {!result.enabled ? (
+        <Text color="text-mid">Feature disabled for this environment</Text>
+      ) : (
+        <Text size={showDetails ? "sm" : "md"}>
+          <Text color="text-mid">Matched rule:</Text>{" "}
+          <Text weight="medium">{matchedRuleName || "None"}</Text>
+        </Text>
+      )}
+      {debugLog.length > 0 && (
+        <Flex direction="column" gap="2">
+          {debugLog.map((log, i) => {
+            const numbered = !(endsWithDefault && i === debugLog.length - 1);
+            return (
+              <Flex key={i} align="start" gap="2">
+                {numbered && <span className={styles.logStep}>{i + 1}</span>}
+                <Text size="sm">{log}</Text>
+              </Flex>
+            );
+          })}
+        </Flex>
+      )}
+    </Flex>
+  );
   return (
     <div className="text-left">
       {result.enabled ? (
@@ -434,63 +462,28 @@ export function ArchetypeValueDisplay({
       ) : (
         <Text color="text-low">disabled</Text>
       )}
-      <Flex align="center" gapX="3" gapY="1" wrap="wrap">
-        {brief && (
+      {brief && (
+        <div>
           <Text size="sm" color="text-mid">
             {brief}
           </Text>
-        )}
-        <span className={styles.revealOnCellHover}>
+        </div>
+      )}
+      {showDetails ? (
+        <Box mt="2">{details}</Box>
+      ) : (
+        <div className={styles.revealOnCellHover}>
           <Popover
             side="bottom"
             align="start"
             triggerAsChild
             trigger={<Link size="sm">Details</Link>}
             content={
-              <Flex
-                direction="column"
-                gap="3"
-                style={{ maxWidth: "min(92vw, 360px)" }}
-              >
-                {!result.enabled ? (
-                  <Text color="text-mid">
-                    Feature disabled for this environment
-                  </Text>
-                ) : (
-                  <Text>
-                    <Text color="text-mid">Matched rule:</Text>{" "}
-                    <Text weight="medium">{matchedRuleName || "None"}</Text>
-                  </Text>
-                )}
-                {debugLog.length > 0 && (
-                  <Box>
-                    <Box mb="2">
-                      <Text size="sm" weight="medium" color="text-mid">
-                        Log
-                      </Text>
-                    </Box>
-                    <Flex direction="column" gap="2">
-                      {debugLog.map((log, i) => {
-                        const numbered = !(
-                          endsWithDefault && i === debugLog.length - 1
-                        );
-                        return (
-                          <Flex key={i} align="start" gap="2">
-                            {numbered && (
-                              <span className={styles.logStep}>{i + 1}</span>
-                            )}
-                            <Text size="sm">{log}</Text>
-                          </Flex>
-                        );
-                      })}
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
+              <Box style={{ maxWidth: "min(92vw, 360px)" }}>{details}</Box>
             }
           />
-        </span>
-      </Flex>
+        </div>
+      )}
     </div>
   );
 }
