@@ -280,6 +280,9 @@ $pinned-hover-tints:
       position: relative;
       top: auto;
       translate: 0 var(--table-header-shift, 0px);
+      // Covers rows that peek between the header and the line it follows when
+      // that line falls between pixels. The box clips it to rows only.
+      box-shadow: 0 -2px 0 0 var(--color-panel-solid);
     }
 
     @supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
