@@ -26,7 +26,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { getColumnRole } from "@/services/columnEditModel";
+import { ColumnRole, getColumnRole } from "@/services/columnEditModel";
 import {
   getMatchingJsonFields,
   jsonFieldPath,
@@ -42,6 +42,12 @@ import styles from "./FactTableDetailsPage.module.scss";
 // Holds SDK keys wherever GrowthBook's event forwarders write events, so its
 // values name SDK Connections
 const SDK_KEY_COLUMN = "client_key";
+
+// Badges for a column or JSON sub-field mapped to one of the table's roles
+const ROLE_LABELS: Record<NonNullable<ColumnRole>, string> = {
+  identifier: "Identifier",
+  timestamp: "Timestamp",
+};
 
 export default function FactTableColumnsTab({
   factTable,
@@ -387,8 +393,7 @@ function ColumnsTable({
                     <TableCell>
                       <Flex gap="1" wrap="wrap">
                         {[
-                          col.role === "identifier" && "Identifier",
-                          col.role === "timestamp" && "Timestamp",
+                          col.role && ROLE_LABELS[col.role],
                           col.alwaysInlineFilter && "Filter",
                           col.isAutoSliceColumn && "Auto Slice",
                         ]
@@ -491,7 +496,7 @@ function JsonFieldsPanel({
                   <span className={styles.mono}>{path}</span>
                   {role ? (
                     <Badge
-                      label={role === "identifier" ? "Identifier" : "Timestamp"}
+                      label={ROLE_LABELS[role]}
                       color="violet"
                       variant="soft"
                     />
