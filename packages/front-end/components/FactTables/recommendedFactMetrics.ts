@@ -15,7 +15,9 @@ export const ORG_PATTERN_THRESHOLD = 2;
 export const MAX_TOP_VALUES_PER_COLUMN = 5;
 
 export type SuggestionReason =
-  | { kind: "base" | "currency" | "numeric" }
+  // A base row that an Org Pattern also matches carries the pattern's count
+  | { kind: "base"; count?: number }
+  | { kind: "currency" | "numeric" }
   | { kind: "orgPattern"; count: number }
   | { kind: "topValue"; column: string };
 
@@ -116,13 +118,26 @@ function getOrgPatterns(
   return [...patterns.values()].filter((p) => p.count >= ORG_PATTERN_THRESHOLD);
 }
 
-const TIERS: Record<SuggestionKind, number> = {
+const RANKS: Record<SuggestionKind, number> = {
   base: 0,
   orgPattern: 1,
   currency: 2,
   numeric: 3,
   topValue: 4,
 };
+
+// Keeps the higher-ranked reason. A base row keeps its kind and takes an Org
+// Pattern's count, so it still ranks and reads as a standard metric.
+function mergeReasons(
+  a: SuggestionReason,
+  b: SuggestionReason,
+): SuggestionReason {
+  const [first, second] = RANKS[a.kind] <= RANKS[b.kind] ? [a, b] : [b, a];
+  if (first.kind === "base" && second.kind === "orgPattern") {
+    return { kind: "base", count: second.count };
+  }
+  return first;
+}
 
 // Recommended suggestions start selected and list first
 export function isRecommended(metric: RecommendedMetric) {
@@ -132,7 +147,9 @@ export function isRecommended(metric: RecommendedMetric) {
 export function getReasonLabel(reason: SuggestionReason): string {
   switch (reason.kind) {
     case "base":
-      return "Standard metric";
+      return reason.count === undefined
+        ? "Standard metric"
+        : `Used by ${reason.count} other Fact Metrics`;
     case "orgPattern":
       return `Used by ${reason.count} other Fact Metrics`;
     case "currency":
@@ -218,10 +235,7 @@ export function getRecommendedFactMetrics(
     ),
   );
 
-  const candidates = new Map<
-    string,
-    { metric: RecommendedMetric; tier: number }
-  >();
+  const candidates = new Map<string, RecommendedMetric>();
 
   function add(
     metricType: "proportion" | "mean",
@@ -254,10 +268,7 @@ export function getRecommendedFactMetrics(
     if (existing.has(key)) return;
     const duplicate = candidates.get(key);
     if (duplicate) {
-      if (reason.kind === "orgPattern") {
-        duplicate.metric.reason = reason;
-        duplicate.tier = Math.min(duplicate.tier, TIERS.orgPattern);
-      }
+      duplicate.reason = mergeReasons(duplicate.reason, reason);
       return;
     }
 
@@ -271,26 +282,23 @@ export function getRecommendedFactMetrics(
       ? ` matching (${columnLabel(filter.column)} = ${filter.value})`
       : "";
     candidates.set(key, {
-      tier: TIERS[reason.kind],
-      metric: {
-        key,
-        metricType,
-        numerator,
-        reason,
-        name:
-          prefix +
-          (metricType === "proportion"
-            ? "Proportion of Users"
-            : column
-              ? `${columnLabel(column)} per User`
-              : "Count per User"),
-        description:
-          (metricType === "proportion"
-            ? "Proportion of experiment users with at least one row in this table"
-            : column
-              ? `Average total ${columnLabel(column)} per experiment user`
-              : "Average number of rows per experiment user") + match,
-      },
+      key,
+      metricType,
+      numerator,
+      reason,
+      name:
+        prefix +
+        (metricType === "proportion"
+          ? "Proportion of Users"
+          : column
+            ? `${columnLabel(column)} per User`
+            : "Count per User"),
+      description:
+        (metricType === "proportion"
+          ? "Proportion of experiment users with at least one row in this table"
+          : column
+            ? `Average total ${columnLabel(column)} per experiment user`
+            : "Average number of rows per experiment user") + match,
     });
   }
 
@@ -350,19 +358,14 @@ export function getRecommendedFactMetrics(
     );
   });
 
-  // Org Patterns rank by usage. A merged base row stays in the base tier.
-  const usage = ({
-    metric,
-    tier,
-  }: {
-    metric: RecommendedMetric;
-    tier: number;
-  }) =>
-    tier === TIERS.orgPattern && metric.reason.kind === "orgPattern"
-      ? metric.reason.count
-      : 0;
+  // Org Patterns rank by usage
+  const usage = (reason: SuggestionReason) =>
+    reason.kind === "orgPattern" ? reason.count : 0;
   return [...candidates.values()]
-    .sort((a, b) => a.tier - b.tier || usage(b) - usage(a))
-    .slice(0, MAX_SUGGESTIONS)
-    .map((c) => c.metric);
+    .sort(
+      (a, b) =>
+        RANKS[a.reason.kind] - RANKS[b.reason.kind] ||
+        usage(b.reason) - usage(a.reason),
+    )
+    .slice(0, MAX_SUGGESTIONS);
 }
