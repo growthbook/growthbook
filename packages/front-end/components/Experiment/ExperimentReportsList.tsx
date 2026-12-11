@@ -122,13 +122,15 @@ export default function ExperimentReportsList({
           {...searchInputProps}
         />
       </Box>
-      <Table variant="list" roundedCorners>
+      <Table variant="list" roundedCorners scrollX stickyLastColumn>
         <TableHeader>
           <TableRow>
-            <SortableTableColumnHeader field="title">
+            <SortableTableColumnHeader field="title" style={{ minWidth: 200 }}>
               Title
             </SortableTableColumnHeader>
-            <TableColumnHeader>Description</TableColumnHeader>
+            <TableColumnHeader style={{ minWidth: 200 }}>
+              Description
+            </TableColumnHeader>
             <SortableTableColumnHeader field="status">
               Status
             </SortableTableColumnHeader>
@@ -181,7 +183,7 @@ export default function ExperimentReportsList({
                   isOwner={row.isOwner}
                 />
               </TableCell>
-              <TableCell>
+              <TableCell style={{ whiteSpace: "nowrap" }}>
                 <Tooltip content={datetime(row.dateUpdated)}>
                   <span>{date(row.dateUpdated)}</span>
                 </Tooltip>
