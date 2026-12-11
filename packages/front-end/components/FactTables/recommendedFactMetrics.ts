@@ -39,22 +39,55 @@ export type OrgDefinitions = {
   factMetrics: FactMetricInterface[];
 };
 
-type PatternColumn = { name: string; datatype: string };
-
-type OrgPattern = {
-  count: number;
+type Shape = {
   metricType: "proportion" | "mean";
-  numerator: PatternColumn | null;
-  filter: (PatternColumn & { value: string }) | null;
+  column?: ColumnInterface;
+  filter?: { column: ColumnInterface; value: string };
 };
 
-// Counts same-datasource metrics on other Fact Tables by the shape they share:
-// type, numerator column and at most one `column = value` filter. Skips
-// shapes a suggestion can't carry, such as an aggregate filter.
+type OrgPattern = Shape & { count: number };
+
+function buildNumerator(
+  factTableId: string,
+  { metricType, column, filter }: Shape,
+) {
+  return {
+    factTableId,
+    column:
+      metricType === "proportion"
+        ? "$$distinctUsers"
+        : (column?.column ?? "$$count"),
+    rowFilters: filter
+      ? [
+          {
+            column: filter.column.column,
+            operator: "=" as const,
+            values: [filter.value],
+          },
+        ]
+      : [],
+  };
+}
+
+// Counts same-datasource metrics on other Fact Tables by the shape they would
+// have on this table: type, numerator column and at most one `column = value`
+// filter, with columns matched by name and datatype. Skips shapes a
+// suggestion can't carry, such as an aggregate filter.
 function getOrgPatterns(
   factTable: FactTableInterface,
   org: OrgDefinitions,
+  isSummable: (column: ColumnInterface) => boolean,
 ): OrgPattern[] {
+  const tablesById = new Map(org.factTables.map((t) => [t.id, t]));
+  const columnKey = (c: ColumnInterface) =>
+    JSON.stringify([c.column.toLowerCase(), c.datatype]);
+  const targetColumns = new Map<string, ColumnInterface>();
+  factTable.columns.forEach((c) => {
+    if (!c.deleted && !targetColumns.has(columnKey(c))) {
+      targetColumns.set(columnKey(c), c);
+    }
+  });
+
   const patterns = new Map<string, OrgPattern>();
   for (const m of org.factMetrics) {
     const numerator = m.numerator;
@@ -70,49 +103,40 @@ function getOrgPatterns(
     ) {
       continue;
     }
-    const source = org.factTables.find((t) => t.id === numerator.factTableId);
+    const source = tablesById.get(numerator.factTableId);
     if (!source) continue;
-    const sourceColumn = (name?: string) => {
+    // This table's column matching a live column of the source table
+    const targetColumn = (name?: string) => {
       const c = source.columns.find((c) => c.column === name && !c.deleted);
-      return c ? { name: c.column, datatype: c.datatype } : null;
+      return c ? targetColumns.get(columnKey(c)) : undefined;
     };
 
-    let patternNumerator: PatternColumn | null = null;
+    const shape: Shape = { metricType: m.metricType };
     if (m.metricType === "mean" && numerator.column !== "$$count") {
-      patternNumerator = sourceColumn(numerator.column);
-      if (!patternNumerator) continue;
+      shape.column = targetColumn(numerator.column);
+      if (!shape.column || !isSummable(shape.column)) continue;
     }
 
     const rowFilters = numerator.rowFilters ?? [];
-    let filter: OrgPattern["filter"] = null;
     if (rowFilters.length > 1) continue;
     if (rowFilters.length === 1) {
       const f = rowFilters[0];
-      const filterColumn = sourceColumn(f.column);
+      const filterColumn = targetColumn(f.column);
       if (f.operator !== "=" || f.values?.length !== 1 || !filterColumn) {
         continue;
       }
-      filter = { ...filterColumn, value: f.values[0] };
+      shape.filter = { column: filterColumn, value: f.values[0] };
     }
 
-    const key = JSON.stringify([
+    const key = equivalenceKey(
       m.metricType,
-      patternNumerator?.name.toLowerCase(),
-      patternNumerator?.datatype,
-      filter?.name.toLowerCase(),
-      filter?.datatype,
-      filter?.value,
-    ]);
+      buildNumerator(factTable.id, shape),
+    );
     const pattern = patterns.get(key);
     if (pattern) {
       pattern.count++;
     } else {
-      patterns.set(key, {
-        count: 1,
-        metricType: m.metricType,
-        numerator: patternNumerator,
-        filter,
-      });
+      patterns.set(key, { ...shape, count: 1 });
     }
   }
   return [...patterns.values()].filter((p) => p.count >= ORG_PATTERN_THRESHOLD);
@@ -237,33 +261,9 @@ export function getRecommendedFactMetrics(
 
   const candidates = new Map<string, RecommendedMetric>();
 
-  function add(
-    metricType: "proportion" | "mean",
-    reason: SuggestionReason,
-    {
-      column,
-      filter,
-    }: {
-      column?: ColumnInterface;
-      filter?: { column: ColumnInterface; value: string };
-    } = {},
-  ) {
-    const numerator = {
-      factTableId: factTable.id,
-      column:
-        metricType === "proportion"
-          ? "$$distinctUsers"
-          : (column?.column ?? "$$count"),
-      rowFilters: filter
-        ? [
-            {
-              column: filter.column.column,
-              operator: "=" as const,
-              values: [filter.value],
-            },
-          ]
-        : [],
-    };
+  function add(reason: SuggestionReason, shape: Shape) {
+    const { metricType, column, filter } = shape;
+    const numerator = buildNumerator(factTable.id, shape);
     const key = equivalenceKey(metricType, numerator);
     if (existing.has(key)) return;
     const duplicate = candidates.get(key);
@@ -302,8 +302,8 @@ export function getRecommendedFactMetrics(
     });
   }
 
-  add("proportion", { kind: "base" });
-  add("mean", { kind: "base" });
+  add({ kind: "base" }, { metricType: "proportion" });
+  add({ kind: "base" }, { metricType: "mean" });
 
   const idColumns = factTable.userIdTypes.map((t) =>
     getFactTableIdColumn(factTable, t),
@@ -315,48 +315,22 @@ export function getRecommendedFactMetrics(
     !idColumns.includes(c.column);
   factTable.columns.filter(isSummable).forEach((column) => {
     add(
-      "mean",
       { kind: column.numberFormat === "currency" ? "currency" : "numeric" },
-      { column },
+      { metricType: "mean", column },
     );
   });
 
   inlineColumns.forEach(({ column, values }) => {
     values.forEach((value) => {
       const reason = { kind: "topValue" as const, column: columnLabel(column) };
-      add("proportion", reason, { filter: { column, value } });
-      add("mean", reason, { filter: { column, value } });
+      add(reason, { metricType: "proportion", filter: { column, value } });
+      add(reason, { metricType: "mean", filter: { column, value } });
     });
   });
 
-  const targetColumn = (pattern: PatternColumn) =>
-    factTable.columns.find(
-      (c) =>
-        !c.deleted &&
-        c.column.toLowerCase() === pattern.name.toLowerCase() &&
-        c.datatype === pattern.datatype,
-    );
-  getOrgPatterns(factTable, org).forEach((pattern) => {
-    const column = pattern.numerator ? targetColumn(pattern.numerator) : null;
-    const filterColumn = pattern.filter ? targetColumn(pattern.filter) : null;
-    if (
-      (pattern.numerator && !(column && isSummable(column))) ||
-      (pattern.filter && !filterColumn)
-    ) {
-      return;
-    }
-    add(
-      pattern.metricType,
-      { kind: "orgPattern", count: pattern.count },
-      {
-        column: column ?? undefined,
-        filter:
-          pattern.filter && filterColumn
-            ? { column: filterColumn, value: pattern.filter.value }
-            : undefined,
-      },
-    );
-  });
+  getOrgPatterns(factTable, org, isSummable).forEach(({ count, ...shape }) =>
+    add({ kind: "orgPattern", count }, shape),
+  );
 
   // Org Patterns rank by usage
   const usage = (reason: SuggestionReason) =>
