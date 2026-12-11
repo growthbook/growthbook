@@ -1,4 +1,12 @@
-import { ChangeEvent, FC, ReactNode, useId, useRef, useState } from "react";
+import {
+  ChangeEvent,
+  FC,
+  ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 import { Box } from "@radix-ui/themes";
 import Button from "@/ui/Button";
@@ -26,6 +34,19 @@ const FileInput: FC<FileInputProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const id = useId();
+
+  const previousFiles = useRef<FileList | null>(null);
+
+  // Cancelling the picker keeps what was picked before.
+  useEffect(() => {
+    const input = fileInputRef.current;
+    if (!input) return;
+    const restore = () => {
+      if (previousFiles.current) input.files = previousFiles.current;
+    };
+    input.addEventListener("cancel", restore);
+    return () => input.removeEventListener("cancel", restore);
+  }, []);
 
   const handleClick = () => {
     fileInputRef.current?.click();
@@ -83,6 +104,12 @@ const FileInput: FC<FileInputProps> = ({
         required={required}
         name={name}
         id={id}
+        // From the control or the label: so picking the same file again, e.g.
+        // after editing it, still fires a change.
+        onClick={(e) => {
+          previousFiles.current = e.currentTarget.files;
+          e.currentTarget.value = "";
+        }}
         className={styles.native}
         tabIndex={-1}
       />
