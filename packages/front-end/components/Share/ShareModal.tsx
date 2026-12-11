@@ -554,10 +554,9 @@ const ShareModal = ({
             {Object.keys(byStatus).map((status) => (
               <TabsContent key={status} value={status}>
                 <Box pt="3">
-                  <Table variant="list" roundedCorners scrollX>
+                  <Table variant="list" roundedCorners>
                     <TableHeader>
                       <TableRow>
-                        <TableColumnHeader style={{ width: 40 }} />
                         <TableColumnHeader>Experiment</TableColumnHeader>
                         <TableColumnHeader>Tags</TableColumnHeader>
                         <TableColumnHeader>Owner</TableColumnHeader>
@@ -568,7 +567,7 @@ const ShareModal = ({
                     <TableBody>
                       {byStatus[status].length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={6}>
+                          <TableCell colSpan={5}>
                             <Text color="text-low">
                               No {isFiltered ? "matching " : ""}
                               {status} experiments
@@ -593,37 +592,29 @@ const ShareModal = ({
                             e,
                           ).every((v) => v.screenshots.length > 0);
                           return (
-                            <TableRow
-                              key={e.id}
-                              onClick={() => setSelectedExperiments(e)}
-                              style={{ cursor: "pointer" }}
-                            >
-                              {/* The checkbox toggles itself; its form events
-                                  must not reach the row's toggle too. */}
-                              <TableCell
-                                style={{ width: 40 }}
-                                onClick={(ev) => ev.stopPropagation()}
-                              >
-                                <Flex>
-                                  <Checkbox
-                                    value={selectedExperiments.has(e.id)}
-                                    setValue={() => setSelectedExperiments(e)}
-                                  />
-                                </Flex>
-                              </TableCell>
+                            <TableRow key={e.id} align="start">
                               <TableCell>
-                                <Flex align="center" gap="2">
-                                  <Text weight="medium">{e.name}</Text>
-                                  {hasScreenShots ? null : (
-                                    <Tooltip content="This experiment is missing screenshots">
-                                      <Flex
-                                        style={{ color: "var(--amber-11)" }}
-                                      >
-                                        <PiWarning />
-                                      </Flex>
-                                    </Tooltip>
-                                  )}
-                                </Flex>
+                                <Checkbox
+                                  value={selectedExperiments.has(e.id)}
+                                  setValue={() => setSelectedExperiments(e)}
+                                  weight="medium"
+                                  label={
+                                    <Text>
+                                      {e.name}
+                                      {hasScreenShots ? null : (
+                                        <Tooltip content="This experiment is missing screenshots">
+                                          <PiWarning
+                                            style={{
+                                              color: "var(--amber-11)",
+                                              marginLeft: "var(--space-2)",
+                                              verticalAlign: "-2px",
+                                            }}
+                                          />
+                                        </Tooltip>
+                                      )}
+                                    </Text>
+                                  }
+                                />
                               </TableCell>
                               <TableCell>
                                 <SortedTags
