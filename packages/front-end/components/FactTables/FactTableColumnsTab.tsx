@@ -153,10 +153,17 @@ export default function FactTableColumnsTab({
           )}
           sdkConnectionsFor={sdkConnectionsFor}
           onEdit={canEdit ? setEditOpen : undefined}
-          renderSummary={(col) =>
-            // Only string columns get top values, and never identifiers,
-            // which the server doesn't collect values for
-            getColumnRole(factTable, col.column) === "identifier" ? (
+          // JSON columns list their sub-fields. Only string columns get top
+          // values, and never identifiers, which the server doesn't collect
+          // values for.
+          renderSummary={(col, matchingJsonFields) =>
+            col.datatype === "json" ? (
+              <JsonFieldsPanel
+                factTable={factTable}
+                column={col}
+                matching={matchingJsonFields}
+              />
+            ) : getColumnRole(factTable, col.column) === "identifier" ? (
               <Text color="text-mid">
                 No value summary for identifier columns.
               </Text>
@@ -247,8 +254,11 @@ function ColumnsTable({
   // What the rows are, for the search placeholder and empty state
   label?: string;
   renderDetail: (column: ColumnInterface) => ReactNode;
-  // The expanded row's summary; JSON columns list their sub-fields instead
-  renderSummary: (column: ColumnInterface) => ReactNode;
+  // The expanded row's summary, given the JSON sub-fields the search names
+  renderSummary: (
+    column: ColumnInterface,
+    matchingJsonFields: string[],
+  ) => ReactNode;
   // Omitted when the viewer can't edit these columns
   onEdit?: (column: ColumnInterface) => void;
   // SDK Connections to name a column's values by, for columns that hold SDK keys
@@ -407,15 +417,7 @@ function ColumnsTable({
                       <TableCell colSpan={4}>
                         <Flex justify="between" align="start" gap="3" py="2">
                           <Box flexGrow="1">
-                            {col.datatype === "json" && !col.isVirtual ? (
-                              <JsonFieldsPanel
-                                factTable={factTable}
-                                column={col}
-                                matching={matchingJsonFields}
-                              />
-                            ) : (
-                              renderSummary(col)
-                            )}
+                            {renderSummary(col, matchingJsonFields)}
                           </Box>
                           {onEdit ? (
                             <Box flexShrink="0">
