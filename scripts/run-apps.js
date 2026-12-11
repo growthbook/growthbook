@@ -10,9 +10,13 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
+// By default, outlast the back-end's shutdown drain (SHUTDOWN_DRAIN_TIMEOUT_MS) so it can clean up.
+const drainMs = Number(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS || NaN);
 const KILL_TIMEOUT_MS =
   Number(process.env.APP_KILL_TIMEOUT_MS || process.env.PM2_KILL_TIMEOUT) ||
-  5000;
+  (drainMs >= 0 ? drainMs : 5000) + 5000;
+// A process over its memory limit shouldn't linger, unable to serve, while it drains
+const MEMORY_RESTART_KILL_TIMEOUT_MS = 5000;
 const RESTART_DELAY_MS = 1000;
 const MEMORY_POLL_MS = 10000;
 // Node's own baseline RSS is ~46MB, so a limit under this restarts on every poll.
@@ -159,6 +163,8 @@ function start(app) {
     [...toArray(app.node_args), app.script, ...toArray(app.args)],
     {
       cwd: app.cwd ? path.resolve(rootDir, app.cwd) : rootDir,
+      // The effective value, so the back-end keeps its drain under it
+      env: { ...process.env, APP_KILL_TIMEOUT_MS: String(KILL_TIMEOUT_MS) },
       stdio: "inherit",
     },
   );
@@ -209,11 +215,11 @@ function onExit(app, child, code, signal) {
 
 // The back-end's SIGTERM handler waits on `server.close()`, which never returns
 // while a long request is in flight, so every stop needs the SIGKILL fallback.
-function stop(child) {
+function stop(child, killTimeoutMs = KILL_TIMEOUT_MS, signal = "SIGTERM") {
   if (child.stopping) return;
   child.stopping = true;
-  child.kill("SIGTERM");
-  setTimeout(() => child.kill("SIGKILL"), KILL_TIMEOUT_MS).unref();
+  child.kill(signal);
+  setTimeout(() => child.kill("SIGKILL"), killTimeoutMs).unref();
 }
 
 function shutdown(reason, code = 0) {
@@ -236,7 +242,8 @@ setInterval(() => {
     if (rss !== null && rss > limit) {
       log(`${name} over max_memory_restart (${rss} > ${limit}), restarting`);
       apps.find((app) => app.name === name).forceRestart = true;
-      stop(child);
+      // SIGUSR2 tells the back-end to skip its drain; it's fatal to apps without a handler
+      stop(child, MEMORY_RESTART_KILL_TIMEOUT_MS, "SIGUSR2");
     }
   }
 }, MEMORY_POLL_MS).unref();
