@@ -5,7 +5,8 @@
   bottom: 0;
   display: flex;
   flex-direction: column;
-  background: var(--color-panel-solid);
+  // The sidebar's (--sidebar-bg, Sidebar.module.scss), in both themes.
+  background: var(--slate-2);
   border-left: 1px solid var(--agent-panel-border);
   // Its own layer, so the slide runs off the main thread while the page
   // re-lays itself out beside it.
@@ -14,6 +15,10 @@
   &:focus {
     outline: none;
   }
+}
+
+:global(.dark-theme) .panel {
+  background: var(--color-background);
 }
 
 // No shadow: the page makes room for it (--agent-rail-width, global.scss).

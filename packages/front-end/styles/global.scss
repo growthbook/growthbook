@@ -707,6 +707,12 @@ pre {
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
+  // So is every page in the new app shell. This rule and the one that paints
+  // it (html.app-shell-new .main, below) are all that set a page's color
+  // there.
+  html.app-shell-new & {
+    --page-bg: var(--color-panel-solid);
+  }
   // A page that keeps its own background but starts with a panel-colored bar
   // running up under the header (DetailsPageHeader.tsx): only the header
   // changes, to match that bar.
@@ -717,6 +723,11 @@ pre {
 // The bar itself, painted by the same attribute that sets the header's color.
 [data-header-bg="panel"] {
   background-color: var(--color-panel-solid);
+}
+
+html.app-shell-new .main {
+  min-height: 100vh;
+  background-color: var(--page-bg);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it
