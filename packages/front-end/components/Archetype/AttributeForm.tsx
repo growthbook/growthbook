@@ -147,120 +147,113 @@ export default function AttributeForm({
       }
     }
     return (
-      <div className="" key={"formInput" + i}>
-        <div
-          className={`d-flex flex-row align-items-center justify-content-between p-1`}
-        >
-          <div className="col-6">{attribute.property}</div>
-          <div className="col-6">
-            {attribute.datatype === "boolean" ? (
-              <Switch
-                my="1"
-                id={"form-toggle" + attribute.property}
-                value={!!attributeFormValues.get(attribute.property)}
-                onChange={(value) => {
-                  attributeFormValues.set(attribute.property, value);
-                  updateFormValues();
-                }}
-              />
-            ) : attribute.datatype === "enum" ? (
-              <SelectField
-                size="legacy"
-                value={value as string}
-                onChange={(v) => {
-                  // on change here does not trigger the form to change
-                  attributeFormValues.set(attribute.property, v);
-                  updateFormValues();
-                }}
-                placeholder="Select..."
-                options={
-                  attribute?.enum?.split(",").map((d) => ({
-                    value: d.trim(),
-                    label: d.trim(),
-                  })) ?? []
-                }
-                className=""
-              />
-            ) : attribute.datatype === "string[]" ? (
-              <MultiSelectField
-                legacyHeight
-                options={options}
-                value={Array.isArray(value) ? value : []}
-                onChange={(value) => {
-                  attributeFormValues.set(attribute.property, value);
-                  updateFormValues();
-                }}
-                creatable={true}
-              />
-            ) : attribute.datatype === "number[]" ? (
-              <MultiSelectField
-                legacyHeight
-                options={options}
-                value={Array.isArray(value) ? value.map(String) : []}
-                onChange={(value) => {
-                  const numArray = value.map((v) => {
-                    const num = Number(v);
-                    return isNaN(num) ? v : num;
-                  });
-                  attributeFormValues.set(attribute.property, numArray);
-                  updateFormValues();
-                }}
-                creatable={true}
-              />
-            ) : attribute.datatype === "string" ? (
-              <>
-                {attribute.format === "date" ? (
-                  <DatePicker
-                    precision="datetime"
-                    date={dateValue ? new Date(dateValue) : undefined}
-                    setDate={(v) => {
-                      attributeFormValues.set(
-                        attribute.property,
-                        v ? format(v, "yyyy-MM-dd'T'HH:mm") : "",
-                      );
-                      updateFormValues();
-                    }}
-                  />
-                ) : (
-                  <Field
-                    size="legacy"
-                    className=""
-                    value={value as string}
-                    onChange={(e) => {
-                      attributeFormValues.set(
-                        attribute.property,
-                        e.target.value,
-                      );
-                      updateFormValues();
-                    }}
-                  />
-                )}
-              </>
-            ) : attribute.datatype === "number" ? (
-              <Field
-                size="legacy"
-                className=""
-                type="number"
-                value={value as string}
-                onChange={(e) => {
-                  const numValue =
-                    e.target.value === "" ? "" : Number(e.target.value);
-                  attributeFormValues.set(attribute.property, numValue);
-                  updateFormValues();
-                }}
-              />
-            ) : (
-              <Field
-                size="legacy"
-                className=""
-                value={value as string}
-                onChange={(e) => {
-                  attributeFormValues.set(attribute.property, e.target.value);
-                  updateFormValues();
-                }}
-              />
-            )}
-          </div>
+      <div className={styles.row} key={"formInput" + i}>
+        <div className={styles.name}>{attribute.property}</div>
+        <div className={styles.value}>
+          {attribute.datatype === "boolean" ? (
+            <Switch
+              my="1"
+              id={"form-toggle" + attribute.property}
+              value={!!attributeFormValues.get(attribute.property)}
+              onChange={(value) => {
+                attributeFormValues.set(attribute.property, value);
+                updateFormValues();
+              }}
+            />
+          ) : attribute.datatype === "enum" ? (
+            <SelectField
+              size="legacy"
+              value={value as string}
+              onChange={(v) => {
+                // on change here does not trigger the form to change
+                attributeFormValues.set(attribute.property, v);
+                updateFormValues();
+              }}
+              placeholder="Select..."
+              options={
+                attribute?.enum?.split(",").map((d) => ({
+                  value: d.trim(),
+                  label: d.trim(),
+                })) ?? []
+              }
+              className=""
+            />
+          ) : attribute.datatype === "string[]" ? (
+            <MultiSelectField
+              legacyHeight
+              options={options}
+              value={Array.isArray(value) ? value : []}
+              onChange={(value) => {
+                attributeFormValues.set(attribute.property, value);
+                updateFormValues();
+              }}
+              creatable={true}
+            />
+          ) : attribute.datatype === "number[]" ? (
+            <MultiSelectField
+              legacyHeight
+              options={options}
+              value={Array.isArray(value) ? value.map(String) : []}
+              onChange={(value) => {
+                const numArray = value.map((v) => {
+                  const num = Number(v);
+                  return isNaN(num) ? v : num;
+                });
+                attributeFormValues.set(attribute.property, numArray);
+                updateFormValues();
+              }}
+              creatable={true}
+            />
+          ) : attribute.datatype === "string" ? (
+            <>
+              {attribute.format === "date" ? (
+                <DatePicker
+                  precision="datetime"
+                  date={dateValue ? new Date(dateValue) : undefined}
+                  setDate={(v) => {
+                    attributeFormValues.set(
+                      attribute.property,
+                      v ? format(v, "yyyy-MM-dd'T'HH:mm") : "",
+                    );
+                    updateFormValues();
+                  }}
+                />
+              ) : (
+                <Field
+                  size="legacy"
+                  className=""
+                  value={value as string}
+                  onChange={(e) => {
+                    attributeFormValues.set(attribute.property, e.target.value);
+                    updateFormValues();
+                  }}
+                />
+              )}
+            </>
+          ) : attribute.datatype === "number" ? (
+            <Field
+              size="legacy"
+              className=""
+              type="number"
+              value={value as string}
+              onChange={(e) => {
+                const numValue =
+                  e.target.value === "" ? "" : Number(e.target.value);
+                attributeFormValues.set(attribute.property, numValue);
+                updateFormValues();
+              }}
+            />
+          ) : (
+            <Field
+              size="legacy"
+              className=""
+              value={value as string}
+              onChange={(e) => {
+                attributeFormValues.set(attribute.property, e.target.value);
+                updateFormValues();
+              }}
+            />
+          )}
         </div>
       </div>
     );
@@ -292,31 +285,22 @@ export default function AttributeForm({
             <TabsTrigger value="adv">JSON</TabsTrigger>
           </TabsList>
 
-          <div
-            className={`${styles.attributeBox} pb-2 round appbox`}
-            style={{ borderTopRightRadius: 0 }}
-          >
-            {headerContent && <div className="p-2">{headerContent}</div>}
+          <div className={styles.attributeBox}>
+            {headerContent && (
+              <div className={styles.headerContent}>{headerContent}</div>
+            )}
             <TabsContent value="simple">
-              <div className=" form-group ">
-                <div
-                  className={`${styles.attrHeader} d-flex flex-row align-items-center justify-content-between small border-bottom p-1 mb-2 sticky-top`}
-                >
-                  <div className="col-6">
-                    <strong>Name</strong>
-                  </div>
-                  <div className="col-6">
-                    <strong>Value</strong>
-                  </div>
-                </div>
-                {orderedAttributes.length ? (
-                  orderedAttributes.map((attribute, i) =>
-                    attributeInput(attribute, i),
-                  )
-                ) : (
-                  <>No attributes defined yet</>
-                )}
+              <div className={styles.attrHeader}>
+                <span>Name</span>
+                <span>Value</span>
               </div>
+              {orderedAttributes.length ? (
+                orderedAttributes.map((attribute, i) =>
+                  attributeInput(attribute, i),
+                )
+              ) : (
+                <div className={styles.row}>No attributes defined yet</div>
+              )}
             </TabsContent>
 
             <TabsContent value="adv">

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
-import { FaChevronRight } from "react-icons/fa";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FiAlertTriangle } from "react-icons/fi";
 import { Box, Flex, Grid, Heading, Text } from "@radix-ui/themes";
@@ -22,9 +21,9 @@ import MinSDKVersionsList from "@/components/Features/MinSDKVersionsList";
 import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
 import Frame from "@/ui/Frame";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import Switch from "@/ui/Switch";
 import { coveragePercentFormatter } from "@/services/utils";
-import styles from "./AssignmentTester.module.scss";
 
 export interface Props {
   feature: FeatureInterface;
@@ -183,112 +182,112 @@ export default function AssignmentTester({
           }
 
           return (
-            <Box key={i}>
-              <div
-                className={`appbox bg-light mb-0 ${styles.resultsBox} ${
-                  tr?.enabled ? "" : styles.disabledResult
-                }`}
-              >
-                <div className={`${styles.resultsHeader} border-bottom`}>
-                  <span className="small text-muted">Environment: </span>
-                  <strong>{tr.env}</strong>
-                </div>
-                <div className="px-3 pb-1">
-                  <Flex align="start" gap="3" pt="3">
-                    <Text color="gray" style={{ flexShrink: 0 }}>
-                      Value served:
-                    </Text>
-                    {tr?.result?.value !== undefined ? (
-                      <Box minWidth="0" flexGrow="1">
-                        <ValueDisplay
-                          value={
-                            typeof tr.result.value === "string"
-                              ? tr.result.value
-                              : JSON.stringify(tr.result.value)
-                          }
-                          type={feature.valueType}
-                        />
-                      </Box>
-                    ) : (
-                      <strong>null</strong>
-                    )}
-                  </Flex>
-                </div>
+            <Frame
+              key={i}
+              mb="0"
+              px="4"
+              py="3"
+              style={tr?.enabled ? undefined : { opacity: 0.6 }}
+            >
+              <Flex align="center" justify="between" gap="3" mb="2">
+                <Text weight="bold">{tr.env}</Text>
                 {!tr?.enabled && (
-                  <div className="px-3 pb-3">
-                    <strong className="text-muted">Feature disabled</strong>
-                  </div>
+                  <Text size="1" color="gray">
+                    Feature disabled
+                  </Text>
                 )}
+              </Flex>
+              <Grid columns="auto 1fr" gapX="4" gapY="2" align="center">
+                <Text size="2" color="gray">
+                  Value served
+                </Text>
+                <Box minWidth="0">
+                  {tr?.result?.value !== undefined ? (
+                    <ValueDisplay
+                      value={
+                        typeof tr.result.value === "string"
+                          ? tr.result.value
+                          : JSON.stringify(tr.result.value)
+                      }
+                      type={feature.valueType}
+                    />
+                  ) : (
+                    <Text weight="medium">null</Text>
+                  )}
+                </Box>
                 {tr?.result && (
                   <>
-                    <div className="px-3 pb-3">
-                      <span className="mr-2 text-muted">Matched rule: </span>
-                      <strong>{matchedRuleName}</strong>
-                    </div>
-                    <div
-                      className="d-flex flex-row align-items-center justify-content-center align-content-center cursor-pointer"
-                      onClick={() => {
-                        if (expandResults.includes(i)) {
-                          setExpandResults(
-                            expandResults.filter((o) => o !== i),
-                          );
-                        } else {
-                          setExpandResults([...expandResults, i]);
-                        }
-                      }}
-                    >
-                      <div className={styles.resultsExpand}>
-                        <FaChevronRight
-                          style={{
-                            transform: `rotate(${
-                              expandResults.includes(i) ? "270deg" : "90deg"
-                            })`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    {expandResults.includes(i) && (
-                      <div className="p-3">
-                        {debugLog && (
-                          <div className="mb-3">
-                            <h5>Log</h5>
-                            <div className="bg-white border border-light rounded  p-3">
-                              {debugLog.map((log, i) => (
-                                <div className="my-2" key={i}>
-                                  {log}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {tr?.result?.experimentResult && (
-                          <div>
-                            <h5>Experiment result</h5>
-                            <Code
-                              language="json"
-                              code={JSON.stringify(
-                                tr.result.experimentResult,
-                                null,
-                                2,
-                              )}
-                            />
-                          </div>
-                        )}
-                        {tr?.result?.ruleId && (
-                          <div>
-                            <h5>Matched Rule</h5>
-                            <Code
-                              language="json"
-                              code={JSON.stringify(matchedRule, null, 2)}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    <Text size="2" color="gray">
+                      Matched rule
+                    </Text>
+                    <Text weight="medium">{matchedRuleName}</Text>
                   </>
                 )}
-              </div>
-            </Box>
+              </Grid>
+              {tr?.result && (
+                <>
+                  <CollapseTrigger
+                    open={expandResults.includes(i)}
+                    onOpenChange={(o) =>
+                      setExpandResults(
+                        o
+                          ? [...expandResults, i]
+                          : expandResults.filter((x) => x !== i),
+                      )
+                    }
+                    caret="after"
+                  >
+                    <Text size="2" color="violet">
+                      Details
+                    </Text>
+                  </CollapseTrigger>
+                  <Collapse open={expandResults.includes(i)}>
+                    <Flex direction="column" gap="3" pt="2">
+                      {debugLog.length > 0 && (
+                        <Box>
+                          <Heading as="h5" size="2" mb="2">
+                            Log
+                          </Heading>
+                          <Flex direction="column" gap="1">
+                            {debugLog.map((log, n) => (
+                              <Text key={n} size="2">
+                                {log}
+                              </Text>
+                            ))}
+                          </Flex>
+                        </Box>
+                      )}
+                      {tr?.result?.experimentResult && (
+                        <Box>
+                          <Heading as="h5" size="2" mb="2">
+                            Experiment result
+                          </Heading>
+                          <Code
+                            language="json"
+                            code={JSON.stringify(
+                              tr.result.experimentResult,
+                              null,
+                              2,
+                            )}
+                          />
+                        </Box>
+                      )}
+                      {tr?.result?.ruleId && (
+                        <Box>
+                          <Heading as="h5" size="2" mb="2">
+                            Matched rule
+                          </Heading>
+                          <Code
+                            language="json"
+                            code={JSON.stringify(matchedRule, null, 2)}
+                          />
+                        </Box>
+                      )}
+                    </Flex>
+                  </Collapse>
+                </>
+              )}
+            </Frame>
           );
         })}
       </Flex>
@@ -297,68 +296,51 @@ export default function AssignmentTester({
 
   return (
     <>
-      <Flex
-        align="start"
-        justify="between"
-        mb="5"
-        gapX="5"
-        gapY="3"
-        wrap="wrap"
-      >
-        <Box flexGrow="1" flexBasis="240px">
-          <Heading mb="1" size="4" as="h3">
-            Simulate Feature Rules
-          </Heading>
-          <Text mb="0">
-            Test how your rules will apply to users.{" "}
-            <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
-          </Text>
-        </Box>
-        {(hasPrerequisites || hasScheduled) && (
-          <Box flexShrink="1" minWidth="0">
-            {hasPrerequisites && (
-              <Flex align="center" mb="2" gapX="3" gapY="1" wrap="wrap">
-                <span className="font-weight-bold">Prereq evaluation:</span>{" "}
-                <span>
-                  Top-level: <span className="text-success">pass</span>.
-                </span>{" "}
-                <span>
-                  Rules:{" "}
-                  {skipRulesWithPrerequisites ? (
-                    <span className="text-danger">fail</span>
-                  ) : (
-                    <span className="text-success">pass</span>
-                  )}
-                  .
-                </span>
-              </Flex>
-            )}
-            <Flex align="center" gapX="4" gapY="2" wrap="wrap">
-              {hasPrerequisites && (
-                <Switch
-                  label="Skip rules with prerequisite targeting"
-                  id="skipRulesWithPrerequisites"
-                  value={skipRulesWithPrerequisites}
-                  onChange={(c) => setSkipRulesWithPrerequisites(c)}
-                />
-              )}
-              {hasScheduled && (
-                <Box>
-                  <DatePicker
-                    id="evalDate"
-                    label="Evaluation date"
-                    helpText="Simulates the rules as scheduled on this date"
-                    date={evalDate}
-                    setDate={setEvalDate}
-                    precision="date"
-                    containerClassName="mb-0"
-                  />
-                </Box>
-              )}
-            </Flex>
-          </Box>
-        )}
-      </Flex>
+      <Box mb="4">
+        <Heading mb="1" size="4" as="h3">
+          Simulate Feature Rules
+        </Heading>
+        <Text as="p" mb="0">
+          Test how your rules will apply to users{" "}
+          <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
+        </Text>
+      </Box>
+      {(hasPrerequisites || hasScheduled) && (
+        <Flex align="start" gapX="7" gapY="4" wrap="wrap" mb="5">
+          {hasScheduled && (
+            <DatePicker
+              id="evalDate"
+              label="Evaluation date"
+              helpText="Simulates the rules as scheduled on this date"
+              date={evalDate}
+              setDate={setEvalDate}
+              precision="date"
+              containerClassName="mb-0"
+            />
+          )}
+          {hasPrerequisites && (
+            <Box>
+              <Text as="div" size="2" weight="medium" mb="2">
+                Prerequisites
+              </Text>
+              <Switch
+                label="Skip rules with prerequisite targeting"
+                id="skipRulesWithPrerequisites"
+                value={skipRulesWithPrerequisites}
+                onChange={(c) => setSkipRulesWithPrerequisites(c)}
+              />
+              <Text as="div" size="1" color="gray" mt="2">
+                Top-level: <Text color="green">pass</Text> · Rules:{" "}
+                {skipRulesWithPrerequisites ? (
+                  <Text color="red">fail</Text>
+                ) : (
+                  <Text color="green">pass</Text>
+                )}
+              </Text>
+            </Box>
+          )}
+        </Flex>
+      )}
 
       <div>
         {data && data?.archetype.length > 0 && (
@@ -373,20 +355,13 @@ export default function AssignmentTester({
 
       <Frame>
         <Box>
-          <Flex align="center" justify="between">
+          <CollapseTrigger open={open} onOpenChange={setOpen} caret="start">
             <Heading as="h4" size="3" mb="0">
               Ad hoc attributes
             </Heading>
-            <Button variant="ghost" onClick={() => setOpen(!open)}>
-              <FaChevronRight
-                style={{
-                  transform: `rotate(${open ? "90deg" : "0deg"})`,
-                }}
-              />
-            </Button>
-          </Flex>
-          {open && (
-            <Grid columns={{ initial: "1", md: "2" }} gap="5" mt="3">
+          </CollapseTrigger>
+          <Collapse open={open}>
+            <Grid columns={{ initial: "1", md: "2" }} gap="6" pt="4">
               <Box minWidth="0">
                 <AttributeForm
                   attributeValues={formValues}
@@ -454,7 +429,7 @@ export default function AssignmentTester({
                 {showResults()}
               </Box>
             </Grid>
-          )}
+          </Collapse>
         </Box>
       </Frame>
       {openArchetypeModal && (
