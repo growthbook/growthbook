@@ -28,28 +28,15 @@ import { focusFirstField } from "@/ui/Modal/Patterns/ModalStandard";
 import { Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
-// ---------------------------------------------------------------------------
-// Drawer — a panel that slides in from an edge of the screen, over the page.
-//
-// Use it when the work needs more room than a Modal gives, or when the page
-// behind it is worth keeping in view. Like Modal it is a set of composable
-// primitives: <Drawer.Root>, <Drawer.Header>, <Drawer.Title>, <Drawer.Body>,
-// <Drawer.Footer>, <Drawer.Close>. A layout that needs more than one scrolling
-// column can put its own flex box where the Body would go.
-//
-// It is Radix Themes' Dialog underneath, so focus is trapped, the page behind
-// does not scroll, Escape closes it, and it renders in a themed portal.
-// ---------------------------------------------------------------------------
+// A panel that slides in from an edge of the screen. Built on Radix Dialog,
+// with the same composable primitives as Modal.
 
 export type Side = "right" | "left" | "top" | "bottom";
 
-// "full" is not a step on the t-shirt scale: it fills the viewport along the
-// drawer's axis.
 export type Size = SharedSize<"sm" | "md" | "lg" | "xl"> | "full";
 
-// A drawer does not use the shared Radix map: its size is a length along one
-// axis (width from the left or right, height from the top or bottom), not a
-// step on the control scale.
+// Width for left/right drawers, height for top/bottom. "full" fills the
+// viewport.
 const SIDE_SIZES: Record<Size, string> = {
   sm: "400px",
   md: "560px",
@@ -71,20 +58,11 @@ function getDrawerSize(side: Side, size: Size): string {
     : EDGE_SIZES[size];
 }
 
-// ---------------------------------------------------------------------------
-// Context shared between primitives.
-//
-// Drawer.Root owns the error state so Drawer.Body can show an error without
-// the consumer wiring anything up: pass `setError` from useDrawerContext() to
-// a Button's `setError`, or call it from a handler.
-// ---------------------------------------------------------------------------
-
+// setError shows an error at the top of Drawer.Body.
 type DrawerContextValue = {
-  side: Side;
   error: string | null;
   errorDetails: string | null;
   setError: (error: string | null, details?: string | null) => void;
-  scrollBodyToTop: () => void;
   bodyRef: React.RefObject<HTMLDivElement>;
   close: () => void;
 };
@@ -98,10 +76,6 @@ export function useDrawerContext(): DrawerContextValue {
   }
   return ctx;
 }
-
-// ---------------------------------------------------------------------------
-// Root
-// ---------------------------------------------------------------------------
 
 type RootProps = TrackingEventModalProps & {
   open: boolean;
@@ -131,7 +105,7 @@ function Root({
   allowlistedTrackingEventProps = {},
   children,
 }: RootProps) {
-  const [drawerUuid] = useState(uuidv4());
+  const [drawerUuid] = useState(() => uuidv4());
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -144,15 +118,9 @@ function Root({
     [],
   );
 
-  const scrollBodyToTop = useCallback(() => {
-    setTimeout(() => {
-      bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    }, 50);
-  }, []);
-
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
 
-  // Tracked as a modal, so drawers and modals report through one event.
+  // Reported as a modal-open event, same as Modal.
   const prevOpenRef = useRef(false);
   useEffect(() => {
     const prevOpen = prevOpenRef.current;
@@ -170,21 +138,12 @@ function Root({
     } else if (!open && prevOpen) {
       setError(null);
     }
-    // Tracking props are read when the drawer opens, not watched.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const ctx = useMemo<DrawerContextValue>(
-    () => ({
-      side,
-      error,
-      errorDetails,
-      setError,
-      scrollBodyToTop,
-      bodyRef,
-      close,
-    }),
-    [side, error, errorDetails, setError, scrollBodyToTop, close],
+    () => ({ error, errorDetails, setError, bodyRef, close }),
+    [error, errorDetails, setError, close],
   );
 
   const ariaDescribedBy = hasDescription
@@ -195,13 +154,10 @@ function Root({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content
         className={clsx(styles.drawer, styles[side])}
-        // Themes caps a dialog at 600px and sizes it by props; the stylesheet
-        // sizes the drawer instead, from --drawer-size.
+        // Sized by --drawer-size in the stylesheet, not Themes' 600px cap.
         maxWidth="none"
         style={{ "--drawer-size": getDrawerSize(side, size) } as CSSProperties}
         {...ariaDescribedBy}
-        // Radix would focus the close button and pop its focus ring; prefer
-        // the first field, else the drawer itself.
         onOpenAutoFocus={onOpenAutoFocus ?? focusFirstField}
         onEscapeKeyDown={(e) => {
           if (!dismissible) e.preventDefault();
@@ -215,12 +171,6 @@ function Root({
     </Dialog.Root>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Header — a fixed block at the top, closed off by a hairline: the title on
-// the left with an optional description under it, then any actions (a ⋮ menu,
-// say), then the close button.
-// ---------------------------------------------------------------------------
 
 function Header({
   children,
@@ -268,7 +218,6 @@ function Header({
             size="2"
             highContrast
             aria-label="Close"
-            // Driven explicitly, like a footer's Cancel.
             onClick={close}
           >
             <PiX size={18} />
@@ -289,7 +238,7 @@ function Title({ children }: { children: ReactNode }) {
   );
 }
 
-// A description outside the header, for a drawer with no Header.
+// For a description outside Drawer.Header.
 function Description({ children }: { children: ReactNode }) {
   return (
     <Box flexShrink="0" px="6" mt="4">
@@ -300,16 +249,10 @@ function Description({ children }: { children: ReactNode }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body — the scrollable area, which takes whatever height the header and
-// footer leave. Shows an ErrorDisplay when setError has been called.
-// ---------------------------------------------------------------------------
-
 function Body({ children }: { children: ReactNode }) {
   const { bodyRef, error, errorDetails } = useDrawerContext();
   return (
-    // The Radix ScrollArea, as Modal.Body uses it: the drawer scrolls exactly
-    // like a modal, and @/ui/ScrollArea adds edge fades a dialog does not want.
+    // Radix ScrollArea, as in Modal.Body; @/ui/ScrollArea adds edge fades.
     <ScrollArea
       type="auto"
       ref={bodyRef}
@@ -323,11 +266,6 @@ function Body({ children }: { children: ReactNode }) {
     </ScrollArea>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer — a fixed row at the bottom, under a separator. Consumers render
-// whatever buttons they need as children.
-// ---------------------------------------------------------------------------
 
 function Footer({
   children,
@@ -348,8 +286,6 @@ function Footer({
   );
 }
 
-// Re-export the Radix Close so consumers can do
-// <Drawer.Close><Button .../></Drawer.Close>.
 const Close = Dialog.Close;
 
 const Drawer = {
