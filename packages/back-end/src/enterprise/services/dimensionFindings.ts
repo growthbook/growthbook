@@ -125,8 +125,7 @@ function getDimensionFindingsTarget(
 
 // The pre-computed exposure dimensions, which no breakdown snapshot computes:
 // their findings come from the main snapshot's own analyses. A cluster
-// experiment's are isolated at the sub-unit level and left out. Only planned
-// for an update that has a DAG, whose cleanup node completes the findings.
+// experiment's are isolated at the sub-unit level and left out.
 export function getExposureDimensionIdsForFindings(
   settings: ExperimentSnapshotSettings,
 ): string[] {

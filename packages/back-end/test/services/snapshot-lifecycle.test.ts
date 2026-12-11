@@ -249,7 +249,7 @@ function makePlan({
   runnerKind = "results",
   snapshot: snapshotOverrides,
   queuedBreakdowns = [],
-  dag = null,
+  dag,
   ...overrides
 }: MakePlanOverrides = {}): PlannedResultsUpdate {
   const defaultAnalysisSettings = makeAnalysisSettings();
@@ -289,7 +289,22 @@ function makePlan({
     fullRefreshReason: null,
     ...overrides,
   };
-  return { main, queuedBreakdowns, dag };
+  return {
+    main,
+    queuedBreakdowns,
+    dag: dag ?? {
+      nodes: [
+        {
+          id: "main",
+          dependsOn: [],
+          type: "experiment-snapshot",
+          targetId: main.snapshot.id,
+          previousTargetIds: [],
+          maxAttempts: 1,
+        },
+      ],
+    },
+  };
 }
 
 // What planUpdateSnapshots queues behind the snapshot makePlan plans
@@ -959,6 +974,70 @@ describe("snapshot lifecycle", () => {
             ),
           }),
         );
+      });
+
+      describe("with exposure dimensions and nothing queued", () => {
+        const exposureOnlyPlan = () =>
+          makePlan({
+            runnerKind: "incremental-update",
+            snapshot: {
+              settings: {
+                dimensions: [{ id: "precomputed:country" }],
+              } as unknown as ExperimentSnapshotSettings,
+            },
+          });
+
+        it("stores a DAG that only completes the findings", async () => {
+          const context = makeContext();
+
+          await startPlannedResultsUpdate({
+            plan: exposureOnlyPlan(),
+            ...args(context),
+          });
+
+          expect(context.models.dags.create).toHaveBeenCalledWith({
+            status: "active",
+            nodes: [
+              {
+                id: "main",
+                dependsOn: [],
+                type: "experiment-snapshot",
+                targetId: "snp_123",
+                previousTargetIds: [],
+                maxAttempts: 1,
+              },
+              {
+                id: "cleanup",
+                dependsOn: ["main"],
+                startsWhenDependencies: "finished",
+                type: "dimension-findings-cleanup",
+                targetId: "dfnd_123",
+                previousTargetIds: [],
+                maxAttempts: 1,
+              },
+            ],
+          });
+          expect(context.models.dimensionFindings.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+              snapshotId: "snp_123",
+              dimensions: {
+                "precomputed:country": getPendingDimensionFindingsEntry(),
+              },
+            }),
+          );
+        });
+
+        it("stores no DAG without the dimension findings feature", async () => {
+          const context = makeContext();
+          (context.hasPremiumFeature as jest.Mock).mockReturnValue(false);
+
+          await startPlannedResultsUpdate({
+            plan: exposureOnlyPlan(),
+            ...args(context),
+          });
+
+          expect(context.models.dags.create).not.toHaveBeenCalled();
+        });
       });
 
       it("refuses a run of a breakdown that is already queued", async () => {

@@ -1904,7 +1904,8 @@ export type PlannedResultsUpdate = {
   // One per dimension. Its snapshot is stored as queued, and the DAG starts
   // it once the main snapshot succeeds.
   queuedBreakdowns: { dimension: string; snapshot: RunnableSnapshot }[];
-  dag: { nodes: DagNode[] } | null;
+  // Stored only when something runs behind the main snapshot
+  dag: { nodes: DagNode[] };
 };
 
 function shouldIncrementalThrowErrorInsteadOfFallback(
@@ -2357,9 +2358,17 @@ export function planUpdateSnapshots({
   queuedDimensions: string[];
   queuedSettings: ExperimentSnapshotSettings;
 }): PlannedResultsUpdate {
+  const mainNode: DagNode = {
+    id: "main",
+    dependsOn: [],
+    type: "experiment-snapshot",
+    targetId: main.snapshot.id,
+    previousTargetIds: [],
+    maxAttempts: 1,
+  };
   const mainAnalysisSettings = main.snapshot.analyses[0]?.settings;
   if (!queuedDimensions.length || !mainAnalysisSettings) {
-    return { main, queuedBreakdowns: [], dag: null };
+    return { main, queuedBreakdowns: [], dag: { nodes: [mainNode] } };
   }
   const queuedBreakdowns = queuedDimensions.map((dimension) => ({
     dimension,
@@ -2372,14 +2381,7 @@ export function planUpdateSnapshots({
   }));
 
   const nodes: DagNode[] = [
-    {
-      id: "main",
-      dependsOn: [],
-      type: "experiment-snapshot",
-      targetId: main.snapshot.id,
-      previousTargetIds: [],
-      maxAttempts: 1,
-    },
+    mainNode,
     ...queuedBreakdowns.map(
       ({ dimension, snapshot }): DagNode => ({
         id: dimension,
@@ -2691,8 +2693,6 @@ async function createQueuedSnapshots({
   plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
 }): Promise<void> {
-  if (!plan.dag) return;
-
   const findings = planDimensionFindingsForUpdate({
     context,
     experimentId: plan.main.snapshot.experiment,
@@ -2702,6 +2702,9 @@ async function createQueuedSnapshots({
       ...plan.queuedBreakdowns.map(({ dimension }) => dimension),
     ],
   });
+  // The main snapshot alone runs without a stored DAG
+  if (!plan.queuedBreakdowns.length && !findings) return;
+
   const nodes: DagNode[] = [...plan.dag.nodes];
   if (findings) {
     nodes.push({

@@ -1,0 +1,185 @@
+import { ExperimentReportResultDimension } from "shared/types/report";
+import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
+import { publishDimensionFindingsForExposureDimension } from "back-end/src/enterprise/services/dimensionFindings";
+import { computeMissingDimensionFindingsForExposureDimensions } from "back-end/src/enterprise/services/exposureDimensionFindings";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
+import { analyzeExperimentResults } from "back-end/src/services/stats";
+import { ApiReqContext } from "back-end/types/api";
+
+jest.mock("back-end/src/enterprise/services/dimensionFindings", () => ({
+  publishDimensionFindingsForExposureDimension: jest.fn(),
+}));
+jest.mock("back-end/src/models/ExperimentModel", () => ({
+  getExperimentById: jest.fn(),
+}));
+// Only the read: saving an analysis would fail here
+jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
+  findSnapshotById: jest.fn(),
+}));
+jest.mock("back-end/src/models/MetricModel", () => ({
+  getMetricMap: jest.fn().mockResolvedValue(new Map()),
+}));
+jest.mock("back-end/src/models/FactTableModel", () => ({
+  getFactTableMap: jest.fn().mockResolvedValue(new Map()),
+}));
+jest.mock("back-end/src/queryRunners/QueryExecutor", () => ({
+  getQueryMap: jest.fn().mockResolvedValue(new Map()),
+}));
+jest.mock("back-end/src/services/stats", () => ({
+  analyzeExperimentResults: jest.fn(),
+}));
+jest.mock("back-end/src/util/logger", () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+}));
+jest.mock("shared/experiments", () => ({
+  ...jest.requireActual("shared/experiments"),
+  expandDerivedMetricsInMap: jest.fn(),
+}));
+
+const baseSettings = {
+  dimensions: [] as string[],
+  statsEngine: "frequentist",
+  differenceType: "relative",
+  baselineVariationIndex: 0,
+};
+
+const value = (name: string): ExperimentReportResultDimension => ({
+  name,
+  srm: 1,
+  variations: [],
+});
+
+function makeSnapshot(status = "success"): ExperimentSnapshotInterface {
+  return {
+    id: "snp_main",
+    experiment: "exp_1",
+    status,
+    queries: [],
+    settings: {},
+    analyses: [
+      { status: "success", settings: baseSettings, results: [value("")] },
+    ],
+  } as unknown as ExperimentSnapshotInterface;
+}
+
+function makeContext(dimensions: Record<string, { status: string }>) {
+  const getById = jest.fn().mockResolvedValue({
+    id: "dfnd_1",
+    snapshotId: "snp_main",
+    completedAt: null,
+    dimensions,
+  });
+  const context = {
+    models: {
+      dimensionFindings: { getById },
+      metricGroups: { getAll: jest.fn().mockResolvedValue([]) },
+    },
+  } as unknown as ApiReqContext;
+  return { context, getById };
+}
+
+const pending = { status: "pending" };
+const compute = (context: ApiReqContext) =>
+  computeMissingDimensionFindingsForExposureDimensions(context, "dfnd_1");
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(findSnapshotById).mockResolvedValue(makeSnapshot());
+  jest.mocked(getExperimentById).mockResolvedValue({
+    id: "exp_1",
+    phases: [{}],
+    variations: [{ name: "Control" }, { name: "Treatment" }],
+  } as never);
+});
+
+describe("computeMissingDimensionFindingsForExposureDimensions", () => {
+  it("loads nothing when no exposure dimension is pending", async () => {
+    const { context } = makeContext({
+      "precomputed:country": { status: "succeeded" },
+      dim_unit: pending,
+    });
+
+    await compute(context);
+
+    expect(findSnapshotById).not.toHaveBeenCalled();
+  });
+
+  it("computes nothing when the Overall Results did not succeed", async () => {
+    const { context } = makeContext({ "precomputed:country": pending });
+    jest.mocked(findSnapshotById).mockResolvedValue(makeSnapshot("error"));
+
+    await compute(context);
+
+    expect(analyzeExperimentResults).not.toHaveBeenCalled();
+    expect(publishDimensionFindingsForExposureDimension).not.toHaveBeenCalled();
+  });
+
+  it("analyzes the pending exposure dimensions in one call and publishes each", async () => {
+    const { context } = makeContext({
+      "precomputed:country": pending,
+      "precomputed:browser": pending,
+      "precomputed:device": { status: "succeeded" },
+      dim_unit: pending,
+    });
+    jest.mocked(analyzeExperimentResults).mockResolvedValue({
+      results: [[value("US")], [value("Chrome")]].map((dimensions) => ({
+        unknownVariations: [],
+        multipleExposures: 0,
+        dimensions,
+      })),
+    });
+
+    await compute(context);
+
+    expect(analyzeExperimentResults).toHaveBeenCalledTimes(1);
+    expect(
+      jest.mocked(analyzeExperimentResults).mock.calls[0][0].analysisSettings,
+    ).toEqual([
+      { ...baseSettings, dimensions: ["precomputed:country"] },
+      { ...baseSettings, dimensions: ["precomputed:browser"] },
+    ]);
+    expect(
+      jest
+        .mocked(publishDimensionFindingsForExposureDimension)
+        .mock.calls.map(([{ dimensionId, results, overall }]) => ({
+          dimensionId,
+          results,
+          overall,
+        })),
+    ).toEqual([
+      {
+        dimensionId: "precomputed:country",
+        results: [value("US")],
+        overall: value(""),
+      },
+      {
+        dimensionId: "precomputed:browser",
+        results: [value("Chrome")],
+        overall: value(""),
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "the analysis fails",
+      () =>
+        jest
+          .mocked(analyzeExperimentResults)
+          .mockRejectedValue(new Error("Stats engine unavailable")),
+    ],
+    [
+      "the findings cannot be read",
+      (getById: jest.Mock) =>
+        getById.mockRejectedValue(new Error("Mongo unavailable")),
+    ],
+  ])("does not throw when %s", async (_label, fail) => {
+    const { context, getById } = makeContext({
+      "precomputed:country": pending,
+    });
+    fail(getById);
+
+    await expect(compute(context)).resolves.toBeUndefined();
+  });
+});
