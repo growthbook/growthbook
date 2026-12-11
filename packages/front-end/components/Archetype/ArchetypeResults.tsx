@@ -31,7 +31,15 @@ const ArchetypeResults: FC<{
   archetype: ArchetypeInterface[];
   featureResults: Record<string, FeatureTestResult[]>;
   onChange: () => void;
-}> = ({ feature, archetype, featureResults, onChange }) => {
+  // Only these environment columns; null for all of them.
+  environmentIds?: string[] | null;
+}> = ({
+  feature,
+  archetype,
+  featureResults,
+  onChange,
+  environmentIds = null,
+}) => {
   const enableAdvDebug = false;
   const [showExpandedResults, setShowExpandedResults] =
     useState<boolean>(false);
@@ -46,7 +54,10 @@ const ArchetypeResults: FC<{
     useState<Partial<ArchetypeInterface> | null>(null);
 
   const allEnvironments = useEnvironments();
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environments = filterEnvironmentsByFeature(
+    allEnvironments,
+    feature,
+  ).filter((e) => !environmentIds || environmentIds.includes(e.id));
 
   if (archetype.length === 0) {
     return null;

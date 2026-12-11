@@ -7,8 +7,8 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
-import MultiSelectField from "@/ui/MultiSelectField";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
+import RuleEnvironmentScopeField from "@/components/Features/RuleModal/EnvironmentScopeField";
 import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
 import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import Code from "@/components/SyntaxHighlighting/Code";
@@ -51,6 +51,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
     useState(false);
   const [evalDate, setEvalDate] = useState<Date | undefined>(new Date());
   const [selectedEnvs, setSelectedEnvs] = useState<string[]>([]);
+  const [allEnvs, setAllEnvs] = useState(true);
 
   const allEnvironments = useEnvironments();
   const featureEnvironments = useMemo(
@@ -111,10 +112,9 @@ export default function AssignmentTester({ feature, version, project }: Props) {
       return <div>Add attributes to see results</div>;
     }
 
-    const displayResults =
-      selectedEnvs.length > 0
-        ? results.filter((r) => selectedEnvs.includes(r.env))
-        : results;
+    const displayResults = !allEnvs
+      ? results.filter((r) => selectedEnvs.includes(r.env))
+      : results;
 
     if (displayResults.length === 0) {
       return (
@@ -273,8 +273,28 @@ export default function AssignmentTester({ feature, version, project }: Props) {
           <Tooltip body="Enter attributes and see how Growthbook would evaluate this feature for the different environments. Will use draft rules."></Tooltip>
         </Text>
       </Box>
-      {(hasPrerequisites || hasScheduled) && (
+      {(featureEnvironments.length > 1 || hasPrerequisites || hasScheduled) && (
         <Flex align="center" gapX="6" gapY="3" wrap="wrap" mb="5">
+          {featureEnvironments.length > 1 && (
+            <Flex align="center" gap="2" flexGrow="1" style={{ maxWidth: 480 }}>
+              <Text weight="medium">Environments</Text>
+              <Box flexGrow="1" minWidth="200px">
+                <RuleEnvironmentScopeField
+                  label=""
+                  environments={featureEnvironments}
+                  allEnvironments={allEnvs}
+                  setAllEnvironments={setAllEnvs}
+                  selectedEnvironments={selectedEnvs}
+                  setSelectedEnvironments={setSelectedEnvs}
+                  disabledEnvironmentIds={featureEnvironments
+                    .filter((e) => !feature.environmentSettings[e.id]?.enabled)
+                    .map((e) => e.id)}
+                  warnDisabled={false}
+                  emptyWarning={null}
+                />
+              </Box>
+            </Flex>
+          )}
           {hasScheduled && (
             <Flex align="center" gap="2">
               <label htmlFor="evalDate" className="mb-0">
@@ -308,6 +328,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
         {data && data?.archetype.length > 0 && (
           <ArchetypeResults
             feature={feature}
+            environmentIds={allEnvs ? null : selectedEnvs}
             archetype={data.archetype}
             featureResults={data.featureResults}
             onChange={() => mutateData()}
@@ -330,21 +351,6 @@ export default function AssignmentTester({ feature, version, project }: Props) {
               setFormValues(attrs);
             }}
             collapsible={{ open, setOpen }}
-            headerContent={
-              featureEnvironments.length > 1 ? (
-                <MultiSelectField
-                  label="Environments"
-                  placeholder="All environments"
-                  value={selectedEnvs}
-                  options={featureEnvironments.map((env) => ({
-                    label: env.id,
-                    value: env.id,
-                  }))}
-                  onChange={setSelectedEnvs}
-                  helpText="Limit results and saved archetype to these environments. Leave empty for all."
-                />
-              ) : null
-            }
             footer={
               <PremiumTooltip commercialFeature="archetypes">
                 <Button
@@ -352,7 +358,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
                   onClick={() => {
                     setOpenArchetypeModal({
                       attributes: JSON.stringify(formValues),
-                      environments: selectedEnvs,
+                      environments: allEnvs ? [] : selectedEnvs,
                     });
                   }}
                 >
