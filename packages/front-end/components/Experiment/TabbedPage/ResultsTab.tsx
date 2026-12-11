@@ -32,6 +32,7 @@ import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
 import {
   getHonoredPrecomputedUnitDimensionIds,
+  getIsExperimentIncludedInIncrementalRefresh,
   getNewMetricRowStates,
 } from "@/services/experiments";
 import track from "@/services/track";
@@ -241,18 +242,6 @@ export default function ResultsTab({
     findingCount > 0 &&
     findings.snapshotId !== seenFindingsSnapshot;
 
-  // The segment stays put whether or not the run produced anything: a run
-  // that found nothing is a result, and the tab says so. Hiding it would
-  // make the control appear and disappear between updates.
-  const showFindingsSegment = resultsRedesign;
-  const effectiveResultsView = showFindingsSegment ? resultsView : "all";
-
-  useEffect(() => {
-    if (effectiveResultsView === "findings" && findings?.snapshotId) {
-      setSeenFindingsSnapshot(findings.snapshotId);
-    }
-  }, [effectiveResultsView, findings?.snapshotId, setSeenFindingsSnapshot]);
-
   const project = getProjectById(experiment.project || "");
   const isDemoExperiment =
     !!experiment.project &&
@@ -266,6 +255,25 @@ export default function ResultsTab({
         : undefined,
       hasCommercialFeature("pipeline-mode"),
     );
+
+  const findingsSettingsWillProduce =
+    getIsExperimentIncludedInIncrementalRefresh(
+      (experiment.datasource
+        ? getDatasourceById(experiment.datasource)
+        : undefined) ?? undefined,
+      experiment.id,
+      experiment.type,
+    ) && honoredPrecomputedUnitDimensionIds.length > 0;
+  const showFindingsSegment =
+    resultsRedesign && (!!findings || findingsSettingsWillProduce);
+
+  const effectiveResultsView = showFindingsSegment ? resultsView : "all";
+
+  useEffect(() => {
+    if (effectiveResultsView === "findings" && findings?.snapshotId) {
+      setSeenFindingsSnapshot(findings.snapshotId);
+    }
+  }, [effectiveResultsView, findings?.snapshotId, setSeenFindingsSnapshot]);
 
   const { settings: scopedSettings } = getScopedSettings({
     organization,

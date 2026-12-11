@@ -195,10 +195,10 @@ export default function FindingsResults({
   const analysisStatsEngine: StatsEngine =
     analysis.settings?.statsEngine ?? statsEngine;
   const findingsStatsEngine: StatsEngine = (findings?.rows ?? []).some(
-    (r) => r.chanceToWin !== undefined,
+    (r) => (r.chanceToWin ?? null) !== null,
   )
     ? "bayesian"
-    : (findings?.rows ?? []).some((r) => r.pValue !== undefined)
+    : (findings?.rows ?? []).some((r) => (r.pValue ?? null) !== null)
       ? "frequentist"
       : analysisStatsEngine;
   const analysisBaselineRow = analysis.settings?.baselineVariationIndex ?? 0;
@@ -335,7 +335,9 @@ export default function FindingsResults({
   }
 
   const analyzing = findings?.status === "analyzing";
-  const dimensionIds = Object.keys(findings?.dimensions ?? {});
+  const checkedDimensionIds = Object.entries(findings?.dimensions ?? {})
+    .filter(([, entry]) => entry.status === "succeeded")
+    .map(([id]) => id);
 
   // Named so the empty state says which filter did the hiding.
   const hasMetricsFilter = !!metricsFilter?.length;
@@ -372,7 +374,11 @@ export default function FindingsResults({
         />
       </Box>
     ) : (
-      <FindingsEmptyState dimensionIds={dimensionIds} dimensions={dimensions} />
+      <FindingsEmptyState
+        ran={!!findings}
+        dimensionIds={checkedDimensionIds}
+        dimensions={dimensions}
+      />
     );
   }
 

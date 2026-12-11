@@ -536,11 +536,12 @@ describe("getDimensionFindingRows", () => {
     findings.forEach((row) => dimensionFindingRow.parse(row));
     const { US, UK, Germany, Brazil } = rowsByValue(findings);
 
-    // Frequentist and Bayesian are exclusive; a row can carry neither.
-    expect(US).toMatchObject({ pValue: 0.004, chanceToWin: undefined });
-    expect(UK).toMatchObject({ pValue: undefined, chanceToWin: 0.87 });
-    expect(Germany.pValue).toBeUndefined();
-    expect(Germany.chanceToWin).toBeUndefined();
+    expect(US).toMatchObject({ pValue: 0.004 });
+    expect("chanceToWin" in US).toBe(false);
+    expect(UK).toMatchObject({ chanceToWin: 0.87 });
+    expect("pValue" in UK).toBe(false);
+    expect("pValue" in Germany).toBe(false);
+    expect("chanceToWin" in Germany).toBe(false);
     // Stored as given, not re-derived from the slice-against-rest test.
     expect(Brazil.pValue).toBe(0.62);
   });

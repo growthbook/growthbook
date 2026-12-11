@@ -48,6 +48,12 @@ export function rankDimensionFindingRows(
   return limit === undefined ? ranked : ranked.slice(0, limit);
 }
 
+function omitUndefined<T extends object>(row: T): T {
+  return Object.fromEntries(
+    Object.entries(row).filter(([, v]) => v !== undefined),
+  ) as T;
+}
+
 type Bounds = [number | null, number | null];
 
 // A null or infinite bound is an open side.
@@ -253,30 +259,32 @@ export function getDimensionFindingRows({
         }
         if (!(gap > 0) && !(counted && getPValue(z) <= fdrSome)) return;
 
-        findings.push({
-          metricId,
-          variationId: variationIds[variationIndex],
-          value: result.name,
-          unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
-          z,
-          gap,
-          lift: stats.expected ?? null,
-          ciLower: bounds[0],
-          ciUpper: bounds[1],
-          pValue: stats.pValue,
-          chanceToWin: stats.chanceToWin,
-          metricValue: stats.value,
-          baselineMetricValue: baselineStats?.value,
-          denominator: stats.denominator,
-          baselineDenominator: baselineStats?.denominator,
-          cr: stats.cr,
-          baselineCr: baselineStats?.cr,
-          users: stats.users,
-          baselineUsers: baselineStats?.users,
-          stats: stats.stats,
-          baselineStats: baselineStats?.stats,
-          uplift: stats.uplift,
-        });
+        findings.push(
+          omitUndefined({
+            metricId,
+            variationId: variationIds[variationIndex],
+            value: result.name,
+            unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
+            z,
+            gap,
+            lift: stats.expected ?? null,
+            ciLower: bounds[0],
+            ciUpper: bounds[1],
+            pValue: stats.pValue,
+            chanceToWin: stats.chanceToWin,
+            metricValue: stats.value,
+            baselineMetricValue: baselineStats?.value,
+            denominator: stats.denominator,
+            baselineDenominator: baselineStats?.denominator,
+            cr: stats.cr,
+            baselineCr: baselineStats?.cr,
+            users: stats.users,
+            baselineUsers: baselineStats?.users,
+            stats: stats.stats,
+            baselineStats: baselineStats?.stats,
+            uplift: stats.uplift,
+          }),
+        );
       });
     }
   });
