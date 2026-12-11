@@ -68,14 +68,12 @@ const ExperimentGuide = (): React.ReactElement => {
         (e) => e.project !== demoProjectId && e.status !== "draft",
       );
 
-  const title = "Run an Experiment";
-
   return (
     <div className="container pagecontents">
       <PageHead
         breadcrumb={[
           { display: "Get Started", href: "/getstarted" },
-          { display: title },
+          { display: "Run an Experiment" },
         ]}
       />
       {upgradeModal && (
@@ -85,7 +83,7 @@ const ExperimentGuide = (): React.ReactElement => {
           commercialFeature={null}
         />
       )}
-      <h1 className="mb-3">{title}</h1>
+      <h1 className="mb-3">Run an Experiment</h1>
       <div className="d-flex align-middle justify-content-between mb-4">
         <span className="mr-3">
           Ran experiments on another platform?{" "}
