@@ -143,7 +143,7 @@ function useFeatureUsageGraphState(
       range,
       environments: [...environments].sort().join(","),
     });
-    return `/feature/${feature.id}/usage?${params.toString()}`;
+    return `/feature/${feature.id}/evaluations?${params.toString()}`;
   }, [feature.id, datasource, range, environments]);
 
   const { data, error } = useApi<FeatureUsageResponse>(path, {

@@ -253,7 +253,7 @@ export function FeatureUsageProvider({
 
   const { data, mutate: mutateFeatureUsage } = useApi<{
     usage: FeatureUsageData;
-  }>(`/feature/${feature?.id}/usage-sparkline?lookback=${lookback}`, {
+  }>(`/feature/${feature?.id}/usage?lookback=${lookback}`, {
     shouldRun: () =>
       !!feature &&
       showFeatureUsage &&
@@ -263,7 +263,7 @@ export function FeatureUsageProvider({
 
   const { data: sparkData, mutate: mutateSparkData } = useApi<{
     usage: FeatureUsageData;
-  }>(`/feature/${feature?.id}/usage-sparkline?lookback=${SPARK_LOOKBACK}`, {
+  }>(`/feature/${feature?.id}/usage?lookback=${SPARK_LOOKBACK}`, {
     shouldRun: () =>
       !!feature &&
       showFeatureUsage &&
