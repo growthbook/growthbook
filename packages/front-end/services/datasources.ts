@@ -1537,11 +1537,80 @@ export function getDefaultIdentifierType({
   if (storedIdentifierType && identifierTypes.includes(storedIdentifierType)) {
     return storedIdentifierType;
   }
-  const linked = (
-    hashAttributeIdentifierTypeMap.get(hashAttribute ?? "") ?? []
-  ).filter((identifierType) => identifierTypes.includes(identifierType));
-  if (linked.length === 1) return linked[0];
-  return identifierTypes[0];
+  const linked = getLinkedIdentifierTypes({
+    identifierTypes,
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  return linked[0] ?? identifierTypes[0];
+}
+
+/** The selectable identifiers `hashAttribute` links to. */
+export function getLinkedIdentifierTypes({
+  identifierTypes,
+  hashAttributeIdentifierTypeMap,
+  hashAttribute,
+}: {
+  identifierTypes: string[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+  hashAttribute: string | undefined;
+}): string[] {
+  return (hashAttributeIdentifierTypeMap.get(hashAttribute ?? "") ?? []).filter(
+    (identifierType) => identifierTypes.includes(identifierType),
+  );
+}
+
+export type HashAttributeLink = {
+  attribute: string;
+  identifierTypes: string[];
+};
+
+/** Each attribute's links to identifiers some assignment query declares. */
+export function getHashAttributeLinks({
+  identifierTypes,
+  hashAttributeIdentifierTypeMap,
+}: {
+  identifierTypes: string[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+}): HashAttributeLink[] {
+  return [...hashAttributeIdentifierTypeMap.keys()]
+    .map((attribute) => ({
+      attribute,
+      identifierTypes: getLinkedIdentifierTypes({
+        identifierTypes,
+        hashAttributeIdentifierTypeMap,
+        hashAttribute: attribute,
+      }),
+    }))
+    .filter((link) => link.identifierTypes.length > 0);
+}
+
+/**
+ * The identifier and assignment query a template's "match the hash attribute"
+ * gives one rule, or null when the attribute's link is missing or unclear and
+ * the template's stored pair applies.
+ */
+export function resolveIdentifierFromHashAttribute({
+  exposureQueries,
+  hashAttributeIdentifierTypeMap,
+  hashAttribute,
+}: {
+  exposureQueries: ExposureQuery[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+  hashAttribute: string | undefined;
+}): { identifierType: string; exposureQueryId: string } | null {
+  const linked = getLinkedIdentifierTypes({
+    identifierTypes: getSelectableIdentifierTypes(exposureQueries),
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  if (linked.length !== 1) return null;
+  const query = exposureQueries.find((q) =>
+    getExposureQueryIdentifierTypes(q).includes(linked[0]),
+  );
+  return query
+    ? { identifierType: linked[0], exposureQueryId: query.id }
+    : null;
 }
 
 /**

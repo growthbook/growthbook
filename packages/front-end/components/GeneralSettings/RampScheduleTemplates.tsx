@@ -146,6 +146,7 @@ function EditModal({ template, onClose, onSave }: EditModalProps) {
           embedded
           hideNameField
           hideTemplateSave
+          templateEditor
           feature={GENERIC_FEATURE as FeatureInterface}
           environments={environments.map((e) => e.id)}
         />

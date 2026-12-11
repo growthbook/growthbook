@@ -1,7 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import {
-  ApiRampMonitoringConfigInput,
+  ApiRampTemplateMonitoringConfigInput,
   ApiRampScheduleTemplateInterface,
   RampScheduleTemplateInterface,
   rampScheduleTemplateValidator,
@@ -24,7 +24,7 @@ import { migrateRampStepTriggers } from "./RampScheduleModel";
  * and absent configs pass through.
  */
 async function withInternalMonitoringConfig<
-  T extends { monitoringConfig?: ApiRampMonitoringConfigInput | null },
+  T extends { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
 >(
   context: ReqContext | ApiReqContext,
   body: T,
@@ -139,7 +139,7 @@ export class RampScheduleTemplateModel extends BaseClass {
         "monitoringConfig"
       > & {
         order?: number;
-        monitoringConfig?: ApiRampMonitoringConfigInput | null;
+        monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null;
       },
       null,
     )) as CreateProps<RampScheduleTemplateInterface> & { order?: number };
@@ -161,7 +161,7 @@ export class RampScheduleTemplateModel extends BaseClass {
       req.body as Omit<
         UpdateProps<RampScheduleTemplateInterface>,
         "monitoringConfig"
-      > & { monitoringConfig?: ApiRampMonitoringConfigInput | null },
+      > & { monitoringConfig?: ApiRampTemplateMonitoringConfigInput | null },
       existing.monitoringConfig,
     )) as UpdateProps<RampScheduleTemplateInterface>;
     return resolveOwnerEmail(

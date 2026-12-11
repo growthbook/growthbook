@@ -19,8 +19,10 @@ import {
   getInitialExposureQuery,
   getInitialSettings,
   getNewExperimentDatasourceDefaults,
+  getHashAttributeLinks,
   getSelectableIdentifierTypes,
   resolveAssignmentIdentifier,
+  resolveIdentifierFromHashAttribute,
   validateSQL,
 } from "@/services/datasources";
 
@@ -554,6 +556,18 @@ describe("getDefaultIdentifierType", () => {
     ).toBe("user_id");
   });
 
+  it("prefers a linked identifier when the hash attribute links to several", () => {
+    expect(
+      getDefaultIdentifierType({
+        identifierTypes: ["user_id", "anonymous_id", "device_id"],
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id", "device_id"]],
+        ]),
+        hashAttribute: "id",
+      }),
+    ).toBe("anonymous_id");
+  });
+
   it("ignores a stored identifier that is no longer selectable", () => {
     expect(
       getDefaultIdentifierType({
@@ -1039,3 +1053,73 @@ describe("getInitialExposureQuery", () => {
 });
 
 // GA4-specific helpers are covered in googleAnalytics4.test.ts.
+
+describe("resolveIdentifierFromHashAttribute", () => {
+  const users = makeExposureQuery({
+    id: "exq_users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+  });
+  const visitors = makeExposureQuery({
+    id: "exq_visitors",
+    userIdType: "anonymous_id",
+    userIdTypes: ["anonymous_id"],
+  });
+  const exposureQueries = [users, visitors];
+
+  it("returns the linked identifier and the first query declaring it", () => {
+    expect(
+      resolveIdentifierFromHashAttribute({
+        exposureQueries,
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id"]],
+          ["user_id", ["user_id"]],
+        ]),
+        hashAttribute: "id",
+      }),
+    ).toEqual({
+      identifierType: "anonymous_id",
+      exposureQueryId: "exq_visitors",
+    });
+  });
+
+  it("returns null when the attribute links to several identifiers", () => {
+    expect(
+      resolveIdentifierFromHashAttribute({
+        exposureQueries,
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id", "user_id"]],
+        ]),
+        hashAttribute: "id",
+      }),
+    ).toBeNull();
+  });
+
+  it("returns null when no query declares the linked identifier", () => {
+    expect(
+      resolveIdentifierFromHashAttribute({
+        exposureQueries,
+        hashAttributeIdentifierTypeMap: new Map([["id", ["device_id"]]]),
+        hashAttribute: "id",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("getHashAttributeLinks", () => {
+  it("lists each attribute's selectable links and drops the rest", () => {
+    expect(
+      getHashAttributeLinks({
+        identifierTypes: ["user_id", "anonymous_id"],
+        hashAttributeIdentifierTypeMap: new Map([
+          ["id", ["anonymous_id"]],
+          ["company", ["org_id", "user_id"]],
+          ["device", ["device_id"]],
+        ]),
+      }),
+    ).toEqual([
+      { attribute: "id", identifierTypes: ["anonymous_id"] },
+      { attribute: "company", identifierTypes: ["user_id"] },
+    ]);
+  });
+});

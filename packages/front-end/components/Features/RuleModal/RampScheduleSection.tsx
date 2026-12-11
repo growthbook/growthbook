@@ -1,4 +1,5 @@
 import React, {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -8,6 +9,7 @@ import React, {
 } from "react";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import pick from "lodash/pick";
 import {
   AlertDialog,
@@ -52,6 +54,7 @@ import {
 } from "shared/validators";
 import { date as formatDate } from "shared/dates";
 import {
+  getExposureQueryIdentifierTypes,
   resolveAnalysisIdentifierType,
   parsePlainJSONObject,
 } from "shared/util";
@@ -109,10 +112,18 @@ import { RolloutHashingOptions } from "@/components/Features/RolloutPercentInput
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { formatRemainingDuration } from "@/components/Features/Rule";
 import { Popover } from "@/ui/Popover";
-import { getExposureQuery } from "@/services/datasources";
+import {
+  getExposureQueriesInScope,
+  getExposureQuery,
+  getHashAttributeIdentifierTypeMap,
+  getHashAttributeLinks,
+  getLinkedIdentifierTypes,
+  resolveIdentifierFromHashAttribute,
+} from "@/services/datasources";
 import {
   AssignmentQueryDriftWarning,
   getNoAssignmentQueriesMessage,
+  IdentifierCode,
   useAssignmentQuerySelection,
 } from "@/components/Experiment/AssignmentQueryFields";
 import styles from "./RampScheduleSection.module.scss";
@@ -170,6 +181,8 @@ export interface RampMonitoringState {
   noTrafficAction?: "warn" | "hold" | "rollback";
   noTrafficGracePeriodHours: number | null;
   multipleExposureAction?: "warn" | "hold" | "rollback";
+  /** From a template: each rule follows its hash attribute's linked identifier. */
+  identifierFromHashAttribute?: boolean;
 }
 
 export interface RampSectionState {
@@ -604,7 +617,17 @@ function normalizeStructural(p: Record<string, unknown>) {
     actions: normalizeActions(s.actions) ?? [],
   }));
   const endPatch = p.endPatch ?? null;
-  const monitoringConfig = p.monitoringConfig ?? null;
+  const rawMonitoringConfig = (p.monitoringConfig ?? null) as Record<
+    string,
+    unknown
+  > | null;
+  // Rules resolve the pair from their own hash attribute, so it can differ.
+  const monitoringConfig = rawMonitoringConfig?.identifierFromHashAttribute
+    ? omit(rawMonitoringConfig, [
+        "exposureQueryId",
+        "exposureQueryIdentifierType",
+      ])
+    : rawMonitoringConfig;
   return JSON.stringify({
     steps,
     endPatch,
@@ -913,6 +936,53 @@ interface Props {
    * to infer it from (e.g. an edited template).
    */
   hasSavedMonitoring?: boolean;
+  /** Editing a template, which has no rule or hash attribute of its own. */
+  templateEditor?: boolean;
+}
+
+type AnalysisSummary = "clean" | "ambiguous" | "broken" | null;
+
+/**
+ * Whether the identifier and assignment table can show as one line: the
+ * rule's hash attribute settles both ("clean"), links to several identifiers
+ * ("ambiguous"), or the saved choice no longer works ("broken"). Null keeps
+ * the dropdowns.
+ */
+function getAnalysisSummary({
+  templateEditor,
+  hashAttribute,
+  linkedIdentifierTypes,
+  selection,
+}: {
+  templateEditor: boolean;
+  hashAttribute: string | undefined;
+  linkedIdentifierTypes: string[];
+  selection: Pick<
+    ReturnType<typeof useAssignmentQuerySelection>,
+    | "identifierType"
+    | "identifierUndeclared"
+    | "outOfScope"
+    | "exposureQueryId"
+    | "exposureQueryOptions"
+  >;
+}): AnalysisSummary {
+  if (templateEditor || !hashAttribute || linkedIdentifierTypes.length === 0) {
+    return null;
+  }
+  if (selection.identifierUndeclared || !selection.identifierType) {
+    return "broken";
+  }
+  if (
+    selection.outOfScope ||
+    !linkedIdentifierTypes.includes(selection.identifierType)
+  ) {
+    return null;
+  }
+  if (linkedIdentifierTypes.length > 1) return "ambiguous";
+  return selection.exposureQueryOptions.length === 1 &&
+    selection.exposureQueryOptions[0].value === selection.exposureQueryId
+    ? "clean"
+    : null;
 }
 
 export default function RampScheduleSection({
@@ -942,6 +1012,7 @@ export default function RampScheduleSection({
   featureId,
   sparse = false,
   hasSavedMonitoring: hasSavedMonitoringProp = false,
+  templateEditor = false,
 }: Props) {
   const [open, setOpen] = useState(embedded || state.mode !== "off");
   const [seedOpen, setSeedOpen] = useState(
@@ -1043,7 +1114,60 @@ export default function RampScheduleSection({
     setIdentifierType: setMonitoringIdentifierType,
     autoRepair: !hasSavedMonitoring && !readOnly,
     keepCurrentSelection: hasSavedMonitoring,
+    useHashAttribute: !templateEditor,
   });
+  const hashAttributeIdentifierTypeMap = useMemo(
+    () => getHashAttributeIdentifierTypeMap(selectedDatasource),
+    [selectedDatasource],
+  );
+  const scopedMonitoringQueries = useMemo(
+    () =>
+      selectedDatasource
+        ? getExposureQueriesInScope(selectedDatasource, feature?.project)
+        : [],
+    [selectedDatasource, feature?.project],
+  );
+  const linkedIdentifierTypes = getLinkedIdentifierTypes({
+    identifierTypes: assignmentQuerySelection.identifierTypes,
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  const hashAttributeLinks = getHashAttributeLinks({
+    identifierTypes: assignmentQuerySelection.identifierTypes,
+    hashAttributeIdentifierTypeMap,
+  });
+  const canMatchEachRule = hashAttributeLinks.some(
+    (link) => link.identifierTypes.length === 1,
+  );
+  const matchesEachRule =
+    templateEditor &&
+    !!state.monitoring.identifierFromHashAttribute &&
+    canMatchEachRule;
+  const analysisSummary = getAnalysisSummary({
+    templateEditor,
+    hashAttribute,
+    linkedIdentifierTypes,
+    selection: assignmentQuerySelection,
+  });
+  const [showAnalysisPickers, setShowAnalysisPickers] = useState(false);
+  const analysisCollapsed =
+    !showAnalysisPickers && (matchesEachRule || analysisSummary !== null);
+  // A template whose links no longer resolve keeps its stored identifier.
+  useEffect(() => {
+    if (
+      templateEditor &&
+      state.monitoring.identifierFromHashAttribute &&
+      selectedDatasource &&
+      !canMatchEachRule
+    ) {
+      patchMonitoringRef.current({ identifierFromHashAttribute: undefined });
+    }
+  }, [
+    templateEditor,
+    state.monitoring.identifierFromHashAttribute,
+    selectedDatasource,
+    canMatchEachRule,
+  ]);
   const {
     data: templatesData,
     error: templatesError,
@@ -2054,7 +2178,6 @@ export default function RampScheduleSection({
                                 style={{ width: COL.coverage }}
                                 type="number"
                                 min={0}
-                                max={maxCov}
                                 step="any"
                                 onFocus={(e) => e.target.select()}
                                 value={step.patch.coverage ?? 0}
@@ -2771,6 +2894,27 @@ export default function RampScheduleSection({
       tmpl,
       resolvedMode === "edit" ? "edit" : "create",
     );
+    if (!templateEditor && newState.monitoring.identifierFromHashAttribute) {
+      const datasource = getDatasourceById(newState.monitoring.datasourceId);
+      const resolved = datasource
+        ? resolveIdentifierFromHashAttribute({
+            exposureQueries: getExposureQueriesInScope(
+              datasource,
+              feature?.project,
+            ),
+            hashAttributeIdentifierTypeMap:
+              getHashAttributeIdentifierTypeMap(datasource),
+            hashAttribute,
+          })
+        : null;
+      if (resolved) {
+        newState.monitoring = {
+          ...newState.monitoring,
+          exposureQueryId: resolved.exposureQueryId,
+          exposureQueryIdentifierType: resolved.identifierType,
+        };
+      }
+    }
     const mergeForce = (
       newPatch: UIStepPatch,
       oldPatch: UIStepPatch,
@@ -3091,6 +3235,37 @@ export default function RampScheduleSection({
   const [showAdvancedMonitoring, setShowAdvancedMonitoring] =
     useState(hasAdvancedOverrides);
 
+  const changeAnalysisLink = (
+    <Link type="button" onClick={() => setShowAnalysisPickers(true)}>
+      Change
+    </Link>
+  );
+  const pickIdentifierType = (identifierType: string) => {
+    if (state.monitoring.identifierFromHashAttribute) {
+      patchMonitoring({ identifierFromHashAttribute: undefined });
+    }
+    assignmentQuerySelection.changeIdentifierType(identifierType);
+  };
+  const matchOption = templateEditor
+    ? canMatchEachRule
+      ? {
+          label: "Match each rule's hash attribute",
+          onClick: () => {
+            patchMonitoring({ identifierFromHashAttribute: true });
+            setShowAnalysisPickers(false);
+          },
+        }
+      : null
+    : linkedIdentifierTypes.length === 1
+      ? {
+          label: "Match the hash attribute",
+          onClick: () => {
+            pickIdentifierType(linkedIdentifierTypes[0]);
+            setShowAnalysisPickers(false);
+          },
+        }
+      : null;
+
   const monitoringConfigUI = (
     <Box>
       <Flex direction="column" gap="2">
@@ -3128,99 +3303,204 @@ export default function RampScheduleSection({
           </DropdownMenu>
         </Flex>
 
-        <Flex align="center" gap="1">
-          <Text as="label" weight="medium" mb="0">
-            Identifier type:
-          </Text>
-          <DropdownMenu
-            trigger={
-              <Link
-                type="button"
-                style={{
-                  color: identifierTypeDisabled
-                    ? "var(--color-text-disabled)"
-                    : "var(--color-text-high)",
-                }}
+        {analysisCollapsed ? (
+          <Flex direction="column" gap="1">
+            <Flex
+              align="baseline"
+              gap="2"
+              wrap="wrap"
+              mb={matchesEachRule ? "1" : "0"}
+            >
+              <Text as="label" weight="medium" mb="0">
+                Analyzed by:
+              </Text>
+              {matchesEachRule ? (
+                <Text>
+                  the identifier linked to each rule&apos;s hash attribute
+                </Text>
+              ) : analysisSummary === "broken" ? (
+                <Text color="text-low">Choose an identifier</Text>
+              ) : (
+                <Text>
+                  <IdentifierCode>
+                    {assignmentQuerySelection.identifierType}
+                  </IdentifierCode>{" "}
+                  in {eqName}
+                </Text>
+              )}
+              {matchesEachRule || analysisSummary === "clean"
+                ? changeAnalysisLink
+                : null}
+            </Flex>
+            {matchesEachRule
+              ? hashAttributeLinks.map((link) => (
+                  <Text key={link.attribute} size="sm" color="text-mid">
+                    <IdentifierCode>{link.attribute}</IdentifierCode> →{" "}
+                    {link.identifierTypes.length === 1 ? (
+                      <>
+                        <IdentifierCode>
+                          {link.identifierTypes[0]}
+                        </IdentifierCode>{" "}
+                        in{" "}
+                        {scopedMonitoringQueries.find((q) =>
+                          getExposureQueryIdentifierTypes(q).includes(
+                            link.identifierTypes[0],
+                          ),
+                        )?.name ?? "—"}
+                      </>
+                    ) : (
+                      <>
+                        chosen per rule (
+                        {link.identifierTypes.map((t, i) => (
+                          <Fragment key={t}>
+                            {i > 0 ? " or " : null}
+                            <IdentifierCode>{t}</IdentifierCode>
+                          </Fragment>
+                        ))}
+                        )
+                      </>
+                    )}
+                  </Text>
+                ))
+              : null}
+            {analysisSummary === "ambiguous" ? (
+              <HelperText status="warning" size="sm">
+                <span>
+                  <IdentifierCode>{hashAttribute}</IdentifierCode> links to more
+                  than one identifier, so check which one to analyze by
+                </span>
+              </HelperText>
+            ) : null}
+            {analysisSummary === "broken" ? (
+              <HelperText status="warning" size="sm">
+                {assignmentQuerySelection.identifierUndeclared ? (
+                  <span>
+                    {eqName} no longer declares{" "}
+                    <IdentifierCode>
+                      {assignmentQuerySelection.identifierType}
+                    </IdentifierCode>
+                    , so choose another identifier before saving
+                  </span>
+                ) : (
+                  "Choose an identifier before saving"
+                )}
+              </HelperText>
+            ) : null}
+            {analysisSummary === "ambiguous" || analysisSummary === "broken" ? (
+              <Box>{changeAnalysisLink}</Box>
+            ) : null}
+          </Flex>
+        ) : (
+          <>
+            <Flex align="center" gap="1">
+              <Text as="label" weight="medium" mb="0">
+                Identifier type:
+              </Text>
+              <DropdownMenu
+                trigger={
+                  <Link
+                    type="button"
+                    style={{
+                      color: identifierTypeDisabled
+                        ? "var(--color-text-disabled)"
+                        : "var(--color-text-high)",
+                    }}
+                  >
+                    <Text mr="1">
+                      {matchesEachRule
+                        ? "Match each rule's hash attribute"
+                        : identifierTypeName}
+                    </Text>
+                    <PiCaretDownFill />
+                  </Link>
+                }
+                menuPlacement="start"
+                variant="soft"
+                disabled={identifierTypeDisabled}
               >
-                <Text mr="1">{identifierTypeName}</Text>
-                <PiCaretDownFill />
-              </Link>
-            }
-            menuPlacement="start"
-            variant="soft"
-            disabled={identifierTypeDisabled}
-          >
-            {assignmentQuerySelection.groupedIdentifierTypes.map((option) =>
-              "options" in option ? (
-                <DropdownMenuGroup key={option.label} label={option.label}>
-                  {option.options.map((o) => (
+                {matchOption && (
+                  <>
+                    <DropdownMenuItem onClick={matchOption.onClick}>
+                      {matchOption.label}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                {assignmentQuerySelection.groupedIdentifierTypes.map(
+                  (option) =>
+                    "options" in option ? (
+                      <DropdownMenuGroup
+                        key={option.label}
+                        label={option.label}
+                      >
+                        {option.options.map((o) => (
+                          <DropdownMenuItem
+                            key={o.value}
+                            onClick={() => pickIdentifierType(o.value)}
+                          >
+                            {o.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    ) : (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onClick={() => pickIdentifierType(option.value)}
+                      >
+                        {option.label}
+                      </DropdownMenuItem>
+                    ),
+                )}
+              </DropdownMenu>
+            </Flex>
+
+            <Flex align="center" gap="1">
+              <Text as="label" weight="medium" mb="0">
+                Assignment table:
+              </Text>
+              <DropdownMenu
+                trigger={
+                  <Link
+                    type="button"
+                    style={{
+                      color: exposureQueryDisabled
+                        ? "var(--color-text-disabled)"
+                        : "var(--color-text-high)",
+                    }}
+                  >
+                    <Text mr="1">{eqName}</Text>
+                    <PiCaretDownFill />
+                  </Link>
+                }
+                menuPlacement="start"
+                variant="soft"
+                disabled={exposureQueryDisabled}
+              >
+                <DropdownMenuGroup>
+                  {assignmentQuerySelection.exposureQueryOptions.map((o) => (
                     <DropdownMenuItem
                       key={o.value}
                       onClick={() =>
-                        assignmentQuerySelection.changeIdentifierType(o.value)
+                        assignmentQuerySelection.setExposureQueryId(o.value)
                       }
                     >
                       {o.label}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
-              ) : (
-                <DropdownMenuItem
-                  key={option.value}
-                  onClick={() =>
-                    assignmentQuerySelection.changeIdentifierType(option.value)
-                  }
-                >
-                  {option.label}
-                </DropdownMenuItem>
-              ),
-            )}
-          </DropdownMenu>
-        </Flex>
-
-        <Flex align="center" gap="1">
-          <Text as="label" weight="medium" mb="0">
-            Assignment table:
-          </Text>
-          <DropdownMenu
-            trigger={
-              <Link
-                type="button"
-                style={{
-                  color: exposureQueryDisabled
-                    ? "var(--color-text-disabled)"
-                    : "var(--color-text-high)",
-                }}
-              >
-                <Text mr="1">{eqName}</Text>
-                <PiCaretDownFill />
-              </Link>
-            }
-            menuPlacement="start"
-            variant="soft"
-            disabled={exposureQueryDisabled}
-          >
-            <DropdownMenuGroup>
-              {assignmentQuerySelection.exposureQueryOptions.map((o) => (
-                <DropdownMenuItem
-                  key={o.value}
-                  onClick={() =>
-                    assignmentQuerySelection.setExposureQueryId(o.value)
-                  }
-                >
-                  {o.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </DropdownMenu>
-        </Flex>
+              </DropdownMenu>
+            </Flex>
+          </>
+        )}
         {state.monitoring.datasourceId &&
         assignmentQuerySelection.identifierTypes.length === 0 ? (
           <HelperText status="warning" size="sm">
             {getNoAssignmentQueriesMessage(assignmentQuerySelection)}
           </HelperText>
         ) : null}
-        <AssignmentQueryDriftWarning selection={assignmentQuerySelection} />
+        {analysisCollapsed ? null : (
+          <AssignmentQueryDriftWarning selection={assignmentQuerySelection} />
+        )}
 
         <Box mt="4">
           <Text as="label" weight="medium" mb="1">
@@ -4671,6 +4951,7 @@ export function templateToSectionState(
           noTrafficAction: mc.noTrafficAction,
           noTrafficGracePeriodHours: mc.noTrafficGracePeriodHours ?? null,
           multipleExposureAction: mc.multipleExposureAction,
+          identifierFromHashAttribute: mc.identifierFromHashAttribute,
         }
       : { ...DEFAULT_MONITORING },
     simpleDurationDays: 5,
@@ -4713,7 +4994,14 @@ export function buildTemplatePayload(
       ? (endPatchFields as TemplateEndPatch)
       : undefined!;
 
-  const monitoringConfig = buildMonitoringConfig(state.monitoring, state.steps);
+  const ruleMonitoringConfig = buildMonitoringConfig(
+    state.monitoring,
+    state.steps,
+  );
+  const monitoringConfig =
+    ruleMonitoringConfig && state.monitoring.identifierFromHashAttribute
+      ? { ...ruleMonitoringConfig, identifierFromHashAttribute: true }
+      : ruleMonitoringConfig;
 
   return {
     name: state.name || "template",
