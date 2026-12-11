@@ -379,10 +379,11 @@ it("merges an Org Pattern into the matching numeric or base row", () => {
   );
   expect(result.map((m) => [m.name, m.reason])).toEqual([
     ["Proportion of Users", { kind: "base" }],
-    ["Count per User", { kind: "orgPattern", count: 3 }],
+    ["Count per User", { kind: "base", count: 3 }],
     ["amount per User", { kind: "orgPattern", count: 2 }],
     ["quantity per User", { kind: "numeric" }],
   ]);
+  expect(getReasonLabel(result[1].reason)).toBe("Used by 3 other Fact Metrics");
 });
 
 it("ignores Fact Metrics with a per-user aggregate filter when counting patterns", () => {
