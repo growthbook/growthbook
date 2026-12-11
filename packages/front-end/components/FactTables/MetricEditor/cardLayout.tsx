@@ -21,8 +21,25 @@ export const TIME_UNITS = ["minutes", "hours", "days", "weeks"] as const;
 export type TimeUnit = (typeof TIME_UNITS)[number];
 // Rows inside a part card label narrower than the page's.
 const PART_LABEL_WIDTH = "140px";
-// Where part cards start, past the label column.
-export const PART_CARD_INSET = `calc(${LABEL_WIDTH} + var(--space-4))`;
+// Lines up with the part cards: past the label column while it's beside
+// them, and at the left edge once the label moves above.
+export function PartInset({
+  py,
+  pb,
+  children,
+}: {
+  py?: "1" | "3";
+  pb?: "2";
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.partInsetFrame}>
+      <Box py={py} pb={pb} className={styles.partInset}>
+        {children}
+      </Box>
+    </div>
+  );
+}
 
 // A section's view-transition name, so it grows or shrinks into place when the
 // page switches between viewing and editing.
@@ -84,8 +101,8 @@ export function PartCard({
   children: ReactNode;
 }) {
   return (
-    <Flex gap="4" py="2" wrap="wrap">
-      <Box flexShrink="0" width={LABEL_WIDTH} pt="4">
+    <Flex gap="4" py="2" wrap="wrap" className={styles.partCard}>
+      <Box flexShrink="0" width={LABEL_WIDTH} className={styles.partLabel}>
         {typeof label === "string" ? (
           <Text weight="medium" color="text-high">
             {label}
@@ -120,11 +137,7 @@ export function PartCard({
 
 // Between part cards, under the cards, holding what joins them.
 export function PartGap({ children }: { children: ReactNode }) {
-  return (
-    <Box my="1" style={{ paddingLeft: PART_CARD_INSET }}>
-      {children}
-    </Box>
-  );
+  return <PartInset py="1">{children}</PartInset>;
 }
 
 // Joins the parts of a metric (ratio sides, funnel steps, compound

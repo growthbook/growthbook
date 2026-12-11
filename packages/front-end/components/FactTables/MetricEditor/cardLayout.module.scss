@@ -28,3 +28,32 @@
     background: none;
   }
 }
+
+// The label sits beside the card until both don't fit (label + gap + the
+// card's 360px minimum), then above it, where the card's first row no longer
+// needs matching and joins and buttons start at the left edge.
+
+.partCard,
+.partInsetFrame {
+  container-type: inline-size;
+}
+
+.partLabel {
+  padding-top: var(--space-4);
+}
+
+.partInset {
+  padding-left: calc(180px + var(--space-4));
+}
+
+// Label 180px + gap 16px + card 360px: container queries take no var() or
+// calc().
+@container (max-width: 555px) {
+  .partLabel {
+    padding-top: 0;
+  }
+
+  .partInset {
+    padding-left: 0;
+  }
+}

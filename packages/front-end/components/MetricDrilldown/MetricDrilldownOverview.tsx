@@ -27,6 +27,7 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import VariationStatsTable from "@/ui/VariationStatsTable";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
+import { RatioDivider } from "@/components/FactTables/MetricEditor/cardLayout";
 import { MetricDrilldownMetadata } from "./MetricDrilldownMetadata";
 import MetricDrilldownMetricCard from "./MetricDrilldownMetricCard";
 import { type DrilldownDimensionInfo } from "./useMetricDrilldownContext";
@@ -260,13 +261,16 @@ function MetricDrilldownOverview({
         />
         {isAuthenticated && (
           <Flex
-            direction="row"
-            wrap={{ initial: "wrap", sm: "nowrap" }}
-            gap="5"
+            direction={{ initial: "column", sm: "row" }}
+            align="stretch"
+            gap="3"
           >
             <MetricDrilldownMetricCard metric={metric} type="numerator" />
             {isRatioMetric(metric) && (
-              <MetricDrilldownMetricCard metric={metric} type="denominator" />
+              <>
+                <RatioDivider />
+                <MetricDrilldownMetricCard metric={metric} type="denominator" />
+              </>
             )}
           </Flex>
         )}
