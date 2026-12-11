@@ -439,7 +439,7 @@ const MetricsList = (): React.ReactElement => {
     usage,
     error: usageError,
     mutate: mutateUsage,
-  } = useMetricUsage();
+  } = useMetricUsage({ refetchOnMount: true });
 
   const showOfficial = hasOfficialItem(combinedMetrics);
   const nameCellStyle = showOfficial ? officialNameCellStyle : undefined;
