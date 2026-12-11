@@ -1588,6 +1588,8 @@ describe("isPlainSqlIdentifier", () => {
     "my-project-1",
     "ANALYTICS$PROD",
     "données",
+    "हिन्दी",
+    "cafe\u0301",
     "1a",
   ])("accepts %j", (name) => {
     expect(isPlainSqlIdentifier(name)).toBe(true);
@@ -1612,8 +1614,15 @@ describe("isPlainSqlIdentifier", () => {
     "$$a",
     "a-$$b",
     "a-$1",
+    "sales#east",
   ])("rejects %j", (name) => {
     expect(isPlainSqlIdentifier(name)).toBe(false);
+  });
+
+  it("accepts a dialect's extra characters, but not as the first one", () => {
+    expect(isPlainSqlIdentifier("sales#east", "#@")).toBe(true);
+    expect(isPlainSqlIdentifier("#temp", "#@")).toBe(false);
+    expect(isPlainSqlIdentifier("a-@b", "#@")).toBe(false);
   });
 });
 

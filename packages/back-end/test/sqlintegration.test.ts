@@ -30,6 +30,7 @@ import {
 import { getInformationSchemaColumns } from "back-end/src/services/informationSchema";
 import Snowflake from "back-end/src/integrations/Snowflake";
 import BigQuery from "back-end/src/integrations/BigQuery";
+import Mssql from "back-end/src/integrations/Mssql";
 import { addCaseWhenTimeFilter } from "back-end/src/integrations/sql/clauses/add-case-when-time-filter";
 import { getAggregateMetricColumnLegacyMetrics } from "back-end/src/integrations/sql/columns/aggregate-metric-column-legacy-metrics";
 import { getMaxHoursToConvert } from "back-end/src/integrations/sql/dates/max-hours-to-convert";
@@ -3664,6 +3665,17 @@ describe("assertPlainTablePathNames", () => {
     expect(() =>
       sf.assertPlainTablePathNames(null, "public", "données"),
     ).not.toThrow();
+  });
+
+  it("accepts # in an unquoted path only where the engine does", () => {
+    // @ts-expect-error -- context not needed for test
+    const mssql = new Mssql("", { type: "mssql", settings: {} });
+    expect(() =>
+      mssql.assertPlainTablePathNames(null, "dbo", "sales#east"),
+    ).not.toThrow();
+    expect(() =>
+      sf.assertPlainTablePathNames(null, "public", "sales#east"),
+    ).toThrow();
   });
 
   it("still rejects a name that is not a single identifier in an unquoted path", () => {

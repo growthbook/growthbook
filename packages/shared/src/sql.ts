@@ -124,16 +124,18 @@ export function quoteIdentifier(name: string, q: SqlIdentifierQuote): string {
 // Whether a name can be spliced into SQL unquoted as one identifier. Hyphens
 // are allowed singly between word characters; a doubled hyphen would start a
 // comment. `$` may not lead a segment, where Postgres reads `$$` as a string
-// delimiter and `$1` as a parameter.
-export function isPlainSqlIdentifier(name: string): boolean {
-  return /^[\p{L}\p{N}_][\p{L}\p{N}_$]*(?:-[\p{L}\p{N}_][\p{L}\p{N}_$]*)*$/u.test(
-    name,
-  );
+// delimiter and `$1` as a parameter. `extraChars` are the dialect's
+// `unquotedIdentifierChars`, also allowed after the first character.
+export function isPlainSqlIdentifier(name: string, extraChars = ""): boolean {
+  const first = "[\\p{L}\\p{N}_]";
+  const rest = `[\\p{L}\\p{M}\\p{N}_$${extraChars}]*`;
+  return new RegExp(`^${first}${rest}(?:-${first}${rest})*$`, "u").test(name);
 }
 
 // Whether a name can sit between `quote` characters as it is, with no
-// escaping. Only the quote itself, a backslash escape, or a control character
-// can end a quoted identifier early.
+// escaping. The quote itself ends a quoted identifier, and where the engine
+// reads backslash escapes, so can a backslash. Control characters are never
+// part of a real name.
 export function isSafeInsideIdentifierQuotes(
   name: string,
   quote: string,

@@ -1413,18 +1413,19 @@ export default abstract class SqlIntegration
       this.requiresDatabase ? database : null,
     ];
     const quote = this.escapePathCharacter;
+    const { unquotedIdentifierChars } = this.getSqlDialect();
     for (const name of names) {
       if (!name) continue;
       if (
         quote
           ? isSafeInsideIdentifierQuotes(name, quote)
-          : isPlainSqlIdentifier(name)
+          : isPlainSqlIdentifier(name, unquotedIdentifierChars)
       ) {
         continue;
       }
       throw new Error(
         quote
-          ? `Table, schema, and database names cannot contain ${quote}, a backslash, or a line break.`
+          ? `Table, schema, and database names cannot contain ${quote}, a backslash, or a control character.`
           : "Table, schema, and database names must each be a single identifier.",
       );
     }

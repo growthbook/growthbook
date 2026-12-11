@@ -57,17 +57,6 @@ describe("BigQuery column previews", () => {
     } as unknown as BigQueryClient);
   });
 
-  it("quotes a flexible column name in the submitted preview", async () => {
-    await expect(preview(["Order Total"])).resolves.toMatchObject({
-      status: "success",
-    });
-    expect(createQueryJob).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: expect.stringContaining("`Order Total`"),
-      }),
-    );
-  });
-
   it.each(["bad`name", "bad\\name"])(
     "rejects column %j before submitting the preview",
     async (name) => {

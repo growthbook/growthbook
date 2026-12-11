@@ -69,7 +69,7 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
             databaseName: "analytics",
             tableSchema,
             tableName: "events",
-            columns: ["country"],
+            columns: ['Order"Total'],
             limit: 5,
           },
         ),
@@ -77,9 +77,14 @@ describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
       expect(query).toHaveBeenCalledWith(
         expect.objectContaining({ query: expect.stringMatching(from) }),
       );
+      expect(query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringContaining('"Order""Total"'),
+        }),
+      );
     });
 
-    it.each(['bad"name', "bad\\name", "bad\nname"])(
+    it.each(["bad\\name", "bad\nname"])(
       "rejects column %j before contacting the warehouse",
       async (name) => {
         mockCreateClient.mockClear();
