@@ -701,6 +701,10 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
+  // The dashboard editor's canvas and top bar
+  // (DashboardWorkspace.module.scss), which cover the app.
+  --workspace-canvas-bg: var(--color-background);
+  --workspace-bar-bg: var(--surface-background-color);
   // Experiment and metric pages are the panel color (white, dark in dark mode)
   // from top to bottom, so the header is too.
   &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
@@ -712,6 +716,11 @@ pre {
   // there.
   html.app-shell-new & {
     --page-bg: var(--color-panel-solid);
+    --workspace-canvas-bg: var(--slate-2);
+    --workspace-bar-bg: var(--color-panel-solid);
+  }
+  html.app-shell-new.dark-theme & {
+    --workspace-canvas-bg: var(--color-background);
   }
   // A page that keeps its own background but starts with a panel-colored bar
   // running up under the header (DetailsPageHeader.tsx): only the header
