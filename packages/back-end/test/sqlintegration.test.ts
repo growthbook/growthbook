@@ -2734,6 +2734,60 @@ describe("switchback experiment mean analysis - bigquery", () => {
 
     // The normal and bandit statistics CTEs are not used on this path.
     expect(sql).not.toContain("__banditPeriodStatistics");
+
+    expect(sql).not.toContain("_uncapped");
+  });
+
+  it("emits a parallel uncapped estimator block for a capped metric", () => {
+    const cappedMetric = factMetricFactory.build({
+      id: "fact_spend_capped",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+      cappingSettings: { type: "absolute", value: 100 },
+    });
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [cappedMetric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Capped estimator fields still present...
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_effect_cov");
+    // ...plus the uncapped twins the stats engine swaps in for the Uncapped
+    // supplemental result. These feed replace_with_uncapped.
+    expect(sql).toContain("AS m0_control_mean_uncapped");
+    expect(sql).toContain("AS m0_treatment_mean_uncapped");
+    expect(sql).toContain("AS m0_effect_uncapped");
+    expect(sql).toContain("AS m0_effect_cov_uncapped");
+    expect(sql).toContain("AS m0_effect_control_mean_cov_uncapped");
+    // The uncapped block threads the raw (uncapped) value through __sbCell.
+    expect(sql).toContain("AS m0_v_uncapped");
+    // Display sums and the cluster count have no uncapped twin.
+    expect(sql).not.toContain("m0_main_sum_uncapped");
+    expect(sql).not.toContain("m0_n_clusters_uncapped");
   });
 
   it("groups the estimator through a user-scoped dimension breakdown", () => {

@@ -36,6 +36,30 @@ export function getSwitchbackStatisticsFactMetricCTE(
     (d) => d.ratioMetric && !d.quantileMetric && !d.funnelMetric,
   );
 
+  type CapVariant = {
+    suffix: string;
+    value: (d: FactMetricData) => string;
+    denominator: (d: FactMetricData) => string;
+  };
+  const variantsFor = (d: FactMetricData): CapVariant[] => {
+    const capped: CapVariant = {
+      suffix: "",
+      value: (m) => m.capCoalesceMetric,
+      denominator: (m) => m.capCoalesceDenominator,
+    };
+    if (!d.computeUncappedMetric) {
+      return [capped];
+    }
+    return [
+      capped,
+      {
+        suffix: "_uncapped",
+        value: (m) => m.uncappedCoalesceMetric,
+        denominator: (m) => m.uncappedCoalesceDenominator,
+      },
+    ];
+  };
+
   const scoreKey = scoreClusterColumn ?? baseIdType;
 
   // Variation ids are user-controlled strings compared against the `variation`
@@ -102,6 +126,38 @@ export function getSwitchbackStatisticsFactMetricCTE(
       "0",
     );
 
+  // Per-metric covariance column groups, parameterized by cap variant so the
+  // uncapped sandwich reuses the exact same score/outer-product structure.
+  const meanUnitScoreCols = (d: FactMetricData, suffix: string) => {
+    const resC = `(c.${d.alias}_v${suffix} - p.${d.alias}_s_c${suffix} / p.n_c) / p.n_c`;
+    const resT = `(c.${d.alias}_v${suffix} - p.${d.alias}_s_t${suffix} / p.n_t) / p.n_t`;
+    const valid = validPeriod("p.");
+    const contribA = dialect.ifElse(
+      `(${valid}) AND c.variation = ${control}`,
+      resC,
+      "0",
+    );
+    const contribD = dialect.ifElse(
+      `(${valid}) AND c.variation = ${treatment}`,
+      resT,
+      "0",
+    );
+    const contribB = dialect.ifElse(
+      `(${valid}) AND c.variation = ${control}`,
+      `-1 * (${resC})`,
+      dialect.ifElse(`(${valid}) AND c.variation = ${treatment}`, resT, "0"),
+    );
+    return `
+        , SUM(${contribA}) AS ${d.alias}_a${suffix}
+        , SUM(${contribD}) AS ${d.alias}_d${suffix}
+        , SUM(${contribB}) AS ${d.alias}_b${suffix}`;
+  };
+  const ratioUnitScoreCols = (d: FactMetricData, suffix: string) => `
+        , SUM(${armScore(`${d.alias}_vn${suffix}`, `${d.alias}_num_c${suffix}`, "n_c", control)}) AS ${d.alias}_snc${suffix}
+        , SUM(${armScore(`${d.alias}_vn${suffix}`, `${d.alias}_num_t${suffix}`, "n_t", treatment)}) AS ${d.alias}_snt${suffix}
+        , SUM(${armScore(`${d.alias}_vd${suffix}`, `${d.alias}_den_c${suffix}`, "n_c", control)}) AS ${d.alias}_sdc${suffix}
+        , SUM(${armScore(`${d.alias}_vd${suffix}`, `${d.alias}_den_t${suffix}`, "n_t", treatment)}) AS ${d.alias}_sdt${suffix}`;
+
   return `
     -- Switchback estimator: per-period arm means averaged across the periods
     -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
@@ -120,13 +176,21 @@ export function getSwitchbackStatisticsFactMetricCTE(
         ${includeSubCount ? `, m.sub_count AS sub_count` : ""}
         ${dimSelect("m")}
         ${meanMetrics
-          .map((d) => `, ${d.capCoalesceMetric} AS ${d.alias}_v`)
+          .map((d) =>
+            variantsFor(d)
+              .map((v) => `, ${v.value(d)} AS ${d.alias}_v${v.suffix}`)
+              .join(""),
+          )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , ${d.capCoalesceMetric} AS ${d.alias}_vn
-        , ${d.capCoalesceDenominator} AS ${d.alias}_vd`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , ${v.value(d)} AS ${d.alias}_vn${v.suffix}
+        , ${v.denominator(d)} AS ${d.alias}_vd${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
       FROM __userMetricAgg m
@@ -141,16 +205,24 @@ export function getSwitchbackStatisticsFactMetricCTE(
         , ${dialect.castToFloat("COUNT(*)")} AS arm_n
         ${includeSubCount ? `, ${dialect.castToFloat("SUM(sub_count)")} AS arm_sub_count` : ""}
         ${meanMetrics
-          .map(
-            (d) =>
-              `, ${dialect.castToFloat(`SUM(${d.alias}_v)`)} AS ${d.alias}_arm_sum`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) =>
+                  `, ${dialect.castToFloat(`SUM(${d.alias}_v${v.suffix})`)} AS ${d.alias}_arm_sum${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , ${dialect.castToFloat(`SUM(${d.alias}_vn)`)} AS ${d.alias}_arm_num
-        , ${dialect.castToFloat(`SUM(${d.alias}_vd)`)} AS ${d.alias}_arm_den`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , ${dialect.castToFloat(`SUM(${d.alias}_vn${v.suffix})`)} AS ${d.alias}_arm_num${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_vd${v.suffix})`)} AS ${d.alias}_arm_den${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
       FROM __sbCell
@@ -167,19 +239,27 @@ export function getSwitchbackStatisticsFactMetricCTE(
         , MAX(${dialect.ifElse(`variation = ${control}`, "arm_n", "NULL")}) AS n_c
         , MAX(${dialect.ifElse(`variation = ${treatment}`, "arm_n", "NULL")}) AS n_t
         ${meanMetrics
-          .map(
-            (d) => `
-        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_sum`, "NULL")}) AS ${d.alias}_s_c
-        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_sum`, "NULL")}) AS ${d.alias}_s_t`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_sum${v.suffix}`, "NULL")}) AS ${d.alias}_s_c${v.suffix}
+        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_sum${v.suffix}`, "NULL")}) AS ${d.alias}_s_t${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_num`, "NULL")}) AS ${d.alias}_num_c
-        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_num`, "NULL")}) AS ${d.alias}_num_t
-        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_den`, "NULL")}) AS ${d.alias}_den_c
-        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_den`, "NULL")}) AS ${d.alias}_den_t`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_num${v.suffix}`, "NULL")}) AS ${d.alias}_num_c${v.suffix}
+        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_num${v.suffix}`, "NULL")}) AS ${d.alias}_num_t${v.suffix}
+        , MAX(${dialect.ifElse(`variation = ${control}`, `${d.alias}_arm_den${v.suffix}`, "NULL")}) AS ${d.alias}_den_c${v.suffix}
+        , MAX(${dialect.ifElse(`variation = ${treatment}`, `${d.alias}_arm_den${v.suffix}`, "NULL")}) AS ${d.alias}_den_t${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
       FROM __sbPeriodArm
@@ -196,32 +276,40 @@ export function getSwitchbackStatisticsFactMetricCTE(
         )} AS t_periods
         ${dimBareSelect()}
         ${meanMetrics
-          .map(
-            (d) => `
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
         , SUM(${dialect.ifElse(
           validPeriod(),
-          `${d.alias}_s_c / n_c`,
+          `${d.alias}_s_c${v.suffix} / n_c`,
           "0",
-        )}) AS ${d.alias}_control_sum
+        )}) AS ${d.alias}_control_sum${v.suffix}
         , SUM(${dialect.ifElse(
           validPeriod(),
-          `${d.alias}_s_t / n_t`,
+          `${d.alias}_s_t${v.suffix} / n_t`,
           "0",
-        )}) AS ${d.alias}_treatment_sum
+        )}) AS ${d.alias}_treatment_sum${v.suffix}
         , SUM(${dialect.ifElse(
           validPeriod(),
-          `${d.alias}_s_t / n_t - ${d.alias}_s_c / n_c`,
+          `${d.alias}_s_t${v.suffix} / n_t - ${d.alias}_s_c${v.suffix} / n_c`,
           "0",
-        )}) AS ${d.alias}_effect_sum`,
+        )}) AS ${d.alias}_effect_sum${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_num_c / n_c`, "0")}) AS ${d.alias}_numc_sum
-        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_num_t / n_t`, "0")}) AS ${d.alias}_numt_sum
-        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_den_c / n_c`, "0")}) AS ${d.alias}_denc_sum
-        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_den_t / n_t`, "0")}) AS ${d.alias}_dent_sum`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_num_c${v.suffix} / n_c`, "0")}) AS ${d.alias}_numc_sum${v.suffix}
+        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_num_t${v.suffix} / n_t`, "0")}) AS ${d.alias}_numt_sum${v.suffix}
+        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_den_c${v.suffix} / n_c`, "0")}) AS ${d.alias}_denc_sum${v.suffix}
+        , SUM(${dialect.ifElse(validPeriod(), `${d.alias}_den_t${v.suffix} / n_t`, "0")}) AS ${d.alias}_dent_sum${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
       FROM __sbPeriod
@@ -235,42 +323,17 @@ export function getSwitchbackStatisticsFactMetricCTE(
         c.${scoreKey} AS ${scoreKey}
         ${dimSelect("c")}
         ${meanMetrics
-          .map((d) => {
-            const resC = `(c.${d.alias}_v - p.${d.alias}_s_c / p.n_c) / p.n_c`;
-            const resT = `(c.${d.alias}_v - p.${d.alias}_s_t / p.n_t) / p.n_t`;
-            const valid = validPeriod("p.");
-            const contribA = dialect.ifElse(
-              `(${valid}) AND c.variation = ${control}`,
-              resC,
-              "0",
-            );
-            const contribD = dialect.ifElse(
-              `(${valid}) AND c.variation = ${treatment}`,
-              resT,
-              "0",
-            );
-            const contribB = dialect.ifElse(
-              `(${valid}) AND c.variation = ${control}`,
-              `-1 * (${resC})`,
-              dialect.ifElse(
-                `(${valid}) AND c.variation = ${treatment}`,
-                resT,
-                "0",
-              ),
-            );
-            return `
-        , SUM(${contribA}) AS ${d.alias}_a
-        , SUM(${contribD}) AS ${d.alias}_d
-        , SUM(${contribB}) AS ${d.alias}_b`;
-          })
+          .map((d) =>
+            variantsFor(d)
+              .map((v) => meanUnitScoreCols(d, v.suffix))
+              .join(""),
+          )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , SUM(${armScore(`${d.alias}_vn`, `${d.alias}_num_c`, "n_c", control)}) AS ${d.alias}_snc
-        , SUM(${armScore(`${d.alias}_vn`, `${d.alias}_num_t`, "n_t", treatment)}) AS ${d.alias}_snt
-        , SUM(${armScore(`${d.alias}_vd`, `${d.alias}_den_c`, "n_c", control)}) AS ${d.alias}_sdc
-        , SUM(${armScore(`${d.alias}_vd`, `${d.alias}_den_t`, "n_t", treatment)}) AS ${d.alias}_sdt`,
+          .map((d) =>
+            variantsFor(d)
+              .map((v) => ratioUnitScoreCols(d, v.suffix))
+              .join(""),
           )
           .join("")}
       FROM __sbCell c
@@ -292,29 +355,37 @@ export function getSwitchbackStatisticsFactMetricCTE(
         ${dialect.castToFloat("COUNT(*)")} AS n_clusters
         ${dimBareSelect()}
         ${meanMetrics
-          .map(
-            (d) => `
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_a, 2))`)} AS ${d.alias}_vaa
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_d, 2))`)} AS ${d.alias}_vdd
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_b, 2))`)} AS ${d.alias}_vbb
-        , ${dialect.castToFloat(`SUM(${d.alias}_a * ${d.alias}_d)`)} AS ${d.alias}_vad
-        , ${dialect.castToFloat(`SUM(${d.alias}_a * ${d.alias}_b)`)} AS ${d.alias}_vab
-        , ${dialect.castToFloat(`SUM(${d.alias}_d * ${d.alias}_b)`)} AS ${d.alias}_vdb`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_a${v.suffix}, 2))`)} AS ${d.alias}_vaa${v.suffix}
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_d${v.suffix}, 2))`)} AS ${d.alias}_vdd${v.suffix}
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_b${v.suffix}, 2))`)} AS ${d.alias}_vbb${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_a${v.suffix} * ${d.alias}_d${v.suffix})`)} AS ${d.alias}_vad${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_a${v.suffix} * ${d.alias}_b${v.suffix})`)} AS ${d.alias}_vab${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_d${v.suffix} * ${d.alias}_b${v.suffix})`)} AS ${d.alias}_vdb${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
         ${ratioMetrics
-          .map(
-            (d) => `
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_snc, 2))`)} AS ${d.alias}_rncnc
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_snt - ${d.alias}_snc, 2))`)} AS ${d.alias}_rnene
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_sdc, 2))`)} AS ${d.alias}_rdcdc
-        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_sdt - ${d.alias}_sdc, 2))`)} AS ${d.alias}_rdede
-        , ${dialect.castToFloat(`SUM(${d.alias}_snc * (${d.alias}_snt - ${d.alias}_snc))`)} AS ${d.alias}_rncne
-        , ${dialect.castToFloat(`SUM(${d.alias}_snc * ${d.alias}_sdc)`)} AS ${d.alias}_rncdc
-        , ${dialect.castToFloat(`SUM(${d.alias}_snc * (${d.alias}_sdt - ${d.alias}_sdc))`)} AS ${d.alias}_rncde
-        , ${dialect.castToFloat(`SUM((${d.alias}_snt - ${d.alias}_snc) * ${d.alias}_sdc)`)} AS ${d.alias}_rnedc
-        , ${dialect.castToFloat(`SUM((${d.alias}_snt - ${d.alias}_snc) * (${d.alias}_sdt - ${d.alias}_sdc))`)} AS ${d.alias}_rnede
-        , ${dialect.castToFloat(`SUM(${d.alias}_sdc * (${d.alias}_sdt - ${d.alias}_sdc))`)} AS ${d.alias}_rdcde`,
+          .map((d) =>
+            variantsFor(d)
+              .map(
+                (v) => `
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_snc${v.suffix}, 2))`)} AS ${d.alias}_rncnc${v.suffix}
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_snt${v.suffix} - ${d.alias}_snc${v.suffix}, 2))`)} AS ${d.alias}_rnene${v.suffix}
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_sdc${v.suffix}, 2))`)} AS ${d.alias}_rdcdc${v.suffix}
+        , ${dialect.castToFloat(`SUM(POWER(${d.alias}_sdt${v.suffix} - ${d.alias}_sdc${v.suffix}, 2))`)} AS ${d.alias}_rdede${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_snc${v.suffix} * (${d.alias}_snt${v.suffix} - ${d.alias}_snc${v.suffix}))`)} AS ${d.alias}_rncne${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_snc${v.suffix} * ${d.alias}_sdc${v.suffix})`)} AS ${d.alias}_rncdc${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_snc${v.suffix} * (${d.alias}_sdt${v.suffix} - ${d.alias}_sdc${v.suffix}))`)} AS ${d.alias}_rncde${v.suffix}
+        , ${dialect.castToFloat(`SUM((${d.alias}_snt${v.suffix} - ${d.alias}_snc${v.suffix}) * ${d.alias}_sdc${v.suffix})`)} AS ${d.alias}_rnedc${v.suffix}
+        , ${dialect.castToFloat(`SUM((${d.alias}_snt${v.suffix} - ${d.alias}_snc${v.suffix}) * (${d.alias}_sdt${v.suffix} - ${d.alias}_sdc${v.suffix}))`)} AS ${d.alias}_rnede${v.suffix}
+        , ${dialect.castToFloat(`SUM(${d.alias}_sdc${v.suffix} * (${d.alias}_sdt${v.suffix} - ${d.alias}_sdc${v.suffix}))`)} AS ${d.alias}_rdcde${v.suffix}`,
+              )
+              .join(""),
           )
           .join("")}
       FROM __sbUnitScore
@@ -356,42 +427,48 @@ export function getSwitchbackStatisticsFactMetricCTE(
           const tp = `NULLIF(est.t_periods, 0)`;
           const t2 = `NULLIF(POWER(est.t_periods, 2), 0)`;
           if (d.ratioMetric && !d.quantileMetric && !d.funnelMetric) {
+            const ratioEstimatorCols = (suffix: string) => `
+      , est.${d.alias}_numc_sum${suffix} / ${tp} AS ${d.alias}_numerator_control_mean${suffix}
+      , est.${d.alias}_numt_sum${suffix} / ${tp} AS ${d.alias}_numerator_treatment_mean${suffix}
+      , (est.${d.alias}_numt_sum${suffix} - est.${d.alias}_numc_sum${suffix}) / ${tp} AS ${d.alias}_numerator_effect${suffix}
+      , est.${d.alias}_denc_sum${suffix} / ${tp} AS ${d.alias}_denominator_control_mean${suffix}
+      , est.${d.alias}_dent_sum${suffix} / ${tp} AS ${d.alias}_denominator_treatment_mean${suffix}
+      , (est.${d.alias}_dent_sum${suffix} - est.${d.alias}_denc_sum${suffix}) / ${tp} AS ${d.alias}_denominator_effect${suffix}
+      , cov.${d.alias}_rncnc${suffix} / ${t2} AS ${d.alias}_numerator_control_mean_cov${suffix}
+      , cov.${d.alias}_rnene${suffix} / ${t2} AS ${d.alias}_numerator_effect_cov${suffix}
+      , cov.${d.alias}_rdcdc${suffix} / ${t2} AS ${d.alias}_denominator_control_mean_cov${suffix}
+      , cov.${d.alias}_rdede${suffix} / ${t2} AS ${d.alias}_denominator_effect_cov${suffix}
+      , cov.${d.alias}_rncne${suffix} / ${t2} AS ${d.alias}_numerator_effect_numerator_control_mean_cov${suffix}
+      , cov.${d.alias}_rncdc${suffix} / ${t2} AS ${d.alias}_numerator_control_mean_denominator_control_mean_cov${suffix}
+      , cov.${d.alias}_rncde${suffix} / ${t2} AS ${d.alias}_numerator_control_mean_denominator_effect_cov${suffix}
+      , cov.${d.alias}_rnedc${suffix} / ${t2} AS ${d.alias}_numerator_effect_denominator_control_mean_cov${suffix}
+      , cov.${d.alias}_rnede${suffix} / ${t2} AS ${d.alias}_numerator_effect_denominator_effect_cov${suffix}
+      , cov.${d.alias}_rdcde${suffix} / ${t2} AS ${d.alias}_denominator_effect_denominator_control_mean_cov${suffix}`;
             return `${id}
       , disp.${d.alias}_main_sum AS ${d.alias}_main_sum
       , disp.${d.alias}_denominator_sum AS ${d.alias}_denominator_sum
-      , cov.n_clusters AS ${d.alias}_n_clusters
-      , est.${d.alias}_numc_sum / ${tp} AS ${d.alias}_numerator_control_mean
-      , est.${d.alias}_numt_sum / ${tp} AS ${d.alias}_numerator_treatment_mean
-      , (est.${d.alias}_numt_sum - est.${d.alias}_numc_sum) / ${tp} AS ${d.alias}_numerator_effect
-      , est.${d.alias}_denc_sum / ${tp} AS ${d.alias}_denominator_control_mean
-      , est.${d.alias}_dent_sum / ${tp} AS ${d.alias}_denominator_treatment_mean
-      , (est.${d.alias}_dent_sum - est.${d.alias}_denc_sum) / ${tp} AS ${d.alias}_denominator_effect
-      , cov.${d.alias}_rncnc / ${t2} AS ${d.alias}_numerator_control_mean_cov
-      , cov.${d.alias}_rnene / ${t2} AS ${d.alias}_numerator_effect_cov
-      , cov.${d.alias}_rdcdc / ${t2} AS ${d.alias}_denominator_control_mean_cov
-      , cov.${d.alias}_rdede / ${t2} AS ${d.alias}_denominator_effect_cov
-      , cov.${d.alias}_rncne / ${t2} AS ${d.alias}_numerator_effect_numerator_control_mean_cov
-      , cov.${d.alias}_rncdc / ${t2} AS ${d.alias}_numerator_control_mean_denominator_control_mean_cov
-      , cov.${d.alias}_rncde / ${t2} AS ${d.alias}_numerator_control_mean_denominator_effect_cov
-      , cov.${d.alias}_rnedc / ${t2} AS ${d.alias}_numerator_effect_denominator_control_mean_cov
-      , cov.${d.alias}_rnede / ${t2} AS ${d.alias}_numerator_effect_denominator_effect_cov
-      , cov.${d.alias}_rdcde / ${t2} AS ${d.alias}_denominator_effect_denominator_control_mean_cov`;
+      , cov.n_clusters AS ${d.alias}_n_clusters${variantsFor(d)
+        .map((v) => ratioEstimatorCols(v.suffix))
+        .join("")}`;
           }
           if (d.quantileMetric || d.funnelMetric) {
             return id;
           }
+          const meanEstimatorCols = (suffix: string) => `
+      , est.${d.alias}_control_sum${suffix} / ${tp} AS ${d.alias}_control_mean${suffix}
+      , est.${d.alias}_treatment_sum${suffix} / ${tp} AS ${d.alias}_treatment_mean${suffix}
+      , est.${d.alias}_effect_sum${suffix} / ${tp} AS ${d.alias}_effect${suffix}
+      , cov.${d.alias}_vaa${suffix} / ${t2} AS ${d.alias}_control_mean_cov${suffix}
+      , cov.${d.alias}_vdd${suffix} / ${t2} AS ${d.alias}_treatment_mean_cov${suffix}
+      , cov.${d.alias}_vbb${suffix} / ${t2} AS ${d.alias}_effect_cov${suffix}
+      , cov.${d.alias}_vad${suffix} / ${t2} AS ${d.alias}_control_treatment_cov${suffix}
+      , cov.${d.alias}_vab${suffix} / ${t2} AS ${d.alias}_effect_control_mean_cov${suffix}
+      , cov.${d.alias}_vdb${suffix} / ${t2} AS ${d.alias}_treatment_effect_cov${suffix}`;
           return `${id}
       , disp.${d.alias}_main_sum AS ${d.alias}_main_sum
-      , cov.n_clusters AS ${d.alias}_n_clusters
-      , est.${d.alias}_control_sum / ${tp} AS ${d.alias}_control_mean
-      , est.${d.alias}_treatment_sum / ${tp} AS ${d.alias}_treatment_mean
-      , est.${d.alias}_effect_sum / ${tp} AS ${d.alias}_effect
-      , cov.${d.alias}_vaa / ${t2} AS ${d.alias}_control_mean_cov
-      , cov.${d.alias}_vdd / ${t2} AS ${d.alias}_treatment_mean_cov
-      , cov.${d.alias}_vbb / ${t2} AS ${d.alias}_effect_cov
-      , cov.${d.alias}_vad / ${t2} AS ${d.alias}_control_treatment_cov
-      , cov.${d.alias}_vab / ${t2} AS ${d.alias}_effect_control_mean_cov
-      , cov.${d.alias}_vdb / ${t2} AS ${d.alias}_treatment_effect_cov`;
+      , cov.n_clusters AS ${d.alias}_n_clusters${variantsFor(d)
+        .map((v) => meanEstimatorCols(v.suffix))
+        .join("")}`;
         })
         .join("")}
     FROM __sbDisplay disp

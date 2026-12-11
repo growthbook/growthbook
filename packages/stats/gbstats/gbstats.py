@@ -151,6 +151,10 @@ SWITCHBACK_RATIO_COLS = [
     "denominator_effect_denominator_control_mean_cov",
 ]
 
+SWITCHBACK_UNCAPPED_COLS = [
+    f"{col}_uncapped" for col in (*SWITCHBACK_MEAN_COLS, *SWITCHBACK_RATIO_COLS)
+]
+
 NON_SUMMABLE_COLS = [
     "quantile_n",
     "quantile_nstar",
@@ -160,6 +164,7 @@ NON_SUMMABLE_COLS = [
     "theta",
     *SWITCHBACK_MEAN_COLS,
     *SWITCHBACK_RATIO_COLS,
+    *SWITCHBACK_UNCAPPED_COLS,
     "n_clusters",
 ]
 

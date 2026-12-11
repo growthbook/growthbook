@@ -18,7 +18,10 @@ from gbstats.gbstats import (
     process_single_metric,
     variation_statistic_from_metric_row,
 )
-from gbstats.models.results import FrequentistVariationResponse
+from gbstats.models.results import (
+    FrequentistVariationResponse,
+    FrequentistVariationResponseIndividual,
+)
 from gbstats.models.settings import (
     AnalysisSettingsForStatsEngine,
     MetricSettingsForStatsEngine,
@@ -611,13 +614,14 @@ class TestSwitchbackPostStratifiedOverall(TestCase):
         )
 
 
-def _switchback_mean_metric():
+def _switchback_mean_metric(compute_uncapped_metric=False):
     return MetricSettingsForStatsEngine(
         id="m",
         name="m",
         inverse=False,
         statistic_type="switchback_mean",
         main_metric_type="count",
+        compute_uncapped_metric=compute_uncapped_metric,
     )
 
 
@@ -772,6 +776,95 @@ class TestSwitchbackOverallGuard(TestCase):
         self.assertAlmostEqual(
             variation.expected, reference.point_estimate, places=DECIMALS
         )
+
+
+class TestSwitchbackUncappedSupplemental(TestCase):
+    """A capped switchback metric emits a parallel uncapped estimator block
+    (columns suffixed `_uncapped`); replace_with_uncapped swaps those into the
+    base estimator fields for the Uncapped supplemental result, so it reflects
+    the real uncapped values rather than repeating the capped estimate."""
+
+    def _dimensionless_rows(self, uncapped_differs):
+        # One (control, treatment) pair, no dimension column -> single stratum.
+        # A capped metric (compute_uncapped_metric=True) always carries the
+        # `_uncapped` twins from SQL; `uncapped_differs` chooses whether they
+        # differ from the capped values.
+        block = MEAN_STRATA[0]
+        rows = []
+        for variation in ("0", "1"):
+            row = {
+                "variation": variation,
+                "users": block["n_users"],
+                "n_clusters": block["n_users"],
+                "main_sum": block["control_mean"] * block["n_users"],
+                "control_mean": block["control_mean"],
+                "treatment_mean": block["treatment_mean"],
+                "effect": block["effect"],
+                "control_mean_cov": block["control_mean_cov"],
+                "treatment_mean_cov": block["treatment_mean_cov"],
+                "effect_cov": block["effect_cov"],
+                "effect_control_mean_cov": block["effect_control_mean_cov"],
+            }
+            # Distinct uncapped values: larger effect and wider variance, as
+            # uncapping typically restores outlier influence.
+            bump = 3.0 if uncapped_differs else 0.0
+            cov_scale = 4.0 if uncapped_differs else 1.0
+            row.update(
+                control_mean_uncapped=block["control_mean"],
+                treatment_mean_uncapped=block["treatment_mean"] + bump,
+                effect_uncapped=block["effect"] + bump,
+                control_mean_cov_uncapped=block["control_mean_cov"],
+                treatment_mean_cov_uncapped=block["treatment_mean_cov"],
+                effect_cov_uncapped=block["effect_cov"] * cov_scale,
+                effect_control_mean_cov_uncapped=block["effect_control_mean_cov"],
+            )
+            rows.append(row)
+        return rows
+
+    def _variation(self, results):
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        dim = analysis_result.dimensions[0]
+        variation = dim.variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        return variation
+
+    def test_uncapped_result_reflects_uncapped_columns(self):
+        results = process_single_metric(
+            rows=self._dimensionless_rows(uncapped_differs=True),  # type: ignore
+            metric=_switchback_mean_metric(compute_uncapped_metric=True),
+            analyses=[_switchback_analysis(post_stratification_enabled=True)],
+        )
+        variation = self._variation(results)
+        supplemental = variation.supplementalResults
+        assert supplemental is not None
+        uncapped = supplemental.uncapped
+        assert isinstance(uncapped, FrequentistVariationResponseIndividual)
+        # The uncapped effect (5) differs from the capped effect (2), so the
+        # swap took effect rather than repeating the capped estimate.
+        self.assertNotAlmostEqual(
+            uncapped.expected, variation.expected, places=DECIMALS
+        )
+        # And it matches an estimate built directly from the uncapped block.
+        block = MEAN_STRATA[0]
+        uncapped_block_effect = (block["effect"] + 3.0) / block["control_mean"]
+        self.assertAlmostEqual(uncapped.expected, uncapped_block_effect, places=4)
+
+    def test_uncapped_result_matches_capped_when_columns_equal(self):
+        # When the uncapped columns equal the capped ones (e.g. nothing was
+        # actually capped) the supplemental equals the capped estimate: the
+        # swap is a value-preserving no-op, not a zeroing-out.
+        results = process_single_metric(
+            rows=self._dimensionless_rows(uncapped_differs=False),  # type: ignore
+            metric=_switchback_mean_metric(compute_uncapped_metric=True),
+            analyses=[_switchback_analysis(post_stratification_enabled=True)],
+        )
+        variation = self._variation(results)
+        supplemental = variation.supplementalResults
+        assert supplemental is not None
+        uncapped = supplemental.uncapped
+        assert isinstance(uncapped, FrequentistVariationResponseIndividual)
+        self.assertAlmostEqual(uncapped.expected, variation.expected, places=DECIMALS)
 
 
 class TestSwitchbackIndependentStratumCombine(TestCase):
