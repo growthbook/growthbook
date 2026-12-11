@@ -181,7 +181,7 @@ describe("planSnapshotDimensions", () => {
       postStratification: [],
     },
     // The Incremental Pipeline post-stratifies any Overall Results run, and
-    // an unset organization setting counts as enabled.
+    // an unset organization setting counts as disabled, as on the results runner.
     {
       runnerKind: "incremental-update",
       ...enabled,
@@ -194,11 +194,13 @@ describe("planSnapshotDimensions", () => {
       runnerKind: "incremental-update",
       units: columns,
       health: sliced,
-      postStratification: sliced,
+      postStratification: [],
     },
     {
       runnerKind: "incremental-update",
+      ...enabled,
       unitsTableDimensions: ["country", "plan"],
+      dimensions: [precomputed[0]],
       units: [columns[0], columns[4]],
       health: [sliced[0]],
       postStratification: [sliced[0]],
