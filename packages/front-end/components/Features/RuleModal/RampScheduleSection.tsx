@@ -8,8 +8,10 @@ import React, {
   type ReactNode,
 } from "react";
 import cloneDeep from "lodash/cloneDeep";
+import isEmpty from "lodash/isEmpty";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
+import omitBy from "lodash/omitBy";
 import pick from "lodash/pick";
 import {
   AlertDialog,
@@ -606,6 +608,17 @@ function normalizeActions(
   return actions.map((a) => ({ ...a, patch: normalizeActionPatch(a.patch) }));
 }
 
+// A null, absent or empty-object field means the same in a stored template.
+function omitEmpty(o: Record<string, unknown>) {
+  return omitBy(
+    o,
+    (v) =>
+      v === null ||
+      v === undefined ||
+      (typeof v === "object" && !Array.isArray(v) && isEmpty(v)),
+  );
+}
+
 function normalizeStructural(
   p: Record<string, unknown>,
   omitAnalysisPair: boolean,
@@ -614,10 +627,12 @@ function normalizeStructural(
   type StepShape = {
     actions: { patch: Record<string, unknown>; [k: string]: unknown }[];
   };
-  const steps = ((p.steps as StepShape[]) ?? []).map((s) => ({
-    ...s,
-    actions: normalizeActions(s.actions) ?? [],
-  }));
+  const steps = ((p.steps as StepShape[]) ?? []).map((s) =>
+    omitEmpty({
+      ...s,
+      actions: normalizeActions(s.actions) ?? [],
+    }),
+  );
   const endPatch = p.endPatch ?? null;
   const rawMonitoringConfig = (p.monitoringConfig ?? null) as Record<
     string,
@@ -626,7 +641,7 @@ function normalizeStructural(
   // Under "match each rule's hash attribute" a rule resolves the pair from
   // its own hash attribute, so it can differ.
   const monitoringConfig = rawMonitoringConfig
-    ? omit(rawMonitoringConfig, [
+    ? omit(omitEmpty(rawMonitoringConfig), [
         "identifierFromHashAttribute",
         ...(omitAnalysisPair
           ? ["exposureQueryId", "exposureQueryIdentifierType"]

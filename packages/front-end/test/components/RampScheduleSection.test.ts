@@ -271,6 +271,15 @@ describe("findMatchingTemplate", () => {
     // differentState matches tmpl2, not tmpl1
     expect(findMatchingTemplate(differentState, [tmpl1, tmpl2])).toBe("tmpl_2");
   });
+
+  it("matches a stored template whose steps carry empty hold conditions", () => {
+    const state = freshState();
+    const payload = buildTemplatePayload(state);
+    const template = makeTemplate(state, {
+      steps: payload.steps.map((s) => ({ ...s, holdConditions: {} })),
+    });
+    expect(findMatchingTemplate(state, [template])).toBe("tmpl_1");
+  });
 });
 
 // ---------------------------------------------------------------------------
