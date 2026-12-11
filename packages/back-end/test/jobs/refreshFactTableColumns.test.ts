@@ -1,9 +1,16 @@
 import Agenda from "agenda";
+import mongoose from "mongoose";
 import addRefreshFactTableColumnsJob, {
   queueFactTableColumnsRefresh,
   queueFactTableColumnsRefreshAt,
+  queueScheduledFactTableColumnsRefreshes,
 } from "back-end/src/jobs/refreshFactTableColumns";
-import { testMongoUri } from "../test-helpers";
+import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+  testMongoUri,
+} from "../test-helpers";
 
 let mockRefreshHours = 168;
 jest.mock("back-end/src/util/secrets", () => ({
@@ -97,5 +104,62 @@ describe("queueFactTableColumnsRefreshAt", () => {
     const sooner = new Date(Date.now() + DAY_MS);
     await queueFactTableColumnsRefreshAt(factTable, sooner);
     expect((await refreshJobs()).map((j) => j.nextRunAt)).toEqual([sooner]);
+  });
+});
+
+describe("queueScheduledFactTableColumnsRefreshes", () => {
+  const refreshJobs = async () =>
+    new Map(
+      (
+        await agenda._collection
+          .find({ name: "refreshFactTableColumns" })
+          .toArray()
+      ).map((j) => [j.factTableId, j.nextRunAt]),
+    );
+
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  beforeEach(async () => {
+    await addRefreshFactTableColumnsJob(agenda);
+  });
+
+  it("spreads refreshes over the period, keeps sooner ones, and skips archived tables", async () => {
+    await mongoose.connection
+      .db!.collection("facttables")
+      .insertMany([
+        factTableFactory.build({ id: "ftb_new" }),
+        factTableFactory.build({ id: "ftb_later" }),
+        factTableFactory.build({ id: "ftb_due" }),
+        factTableFactory.build({ id: "ftb_archived", archived: true }),
+      ]);
+    await queueFactTableColumnsRefreshAt(
+      { id: "ftb_later", organization: "org_1" },
+      new Date(Date.now() + 30 * DAY_MS),
+    );
+    await queueFactTableColumnsRefresh({
+      id: "ftb_due",
+      organization: "org_1",
+    });
+    const due = (await refreshJobs()).get("ftb_due");
+
+    await queueScheduledFactTableColumnsRefreshes();
+
+    const jobs = await refreshJobs();
+    expect([...jobs.keys()].sort()).toEqual([
+      "ftb_due",
+      "ftb_later",
+      "ftb_new",
+    ]);
+    expect(jobs.get("ftb_due")).toEqual(due);
+    const first = jobs.get("ftb_new").getTime();
+    const second = jobs.get("ftb_later").getTime();
+    expect(second).toBeGreaterThan(first);
+    expect(second - first).toBeLessThan(7 * DAY_MS);
   });
 });

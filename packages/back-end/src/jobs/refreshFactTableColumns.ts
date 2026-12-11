@@ -1,4 +1,5 @@
 import Agenda, { Job } from "agenda";
+import { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
 import {
   getAllFactTablesForColumnRefresh,
@@ -96,16 +97,29 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
 };
 
 // Queues a refresh of every fact table, spread over the period so the
-// warehouses aren't all queried at once
-async function queueScheduledFactTableColumnsRefreshes() {
+// warehouses aren't all queried at once. Pending refreshes are read once, so
+// the sweep stays linear in the number of fact tables.
+export async function queueScheduledFactTableColumnsRefreshes() {
   const now = Date.now();
   const factTables = await getAllFactTablesForColumnRefresh();
   const periodMs = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS * 60 * 60 * 1000;
-  for (const [i, factTable] of factTables.entries()) {
-    await queueFactTableColumnsRefreshAt(
+  const pending = new Map(
+    (
+      await agenda._collection
+        .find({ name: JOB_NAME }, { projection: PENDING_PROJECTION })
+        .toArray()
+    ).map((j) => [`${j.organization}/${j.factTableId}`, j as PendingRefresh]),
+  );
+  const ops = factTables.flatMap((factTable, i) => {
+    const runAt = new Date(now + (periodMs * i) / factTables.length);
+    return refreshAtWrite(
       factTable,
-      new Date(now + (periodMs * i) / factTables.length),
+      runAt,
+      pending.get(`${factTable.organization}/${factTable.id}`) ?? null,
     );
+  });
+  if (ops.length) {
+    await agenda._collection.bulkWrite(ops, { ordered: false });
   }
 }
 
@@ -114,7 +128,8 @@ export default async function (ag: Agenda) {
   agenda = ag;
 
   agenda.define(JOB_NAME, refreshFactTableColumns);
-  agenda.define(QUEUE_JOB_NAME, () =>
+  // A sweep over many fact tables can outlast the default 10-minute lock
+  agenda.define(QUEUE_JOB_NAME, { lockLifetime: 60 * 60 * 1000 }, () =>
     queueScheduledFactTableColumnsRefreshes(),
   );
 
@@ -130,8 +145,9 @@ export default async function (ag: Agenda) {
   await queueJob.save();
 }
 
-export async function queueFactTableColumnsRefresh(
+function createRefreshJob(
   factTable: Pick<FactTableInterface, "id" | "organization">,
+  runAt: Date,
 ) {
   const job = agenda.create(JOB_NAME, {
     organization: factTable.organization,
@@ -141,8 +157,57 @@ export async function queueFactTableColumnsRefresh(
     organization: factTable.organization,
     factTableId: factTable.id,
   });
-  job.schedule(new Date());
-  await job.save();
+  return job.schedule(runAt);
+}
+
+export async function queueFactTableColumnsRefresh(
+  factTable: Pick<FactTableInterface, "id" | "organization">,
+) {
+  await createRefreshJob(factTable, new Date()).save();
+}
+
+// The unique upserts store organization and factTableId at the top level
+const PENDING_PROJECTION = { organization: 1, factTableId: 1, nextRunAt: 1 };
+type PendingRefresh = { _id: ObjectId; nextRunAt?: Date | null };
+
+// The write that schedules a refresh for runAt, given the table's refresh job
+// as read. None when a refresh is already due sooner, such as after a SQL
+// edit; the update re-checks that, so one queued after the read is kept.
+function refreshAtWrite(
+  factTable: Pick<FactTableInterface, "id" | "organization">,
+  runAt: Date,
+  pending: PendingRefresh | null,
+): AnyBulkWriteOperation[] {
+  if (pending?.nextRunAt && pending.nextRunAt <= runAt) return [];
+  if (pending) {
+    return [
+      {
+        updateOne: {
+          filter: {
+            _id: pending._id,
+            $or: [{ nextRunAt: null }, { nextRunAt: { $gt: runAt } }],
+          },
+          update: { $set: { nextRunAt: runAt, lastModifiedBy: agenda._name } },
+        },
+      },
+    ];
+  }
+  // What agenda's unique save inserts; an insert only, so it never moves a
+  // refresh queued after the read
+  const props = createRefreshJob(factTable, runAt).toJSON();
+  const unique = props.unique;
+  delete props._id;
+  delete props.unique;
+  delete props.uniqueOpts;
+  return [
+    {
+      updateOne: {
+        filter: { name: JOB_NAME, ...unique },
+        update: { $setOnInsert: { ...props, lastModifiedBy: agenda._name } },
+        upsert: true,
+      },
+    },
+  ];
 }
 
 /** Same job as queueFactTableColumnsRefresh, but scheduled for a future runAt. */
@@ -150,27 +215,14 @@ export async function queueFactTableColumnsRefreshAt(
   factTable: Pick<FactTableInterface, "id" | "organization">,
   runAt: Date,
 ) {
-  // Don't push back a refresh that's due sooner, such as after a SQL edit
-  const [sooner] = await agenda.jobs(
+  const pending = await agenda._collection.findOne<PendingRefresh>(
     {
       name: JOB_NAME,
       organization: factTable.organization,
       factTableId: factTable.id,
-      nextRunAt: { $lte: runAt },
     },
-    {},
-    1,
+    { projection: PENDING_PROJECTION },
   );
-  if (sooner) return;
-
-  const job = agenda.create(JOB_NAME, {
-    organization: factTable.organization,
-    factTableId: factTable.id,
-  }) as RefreshFactTableColumnsJob;
-  job.unique({
-    organization: factTable.organization,
-    factTableId: factTable.id,
-  });
-  job.schedule(runAt);
-  await job.save();
+  const ops = refreshAtWrite(factTable, runAt, pending);
+  if (ops.length) await agenda._collection.bulkWrite(ops);
 }
