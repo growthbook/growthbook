@@ -192,6 +192,7 @@ export default function ExperimentReportsList({
               <TableCell>
                 {row.canDelete ? (
                   <ReportActions
+                    title={row.title}
                     onDelete={async () => {
                       await apiCall(`/report/${row.id}`, { method: "DELETE" });
                       mutate();
@@ -222,11 +223,17 @@ export default function ExperimentReportsList({
   );
 }
 
-function ReportActions({ onDelete }: { onDelete: () => Promise<void> }) {
+function ReportActions({
+  title,
+  onDelete,
+}: {
+  title: string;
+  onDelete: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <DropdownMenu
-      trigger={<RowMenuTrigger label="Custom Report actions" />}
+      trigger={<RowMenuTrigger label={`Actions for ${title}`} />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"

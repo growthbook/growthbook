@@ -145,7 +145,11 @@ function RowCells({
           {editable && (
             <span className={styles.actions}>
               <DropdownMenu
-                trigger={<RowMenuTrigger label="Override actions" />}
+                trigger={
+                  <RowMenuTrigger
+                    label={`Actions for override ${priority} in ${override.environment}`}
+                  />
+                }
                 menuPlacement="end"
                 variant="soft"
               >
