@@ -229,16 +229,14 @@ function Body({ children }: { children: ReactNode }) {
 function Footer({
   children,
   justify = "end",
-  align = "center",
 }: {
   children: ReactNode;
   justify?: "start" | "center" | "end" | "between";
-  align?: "start" | "center" | "end" | "baseline" | "stretch";
 }) {
   return (
     <Box flexShrink="0">
       <Separator size="4" />
-      <Flex gap="3" justify={justify} align={align} px="6" py="4">
+      <Flex gap="3" justify={justify} align="center" px="6" py="4">
         {children}
       </Flex>
     </Box>
