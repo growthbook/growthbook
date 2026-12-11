@@ -68,7 +68,8 @@ it.each([false, true])(
         headers: {},
       });
     }
-    const ids = ["US", "CA", "GB"].map(
+    // An empty level is the slice for all remaining ("other") values.
+    const ids = ["US", "CA", ""].map(
       (country) => `${metric.id}?dim:country=${country}`,
     );
     const baseline: SnapshotMetric = { users: 10000, value: 8000, cr: 0.8 };
@@ -131,6 +132,17 @@ it.each([false, true])(
         ),
       ),
     );
+    const sliceNames = ["US", "CA", "other"].map(
+      (level) => `${metric.name} (country: ${level})`,
+    );
+    expect(history.map((event) => event.data.data.object.metricName)).toEqual(
+      expect.arrayContaining(sliceNames),
+    );
+    const [, , , messages] = jest.mocked(sendExperimentChangesEmail).mock
+      .lastCall as Parameters<typeof sendExperimentChangesEmail>;
+    for (const name of sliceNames) {
+      expect(messages.join("\n")).toContain(`The metric ${name} for variation`);
+    }
     expect(
       await queue._collection.countDocuments({ name: "eventCreated" }),
     ).toBe(subscribed ? 3 : 0);
