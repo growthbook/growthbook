@@ -1,8 +1,11 @@
 import { ReactNode, useEffect, useState } from "react";
 import { date } from "shared/dates";
 import { Box, Flex, Text } from "@radix-ui/themes";
-import { FaCheckCircle } from "react-icons/fa";
-import { PiCaretRight, PiArrowSquareOut } from "react-icons/pi";
+import {
+  PiCaretRight,
+  PiArrowSquareOut,
+  PiCheckCircleFill,
+} from "react-icons/pi";
 import { CommercialFeature } from "shared/enterprise";
 import { useUser } from "@/services/UserContext";
 import { getGrowthBookBuild, isCloud } from "@/services/env";
@@ -15,6 +18,7 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import CloudProUpgradeModal from "@/enterprise/components/Billing/CloudProUpgradeModal";
 import { StripeProvider } from "@/enterprise/components/Billing/StripeProvider";
 import Callout from "@/ui/Callout";
+import UIText from "@/ui/Text";
 import styles from "./index.module.scss";
 import CloudTrialConfirmationModal from "./CloudTrialConfirmationModal";
 import LicenseSuccessModal from "./LicenseSuccessModal";
@@ -737,14 +741,16 @@ export default function UpgradeModal({
 
 function Bullet({ children }: { children: ReactNode }) {
   return (
-    <Flex align="center" gap="2">
-      <FaCheckCircle color="var(--indigo-9)" style={{ flexShrink: 0 }} />
-      <Text
-        size="3"
-        style={{ color: "var(--color-text-high)", fontWeight: 500 }}
+    <Flex align="start" gap="2">
+      <Flex
+        flexShrink="0"
+        align="center"
+        height="20px"
+        style={{ color: "var(--violet-11)" }}
       >
-        {children}
-      </Text>
+        <PiCheckCircleFill size={16} />
+      </Flex>
+      <UIText>{children}</UIText>
     </Flex>
   );
 }
