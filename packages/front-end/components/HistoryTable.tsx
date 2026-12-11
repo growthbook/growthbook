@@ -216,7 +216,15 @@ const HistoryTable: FC<{
   showName?: boolean;
   showType?: boolean;
   id?: string;
-}> = ({ id, type, showName = false, showType = false }) => {
+  /** Off inside a modal, whose title already names it. */
+  showHeading?: boolean;
+}> = ({
+  id,
+  type,
+  showName = false,
+  showType = false,
+  showHeading = false,
+}) => {
   const { apiCall } = useAuth();
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]); // Stack of cursors for each page
@@ -293,9 +301,11 @@ const HistoryTable: FC<{
   return (
     <>
       <Flex align="center" gap="3" mb="2" wrap="wrap">
-        <Heading as="h3" size="md" mb="0">
-          Audit Log
-        </Heading>
+        {showHeading ? (
+          <Heading as="h3" size="md" mb="0">
+            Audit Log
+          </Heading>
+        ) : null}
         <Text color="text-mid">
           {data.total} total event{data.total !== 1 ? "s" : ""}
         </Text>
