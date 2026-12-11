@@ -5,11 +5,13 @@ export type ReviewBypassRequest = Pick<
   "context" | "isJwtAuth" | "apiKey"
 >;
 
-// API keys only: a session caller, the in-app assistant included, has no key
+// API keys only: a session caller, the in-app assistant included, has no key,
+// and an OAuth token is a sign-in, so both follow the member's own role
 export function canUseRestApiBypassSetting(req: ReviewBypassRequest): boolean {
   return (
     !req.isJwtAuth &&
     !!req.apiKey &&
+    !req.context.apiKeyData?.oauthClientId &&
     !!req.context.org.settings?.restApiBypassesReviews
   );
 }

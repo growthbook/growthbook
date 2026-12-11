@@ -141,7 +141,8 @@ approved it. If the flag is delivered into a Targeting Project with an approval
 rule of its own, the draft also needs an approval from one of that Project's
 reviewers. A user with **Bypass draft approvals** can publish without any of
 these, and so can API keys when **REST API always bypasses approval
-requirements** is on.
+requirements** is on. An app connected by sign-in, such as the MCP server, is
+not an API key: it follows the role of the member who signed in.
 
 Organization API keys with **Review** access can approve too. A key acting as
 itself is judged on its own role, never satisfies a required approver team, and
