@@ -361,7 +361,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
             )}
             {remoteGroups.length > 0 && (
               <SetupFieldRow
-                label="Remote saved groups"
+                label="Remote Saved Groups"
                 tooltip="Members of remote groups can't be looked up here. Pick the groups the simulated users are in"
               >
                 <RemoteSavedGroupsField

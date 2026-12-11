@@ -42,7 +42,7 @@ export default function RemoteSavedGroupsField({
   return (
     <MultiSelectField
       legacyHeight
-      aria-label="Remote saved groups"
+      aria-label="Remote Saved Groups"
       value={selected}
       options={[
         { label: "", options: [{ label: "All remote groups", value: ALL }] },
