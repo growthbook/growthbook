@@ -1334,6 +1334,66 @@ describe("confirmations", () => {
     expect(revert.body.confirmation.actions).toEqual(skipping);
   });
 
+  it("lets a sign-in skip a review only once its member confirms", async () => {
+    await seed("production");
+    const settings = { ...reviews, restApiBypassesReviews: true };
+    const signIn = (confirmRules?: ApiKeyInterface["confirmRules"]) =>
+      keyDoc("key_sign_in", {
+        userId: "u_engineer",
+        oauthClientId: "oac_mcp",
+        confirmRules,
+      });
+
+    setReqContext(asKey(signIn(), settings));
+    expect((await publish()).body.gates).toMatchObject([
+      { type: "approval-required" },
+    ]);
+    const refused = await auth(
+      request(app).delete(`/api/v1/features/${FLAG}`),
+    ).send();
+    expect(refused.status).toBe(403);
+    expect(refused.body.message).toMatch(
+      /Reconnect the app with confirmations/,
+    );
+
+    // A dev publish would run unheld, so the setting doesn't reach this one.
+    setReqContext(
+      asKey(
+        signIn([{ actions: ["recommended"], environments: ["production"] }]),
+        settings,
+      ),
+    );
+    expect((await publish()).status).toBe(422);
+
+    const confirming = signIn([{ actions: ["recommended"] }]);
+    await mongoose.connection.collection("oauthgrants").insertOne({
+      id: "oag_mcp",
+      organization: ORG_ID,
+      clientId: "oac_mcp",
+      userId: "u_engineer",
+      permissions: { confirmRules: confirming.confirmRules },
+      revoked: false,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    setReqContext(asKey(confirming, settings));
+    const held = await publish();
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toContainEqual({
+      action: "override.restBypassesReviews",
+      environments: ["production"],
+    });
+    expect(await featureVersion()).toBe(1);
+
+    const member = asUser("u_engineer");
+    member.org = asKey(confirming, settings).org;
+    expect(
+      await decideConfirmation(member, held.body.confirmation.id, "confirm"),
+    ).toMatchObject({ status: "completed", response: { status: 200 } });
+    expect(await featureVersion()).toBe(2);
+  });
+
   it("holds a bandit update by what it changes, and a draft's as draft work", async () => {
     await seed("production");
     await insertBandit("cb_live", "running");
