@@ -483,6 +483,56 @@ describe("allowTargeting on the projects REST API", () => {
   });
 });
 
+describe("defaultVisibleFeatureEnvironments on the projects REST API", () => {
+  it.each([
+    [
+      "too many environment IDs",
+      Array.from({ length: 101 }, (_, i) => `env-${i}`),
+    ],
+    ["an overly long environment ID", ["e".repeat(129)]],
+  ])("rejects %s on create and update", async (_, environmentIds) => {
+    as("u_admin");
+
+    const create = await api.post("/api/v1/projects", {
+      name: "Oversized environment defaults",
+      defaultVisibleFeatureEnvironments: environmentIds,
+    });
+    expect(create.status).toBe(400);
+
+    const update = await api.put(`/api/v1/projects/${prjA}`, {
+      defaultVisibleFeatureEnvironments: environmentIds,
+    });
+    expect(update.status).toBe(400);
+  });
+
+  it("preserves the display preference across unrelated edits and allows clearing it", async () => {
+    as("u_admin");
+    const created = await api.post("/api/v1/projects", {
+      name: "Environment defaults",
+      defaultVisibleFeatureEnvironments: ["production"],
+    });
+    expect(created.status).toBe(200);
+    const { id } = created.body.project;
+
+    const renamed = await api.put(`/api/v1/projects/${id}`, {
+      name: "Environment defaults renamed",
+    });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.project.defaultVisibleFeatureEnvironments).toEqual([
+      "production",
+    ]);
+
+    const cleared = await api.put(`/api/v1/projects/${id}`, {
+      defaultVisibleFeatureEnvironments: [],
+    });
+    expect(cleared.status).toBe(200);
+
+    const reloaded = await api.get(`/api/v1/projects/${id}`);
+    expect(reloaded.status).toBe(200);
+    expect(reloaded.body.project.defaultVisibleFeatureEnvironments).toEqual([]);
+  });
+});
+
 describe("undoing a review", () => {
   it("is refused for a reviewer whose project the flag does not reach, even when the coarse gate admits them", async () => {
     const id = await seedFeature();
