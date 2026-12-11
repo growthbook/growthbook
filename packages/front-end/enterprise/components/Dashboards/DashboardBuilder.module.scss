@@ -1,3 +1,5 @@
+$panel-width: 380px;
+
 .messages {
   flex: 1;
   min-height: 0;
@@ -8,6 +10,35 @@
   background: var(--color-panel-solid);
   border: 1px solid var(--slate-a4);
   border-radius: var(--radius-3);
+}
+
+.changeRow {
+  border-top: 1px solid var(--slate-a4);
+}
+
+.added,
+.edited,
+.removed {
+  flex-shrink: 0;
+}
+
+.added {
+  color: var(--green-11);
+}
+
+.edited {
+  color: var(--blue-11);
+}
+
+.removed {
+  color: var(--red-11);
+}
+
+// A block the draft removed: a dashed row where it can be put back.
+.removedRow {
+  border: 1px dashed var(--red-a7);
+  border-radius: var(--radius-4);
+  background: var(--red-a2);
 }
 
 .pulse {
@@ -87,4 +118,82 @@
   flex-grow: 1;
   height: 1px;
   background: var(--slate-a5);
+}
+
+.historyPanel {
+  position: fixed;
+  top: var(--page-top-offset);
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: $panel-width;
+  border-left: 1px solid var(--slate-a5);
+  background: var(--color-panel-solid);
+}
+
+:global(.pagecontents).withHistory {
+  padding-right: $panel-width;
+}
+
+.draftCard {
+  border: 1px solid var(--violet-a7);
+  border-radius: var(--radius-3);
+  background: var(--violet-a2);
+}
+
+.emptyHint {
+  border: 1px dashed var(--slate-a6);
+  border-radius: var(--radius-3);
+  text-align: center;
+}
+
+.pillButton {
+  all: unset;
+  display: inline-flex;
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: var(--radius-full);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 1px;
+  }
+}
+
+.previewCard {
+  border: 1px solid var(--amber-a8);
+  border-radius: var(--radius-3);
+  background: var(--amber-a2);
+}
+
+.draftBar {
+  border: 1px solid var(--violet-a5);
+  border-radius: var(--radius-3);
+  background: var(--violet-a2);
+}
+
+.draftBarIcon {
+  flex-shrink: 0;
+  color: var(--violet-11);
+}
+
+.mutedIcon {
+  flex-shrink: 0;
+  color: var(--color-text-low);
+}
+
+// A pencil kept in place but unseen until its text is hovered or focused, so showing it moves nothing.
+.revealOnHover {
+  opacity: 0;
+}
+
+// A title set on lines as tall as the buttons beside it, which center on its first line.
+.firstLine :global(.rt-Text),
+.firstLine :global(.rt-Heading) {
+  line-height: var(--space-6);
+}
+
+.hoverReveal:hover .revealOnHover,
+.hoverReveal:focus-within .revealOnHover {
+  opacity: 1;
 }
