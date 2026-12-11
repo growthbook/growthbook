@@ -169,6 +169,20 @@ describe("deriving dimension settings", () => {
     ]);
   });
 
+  it("lists them in column order, as a save stores them", () => {
+    const reordered = makeQuery("reordered", [["a", 2]], {
+      dimensions: ["b", "a"],
+      dimensionMetadata: [
+        { dimension: "a", specifiedSlices: ["a0"] },
+        { dimension: "b", specifiedSlices: ["b0"] },
+      ],
+    });
+    expect(derivePostStratificationDimensions(reordered)).toEqual([
+      "exp:b",
+      "exp:a",
+    ]);
+  });
+
   it("turns pre-compute on when a column fits in at least one query", () => {
     expect(deriveExposureDimensionSettings([tight])).toEqual([
       { dimension: "exp:a", precompute: true },

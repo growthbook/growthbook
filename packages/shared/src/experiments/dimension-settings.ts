@@ -124,8 +124,12 @@ function getDimensionsWithSlicesUnderBudget(
 export function derivePostStratificationDimensions(
   exposureQuery: ExposureQuery,
 ): string[] {
-  return getDimensionsWithSlicesUnderBudget(exposureQuery).map((d) =>
-    getExperimentDimensionKey(d.id),
+  // In the order a save stores them, so an unchanged query reads as unchanged
+  return orderByExposureQueryColumns(
+    exposureQuery,
+    getDimensionsWithSlicesUnderBudget(exposureQuery).map((d) =>
+      getExperimentDimensionKey(d.id),
+    ),
   );
 }
 
