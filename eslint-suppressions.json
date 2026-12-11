@@ -47,11 +47,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Archetype/AssignmentTester.tsx": {
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Archetype/AttributeForm.tsx": {
     "no-restricted-syntax": {
       "count": 5
