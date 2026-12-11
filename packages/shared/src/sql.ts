@@ -137,28 +137,19 @@ export function quoteColumnIdentifier(
   return quoteIdentifier(folded, dialect.identifierQuote);
 }
 
-// Writes a caller-supplied database, schema or table name as one quoted segment
-// of a table path. Quoting is exact-match, so the name must be spelled the way
-// the warehouse stores it, as the information schema reports it.
+// Use the exact spelling from the warehouse. BigQuery wraps the whole path
+// in backticks, so its segments only need validation.
 export function quoteTablePathName(
   name: string,
   dialect: Pick<SqlDialect, "identifierQuote" | "unquotableIdentifierChars">,
+  pathQuote: string | null = null,
 ): string {
-  assertQuotableIdentifier(name, dialect.unquotableIdentifierChars);
-  return quoteIdentifier(name, dialect.identifierQuote);
-}
-
-// Throws for a name that quoting cannot make safe: one with a control
-// character, or with one of the engine's `unquotableIdentifierChars`.
-export function assertQuotableIdentifier(
-  name: string,
-  unquotable?: RegExp,
-): void {
-  if (/\p{Cc}/u.test(name) || unquotable?.test(name)) {
+  if (/\p{Cc}/u.test(name) || dialect.unquotableIdentifierChars?.test(name)) {
     throw new Error(
       "A table, schema, or database name contains a character that cannot be used in a query.",
     );
   }
+  return pathQuote ? name : quoteIdentifier(name, dialect.identifierQuote);
 }
 
 export const SQL_ROW_LIMIT = 1000;

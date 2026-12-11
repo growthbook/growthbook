@@ -25,48 +25,28 @@ type MockBigQueryJob = {
   getMetadata: jest.Mock;
 };
 
-describe("BigQuery column previews", () => {
-  const createQueryJob = jest.fn();
-  function preview(columns: string[]) {
-    const context = {
-      permissions: { canRunSqlExplorerQueries: () => true },
-      models: { queryLogs: { create: jest.fn() } },
-    } as unknown as ReqContext;
-    return previewWarehouseColumnValues(
-      context,
-      { type: "bigquery", settings: {} } as DataSourceInterface,
-      {
-        databaseName: "project",
-        tableSchema: "analytics",
-        tableName: "events_*",
-        columns,
-        limit: 5,
-      },
-    );
-  }
-
-  beforeEach(() => {
-    createQueryJob.mockReset().mockResolvedValue([
-      {
-        getQueryResults: async () => [[]],
-        getMetadata: async () => [{}],
-      },
-    ]);
-    jest.mocked(createBigQueryClient).mockReturnValue({
-      createQueryJob,
-    } as unknown as BigQueryClient);
-  });
-
-  it.each(["bad`name", "bad\\name"])(
-    "rejects column %j before submitting the preview",
-    async (name) => {
-      await expect(preview(["Order Total", name])).rejects.toThrow(
-        /column name/i,
-      );
-      expect(createQueryJob).not.toHaveBeenCalled();
-    },
-  );
-});
+it.each(["bad`name", "bad\\name"])(
+  "rejects column %j before creating a BigQuery client",
+  async (name) => {
+    jest.mocked(createBigQueryClient).mockClear();
+    await expect(
+      previewWarehouseColumnValues(
+        {
+          permissions: { canRunSqlExplorerQueries: () => true },
+        } as unknown as ReqContext,
+        { type: "bigquery", settings: {} } as DataSourceInterface,
+        {
+          databaseName: "project",
+          tableSchema: "analytics",
+          tableName: "events_*",
+          columns: ["Order Total", name],
+          limit: 5,
+        },
+      ),
+    ).rejects.toThrow(/column name/i);
+    expect(createBigQueryClient).not.toHaveBeenCalled();
+  },
+);
 
 describe("BigQuery reservation job config", () => {
   let integration: BigQuery;

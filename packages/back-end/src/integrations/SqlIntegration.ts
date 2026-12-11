@@ -33,7 +33,6 @@ import {
   ensureLimit,
   format,
   isMultiStatementSQL,
-  assertQuotableIdentifier,
   quoteTablePathName,
   SQL_ROW_LIMIT,
   getSqlStringRules,
@@ -1364,15 +1363,22 @@ export default abstract class SqlIntegration
   }
 
   generateTablePath(
-    tableName: string,
+    tableNameOrPath: string,
     schema?: string,
     database?: string,
-    queryRequiresSchema?: boolean,
+    queryRequiresSchema = false,
+    mode: "raw" | "preview" | "metadata" = "raw",
   ) {
+    const dialect = mode === "raw" ? null : this.getSqlDialect();
+    const renderName = (name: string) =>
+      dialect
+        ? quoteTablePathName(name, dialect, this.escapePathCharacter)
+        : name;
+
     let path = "";
     // Add database if required
     if (this.requiresDatabase) {
-      database = database || this.getDefaultDatabase();
+      database = database ? renderName(database) : this.getDefaultDatabase();
       if (!database) {
         throw new MissingDatasourceParamsError(
           "No database provided. Please edit the connection settings and try again.",
@@ -1388,48 +1394,34 @@ export default abstract class SqlIntegration
           "No schema provided. Please edit the connection settings and try again.",
         );
       }
-      path += schema + ".";
+      path += renderName(schema) + ".";
     }
 
-    // Add table name
-    path += tableName;
+    path += mode === "preview" ? renderName(tableNameOrPath) : tableNameOrPath;
     return this.escapePathCharacter
       ? `${this.escapePathCharacter}${path}${this.escapePathCharacter}`
       : path;
   }
 
-  // generateTablePath splices names in as given, so caller-supplied names must
-  // pass through here first. Only the names the path will hold are quoted, and
-  // an absent one stays absent so the path can fall back to a default. Where
-  // the whole path is quoted as one (BigQuery), a name only has to be safe
-  // inside those quotes.
-  quoteTablePathNames<T extends string | null>(
-    tableName: T,
-    schema: string,
-    database: string,
-    queryRequiresSchema?: boolean,
-  ): [T, string, string] {
-    const dialect = this.getSqlDialect();
-    const quote = <N extends string | null>(name: N, inPath: boolean): N => {
-      if (!name || !inPath) return name;
-      if (this.escapePathCharacter) {
-        assertQuotableIdentifier(name, dialect.unquotableIdentifierChars);
-        return name;
-      }
-      return quoteTablePathName(name, dialect) as N;
-    };
-    return [
-      quote(tableName, true),
-      quote(schema, this.requiresSchema || !!queryRequiresSchema),
-      quote(database, this.requiresDatabase),
-    ];
+  getPreviewTablePath(tableName: string, schema: string, database: string) {
+    return this.generateTablePath(
+      tableName,
+      schema,
+      database,
+      !!schema,
+      "preview",
+    );
   }
+
+  protected informationSchemaTablePath = "information_schema.columns";
 
   getInformationSchemaTable(schema?: string, database?: string): string {
     return this.generateTablePath(
-      "information_schema.columns",
+      this.informationSchemaTablePath,
       schema,
       database,
+      false,
+      "metadata",
     );
   }
 
@@ -1476,11 +1468,6 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
-    const [, pathSchema, pathDatabase] = this.quoteTablePathNames(
-      null,
-      tableSchema,
-      databaseName,
-    );
     const { escapeStringLiteral } = this.getSqlDialect();
     const names = [tableName, tableSchema, databaseName];
     const bindNames = this.datasource.type === "postgres";
@@ -1497,7 +1484,7 @@ export default abstract class SqlIntegration
         : ""
     }
   FROM
-    ${this.getInformationSchemaTable(pathSchema, pathDatabase)}
+    ${this.getInformationSchemaTable(tableSchema, databaseName)}
   WHERE
     table_name = ${table}
     AND table_schema = ${schema}

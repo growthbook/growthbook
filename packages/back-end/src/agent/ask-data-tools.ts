@@ -6,7 +6,6 @@ import { quoteIdentifier } from "shared/sql";
 import type { ReqContext } from "back-end/types/request";
 import { createCompletedQuery } from "back-end/src/models/QueryModel";
 import {
-  getIntegrationIdentifierQuote,
   getIntegrationSqlDialect,
   getSourceIntegrationObject,
   runFreeFormQuery,
@@ -220,12 +219,11 @@ export async function previewWarehouseColumnValues(
   },
 ): Promise<unknown> {
   const integration = getSourceIntegrationObject(ctx, datasource);
-  if (!integration.generateTablePath || !integration.quoteTablePathNames) {
+  const dialect = getIntegrationSqlDialect(integration);
+  if (!dialect || !integration.getPreviewTablePath) {
     throw new Error("This Data Source does not support column previews.");
   }
-  const q = getIntegrationIdentifierQuote(integration);
-  const unquotable =
-    getIntegrationSqlDialect(integration)?.unquotableIdentifierChars;
+  const { identifierQuote: q, unquotableIdentifierChars: unquotable } = dialect;
   if (unquotable && input.columns.some((name) => unquotable.test(name))) {
     throw new Error(
       `Column names cannot contain ${unquotable.test(q) ? `${q}, ` : ""}a backslash, or a control character.`,
@@ -233,17 +231,10 @@ export async function previewWarehouseColumnValues(
   }
   const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
-  // A named schema is always part of the path. Without one, the table is read
-  // from the connection's default schema on engines that allow it.
-  const hasSchema = input.tableSchema !== "";
-  const tablePath = integration.generateTablePath(
-    ...integration.quoteTablePathNames(
-      input.tableName,
-      input.tableSchema,
-      input.databaseName,
-      hasSchema,
-    ),
-    hasSchema,
+  const tablePath = integration.getPreviewTablePath(
+    input.tableName,
+    input.tableSchema,
+    input.databaseName,
   );
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;
@@ -291,7 +282,7 @@ async function buildTableSchemaResult(
   }> = [];
 
   for (const t of input.tables) {
-    const key = `${t.databaseName}.${t.tableSchema}.${t.tableName}`;
+    const key = JSON.stringify([t.databaseName, t.tableSchema, t.tableName]);
     let data = cache.get(key);
     if (!data) {
       data = await integration.getTableData!(

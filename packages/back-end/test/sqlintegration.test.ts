@@ -7,7 +7,7 @@ import {
   MetricCappingSettings,
   RowFilter,
 } from "shared/types/fact-table";
-import { ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { Dimension, UserDimension } from "shared/types/integrations";
 import { SegmentInterface } from "shared/types/segment";
@@ -44,6 +44,7 @@ import { getFeatureEvalDiagnosticsQuery } from "back-end/src/integrations/sql/qu
 import { getExperimentExposuresQuery } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
 import { factMetricFactory } from "./factories/FactMetric.factory";
 import { factTableFactory } from "./factories/FactTable.factory";
+import { createMockContext } from "./queryRunners/queryMocks";
 
 describe("bigquery integration", () => {
   it("builds the correct aggregate metric column", () => {
@@ -3610,10 +3611,23 @@ describe("getInformationSchemaColumns", () => {
   });
 });
 
+function warehouse(type: DataSourceInterface["type"]): DataSourceInterface {
+  return {
+    type,
+    id: "test-ds",
+    organization: "test-org",
+    name: "Warehouse",
+    description: "",
+    dateCreated: null,
+    dateUpdated: null,
+    params: "",
+    settings: {},
+  };
+}
+
 describe("getTableData", () => {
   function setup() {
-    // @ts-expect-error -- context not needed for test
-    const sf = new Snowflake("", { type: "snowflake", settings: {} });
+    const sf = new Snowflake(createMockContext(), warehouse("snowflake"));
     const runQuery = jest.spyOn(sf, "runQuery").mockResolvedValue({ rows: [] });
     return { sf, runQuery };
   }
@@ -3641,46 +3655,52 @@ describe("getTableData", () => {
   });
 });
 
-describe("quoteTablePathNames", () => {
-  // @ts-expect-error -- context not needed for test
-  const bq = new BigQuery("", { type: "bigquery", settings: {} });
-  // @ts-expect-error -- context not needed for test
-  const sf = new Snowflake("", { type: "snowflake", settings: {} });
+describe("getPreviewTablePath", () => {
+  class SnowflakeWithDefault extends Snowflake {
+    getDefaultDatabase() {
+      return "DEFAULT_DB";
+    }
+  }
+  const bq = new BigQuery(createMockContext(), warehouse("bigquery"));
+  const sf = new SnowflakeWithDefault(
+    createMockContext(),
+    warehouse("snowflake"),
+  );
 
   it("leaves BigQuery names as they are, for the path's own backticks", () => {
-    const names = ["events_*", "analytics_123", "example.com:my-project"];
-    expect(bq.quoteTablePathNames(names[0], names[1], names[2])).toEqual(names);
+    expect(
+      bq.getPreviewTablePath(
+        "events_*",
+        "analytics_123",
+        "example.com:my-project",
+      ),
+    ).toBe("`example.com:my-project.analytics_123.events_*`");
   });
 
   it("rejects a BigQuery name that would close the backtick-quoted path", () => {
     expect(() =>
-      bq.quoteTablePathNames("events` UNION ALL SELECT 1 --", "ds", "p"),
+      bq.getPreviewTablePath("events` UNION ALL SELECT 1 --", "ds", "p"),
     ).toThrow();
-    expect(() => bq.quoteTablePathNames("events\\", "ds", "p")).toThrow();
+    expect(() => bq.getPreviewTablePath("events\\", "ds", "p")).toThrow();
   });
 
-  it("quotes only the names the path will hold", () => {
-    expect(sf.quoteTablePathNames("Order Events", "PUBLIC", "DB")).toEqual([
-      '"Order Events"',
-      "PUBLIC",
-      '"DB"',
-    ]);
-    expect(sf.quoteTablePathNames("t", "PUBLIC", "DB", true)[1]).toBe(
-      '"PUBLIC"',
+  it("quotes the table as one name with or without a schema", () => {
+    expect(sf.getPreviewTablePath("Order Events", "", "DB")).toBe(
+      '"DB"."Order Events"',
+    );
+    expect(sf.getPreviewTablePath("Order.Events", "PUBLIC", "DB")).toBe(
+      '"DB"."PUBLIC"."Order.Events"',
     );
   });
 
   it("does not reject a name the path leaves out", () => {
-    // @ts-expect-error -- context not needed for test
-    const ch = new ClickHouse("", { type: "clickhouse", settings: {} });
-    expect(ch.quoteTablePathNames(null, "a\\b", "a\\b")).toEqual([
-      null,
-      "a\\b",
-      "a\\b",
-    ]);
+    const ch = new ClickHouse(createMockContext(), warehouse("clickhouse"));
+    expect(ch.getInformationSchemaTable("a\\b", "a\\b")).toBe(
+      "information_schema.columns",
+    );
   });
 
-  it("keeps an absent database absent, so the path can fall back to the default", () => {
-    expect(sf.quoteTablePathNames("t", "", "")).toEqual(['"t"', "", ""]);
+  it("uses the connection default when the database is absent", () => {
+    expect(sf.getPreviewTablePath("t", "", "")).toBe('DEFAULT_DB."t"');
   });
 });

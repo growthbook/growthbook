@@ -6,12 +6,16 @@ import path from "path";
 import { createClient } from "@clickhouse/client";
 import type { DataSourceInterface } from "shared/types/datasource";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
-import { previewWarehouseColumnValues } from "back-end/src/agent/ask-data-tools";
+import {
+  getWarehouseTableSchema,
+  previewWarehouseColumnValues,
+} from "back-end/src/agent/ask-data-tools";
 import type { ReqContext } from "back-end/types/request";
 import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
 } from "back-end/src/integrations/ClickHouse";
+import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
 
 jest.mock("@clickhouse/client", () => {
   const actual = jest.requireActual("@clickhouse/client");
@@ -44,86 +48,104 @@ const CA = "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----";
 const CERT = "-----BEGIN CERTIFICATE-----\ncert\n-----END CERTIFICATE-----";
 const KEY = "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----";
 
-describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
-  "%s column previews",
-  (type) => {
-    it.each([
-      [
-        "in the schema that was asked for",
-        "public",
-        "events",
-        /FROM\s+"public"\."events"\s/,
-      ],
-      [
-        "in the default schema when none is given",
-        "",
-        "events",
-        /FROM\s+"events"\s/,
-      ],
-      [
-        "under a name that is not a single identifier",
-        "public",
-        'raw."events"',
-        /FROM\s+"public"\."raw\.""events"""\s/,
-      ],
-    ])("previews the table %s", async (_, tableSchema, tableName, from) => {
-      const query = jest
-        .fn()
-        .mockResolvedValue({ json: async () => ({ data: [], meta: [] }) });
-      mockCreateClient.mockReturnValue({
-        query,
-        close: jest.fn(),
-      } as unknown as ReturnType<typeof createClient>);
-      await expect(
-        previewWarehouseColumnValues(
-          {
-            permissions: { canRunSqlExplorerQueries: () => true },
-            models: { queryLogs: { create: jest.fn() } },
-          } as unknown as ReqContext,
-          { type, settings: {} } as DataSourceInterface,
+describe("ClickHouse warehouse names", () => {
+  const ctx = {
+    org: { id: "org_test" },
+    permissions: { canRunSqlExplorerQueries: () => true },
+    models: { queryLogs: { create: jest.fn() } },
+  } as unknown as ReqContext;
+  const datasource = {
+    id: "ds_test",
+    type: "clickhouse",
+    settings: {},
+  } as DataSourceInterface;
+  const query = jest.fn();
+  beforeEach(() => {
+    query
+      .mockReset()
+      .mockResolvedValue({ json: async () => ({ data: [], meta: [] }) });
+    mockCreateClient.mockClear().mockReturnValue({
+      query,
+      close: jest.fn(),
+    } as unknown as ReturnType<typeof createClient>);
+  });
+
+  describe("schema lookup", () => {
+    beforeAll(connectTestMongo);
+    afterAll(disconnectTestMongo);
+
+    it("keeps dotted names distinct and reuses exact matches", async () => {
+      for (const column_name of ["country", "region"]) {
+        query.mockResolvedValueOnce({
+          json: async () => ({ data: [{ column_name, data_type: "String" }] }),
+        });
+      }
+      const table = (tableSchema: string, tableName: string) => ({
+        databaseName: "db",
+        tableSchema,
+        tableName,
+      });
+      const first = table("sales.eu", "events");
+      const result = await getWarehouseTableSchema(ctx, datasource, {
+        tables: [first, table("sales", "eu.events"), first],
+      });
+      expect(result).toMatchObject({
+        tables: [
+          { columns: [{ name: "country" }] },
+          { columns: [{ name: "region" }] },
+          { columns: [{ name: "country" }] },
+        ],
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe.each(["clickhouse", "growthbook_clickhouse"] as const)(
+    "%s previews",
+    (type) => {
+      function preview(
+        tableSchema: string,
+        tableName: string,
+        columns: string[],
+      ) {
+        return previewWarehouseColumnValues(
+          ctx,
+          { ...datasource, type },
           {
             databaseName: "analytics",
             tableSchema,
             tableName,
-            columns: ['Order"Total'],
+            columns,
             limit: 5,
           },
-        ),
-      ).resolves.toMatchObject({ status: "success" });
-      expect(query).toHaveBeenCalledWith(
-        expect.objectContaining({ query: expect.stringMatching(from) }),
-      );
-      expect(query).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.stringContaining('"Order""Total"'),
-        }),
-      );
-    });
+        );
+      }
 
-    it.each(["bad\\name", "bad\nname"])(
-      "rejects column %j before contacting the warehouse",
-      async (name) => {
-        mockCreateClient.mockClear();
+      it.each([
+        ["public", "events", /FROM\s+"public"\."events"\s/],
+        ["", "events", /FROM\s+"events"\s/],
+        ["public", 'raw."events"', /FROM\s+"public"\."raw\.""events"""\s/],
+      ])("quotes schema %j and table %j", async (schema, table, from) => {
         await expect(
-          previewWarehouseColumnValues(
-            {
-              permissions: { canRunSqlExplorerQueries: () => true },
-            } as unknown as ReqContext,
-            { type, settings: {} } as DataSourceInterface,
-            {
-              databaseName: "analytics",
-              tableSchema: "public",
-              tableName: "events",
-              columns: ["Order Total", name],
-              limit: 5,
-            },
-          ),
-        ).rejects.toThrow(/column names cannot contain/i);
-        expect(mockCreateClient).not.toHaveBeenCalled();
-      },
-    );
-  },
-);
+          preview(schema, table, ['Order"Total']),
+        ).resolves.toMatchObject({ status: "success" });
+        const sql = query.mock.calls[0][0].query;
+        expect(sql).toMatch(from);
+        expect(sql).toContain('"Order""Total"');
+      });
+
+      it.each(["bad\\name", "bad\nname"])(
+        "rejects column %j before contacting the warehouse",
+        async (name) => {
+          await expect(
+            preview("public", "events", ["Order Total", name]),
+          ).rejects.toThrow(/column names cannot contain/i);
+          expect(mockCreateClient).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
+});
 
 describe("getClickHouseTLSOptions", () => {
   it("returns nothing when SSL is off, even if certs are set", async () => {
