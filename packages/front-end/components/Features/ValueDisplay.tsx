@@ -422,17 +422,23 @@ export function ArchetypeValueDisplay({
   // The default-value line ends the log; it isn't a numbered rule.
   const endsWithDefault = result?.result?.source === "defaultValue";
   const details = (
-    <Flex direction="column" gap="3">
+    <Flex direction="column" gap="2">
       {!result.enabled ? (
-        <Text color="text-mid">Feature disabled for this environment</Text>
-      ) : (
-        <Text size={showDetails ? "sm" : "md"}>
-          <Text color="text-mid">Matched rule:</Text>{" "}
-          <Text weight="medium">{matchedRuleName || "None"}</Text>
+        <Text size="sm" color="text-mid">
+          Feature disabled for this environment
         </Text>
+      ) : (
+        <Box>
+          <Text as="div" size="sm" color="text-mid">
+            Matched rule
+          </Text>
+          <Text as="div" size="sm" weight="medium">
+            {matchedRuleName || "None"}
+          </Text>
+        </Box>
       )}
       {debugLog.length > 0 && (
-        <Flex direction="column" gap="2">
+        <Flex direction="column" gap="1">
           {debugLog.map((log, i) => {
             const numbered = !(endsWithDefault && i === debugLog.length - 1);
             return (
@@ -462,7 +468,7 @@ export function ArchetypeValueDisplay({
       ) : (
         <Text color="text-low">disabled</Text>
       )}
-      {brief && (
+      {brief && !showDetails && (
         <div>
           <Text size="sm" color="text-mid">
             {brief}
@@ -470,7 +476,9 @@ export function ArchetypeValueDisplay({
         </div>
       )}
       {showDetails ? (
-        <Box mt="2">{details}</Box>
+        <Box mt="2" pt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
+          {details}
+        </Box>
       ) : (
         <div className={styles.revealOnCellHover}>
           <Popover

@@ -10,6 +10,7 @@ import Field from "@/components/Forms/Field";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { CollapseTrigger } from "@/ui/Collapse";
 import Button from "@/ui/Button";
+import Text from "@/ui/Text";
 import SectionFrame from "@/components/SectionFrame";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
@@ -299,6 +300,15 @@ export default function AttributeForm({
   };
 
   const open = collapsible ? collapsible.open : true;
+  const setNames = Object.entries(attributeValues)
+    .filter(
+      ([, v]) =>
+        v !== "" &&
+        v !== null &&
+        v !== undefined &&
+        !(Array.isArray(v) && v.length === 0),
+    )
+    .map(([k]) => k);
 
   const body = (
     <>
@@ -355,7 +365,9 @@ export default function AttributeForm({
             onOpenChange={collapsible.setOpen}
             caret="start"
           >
-            {title}
+            <Text size="md" weight="medium">
+              {open ? title : "Edit attributes"}
+            </Text>
           </CollapseTrigger>
         ) : (
           title
@@ -392,6 +404,15 @@ export default function AttributeForm({
         ) : undefined
       }
       collapsed={!open}
+      description={
+        open
+          ? undefined
+          : setNames.length
+            ? `Testing ${setNames.slice(0, 4).join(", ")}${
+                setNames.length > 4 ? ` and ${setNames.length - 4} more` : ""
+              }`
+            : "No attributes set yet, so these results are for an anonymous user"
+      }
     >
       {body}
     </SectionFrame>
