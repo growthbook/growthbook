@@ -300,7 +300,9 @@ export default function AttributeForm({
   };
 
   const open = collapsible ? collapsible.open : true;
-  const setNames = Object.entries(attributeValues)
+  // Values too, so a switch left off reads as "false" rather than as a
+  // field someone picked.
+  const setValues = Object.entries(attributeValues)
     .filter(
       ([, v]) =>
         v !== "" &&
@@ -308,7 +310,10 @@ export default function AttributeForm({
         v !== undefined &&
         !(Array.isArray(v) && v.length === 0),
     )
-    .map(([k]) => k);
+    .map(([k, v]) => {
+      const shown = JSON.stringify(v);
+      return `${k} = ${shown.length > 24 ? shown.slice(0, 23) + "…" : shown}`;
+    });
 
   const body = (
     <>
@@ -407,9 +412,9 @@ export default function AttributeForm({
       description={
         open
           ? undefined
-          : setNames.length
-            ? `Testing ${setNames.slice(0, 4).join(", ")}${
-                setNames.length > 4 ? ` and ${setNames.length - 4} more` : ""
+          : setValues.length
+            ? `${setValues.slice(0, 4).join(", ")}${
+                setValues.length > 4 ? `, and ${setValues.length - 4} more` : ""
               }`
             : "No attributes set yet, so these results are for an anonymous user"
       }
