@@ -19,7 +19,7 @@ import {
   ArchivedLabel,
   getArchivedFactMetricReason,
   OptionWithUsage,
-} from "@/components/Experiment/MetricsSelector";
+} from "@/components/Experiment/MetricOptionLabel";
 import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
 
 export type MetricOption = {

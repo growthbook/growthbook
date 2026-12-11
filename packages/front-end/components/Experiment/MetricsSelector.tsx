@@ -15,12 +15,8 @@ import {
   isMetricJoinable,
   quantileMetricType,
 } from "shared/experiments";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
-import {
-  FactMetricInterface,
-  FactMetricType,
-  FactTableDefinition,
-} from "shared/types/fact-table";
+import { Flex } from "@radix-ui/themes";
+import { FactMetricType } from "shared/types/fact-table";
 import { PiInfo, PiTag } from "react-icons/pi";
 import { MetricOverride } from "shared/validators";
 import Text from "@/ui/Text";
@@ -41,12 +37,16 @@ import {
   METRIC_OVERRIDE_BORDER_COLOR,
 } from "@/services/metricOverrides";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import UITooltip from "@/ui/Tooltip";
 import MetricName from "@/components/Metrics/MetricName";
+import {
+  ARCHIVED_METRIC_REASON,
+  ArchivedLabel,
+  getArchivedFactMetricReason,
+  OptionWithUsage,
+} from "@/components/Experiment/MetricOptionLabel";
 import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
 import { useUser } from "@/services/UserContext";
 import { compareMetricOptions, useMetricUsage } from "@/services/metrics";
-import { pluralize } from "@/services/factTableColumns";
 import MetricGroupInlineForm from "@/enterprise/components/MetricGroupInlineForm";
 import Link from "@/ui/Link";
 import FieldIndicator from "@/ui/FieldIndicator";
@@ -106,89 +106,6 @@ function MetricTagPicker({
           </DropdownMenuItem>
         ))}
     </DropdownMenu>
-  );
-}
-
-export const ARCHIVED_METRIC_REASON = "This metric is archived.";
-
-export function getArchivedFactMetricReason(
-  metric: FactMetricInterface,
-  getFactTableById: (id: string) => FactTableDefinition | null,
-): string {
-  const archivedFactTable = metric.archived
-    ? null
-    : getFactMetricFactTableIds(metric)
-        .map((id) => getFactTableById(id))
-        .find((ft) => ft?.archived);
-  return archivedFactTable
-    ? `The fact table "${archivedFactTable.name}" is archived.`
-    : ARCHIVED_METRIC_REASON;
-}
-
-// A menu option with the muted count of experiments that use it, when used.
-export function OptionWithUsage({
-  usageCount,
-  children,
-}: {
-  usageCount?: number;
-  children: ReactNode;
-}) {
-  if (!usageCount) return <>{children}</>;
-  return (
-    <Flex align="center" justify="between" gap="2" width="100%" minWidth="0">
-      <Box minWidth="0">{children}</Box>
-      <Box flexShrink="0" aria-hidden>
-        <Text size="sm" color="text-low">
-          {usageCount}
-        </Text>
-      </Box>
-      <VisuallyHidden>{pluralize(usageCount, "experiment")}</VisuallyHidden>
-    </Flex>
-  );
-}
-
-// The name truncates before the suffix so "(archived)" is never clipped.
-// `tooltip` is for single selects, which don't render option tooltips.
-export function ArchivedLabel({
-  archived,
-  alignRight,
-  tooltip,
-  children,
-}: {
-  archived?: boolean;
-  alignRight?: boolean;
-  tooltip?: ReactNode;
-  children: ReactNode;
-}) {
-  if (!archived) return <>{children}</>;
-  const label = (
-    <Flex
-      align="center"
-      gap="2"
-      justify={alignRight ? "between" : "start"}
-      width={alignRight ? "100%" : undefined}
-      minWidth="0"
-    >
-      <Box
-        minWidth="0"
-        overflow="hidden"
-        style={{ textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-      >
-        {children}
-      </Box>
-      <Box flexShrink="0">
-        <Text size="sm" color="text-low">
-          (archived)
-        </Text>
-      </Box>
-    </Flex>
-  );
-  return tooltip ? (
-    <UITooltip content={tooltip} side="right">
-      {label}
-    </UITooltip>
-  ) : (
-    label
   );
 }
 
