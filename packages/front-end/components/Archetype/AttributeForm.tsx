@@ -10,6 +10,7 @@ import Field from "@/components/Forms/Field";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { CollapseTrigger } from "@/ui/Collapse";
 import Button from "@/ui/Button";
+import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
 import SectionFrame from "@/components/SectionFrame";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -320,17 +321,24 @@ export default function AttributeForm({
       {headerContent && <Box mb="4">{headerContent}</Box>}
       {activeTab === "simple" ? (
         <div className={styles.attributeBox}>
-          <div className={styles.attrHeader}>
-            <span>Name</span>
-            <span>Value</span>
-          </div>
-          {orderedAttributes.length ? (
-            orderedAttributes.map((attribute, i) =>
-              attributeInput(attribute, i),
-            )
-          ) : (
-            <div className={styles.row}>No attributes defined yet</div>
-          )}
+          <ScrollArea
+            direction="vertical"
+            edgeCue="fade"
+            skipEdges={["top"]}
+            style={{ maxHeight: 320 }}
+          >
+            <div className={styles.attrHeader}>
+              <span>Name</span>
+              <span>Value</span>
+            </div>
+            {orderedAttributes.length ? (
+              orderedAttributes.map((attribute, i) =>
+                attributeInput(attribute, i),
+              )
+            ) : (
+              <div className={styles.row}>No attributes defined yet</div>
+            )}
+          </ScrollArea>
         </div>
       ) : (
         <>

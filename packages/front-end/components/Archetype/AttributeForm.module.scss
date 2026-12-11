@@ -1,7 +1,6 @@
 .attributeBox {
   margin-top: var(--space-3);
-  max-height: 520px;
-  overflow-y: auto;
+  overflow: hidden;
   background-color: var(--color-panel-solid);
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
