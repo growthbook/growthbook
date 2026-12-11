@@ -14,15 +14,15 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
 import { PiX } from "react-icons/pi";
 import { TrackingEventModalProps } from "@/ui/Modal";
-import { focusFirstField } from "@/ui/Modal/Patterns/ModalStandard";
-import { useDialogTracking } from "@/ui/Modal/internal/useDialogTracking";
+import { focusFirstField } from "@/ui/Modal/internal/ModalBase";
+import { useDialogTracking } from "@/ui/internal/useDialogTracking";
 import { Size as SharedSize } from "@/ui/sizes";
 import styles from "./Drawer.module.scss";
 
@@ -55,6 +55,7 @@ function getDrawerSize(side: Side, size: Size): string {
 
 // Each rendered description registers its id, so the drawer is described by
 // exactly the descriptions on screen and Radix never points at a missing one.
+// A layout effect, so the link is in place before Radix moves focus in.
 const DescriptionsContext = createContext<{
   add: (id: string) => void;
   remove: (id: string) => void;
@@ -65,7 +66,7 @@ function DescriptionText(
 ) {
   const { add, remove } = useContext(DescriptionsContext);
   const id = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     add(id);
     return () => remove(id);
   }, [add, remove, id]);
