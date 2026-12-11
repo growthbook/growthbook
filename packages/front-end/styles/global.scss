@@ -1376,20 +1376,6 @@ main.main {
       vertical-align: top;
     }
   }
-
-  .dark-theme &.decision-criteria-table {
-    tbody {
-      tr {
-        background-color: #1b2339;
-        td {
-          color: var(--text-color-main);
-        }
-      }
-    }
-    .hover-highlight:hover {
-      background-color: rgba(124, 69, 234, 0.06);
-    }
-  }
 }
 .dark-theme .gbtable {
   thead {
