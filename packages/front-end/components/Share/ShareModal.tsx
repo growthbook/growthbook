@@ -511,7 +511,7 @@ const ShareModal = ({
     <Grid columns={{ initial: "1", md: "280px minmax(0, 1fr)" }} gap="6">
       <Flex direction="column" gap="3">
         <Heading as="h4" size="xs">
-          Experiments to present
+          Experiments to Present
         </Heading>
         {(value.slides?.length ?? 0) > 0 ? (
           <SortableSlideList
@@ -722,9 +722,10 @@ const ShareModal = ({
                     <Button
                       color="red"
                       variant="ghost"
-                      onClick={() =>
-                        form.setValue("customTheme.logoUrl", undefined)
-                      }
+                      onClick={() => {
+                        setSaveError(null);
+                        form.setValue("customTheme.logoUrl", undefined);
+                      }}
                     >
                       Remove
                     </Button>
@@ -739,6 +740,7 @@ const ShareModal = ({
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
+                        setSaveError(null);
                         setLogoUploading(true);
                         try {
                           const { fileURL } = await uploadFile(apiCall, file);
@@ -765,6 +767,9 @@ const ShareModal = ({
                     </Button>
                   </Box>
                 )}
+                {saveError ? (
+                  <HelperText status="error">{saveError}</HelperText>
+                ) : null}
                 <Text size="sm" color="text-low">
                   Shown on the title slide
                 </Text>
@@ -936,16 +941,7 @@ const ShareModal = ({
         {
           id: "options",
           label: "Presentation options",
-          content: (
-            <>
-              {optionsPage}
-              {saveError ? (
-                <Box mt="4">
-                  <HelperText status="error">{saveError}</HelperText>
-                </Box>
-              ) : null}
-            </>
-          ),
+          content: optionsPage,
         },
       ]}
     />

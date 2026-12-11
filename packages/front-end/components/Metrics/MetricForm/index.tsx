@@ -920,7 +920,7 @@ const MetricForm: FC<MetricFormProps> = ({
                             {showSqlResetConfirmationModal && (
                               <ConfirmDialog
                                 title="Reset to the default SQL?"
-                                content="Your SQL and identifier types go back to the default template for this data source and metric type"
+                                content="Your SQL and identifier types go back to the default template for this Data Source and metric type"
                                 yesText="Reset"
                                 color="red"
                                 onConfirm={() => {
