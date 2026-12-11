@@ -1,3 +1,4 @@
+import { isEqual } from "lodash";
 import {
   expandDerivedMetricsInMap,
   getLatestPhaseVariations,
@@ -20,9 +21,10 @@ import { logger } from "back-end/src/util/logger";
  * update does not wait for that pass, so with no breakdown to wait for, the
  * document can come up for completion while the pass is still running.
  *
- * The analyses are computed here and not saved: the pass stores them, and a
- * second writer could store the same analysis twice. Never throws, so the
- * caller always goes on to complete the document.
+ * An analysis the pass has stored is what the results page shows, so the
+ * findings are read from it. One it has not stored is computed here and not
+ * saved: a second writer could store the same analysis twice. Never throws, so
+ * the caller always goes on to complete the document.
  */
 export async function computeMissingDimensionFindingsForExposureDimensions(
   context: ReqContext | ApiReqContext,
@@ -54,23 +56,40 @@ export async function computeMissingDimensionFindingsForExposureDimensions(
       metricGroups: await context.models.metricGroups.getAll(),
     });
 
-    const { results } = await analyzeExperimentResults({
-      queryData: await getQueryMap(context, snapshot.queries),
-      snapshotSettings: snapshot.settings,
-      analysisSettings: dimensionIds.map((dimensionId) => ({
-        ...base.settings,
-        dimensions: [dimensionId],
-      })),
-      variationNames: getLatestPhaseVariations(experiment).map((v) => v.name),
-      metricMap,
+    const settingsFor = (dimensionId: string) => ({
+      ...base.settings,
+      dimensions: [dimensionId],
     });
+    const storedAnalysis = (dimensionId: string) =>
+      snapshot.analyses.find((analysis) =>
+        isEqual(analysis.settings, settingsFor(dimensionId)),
+      );
+    const missing = dimensionIds.filter((id) => !storedAnalysis(id));
+    const computed = missing.length
+      ? (
+          await analyzeExperimentResults({
+            queryData: await getQueryMap(context, snapshot.queries),
+            snapshotSettings: snapshot.settings,
+            analysisSettings: missing.map(settingsFor),
+            variationNames: getLatestPhaseVariations(experiment).map(
+              (v) => v.name,
+            ),
+            metricMap,
+          })
+        ).results
+      : [];
 
-    for (const [i, dimensionId] of dimensionIds.entries()) {
+    for (const dimensionId of dimensionIds) {
+      const stored = storedAnalysis(dimensionId);
+      // Stored without success: the results page has nothing to show for it
+      if (stored && stored.status !== "success") continue;
       await publishDimensionFindingsForExposureDimension({
         context,
         snapshot,
         dimensionId,
-        results: results[i]?.dimensions ?? [],
+        results: stored
+          ? stored.results
+          : (computed[missing.indexOf(dimensionId)]?.dimensions ?? []),
         overall,
         metricMap,
       });

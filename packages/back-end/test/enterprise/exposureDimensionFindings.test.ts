@@ -50,7 +50,21 @@ const value = (name: string): ExperimentReportResultDimension => ({
   variations: [],
 });
 
-function makeSnapshot(status = "success"): ExperimentSnapshotInterface {
+// A dimension analysis as the analysis pass stores it on the snapshot
+const storedAnalysis = (
+  dimensionId: string,
+  results: ExperimentReportResultDimension[],
+  status = "success",
+) => ({
+  status,
+  settings: { ...baseSettings, dimensions: [dimensionId] },
+  results,
+});
+
+function makeSnapshot(
+  status = "success",
+  stored: ReturnType<typeof storedAnalysis>[] = [],
+): ExperimentSnapshotInterface {
   return {
     id: "snp_main",
     experiment: "exp_1",
@@ -59,6 +73,7 @@ function makeSnapshot(status = "success"): ExperimentSnapshotInterface {
     settings: {},
     analyses: [
       { status: "success", settings: baseSettings, results: [value("")] },
+      ...stored,
     ],
   } as unknown as ExperimentSnapshotInterface;
 }
@@ -159,6 +174,66 @@ describe("computeMissingDimensionFindingsForExposureDimensions", () => {
         overall: value(""),
       },
     ]);
+  });
+
+  it("reads the analyses the pass stored and analyzes only the rest", async () => {
+    const { context } = makeContext({
+      "precomputed:country": pending,
+      "precomputed:browser": pending,
+      "precomputed:device": pending,
+    });
+    jest
+      .mocked(findSnapshotById)
+      .mockResolvedValue(
+        makeSnapshot("success", [
+          storedAnalysis("precomputed:country", [value("US")]),
+          storedAnalysis("precomputed:browser", [], "error"),
+        ]),
+      );
+    jest.mocked(analyzeExperimentResults).mockResolvedValue({
+      results: [
+        {
+          unknownVariations: [],
+          multipleExposures: 0,
+          dimensions: [value("Mobile")],
+        },
+      ],
+    });
+
+    await compute(context);
+
+    expect(
+      jest.mocked(analyzeExperimentResults).mock.calls[0][0].analysisSettings,
+    ).toEqual([{ ...baseSettings, dimensions: ["precomputed:device"] }]);
+    expect(
+      jest
+        .mocked(publishDimensionFindingsForExposureDimension)
+        .mock.calls.map(([{ dimensionId, results }]) => ({
+          dimensionId,
+          results,
+        })),
+    ).toEqual([
+      { dimensionId: "precomputed:country", results: [value("US")] },
+      { dimensionId: "precomputed:device", results: [value("Mobile")] },
+    ]);
+  });
+
+  it("analyzes nothing when the pass stored every pending dimension", async () => {
+    const { context } = makeContext({ "precomputed:country": pending });
+    jest
+      .mocked(findSnapshotById)
+      .mockResolvedValue(
+        makeSnapshot("success", [
+          storedAnalysis("precomputed:country", [value("US")]),
+        ]),
+      );
+
+    await compute(context);
+
+    expect(analyzeExperimentResults).not.toHaveBeenCalled();
+    expect(publishDimensionFindingsForExposureDimension).toHaveBeenCalledTimes(
+      1,
+    );
   });
 
   it.each([
