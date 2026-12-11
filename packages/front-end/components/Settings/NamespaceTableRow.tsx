@@ -1,7 +1,6 @@
 import { Namespaces, NamespaceUsage } from "shared/types/organization";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { MouseEventHandler, useMemo, useState } from "react";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { findGaps } from "@/services/features";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import NamespaceUsageGraph from "@/components/Features/NamespaceUsageGraph";
@@ -9,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Badge from "@/ui/Badge";
 import HelperText from "@/ui/HelperText";
@@ -106,7 +106,10 @@ export default function NamespaceTableRow({
 
   return (
     <>
-      <TableRow style={{ cursor: "pointer", opacity: isInactive ? 0.6 : 1 }}>
+      <TableRow
+        align="start"
+        style={{ cursor: "pointer", opacity: isInactive ? 0.6 : 1 }}
+      >
         <TableCell onClick={toggleExpand}>
           <Text color={isInactive ? "text-mid" : undefined}>
             {namespace.label}
@@ -144,15 +147,7 @@ export default function NamespaceTableRow({
         <TableCell>
           <DropdownMenu
             trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="2"
-                highContrast
-              >
-                <BsThreeDotsVertical size={18} />
-              </IconButton>
+              <RowMenuTrigger label={`Actions for ${namespace.label}`} />
             }
             open={menuOpen}
             onOpenChange={setMenuOpen}
