@@ -1,7 +1,11 @@
 import { ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowUpRight, PiDatabase } from "react-icons/pi";
-import { isProjectDefaultDashboard } from "shared/enterprise";
+import {
+  type DashboardInterface,
+  isProjectDefaultDashboard,
+} from "shared/enterprise";
+import type { ProjectInterface } from "shared/types/project";
 import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
@@ -14,7 +18,11 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
-import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
+import {
+  dashboardPickKey,
+  type ResolvedHomeDashboard,
+  resolveHomeDashboard,
+} from "./dashboard";
 import HomeCard, { type Loadable } from "./HomeCard";
 import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
@@ -50,37 +58,27 @@ function PickedDashboard({
     ? (dashboardId: string | null) => setSettingDefault({ dashboardId })
     : null;
 
-  const failed = !!error && !dashboards.length;
-  const settled = !loading && !failed;
-  const resolved = settled
-    ? resolveHomeDashboard({ dashboards, project: currentProject, pickId })
-    : null;
-  const shown = resolved?.dashboard ?? null;
+  const state: Loadable<ResolvedHomeDashboard<DashboardInterface> | null> =
+    loading
+      ? { status: "loading" }
+      : error && !dashboards.length
+        ? { status: "error", retry: () => mutateDashboards() }
+        : {
+            status: "ready",
+            data: resolveHomeDashboard({
+              dashboards,
+              project: currentProject,
+              pickId,
+            }),
+          };
   // The card shows a dashboard that resolves, or a header for Project
   // editors. Until dashboards load, a pick or a Project default stands in for
   // "resolves".
-  const mayShowDashboard = settled
-    ? shown !== null
-    : !!(pickId || currentProject?.defaultDashboardId);
-  if (!mayShowDashboard && !onSetDefault) return null;
-
-  const isProjectDefault =
-    !!shown &&
-    currentProject !== null &&
-    isProjectDefaultDashboard(currentProject, shown);
-  const projectNames = !shown
-    ? []
-    : shown.projects?.length
-      ? shown.projects
-          .map((id) => getProjectById(id)?.name ?? "")
-          .filter(Boolean)
-      : ["All Projects"];
-  const dateRange = shown?.globalControls?.dateRange;
-  const state: Loadable<null> = loading
-    ? { status: "loading" }
-    : failed
-      ? { status: "error", retry: () => mutateDashboards() }
-      : { status: "ready", data: null };
+  const expectsDashboard =
+    state.status === "ready"
+      ? state.data !== null
+      : !!(pickId || currentProject?.defaultDashboardId);
+  if (!expectsDashboard && !onSetDefault) return null;
 
   return (
     <Box className={styles.full}>
@@ -88,73 +86,31 @@ function PickedDashboard({
         title="Dashboard"
         skeletonRows={6}
         state={state}
-        actions={() => (
+        actions={(resolved) => (
           <>
             <DashboardPicker
               dashboards={dashboards}
               project={currentProject}
               projects={projects}
-              selected={shown}
+              selected={resolved?.dashboard ?? null}
               source={resolved?.source ?? null}
               onPick={setPickId}
               onClearPick={() => setPickId(null)}
               onSetDefault={onSetDefault}
             />
-            {projectNames.length ? (
-              <Flex align="center" gap="2" wrap="wrap">
-                {projectNames.map((name) => (
-                  <Badge key={name} label={name} color="gray" radius="full" />
-                ))}
-              </Flex>
-            ) : null}
-            {isProjectDefault && currentProject ? (
-              <Tooltip
-                content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
-              >
-                <Badge
-                  label="Project default"
-                  color="violet"
-                  radius="full"
-                  tabIndex={0}
-                />
-              </Tooltip>
-            ) : null}
-            {dateRange ? (
-              <Text size="sm" color="text-low">
-                {formatExplorationDateRange(dateRange)}
-              </Text>
-            ) : null}
-            {shown ? (
-              <>
-                <Box flexGrow="1" />
-                <Flex align="center" gap="1">
-                  <PiDatabase aria-hidden className={styles.metaIcon} />
-                  <Text size="sm" color="text-low">
-                    Updated{" "}
-                    <Tooltip
-                      content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
-                    >
-                      <span tabIndex={0}>
-                        {ago(shown.lastUpdated ?? shown.dateUpdated)}
-                      </span>
-                    </Tooltip>
-                  </Text>
-                </Flex>
-                <Link href={`/product-analytics/dashboards/${shown.id}`}>
-                  <Flex as="span" align="center" gap="1">
-                    Open dashboard
-                    <PiArrowUpRight aria-hidden />
-                  </Flex>
-                </Link>
-              </>
+            {resolved ? (
+              <DashboardHeaderMeta
+                dashboard={resolved.dashboard}
+                project={currentProject}
+              />
             ) : null}
           </>
         )}
       >
-        {() =>
-          shown ? (
+        {(resolved) =>
+          resolved ? (
             <Box p="3">
-              <DashboardView dashboard={shown} />
+              <DashboardView dashboard={resolved.dashboard} />
             </Box>
           ) : null
         }
@@ -172,5 +128,70 @@ function PickedDashboard({
         />
       ) : null}
     </Box>
+  );
+}
+
+// The shown dashboard's Projects, default badge, date range, and freshness.
+function DashboardHeaderMeta({
+  dashboard,
+  project,
+}: {
+  dashboard: DashboardInterface;
+  project: ProjectInterface | null;
+}): ReactElement {
+  const { getProjectById } = useDefinitions();
+  const projectNames = dashboard.projects?.length
+    ? dashboard.projects
+        .map((id) => getProjectById(id)?.name ?? "")
+        .filter(Boolean)
+    : ["All Projects"];
+  const isProjectDefault =
+    project !== null && isProjectDefaultDashboard(project, dashboard);
+  const dateRange = dashboard.globalControls?.dateRange;
+  const updated = dashboard.lastUpdated ?? dashboard.dateUpdated;
+
+  return (
+    <>
+      {projectNames.length ? (
+        <Flex align="center" gap="2" wrap="wrap">
+          {projectNames.map((name) => (
+            <Badge key={name} label={name} color="gray" radius="full" />
+          ))}
+        </Flex>
+      ) : null}
+      {isProjectDefault ? (
+        <Tooltip
+          content={`Everyone in ${project.name} sees this dashboard on Home.`}
+        >
+          <Badge
+            label="Project default"
+            color="violet"
+            radius="full"
+            tabIndex={0}
+          />
+        </Tooltip>
+      ) : null}
+      {dateRange ? (
+        <Text size="sm" color="text-low">
+          {formatExplorationDateRange(dateRange)}
+        </Text>
+      ) : null}
+      <Box flexGrow="1" />
+      <Flex align="center" gap="1">
+        <PiDatabase aria-hidden className={styles.metaIcon} />
+        <Text size="sm" color="text-low">
+          Updated{" "}
+          <Tooltip content={datetime(updated)}>
+            <span tabIndex={0}>{ago(updated)}</span>
+          </Tooltip>
+        </Text>
+      </Flex>
+      <Link href={`/product-analytics/dashboards/${dashboard.id}`}>
+        <Flex as="span" align="center" gap="1">
+          Open dashboard
+          <PiArrowUpRight aria-hidden />
+        </Flex>
+      </Link>
+    </>
   );
 }
