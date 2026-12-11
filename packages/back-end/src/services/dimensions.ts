@@ -45,7 +45,6 @@ import {
   testDimensionQueryValidity,
 } from "back-end/src/services/datasource";
 import { logger } from "back-end/src/util/logger";
-import { getCollection } from "back-end/src/util/mongo.util";
 
 type PrecomputedUnitDimensionSkip = {
   reason:
@@ -761,47 +760,4 @@ export async function validateDimensionBeforeSave(
   if (error) {
     throw new Error(`Dimension SQL is invalid: ${error}`);
   }
-}
-
-// An unset `disablePrecomputedDimensions` used to read as on in the
-// Incremental Pipeline, which post-stratified by dimensions with saved values.
-// It now reads as off everywhere, so orgs relying on that keep it by storing it.
-// Every other unset org is stored as off: a later run must not turn it on for
-// one that moves to the Incremental Pipeline afterwards.
-export async function backfillPrecomputedDimensionsSetting(): Promise<number> {
-  const organizations: string[] = await getCollection("datasources").distinct(
-    "organization",
-    {
-      "settings.pipelineSettings.allowWriting": true,
-      $or: [
-        { "settings.pipelineSettings.mode": "incremental" },
-        {
-          "settings.pipelineSettings.incrementalOptInExperimentIds.0": {
-            $exists: true,
-          },
-        },
-      ],
-      "settings.queries.exposure.dimensionMetadata.specifiedSlices.0": {
-        $exists: true,
-      },
-    },
-  );
-  // A null `settings` can't take the field, and already reads as off
-  const unset = {
-    settings: { $not: { $type: "null" } },
-    "settings.disablePrecomputedDimensions": { $exists: false },
-  };
-  const on = await getCollection("organizations").updateMany(
-    { ...unset, id: { $in: organizations } },
-    { $set: { "settings.disablePrecomputedDimensions": false } },
-  );
-  const off = await getCollection("organizations").updateMany(unset, {
-    $set: { "settings.disablePrecomputedDimensions": true },
-  });
-  if (on.modifiedCount || off.modifiedCount) {
-    logger.info(
-      `Stored pre-computed dimensions as on for ${on.modifiedCount} organizations and off for ${off.modifiedCount}`,
-    );
-  }
-  return on.modifiedCount;
 }

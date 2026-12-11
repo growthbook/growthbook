@@ -222,7 +222,6 @@ describe("getUnsetAnalysisSettings", () => {
       regressionAdjustmentEnabled: true,
       sequentialTestingEnabled: true,
       sequentialTestingTuningParameter: 2000,
-      disablePrecomputedDimensions: false,
     },
   } as OrganizationInterface;
 

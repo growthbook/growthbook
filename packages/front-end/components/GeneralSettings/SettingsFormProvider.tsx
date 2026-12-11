@@ -263,7 +263,7 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       maxConcurrentDrafts: 0,
       defaultDataSource: "",
       testQueryDays: DEFAULT_TEST_QUERY_DAYS,
-      disablePrecomputedDimensions: true,
+      disablePrecomputedDimensions: false,
       showExperimentResultsValues: true,
       useStickyBucketing: false,
       stickyBucketingOnByDefault: false,

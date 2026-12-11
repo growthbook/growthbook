@@ -8,14 +8,8 @@ import {
 import { ReqContext } from "back-end/types/request";
 import {
   assertResultsRunnerPostStratification,
-  backfillPrecomputedDimensionsSetting,
   planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
-import { getCollection } from "back-end/src/util/mongo.util";
-import {
-  connectTestMongo,
-  disconnectTestMongo,
-} from "back-end/test/test-helpers";
 
 describe("assertResultsRunnerPostStratification", () => {
   const country: ExperimentDimensionWithSpecifiedSlices = {
@@ -166,14 +160,17 @@ describe("planSnapshotDimensions", () => {
       health: sliced,
       postStratification: [],
     },
+    // An unset organization setting counts as enabled on both runners.
     {
       runnerKind: "results",
-      units: sliced,
+      dimensions: precomputed,
+      units: [],
       health: sliced,
-      postStratification: [],
+      postStratification: sliced,
     },
     {
       runnerKind: "results",
+      disabledByOrg: true,
       healthQueryOff: true,
       units: sliced,
       health: null,
@@ -186,8 +183,7 @@ describe("planSnapshotDimensions", () => {
       health: sliced,
       postStratification: [],
     },
-    // The Incremental Pipeline post-stratifies any Overall Results run, and
-    // an unset organization setting counts as disabled, as on the results runner.
+    // The Incremental Pipeline post-stratifies any Overall Results run.
     {
       runnerKind: "incremental-update",
       ...enabled,
@@ -198,13 +194,13 @@ describe("planSnapshotDimensions", () => {
     },
     {
       runnerKind: "incremental-update",
+      dimensions: precomputed,
       units: columns,
       health: sliced,
-      postStratification: [],
+      postStratification: sliced,
     },
     {
       runnerKind: "incremental-update",
-      ...enabled,
       unitsTableDimensions: ["country", "plan"],
       dimensions: [precomputed[0]],
       units: [columns[0], columns[4]],
@@ -297,80 +293,4 @@ describe("planSnapshotDimensions", () => {
       });
     },
   );
-});
-
-const savedValues = [{ dimension: "country", specifiedSlices: ["US", "CA"] }];
-const incremental = { allowWriting: true, mode: "incremental" };
-
-async function addOrg(id: string, settings: Record<string, unknown> = {}) {
-  await getCollection("organizations").insertOne({ id, name: id, settings });
-}
-
-async function addDatasource(
-  organization: string,
-  pipelineSettings: Record<string, unknown>,
-  dimensionMetadata = savedValues,
-) {
-  await getCollection("datasources").insertOne({
-    id: `ds_${organization}`,
-    organization,
-    settings: {
-      pipelineSettings,
-      queries: {
-        exposure: [{ id: "eq_1" }, { id: "eq_2", dimensionMetadata }],
-      },
-    },
-  });
-}
-
-async function getSetting(id: string) {
-  const org = await getCollection("organizations").findOne({ id });
-  return org?.settings?.disablePrecomputedDimensions;
-}
-
-describe("backfillPrecomputedDimensionsSetting", () => {
-  beforeAll(connectTestMongo);
-  afterAll(disconnectTestMongo);
-  beforeEach(async () => {
-    await getCollection("organizations").deleteMany({});
-    await getCollection("datasources").deleteMany({});
-  });
-
-  it("stores unset orgs as on when they are on the Incremental Pipeline with saved values, and as off otherwise", async () => {
-    await addOrg("incremental");
-    await addDatasource("incremental", incremental);
-    await addOrg("opted_in");
-    await addDatasource("opted_in", {
-      allowWriting: true,
-      mode: "ephemeral",
-      incrementalOptInExperimentIds: ["exp_1"],
-    });
-    await addOrg("chose_off", { disablePrecomputedDimensions: true });
-    await addDatasource("chose_off", incremental);
-    await addOrg("ephemeral");
-    await addDatasource("ephemeral", { allowWriting: true, mode: "ephemeral" });
-    await addOrg("not_writing");
-    await addDatasource("not_writing", { ...incremental, allowWriting: false });
-    await addOrg("no_saved_values");
-    await addDatasource("no_saved_values", incremental, [
-      { dimension: "country", specifiedSlices: [] },
-    ]);
-
-    expect(await backfillPrecomputedDimensionsSetting()).toBe(2);
-
-    expect(await getSetting("incremental")).toBe(false);
-    expect(await getSetting("opted_in")).toBe(false);
-    expect(await getSetting("chose_off")).toBe(true);
-    expect(await getSetting("ephemeral")).toBe(true);
-    expect(await getSetting("not_writing")).toBe(true);
-    expect(await getSetting("no_saved_values")).toBe(true);
-
-    // Moving to the Incremental Pipeline later doesn't turn it on
-    await getCollection("datasources").updateOne(
-      { organization: "ephemeral" },
-      { $set: { "settings.pipelineSettings.mode": "incremental" } },
-    );
-    expect(await backfillPrecomputedDimensionsSetting()).toBe(0);
-    expect(await getSetting("ephemeral")).toBe(true);
-  });
 });

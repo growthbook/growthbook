@@ -1,7 +1,6 @@
 import { logger } from "back-end/src/util/logger";
 import { ensureDefinitionsVersionIndex } from "back-end/src/models/DefinitionsVersionModel";
 import { backfillAutoExperimentSettings } from "back-end/src/services/autoExperimentsBackfill";
-import { backfillPrecomputedDimensionsSetting } from "back-end/src/services/dimensions";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import mongoInit from "./mongo";
 import { queueInit } from "./queue";
@@ -23,12 +22,6 @@ export async function init() {
         } catch (e) {
           logger.error(e, "Failed to backfill auto experiment settings");
         }
-      }
-      // Cloud has no unset organizations on the Incremental Pipeline. Unlike the
-      // backfill above, a failure must stop the server: unset now reads as off,
-      // so serving without it would turn post-stratification off for them.
-      if (!IS_CLOUD) {
-        await backfillPrecomputedDimensionsSetting();
       }
       await queueInit();
     })();
