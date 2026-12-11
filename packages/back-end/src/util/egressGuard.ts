@@ -35,10 +35,11 @@ internalAddresses.addSubnet("ff00::", 8, "ipv6");
 const isInternal = (address: string, family: number) =>
   internalAddresses.check(address, family === 6 ? "ipv6" : "ipv4");
 
+// A Data Source that is still being set up has no id yet
 export type GuardedDataSource = Pick<
   DataSourceInterface,
-  "id" | "type" | "organization"
->;
+  "type" | "organization"
+> & { id?: string };
 
 // "report" takes the same code paths as "enforce" but refuses nothing, and
 // logs what "enforce" would refuse.

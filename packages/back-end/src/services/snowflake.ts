@@ -245,9 +245,9 @@ function destroySnowflakeConnection(connection: Connection): Promise<void> {
 export async function runSnowflakeQuery<T extends Record<string, any>>(
   conn: SnowflakeConnectionParams,
   sql: string,
-  setExternalId?: ExternalIdCallback,
-  queryMetadata?: QueryMetadata,
-  datasource?: GuardedDataSource,
+  setExternalId: ExternalIdCallback | undefined,
+  queryMetadata: QueryMetadata | undefined,
+  datasource: GuardedDataSource,
 ): Promise<QueryResponse<T[]>> {
   const connection = buildSnowflakeConnection(conn, queryMetadata, datasource);
 
@@ -360,7 +360,7 @@ export async function runSnowflakeQuery<T extends Record<string, any>>(
 export async function cancelSnowflakeQuery(
   conn: SnowflakeConnectionParams,
   queryId: string,
-  datasource?: GuardedDataSource,
+  datasource: GuardedDataSource,
 ): Promise<void> {
   const connection = buildSnowflakeConnection(conn, undefined, datasource);
   try {
@@ -412,7 +412,7 @@ export function snowflakeStatusToExternalStatus(
 export async function getSnowflakeQueryStatus(
   conn: SnowflakeConnectionParams,
   queryId: string,
-  datasource?: GuardedDataSource,
+  datasource: GuardedDataSource,
 ): Promise<ExternalQueryStatus> {
   const connection = buildSnowflakeConnection(conn, undefined, datasource);
   try {

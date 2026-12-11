@@ -168,7 +168,7 @@ export function getDatabricksResultColumns(
 export async function runDatabricksQuery<T>(
   conn: DatabricksConnectionParams,
   sql: string,
-  datasource?: GuardedDataSource,
+  datasource: GuardedDataSource,
 ): Promise<QueryResponse<T[]>> {
   // Because of how Databrick's SDK is written, it may reject or resolve multiple times
   // So we have a quick boolean check to make sure we only do it the first time
