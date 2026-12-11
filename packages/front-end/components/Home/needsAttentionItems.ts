@@ -183,7 +183,7 @@ const OWN_DRAFT_REASON: Partial<
 
 export function fromRevision(
   r: RevisionInput,
-  meta: Omit<FlagMeta, "version"> | undefined,
+  meta: Omit<FlagMeta, "version" | "dateCreated"> | undefined,
   userId: string | null,
 ): NeedsAttentionItem | null {
   if (!meta || meta.archived) return null;
