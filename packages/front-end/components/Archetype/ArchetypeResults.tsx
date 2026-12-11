@@ -253,7 +253,10 @@ const ArchetypeResults: FC<{
                         )}
                       </Box>
                       {attrDisplay && (
-                        <AttributesPopover attributes={attrDisplay} />
+                        <AttributesPopover
+                          attributes={attrDisplay}
+                          name={archetype.name}
+                        />
                       )}
                     </Flex>
                   </TableCell>
@@ -339,7 +342,13 @@ const ArchetypeResults: FC<{
 
 export default ArchetypeResults;
 
-function AttributesPopover({ attributes }: { attributes: string }) {
+function AttributesPopover({
+  attributes,
+  name,
+}: {
+  attributes: string;
+  name: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     // Off while the popover is open, so it can't show on top of it.
@@ -364,7 +373,7 @@ function AttributesPopover({ attributes }: { attributes: string }) {
               size="1"
               radius="full"
               highContrast
-              aria-label="View attributes"
+              aria-label={`View attributes of ${name}`}
               // Centered on the name's first line rather than lifted by
               // ghost's negative margin.
               style={{ marginBlock: -1 }}
