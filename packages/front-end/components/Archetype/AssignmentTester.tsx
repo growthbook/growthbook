@@ -274,41 +274,32 @@ export default function AssignmentTester({ feature, version, project }: Props) {
         </Text>
       </Box>
       {(featureEnvironments.length > 1 || hasPrerequisites || hasScheduled) && (
-        <Flex align="center" gapX="6" gapY="3" wrap="wrap" mb="5">
+        <Flex direction="column" gap="4" mb="5" style={{ maxWidth: 480 }}>
           {featureEnvironments.length > 1 && (
-            <Flex align="center" gap="2" flexGrow="1" style={{ maxWidth: 480 }}>
-              <Text weight="medium">Environments</Text>
-              <Box flexGrow="1" minWidth="200px">
-                <RuleEnvironmentScopeField
-                  label=""
-                  environments={featureEnvironments}
-                  allEnvironments={allEnvs}
-                  setAllEnvironments={setAllEnvs}
-                  selectedEnvironments={selectedEnvs}
-                  setSelectedEnvironments={setSelectedEnvs}
-                  disabledEnvironmentIds={featureEnvironments
-                    .filter((e) => !feature.environmentSettings[e.id]?.enabled)
-                    .map((e) => e.id)}
-                  warnDisabled={false}
-                  emptyWarning={null}
-                />
-              </Box>
-            </Flex>
+            <RuleEnvironmentScopeField
+              label="Environments"
+              environments={featureEnvironments}
+              allEnvironments={allEnvs}
+              setAllEnvironments={setAllEnvs}
+              selectedEnvironments={selectedEnvs}
+              setSelectedEnvironments={setSelectedEnvs}
+              disabledEnvironmentIds={featureEnvironments
+                .filter((e) => !feature.environmentSettings[e.id]?.enabled)
+                .map((e) => e.id)}
+              warnDisabled={false}
+              emptyWarning={null}
+            />
           )}
           {hasScheduled && (
-            <Flex align="center" gap="2">
-              <label htmlFor="evalDate" className="mb-0">
-                <Text weight="medium">Evaluation date</Text>
-              </label>
-              <DatePicker
-                id="evalDate"
-                date={evalDate}
-                setDate={setEvalDate}
-                precision="date"
-                containerClassName="mb-0"
-              />
-              <InfoTip content="Simulates the rules as scheduled on this date" />
-            </Flex>
+            <DatePicker
+              id="evalDate"
+              label="Evaluation date"
+              helpText="Simulates the rules as scheduled on this date"
+              date={evalDate}
+              setDate={setEvalDate}
+              precision="date"
+              containerClassName="mb-0"
+            />
           )}
           {hasPrerequisites && (
             <Flex align="center" gap="2">
