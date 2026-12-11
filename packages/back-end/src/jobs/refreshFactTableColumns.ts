@@ -11,6 +11,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { deriveUserIdTypesFromColumns } from "back-end/src/util/factTable";
 import { FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS } from "back-end/src/util/secrets";
+import { logger } from "back-end/src/util/logger";
 import {
   refreshColumnTopValues,
   runColumnDetectionQuery,
@@ -102,8 +103,9 @@ const refreshFactTableColumns = async (job: RefreshFactTableColumnsJob) => {
 };
 
 // Queues a refresh of every fact table, spread over the period so the
-// warehouses aren't all queried at once. Pending refreshes are read once, so
-// the sweep stays linear in the number of fact tables.
+// warehouses aren't all queried at once. Pending refreshes are read once and
+// each write hits the job's index, so the sweep stays linear in the number of
+// fact tables.
 export async function queueScheduledFactTableColumnsRefreshes(
   refreshHours = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
 ) {
@@ -136,6 +138,13 @@ export default async function (
   refreshHours = FACT_TABLE_COLUMNS_REFRESH_FREQUENCY_HOURS,
 ) {
   agenda = ag;
+
+  // The sweep's upserts and agenda's unique saves look jobs up by these
+  agenda._collection
+    .createIndex({ name: 1, organization: 1, factTableId: 1 })
+    .catch((e) => {
+      logger.error(e, "Error creating index for refreshFactTableColumns");
+    });
 
   agenda.define(JOB_NAME, refreshFactTableColumns);
   // A sweep over many fact tables can outlast the default 10-minute lock
