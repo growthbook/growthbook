@@ -20,7 +20,7 @@ export default function DefaultDashboardMenuItems({
   const setProjectDefaultDashboard = useSetProjectDefaultDashboard();
 
   // With no Project selected, a dashboard open to every Project would list
-  // them all; its Project settings pages handle that case instead.
+  // them all. Selecting a Project, or Home's dashboard picker, covers it.
   if (!project && !dashboard.projects?.length) return null;
 
   // Setting a Project's default needs permission on that Project, not on the
