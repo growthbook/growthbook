@@ -350,6 +350,7 @@ export default function ResultsFilter({
   setShowMetricFilter,
   dimension,
   trigger,
+  side = "top",
   viewOptions,
   variations = [],
   baselineRow = 0,
@@ -380,6 +381,9 @@ export default function ResultsFilter({
   dimension?: string;
   // Replaces the "Filters" button; it then stands alone, without "Clear".
   trigger?: (activeFilterCount: number) => ReactNode;
+  // Which way the popover opens. The default suits the legacy toolbar, which
+  // sits low on the page; a toolbar above the results opens downward.
+  side?: "top" | "bottom";
   viewOptions?: ReactNode;
   variations?: ExperimentReportVariation[];
   baselineRow?: number;
@@ -464,7 +468,7 @@ export default function ResultsFilter({
 
   const popover = (
     <Popover
-      side="top"
+      side={side}
       align="start"
       open={showMetricFilter}
       onOpenChange={setShowMetricFilter}

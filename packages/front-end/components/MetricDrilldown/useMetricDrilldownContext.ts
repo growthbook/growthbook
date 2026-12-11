@@ -3,6 +3,7 @@ import { ExperimentTableRow } from "@/services/experiments";
 
 export type MetricDrilldownTab =
   | "overview"
+  | "findings"
   | "slices"
   | "debug"
   | "funnel"
@@ -19,6 +20,7 @@ export interface DrilldownOptions {
   initialTab?: MetricDrilldownTab;
   initialSliceSearchTerm?: string;
   dimensionInfo?: DrilldownDimensionInfo;
+  resultsFrom?: "findings";
 }
 
 export interface MetricDrilldownContextValue {

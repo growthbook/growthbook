@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { baseSchema } from "../../validators/base-model";
 
+// Mirrors MetricStats; only `count` is read on the read path, by the
+// sample-size check for quantile metrics.
+export const dimensionFindingMetricStats = z
+  .object({
+    users: z.number(),
+    count: z.number(),
+    stddev: z.number(),
+    mean: z.number(),
+    sub_count: z.number().optional(),
+  })
+  .strict();
+
 export const dimensionFindingTier = z.enum(["high", "some"]);
 export type DimensionFindingTier = z.infer<typeof dimensionFindingTier>;
 
@@ -15,21 +27,56 @@ export type DimensionFindingsSettings = z.infer<
   typeof dimensionFindingsSettings
 >;
 
-// One metric, one non-baseline variation and one value of a dimension. `gap`,
-// `lift` and the bounds are relative, whichever difference type is viewed.
+export const dimensionFindingArm = z
+  .object({
+    value: z.number().optional(),
+    denominator: z.number().optional(),
+    cr: z.number().optional(),
+    users: z.number().optional(),
+    stats: dimensionFindingMetricStats.optional(),
+  })
+  .strict();
+export type DimensionFindingArm = z.infer<typeof dimensionFindingArm>;
+
+export const dimensionFindingSlice = z
+  .object({
+    lift: z.number().nullable(),
+    // A null bound is an open side.
+    ciLower: z.number().nullable(),
+    ciUpper: z.number().nullable(),
+    pValue: z.number().optional(),
+    chanceToWin: z.number().optional(),
+    uplift: z
+      .object({
+        dist: z.string(),
+        mean: z.number().optional(),
+        stddev: z.number().optional(),
+      })
+      .optional(),
+    variation: dimensionFindingArm.optional(),
+    baseline: dimensionFindingArm.optional(),
+  })
+  .strict();
+
+// What testing this slice against the rest of its dimension produced.
+export const dimensionFindingSliceVsRest = z
+  .object({
+    // Null when no test of the slice against the rest was run.
+    z: z.number().nullable(),
+  })
+  .strict();
+
+// One metric, one non-baseline variation and one value of a dimension.
 export const dimensionFindingRow = z
   .object({
     metricId: z.string(),
     variationId: z.string(),
     value: z.string(),
     unitShare: z.number(),
-    // Null when no test of the slice against the rest was run.
-    z: z.number().nullable(),
+    // How far the slice's interval sits from the overall one.
     gap: z.number(),
-    lift: z.number().nullable(),
-    // A null bound is an open side.
-    ciLower: z.number().nullable(),
-    ciUpper: z.number().nullable(),
+    sliceVsRest: dimensionFindingSliceVsRest,
+    slice: dimensionFindingSlice,
   })
   .strict();
 export type DimensionFindingRow = z.infer<typeof dimensionFindingRow>;
@@ -53,12 +100,15 @@ export const dimensionFindingsEntry = z
   .strict();
 export type DimensionFindingsEntry = z.infer<typeof dimensionFindingsEntry>;
 
-// A stored row with what is computed across every dimension on read.
 export const dimensionFindingComputedRow = dimensionFindingRow
   .extend({
     dimensionId: z.string(),
-    // Null without a tier: the stored rows only give it at or below fdrSome.
-    pValueAdjusted: z.number().nullable(),
+    sliceVsRest: dimensionFindingSliceVsRest
+      .extend({
+        // Null without a tier: the stored rows only give it at or below fdrSome.
+        pValueAdjusted: z.number().nullable(),
+      })
+      .strict(),
     tier: dimensionFindingTier.nullable(),
   })
   .strict();

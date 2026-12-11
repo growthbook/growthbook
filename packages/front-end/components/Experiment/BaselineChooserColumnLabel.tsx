@@ -216,7 +216,7 @@ export default function BaselineChooserColumnLabel({
         ) : (
           <Box
             style={{
-              maxWidth: `min(${labelMaxWidth + 20}px, 100%)`,
+              maxWidth: `${labelMaxWidth + 20}px`,
               minWidth: 0,
               marginLeft: -4,
             }}

@@ -7,6 +7,7 @@ import {
   StatsEngine,
 } from "shared/types/stats";
 import { getValidDate, ago, relativeDate } from "shared/dates";
+import { getSnapshotAnalysis } from "shared/util";
 import {
   DEFAULT_PROPER_PRIOR_STDDEV,
   DEFAULT_STATS_ENGINE,
@@ -40,11 +41,14 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { trackSnapshot } from "@/services/track";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
+import FindingsResults from "@/components/Experiment/Findings/FindingsResults";
+import { ResolvedDimensionFindings } from "@/types/dimension-findings";
 import Link from "@/ui/Link";
 import Button from "@/ui/Button";
 import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import { MetricDrilldownProvider } from "@/components/MetricDrilldown/MetricDrilldownContext";
 import {
+  getFindingsSnapshot,
   getIsExperimentIncludedInIncrementalRefresh,
   NewMetricRowState,
 } from "@/services/experiments";
@@ -88,6 +92,11 @@ const Results: FC<{
   sortDirection?: "asc" | "desc" | null;
   setSortDirection?: (d: "asc" | "desc" | null) => void;
   showValue?: boolean;
+  resultsView?: "all" | "findings";
+  findings?: ResolvedDimensionFindings | null;
+  findingsEnabled?: boolean;
+  findingsLoading?: boolean;
+  findingsError?: Error;
 }> = ({
   experiment,
   mutateExperiment,
@@ -108,6 +117,11 @@ const Results: FC<{
   sortDirection,
   setSortDirection,
   showValue = true,
+  resultsView = "all",
+  findings = null,
+  findingsEnabled = false,
+  findingsLoading = false,
+  findingsError,
 }) => {
   const { apiCall } = useAuth();
   const resultsRedesign = useResultsRedesign();
@@ -207,6 +221,20 @@ const Results: FC<{
       regressionAdjustmentAvailable:
         !!m.computedSettings?.regressionAdjustmentAvailable,
     })) || [];
+
+  const findingsSnapshot = getFindingsSnapshot(dimensionless, snapshot);
+  const findingsAnalysis =
+    findingsSnapshot === snapshot
+      ? analysis
+      : findingsSnapshot
+        ? getSnapshotAnalysis(findingsSnapshot)
+        : null;
+
+  const showFindings =
+    resultsRedesign &&
+    resultsView === "findings" &&
+    findingsSnapshot &&
+    findingsAnalysis;
 
   const showCompactResults =
     hasData &&
@@ -335,6 +363,8 @@ const Results: FC<{
       )}
 
       {(!hasData || !hasValidStatsEngine) &&
+        // Findings carry their own notice about what a stale analysis means.
+        !showFindings &&
         status !== "failed" && // failed is handled above
         status !== "running" &&
         status !== "queued" &&
@@ -405,6 +435,7 @@ const Results: FC<{
           phase={phase}
           experimentStatus={experiment.status}
           analysis={analysis}
+          findingsAnalysis={findingsAnalysis}
           variations={variations}
           goalMetrics={experiment.goalMetrics}
           secondaryMetrics={experiment.secondaryMetrics}
@@ -429,7 +460,48 @@ const Results: FC<{
           sortBy={sortBy}
           sortDirection={sortDirection}
         >
-          {showDateResults ? (
+          {showFindings ? (
+            <FindingsResults
+              experimentId={experiment.id}
+              findings={findings}
+              enabled={findingsEnabled}
+              isLoading={findingsLoading}
+              loadError={findingsError}
+              snapshot={findingsSnapshot}
+              analysis={findingsAnalysis}
+              overallResult={findingsAnalysis.results[0]}
+              variations={variations}
+              variationFilter={analysisBarSettings.variationFilter}
+              setVariationFilter={(v: number[]) =>
+                setAnalysisBarSettings({
+                  ...analysisBarSettings,
+                  variationFilter: v,
+                })
+              }
+              baselineRow={analysisBarSettings.baselineRow}
+              goalMetrics={experiment.goalMetrics}
+              secondaryMetrics={experiment.secondaryMetrics}
+              guardrailMetrics={experiment.guardrailMetrics}
+              metricOverrides={experiment.metricOverrides ?? []}
+              settingsForSnapshotMetrics={settingsForSnapshotMetrics}
+              significanceThresholds={significanceThresholds}
+              metricsFilter={metricsFilter}
+              metricTagFilter={metricTagFilter}
+              // The configured engine, not the one this snapshot was run
+              // with: the view compares them to say the findings are stale.
+              statsEngine={statsEngine}
+              pValueCorrection={pValueCorrection}
+              sequentialTestingEnabled={analysis.settings?.sequentialTesting}
+              differenceType={analysis.settings?.differenceType || "relative"}
+              status={experiment.status}
+              phase={phase}
+              isLatestPhase={phase === experiment.phases.length - 1}
+              startDate={phaseObj?.dateStarted ?? ""}
+              endDate={phaseObj?.dateEnded ?? ""}
+              reportDate={getSnapshotDataAsOfDate(findingsSnapshot)}
+              isTabActive={isTabActive}
+            />
+          ) : showDateResults ? (
             <DateResults
               significanceThresholds={significanceThresholds}
               goalMetrics={experiment.goalMetrics}

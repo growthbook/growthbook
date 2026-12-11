@@ -402,6 +402,13 @@ export type AppEvents = {
     errorName: string;
     redesign: boolean;
   };
+  "Experiment Results: expand finding": {
+    dimensionType: string;
+  };
+  "Experiment Results: select view": {
+    view: "all" | "findings";
+    findingCount: number;
+  };
   "Experiment Results: toggle show values": {
     showValue: boolean;
   };
