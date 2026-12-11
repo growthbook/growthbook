@@ -465,6 +465,7 @@ export default function CompareAuditEvents<T>({
     // On a phone the entry list stacks above the diff.
     <Flex
       direction={{ initial: "column", sm: "row" }}
+      className={styles.phoneScale}
       style={{ flex: 1, minHeight: 0, minWidth: 0, height: "100%" }}
     >
       {confirmRevertEntry && revert && (

@@ -1034,6 +1034,7 @@ export default function CompareRevisionsModal<
       {/* On a phone the revision list stacks above the diff. */}
       <Flex
         direction={{ initial: "column", sm: "row" }}
+        className={styles.phoneScale}
         style={{ flex: 1, minHeight: 0 }}
       >
         <Box
