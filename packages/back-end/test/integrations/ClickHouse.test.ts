@@ -36,6 +36,13 @@ jest.mock("back-end/src/util/secrets", () => ({
   IS_MULTI_ORG: false,
 }));
 
+// The flag that rolls the egress guard out
+let mockMode = "enforce";
+jest.mock("back-end/src/services/growthbook", () => ({
+  getBackendFeatureValue: () => mockMode,
+  hashOrganizationId: (id: string) => id,
+}));
+
 const mockSecrets = jest.requireMock<{
   IS_CLOUD: boolean;
   IS_MULTI_ORG: boolean;
@@ -437,6 +444,16 @@ describe("ClickHouse password with TLS", () => {
     ).toBeDefined();
     expect(await agentFor("https://notclickhouse.cloud")).toBeDefined();
     expect(await agentFor("https://x.clickhouse.cloud@10.0.0.5")).toBeDefined();
+  });
+
+  it("leaves the client's own connection handling in place while the guard is off", async () => {
+    mockSecrets.IS_CLOUD = true;
+    mockMode = "off";
+
+    const options = await sentOptions({});
+    mockMode = "enforce";
+
+    expect(options?.http_agent).toBeUndefined();
   });
 });
 

@@ -4,9 +4,13 @@ import { QueryResponse } from "shared/types/integrations";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DataSourceType } from "shared/types/datasource";
 import { PostgresConnectionParams } from "shared/types/integrations/postgres";
-import { createGuardedSocket } from "back-end/src/util/egressGuard";
+import {
+  GuardedDataSource,
+  createGuardedSocket,
+  getEgressGuard,
+  refusesUnguardable,
+} from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
-import { IS_CLOUD } from "back-end/src/util/secrets";
 
 type TLSParams = Pick<
   PostgresConnectionParams,
@@ -71,20 +75,26 @@ export async function runPostgresQuery(
   // Without it, columns are still reported, just with no datatype.
   getDataType?: (oid: number) => FactTableColumnType | undefined,
   certCheck?: ServerCertCheck,
+  datasource?: GuardedDataSource,
 ): Promise<QueryResponse> {
   const ssl = getPostgresSSLConfig(conn, certCheck?.lenient);
+  const guard = getEgressGuard(datasource);
 
   const settings: ClientConfig = {
     ...conn,
     ssl,
     // Give it 10 seconds to connect
     connectionTimeoutMillis: 10000,
-    ...(IS_CLOUD && { stream: createGuardedSocket }),
+    ...(guard && { stream: () => createGuardedSocket(guard) }),
   };
 
   const client = new Client(settings);
   // pg dials a host that starts with "/" as a Unix socket, which has no address to block
-  if (IS_CLOUD && client.host.startsWith("/")) {
+  if (
+    guard &&
+    client.host.startsWith("/") &&
+    refusesUnguardable(guard, "a Unix socket path")
+  ) {
     throw new Error(
       "Enter a hostname or IP address as the host. Unix socket paths are not supported on GrowthBook Cloud.",
     );

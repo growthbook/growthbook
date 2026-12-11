@@ -17,7 +17,14 @@ import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
 import { IS_CLOUD } from "back-end/src/util/secrets";
-import { getEgressProxy, parseProxyUrl } from "back-end/src/util/egressGuard";
+import {
+  EgressGuard,
+  GuardedDataSource,
+  getEgressGuard,
+  getEgressProxy,
+  parseProxyUrl,
+  reportIfInternal,
+} from "back-end/src/util/egressGuard";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
 import { getErrorMessage } from "back-end/src/util/errors";
@@ -47,9 +54,18 @@ function getColumnDataType(col: Column): FactTableColumnType {
 // The SDK only lets `account` name a Snowflake-owned host, so a custom access
 // URL is the one way to aim it elsewhere. On Cloud those connections go through
 // WEBHOOK_PROXY, the egress proxy that blocks internal addresses.
-function getProxySettings(customAccessUrl: boolean): ProxyOptions {
+function getProxySettings(
+  accessUrl: string | undefined,
+  guard: EgressGuard | undefined,
+): ProxyOptions {
   const snowflakeProxy = process.env.SNOWFLAKE_PROXY;
-  if (!snowflakeProxy && !(IS_CLOUD && customAccessUrl)) return {};
+  if (!snowflakeProxy) {
+    if (!guard || !accessUrl) return {};
+    if (guard.mode === "report") {
+      void reportIfInternal(guard, accessUrl);
+      return {};
+    }
+  }
 
   const proxy = snowflakeProxy
     ? parseProxyUrl(snowflakeProxy)
@@ -68,6 +84,7 @@ const SNOWFLAKE_QUERY_TAG_MAX_LENGTH = 2000;
 export function buildSnowflakeConnection(
   conn: SnowflakeConnectionParams,
   queryMetadata?: QueryMetadata,
+  datasource?: GuardedDataSource,
 ): Connection {
   // remove the .us-west-2 from the account name
   const account = conn.account.replace(/\.us-west-2$/, "");
@@ -129,7 +146,7 @@ export function buildSnowflakeConnection(
     schema: conn.schema,
     warehouse: conn.warehouse,
     role: conn.role,
-    ...getProxySettings(!!conn.accessUrl),
+    ...getProxySettings(conn.accessUrl, getEgressGuard(datasource)),
     application: "GrowthBook_GrowthBook",
     accessUrl: conn.accessUrl ? conn.accessUrl : undefined,
     queryTag: getQueryTagString(
@@ -230,8 +247,9 @@ export async function runSnowflakeQuery<T extends Record<string, any>>(
   sql: string,
   setExternalId?: ExternalIdCallback,
   queryMetadata?: QueryMetadata,
+  datasource?: GuardedDataSource,
 ): Promise<QueryResponse<T[]>> {
-  const connection = buildSnowflakeConnection(conn, queryMetadata);
+  const connection = buildSnowflakeConnection(conn, queryMetadata, datasource);
 
   // The connection holds an HTTP keep-alive session and an SDK heartbeat
   // timer; both leak if we don't explicitly destroy the connection on every
@@ -342,8 +360,9 @@ export async function runSnowflakeQuery<T extends Record<string, any>>(
 export async function cancelSnowflakeQuery(
   conn: SnowflakeConnectionParams,
   queryId: string,
+  datasource?: GuardedDataSource,
 ): Promise<void> {
-  const connection = buildSnowflakeConnection(conn);
+  const connection = buildSnowflakeConnection(conn, undefined, datasource);
   try {
     await connectSnowflake(connection, 30000);
 
@@ -393,8 +412,9 @@ export function snowflakeStatusToExternalStatus(
 export async function getSnowflakeQueryStatus(
   conn: SnowflakeConnectionParams,
   queryId: string,
+  datasource?: GuardedDataSource,
 ): Promise<ExternalQueryStatus> {
-  const connection = buildSnowflakeConnection(conn);
+  const connection = buildSnowflakeConnection(conn, undefined, datasource);
   try {
     await connectSnowflake(connection, 30000);
     const status = await connection.getQueryStatus(queryId);

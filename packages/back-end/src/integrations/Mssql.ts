@@ -46,15 +46,19 @@ export default class Mssql extends SqlIntegration {
       decryptDataSourceParams<MssqlConnectionParams>(encryptedParams);
   }
   async runQuery(sqlStr: string): Promise<QueryResponse> {
-    const conn = await findOrCreateConnection(this.datasource.id, {
-      server: this.params.server,
-      port: parseIntWithDefault(this.params.port, MSSQL_DEFAULT_TCP_PORT),
-      user: this.params.user,
-      password: this.params.password,
-      database: this.params.database,
-      requestTimeout: (this.params.requestTimeout ?? 0) * 1000,
-      options: this.params.options,
-    });
+    const conn = await findOrCreateConnection(
+      this.datasource.id,
+      {
+        server: this.params.server,
+        port: parseIntWithDefault(this.params.port, MSSQL_DEFAULT_TCP_PORT),
+        user: this.params.user,
+        password: this.params.password,
+        database: this.params.database,
+        requestTimeout: (this.params.requestTimeout ?? 0) * 1000,
+        options: this.params.options,
+      },
+      this.datasource,
+    );
 
     const results = await conn.request().query(sqlStr);
     return {

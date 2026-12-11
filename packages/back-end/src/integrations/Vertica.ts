@@ -36,6 +36,7 @@ export default class Vertica extends SqlIntegration {
       [],
       undefined,
       getServerCertCheck(this.datasource),
+      this.datasource,
     );
   }
   getDefaultDatabase(): string {
