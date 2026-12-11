@@ -44,6 +44,7 @@ export interface Props {
 
 export default function AssignmentTester({ feature, version, project }: Props) {
   const [open, setOpen] = useState(false);
+  const [adHocOpen, setAdHocOpen] = useState(true);
   const [formValues, setFormValues] = useState({});
   const [results, setResults] = useState<null | FeatureTestResult[]>(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -344,46 +345,50 @@ export default function AssignmentTester({ feature, version, project }: Props) {
       </div>
 
       <Box mt="6">
-        <Flex align="center" justify="between" gapX="4" gapY="3" wrap="wrap">
-          <Flex align="center" gap="2">
-            <Heading as="h4" size="sm" mb="0">
-              Ad hoc attributes
-            </Heading>
-          </Flex>
-        </Flex>
-        <Box mt="4">
-          <AttributeForm
-            attributeValues={formValues}
-            onChange={(attrs) => {
-              setFormValues(attrs);
-            }}
-            collapsible={{ open, setOpen }}
-            footer={
-              <PremiumTooltip commercialFeature="archetypes">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setOpenArchetypeModal({
-                      attributes: JSON.stringify(formValues),
-                      environments: allEnvs ? [] : selectedEnvs,
-                    });
-                  }}
-                >
-                  Save Archetype
-                </Button>
-              </PremiumTooltip>
-            }
-          />
-        </Box>
-        {results && (
-          <Flex justify="end" mt="4">
-            <ArchetypeDetailsToggle
-              showDetails={showDetails}
-              setShowDetails={setShowDetails}
+        <CollapseTrigger
+          caret="start"
+          open={adHocOpen}
+          onOpenChange={setAdHocOpen}
+        >
+          <Text size="lg" weight="semibold">
+            Ad hoc attributes
+          </Text>
+        </CollapseTrigger>
+        <Collapse open={adHocOpen}>
+          <Box mt="3">
+            <AttributeForm
+              attributeValues={formValues}
+              onChange={(attrs) => {
+                setFormValues(attrs);
+              }}
+              collapsible={{ open, setOpen }}
+              footer={
+                <PremiumTooltip commercialFeature="archetypes">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setOpenArchetypeModal({
+                        attributes: JSON.stringify(formValues),
+                        environments: allEnvs ? [] : selectedEnvs,
+                      });
+                    }}
+                  >
+                    Save Archetype
+                  </Button>
+                </PremiumTooltip>
+              }
             />
-          </Flex>
-        )}
-        <Box mt="3">{showResults()}</Box>
+          </Box>
+          {results && (
+            <Flex justify="end" mt="4">
+              <ArchetypeDetailsToggle
+                showDetails={showDetails}
+                setShowDetails={setShowDetails}
+              />
+            </Flex>
+          )}
+          <Box mt="3">{showResults()}</Box>
+        </Collapse>
       </Box>
       {openArchetypeModal && (
         <>
