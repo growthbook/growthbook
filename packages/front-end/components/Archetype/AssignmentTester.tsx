@@ -344,22 +344,15 @@ export default function AssignmentTester({
               )}
               {hasScheduled && (
                 <Box>
-                  <Flex align="center">
-                    <label
-                      className="small text-muted mr-2 mb-0 small text-muted text-ellipsis"
-                      htmlFor="evalDate"
-                      title="When there are scheduled rules, this date select lets you see what values the user will get."
-                    >
-                      Evaluation Date
-                    </label>
-                    <DatePicker
-                      id="evalDate"
-                      date={evalDate}
-                      setDate={setEvalDate}
-                      precision="date"
-                      containerClassName="d-flex align-items-end mb-0"
-                    />
-                  </Flex>
+                  <DatePicker
+                    id="evalDate"
+                    label="Evaluation date"
+                    helpText="Simulates the rules as scheduled on this date"
+                    date={evalDate}
+                    setDate={setEvalDate}
+                    precision="date"
+                    containerClassName="mb-0"
+                  />
                 </Box>
               )}
             </Flex>

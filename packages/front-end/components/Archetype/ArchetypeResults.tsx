@@ -197,7 +197,13 @@ const ArchetypeResults: FC<{
 
   return (
     <Box mb="5">
-      <Table variant="list" roundedCorners scrollX stickyHeader={false}>
+      <Table
+        variant="list"
+        roundedCorners
+        scrollX
+        stickyHeader={false}
+        stickyFirstColumn
+      >
         <TableHeader>
           <TableRow>
             <TableColumnHeader style={{ minWidth: 160 }}>

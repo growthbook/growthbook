@@ -93,7 +93,6 @@ export const ArchetypeList: FC<{
             variant="list"
             stickyHeader={false}
             roundedCorners
-            stickyFirstColumn
             stickyLastColumn
           >
             <TableHeader>
