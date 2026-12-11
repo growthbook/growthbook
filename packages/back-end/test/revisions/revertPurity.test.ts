@@ -1,6 +1,8 @@
 import {
+  isMergedRevisionOf,
   isPureRevertRevision,
   proposedChangesOnlyRestore,
+  verifyRevertedFrom,
 } from "back-end/src/revisions/revertPurity";
 
 // State the target revision left behind when it was published.
@@ -147,4 +149,116 @@ describe("isPureRevertRevision — target status", () => {
       expect(await isPureRevertRevision(ctx(status), draft)).toBe(false);
     },
   );
+});
+
+describe("isMergedRevisionOf", () => {
+  const revision = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: "rev_1",
+      status: "merged",
+      target: { type: "saved-group", id: "grp_1" },
+      ...overrides,
+    }) as unknown as Parameters<typeof isMergedRevisionOf>[0];
+
+  it("accepts a merged revision of the same entity", () => {
+    expect(isMergedRevisionOf(revision(), "saved-group", "grp_1")).toBe(true);
+  });
+
+  it("rejects a missing revision", () => {
+    expect(isMergedRevisionOf(null, "saved-group", "grp_1")).toBe(false);
+    expect(isMergedRevisionOf(undefined, "saved-group", "grp_1")).toBe(false);
+  });
+
+  it.each(["draft", "pending-review", "approved", "discarded"])(
+    "rejects a revision in %s",
+    (status) => {
+      expect(
+        isMergedRevisionOf(revision({ status }), "saved-group", "grp_1"),
+      ).toBe(false);
+    },
+  );
+
+  it("rejects a revision of another entity", () => {
+    expect(isMergedRevisionOf(revision(), "saved-group", "grp_2")).toBe(false);
+    expect(
+      isMergedRevisionOf(
+        revision({ target: { type: "config", id: "grp_1" } }),
+        "saved-group",
+        "grp_1",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("verifyRevertedFrom", () => {
+  function ctx(found: unknown) {
+    const getByIdReadable = jest.fn(async () => found);
+    return {
+      getByIdReadable,
+      context: {
+        models: { revisions: { getByIdReadable } },
+      } as unknown as Parameters<typeof verifyRevertedFrom>[0],
+    };
+  }
+
+  const merged = {
+    id: "rev_1",
+    status: "merged",
+    target: { type: "constant", id: "const_1" },
+  };
+
+  it("keeps an id that names a merged revision of the entity", async () => {
+    const { context } = ctx(merged);
+    expect(
+      await verifyRevertedFrom(context, {
+        revertedFrom: "rev_1",
+        entityType: "constant",
+        entityId: "const_1",
+      }),
+    ).toBe("rev_1");
+  });
+
+  it("drops an id that resolves to nothing", async () => {
+    const { context } = ctx(null);
+    expect(
+      await verifyRevertedFrom(context, {
+        revertedFrom: "rev_missing",
+        entityType: "constant",
+        entityId: "const_1",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("drops an id of an unpublished revision", async () => {
+    const { context } = ctx({ ...merged, status: "draft" });
+    expect(
+      await verifyRevertedFrom(context, {
+        revertedFrom: "rev_1",
+        entityType: "constant",
+        entityId: "const_1",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("drops an id of another entity's revision", async () => {
+    const { context } = ctx(merged);
+    expect(
+      await verifyRevertedFrom(context, {
+        revertedFrom: "rev_1",
+        entityType: "constant",
+        entityId: "const_2",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("does no lookup when no id is given", async () => {
+    const { context, getByIdReadable } = ctx(merged);
+    expect(
+      await verifyRevertedFrom(context, {
+        entityType: "constant",
+        entityId: "const_1",
+      }),
+    ).toBeUndefined();
+    expect(getByIdReadable).not.toHaveBeenCalled();
+  });
 });
