@@ -135,7 +135,7 @@ const EnvironmentsPage: FC = () => {
       </Text>
 
       {filteredEnvironments.length > 0 ? (
-        <Table variant="list">
+        <Table variant="list" stickyLastColumn>
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Environment</TableColumnHeader>

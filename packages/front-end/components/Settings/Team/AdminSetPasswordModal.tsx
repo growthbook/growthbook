@@ -47,11 +47,12 @@ export default function AdminSetPasswordModal({ member, close }: Props) {
           label: "Password",
           content: (
             <Flex direction="column" gap="4">
-              <Text as="div">
-                Change password for <strong>{member.name}</strong>:
+              <Text as="p">
+                Sets a new password for <strong>{member.name}</strong>
               </Text>
               <Field
-                placeholder="Enter a new password"
+                label="New password"
+                helpText="At least 8 characters"
                 type="password"
                 required
                 minLength={8}

@@ -52,8 +52,11 @@ export default function HeaderBreadcrumb({
   /** Fallback when the page sets no breadcrumb, e.g. Home (Layout.tsx). */
   pageTitle?: string;
 }) {
-  const { breadcrumb } = usePageHead();
+  const { breadcrumb, hideBreadcrumb } = usePageHead();
   const router = useRouter();
+
+  // A 404 is not any of these pages, so name none of them.
+  if (hideBreadcrumb) return null;
 
   const isDetail = breadcrumb.length >= 2;
   const listPageName = isDetail

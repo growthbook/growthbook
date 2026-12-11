@@ -46,6 +46,7 @@ export default function DashboardModal({
   mode,
   initial,
   dashboardFirstSave,
+  publish = false,
   close,
   submit,
   type = "experiment",
@@ -54,6 +55,8 @@ export default function DashboardModal({
   mode: "create" | "edit" | "duplicate";
   initial?: CreateDashboardArgs["data"];
   dashboardFirstSave?: boolean;
+  // The first save also publishes, so the dialog says so.
+  publish?: boolean;
   close: () => void;
   submit: (data: CreateDashboardArgs["data"]) => void | Promise<void>;
   type?: "general" | "experiment";
@@ -200,15 +203,27 @@ export default function DashboardModal({
       size="md"
       trackingEventModalType={`${mode}-dashboard`}
       header={
-        dashboardFirstSave
-          ? "Save Dashboard"
-          : mode === "edit"
-            ? "Edit Dashboard Settings"
-            : mode === "create"
-              ? "Create New Dashboard"
-              : "Duplicate Dashboard"
+        publish
+          ? "Publish Dashboard"
+          : dashboardFirstSave
+            ? "Save Dashboard"
+            : mode === "edit"
+              ? "Edit Dashboard Settings"
+              : mode === "create"
+                ? "Create New Dashboard"
+                : "Duplicate Dashboard"
       }
-      cta={dashboardFirstSave ? "Save" : initial ? "Done" : "Create"}
+      cta={
+        publish
+          ? "Publish"
+          : dashboardFirstSave
+            ? "Save"
+            : mode === "duplicate"
+              ? "Duplicate"
+              : initial
+                ? "Done"
+                : "Create"
+      }
       submit={() => submit(form.getValues())}
       ctaEnabled={!!form.watch("title") && !cronError}
       close={close}

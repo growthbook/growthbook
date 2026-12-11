@@ -51,7 +51,8 @@ const EditLicenseModal: FC<{
     >
       {editField ? (
         <Field
-          label="License Key"
+          label="License key"
+          size="md"
           className={styles.textarea}
           textarea={true}
           minRows={12}
@@ -67,31 +68,26 @@ const EditLicenseModal: FC<{
         />
       ) : (
         <Flex direction="column" gap="4">
-          <Box>
-            <label>Enter License Key</label>
-            <Flex gap="3" align="center" wrap="wrap">
-              <div
-                className="form-control bg-disabled text-center text-muted"
-                style={{
-                  width: 300,
-                  maxWidth: "100%",
-                  pointerEvents: "none",
-                  overflow: "hidden",
-                }}
-              >
-                *******************************************
-              </div>
-              <Button variant="outline" onClick={() => setEditField(true)}>
-                Change
-              </Button>
-            </Flex>
-          </Box>
+          <Flex gap="3" align="end">
+            <Box flexGrow="1" minWidth="0">
+              <Field
+                label="License key"
+                size="md"
+                value="••••••••••••••••••••••••"
+                disabled
+                readOnly
+                containerStyle={{ marginBottom: 0 }}
+              />
+            </Box>
+            <Button variant="outline" onClick={() => setEditField(true)}>
+              Change
+            </Button>
+          </Flex>
           {successMessage ? (
             <Callout status="success">{successMessage}</Callout>
           ) : (
-            <Callout status="warning">
-              You already have an active license. Click &quot;Change&quot; to
-              enter a new license key.
+            <Callout status="info">
+              You already have an active license. Change it to enter a new key
             </Callout>
           )}
         </Flex>

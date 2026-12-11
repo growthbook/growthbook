@@ -6,4 +6,8 @@
   @include sheet.bottom-sheet;
   padding: var(--space-4) var(--space-4)
     calc(var(--space-4) + env(safe-area-inset-bottom));
+
+  &.left {
+    @include sheet.left-sheet;
+  }
 }

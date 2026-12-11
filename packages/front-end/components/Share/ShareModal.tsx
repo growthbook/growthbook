@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Box, Dialog, Flex, Grid, IconButton } from "@radix-ui/themes";
+import { Box, Flex, Grid } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   PresentationInterface,
@@ -9,19 +9,10 @@ import {
   PresentationTransition,
   PresentationCelebration,
 } from "shared/types/presentation";
-import {
-  resetServerContext,
-  DragDropContext,
-  Droppable,
-  Draggable,
-} from "react-beautiful-dnd";
-import { GrDrag } from "react-icons/gr";
-import { FaCheck, FaRegTrashAlt } from "react-icons/fa";
-import { FiAlertTriangle } from "react-icons/fi";
 import { HexColorPicker } from "react-colorful";
 import { getValidDate, ago, datetime, date } from "shared/dates";
 import { getLatestPhaseVariations } from "shared/experiments";
-import { PiArrowLeft, PiCaretRight, PiX } from "react-icons/pi";
+import { PiWarning } from "react-icons/pi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import useApi from "@/hooks/useApi";
@@ -33,19 +24,30 @@ import track from "@/services/track";
 import { useExperiments } from "@/hooks/useExperiments";
 import AuthorizedImage from "@/components/AuthorizedImage";
 import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
-import Tooltip from "@/components/Tooltip/Tooltip";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import SortedTags from "@/components/Tags/SortedTags";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
-import Avatar from "@/ui/Avatar";
 import { capitalizeFirstLetter } from "@/services/utils";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
+import Badge from "@/ui/Badge";
+import Checkbox from "@/ui/Checkbox";
+import Tooltip from "@/ui/Tooltip";
+import HelperText from "@/ui/HelperText";
 import PremiumCallout from "@/ui/PremiumCallout";
 import Callout from "@/ui/Callout";
+import ModalPaged from "@/ui/Modal/Patterns/ModalPaged";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import Preview from "./Preview";
+import SortableSlideList from "./SortableSlideList";
 
 export const presentationThemes = {
   lblue: {
@@ -193,7 +195,6 @@ const ShareModal = ({
   const { experiments: allExperiments } = useExperiments();
   //const [expStatus, setExpStatus] = useState("stopped");
   const [step, setStep] = useState(0);
-  const [loading, setLoading] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedSavedThemeId, setSelectedSavedThemeId] = useState<
     string | null
@@ -316,17 +317,6 @@ const ShareModal = ({
     { value: "Cursive", label: "Cursive" },
   ];
 
-  const nextStep = step < 1 ? 1 : undefined;
-
-  const handleStepSubmit = (e: React.FormEvent) => {
-    if (nextStep !== undefined) {
-      e.preventDefault();
-      setStep(nextStep);
-      return;
-    }
-    submitForm(e);
-  };
-
   const {
     items: experiments,
     searchInputProps,
@@ -353,11 +343,8 @@ const ShareModal = ({
 
   const { apiCall } = useAuth();
 
-  const submitForm = form.handleSubmit(async (value) => {
-    if (loading) return;
-    setLoading(true);
-    setSaveError(null);
-
+  const submitForm = async () => {
+    const value = form.getValues();
     const l = { ...value };
     if (!hasPresentationStyling) {
       if (l.theme === "custom") {
@@ -373,64 +360,39 @@ const ShareModal = ({
         l.customTheme = Object.keys(rest).length > 0 ? rest : undefined;
       }
     }
-    try {
-      // Optionally save/update theme when custom and name is set
-      if (
-        hasPresentationStyling &&
-        value.theme === "custom" &&
-        saveThemeName.trim()
-      ) {
-        const name = saveThemeName.trim();
-        const themeBody = {
-          name,
-          customTheme: form.getValues("customTheme"),
-        };
-        if (selectedSavedThemeId) {
-          await apiCall<{ status: number }>(
-            `/presentation-theme/${selectedSavedThemeId}`,
-            { method: "PUT", body: JSON.stringify(themeBody) },
-          );
-        } else {
-          await apiCall<{ status: number; theme: PresentationThemeInterface }>(
-            "/presentation-theme",
-            { method: "POST", body: JSON.stringify(themeBody) },
-          );
-        }
-        mutateThemes();
-      }
-
-      const postURL = existing?.id
-        ? `/presentation/${existing.id}`
-        : "/presentation";
-
-      await apiCall<{ status: number; message?: string }>(postURL, {
-        method: "POST",
-        body: JSON.stringify(l),
-      });
-
-      if (existing?.id) {
-        track("Presentation edited");
+    // Optionally save/update theme when custom and name is set
+    if (
+      hasPresentationStyling &&
+      value.theme === "custom" &&
+      saveThemeName.trim()
+    ) {
+      const themeBody = {
+        name: saveThemeName.trim(),
+        customTheme: value.customTheme,
+      };
+      if (selectedSavedThemeId) {
+        await apiCall<{ status: number }>(
+          `/presentation-theme/${selectedSavedThemeId}`,
+          { method: "PUT", body: JSON.stringify(themeBody) },
+        );
       } else {
-        track("Presentation created");
+        await apiCall<{ status: number; theme: PresentationThemeInterface }>(
+          "/presentation-theme",
+          { method: "POST", body: JSON.stringify(themeBody) },
+        );
       }
-      setLoading(false);
-      if (onSuccess && typeof onSuccess === "function") onSuccess();
-      refreshList?.();
-      setModalState(false);
-    } catch (e) {
-      console.error(e);
-      setSaveError(e.message);
-      setLoading(false);
+      mutateThemes();
     }
-  });
 
-  if (experiments.length === 0) {
-    return (
-      <Callout status="error" mt="4">
-        You need some experiments to share first.
-      </Callout>
+    await apiCall<{ status: number; message?: string }>(
+      existing?.id ? `/presentation/${existing.id}` : "/presentation",
+      { method: "POST", body: JSON.stringify(l) },
     );
-  }
+
+    track(existing?.id ? "Presentation edited" : "Presentation created");
+    onSuccess?.();
+    refreshList?.();
+  };
 
   const byId = new Map();
   const byStatus: {
@@ -489,120 +451,6 @@ const ShareModal = ({
     form.setValue("slides", exps);
   };
 
-  const reorder = (slides, startIndex, endIndex) => {
-    const result = [...slides];
-    const [removed] = result.splice(startIndex, 1);
-    result.splice(endIndex, 0, removed);
-    return result;
-  };
-
-  const onDragEnd = (result) => {
-    // dropped outside the list
-    if (!result.destination) {
-      return;
-    }
-    form.setValue(
-      "slides",
-      reorder(value.slides, result.source.index, result.destination.index),
-    );
-  };
-  const grid = 4;
-  const getItemStyle = (isDragging, draggableStyle) => ({
-    // some basic styles to make the items look a bit nicer
-    userSelect: "none",
-    padding: grid * 2,
-    margin: `0 0 ${grid}px 0`,
-    // change background colour if dragging
-    background: isDragging ? "lightgreen" : "",
-
-    // styles we need to apply on draggables
-    ...draggableStyle,
-  });
-  resetServerContext();
-
-  let counter = 0;
-  const selectedList: JSX.Element[] = [];
-  //const expOptionsList = [];
-
-  selectedExperiments.forEach((exp: ExperimentInterfaceStringDates, id) => {
-    const index = counter++;
-    selectedList.push(
-      <Draggable key={id} draggableId={id} index={index}>
-        {(provided, snapshot) => (
-          <div
-            ref={provided.innerRef}
-            {...provided.draggableProps}
-            className="shared-exp-div"
-            style={getItemStyle(
-              snapshot.isDragging,
-              provided.draggableProps.style,
-            )}
-          >
-            <Flex align="center" gap="3">
-              <span className="drag-handle" {...provided.dragHandleProps}>
-                <GrDrag />
-              </span>
-              <h5 className="mb-0">{exp.name}</h5>
-              <div className="ml-auto">
-                <span
-                  className="delete-exp cursor-pointer"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setSelectedExperiments(exp);
-                  }}
-                >
-                  <FaRegTrashAlt />
-                </span>
-              </div>
-            </Flex>
-          </div>
-        )}
-      </Draggable>,
-    );
-    // adding options for each experiment... disabled for now
-    // expOptionsList.push(
-    //   <div>
-    //     {exp.name}
-    //     <div className="row">
-    //       <div className="col">
-    //         <div className="form-group form-check">
-    //           <label className="form-check-label">
-    //             <input
-    //               type="checkbox"
-    //               className="form-check-input"
-    //               checked={value.options[id]?.showScreenShots}
-    //               onChange={(e) => {
-    //                 const opt = { ...value.options };
-    //                 opt[id].showScreenShots = e.target.checked;
-    //                 const tmp = {
-    //                   ...value,
-    //                   options: opt,
-    //                 };
-    //                 manualUpdate(tmp);
-    //               }}
-    //               id="checkbox-showscreenshots"
-    //             />
-    //             Show screen shots (if available)
-    //           </label>
-    //         </div>
-    //         <div className="form-row form-inline">
-    //           <div className="form-group">
-    //             <label className="mr-3">Graph type</label>
-    //             <select
-    //               className="form-control"
-    //               {...inputProps.options[id].graphType}
-    //             >
-    //               <option selected>{defaultGraph}</option>
-    //               <option>violin</option>
-    //             </select>
-    //           </div>
-    //         </div>
-    //       </div>
-    //     </div>
-    //   </div>
-    // );
-  });
-
   const presThemes: { value: string; label: string }[] = [];
   for (const [key, value] of Object.entries(presentationThemes)) {
     if (value.show && (hasPresentationStyling || key !== "custom")) {
@@ -648,695 +496,459 @@ const ShareModal = ({
     return theme ?? defaultTheme;
   })();
 
-  if (!modalState) {
-    return <></>;
-  }
+  if (!modalState) return <></>;
+
+  const statusTab =
+    byStatus.stopped.length > 0
+      ? "stopped"
+      : byStatus.running.length > 0
+        ? "running"
+        : "archived";
+
+  const flush = { marginBottom: 0 };
+
+  const selectPage = (
+    <Grid columns={{ initial: "1", md: "280px minmax(0, 1fr)" }} gap="6">
+      <Flex direction="column" gap="3">
+        <Heading as="h4" size="xs">
+          Experiments to present
+        </Heading>
+        {(value.slides?.length ?? 0) > 0 ? (
+          <SortableSlideList
+            slides={value.slides ?? []}
+            names={byId}
+            setSlides={(slides) => form.setValue("slides", slides)}
+          />
+        ) : (
+          <Text color="text-low">Choose experiments from the list</Text>
+        )}
+      </Flex>
+      <Flex direction="column" gap="3" minWidth="0">
+        <Field
+          placeholder="Search..."
+          type="search"
+          containerStyle={flush}
+          {...searchInputProps}
+        />
+        {!allExperiments?.length ? (
+          <Callout status="info">
+            You need some experiments to share first
+          </Callout>
+        ) : (
+          <Tabs defaultValue={statusTab}>
+            <TabsList>
+              {Object.keys(byStatus).map((status) => (
+                <TabsTrigger key={status} value={status}>
+                  {capitalizeFirstLetter(status)}
+                  <Badge
+                    label={String(byStatus[status].length)}
+                    size="xs"
+                    color="gray"
+                    variant="soft"
+                    radius="full"
+                    ml="1"
+                  />
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {Object.keys(byStatus).map((status) => (
+              <TabsContent key={status} value={status}>
+                <Box pt="3">
+                  <Table variant="list" roundedCorners>
+                    <TableHeader>
+                      <TableRow>
+                        <TableColumnHeader>Experiment</TableColumnHeader>
+                        <TableColumnHeader>Tags</TableColumnHeader>
+                        <TableColumnHeader>Owner</TableColumnHeader>
+                        <TableColumnHeader>Ended</TableColumnHeader>
+                        <TableColumnHeader>Result</TableColumnHeader>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {byStatus[status].length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={5}>
+                            <Text color="text-low">
+                              No {isFiltered ? "matching " : ""}
+                              {status} experiments
+                            </Text>
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {[...byStatus[status]]
+                        .sort(
+                          (a, b) =>
+                            getValidDate(
+                              b.phases[b.phases.length - 1]?.dateEnded,
+                            ).getTime() -
+                            getValidDate(
+                              a.phases[a.phases.length - 1]?.dateEnded,
+                            ).getTime(),
+                        )
+                        .map((e: ExperimentInterfaceStringDates) => {
+                          const phase = e.phases[e.phases.length - 1];
+                          if (!phase) return null;
+                          const hasScreenShots = getLatestPhaseVariations(
+                            e,
+                          ).every((v) => v.screenshots.length > 0);
+                          return (
+                            <TableRow key={e.id} align="start">
+                              <TableCell>
+                                <Checkbox
+                                  value={selectedExperiments.has(e.id)}
+                                  setValue={() => setSelectedExperiments(e)}
+                                  weight="medium"
+                                  label={
+                                    <Text>
+                                      {e.name}
+                                      {hasScreenShots ? null : (
+                                        <Tooltip content="This experiment is missing screenshots">
+                                          <PiWarning
+                                            style={{
+                                              color: "var(--amber-11)",
+                                              marginLeft: "var(--space-2)",
+                                              verticalAlign: "-2px",
+                                            }}
+                                          />
+                                        </Tooltip>
+                                      )}
+                                    </Text>
+                                  }
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <SortedTags
+                                  tags={Object.values(e.tags)}
+                                  useFlex
+                                  maxVisibleTags={1}
+                                />
+                              </TableCell>
+                              <TableCell style={{ whiteSpace: "nowrap" }}>
+                                {getOwnerDisplay(e.owner)}
+                              </TableCell>
+                              <TableCell style={{ whiteSpace: "nowrap" }}>
+                                <Tooltip
+                                  content={datetime(phase.dateEnded ?? "")}
+                                >
+                                  <span>{ago(phase.dateEnded ?? "")}</span>
+                                </Tooltip>
+                              </TableCell>
+                              <TableCell style={{ whiteSpace: "nowrap" }}>
+                                {e.results ? (
+                                  <ResultsIndicator results={e.results} />
+                                ) : (
+                                  <Text color="text-low">No results</Text>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                    </TableBody>
+                  </Table>
+                </Box>
+              </TabsContent>
+            ))}
+          </Tabs>
+        )}
+      </Flex>
+    </Grid>
+  );
+
+  const customStyling = value.theme === "custom" && hasPresentationStyling;
+
+  const optionsPage = (
+    <Grid
+      columns={{ initial: "1", md: "minmax(0, 1fr) minmax(0, 1fr)" }}
+      gap="6"
+    >
+      <Flex direction="column" gap="4">
+        <Field
+          label="Title"
+          containerStyle={flush}
+          {...form.register("title")}
+        />
+        <Field
+          label="Subtitle"
+          containerStyle={flush}
+          {...form.register("description")}
+        />
+        <SelectField
+          containerStyle={flush}
+          label="Presentation theme"
+          value={currentThemeValue}
+          onChange={handleThemeChange}
+          options={presThemes}
+        />
+        {!hasPresentationStyling && (
+          <PremiumCallout
+            commercialFeature="adv-presentations"
+            dismissible={false}
+            id="adv-presentations-new-pres"
+          >
+            <strong>Customize your presentations</strong>: Add logos, theme
+            colors, and select advanced options.
+          </PremiumCallout>
+        )}
+        {customStyling && (
+          <>
+            {(canUploadLogo || value.customTheme?.logoUrl) && (
+              <Flex direction="column" gap="2">
+                <Text
+                  as="label"
+                  weight="medium"
+                  htmlFor="presentation-logo-upload"
+                >
+                  Company logo
+                </Text>
+                {value.customTheme?.logoUrl ? (
+                  <Flex align="center" gap="3">
+                    <Box
+                      p="2"
+                      style={{
+                        backgroundColor: value.customTheme?.backgroundColor,
+                        borderRadius: "var(--radius-2)",
+                      }}
+                    >
+                      <AuthorizedImage
+                        src={loadableLogoUrl}
+                        alt="Logo"
+                        style={{
+                          maxHeight: 48,
+                          maxWidth: 120,
+                          objectFit: "contain",
+                        }}
+                      />
+                    </Box>
+                    <Button
+                      color="red"
+                      variant="ghost"
+                      onClick={() =>
+                        form.setValue("customTheme.logoUrl", undefined)
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </Flex>
+                ) : (
+                  <Box>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      id="presentation-logo-upload"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setLogoUploading(true);
+                        try {
+                          const { fileURL } = await uploadFile(apiCall, file);
+                          form.setValue("customTheme.logoUrl", fileURL);
+                        } catch (err) {
+                          setSaveError(err?.message ?? "Upload failed");
+                        } finally {
+                          setLogoUploading(false);
+                          e.target.value = "";
+                        }
+                      }}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={logoUploading}
+                      onClick={() =>
+                        document
+                          .getElementById("presentation-logo-upload")
+                          ?.click()
+                      }
+                    >
+                      Upload logo
+                    </Button>
+                  </Box>
+                )}
+                <Text size="sm" color="text-low">
+                  Shown on the title slide
+                </Text>
+              </Flex>
+            )}
+            <SelectField
+              containerStyle={flush}
+              label="Celebration"
+              helpText="Plays on winning experiments"
+              value={form.watch("customTheme.celebration") ?? "none"}
+              onChange={(v) =>
+                form.setValue(
+                  "customTheme.celebration",
+                  v as PresentationCelebration,
+                )
+              }
+              options={[
+                { value: "none", label: "None" },
+                { value: "confetti", label: "Confetti" },
+                { value: "emoji", label: "Emoji confetti" },
+                { value: "stars", label: "Stars" },
+                { value: "random", label: "Random" },
+                { value: "cash", label: "Cash" },
+              ]}
+            />
+            <SelectField
+              containerStyle={flush}
+              label="Slide transition"
+              value={form.watch("customTheme.transition") ?? "fade"}
+              onChange={(v) =>
+                form.setValue(
+                  "customTheme.transition",
+                  v as PresentationTransition,
+                )
+              }
+              options={[
+                { value: "none", label: "None" },
+                { value: "fade", label: "Fade" },
+                { value: "slide", label: "Slide" },
+              ]}
+            />
+            <SelectField
+              containerStyle={flush}
+              label="Heading font"
+              value={form.watch("customTheme.headingFont") ?? ""}
+              onChange={(v) => form.setValue("customTheme.headingFont", v)}
+              options={fontOptions}
+            />
+            <SelectField
+              containerStyle={flush}
+              label="Body font"
+              value={form.watch("customTheme.bodyFont") ?? ""}
+              onChange={(v) => form.setValue("customTheme.bodyFont", v)}
+              options={fontOptions}
+            />
+            <Grid columns="1fr 1fr" gap="4">
+              <Flex direction="column" gap="2">
+                <Text as="label" weight="medium">
+                  Background color
+                </Text>
+                <HexColorPicker
+                  onChange={(c) =>
+                    form.setValue("customTheme.backgroundColor", c)
+                  }
+                  color={value.customTheme?.backgroundColor || ""}
+                  style={{ width: "100%" }}
+                />
+              </Flex>
+              <Flex direction="column" gap="2">
+                <Text as="label" weight="medium">
+                  Text color
+                </Text>
+                <HexColorPicker
+                  onChange={(c) => form.setValue("customTheme.textColor", c)}
+                  color={value.customTheme?.textColor || ""}
+                  style={{ width: "100%" }}
+                />
+              </Flex>
+            </Grid>
+            <Field
+              containerStyle={flush}
+              label="Theme name"
+              value={saveThemeName}
+              onChange={(e) => setSaveThemeName(e.target.value)}
+              placeholder="Optional"
+              helpText="Name it to save this theme for your team; leave blank to use it here only"
+            />
+          </>
+        )}
+      </Flex>
+      <Flex
+        direction="column"
+        gap="2"
+        minWidth="0"
+        style={{ position: "sticky", top: 0, alignSelf: "start" }}
+      >
+        <Flex align="baseline" gap="2" wrap="wrap">
+          <Heading as="h4" size="xs">
+            Preview
+          </Heading>
+          <Text size="sm" color="text-low">
+            Use the arrow keys to change slides
+          </Text>
+        </Flex>
+        {(value.slides?.length ?? 0) > 0 ? (
+          <Box
+            style={{
+              width: "100%",
+              height: 350,
+              overflow: "hidden",
+              position: "relative",
+              borderRadius: "var(--radius-3)",
+            }}
+          >
+            <Preview
+              expIds={value.slides?.map((o) => o.id).join(",") ?? ""}
+              title={value.title ?? ""}
+              desc={value.description ?? ""}
+              theme={value.theme ?? ""}
+              backgroundColor={
+                value.customTheme?.backgroundColor?.replace("#", "") ?? ""
+              }
+              textColor={value.customTheme?.textColor?.replace("#", "") ?? ""}
+              headingFont={value.customTheme?.headingFont}
+              bodyFont={value.customTheme?.bodyFont}
+              customTheme={{
+                logoUrl: loadableLogoUrl,
+                celebration: value.customTheme?.celebration ?? "none",
+                transition: value.customTheme?.transition ?? "fade",
+              }}
+            />
+          </Box>
+        ) : (
+          <Flex
+            align="center"
+            justify="center"
+            style={{
+              height: 350,
+              border: "1px dashed var(--gray-a6)",
+              borderRadius: "var(--radius-3)",
+            }}
+          >
+            <Text color="text-low">Select experiments on the first step</Text>
+          </Flex>
+        )}
+      </Flex>
+    </Grid>
+  );
 
   return (
-    <>
-      <Dialog.Root
-        open={modalState}
-        onOpenChange={(open) => {
-          if (!open) setModalState(false);
-        }}
-      >
-        <Dialog.Content
-          maxWidth="1400px"
-          size="4"
-          style={{ width: "95vw", overflow: "visible" }}
-          aria-describedby={undefined}
-        >
-          <form onSubmit={handleStepSubmit}>
-            <Flex direction="column" gap="4">
-              <Flex justify="between" align="center">
-                <Dialog.Title>{title}</Dialog.Title>
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  size="3"
-                  aria-label="Close"
-                  onClick={() => setModalState(false)}
-                >
-                  <PiX />
-                </IconButton>
-              </Flex>
-              <Tabs
-                value={String(step)}
-                onValueChange={(v) => setStep(Number(v))}
-              >
-                <TabsList>
-                  <TabsTrigger value="0">Select Experiments</TabsTrigger>
-                  <TabsTrigger value="1">Presentation Options</TabsTrigger>
-                </TabsList>
-
-                <Box pt="3" pb="4">
-                  <TabsContent value="0">
-                    <Grid
-                      columns="auto 2fr"
-                      rows="auto"
-                      gap="4"
-                      pt="3"
-                      align="start"
-                      className="new-share"
-                    >
-                      <Box className="selected-area" p="3">
-                        <h4>Experiments to present</h4>
-                        <Box
-                          className="h-100 "
-                          style={{ minWidth: "250px", maxWidth: "350px" }}
-                        >
-                          <DragDropContext onDragEnd={onDragEnd}>
-                            <Droppable droppableId="droppable">
-                              {(provided) => (
-                                <div
-                                  {...provided.droppableProps}
-                                  ref={provided.innerRef}
-                                  className=""
-                                >
-                                  {selectedList.length ? (
-                                    selectedList.map((l) => {
-                                      return l;
-                                    })
-                                  ) : (
-                                    <span className="text-muted">
-                                      Choose experiments from the list
-                                    </span>
-                                  )}
-                                  {provided.placeholder}
-                                </div>
-                              )}
-                            </Droppable>
-                          </DragDropContext>
-                        </Box>
-                      </Box>
-                      <Box className="w-100">
-                        <div className="form-group">
-                          <div className="filters md-form row mb-3 align-items-center">
-                            <div className="col">
-                              <Field
-                                size="legacy"
-                                placeholder="Search..."
-                                type="search"
-                                {...searchInputProps}
-                              />
-                            </div>
-                          </div>
-                          <Tabs
-                            defaultValue={
-                              byStatus.stopped.length > 0
-                                ? "stopped"
-                                : byStatus.running.length > 0
-                                  ? "running"
-                                  : undefined
-                            }
-                          >
-                            <Box mb="3">
-                              <TabsList>
-                                {Object.keys(byStatus).map((status) => (
-                                  <TabsTrigger key={status} value={status}>
-                                    {capitalizeFirstLetter(status)}
-                                    <Avatar
-                                      color="gray"
-                                      variant="soft"
-                                      ml="2"
-                                      size="sm"
-                                    >
-                                      {byStatus[status].length}
-                                    </Avatar>
-                                  </TabsTrigger>
-                                ))}
-                              </TabsList>
-                            </Box>
-
-                            {Object.keys(byStatus).map((status) => (
-                              <TabsContent key={status} value={status}>
-                                {byStatus[status].length > 0 ? (
-                                  <Box className="w-100 scrolly">
-                                    <table className="table table-hover experiment-table appbox">
-                                      <thead>
-                                        <tr>
-                                          <th></th>
-                                          <th style={{ width: "99%" }}>
-                                            Experiment
-                                          </th>
-                                          <th>Tags</th>
-                                          <th>Owner</th>
-                                          <th>Ended</th>
-                                          <th>Result</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {byStatus[status]
-                                          .sort(
-                                            (a, b) =>
-                                              getValidDate(
-                                                b.phases[b.phases.length - 1]
-                                                  ?.dateEnded,
-                                              ).getTime() -
-                                              getValidDate(
-                                                a.phases[a.phases.length - 1]
-                                                  ?.dateEnded,
-                                              ).getTime(),
-                                          )
-                                          .map(
-                                            (
-                                              e: ExperimentInterfaceStringDates,
-                                            ) => {
-                                              const phase =
-                                                e.phases[e.phases.length - 1];
-                                              if (!phase) return null;
-
-                                              let hasScreenShots = true;
-                                              getLatestPhaseVariations(
-                                                e,
-                                              ).forEach((v) => {
-                                                if (v.screenshots.length < 1) {
-                                                  hasScreenShots = false;
-                                                }
-                                              });
-                                              return (
-                                                <tr
-                                                  key={e.id}
-                                                  onClick={(event) => {
-                                                    event.preventDefault();
-                                                    setSelectedExperiments(e);
-                                                  }}
-                                                  className={`cursor-pointer ${
-                                                    selectedExperiments.has(
-                                                      e.id,
-                                                    )
-                                                      ? "selected"
-                                                      : ""
-                                                  }`}
-                                                >
-                                                  <td>
-                                                    <span className="h3 mb-0 checkmark">
-                                                      <FaCheck />
-                                                    </span>
-                                                  </td>
-                                                  <td>
-                                                    <div className="d-flex">
-                                                      <h4 className="testname h5 mb-0">
-                                                        {e.name}
-                                                        {hasScreenShots ? (
-                                                          <></>
-                                                        ) : (
-                                                          <span className="text-warning pl-3">
-                                                            <Tooltip body="This experiment is missing screen shots">
-                                                              <FiAlertTriangle />
-                                                            </Tooltip>
-                                                          </span>
-                                                        )}
-                                                      </h4>
-                                                    </div>
-                                                  </td>
-                                                  <td className="nowrap">
-                                                    <SortedTags
-                                                      tags={Object.values(
-                                                        e.tags,
-                                                      )}
-                                                      useFlex
-                                                    />
-                                                  </td>
-                                                  <td className="nowrap">
-                                                    {getOwnerDisplay(e.owner)}
-                                                  </td>
-                                                  <td
-                                                    className="nowrap"
-                                                    title={datetime(
-                                                      phase?.dateEnded ?? "",
-                                                    )}
-                                                  >
-                                                    {ago(
-                                                      phase?.dateEnded ?? "",
-                                                    )}
-                                                  </td>
-                                                  <td className="nowrap">
-                                                    {e?.results ? (
-                                                      <ResultsIndicator
-                                                        results={
-                                                          e?.results ?? null
-                                                        }
-                                                      />
-                                                    ) : (
-                                                      <span className="text-muted font-italic">
-                                                        <Tooltip body="This experiment has no results data">
-                                                          no results
-                                                        </Tooltip>
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                </tr>
-                                              );
-                                            },
-                                          )}
-                                      </tbody>
-                                    </table>
-                                  </Box>
-                                ) : (
-                                  <Callout status="info">
-                                    No {isFiltered ? "matching" : ""} {status}{" "}
-                                    experiments
-                                  </Callout>
-                                )}
-                              </TabsContent>
-                            ))}
-                          </Tabs>
-                        </div>
-                      </Box>
-                    </Grid>
-                  </TabsContent>
-                  <TabsContent value="1">
-                    <Flex gap="6" align="start" justify="between">
-                      <Grid
-                        columns="30% 70%"
-                        rows="auto"
-                        gap="4"
-                        align="center"
-                        width="50%"
-                      >
-                        <label htmlFor="inputtitle" className="text-right mb-0">
-                          Title
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="inputtitle"
-                          placeholder=""
-                          {...form.register("title")}
-                        />
-                        <label htmlFor="inputdesc" className="text-right mb-0">
-                          Sub-title
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="inputdesc"
-                          placeholder=""
-                          {...form.register("description")}
-                        />
-                        <label htmlFor="" className="text-right mb-0">
-                          Presentation theme
-                        </label>
-                        <Box className="">
-                          <SelectField
-                            size="legacy"
-                            value={currentThemeValue}
-                            onChange={handleThemeChange}
-                            options={presThemes}
-                          />
-                        </Box>
-                        {!hasPresentationStyling && (
-                          <>
-                            <Box></Box>
-                            <Box>
-                              <PremiumCallout
-                                mt="3"
-                                commercialFeature="adv-presentations"
-                                dismissible={false}
-                                id="adv-presentations-new-pres"
-                              >
-                                <strong>Customize your presentations</strong>:
-                                Add logos, theme colors, and select advanced
-                                options.
-                              </PremiumCallout>
-                            </Box>
-                          </>
-                        )}
-                        {value.theme === "custom" && hasPresentationStyling && (
-                          <>
-                            {(canUploadLogo || value.customTheme?.logoUrl) && (
-                              <>
-                                <label
-                                  htmlFor="presentation-logo-upload"
-                                  className="text-right mb-0"
-                                  style={{
-                                    opacity: hasPresentationStyling ? 1 : 0.6,
-                                    pointerEvents: hasPresentationStyling
-                                      ? "auto"
-                                      : "none",
-                                  }}
-                                >
-                                  <Box>Company logo</Box>
-                                  <Box className="small text-muted">
-                                    (title slide)
-                                  </Box>
-                                </label>
-                                <Box>
-                                  {value.customTheme?.logoUrl ? (
-                                    <Flex align="center" gap="2">
-                                      <Box
-                                        style={{
-                                          backgroundColor: form.getValues(
-                                            "customTheme.backgroundColor",
-                                          ),
-                                        }}
-                                      >
-                                        <AuthorizedImage
-                                          src={loadableLogoUrl}
-                                          alt="Logo"
-                                          style={{
-                                            maxHeight: 48,
-                                            maxWidth: 120,
-                                            objectFit: "contain",
-                                          }}
-                                        />
-                                      </Box>
-                                      <Button
-                                        type="button"
-                                        color="red"
-                                        variant="soft"
-                                        onClick={() =>
-                                          form.setValue(
-                                            "customTheme.logoUrl",
-                                            undefined,
-                                          )
-                                        }
-                                      >
-                                        Remove
-                                      </Button>
-                                    </Flex>
-                                  ) : (
-                                    <Flex direction="column" gap="2">
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        className="d-none"
-                                        id="presentation-logo-upload"
-                                        onChange={async (e) => {
-                                          const file = e.target.files?.[0];
-                                          if (!file) return;
-                                          setLogoUploading(true);
-                                          try {
-                                            const { fileURL } =
-                                              await uploadFile(apiCall, file);
-                                            form.setValue(
-                                              "customTheme.logoUrl",
-                                              fileURL,
-                                            );
-                                          } catch (err) {
-                                            setSaveError(
-                                              err?.message ?? "Upload failed",
-                                            );
-                                          } finally {
-                                            setLogoUploading(false);
-                                            e.target.value = "";
-                                          }
-                                        }}
-                                      />
-                                      <label
-                                        htmlFor="presentation-logo-upload"
-                                        className="btn btn-outline-primary btn-sm mb-0"
-                                        style={{ cursor: "pointer" }}
-                                      >
-                                        {logoUploading
-                                          ? "Uploading…"
-                                          : "Upload logo"}
-                                      </label>
-                                    </Flex>
-                                  )}
-                                </Box>
-                              </>
-                            )}
-                            <label className="text-right mb-0">
-                              <Box>Celebration</Box>
-                              <Box className="small text-muted">
-                                (winning experiments)
-                              </Box>
-                            </label>
-                            <Box>
-                              <SelectField
-                                size="legacy"
-                                value={
-                                  form.watch("customTheme.celebration") ??
-                                  "none"
-                                }
-                                onChange={(v) =>
-                                  form.setValue(
-                                    "customTheme.celebration",
-                                    v as PresentationCelebration,
-                                  )
-                                }
-                                options={[
-                                  { value: "none", label: "None" },
-                                  {
-                                    value: "confetti",
-                                    label: "Confetti",
-                                  },
-                                  {
-                                    value: "emoji",
-                                    label: "Emoji confetti",
-                                  },
-                                  { value: "stars", label: "Stars" },
-                                  { value: "random", label: "Random" },
-                                  { value: "cash", label: "Cash" },
-                                ]}
-                                disabled={!hasPresentationStyling}
-                              />
-                            </Box>
-                          </>
-                        )}
-                        {value.theme === "custom" && hasPresentationStyling && (
-                          <>
-                            <label className="text-right mb-0">
-                              Slide transition
-                            </label>
-                            <Box>
-                              <SelectField
-                                size="legacy"
-                                value={
-                                  form.watch("customTheme.transition") ?? "fade"
-                                }
-                                onChange={(v) =>
-                                  form.setValue(
-                                    "customTheme.transition",
-                                    v as PresentationTransition,
-                                  )
-                                }
-                                options={[
-                                  { value: "none", label: "None" },
-                                  { value: "fade", label: "Fade" },
-                                  { value: "slide", label: "Slide" },
-                                ]}
-                              />
-                            </Box>
-                            <label className="text-right mb-0">
-                              Heading font
-                            </label>
-                            <Box>
-                              <SelectField
-                                size="legacy"
-                                value={
-                                  form.watch("customTheme.headingFont") ?? ""
-                                }
-                                onChange={(v) =>
-                                  form.setValue("customTheme.headingFont", v)
-                                }
-                                options={fontOptions}
-                              />
-                            </Box>
-                            <label className="text-right mb-0">Body font</label>
-                            <Box>
-                              <SelectField
-                                size="legacy"
-                                value={form.watch("customTheme.bodyFont") ?? ""}
-                                onChange={(v) =>
-                                  form.setValue("customTheme.bodyFont", v)
-                                }
-                                options={fontOptions}
-                              />
-                            </Box>
-                            <Box />
-                            <Grid columns="1fr 1fr" gap="4">
-                              <Flex direction="column" align="center" gap="2">
-                                <label
-                                  htmlFor="custombackground"
-                                  className="text-center"
-                                >
-                                  Background color
-                                </label>
-                                <HexColorPicker
-                                  onChange={(c) => {
-                                    form.setValue(
-                                      "customTheme.backgroundColor",
-                                      c,
-                                    );
-                                  }}
-                                  style={{ margin: "0 auto" }}
-                                  color={
-                                    value.customTheme?.backgroundColor || ""
-                                  }
-                                  id="custombackground"
-                                />
-                              </Flex>
-                              <Flex direction="column" align="center" gap="2">
-                                <label
-                                  htmlFor="customtextcolor"
-                                  className="text-center"
-                                >
-                                  Text color
-                                </label>
-                                <HexColorPicker
-                                  onChange={(c) => {
-                                    form.setValue("customTheme.textColor", c);
-                                  }}
-                                  style={{ margin: "0 auto" }}
-                                  color={value.customTheme?.textColor || ""}
-                                  id="customtextcolor"
-                                />
-                              </Flex>
-                            </Grid>
-                            <label
-                              htmlFor="presentation-theme-name"
-                              className="text-right mb-0"
-                            >
-                              Theme name
-                            </label>
-                            <Flex direction="column" gap="1">
-                              <input
-                                id="presentation-theme-name"
-                                type="text"
-                                className="form-control"
-                                value={saveThemeName}
-                                onChange={(e) =>
-                                  setSaveThemeName(e.target.value)
-                                }
-                                placeholder="Optional: name to save this theme for your organization"
-                              />
-                              <span className="text-muted small">
-                                Leave blank to use this theme only in this
-                                presentation. Enter a name to save it for your
-                                team.
-                              </span>
-                            </Flex>
-                          </>
-                        )}
-                      </Grid>
-                      <Box
-                        style={{
-                          minHeight: "350px",
-                          width: "50%",
-                          maxWidth: "50%",
-                          minWidth: 0,
-                          overflow: "hidden",
-                          position: "sticky",
-                          top: "1rem",
-                          alignSelf: "start",
-                        }}
-                      >
-                        <h4>
-                          Preview{" "}
-                          <small className="text-muted">
-                            (use the arrow keys to change pages)
-                          </small>
-                        </h4>
-                        {(value.slides?.length ?? 0) > 0 ? (
-                          <>
-                            <div
-                              style={{
-                                position: "absolute",
-                                left: "49%",
-                                top: "52%",
-                              }}
-                            >
-                              <LoadingSpinner />
-                            </div>
-                            <div
-                              style={{
-                                width: "100%",
-                                height: "350px",
-                                minWidth: 0,
-                                overflow: "hidden",
-                                position: "relative",
-                              }}
-                            >
-                              <Preview
-                                expIds={
-                                  value.slides?.map((o) => o.id).join(",") ?? ""
-                                }
-                                title={value.title ?? ""}
-                                desc={value.description ?? ""}
-                                theme={value.theme ?? ""}
-                                backgroundColor={
-                                  value.customTheme?.backgroundColor?.replace(
-                                    "#",
-                                    "",
-                                  ) ?? ""
-                                }
-                                textColor={
-                                  value.customTheme?.textColor?.replace(
-                                    "#",
-                                    "",
-                                  ) ?? ""
-                                }
-                                headingFont={value.customTheme?.headingFont}
-                                bodyFont={value.customTheme?.bodyFont}
-                                customTheme={{
-                                  logoUrl: loadableLogoUrl,
-                                  celebration:
-                                    value.customTheme?.celebration ?? "none",
-                                  transition:
-                                    value.customTheme?.transition ?? "fade",
-                                }}
-                              />
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div
-                              style={{
-                                width: "100%",
-                                height: "100%",
-                                maxHeight: "350px",
-                                position: "relative",
-                                lineHeight: "300px",
-                                textAlign: "center",
-                              }}
-                            >
-                              Please select experiments from the previous page
-                            </div>
-                          </>
-                        )}
-                      </Box>
-                    </Flex>
-                  </TabsContent>
+    <ModalPaged
+      open={true}
+      trackingEventModalType=""
+      close={() => setModalState(false)}
+      header={title}
+      size="max"
+      page={step === 0 ? "select" : "options"}
+      setPage={(id) => setStep(id === "select" ? 0 : 1)}
+      cta="Save"
+      submit={async () => {
+        await submitForm();
+      }}
+      pages={[
+        {
+          id: "select",
+          label: "Select experiments",
+          content: selectPage,
+        },
+        {
+          id: "options",
+          label: "Presentation options",
+          content: (
+            <>
+              {optionsPage}
+              {saveError ? (
+                <Box mt="4">
+                  <HelperText status="error">{saveError}</HelperText>
                 </Box>
-              </Tabs>
-              {saveError && <Text size="md">{saveError}</Text>}
-              <Flex gap="3" justify="end" align="center">
-                {step >= 1 ? (
-                  <Button
-                    type="button"
-                    variant="soft"
-                    color="gray"
-                    onClick={() => setStep(0)}
-                  >
-                    <PiArrowLeft /> Back
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="soft"
-                  color="gray"
-                  onClick={() => setModalState(false)}
-                >
-                  Cancel
-                </Button>
-                {step < 1 ? (
-                  <Button type="submit">
-                    Next <PiCaretRight />
-                  </Button>
-                ) : (
-                  <Button type="submit" disabled={loading}>
-                    Save
-                  </Button>
-                )}
-              </Flex>
-            </Flex>
-          </form>
-        </Dialog.Content>
-      </Dialog.Root>
-    </>
+              ) : null}
+            </>
+          ),
+        },
+      ]}
+    />
   );
 };
 

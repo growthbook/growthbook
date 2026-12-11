@@ -75,6 +75,8 @@ interface Props {
   // for quick editing a block from the display view
   initialEditBlockIndex?: number | null;
   onConsumeInitialEditBlockIndex?: () => void;
+  // Opens with a block of this type being added.
+  initialBlockType?: DashboardBlockType;
   updateTemporaryDashboard?: (update: {
     blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
     globalControls?: DashboardInterface["globalControls"];
@@ -91,6 +93,7 @@ export default function DashboardWorkspace({
   close,
   initialEditBlockIndex,
   onConsumeInitialEditBlockIndex,
+  initialBlockType,
   updateTemporaryDashboard,
 }: Props) {
   // Determine if this is a general dashboard (no experiment linked)
@@ -424,6 +427,14 @@ export default function DashboardWorkspace({
     });
     setEditSidebarDirty(true);
   };
+
+  // Arriving with a block type picked: start adding it, once.
+  const addedInitialBlock = useRef(false);
+  useEffect(() => {
+    if (!initialBlockType || addedInitialBlock.current) return;
+    addedInitialBlock.current = true;
+    addBlockType(initialBlockType);
+  });
 
   const blocksWithStagedEdit = blocks.map((block, i) =>
     i === editingBlockIndex

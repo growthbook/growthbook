@@ -1,18 +1,30 @@
 import React, { useState } from "react";
-import Link from "next/link";
 import { PresentationInterface } from "shared/types/presentation";
 import { date } from "shared/dates";
-import { Box, Card, Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiPlayFill } from "react-icons/pi";
 import Heading from "@/ui/Heading";
 import useApi from "@/hooks/useApi";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import ShareModal from "@/components/Share/ShareModal";
-import ConfirmModal from "@/components/ConfirmModal";
 import { useAuth } from "@/services/auth";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import CopyToClipboard from "@/components/CopyToClipboard";
-import { useUser } from "@/services/UserContext";
+import Owner from "@/components/Avatar/Owner";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
 import LinkButton from "@/ui/LinkButton";
@@ -26,13 +38,8 @@ const PresentationPage = (): React.ReactElement => {
     useState<PresentationInterface | null>(null);
   const [openEditPresentationModal, setOpenEditPresentationModal] =
     useState(false);
-  const [sharableLinkModal, setSharableLinkModal] = useState(false);
   const [sharableLink, setSharableLink] = useState("");
-  const [deleteConfirmModal, setDeleteConfirmModal] = useState<boolean>(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const { getUserDisplay } = useUser();
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const permissionsUtil = usePermissionsUtil();
   const { apiCall } = useAuth();
 
@@ -68,7 +75,6 @@ const PresentationPage = (): React.ReactElement => {
           leftButton={
             <LinkButton
               href="https://docs.growthbook.io/using/programs#sharing"
-              variant="outline"
               external
             >
               View docs
@@ -92,173 +98,125 @@ const PresentationPage = (): React.ReactElement => {
     );
   }
 
-  const deleteConfirm = (id: string) => {
-    setDeleteId(id);
-    setDeleteConfirmModal(true);
-  };
-
-  const confirmDelete = async () => {
-    if (deleteLoading) return;
-    setDeleteLoading(true);
-    setDeleteError(null);
-
-    try {
-      const res = await apiCall<{ status: number; message?: string }>(
-        `/presentation/${deleteId}`,
-        {
-          method: "DELETE",
-          body: JSON.stringify({ id: deleteId }),
-        },
-      );
-      if (res.status === 200) {
-        setDeleteLoading(false);
-        setDeleteConfirmModal(false);
-        mutate();
-      } else {
-        console.error(res);
-        setDeleteError(
-          res.message ||
-            "There was an error submitting the form. Please try again.",
-        );
-        setDeleteLoading(false);
-        setDeleteConfirmModal(false);
-      }
-    } catch (e) {
-      console.error(e);
-      setDeleteError(e.message);
-      setDeleteLoading(false);
-      setDeleteConfirmModal(false);
-    }
-  };
-
-  let presList = [
-    <div key={0} className="p-5 text-justify text-center">
-      No presentations saved
-    </div>,
-  ];
-  if (p.presentations && p.presentations.length) {
-    presList = [];
-    p.presentations.map((pres, i) => {
-      presList.push(
-        <Card key={`pres-exp-${i}`} mb="3">
-          <Flex p="2" gap="2">
-            <div className="col flex-grow-1">
-              <h4 className="mb-0">{pres.title}</h4>
-              <p className="mt-1 mb-0">{pres.description}</p>
-            </div>
-            <div className="px-4">
-              Experiments: {pres?.slides.length || "?"}
-              <div className="subtitle text-muted text-sm">
-                <small>
-                  <p className="mb-0">
-                    Created by: {getUserDisplay(pres?.userId)} on:{" "}
-                    {date(pres.dateCreated)}
-                  </p>
-                </small>
-              </div>
-            </div>
-            <div className="">
-              {canDeletePresentation ? (
-                <div
-                  className="delete delete-right"
-                  style={{ lineHeight: "36px" }}
-                  onClick={() => {
-                    deleteConfirm(pres.id);
-                  }}
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    width="24"
-                  >
-                    <path d="M0 0h24v24H0V0z" fill="none" />
-                    <path d="M16 9v10H8V9h8m-1.5-6h-5l-1 1H5v2h14V4h-3.5l-1-1zM18 7H6v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7z" />
-                  </svg>
-                </div>
-              ) : null}
-              {canEditPresentation ? (
-                <div
-                  className="edit edit-right"
-                  style={{ lineHeight: "36px" }}
-                  onClick={() => {
-                    setSpecificPresentation(pres);
-                    setOpenEditPresentationModal(true);
-                  }}
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    width="24"
-                  >
-                    <path d="M0 0h24v24H0V0z" fill="none" />
-                    <path d="M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z" />
-                  </svg>
-                </div>
-              ) : null}
-              <Link
-                href={`/present/${pres.id}`}
-                className="btn btn-primary mr-3"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Present
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="#fff"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  width="22"
-                >
-                  <path d="M8 6.82v10.36c0 .79.87 1.27 1.54.84l8.14-5.18c.62-.39.62-1.29 0-1.69L9.54 5.98C8.87 5.55 8 6.03 8 6.82z" />
-                </svg>
-              </Link>
-              <Link
-                href={`/present/${pres.id}?printMode=true`}
-                className="btn btn-outline-primary mr-3"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Print view
-              </Link>
-              <a
-                className="btn btn-outline-primary mr-3"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setSharableLink(`/present/${pres.id}`);
-                  setSharableLinkModal(true);
-                }}
-              >
-                Get link
-              </a>
-            </div>
-          </Flex>
-        </Card>,
-      );
-    });
-  }
-
   return (
     <>
-      <Box className="container-fluid pagecontents shares learnings">
-        <Box mb="4" mt="3">
-          <Flex justify="between" mb="3">
-            <Heading as="h1" size="lg">
-              Presentations
-            </Heading>
-            {canCreatePresentation && (
-              <Button
-                onClick={() => {
-                  setOpenNewPresentationModal(true);
-                }}
-              >
-                New Presentation
-              </Button>
-            )}
-          </Flex>
-          <Box className="share-list mb-3">{presList}</Box>
-        </Box>
+      <Box className="container-fluid pagecontents">
+        <Flex justify="between" align="start" gap="3" mt="3" mb="4">
+          <Heading as="h1" size="lg">
+            Presentations
+          </Heading>
+          {canCreatePresentation && (
+            <Button onClick={() => setOpenNewPresentationModal(true)}>
+              New Presentation
+            </Button>
+          )}
+        </Flex>
+        <Table
+          variant="list"
+          stickyHeader
+          roundedCorners
+          scrollX
+          stickyLastColumn
+          minTableWidth={720}
+        >
+          <TableHeader>
+            <TableRow>
+              <TableColumnHeader>Name</TableColumnHeader>
+              <TableColumnHeader>Experiments</TableColumnHeader>
+              <TableColumnHeader>Created by</TableColumnHeader>
+              <TableColumnHeader>Created</TableColumnHeader>
+              <TableColumnHeader />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {p.presentations.map((pres) => (
+              <TableRow key={pres.id}>
+                <TableCell>
+                  <Text weight="medium">{pres.title}</Text>
+                  {pres.description ? (
+                    <Text as="p" size="sm" color="text-low">
+                      {pres.description}
+                    </Text>
+                  ) : null}
+                </TableCell>
+                <TableCell>{pres.slides?.length ?? 0}</TableCell>
+                <TableCell>
+                  <Owner ownerId={pres.userId} gap="1" />
+                </TableCell>
+                <TableCell>{date(pres.dateCreated)}</TableCell>
+                <TableCell justify="end">
+                  <Flex align="center" justify="end" gap="3">
+                    <LinkButton
+                      href={`/present/${pres.id}`}
+                      external
+                      icon={<PiPlayFill />}
+                      variant="soft"
+                    >
+                      Present
+                    </LinkButton>
+                    <DropdownMenu
+                      trigger={
+                        <RowMenuTrigger label={`Actions for ${pres.title}`} />
+                      }
+                      menuPlacement="end"
+                      variant="soft"
+                      open={openMenuId === pres.id}
+                      onOpenChange={(o) => setOpenMenuId(o ? pres.id : null)}
+                    >
+                      {canEditPresentation && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setSpecificPresentation(pres);
+                            setOpenEditPresentationModal(true);
+                          }}
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => {
+                          window.open(
+                            `/present/${pres.id}?printMode=true`,
+                            "_blank",
+                          );
+                        }}
+                      >
+                        Print view
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setSharableLink(`/present/${pres.id}`)}
+                      >
+                        Get link
+                      </DropdownMenuItem>
+                      {canDeletePresentation && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            color="red"
+                            confirmation={{
+                              confirmationTitle: `Delete presentation "${pres.title}"?`,
+                              cta: "Delete",
+                              submit: async () => {
+                                await apiCall(`/presentation/${pres.id}`, {
+                                  method: "DELETE",
+                                  body: JSON.stringify({ id: pres.id }),
+                                });
+                                mutate();
+                              },
+                              closeDropdown: () => setOpenMenuId(null),
+                            }}
+                          >
+                            Delete
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenu>
+                  </Flex>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </Box>
       <ShareModal
         title="New Presentation"
@@ -266,31 +224,21 @@ const PresentationPage = (): React.ReactElement => {
         setModalState={setOpenNewPresentationModal}
         refreshList={mutate}
       />
-      <ShareModal
-        title="Edit Presentation"
-        modalState={openEditPresentationModal}
-        setModalState={setOpenEditPresentationModal}
-        // @ts-expect-error TS(2322) If you come across this, please fix it!: Type 'PresentationInterface | null' is not assigna... Remove this comment to see the full error message
-        existing={specificPresentation}
-        refreshList={mutate}
-      />
-      <ConfirmModal
-        title="Are you sure you want to delete this presentation?"
-        subtitle="This action cannot be undone"
-        yesText="Yes, delete it"
-        noText="Nevermind"
-        modalState={deleteConfirmModal}
-        setModalState={setDeleteConfirmModal}
-        onConfirm={() => {
-          confirmDelete();
-        }}
-      />
-      {sharableLinkModal && (
+      {specificPresentation ? (
+        <ShareModal
+          title="Edit Presentation"
+          modalState={openEditPresentationModal}
+          setModalState={setOpenEditPresentationModal}
+          existing={specificPresentation}
+          refreshList={mutate}
+        />
+      ) : null}
+      {sharableLink && (
         <ModalStandard
           trackingEventModalType=""
           open={true}
           header="Sharable link"
-          close={() => setSharableLinkModal(false)}
+          close={() => setSharableLink("")}
           closeCta="Close"
           size="md"
         >
@@ -311,7 +259,6 @@ const PresentationPage = (): React.ReactElement => {
           </Flex>
         </ModalStandard>
       )}
-      {deleteError}
     </>
   );
 };

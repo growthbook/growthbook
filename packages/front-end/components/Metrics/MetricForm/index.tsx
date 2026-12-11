@@ -50,7 +50,7 @@ import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
 import useSchemaFormOptions from "@/hooks/useSchemaFormOptions";
 import { GBCuped } from "@/components/Icons";
 import { useCurrency } from "@/hooks/useCurrency";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { MetricPriorSettingsForm } from "@/components/Metrics/MetricForm/MetricPriorSettingsForm";
@@ -918,22 +918,21 @@ const MetricForm: FC<MetricFormProps> = ({
                               </button>
                             )}
                             {showSqlResetConfirmationModal && (
-                              <ConfirmModal
-                                title={"Reset to default SQL"}
-                                subtitle="This will reset both your SQL and identifier types to the default template for your datasource and type."
+                              <ConfirmDialog
+                                title="Reset to the default SQL?"
+                                content="Your SQL and identifier types go back to the default template for this data source and metric type"
                                 yesText="Reset"
-                                noText="Cancel"
-                                modalState={showSqlResetConfirmationModal}
-                                setModalState={(state) =>
-                                  setShowSqlResetConfirmationModal(state)
-                                }
-                                onConfirm={async () => {
+                                color="red"
+                                onConfirm={() => {
                                   resetSqlToDefault(
                                     selectedDataSource,
                                     value.type,
                                   );
                                   setShowSqlResetConfirmationModal(false);
                                 }}
+                                onCancel={() =>
+                                  setShowSqlResetConfirmationModal(false)
+                                }
                               />
                             )}
                           </div>

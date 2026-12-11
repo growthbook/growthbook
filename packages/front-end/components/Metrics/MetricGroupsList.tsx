@@ -11,7 +11,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import MetricGroupModal from "@/components/Metrics/MetricGroupModal";
 import Tooltip from "@/components/Tooltip/Tooltip";
-import ConfirmModal from "@/components/ConfirmModal";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
@@ -237,20 +237,16 @@ const MetricGroupsList: FC = () => {
         />
       )}
       {archiveModal && (
-        <ConfirmModal
-          title={"Archive this metric group"}
-          subtitle="This will archive this metric group. It will not be selectable in new experiments or reports."
+        <ConfirmDialog
+          title="Archive this metric group?"
+          content="It won't be selectable in new experiments or reports"
           yesText="Archive"
-          noText="Cancel"
-          modalState={!!archiveModal}
-          setModalState={(state) => {
-            if (!state) setArchiveModal(null);
-          }}
           onConfirm={async () => {
             await updateArchiveState(archiveModal, true);
             mutateDefinitions();
             setArchiveModal(null);
           }}
+          onCancel={() => setArchiveModal(null)}
         />
       )}
       {openModal && (
