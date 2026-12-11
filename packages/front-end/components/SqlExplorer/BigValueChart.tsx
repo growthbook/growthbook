@@ -111,20 +111,16 @@ export default function BigValueChart({
       )}
       {label &&
         (fillContainer ? (
-          <Box
+          <TruncatedText
+            text={label}
+            color="text-mid"
             style={{
               fontSize: FILL_FONT_SIZE.label,
               lineHeight: 1.2,
               width: "100%",
+              textAlign: "center",
             }}
-          >
-            {/* Inherits the line height, or the caption's descenders are clipped. */}
-            <TruncatedText
-              text={label}
-              color="text-mid"
-              style={{ lineHeight: "inherit", textAlign: "center" }}
-            />
-          </Box>
+          />
         ) : (
           <Text as="div" size="lg" color="text-mid">
             {label}
