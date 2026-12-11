@@ -574,6 +574,26 @@ export function getManagedWarehouseAttributeIdentifierMap(
   return map;
 }
 
+/**
+ * The identifier types linked to an attribute on a Data Source. Managed
+ * warehouses don't fill userIdType.attributes, so they link by their fixed
+ * attribute -> identifier mapping instead.
+ */
+export function getDataSourceUserIdTypesForAttribute(
+  datasource: Pick<DataSourceInterface, "type" | "settings">,
+  attribute: string,
+): string[] {
+  if (isManagedWarehouse(datasource)) {
+    const identifier = getManagedWarehouseAttributeIdentifierMap(
+      datasource.settings ?? {},
+    ).get(attribute);
+    return identifier ? [identifier] : [];
+  }
+  return (datasource.settings?.userIdTypes ?? [])
+    .filter((type) => type.attributes?.includes(attribute))
+    .map((type) => type.userIdType);
+}
+
 // Resolve the exposure query (Experiment Assignment Query) a hash attribute maps
 // to on a managed warehouse, using the identifier mapping stored in the datasource
 // settings. Returns "" when no query matches.

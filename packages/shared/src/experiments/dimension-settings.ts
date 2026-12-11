@@ -284,3 +284,11 @@ export function withUnreadableExposureDimensionSettings(
   }
   return merged;
 }
+
+// Orgs created before the setting existed have it unset, which reads as on,
+// the default for new orgs
+export function precomputedDimensionsEnabled(
+  orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
+): boolean {
+  return orgSettings?.disablePrecomputedDimensions !== true;
+}

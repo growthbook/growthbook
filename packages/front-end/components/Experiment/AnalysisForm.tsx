@@ -20,6 +20,7 @@ import {
   getClusterSubUnit,
   getLatestPhaseVariations,
   isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -973,7 +974,7 @@ const AnalysisForm: FC<{
                   (isBandit && experiment.status !== "draft")
                 }
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
                     // Upgrading wouldn't enable it, so only the cluster reason shows.

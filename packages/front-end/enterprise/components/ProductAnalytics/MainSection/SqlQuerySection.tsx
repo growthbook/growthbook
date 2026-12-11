@@ -39,6 +39,7 @@ import { useSqlEditorContext } from "@/enterprise/components/ProductAnalytics/Sq
 import styles from "@/components/SchemaBrowser/EditSqlModal.module.scss";
 import { useAISettings } from "@/hooks/useOrgSettings";
 import useSqlQueryPreview, { PREVIEW_ROW_LIMIT } from "./useSqlQueryPreview";
+import sectionStyles from "./SqlQuerySection.module.scss";
 const SQL_PLACEHOLDER = `SELECT
     orderId,
     orderDate,
@@ -359,12 +360,8 @@ export default function SqlQuerySection({
         );
         return (
           <Box
+            className={showHeader ? sectionStyles.queryPanel : undefined}
             style={{
-              border: showHeader ? "1px solid var(--gray-a3)" : undefined,
-              borderRadius: showHeader ? "var(--radius-4)" : undefined,
-              backgroundColor: showHeader
-                ? "var(--color-panel-translucent)"
-                : undefined,
               overflow: "hidden",
               flex: fullHeight && showContent ? 1 : undefined,
               minHeight: fullHeight && showContent ? 0 : undefined,

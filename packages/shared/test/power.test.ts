@@ -18,6 +18,7 @@ import {
   MetricParamsMean,
   MetricParams,
   PowerCalculationParams,
+  chanceToWinThresholdToAlpha,
 } from "../src/power";
 import {
   analyzeExperimentPower,
@@ -456,6 +457,39 @@ it("powerEstBayesian", () => {
 
   expect(parseFloat(powerRelative.toFixed(3))).toEqual(power);
   expect(parseFloat(powerAbsolute.toFixed(3))).toEqual(power);
+});
+
+it("powers a Bayesian test at the interval implied by the chance-to-win threshold", () => {
+  // A 95% chance to win is a 90% equal-tailed credible interval (alpha 0.1).
+  // 20,000 weekly users split 50/50, mean 100, sd 100, 4% lift, flat prior.
+  const params: PowerCalculationParams = {
+    usersPerWeek: 20000,
+    metrics: {
+      revenue: {
+        name: "revenue",
+        type: "mean",
+        effectSize: 0.04,
+        mean: 100,
+        standardDeviation: 100,
+        overrideMetricLevelSettings: false,
+        overridePriorLiftMean: 0,
+        overridePriorLiftStandardDeviation: 1,
+        overrideProper: false,
+        metricPriorLiftMean: 0,
+        metricPriorLiftStandardDeviation: 1,
+        metricProper: false,
+      },
+    },
+    nVariations: 2,
+    nWeeks: 1,
+    targetPower: 0.8,
+    alpha: chanceToWinThresholdToAlpha(0.95),
+    statsEngineSettings: { type: "bayesian", sequentialTesting: false },
+    metricValuesSource: "manual",
+  };
+  const week1 = powerMetricWeeks(params).weeks[0].metrics.revenue;
+  expect(week1.power).toBeCloseTo(0.87, 3);
+  expect(week1.effectSize).toBeCloseTo(0.0358, 4);
 });
 
 describe("getAverageExposureOverLastNDays", () => {

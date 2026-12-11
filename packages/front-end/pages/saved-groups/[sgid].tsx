@@ -36,6 +36,7 @@ import { SortButton, ariaSort } from "@/services/search";
 import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
 import Tooltip from "@/ui/Tooltip";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -49,6 +50,7 @@ import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
 import RemoteSavedGroupUploads from "@/components/SavedGroups/RemoteSavedGroupUploads";
+import RemoteGroupEnvironments from "@/components/SavedGroups/RemoteGroupEnvironments";
 import RemoteSavedGroupSetupCallout from "@/components/SavedGroups/RemoteSavedGroupSetupCallout";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -78,7 +80,11 @@ import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  getStatusBadge,
+  pastRevisionEditReason,
+  putInDraft,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -134,6 +140,7 @@ export default function EditSavedGroupPage() {
   );
   const savedGroup = data?.savedGroup;
   const [newestFirst, setNewestFirst] = useState(true);
+  const [renaming, setRenaming] = useState(false);
   const [addItems, setAddItems] = useState<boolean>(false);
   const [itemsToAdd, setItemsToAdd] = useState<string[]>([]);
   const [showAuditModal, setShowAuditModal] = useState<boolean>(false);
@@ -414,6 +421,10 @@ export default function EditSavedGroupPage() {
     useState<null | Partial<SavedGroupInterface>>(null);
   const [useUploadModal, setUseUploadModal] = useState<null | {
     version: number;
+    current: Partial<SavedGroupInterface>;
+  }>(null);
+  const [environmentUploadModal, setEnvironmentUploadModal] = useState<null | {
+    environment: string;
     current: Partial<SavedGroupInterface>;
   }>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -1024,10 +1035,34 @@ export default function EditSavedGroupPage() {
           onRevisionCreated={onRevisionCreated}
           openRevisions={openRevisions}
           allRevisions={allRevisions}
-          selectedRevision={selectedRevision}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
           onSelectRevision={selectFlow}
           liveVersion={savedGroup}
           useUploadVersion={useUploadModal.version}
+          mutate={async () => {
+            await Promise.all([mutateRevisions(), mutate()]);
+          }}
+        />
+      )}
+      {environmentUploadModal && (
+        <SavedGroupForm
+          close={() => {
+            setEnvironmentUploadModal(null);
+            mutate();
+          }}
+          current={environmentUploadModal.current}
+          type={savedGroup.type}
+          approvalFlowRequired={approvalRequired}
+          metadataReviewRequired={metadataReviewRequired}
+          onRevisionCreated={onRevisionCreated}
+          openRevisions={openRevisions}
+          allRevisions={allRevisions}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
+          onSelectRevision={selectFlow}
+          liveVersion={savedGroup}
+          editEnvironment={environmentUploadModal.environment}
           mutate={async () => {
             await Promise.all([mutateRevisions(), mutate()]);
           }}
@@ -1120,8 +1155,28 @@ export default function EditSavedGroupPage() {
 
       <DetailsPageTitleBar
         title={displayedSavedGroup?.groupName || savedGroup.groupName}
-        onRename={editInfo}
-        renameBlockedReason={editInfoBlockedReason}
+        name={displayedSavedGroup?.groupName || savedGroup.groupName}
+        renameTarget={`${savedGroup.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
+        onRename={
+          canDraft || remoteLocked
+            ? async (groupName) => {
+                const revision = await putInDraft(
+                  apiCall,
+                  `/saved-groups/${savedGroup.id}`,
+                  selectedRevision,
+                  { groupName },
+                );
+                await mutate();
+                if (revision) await onRevisionCreated(revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          remoteLocked
+            ? REMOTE_LOCKED_REASON
+            : (pastRevisionEditReason(selectedRevision) ?? editLockReason)
+        }
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
@@ -1153,15 +1208,20 @@ export default function EditSavedGroupPage() {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={savedGroup.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectFlow}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-          />
+          <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
+            <div>
+              <RevisionDropdown
+                entityId={savedGroup.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectFlow}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={renaming}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
@@ -1375,6 +1435,20 @@ export default function EditSavedGroupPage() {
                     {...largeSavedGroupSupport}
                     type={
                       savedGroup.type === "condition" ? "condition" : "list"
+                    }
+                  />
+                )}
+                {savedGroup.type === "remote" && displayedSavedGroup && (
+                  <RemoteGroupEnvironments
+                    savedGroup={displayedSavedGroup}
+                    changeDisabledReason={
+                      remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
+                    }
+                    onChange={(environment) =>
+                      setEnvironmentUploadModal({
+                        environment,
+                        current: stateOf(editTarget),
+                      })
                     }
                   />
                 )}
