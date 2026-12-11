@@ -45,6 +45,7 @@ import {
   testDimensionQueryValidity,
 } from "back-end/src/services/datasource";
 import { logger } from "back-end/src/util/logger";
+import { getCollection } from "back-end/src/util/mongo.util";
 
 type PrecomputedUnitDimensionSkip = {
   reason:
@@ -760,4 +761,42 @@ export async function validateDimensionBeforeSave(
   if (error) {
     throw new Error(`Dimension SQL is invalid: ${error}`);
   }
+}
+
+// An unset `disablePrecomputedDimensions` used to read as on in the
+// Incremental Pipeline, which post-stratified by dimensions with saved values.
+// It now reads as off everywhere, so orgs relying on that keep it by storing it.
+export async function backfillPrecomputedDimensionsSetting(): Promise<number> {
+  const organizations: string[] = await getCollection("datasources").distinct(
+    "organization",
+    {
+      "settings.pipelineSettings.allowWriting": true,
+      $or: [
+        { "settings.pipelineSettings.mode": "incremental" },
+        {
+          "settings.pipelineSettings.incrementalOptInExperimentIds.0": {
+            $exists: true,
+          },
+        },
+      ],
+      "settings.queries.exposure.dimensionMetadata.specifiedSlices.0": {
+        $exists: true,
+      },
+    },
+  );
+  if (!organizations.length) return 0;
+
+  const res = await getCollection("organizations").updateMany(
+    {
+      id: { $in: organizations },
+      "settings.disablePrecomputedDimensions": { $exists: false },
+    },
+    { $set: { "settings.disablePrecomputedDimensions": false } },
+  );
+  if (res.modifiedCount) {
+    logger.info(
+      `Stored pre-computed dimensions as on for ${res.modifiedCount} organizations`,
+    );
+  }
+  return res.modifiedCount;
 }
