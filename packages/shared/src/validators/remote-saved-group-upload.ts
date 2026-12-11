@@ -16,6 +16,14 @@ const loadReportFields = {
     .describe(
       "The data store's ID, such as `redis-us-east`, set in the loader's config. Loaders sharing a store (such as one Redis) use the same ID. Shown in the UI.",
     ),
+  environment: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "The environment ID the store serves, set in the loader's config. Omitted when the loader isn't set to an environment.",
+    ),
   status: z
     .discriminatedUnion("type", [
       z.object({ type: z.literal("loading") }).strict(),
@@ -93,6 +101,11 @@ export type SavedGroupUploadStatus = z.infer<
   typeof savedGroupUploadStatusValidator
 >;
 
+const savedGroupUploadSourceValidator = z.strictObject({
+  type: z.literal("warehouseImport"),
+  warehouseImportId: z.string(),
+});
+
 /** Each upload is a new version of a remote group's IDs. */
 export const savedGroupUploadValidator = baseSchema.safeExtend({
   savedGroupId: z.string(),
@@ -115,12 +128,7 @@ export const savedGroupUploadValidator = baseSchema.safeExtend({
   // Hex SHA-256 of the file, computed when it's validated
   sha256: z.string().optional(),
   // Set when the version came from a warehouse import; CSV uploads have none
-  source: z
-    .strictObject({
-      type: z.literal("warehouseImport"),
-      warehouseImportId: z.string(),
-    })
-    .optional(),
+  source: savedGroupUploadSourceValidator.optional(),
   // Set when deleted. The record stays, so its version number isn't reused.
   dateDeleted: z.date().optional(),
 });
@@ -163,6 +171,11 @@ export const apiSavedGroupUploadValidator = namedSchema(
             .strict(),
         )
         .describe("Each data store's latest report on loading this upload"),
+      source: savedGroupUploadSourceValidator
+        .nullable()
+        .describe(
+          "The warehouse import that created this version. Null for a CSV upload.",
+        ),
     })
     .strict(),
 );

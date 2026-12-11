@@ -69,6 +69,40 @@ describe("getDagActions", () => {
     expect(actions({ a: queued, b: queued })).toEqual(drops);
   });
 
+  describe("a node that starts when its dependencies are finished", () => {
+    const nodes = [
+      node("main"),
+      node("a"),
+      node("cleanup", {
+        dependsOn: ["main", "a"],
+        startsWhenDependencies: "finished",
+      }),
+    ];
+    const start = { type: "start", nodeId: "cleanup" };
+
+    it("starts however its dependencies ended", () => {
+      expect(
+        actions({ main: success, a: error(false), cleanup: queued }, nodes),
+      ).toEqual([start]);
+      // The main node has a single attempt, so its failure is final
+      expect(actions({ main: error(), cleanup: queued }, nodes)).toEqual([
+        start,
+      ]);
+    });
+
+    it("waits for a dependency that is not finished, and is never dropped", () => {
+      expect(
+        actions({ main: success, a: running, cleanup: queued }, nodes),
+      ).toEqual([]);
+      expect(
+        actions({ main: success, a: error(), cleanup: queued }, nodes),
+      ).toEqual([{ type: "retry", nodeId: "a" }]);
+      expect(
+        actions({ main: error(), a: queued, cleanup: queued }, nodes),
+      ).toEqual([{ type: "drop", nodeId: "a" }]);
+    });
+  });
+
   it("does not drop a node whose failed dependency will be retried", () => {
     const nodes = [node("main"), node("a"), node("c", { dependsOn: ["a"] })];
     expect(actions({ main: success, a: error(), c: queued }, nodes)).toEqual([

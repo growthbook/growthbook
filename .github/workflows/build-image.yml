@@ -22,6 +22,9 @@ on:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    # The push credentials are environment secrets, so only the refs each environment admits can read them.
+    # cloud-production (main only) is also the identity the AWS deploy role trusts; a release needs Docker Hub alone.
+    environment: ${{ inputs.release == '' && 'cloud-production' || 'docker-publish' }}
     permissions:
       contents: read
       id-token: write
@@ -55,8 +58,7 @@ jobs:
         if: inputs.release == ''
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Login to Amazon ECR

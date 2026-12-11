@@ -1,3 +1,7 @@
+import {
+  DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+  getPendingDimensionFindingsEntry,
+} from "shared/enterprise";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -157,6 +161,7 @@ function makeContext(): ApiReqContext {
       id: "org_123",
       settings: {},
     },
+    hasPremiumFeature: jest.fn().mockReturnValue(true),
     logger: {
       info: jest.fn(),
       warn: jest.fn(),
@@ -177,6 +182,11 @@ function makeContext(): ApiReqContext {
       },
       dags: {
         create: jest.fn().mockResolvedValue({ id: "dag_1" }),
+      },
+      dimensionFindings: {
+        create: jest.fn().mockResolvedValue({ id: "dfnd_123" }),
+        generateId: jest.fn(() => "dfnd_123"),
+        deleteBySnapshotIds: jest.fn().mockResolvedValue(undefined),
       },
     },
   } as unknown as ApiReqContext;
@@ -236,7 +246,7 @@ function makeAnalysisSettings(
 }
 
 type MakePlanOverrides = Omit<Partial<PlannedSnapshot>, "snapshot"> &
-  Partial<Pick<PlannedResultsUpdate, "queuedSnapshots" | "dag">> & {
+  Partial<Pick<PlannedResultsUpdate, "queuedBreakdowns" | "dag">> & {
     runnerKind?: SnapshotQueryRunnerKind;
     snapshot?: Partial<PlannedSnapshot["snapshot"]>;
   };
@@ -244,7 +254,7 @@ type MakePlanOverrides = Omit<Partial<PlannedSnapshot>, "snapshot"> &
 function makePlan({
   runnerKind = "results",
   snapshot: snapshotOverrides,
-  queuedSnapshots = [],
+  queuedBreakdowns = [],
   dag = null,
   ...overrides
 }: MakePlanOverrides = {}): PlannedResultsUpdate {
@@ -285,28 +295,28 @@ function makePlan({
     fullRefreshReason: null,
     ...overrides,
   };
-  return { main, queuedSnapshots, dag };
+  return { main, queuedBreakdowns, dag };
 }
 
 // What planUpdateSnapshots queues behind the snapshot makePlan plans
 const makeQueued = (): Pick<
   PlannedResultsUpdate,
-  "queuedSnapshots" | "dag"
+  "queuedBreakdowns" | "dag"
 > => ({
-  queuedSnapshots: ["dim_a", "dim_b"].map(
-    (dimension) =>
-      makePlan({
-        runnerKind: "incremental-exploratory",
-        snapshot: {
-          id: `snp_${dimension}`,
-          type: "exploratory",
-          dimension,
-          status: "queued",
-          runStarted: null,
-          sourceSnapshotId: "snp_123",
-        },
-      }).main.snapshot,
-  ),
+  queuedBreakdowns: ["dim_a", "dim_b"].map((dimension) => ({
+    dimension,
+    snapshot: makePlan({
+      runnerKind: "incremental-exploratory",
+      snapshot: {
+        id: `snp_${dimension}`,
+        type: "exploratory",
+        dimension,
+        status: "queued",
+        runStarted: null,
+        sourceSnapshotId: "snp_123",
+      },
+    }).main.snapshot,
+  })),
   dag: {
     nodes: [
       {
@@ -317,6 +327,14 @@ const makeQueued = (): Pick<
         previousTargetIds: [],
         maxAttempts: 1,
       },
+      ...["dim_a", "dim_b"].map((dimension) => ({
+        id: dimension,
+        dependsOn: ["main"],
+        type: "experiment-snapshot" as const,
+        targetId: `snp_${dimension}`,
+        previousTargetIds: [],
+        maxAttempts: 3,
+      })),
     ],
   },
 });
@@ -756,7 +774,7 @@ describe("snapshot lifecycle", () => {
           },
         });
 
-      it("stores the queued snapshots and their DAG as planned", async () => {
+      it("stores the queued snapshots and their DAG as planned, with a cleanup node for the findings", async () => {
         const context = makeContext();
         const plan = updatePlan();
 
@@ -766,10 +784,24 @@ describe("snapshot lifecycle", () => {
           createExperimentSnapshotModelMock.mock.calls.map(
             ([{ data }]) => data,
           ),
-        ).toEqual([plan.main.snapshot, ...plan.queuedSnapshots]);
+        ).toEqual([
+          plan.main.snapshot,
+          ...plan.queuedBreakdowns.map((b) => b.snapshot),
+        ]);
         expect(context.models.dags.create).toHaveBeenCalledWith({
           status: "active",
-          ...plan.dag,
+          nodes: [
+            ...(plan.dag?.nodes ?? []),
+            {
+              id: "cleanup",
+              dependsOn: ["main", "dim_a", "dim_b"],
+              startsWhenDependencies: "finished",
+              type: "dimension-findings-cleanup",
+              targetId: "dfnd_123",
+              previousTargetIds: [],
+              maxAttempts: 1,
+            },
+          ],
         });
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
@@ -796,6 +828,8 @@ describe("snapshot lifecycle", () => {
             ([{ data }]) => data.status,
           ),
         ).toEqual(["running"]);
+        // Nothing would ever complete findings that no DAG names
+        expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
         expect(queueDagTickAfter).not.toHaveBeenCalled();
       });
@@ -830,6 +864,81 @@ describe("snapshot lifecycle", () => {
           context.org.id,
           "dag_1",
           expect.any(Promise),
+        );
+      });
+
+      it("records the planned dimensions after the DAG and before the breakdowns", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        const create = context.models.dimensionFindings.create as jest.Mock;
+        expect(create).toHaveBeenCalledWith({
+          id: "dfnd_123",
+          experiment: "exp_123",
+          phase: plan.main.snapshot.phase,
+          snapshotId: plan.main.snapshot.id,
+          completedAt: null,
+          settings: DEFAULT_DIMENSION_FINDINGS_SETTINGS,
+          dimensions: {
+            dim_a: getPendingDimensionFindingsEntry(),
+            dim_b: getPendingDimensionFindingsEntry(),
+          },
+        });
+        expect(
+          (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
+        ).toBeLessThan(create.mock.invocationCallOrder[0]);
+        expect(create.mock.invocationCallOrder[0]).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
+      });
+
+      it.each([
+        ["rejects", () => Promise.reject(new Error("Mongo unavailable"))],
+        [
+          "throws synchronously",
+          () => {
+            throw new Error("Your organization does not have access.");
+          },
+        ],
+      ])(
+        "queues every breakdown when storing the findings %s",
+        async (_label, impl) => {
+          const context = makeContext();
+          (
+            context.models.dimensionFindings.create as jest.Mock
+          ).mockImplementation(impl);
+          const plan = updatePlan();
+
+          await startPlannedResultsUpdate({ plan, ...args(context) });
+
+          expect(
+            createExperimentSnapshotModelMock.mock.calls.map(
+              ([{ data }]) => data,
+            ),
+          ).toEqual([
+            plan.main.snapshot,
+            ...plan.queuedBreakdowns.map((b) => b.snapshot),
+          ]);
+          expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it("records nothing without the dimension findings feature", async () => {
+        const context = makeContext();
+        (context.hasPremiumFeature as jest.Mock).mockReturnValue(false);
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
+        expect(context.models.dags.create).toHaveBeenCalledWith({
+          status: "active",
+          nodes: plan.dag?.nodes,
+        });
+        expect(createExperimentSnapshotModelMock).toHaveBeenCalledTimes(
+          1 + plan.queuedBreakdowns.length,
         );
       });
 
@@ -1041,7 +1150,7 @@ describe("snapshot lifecycle", () => {
             ([{ data }]) => data,
           );
         expect(update.updateScope?.kind).toBe("new_metrics");
-        expect(queued).toEqual(plan.queuedSnapshots);
+        expect(queued).toEqual(plan.queuedBreakdowns.map((b) => b.snapshot));
       });
     });
 

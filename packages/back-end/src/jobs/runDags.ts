@@ -1,6 +1,7 @@
 import Agenda, { Job } from "agenda";
 import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   cloneSnapshotAsQueued,
@@ -63,6 +64,7 @@ async function getStatesByTargetId(
 ): Promise<Map<string, DagNodeState>> {
   const targetIdsByType: Record<DagNode["type"], string[]> = {
     "experiment-snapshot": [],
+    "dimension-findings-cleanup": [],
   };
   nodes.forEach((node) => targetIdsByType[node.type].push(node.targetId));
 
@@ -72,6 +74,13 @@ async function getStatesByTargetId(
         targetIdsByType["experiment-snapshot"],
       )
     ).map((snapshot) => [snapshot.id, snapshot]),
+  );
+  const findings = new Map(
+    (
+      await DimensionFindingsModel.dangerousFindCompletionByIds(
+        targetIdsByType["dimension-findings-cleanup"],
+      )
+    ).map((doc) => [doc.id, doc]),
   );
 
   const now = new Date();
@@ -86,6 +95,11 @@ async function getStatesByTargetId(
               now,
               node.previousTargetIds.length > 0,
             ),
+          ];
+        case "dimension-findings-cleanup":
+          return [
+            node.targetId,
+            getDimensionFindingsCleanupNodeState(findings.get(node.targetId)),
           ];
         default:
           node.type satisfies never;
@@ -158,11 +172,14 @@ export async function sweepDags() {
   }
 }
 
-/** Deletes a node's target if it is still queued, with no organization context. */
+/** Drops a node's target if it is still queued, with no organization context. */
 async function dangerousDropQueuedNode(node: DagNode): Promise<void> {
   switch (node.type) {
     case "experiment-snapshot":
       return dangerousDeleteQueuedSnapshotsByIds([node.targetId]);
+    case "dimension-findings-cleanup":
+      // Cleanup still runs for a DAG that is closed as it stands
+      return DimensionFindingsModel.dangerousMarkComplete(node.targetId);
     default:
       node.type satisfies never;
       throw new Error(`Unknown DAG node type: ${node.type}`);
@@ -197,6 +214,13 @@ export async function runDagTick(job: RunDagTickJob) {
           await applyExperimentSnapshotNodeAction(
             context,
             dag,
+            node,
+            action.type,
+          );
+          break;
+        case "dimension-findings-cleanup":
+          await applyDimensionFindingsCleanupNodeAction(
+            context,
             node,
             action.type,
           );
@@ -407,4 +431,76 @@ async function retryExperimentSnapshotNode(
   await queueDagTick(dag.organization, dag.id, {
     delayMs: RETRY_START_DELAY_MS,
   });
+}
+
+// Dimension findings cleanup handling below here
+
+export function getDimensionFindingsCleanupNodeState(
+  findings: { completedAt: Date | null } | undefined,
+): DagNodeState {
+  // Deleting the update's snapshot deletes its findings
+  if (!findings) return { status: "missing" };
+  return { status: findings.completedAt === null ? "queued" : "success" };
+}
+
+/**
+ * A breakdown stores its rows before it claims its snapshot and publishes them
+ * after, so a cleanup landing in between would close the document over rows
+ * that had already earned publication. Those are published here instead.
+ */
+async function publishWonDimensionFindings(
+  context: AgendaJobContext,
+  findingsId: string,
+): Promise<void> {
+  const doc = await context.models.dimensionFindings.getById(findingsId);
+  if (!doc) return;
+
+  const prepared = Object.entries(doc.dimensions).flatMap(
+    ([dimensionId, entry]) =>
+      entry.status === "prepared" && entry.snapshotId
+        ? [{ dimensionId, breakdownSnapshotId: entry.snapshotId }]
+        : [],
+  );
+  if (!prepared.length) return;
+
+  const succeeded = new Set(
+    (
+      await dangerousFindSnapshotStatusesByIds(
+        prepared.map((entry) => entry.breakdownSnapshotId),
+      )
+    )
+      .filter((snapshot) => snapshot.status === "success")
+      .map((snapshot) => snapshot.id),
+  );
+
+  for (const { dimensionId, breakdownSnapshotId } of prepared) {
+    if (!succeeded.has(breakdownSnapshotId)) continue;
+    await context.models.dimensionFindings.promoteDimensionFindingsEntry(
+      doc.snapshotId,
+      dimensionId,
+      breakdownSnapshotId,
+    );
+  }
+}
+
+async function applyDimensionFindingsCleanupNodeAction(
+  context: AgendaJobContext,
+  node: DagNode,
+  action: Exclude<DagAction["type"], "done">,
+): Promise<void> {
+  switch (action) {
+    // drop: cleanup still runs for a DAG that is closed as it stands
+    case "start":
+    case "drop":
+      await publishWonDimensionFindings(context, node.targetId);
+      await context.models.dimensionFindings.markComplete(node.targetId);
+      return;
+    // The node is never running or failed
+    case "retry":
+    case "fail-stalled":
+      return;
+    default:
+      action satisfies never;
+      throw new Error(`Unknown DAG action: ${action}`);
+  }
 }

@@ -1,0 +1,83 @@
+.rail {
+  width: 380px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--slate-a5);
+  // As the global AI Assistant panel.
+  background: var(--color-panel-solid);
+}
+
+// Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
+// Doubled to win over a panel's own in-page position.
+.docked.docked {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1020;
+  transition: right var(--agent-dock-duration) var(--agent-dock-easing);
+  animation: dockIn var(--agent-dock-duration) var(--agent-dock-easing);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes dockIn {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.railHeader,
+.railFooter {
+  flex-shrink: 0;
+  background: var(--color-panel-solid);
+}
+
+.railHeader {
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+// No rule above the input; messages fade out as they scroll under it.
+.railFooter {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: var(--space-6);
+    background: linear-gradient(transparent, var(--color-panel-solid));
+    pointer-events: none;
+  }
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.aiMessage {
+  // Markdown paragraphs carry their own bottom margin.
+  :global(p:last-child) {
+    margin-bottom: 0;
+  }
+}
+
+// A finished turn's steps: one collapsed line, ruled off from the reply.
+.stepsDone {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: var(--radius-3);
+}

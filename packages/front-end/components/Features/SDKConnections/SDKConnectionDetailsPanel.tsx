@@ -3,13 +3,12 @@ import { Revision } from "shared/enterprise";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import DetailsPanel, { PanelSection } from "@/components/DetailsPanel";
 import {
-  HiddenProject,
+  ProjectsField,
   PanelEditButton,
   PanelText,
 } from "@/components/DetailsPanelFields";
 import SDKLanguageLogo from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import RevisionPanelSection from "@/components/Revision/RevisionPanelSection";
-import { useDefinitions } from "@/services/DefinitionsContext";
 import Metadata from "@/ui/Metadata";
 
 export default function SDKConnectionDetailsPanel({
@@ -41,7 +40,6 @@ export default function SDKConnectionDetailsPanel({
   onRenameRevision: (title: string) => Promise<void>;
   onDescribeRevision: (description: string) => Promise<void>;
 }) {
-  const { getProjectById } = useDefinitions();
   const projects = connection.projects;
 
   return (
@@ -77,23 +75,7 @@ export default function SDKConnectionDetailsPanel({
           label="Environment"
           value={<PanelText>{connection.environment}</PanelText>}
         />
-        <Metadata
-          size="sm"
-          stacked
-          label="Projects"
-          value={
-            <PanelText>
-              {projects.length
-                ? projects.map((id, i) => (
-                    <span key={id}>
-                      {i > 0 ? ", " : ""}
-                      {getProjectById(id)?.name || <HiddenProject id={id} />}
-                    </span>
-                  ))
-                : "All Projects"}
-            </PanelText>
-          }
-        />
+        <ProjectsField projects={projects} />
         <Metadata
           size="sm"
           stacked
