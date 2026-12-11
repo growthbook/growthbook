@@ -207,7 +207,7 @@ export default function DashboardPicker({
         align="start"
         sideOffset={4}
         showArrow={false}
-        ariaLabel="Choose a dashboard"
+        aria-label="Choose a dashboard"
         contentStyle={{ padding: 0, width: "min(380px, calc(100vw - 32px))" }}
         trigger={
           <Button
