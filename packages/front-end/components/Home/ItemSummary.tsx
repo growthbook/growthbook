@@ -18,7 +18,7 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  // Needs Attention rows set both; Jump Back In rows set neither.
+  // Each renders only when set; a row's change text can go in meta instead.
   badge?: { label: string; color: RadixColor };
   summary?: string;
   meta?: string;
