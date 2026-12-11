@@ -7,7 +7,7 @@ import { getMetricUsageFromExperiments } from "back-end/src/services/experiments
 
 // Usage of every metric referenced by an experiment the viewer can read.
 // Unused metrics are omitted.
-export const getMetricUsage = async (
+export const getMetricUsageSummaries = async (
   req: AuthRequest,
   res: Response<{ status: 200; metricUsage: MetricUsageSummary[] }>,
 ) => {
