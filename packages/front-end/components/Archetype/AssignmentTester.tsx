@@ -267,7 +267,7 @@ export default function AssignmentTester({ feature, version, project }: Props) {
 
   return (
     <>
-      <Box mb="4">
+      <Box mt="2" mb="5">
         <Heading mb="1" size="md" as="h3">
           Simulate Feature Rules
         </Heading>
