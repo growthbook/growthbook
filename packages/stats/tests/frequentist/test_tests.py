@@ -4,6 +4,7 @@ from typing import Optional
 from unittest import TestCase, main as unittest_main
 
 import numpy as np
+from scipy.stats import norm, ttest_ind
 
 from gbstats.messages import ZERO_NEGATIVE_VARIANCE_MESSAGE
 
@@ -17,6 +18,7 @@ from gbstats.frequentist.tests import (
     OneSidedTreatmentLesserTTest,
     SequentialOneSidedTreatmentGreaterTTest,
     SequentialOneSidedTreatmentLesserTTest,
+    sequential_interval_halfwidth,
 )
 from gbstats.models.statistics import (
     ProportionStatistic,
@@ -742,6 +744,239 @@ class TestEffectMoments(TestCase):
         unscalable = self._result("scaled")
         self.assertIsNotNone(unscalable.errorMessage)
         self.assertIsNone(unscalable.effectMoments)
+
+
+def mean_stat(x: np.ndarray) -> SampleMeanStatistic:
+    return SampleMeanStatistic(
+        n=len(x), sum=float(x.sum()), sum_squares=float((x**2).sum())
+    )
+
+
+def cuped_stat(post: np.ndarray, pre: np.ndarray) -> RegressionAdjustedStatistic:
+    return RegressionAdjustedStatistic(
+        n=len(post),
+        post_statistic=mean_stat(post),
+        pre_statistic=mean_stat(pre),
+        post_pre_sum_of_products=float((post * pre).sum()),
+        theta=None,
+    )
+
+
+def ratio_stat(m: np.ndarray, d: np.ndarray) -> RatioStatistic:
+    return RatioStatistic(
+        n=len(m),
+        m_statistic=mean_stat(m),
+        d_statistic=mean_stat(d),
+        m_d_sum_of_products=float((m * d).sum()),
+    )
+
+
+class TestWelchMatchesScipy(TestCase):
+    """Absolute effects must equal scipy's Welch t-test on the raw data."""
+
+    def setUp(self):
+        rng = np.random.default_rng(20261210)
+        self.a = rng.normal(10, 2, 400)
+        self.b = rng.normal(10.3, 3, 250)
+
+    def check(self, test_class, alternative, alpha):
+        config = FrequentistConfig(difference_type="absolute", alpha=alpha)
+        result = test_class(
+            [(mean_stat(self.a), mean_stat(self.b))], config
+        ).compute_result()
+        ref = ttest_ind(self.b, self.a, equal_var=False, alternative=alternative)
+        ref_ci = ref.confidence_interval(confidence_level=1 - alpha)
+        self.assertAlmostEqual(result.expected, self.b.mean() - self.a.mean(), 10)
+        self.assertAlmostEqual(result.pValue, ref.pvalue, 10)
+        for got, want in zip(result.ci, ref_ci):
+            if np.isinf(want):
+                self.assertEqual(got, want)
+            else:
+                self.assertAlmostEqual(got, want, 8)
+
+    def test_two_sided(self):
+        for alpha in (0.05, 0.1):
+            self.check(TwoSidedTTest, "two-sided", alpha)
+
+    def test_one_sided_greater(self):
+        for alpha in (0.05, 0.1):
+            self.check(OneSidedTreatmentGreaterTTest, "greater", alpha)
+
+    def test_one_sided_lesser(self):
+        for alpha in (0.05, 0.1):
+            self.check(OneSidedTreatmentLesserTTest, "less", alpha)
+
+
+class TestStandardErrorsMatchSimulation(TestCase):
+    """The delta-method standard errors for relative, CUPED and ratio effects
+    must match the spread of the estimator over repeated experiments.
+
+    The estimators are recomputed here with numpy from the raw draws: relative
+    lift is mean_b / mean_a - 1, CUPED uses the slope of post on pre over both
+    arms, and a ratio metric is sum(m) / sum(d) in each arm. With 2,000
+    simulated experiments the Monte Carlo standard deviation has a relative
+    error of about 1.6%, so a 6% tolerance leaves room for noise but not for a
+    missing variance or covariance term.
+    """
+
+    num_experiments = 2000
+    num_checked = 25
+    n_a = 400
+    n_b = 300
+    rtol = 0.06
+
+    @classmethod
+    def setUpClass(cls):
+        rng = np.random.default_rng(20261211)
+        shape_a = (cls.num_experiments, cls.n_a)
+        shape_b = (cls.num_experiments, cls.n_b)
+
+        # mean and CUPED metrics: post = 2 + 0.8 * pre + noise, true lift 0.5
+        cls.pre_a = rng.normal(10, 3, shape_a)
+        cls.pre_b = rng.normal(10, 3, shape_b)
+        cls.post_a = 2 + 0.8 * cls.pre_a + rng.normal(0, 2, shape_a)
+        cls.post_b = 2.5 + 0.8 * cls.pre_b + rng.normal(0, 2, shape_b)
+
+        # ratio metric: numerator correlated with a count denominator
+        cls.d_a = rng.poisson(3, shape_a) + 1.0
+        cls.d_b = rng.poisson(3, shape_b) + 1.0
+        cls.m_a = 2.0 * cls.d_a + rng.normal(0, 1, shape_a)
+        cls.m_b = 2.2 * cls.d_b + rng.normal(0, 1, shape_b)
+
+        mean_a = cls.post_a.mean(axis=1)
+        mean_b = cls.post_b.mean(axis=1)
+        pre = np.hstack([cls.pre_a, cls.pre_b])
+        post = np.hstack([cls.post_a, cls.post_b])
+        pre_c = pre - pre.mean(axis=1, keepdims=True)
+        post_c = post - post.mean(axis=1, keepdims=True)
+        cls.theta = (pre_c * post_c).sum(axis=1) / (pre_c**2).sum(axis=1)
+        cuped_diff = (mean_b - cls.theta * cls.pre_b.mean(axis=1)) - (
+            mean_a - cls.theta * cls.pre_a.mean(axis=1)
+        )
+        ratio_a = cls.m_a.sum(axis=1) / cls.d_a.sum(axis=1)
+        ratio_b = cls.m_b.sum(axis=1) / cls.d_b.sum(axis=1)
+
+        cls.estimates = {
+            "relative": mean_b / mean_a - 1,
+            "cuped_absolute": cuped_diff,
+            "cuped_relative": cuped_diff / np.abs(mean_a),
+            "ratio_absolute": ratio_b - ratio_a,
+            "ratio_relative": ratio_b / ratio_a - 1,
+        }
+
+    def stats_for(self, name, i):
+        if name == "relative":
+            return mean_stat(self.post_a[i]), mean_stat(self.post_b[i])
+        if name.startswith("cuped"):
+            return (
+                cuped_stat(self.post_a[i], self.pre_a[i]),
+                cuped_stat(self.post_b[i], self.pre_b[i]),
+            )
+        return ratio_stat(self.m_a[i], self.d_a[i]), ratio_stat(
+            self.m_b[i], self.d_b[i]
+        )
+
+    def check(self, name):
+        difference_type = "absolute" if name.endswith("absolute") else "relative"
+        config = FrequentistConfig(difference_type=difference_type)
+        standard_errors = []
+        for i in range(self.num_checked):
+            stat_a, stat_b = self.stats_for(name, i)
+            result = TwoSidedTTest([(stat_a, stat_b)], config).compute_result()
+            self.assertAlmostEqual(result.expected, self.estimates[name][i], 10)
+            standard_errors.append(result.uplift.stddev)
+        simulated_sd = np.std(self.estimates[name], ddof=1)
+        self.assertLess(abs(np.mean(standard_errors) / simulated_sd - 1), self.rtol)
+
+    def test_relative(self):
+        self.check("relative")
+
+    def test_cuped_absolute(self):
+        self.check("cuped_absolute")
+
+    def test_cuped_relative(self):
+        self.check("cuped_relative")
+
+    def test_ratio_absolute(self):
+        self.check("ratio_absolute")
+
+    def test_ratio_relative(self):
+        self.check("ratio_relative")
+
+    def test_cuped_theta_is_pooled_slope(self):
+        test = TwoSidedTTest(
+            [
+                (
+                    cuped_stat(self.post_a[0], self.pre_a[0]),
+                    cuped_stat(self.post_b[0], self.pre_b[0]),
+                )
+            ],
+            FrequentistConfig(difference_type="absolute"),
+        )
+        slope = np.polyfit(
+            np.concatenate([self.pre_a[0], self.pre_b[0]]),
+            np.concatenate([self.post_a[0], self.post_b[0]]),
+            1,
+        )[0]
+        self.assertAlmostEqual(test.stat_a.theta, slope, 10)
+        self.assertAlmostEqual(test.stat_b.theta, slope, 10)
+
+
+class TestSequentialIntervals(TestCase):
+    """Sequential intervals must keep their coverage when checked at every look,
+    which a fixed-horizon interval does not.
+    """
+
+    def test_coverage_over_all_looks(self):
+        rng = np.random.default_rng(20261212)
+        num_experiments, n_per_arm, num_looks = 1000, 2000, 40
+        alpha, tuning = 0.05, 5000
+        true_diff = 0.2
+        a = rng.normal(1, 2, (num_experiments, n_per_arm))
+        b = rng.normal(1 + true_diff, 3, (num_experiments, n_per_arm))
+        sum_a, sum_b = a.cumsum(axis=1), b.cumsum(axis=1)
+        sum_sq_a, sum_sq_b = (a**2).cumsum(axis=1), (b**2).cumsum(axis=1)
+        looks = np.linspace(n_per_arm / num_looks, n_per_arm, num_looks).astype(int)
+
+        missed_sequential = np.zeros(num_experiments, dtype=bool)
+        missed_fixed = np.zeros(num_experiments, dtype=bool)
+        for n in looks:
+            mean_a, mean_b = sum_a[:, n - 1] / n, sum_b[:, n - 1] / n
+            var_a = (sum_sq_a[:, n - 1] - n * mean_a**2) / (n - 1)
+            var_b = (sum_sq_b[:, n - 1] - n * mean_b**2) / (n - 1)
+            se2 = (var_a + var_b) / n
+            error = np.abs(mean_b - mean_a - true_diff)
+            # gbstats passes the pooled sample size and se^2 * n as the variance
+            halfwidth = sequential_interval_halfwidth(se2 * 2 * n, 2 * n, tuning, alpha)
+            missed_sequential |= error > halfwidth
+            missed_fixed |= error > norm.ppf(1 - alpha / 2) * np.sqrt(se2)
+
+        # standard error of a 5% rate over 1,000 experiments is about 0.7%
+        self.assertLess(missed_sequential.mean(), alpha + 0.02)
+        # peeking at a fixed-horizon interval 40 times misses far more often
+        self.assertGreater(missed_fixed.mean(), 3 * alpha)
+
+    def test_p_value_equals_alpha_at_interval_bounds(self):
+        # The interval is the set of effects the sequential test does not
+        # reject, so testing against either bound must give p = alpha.
+        rng = np.random.default_rng(20261213)
+        stats = [
+            (mean_stat(rng.normal(5, 2, 3000)), mean_stat(rng.normal(5.2, 2, 3000)))
+        ]
+        for alpha in (0.05, 0.1):
+            ci = (
+                SequentialTwoSidedTTest(
+                    stats, SequentialConfig(difference_type="absolute", alpha=alpha)
+                )
+                .compute_result()
+                .ci
+            )
+            for bound in ci:
+                config = SequentialConfig(
+                    difference_type="absolute", alpha=alpha, test_value=bound
+                )
+                result = SequentialTwoSidedTTest(stats, config).compute_result()
+                self.assertAlmostEqual(result.pValue, alpha, 8)
 
 
 if __name__ == "__main__":
