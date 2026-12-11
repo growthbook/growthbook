@@ -24,8 +24,8 @@ import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
 import useVisibleViewport from "@/hooks/useVisibleViewport";
 import ErrorDisplay from "../ErrorDisplay";
+import { useDialogTracking } from "../internal/useDialogTracking";
 import styles from "./Modal.module.scss";
-import { useDialogTracking } from "./internal/useDialogTracking";
 import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale: "max" floats at 95% of
