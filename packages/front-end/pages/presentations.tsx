@@ -144,6 +144,7 @@ const PresentationPage = (): React.ReactElement => {
                     href={`/present/${pres.id}`}
                     external
                     icon={<PiPlayFill />}
+                    variant="soft"
                   >
                     Present
                   </LinkButton>
