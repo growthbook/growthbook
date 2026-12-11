@@ -3574,13 +3574,7 @@ async function createRampSchedulesForRevision(
           (await getTemplateMonitoringConfigForRule(
             context,
             template?.monitoringConfig,
-            {
-              project: feature.project,
-              hashAttribute:
-                targetRule && "hashAttribute" in targetRule
-                  ? targetRule.hashAttribute
-                  : undefined,
-            },
+            { project: feature.project, rule: targetRule },
           )),
         lockdownConfig: action.lockdownConfig ?? template?.lockdownConfig,
         // Per-launch decision — deliberately sourced only from the action, never

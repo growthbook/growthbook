@@ -13,7 +13,7 @@ import {
   isAwaitingStartApproval,
   apiAssignmentQueryInputFields,
 } from "shared/validators";
-import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
   assertCanControlRampSchedule,
   dispatchRampEvent,
@@ -210,7 +210,7 @@ export const postRampSchedule = createApiRequestHandler(
 
   let targetId: string | undefined;
   let feature: FeatureInterface | null = null;
-  let targetHashAttribute: string | undefined;
+  let targetRule: FeatureRule | undefined;
 
   if (body.featureId) {
     feature = await getFeature(req.context, body.featureId);
@@ -241,8 +241,7 @@ export const postRampSchedule = createApiRequestHandler(
           `The rule must be published before attaching a ramp schedule.`,
       );
     }
-    targetHashAttribute =
-      "hashAttribute" in rule ? rule.hashAttribute : undefined;
+    targetRule = rule;
     if (matches.length > 1 && !body.environment) {
       const siblingEnvs = Array.from(
         new Set(
@@ -497,7 +496,7 @@ export const postRampSchedule = createApiRequestHandler(
         (await getTemplateMonitoringConfigForRule(
           req.context,
           template?.monitoringConfig,
-          { project: feature?.project, hashAttribute: targetHashAttribute },
+          { project: feature?.project, rule: targetRule },
         )) ??
         null,
     ),

@@ -4,25 +4,26 @@ import {
 } from "shared/types/datasource";
 import { describe, expect, it } from "vitest";
 import {
+  getExposureQueriesForProject,
+  getHashAttributeIdentifierTypeMap,
+  getSelectableIdentifierTypes,
+} from "shared/util";
+import {
   followAssignmentAttribute,
   getDefaultIdentifierType,
   getIdentifierTypeForHashAttribute,
   isIdentifierUndeclared,
   getCopiedAssignmentQueryNotice,
-  getExposureQueriesForProject,
   getExposureQueriesInScope,
   getCopySourceIdentifierType,
   getDefaultIdentifierTypeForQuery,
   getGroupedIdentifierTypeOptions,
-  getHashAttributeIdentifierTypeMap,
   getImportIdentifierTypes,
   getInitialExposureQuery,
   getInitialSettings,
   getNewExperimentDatasourceDefaults,
   getHashAttributeLinks,
-  getSelectableIdentifierTypes,
   resolveAssignmentIdentifier,
-  resolveIdentifierFromHashAttribute,
   validateSQL,
 } from "@/services/datasources";
 
@@ -1053,77 +1054,6 @@ describe("getInitialExposureQuery", () => {
 });
 
 // GA4-specific helpers are covered in googleAnalytics4.test.ts.
-
-describe("resolveIdentifierFromHashAttribute", () => {
-  const users = makeExposureQuery({
-    id: "exq_users",
-    userIdType: "user_id",
-    userIdTypes: ["user_id"],
-  });
-  const visitors = makeExposureQuery({
-    id: "exq_visitors",
-    userIdType: "anonymous_id",
-    userIdTypes: ["anonymous_id"],
-  });
-  const exposureQueries = [users, visitors];
-
-  it("returns the linked identifier and the first query declaring it", () => {
-    expect(
-      resolveIdentifierFromHashAttribute({
-        exposureQueries,
-        hashAttributeIdentifierTypeMap: new Map([
-          ["id", ["anonymous_id"]],
-          ["user_id", ["user_id"]],
-        ]),
-        hashAttribute: "id",
-      }),
-    ).toEqual({
-      identifierType: "anonymous_id",
-      exposureQueryId: "exq_visitors",
-    });
-  });
-
-  it("returns null when the attribute links to several identifiers", () => {
-    expect(
-      resolveIdentifierFromHashAttribute({
-        exposureQueries,
-        hashAttributeIdentifierTypeMap: new Map([
-          ["id", ["anonymous_id", "user_id"]],
-        ]),
-        hashAttribute: "id",
-      }),
-    ).toBeNull();
-  });
-
-  it("keeps the stored query when it declares the linked identifier", () => {
-    const moreVisitors = makeExposureQuery({
-      id: "exq_more_visitors",
-      userIdType: "anonymous_id",
-      userIdTypes: ["anonymous_id"],
-    });
-    expect(
-      resolveIdentifierFromHashAttribute({
-        exposureQueries: [users, visitors, moreVisitors],
-        hashAttributeIdentifierTypeMap: new Map([["id", ["anonymous_id"]]]),
-        hashAttribute: "id",
-        storedExposureQueryId: "exq_more_visitors",
-      }),
-    ).toEqual({
-      identifierType: "anonymous_id",
-      exposureQueryId: "exq_more_visitors",
-    });
-  });
-
-  it("returns null when no query declares the linked identifier", () => {
-    expect(
-      resolveIdentifierFromHashAttribute({
-        exposureQueries,
-        hashAttributeIdentifierTypeMap: new Map([["id", ["device_id"]]]),
-        hashAttribute: "id",
-      }),
-    ).toBeNull();
-  });
-});
 
 describe("getHashAttributeLinks", () => {
   it("lists each attribute's selectable links and drops the rest", () => {

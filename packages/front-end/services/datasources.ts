@@ -16,9 +16,7 @@ import {
   getExposureQueriesForProject,
   getExposureQueryIdentifierTypes,
   getExposureQueryProjects,
-  getHashAttributeIdentifierTypeMap,
   getLinkedIdentifierTypes,
-  getSelectableIdentifierTypes,
   isExposureQueryAvailableForProjects,
   isProjectListValidForProject,
 } from "shared/util";
@@ -1745,11 +1743,3 @@ export function getNewExperimentDatasourceDefaults({
         : undefined,
   };
 }
-
-export {
-  getExposureQueriesForProject,
-  getHashAttributeIdentifierTypeMap,
-  getLinkedIdentifierTypes,
-  getSelectableIdentifierTypes,
-};
-export { resolveIdentifierFromHashAttribute } from "shared/util";

@@ -47,8 +47,8 @@ describe("resolveTemplateMonitoringConfig", () => {
     projects: [],
     settings: {
       userIdTypes: [
-        { userIdType: "anonymous_id", attributes: ["id"] },
-        { userIdType: "user_id", attributes: ["user_id"] },
+        { userIdType: "anonymous_id", attributes: ["id", "deviceId"] },
+        { userIdType: "user_id", attributes: ["user_id", "deviceId"] },
       ],
       queries: {
         exposure: [
@@ -63,6 +63,14 @@ describe("resolveTemplateMonitoringConfig", () => {
           {
             id: "eq_visitors",
             name: "Visitors",
+            query: "SELECT 1",
+            dimensions: [],
+            userIdType: "anonymous_id",
+            userIdTypes: ["anonymous_id"],
+          },
+          {
+            id: "eq_more_visitors",
+            name: "More visitors",
             query: "SELECT 1",
             dimensions: [],
             userIdType: "anonymous_id",
@@ -95,18 +103,34 @@ describe("resolveTemplateMonitoringConfig", () => {
     });
   });
 
-  it("keeps the stored pair when the hash attribute has no link", () => {
+  it.each(["company", "deviceId"])(
+    "keeps the stored pair when %s's link is missing or unclear",
+    (hashAttribute) => {
+      expect(
+        resolveTemplateMonitoringConfig(template, {
+          datasource,
+          project: undefined,
+          hashAttribute,
+        }),
+      ).toEqual({
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_users",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      });
+    },
+  );
+
+  it("keeps the stored query when it declares the linked identifier", () => {
     expect(
-      resolveTemplateMonitoringConfig(template, {
-        datasource,
-        project: undefined,
-        hashAttribute: "company",
-      }),
-    ).toEqual({
-      datasourceId: "ds_1",
-      exposureQueryId: "eq_users",
-      exposureQueryIdentifierType: "user_id",
-      guardrailMetricIds: ["met_1"],
-    });
+      resolveTemplateMonitoringConfig(
+        {
+          ...template,
+          exposureQueryId: "eq_more_visitors",
+          exposureQueryIdentifierType: "anonymous_id",
+        },
+        { datasource, project: undefined, hashAttribute: "id" },
+      ).exposureQueryId,
+    ).toBe("eq_more_visitors");
   });
 });

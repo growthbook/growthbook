@@ -58,6 +58,10 @@ import { date as formatDate } from "shared/dates";
 import {
   resolveAnalysisIdentifierType,
   parsePlainJSONObject,
+  getHashAttributeIdentifierTypeMap,
+  getLinkedIdentifierTypes,
+  resolveIdentifierFromHashAttribute,
+  resolveTemplateMonitoringConfig,
 } from "shared/util";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { HiBadgeCheck } from "react-icons/hi";
@@ -116,10 +120,7 @@ import { Popover } from "@/ui/Popover";
 import {
   getExposureQueriesInScope,
   getExposureQuery,
-  getHashAttributeIdentifierTypeMap,
   getHashAttributeLinks,
-  getLinkedIdentifierTypes,
-  resolveIdentifierFromHashAttribute,
 } from "@/services/datasources";
 import {
   AssignmentQueryDriftWarning,
@@ -2924,27 +2925,18 @@ export default function RampScheduleSection({
       tmpl,
       resolvedMode === "edit" ? "edit" : "create",
     );
-    if (!templateEditor && newState.monitoring.identifierFromHashAttribute) {
-      const datasource = getDatasourceById(newState.monitoring.datasourceId);
-      const resolved = datasource
-        ? resolveIdentifierFromHashAttribute({
-            exposureQueries: getExposureQueriesInScope(
-              datasource,
-              feature?.project,
-            ),
-            hashAttributeIdentifierTypeMap:
-              getHashAttributeIdentifierTypeMap(datasource),
-            hashAttribute,
-            storedExposureQueryId: newState.monitoring.exposureQueryId,
-          })
-        : null;
-      if (resolved) {
-        newState.monitoring = {
-          ...newState.monitoring,
-          exposureQueryId: resolved.exposureQueryId,
-          exposureQueryIdentifierType: resolved.identifierType,
-        };
-      }
+    if (!templateEditor && tmpl.monitoringConfig?.identifierFromHashAttribute) {
+      const { exposureQueryId, exposureQueryIdentifierType } =
+        resolveTemplateMonitoringConfig(tmpl.monitoringConfig, {
+          datasource: getDatasourceById(tmpl.monitoringConfig.datasourceId),
+          project: feature?.project,
+          hashAttribute,
+        });
+      newState.monitoring = {
+        ...newState.monitoring,
+        exposureQueryId,
+        exposureQueryIdentifierType,
+      };
     }
     const mergeForce = (
       newPatch: UIStepPatch,
