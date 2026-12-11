@@ -8,6 +8,7 @@ import {
 import Text from "@/ui/Text";
 import UITooltip from "@/ui/Tooltip";
 import { pluralize } from "@/services/factTableColumns";
+import { useMetricUsage } from "@/hooks/useMetricUsage";
 
 export const ARCHIVED_METRIC_REASON = "This metric is archived.";
 
@@ -26,13 +27,19 @@ export function getArchivedFactMetricReason(
 }
 
 // A menu option with the muted count of experiments that use it, when used.
+// The count is left off the selected value (react-select's "value" context).
 export function OptionWithUsage({
-  usageCount,
+  id,
+  context,
   children,
 }: {
-  usageCount?: number;
+  id: string;
+  context: string;
   children: ReactNode;
 }) {
+  const { usage } = useMetricUsage();
+  const usageCount =
+    context !== "value" ? usage?.get(id)?.usageCount : undefined;
   if (!usageCount) return <>{children}</>;
   return (
     <Flex align="center" justify="between" gap="2" width="100%" minWidth="0">
