@@ -105,6 +105,18 @@ describe("toModelMessages context prefix", () => {
     expect(clean).not.toContain("STALE");
   });
 
+  it("passes the snapshot a Run again asked for to the model, not the visible text", () => {
+    const text = firstUserText([
+      userMessage({
+        content: "Run this chart again with fresh results",
+        rerunSnapshotId: "snap_7863070d_2",
+      }),
+    ]);
+    expect(text).toMatch(
+      /^\[The user clicked Run again on snapshot snap_7863070d_2[^\n]*getSnapshot[^\n]*\]\n\nRun this chart again with fresh results$/,
+    );
+  });
+
   it("emits no mention line for an empty array", () => {
     const text = firstUserText([userMessage({ mentions: [] })]);
     expect(text).toBe("how is it doing?");

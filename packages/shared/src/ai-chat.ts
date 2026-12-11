@@ -227,6 +227,12 @@ export type AIChatUserMessage = {
    * agent may still search other datasources or ask the user to switch.
    */
   datasourceHint?: string;
+  /**
+   * Snapshot a "Run again" button asked the agent to re-run. Not displayed;
+   * `toModelMessages` passes it to the model as a context line, so the
+   * visible message carries no internal id.
+   */
+  rerunSnapshotId?: string;
 };
 
 export type AIChatAssistantMessage = {
@@ -237,6 +243,11 @@ export type AIChatAssistantMessage = {
   /** When true the message represents a stream-level error (e.g. provider
    *  failure or circuit breaker) rather than normal assistant text. */
   isError?: boolean;
+  /**
+   * Set by result retention: the text was replaced with a placeholder because
+   * it could quote query results. Tool calls are kept.
+   */
+  contentExpired?: boolean;
 };
 
 export type AIChatToolMessage = {

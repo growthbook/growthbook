@@ -83,6 +83,8 @@ export function classifyTurn(
   replyMessageId: string | null;
   replyIsError: boolean;
   replyAwaitsUser: boolean;
+  // Result retention replaced the reply's text
+  replyExpired: boolean;
 } {
   let lastTextIdx = -1;
   for (let i = rest.length - 1; i >= 0; i--) {
@@ -98,6 +100,7 @@ export function classifyTurn(
       replyMessageId: null,
       replyIsError: false,
       replyAwaitsUser: false,
+      replyExpired: false,
     };
   }
   const endsWithAskUser = rest
@@ -111,6 +114,8 @@ export function classifyTurn(
     replyMessageId: replyMsg.id,
     replyIsError: replyMsg.role === "assistant" && replyMsg.isError === true,
     replyAwaitsUser: awaitingInteraction || endsWithAskUser,
+    replyExpired:
+      replyMsg.role === "assistant" && replyMsg.contentExpired === true,
   };
 }
 

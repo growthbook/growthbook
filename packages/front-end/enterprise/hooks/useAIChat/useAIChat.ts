@@ -369,6 +369,8 @@ export function useAIChat({
         suppressUserMessage?: boolean;
         mentions?: AIChatMention[];
         skills?: string[];
+        // Sent to the agent, not shown: see AIChatUserMessage.rerunSnapshotId
+        rerunSnapshotId?: string;
       },
     ) => {
       const trimmed = (messageOverride ?? input).trim();
@@ -387,7 +389,8 @@ export function useAIChat({
         };
         setMessages((prev) => [...prev, userMessage]);
       }
-      setInput("");
+      // Run again sends its own message; keep whatever the user was typing
+      if (!options?.rerunSnapshotId) setInput("");
       setError(null);
       clearRemotePoll();
       setLoading(true);
@@ -410,7 +413,12 @@ export function useAIChat({
           method: "POST",
           signal: controller.signal,
           headers: { "x-no-compression": "1" },
-          body: JSON.stringify(buildRequestBody(trimmed, conversationId)),
+          body: JSON.stringify({
+            ...buildRequestBody(trimmed, conversationId),
+            ...(options?.rerunSnapshotId
+              ? { rerunSnapshotId: options.rerunSnapshotId }
+              : {}),
+          }),
         });
 
         if (!response.ok) {

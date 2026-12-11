@@ -5,10 +5,18 @@ import {
   dangerousFindExpiredProductAnalyticsQueriesForOrgs,
   dangerousGetOldestProductAnalyticsQueryDateForOrgs,
 } from "back-end/src/models/QueryModel";
-import { getOrganizationIdsWithProductAnalyticsRetention } from "back-end/src/models/OrganizationModel";
+import {
+  getOrganizationIdsWithAiChatRetention,
+  getOrganizationIdsWithProductAnalyticsRetention,
+} from "back-end/src/models/OrganizationModel";
 import { AnalyticsExplorationModel } from "back-end/src/models/AnalyticsExplorationModel";
 import { SqlResultChunkModel } from "back-end/src/models/SqlResultChunkModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
+import {
+  AIConversationModel,
+  type ConversationScrubCursor,
+  type ConversationScrubKind,
+} from "back-end/src/models/AIConversationModel";
 import {
   AuditSweepCursor,
   dangerousScrubStoredSavedQueryAuditResults,
@@ -27,6 +35,8 @@ const METRIC_PREFIX = "data_retention";
 const DAY_MS = 24 * 3600 * 1000;
 
 export const BATCH_SIZE = 1000;
+// Conversations load whole message histories, so they go in smaller batches
+export const CONVERSATION_BATCH_SIZE = 100;
 // Spreads a large backlog over several daily runs. Overridable remotely with
 // the data-retention-job-max-batches flag.
 export const MAX_BATCHES_PER_RUN = 200;
@@ -58,17 +68,22 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type BatchStep = {
   name: string;
-  // The count reported as `deleted` (the saved query steps clear, not delete)
+  // The count reported as `deleted` (the saved query and chat steps clear,
+  // not delete)
   deletedKey: string;
   // Date of the oldest row still stored, for the backlog-age gauge
   getOldest?: () => Promise<Date | null>;
+  // Defaults to BATCH_SIZE; a batch smaller than this ends the step
+  batchSize?: number;
+  // The orgs under the step's policy; defaults to the product analytics ones
+  orgs?: string[];
   // Processes one batch; returns how many items it saw and any totals to add
   runBatch: () => Promise<{ seen: number; counts: Record<string, number> }>;
 };
 
 export type StepResult = {
   name: string;
-  // Orgs that opted in to retention this run
+  // Orgs under the step's retention policy this run
   orgs: number;
   batches: number;
   counts: Record<string, number>;
@@ -119,7 +134,7 @@ async function runStep(
       for (const [key, n] of Object.entries(res.counts)) {
         counts[key] = (counts[key] ?? 0) + n;
       }
-      if (res.seen < BATCH_SIZE) {
+      if (res.seen < (step.batchSize ?? BATCH_SIZE)) {
         outcome = "drained";
         break;
       }
@@ -177,9 +192,45 @@ function recordMetrics(result: StepResult) {
   }
 }
 
-function getSteps(
-  // Only these orgs opted in; nothing else is touched
+function conversationScrubStep(
+  name: string,
+  kind: ConversationScrubKind,
   orgs: string[],
+  cutoff: Date,
+): BatchStep {
+  let after: ConversationScrubCursor = null;
+  return {
+    name,
+    deletedKey: kind === "results" ? "toolResults" : "replies",
+    batchSize: CONVERSATION_BATCH_SIZE,
+    orgs,
+    runBatch: async () => {
+      const res = await AIConversationModel.dangerousScrubExpiredForOrgs(
+        kind,
+        orgs,
+        cutoff,
+        CONVERSATION_BATCH_SIZE,
+        after,
+      );
+      after = res.last;
+      return {
+        seen: res.seen,
+        counts: {
+          conversationsScanned: res.seen,
+          conversations: res.scrubbed,
+          toolResults: res.results,
+          replies: res.replies,
+        },
+      };
+    },
+  };
+}
+
+function getSteps(
+  // Only these orgs opted in to product analytics result retention
+  orgs: string[],
+  // Only these orgs opted in to AI chat retention
+  aiChatOrgs: string[],
   cutoff: Date,
   data: RetentionJobData,
   // Saves the job data, so a crash mid-run resumes the audit sweep in place
@@ -240,6 +291,33 @@ function getSteps(
         return { seen: cleared, counts: { savedQueries: cleared } };
       },
     },
+    {
+      // AI chat policy: whole chats with no activity in the window. Runs
+      // before the scrubs so they don't rewrite chats it is about to delete.
+      name: "inactiveAiConversations",
+      deletedKey: "conversationsDeleted",
+      orgs: aiChatOrgs,
+      getOldest: () =>
+        AIConversationModel.dangerousGetOldestActivityForOrgs(aiChatOrgs),
+      runBatch: async () => {
+        const deleted =
+          await AIConversationModel.dangerousDeleteInactiveForOrgs(
+            aiChatOrgs,
+            cutoff,
+            BATCH_SIZE,
+          );
+        return { seen: deleted, counts: { conversationsDeleted: deleted } };
+      },
+    },
+    // Product analytics policy: the result rows chats copied into tool results
+    conversationScrubStep("aiConversationResults", "results", orgs, cutoff),
+    // AI chat policy: the text of old replies, which can quote results
+    conversationScrubStep(
+      "aiConversationReplies",
+      "replies",
+      aiChatOrgs,
+      cutoff,
+    ),
   ];
 
   const swept = new Set(data.auditSweptOrgs ?? []);
@@ -279,7 +357,10 @@ function getSteps(
 export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
   const cutoff = getProductAnalyticsRetentionCutoff();
   const maxBatches = getMaxBatches();
-  const orgs = await getOrganizationIdsWithProductAnalyticsRetention();
+  const [orgs, aiChatOrgs] = await Promise.all([
+    getOrganizationIdsWithProductAnalyticsRetention(),
+    getOrganizationIdsWithAiChatRetention(),
+  ]);
   const data: RetentionJobData = job?.attrs.data ?? {};
   const persist = async () => {
     if (!job) return;
@@ -287,8 +368,8 @@ export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
     await job.save();
   };
   const results: StepResult[] = [];
-  for (const step of getSteps(orgs, cutoff, data, persist)) {
-    results.push(await runStep(step, maxBatches, orgs.length));
+  for (const step of getSteps(orgs, aiChatOrgs, cutoff, data, persist)) {
+    results.push(await runStep(step, maxBatches, (step.orgs ?? orgs).length));
   }
   return results;
 }

@@ -606,21 +606,30 @@ export async function getOrganizationsWithNorthStars() {
   return withNorthStars.map(toInterface);
 }
 
-// For the retention job: the orgs that opted in to result retention. A value
+// For the retention job: the orgs that turned on a retention policy. A value
 // in config.yml overrides every org's stored setting, as it does on reads.
-export async function getOrganizationIdsWithProductAnalyticsRetention(): Promise<
-  string[]
-> {
-  const fromConfig =
-    getConfigOrganizationSettings().productAnalyticsResultRetentionEnabled;
+async function getOrganizationIdsWithSetting(
+  setting: "productAnalyticsResultRetentionEnabled" | "aiChatRetentionEnabled",
+): Promise<string[]> {
+  const fromConfig = getConfigOrganizationSettings()[setting];
   if ((fromConfig ?? null) !== null && !fromConfig) return [];
   const docs = await OrganizationModel.find(
-    fromConfig
-      ? {}
-      : { "settings.productAnalyticsResultRetentionEnabled": true },
+    fromConfig ? {} : { [`settings.${setting}`]: true },
     { id: 1 },
   ).lean();
   return docs.map((d) => d.id);
+}
+
+export function getOrganizationIdsWithProductAnalyticsRetention(): Promise<
+  string[]
+> {
+  return getOrganizationIdsWithSetting(
+    "productAnalyticsResultRetentionEnabled",
+  );
+}
+
+export function getOrganizationIdsWithAiChatRetention(): Promise<string[]> {
+  return getOrganizationIdsWithSetting("aiChatRetentionEnabled");
 }
 
 export async function findOrganizationsByDomain(domain: string) {

@@ -343,6 +343,8 @@ export function useAgentConversation({
         mentions: [],
         skills: [],
       },
+      // Set by Run again on a chart whose results were removed
+      rerunSnapshotId?: string,
     ) => {
       const text = submission.text.trim();
       if (!text || loading || limitReached) return;
@@ -354,6 +356,7 @@ export function useAgentConversation({
       sendMessage(text, {
         mentions: submission.mentions,
         skills: submission.skills,
+        rerunSnapshotId,
       });
     },
     [

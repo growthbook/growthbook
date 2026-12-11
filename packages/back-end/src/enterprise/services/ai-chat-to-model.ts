@@ -27,6 +27,7 @@ function buildContextPrefix(
   currentPage?: string,
   datasourceHint?: string,
   mentions?: AIChatMention[],
+  rerunSnapshotId?: string,
 ): string {
   const lines: string[] = [];
   if (currentPage && currentPage.trim()) {
@@ -53,6 +54,12 @@ function buildContextPrefix(
       );
     }
   }
+  if (rerunSnapshotId) {
+    lines.push(
+      `[The user clicked Run again on snapshot ${rerunSnapshotId}, whose results were removed after 30 days. ` +
+        "Call getSnapshot for its config, then runExploration with that config.]",
+    );
+  }
   return lines.length ? `${lines.join("\n")}\n\n` : "";
 }
 
@@ -61,8 +68,14 @@ function mapUserContent(
   currentPage?: string,
   datasourceHint?: string,
   mentions?: AIChatMention[],
+  rerunSnapshotId?: string,
 ) {
-  const prefix = buildContextPrefix(currentPage, datasourceHint, mentions);
+  const prefix = buildContextPrefix(
+    currentPage,
+    datasourceHint,
+    mentions,
+    rerunSnapshotId,
+  );
 
   if (typeof content === "string") {
     return prefix ? `${prefix}${content}` : content;
@@ -132,6 +145,7 @@ export function toModelMessages(messages: AIChatMessage[]): ModelMessage[] {
             msg.currentPage,
             msg.datasourceHint,
             msg.mentions,
+            msg.rerunSnapshotId,
           ),
         } as ModelMessage;
       case "assistant":

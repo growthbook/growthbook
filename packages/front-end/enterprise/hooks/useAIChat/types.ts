@@ -148,6 +148,7 @@ export interface UseAIChatReturn {
       suppressUserMessage?: boolean;
       mentions?: AIChatMention[];
       skills?: string[];
+      rerunSnapshotId?: string;
     },
   ) => void;
   /** Cancels the request started by this tab. No-op unless `isLocalStream` is true. */
