@@ -219,32 +219,29 @@ export async function getDefinitions(req: AuthRequest, res: Response) {
   // (both bumped by relevant writes via touchDefinitionsVersion) with the
   // user's permission fingerprint (the response is permission-filtered) and,
   // under config.yml, the parsed file's hash (file-managed resources bypass the
-  // Mongo writes that bump the version). Gated behind a feature flag.
-  if (req.gb?.getFeatureValue("definitions-etag-304", true) === true) {
-    const { version, projectVersions } =
-      await getDefinitionsVersionState(orgId);
-    const etag = buildDefinitionsEtag({
-      version,
-      projectVersions,
-      organization: orgId,
-      permissionsFingerprint: context.getPermissionsFingerprint(),
-      buildFingerprint: definitionsBuildFingerprint(),
-      // null = the user can read all projects, so every project's version counts.
-      readableProjects: context.permissions.getProjectsWithPermission(
-        "readData",
-        await context.models.projects.getAllIdsForOrg(),
-      ),
-      configFileHash: getConfigFileHash(),
-    });
-    // Make the browser behavior we rely on explicit: store, but always
-    // revalidate (private keeps shared caches out). Vary on the org header so
-    // the cache doesn't reuse one org's entry for another.
-    res.set("Cache-Control", "private, no-cache");
-    res.vary("X-Organization");
-    res.set("ETag", etag);
-    if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
-      return res.status(304).end();
-    }
+  // Mongo writes that bump the version).
+  const { version, projectVersions } = await getDefinitionsVersionState(orgId);
+  const etag = buildDefinitionsEtag({
+    version,
+    projectVersions,
+    organization: orgId,
+    permissionsFingerprint: context.getPermissionsFingerprint(),
+    buildFingerprint: definitionsBuildFingerprint(),
+    // null = the user can read all projects, so every project's version counts.
+    readableProjects: context.permissions.getProjectsWithPermission(
+      "readData",
+      await context.models.projects.getAllIdsForOrg(),
+    ),
+    configFileHash: getConfigFileHash(),
+  });
+  // Make the browser behavior we rely on explicit: store, but always
+  // revalidate (private keeps shared caches out). Vary on the org header so
+  // the cache doesn't reuse one org's entry for another.
+  res.set("Cache-Control", "private, no-cache");
+  res.vary("X-Organization");
+  res.set("ETag", etag);
+  if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
+    return res.status(304).end();
   }
 
   const definitions = await getDefinitionsData(context);

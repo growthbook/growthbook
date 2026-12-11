@@ -4,6 +4,7 @@ import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   expandMetricGroups,
   isDimensionOfferedForProject,
+  precomputedDimensionsEnabled,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
@@ -356,7 +357,7 @@ export default function AnalysisPlanAdvanced({
                 }
                 disabled={disabled || !hasCuped}
               />
-              {!orgSettings.disablePrecomputedDimensions ? (
+              {precomputedDimensionsEnabled(orgSettings) ? (
                 <Checkbox
                   label={
                     // Upgrading wouldn't enable it, so only the cluster reason shows.
