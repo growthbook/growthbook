@@ -1514,11 +1514,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/MetricDrilldown/MetricDrilldownMetricCard.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/MetricDrilldown/MetricDrilldownModal.tsx": {
     "no-restricted-imports": {
       "count": 1
