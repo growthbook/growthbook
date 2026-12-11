@@ -14,6 +14,7 @@ const snowflakeEscapeStringLiteral = (value: string) =>
 
 export const snowflakeDialect: SqlDialect = {
   ...baseDialect,
+  lineComments: ["//"],
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "snowflake",
   // Result metadata is lowercased, but unquoted Snowflake identifiers are UPPER.

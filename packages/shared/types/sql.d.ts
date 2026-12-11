@@ -94,6 +94,11 @@ export interface SqlStringRules {
   // `\'` escapes a quote inside an `E'...'` string even though `\` is literal
   // in a plain one (Postgres, Vertica).
   eStrings: boolean;
+  // What opens a line comment besides `--`: `#` (MySQL, BigQuery, ClickHouse)
+  // or `//` (Snowflake).
+  lineComments?: readonly string[];
+  // `--` opens a comment only before whitespace, so `1--1` is arithmetic (MySQL).
+  dashCommentNeedsSpace?: boolean;
 }
 
 export interface SqlDialect {
@@ -104,6 +109,10 @@ export interface SqlDialect {
   // Whether user-written SQL can use `E'...'` strings, which take backslash
   // escapes (Postgres, Vertica). Read when parsing user SQL.
   eStrings: boolean;
+  // How user-written SQL can write a line comment besides `--`, and whether
+  // `--` needs whitespace after it. Read when parsing user SQL.
+  lineComments?: readonly string[];
+  dashCommentNeedsSpace?: boolean;
   unquotedIdentifierFold?: UnquotedIdentifierFold;
   escapeStringLiteral: (s: string) => string;
   stringMatch: StringMatchFn;

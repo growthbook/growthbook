@@ -8,6 +8,8 @@ const mysqlEscapeStringLiteral = (value: string) =>
 export const mysqlDialect: SqlDialect = {
   ...baseDialect,
   identifierQuote: "`",
+  lineComments: ["#"],
+  dashCommentNeedsSpace: true,
   formatDialect: "mysql",
   dateDiff: (startCol: string, endCol: string) =>
     `DATEDIFF(${endCol}, ${startCol})`,
