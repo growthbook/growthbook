@@ -23,7 +23,6 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  ROW_MENU_COLUMN_WIDTH,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -112,7 +111,14 @@ const PresentationPage = (): React.ReactElement => {
             </Button>
           )}
         </Flex>
-        <Table variant="list" stickyHeader roundedCorners scrollX>
+        <Table
+          variant="list"
+          stickyHeader
+          roundedCorners
+          scrollX
+          stickyLastColumn
+          minTableWidth={720}
+        >
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Name</TableColumnHeader>
@@ -120,7 +126,6 @@ const PresentationPage = (): React.ReactElement => {
               <TableColumnHeader>Created by</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
               <TableColumnHeader />
-              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -140,76 +145,73 @@ const PresentationPage = (): React.ReactElement => {
                 </TableCell>
                 <TableCell>{date(pres.dateCreated)}</TableCell>
                 <TableCell justify="end">
-                  <LinkButton
-                    href={`/present/${pres.id}`}
-                    external
-                    icon={<PiPlayFill />}
-                    variant="soft"
-                  >
-                    Present
-                  </LinkButton>
-                </TableCell>
-                <TableCell
-                  justify="end"
-                  style={{ width: ROW_MENU_COLUMN_WIDTH }}
-                >
-                  <DropdownMenu
-                    trigger={
-                      <RowMenuTrigger label={`Actions for ${pres.title}`} />
-                    }
-                    menuPlacement="end"
-                    variant="soft"
-                    open={openMenuId === pres.id}
-                    onOpenChange={(o) => setOpenMenuId(o ? pres.id : null)}
-                  >
-                    {canEditPresentation && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setSpecificPresentation(pres);
-                          setOpenEditPresentationModal(true);
-                        }}
-                      >
-                        Edit
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      onClick={() => {
-                        window.open(
-                          `/present/${pres.id}?printMode=true`,
-                          "_blank",
-                        );
-                      }}
+                  <Flex align="center" justify="end" gap="3">
+                    <LinkButton
+                      href={`/present/${pres.id}`}
+                      external
+                      icon={<PiPlayFill />}
+                      variant="soft"
                     >
-                      Print view
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => setSharableLink(`/present/${pres.id}`)}
+                      Present
+                    </LinkButton>
+                    <DropdownMenu
+                      trigger={
+                        <RowMenuTrigger label={`Actions for ${pres.title}`} />
+                      }
+                      menuPlacement="end"
+                      variant="soft"
+                      open={openMenuId === pres.id}
+                      onOpenChange={(o) => setOpenMenuId(o ? pres.id : null)}
                     >
-                      Get link
-                    </DropdownMenuItem>
-                    {canDeletePresentation && (
-                      <>
-                        <DropdownMenuSeparator />
+                      {canEditPresentation && (
                         <DropdownMenuItem
-                          color="red"
-                          confirmation={{
-                            confirmationTitle: `Delete presentation "${pres.title}"?`,
-                            cta: "Delete",
-                            submit: async () => {
-                              await apiCall(`/presentation/${pres.id}`, {
-                                method: "DELETE",
-                                body: JSON.stringify({ id: pres.id }),
-                              });
-                              mutate();
-                            },
-                            closeDropdown: () => setOpenMenuId(null),
+                          onClick={() => {
+                            setSpecificPresentation(pres);
+                            setOpenEditPresentationModal(true);
                           }}
                         >
-                          Delete
+                          Edit
                         </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenu>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => {
+                          window.open(
+                            `/present/${pres.id}?printMode=true`,
+                            "_blank",
+                          );
+                        }}
+                      >
+                        Print view
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setSharableLink(`/present/${pres.id}`)}
+                      >
+                        Get link
+                      </DropdownMenuItem>
+                      {canDeletePresentation && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            color="red"
+                            confirmation={{
+                              confirmationTitle: `Delete presentation "${pres.title}"?`,
+                              cta: "Delete",
+                              submit: async () => {
+                                await apiCall(`/presentation/${pres.id}`, {
+                                  method: "DELETE",
+                                  body: JSON.stringify({ id: pres.id }),
+                                });
+                                mutate();
+                              },
+                              closeDropdown: () => setOpenMenuId(null),
+                            }}
+                          >
+                            Delete
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenu>
+                  </Flex>
                 </TableCell>
               </TableRow>
             ))}

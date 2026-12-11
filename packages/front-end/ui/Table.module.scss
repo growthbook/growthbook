@@ -402,32 +402,19 @@ $pinned-hover-tints:
     }
 
     // Only while columns are hidden behind it (data-more-end, Table.tsx):
-    // scrolled to the end, there's nothing to hint at. A fade rather than a
-    // rule: the neighbouring column's resize handle is already a crisp line,
-    // and two of those side by side read as a double border. Drawn as the
-    // cell's own color through a mask, so a hovered row fades in its tint and
-    // the header in its own color. It stops 1px short of the cell's bottom
-    // line, so the row lines run on unbroken.
+    // scrolled to the end, there's nothing to hint at. The side panels' lift
+    // shadow, facing the columns it covers; it stops 1px short of the cell's
+    // bottom line, so the row lines run on unbroken.
     &[data-more-end]
       :global(.rt-TableRow > *:last-child:not([colspan]))::before {
       content: "";
       position: absolute;
-      top: 0;
-      bottom: 1px;
-      right: 100%;
-      width: $scroll-fade-width;
+      inset: 0 0 1px;
       pointer-events: none;
-      background-color: inherit;
-      mask-image: linear-gradient(to right, transparent, #000);
-    }
-
-    &[data-more-end]
-      :global(
-        .rt-TableBody
-          .rt-TableRow:not([data-no-hover]):hover
-          > *:last-child:not([colspan])
-      )::before {
-      background-image: $pinned-hover-tints;
+      // An outer shadow draws only outside the box, so just to its left.
+      box-shadow:
+        -1px 0 2px -1px var(--lift-shadow-near),
+        -4px 0 4px -2px var(--lift-shadow-far);
     }
   }
 
