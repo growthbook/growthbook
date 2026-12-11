@@ -358,7 +358,7 @@ export default function FactMetricPage() {
       {showDeleteModal && (
         <ModalStandard
           trackingEventModalType=""
-          header="Delete Metric"
+          header="Delete Fact Metric"
           close={() => setShowDeleteModal(false)}
           open={true}
           cta="Delete"

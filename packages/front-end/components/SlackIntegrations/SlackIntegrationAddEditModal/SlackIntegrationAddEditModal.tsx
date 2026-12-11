@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { TagInterface } from "shared/types/tag";
 import { isEventWebhookWildcard } from "shared/validators";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   eventWebHookEventOptions,
   notificationEventNames,
@@ -16,6 +16,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import TagsInput from "@/components/Tags/TagsInput";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";

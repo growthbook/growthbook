@@ -3,8 +3,7 @@ import { useForm } from "react-hook-form";
 import { TestQueryRow } from "shared/types/integrations";
 import { TemplateVariables } from "shared/types/sql";
 import type { TestQueryType } from "shared/types/query";
-import { Flex, Text, Box, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Flex, Text, Box } from "@radix-ui/themes";
 import { PiPlayFill, PiWarningFill } from "react-icons/pi";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import { parseIntWithDefault } from "shared/util";
@@ -35,7 +34,11 @@ import {
   PanelGroup,
   PanelResizeHandle,
 } from "@/components/ResizablePanels";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import Checkbox from "@/ui/Checkbox";
 import ModalWarningBanner from "@/components/Modal/ModalWarningBanner";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -416,15 +419,11 @@ export default function EditSqlModal({
                           </Tooltip>
                           <DropdownMenu
                             trigger={
-                              <IconButton
+                              <MoreMenuTrigger
                                 type="button"
-                                variant="ghost"
-                                color="gray"
-                                radius="full"
-                                size="3"
-                              >
-                                <BsThreeDotsVertical size={16} />
-                              </IconButton>
+                                size="lg"
+                                label="Query actions"
+                              />
                             }
                           >
                             <DropdownMenuItem

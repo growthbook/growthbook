@@ -75,8 +75,8 @@ const PresentationPage = (): React.ReactElement => {
           leftButton={
             <LinkButton
               href="https://docs.growthbook.io/using/programs#sharing"
-              external
               variant="outline"
+              external
             >
               View docs
             </LinkButton>
@@ -238,7 +238,7 @@ const PresentationPage = (): React.ReactElement => {
         <ModalStandard
           trackingEventModalType=""
           open={true}
-          header="Sharable link"
+          header="Shareable Link"
           close={() => setSharableLink("")}
           closeCta="Close"
           size="md"

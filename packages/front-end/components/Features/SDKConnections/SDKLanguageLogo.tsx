@@ -35,6 +35,15 @@ export type LanguageFilter =
   | "server"
   | "mobile"
   | "edge";
+
+export const LANGUAGE_FILTER_LABELS: Record<LanguageFilter, string> = {
+  popular: "Popular",
+  all: "All",
+  browser: "Browser",
+  server: "Server",
+  mobile: "Mobile",
+  edge: "Edge",
+};
 export type LanguageType =
   | "frontend"
   | "backend"

@@ -59,6 +59,7 @@ import {
 } from "@/components/ResizablePanels";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import styles from "./CompareRevisionsModal.module.scss";
 
 const STORAGE_KEY_PREFIX = "compare-revisions";
@@ -127,7 +128,7 @@ function RevisionCompareLabel({
         <Flex align="center" justify="between" gap="2">
           <Flex align="center" gap="1">
             {revAFailed && (
-              <Tooltip body="Could not load revision">
+              <Tooltip usePortal body="Could not load revision">
                 <PiWarningBold
                   style={{ color: "var(--red-9)", flexShrink: 0 }}
                 />
@@ -164,7 +165,7 @@ function RevisionCompareLabel({
         <Flex align="center" justify="between" gap="2">
           <Flex align="center" gap="1">
             {revBFailed && (
-              <Tooltip body="Could not load revision">
+              <Tooltip usePortal body="Could not load revision">
                 <PiWarningBold
                   style={{ color: "var(--red-9)", flexShrink: 0 }}
                 />
@@ -1039,12 +1040,10 @@ export default function CompareRevisionsModal<
       size="fill"
       flushBody
     >
-      {/* On a phone the revision list stacks above the diff. Either way the
-          handle between them resizes both. */}
       <PanelGroup
         key={phone ? "vertical" : "horizontal"}
         direction={phone ? "vertical" : "horizontal"}
-        className={styles.phoneScale}
+        className={phoneScale.phoneScale}
         style={{ flex: 1, minHeight: 0 }}
       >
         <Panel
@@ -1516,6 +1515,7 @@ export default function CompareRevisionsModal<
                         )}
                         <div className={styles.rowCaret}>
                           <Tooltip
+                            usePortal
                             body={
                               isExpanded
                                 ? "Collapse audit history"
@@ -1647,7 +1647,7 @@ export default function CompareRevisionsModal<
                       style={{ borderBottom: "1px solid var(--gray-5)" }}
                     >
                       <Flex align="center" gap="2" wrap="wrap">
-                        <Tooltip body="Return to revision">
+                        <Tooltip usePortal body="Return to revision">
                           <button
                             type="button"
                             className={styles.backButton}

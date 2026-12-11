@@ -86,7 +86,7 @@ const SRMWarning: FC<{
           close={() => setOpen(false)}
           open={open}
           header="Sample Ratio Mismatch (SRM)"
-          subheader="When actual traffic splits are significantly different from expected, we raise an SRM issue."
+          subheader="When actual traffic splits are significantly different from expected, we raise an SRM issue"
           closeCta="Close"
           size="lg"
         >

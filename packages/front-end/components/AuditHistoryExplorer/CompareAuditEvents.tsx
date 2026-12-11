@@ -47,6 +47,7 @@ import {
 } from "@/components/ResizablePanels";
 import { PHONE_QUERY } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import { PAGE_LIMIT, UseAuditEntriesResult } from "./useAuditEntries";
 import { AuditDiffConfig, CoarsenedAuditEntry } from "./types";
 import {
@@ -99,7 +100,7 @@ function AuditEntryCompareLabel({
       <Flex direction="column">
         <Flex align="center" gap="1">
           {entryAFailed && (
-            <Tooltip body="Could not load entry">
+            <Tooltip usePortal body="Could not load entry">
               <PiWarningBold style={{ color: "var(--red-9)", flexShrink: 0 }} />
             </Tooltip>
           )}
@@ -121,7 +122,7 @@ function AuditEntryCompareLabel({
       <Flex direction="column">
         <Flex align="center" gap="1">
           {entryBFailed && (
-            <Tooltip body="Could not load entry">
+            <Tooltip usePortal body="Could not load entry">
               <PiWarningBold style={{ color: "var(--red-9)", flexShrink: 0 }} />
             </Tooltip>
           )}
@@ -421,7 +422,7 @@ export default function CompareAuditEvents<T>({
           <Flex align="center" justify="between" gap="2" width="100%">
             <Flex align="center" gap="1">
               {isSelected && failed && (
-                <Tooltip body="Could not load entry">
+                <Tooltip usePortal body="Could not load entry">
                   <PiWarningBold
                     style={{ color: "var(--red-9)", flexShrink: 0 }}
                   />
@@ -486,12 +487,11 @@ export default function CompareAuditEvents<T>({
           onCancel={() => setConfirmRevertEntry(null)}
         />
       )}
-      {/* On a phone the entry list stacks above the diff. Either way the
-          handle between them resizes both. */}
+      {/* On a phone the entry list stacks above the diff. */}
       <PanelGroup
         key={phone ? "vertical" : "horizontal"}
         direction={phone ? "vertical" : "horizontal"}
-        className={styles.phoneScale}
+        className={phoneScale.phoneScale}
         style={{ flex: 1, minHeight: 0, minWidth: 0, height: "100%" }}
       >
         <Panel
@@ -978,7 +978,7 @@ export default function CompareAuditEvents<T>({
                           <Flex direction="column">
                             <Flex align="center" gap="1">
                               {isEntryFailed(singleEntryFirst.id) && (
-                                <Tooltip body="Could not load entry">
+                                <Tooltip usePortal body="Could not load entry">
                                   <PiWarningBold
                                     style={{
                                       color: "var(--red-9)",

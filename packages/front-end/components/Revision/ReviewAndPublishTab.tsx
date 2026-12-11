@@ -89,7 +89,7 @@ import ScheduledPublishControl from "@/components/Reviews/ScheduledPublishContro
 import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
-import reviewLayout from "@/components/Reviews/ReviewLayout.module.scss";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 import {
   useRevisionBehindLive,
   useRevisionDiff,
@@ -1747,7 +1747,7 @@ function ReviewAndPublishRevision<T>({
   );
 
   return (
-    <Box pt="4" className={reviewLayout.phoneScale}>
+    <Box pt="4" className={phoneScale.phoneScale}>
       {showFixConflicts && mergeResult && !mergeResult.success && (
         <FixRevisionConflictsModal
           revision={revision}

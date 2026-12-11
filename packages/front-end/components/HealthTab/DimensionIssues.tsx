@@ -198,7 +198,7 @@ export const DimensionIssues = ({
         open={modalOpen}
         closeCta={"Close"}
         header="Explore Dimensions"
-        subheader="Break down traffic by dimension to identify source of issues."
+        subheader="Break down traffic by dimension to identify source of issues"
         size="lg"
       >
         <Flex direction="column" gap="4">

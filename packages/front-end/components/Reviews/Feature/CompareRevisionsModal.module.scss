@@ -32,6 +32,10 @@
 
   &:hover {
     background-color: var(--violet-a2);
+  }
+
+  &:hover,
+  &:focus-within {
     .previewButtonWrapper {
       opacity: 1;
     }
@@ -195,13 +199,5 @@
 @media (hover: none) {
   .row .previewButtonWrapper {
     opacity: 1;
-  }
-}
-
-// Phones show the explorer at 75%, so more of the list and the diff fit.
-// A stopgap until this view is rebuilt.
-.phoneScale {
-  @media (max-width: 767px) {
-    zoom: 0.75;
   }
 }

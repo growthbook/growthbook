@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Flex, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
 import ReferencesLink from "@/components/References/ReferencesLink";
 import Heading from "@/ui/Heading";
@@ -30,6 +29,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import AttributeReferencesList from "@/components/Features/AttributeReferencesList";
 import {
@@ -219,17 +219,7 @@ export default function AttributeDetailPage() {
           </Heading>
           {canEdit && (
             <DropdownMenu
-              trigger={
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  radius="full"
-                  size="3"
-                  highContrast
-                >
-                  <BsThreeDotsVertical size={18} />
-                </IconButton>
-              }
+              trigger={<MoreMenuTrigger size="lg" label="Attribute actions" />}
               open={dropdownOpen}
               onOpenChange={setDropdownOpen}
               menuPlacement="end"

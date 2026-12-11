@@ -83,58 +83,56 @@ export const IdListItemInput: FC<{
       )}
       {importMethod === "file" && (
         <Box>
-          <Box>
-            <FileInput
-              label="Upload CSV"
-              name="savedGroupFileInput"
-              accept=".csv"
-              placeholder="Select a .csv file..."
-              onChange={(e) => {
-                resetFile();
+          <FileInput
+            label="Upload CSV"
+            name="savedGroupFileInput"
+            accept=".csv"
+            placeholder="Select a .csv file..."
+            onChange={(e) => {
+              resetFile();
 
-                const file: File | undefined = e.target?.files?.[0];
-                if (!file) {
-                  return;
-                }
-                if (!file.name.endsWith(".csv")) {
-                  setFileErrorMessage("Only .csv file types are supported");
-                  return;
-                }
-                if (file.size > SAVED_GROUP_SIZE_LIMIT_BYTES) {
-                  setFileErrorMessage("File size must be less than 1 MB");
-                  return;
-                }
+              const file: File | undefined = e.target?.files?.[0];
+              if (!file) {
+                return;
+              }
+              if (!file.name.endsWith(".csv")) {
+                setFileErrorMessage("Only .csv file types are supported");
+                return;
+              }
+              if (file.size > SAVED_GROUP_SIZE_LIMIT_BYTES) {
+                setFileErrorMessage("File size must be less than 1 MB");
+                return;
+              }
 
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                  try {
-                    const str = e.target?.result;
-                    if (typeof str !== "string") {
-                      setFileErrorMessage(
-                        "Failed to import file. Please try again",
-                      );
-                      return;
-                    }
-                    const newValues = str
-                      // Convert newlines to commas, then replace duplicate delimiters
-                      .replaceAll(/\n/g, ",")
-                      .replaceAll(/,,/g, ",")
-                      // Remove trailing delimiters to prevent adding an empty value
-                      .replace(/,$/, "")
-                      // Remove Windows carriage return
-                      .replaceAll(/\r/g, "")
-                      .split(",");
-                    setValues(newValues);
-                    setNumValuesToImport(newValues.length);
-                  } catch (e) {
-                    console.error(e);
+              const reader = new FileReader();
+              reader.onload = function (e) {
+                try {
+                  const str = e.target?.result;
+                  if (typeof str !== "string") {
+                    setFileErrorMessage(
+                      "Failed to import file. Please try again",
+                    );
                     return;
                   }
-                };
-                reader.readAsText(file);
-              }}
-            />
-          </Box>
+                  const newValues = str
+                    // Convert newlines to commas, then replace duplicate delimiters
+                    .replaceAll(/\n/g, ",")
+                    .replaceAll(/,,/g, ",")
+                    // Remove trailing delimiters to prevent adding an empty value
+                    .replace(/,$/, "")
+                    // Remove Windows carriage return
+                    .replaceAll(/\r/g, "")
+                    .split(",");
+                  setValues(newValues);
+                  setNumValuesToImport(newValues.length);
+                } catch (e) {
+                  console.error(e);
+                  return;
+                }
+              };
+              reader.readAsText(file);
+            }}
+          />
           {numValuesToImport ? (
             <HelperText status="success" mt="2">
               {`${numValuesToImport.toLocaleString()} items ready to import`}

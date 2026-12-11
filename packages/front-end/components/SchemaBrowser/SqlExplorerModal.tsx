@@ -14,10 +14,9 @@ import {
   QueryExecutionResult,
 } from "shared/validators";
 import { computeAIUsageData } from "shared/ai";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { getValidDate } from "shared/dates";
 import { isReadOnlySQL, SQL_ROW_LIMIT } from "shared/sql";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
@@ -48,7 +47,11 @@ import {
   getXAxisConfig,
   setXAxisConfig,
 } from "@/services/dataVizConfigUtilities";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import { SqlExplorerDataVisualization } from "@/components/DataViz/SqlExplorerDataVisualization";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Checkbox from "@/ui/Checkbox";
@@ -265,7 +268,6 @@ export default function SqlExplorerModal({
     // Validate required name field
     const currentName = form.watch("name")?.trim();
     if (!currentName) {
-      setLoading(false);
       setIsEditingName(true);
       setTempName("");
       throw new Error("You must enter a name for your query");
@@ -493,17 +495,13 @@ export default function SqlExplorerModal({
           });
         }
       } catch (error) {
-        setLoading(false);
         throw new Error("Failed to save the query. Reason: " + error);
       }
       return;
     }
 
     // If nothing changed, just close without making API call
-    if (!dirty) {
-      setLoading(false);
-      return;
-    }
+    if (!dirty) return;
 
     // Something changed, so save the updates
     try {
@@ -561,7 +559,6 @@ export default function SqlExplorerModal({
         });
       }
     } catch (error) {
-      setLoading(false);
       throw new Error("Failed to save the query. Reason: " + error);
     }
   };
@@ -788,105 +785,91 @@ export default function SqlExplorerModal({
                           )}
                         </Flex>
                       </TabsTrigger>
-                      {dataVizConfig.map((config, index) => (
-                        <TabsTrigger
-                          value={`visualization-${index}`}
-                          key={index}
-                          style={{ paddingRight: "0px" }}
-                        >
-                          <Flex align="center" gap="2">
-                            <Tooltip
-                              content={
-                                config.title || `Visualization ${index + 1}`
-                              }
-                              enabled={
-                                getTruncatedTitle(
-                                  config.title || `Visualization ${index + 1}`,
-                                  dataVizConfig.length,
-                                ) !==
-                                (config.title || `Visualization ${index + 1}`)
-                              }
-                            >
-                              <span>
-                                {getTruncatedTitle(
-                                  config.title || `Visualization ${index + 1}`,
-                                  dataVizConfig.length,
-                                )}
-                              </span>
-                            </Tooltip>
-                            {!readOnlyMode &&
-                            tab === `visualization-${index}` ? (
-                              <DropdownMenu
-                                trigger={
-                                  <IconButton
-                                    type="button"
-                                    variant="ghost"
-                                    color="gray"
-                                    radius="full"
-                                    size="1"
-                                    aria-label="Visualization options"
-                                  >
-                                    <BsThreeDotsVertical />
-                                  </IconButton>
-                                }
+                      {dataVizConfig.map((config, index) => {
+                        const title =
+                          config.title || `Visualization ${index + 1}`;
+                        const shownTitle = getTruncatedTitle(
+                          title,
+                          dataVizConfig.length,
+                        );
+                        return (
+                          <TabsTrigger
+                            value={`visualization-${index}`}
+                            key={index}
+                            style={{ paddingRight: "0px" }}
+                          >
+                            <Flex align="center" gap="2">
+                              <Tooltip
+                                content={title}
+                                enabled={shownTitle !== title}
                               >
-                                <Tooltip
-                                  content="You can only add up to 10 visualizations to a query."
-                                  enabled={dataVizConfig.length >= 10}
+                                <span>{shownTitle}</span>
+                              </Tooltip>
+                              {!readOnlyMode &&
+                              tab === `visualization-${index}` ? (
+                                <DropdownMenu
+                                  trigger={
+                                    <MoreMenuTrigger
+                                      size="sm"
+                                      label="Visualization options"
+                                    />
+                                  }
                                 >
+                                  <Tooltip
+                                    content="You can only add up to 10 visualizations to a query."
+                                    enabled={dataVizConfig.length >= 10}
+                                  >
+                                    <DropdownMenuItem
+                                      onClick={() => {
+                                        setDirty(true);
+                                        const newDataVizConfig = [
+                                          ...dataVizConfig,
+                                          {
+                                            ...config,
+                                            id: undefined, // Generate a new ID once the request hits the backend
+                                            title: `${title} (Copy)`,
+                                          },
+                                        ];
+                                        form.setValue(
+                                          "dataVizConfig",
+                                          newDataVizConfig,
+                                        );
+                                        setTab(
+                                          `visualization-${dataVizConfig.length}`,
+                                        );
+                                      }}
+                                      disabled={dataVizConfig.length >= 10}
+                                    >
+                                      Duplicate
+                                    </DropdownMenuItem>
+                                  </Tooltip>
                                   <DropdownMenuItem
+                                    color="red"
                                     onClick={() => {
                                       setDirty(true);
-                                      const newDataVizConfig = [
-                                        ...dataVizConfig,
-                                        {
-                                          ...config,
-                                          id: undefined, // Generate a new ID once the request hits the backend
-                                          title: `${
-                                            config.title ||
-                                            `Visualization ${index + 1}`
-                                          } (Copy)`,
-                                        },
-                                      ];
+                                      const currentConfig = [...dataVizConfig];
+                                      currentConfig.splice(index, 1);
                                       form.setValue(
                                         "dataVizConfig",
-                                        newDataVizConfig,
+                                        currentConfig,
                                       );
                                       setTab(
-                                        `visualization-${dataVizConfig.length}`,
+                                        index < dataVizConfig.length - 1
+                                          ? `visualization-${index}`
+                                          : index > 0
+                                            ? `visualization-${index - 1}`
+                                            : "sql",
                                       );
                                     }}
-                                    disabled={dataVizConfig.length >= 10}
                                   >
-                                    Duplicate
+                                    Delete
                                   </DropdownMenuItem>
-                                </Tooltip>
-                                <DropdownMenuItem
-                                  color="red"
-                                  onClick={() => {
-                                    setDirty(true);
-                                    const currentConfig = [...dataVizConfig];
-                                    currentConfig.splice(index, 1);
-                                    form.setValue(
-                                      "dataVizConfig",
-                                      currentConfig,
-                                    );
-                                    setTab(
-                                      index < dataVizConfig.length - 1
-                                        ? `visualization-${index}`
-                                        : index > 0
-                                          ? `visualization-${index - 1}`
-                                          : "sql",
-                                    );
-                                  }}
-                                >
-                                  Delete
-                                </DropdownMenuItem>
-                              </DropdownMenu>
-                            ) : null}
-                          </Flex>
-                        </TabsTrigger>
-                      ))}
+                                </DropdownMenu>
+                              ) : null}
+                            </Flex>
+                          </TabsTrigger>
+                        );
+                      })}
                     </TabsList>
                     {!readOnlyMode ? (
                       <Tooltip
@@ -1039,14 +1022,11 @@ export default function SqlExplorerModal({
                                       </Tooltip>
                                       <DropdownMenu
                                         trigger={
-                                          <IconButton
-                                            variant="ghost"
-                                            color="gray"
-                                            radius="full"
-                                            size="3"
-                                          >
-                                            <BsThreeDotsVertical size={16} />
-                                          </IconButton>
+                                          <MoreMenuTrigger
+                                            type="button"
+                                            size="lg"
+                                            label="Query actions"
+                                          />
                                         }
                                       >
                                         <DropdownMenuItem

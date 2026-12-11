@@ -82,17 +82,14 @@ const EditScheduleModal = ({
       submit={onSubmit}
       size="lg"
     >
-      <>
-        <Text color="text-mid">
-          Schedule the Holdout to start, transition to analysis, and end
-          analysis.
-        </Text>
-        <ScheduleStatusChangeInputs
-          form={form}
-          holdout={holdout}
-          experiment={experiment}
-        />
-      </>
+      <Text color="text-mid">
+        Schedule the Holdout to start, transition to analysis, and end analysis.
+      </Text>
+      <ScheduleStatusChangeInputs
+        form={form}
+        holdout={holdout}
+        experiment={experiment}
+      />
     </ModalStandard>
   );
 };

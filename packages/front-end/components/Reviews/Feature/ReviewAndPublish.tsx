@@ -179,7 +179,7 @@ import {
 import ReviewHeader, {
   ReviewHeaderOtherDraft,
 } from "@/components/Reviews/ReviewHeader";
-import reviewLayout from "@/components/Reviews/ReviewLayout.module.scss";
+import phoneScale from "@/components/Layout/PhoneScale.module.scss";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -1333,10 +1333,34 @@ export default function ReviewAndPublish({
 
   const pageWrapper = (children: React.ReactNode) => (
     <Box
-      className={`contents container-fluid pagecontents ${reviewLayout.phoneScale}`}
+      className={`contents container-fluid pagecontents ${phoneScale.phoneScale}`}
     >
       {children}
     </Box>
+  );
+
+  // Narrow, the actions column goes above the changes.
+  const columns = (main: React.ReactNode, actions: React.ReactNode) => (
+    <Flex
+      gap="5"
+      align="start"
+      direction={{ initial: "column-reverse", md: "row" }}
+    >
+      <Box
+        width={{ initial: "100%", md: "auto" }}
+        flexGrow={{ initial: "0", md: "1" }}
+        style={{ minWidth: 0 }}
+      >
+        {main}
+      </Box>
+      <Box
+        width={{ initial: "100%", md: "360px" }}
+        minWidth={{ initial: "0", md: "360px" }}
+        flexShrink="0"
+      >
+        {actions}
+      </Box>
+    </Flex>
   );
 
   // After a reviewer chooses "Submit and Publish", go on to the pre-launch
@@ -1777,29 +1801,13 @@ export default function ReviewAndPublish({
           </ModalStandard>
         )}
         {readonlyHeader}
-        <Flex
-          gap="5"
-          align="start"
-          direction={{ initial: "column-reverse", md: "row" }}
-        >
-          <Box
-            width={{ initial: "100%", md: "auto" }}
-            flexGrow={{ initial: "0", md: "1" }}
-            style={{ minWidth: 0 }}
-          >
-            {renderLeftColumn(readonlyDiffs, {
-              before: readonlyBeforeInput,
-              after: readonlyAfterInput,
-            })}
-          </Box>
-          <Box
-            width={{ initial: "100%", md: "360px" }}
-            minWidth={{ initial: "0", md: "360px" }}
-            flexShrink="0"
-          >
-            {readonlyActionsColumn}
-          </Box>
-        </Flex>
+        {columns(
+          renderLeftColumn(readonlyDiffs, {
+            before: readonlyBeforeInput,
+            after: readonlyAfterInput,
+          }),
+          readonlyActionsColumn,
+        )}
       </>,
     );
   }
@@ -3074,6 +3082,8 @@ export default function ReviewAndPublish({
                     />
                     {canArmWhenApproved ? (
                       <SelectField
+                        // Outside the phone zoom, which would offset a fixed menu.
+                        portalMenu
                         containerClassName="select-dropdown-underline mb-0"
                         value={effectivePublishMode}
                         disabled={savingSchedule}
@@ -3129,6 +3139,8 @@ export default function ReviewAndPublish({
                               setValue={(v) => onScheduleLockToggle(!!v)}
                             />
                             <SelectField
+                              // Outside the phone zoom, which would offset a fixed menu.
+                              portalMenu
                               containerClassName="select-dropdown-underline mb-0"
                               value={scheduleLockScope}
                               disabled={savingSchedule}
@@ -3495,26 +3507,7 @@ export default function ReviewAndPublish({
           ReviewHeader hides the sub-tabs (hideSubTabs) so the step reads as a
           focused flow. */}
       {mergeHeader}
-      <Flex
-        gap="5"
-        align="start"
-        direction={{ initial: "column-reverse", md: "row" }}
-      >
-        <Box
-          width={{ initial: "100%", md: "auto" }}
-          flexGrow={{ initial: "0", md: "1" }}
-          style={{ minWidth: 0 }}
-        >
-          {changesColumn}
-        </Box>
-        <Box
-          width={{ initial: "100%", md: "360px" }}
-          minWidth={{ initial: "0", md: "360px" }}
-          flexShrink="0"
-        >
-          {actionsColumn}
-        </Box>
-      </Flex>
+      {columns(changesColumn, actionsColumn)}
     </>,
   );
 }

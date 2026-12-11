@@ -39,7 +39,6 @@ export default function UpgradeModal({
   const [error, setError] = useState("");
   const { apiCall } = useAuth();
 
-  const [trialAndUpgradePreference] = useState<string>("upgrade");
   const [showSHProTrial, setShowSHProTrial] = useState(false);
   const [showSHProTrialSuccess, setShowSHProTrialSuccess] = useState(false);
   const [showSHEnterpriseTrial, setShowSHEnterpriseTrial] = useState(false);
@@ -566,12 +565,7 @@ export default function UpgradeModal({
     if (showEnterpriseTreatment) {
       startEnterprise();
     } else {
-      if (trialAndUpgradePreference === "upgrade") {
-        await startPro();
-        //MKTODO: Clean up this else block and simplify logic to remove trial option
-      } else {
-        await startProTrial(name, email);
-      }
+      await startPro();
     }
   }
 
@@ -711,13 +705,7 @@ export default function UpgradeModal({
           size="lg"
           header={upgradeTitle}
           subheader={upgradeDescription}
-          cta={
-            showEnterpriseTreatment
-              ? "Schedule Call"
-              : trialAndUpgradePreference === "upgrade"
-                ? "Continue"
-                : "Start Trial"
-          }
+          cta={showEnterpriseTreatment ? "Schedule Call" : "Continue"}
           ctaIcon={<PiCaretRight />}
           ctaIconPosition="right"
           ctaDisabledReason="Contact your admin to upgrade"

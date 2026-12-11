@@ -265,19 +265,6 @@ const STORED_GROUPS: { label: string; types: readonly StoredMetricType[] }[] = [
   { label: "Advanced", types: ["ratio", "quantile", "dailyParticipation"] },
 ];
 
-// Each as the page's matching type; Mean covers the page's per-unit averages.
-const STORED_AS_FORM: Record<
-  Exclude<StoredMetricType, "mean">,
-  FormMetricType
-> = {
-  proportion: "proportion",
-  retention: "retention",
-  funnel: "funnel",
-  ratio: "ratio",
-  quantile: "quantile",
-  dailyParticipation: "dailyParticipation",
-};
-
 export function StoredMetricTypeSelect({
   id,
   value,
@@ -322,12 +309,11 @@ export function StoredMetricTypeSelect({
             icon: <TypeIcon Icon={PiSigma} ratio={false} />,
           };
         }
-        const form = STORED_AS_FORM[type];
         return {
-          label: TYPE_LABELS[form],
-          description: TYPE_DESCRIPTIONS[form],
-          icon: <MetricTypeIcon type={form} />,
-          premium: PREMIUM_FEATURES[form],
+          label: TYPE_LABELS[type],
+          description: TYPE_DESCRIPTIONS[type],
+          icon: <MetricTypeIcon type={type} />,
+          premium: PREMIUM_FEATURES[type],
           gate: gate[type],
         };
       }}

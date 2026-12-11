@@ -174,6 +174,7 @@ function Root({
     resizeKey === null ? null : `${size}:${resizeKey}`,
   );
   const sheetVars = useVisibleViewport(open);
+  const isTall = size === "max" || size === "fill";
 
   const setError = useCallback(
     (message: string | null, details: string | null = null) => {
@@ -263,8 +264,8 @@ function Root({
           styles.content,
           // Radix's scrolling wrapper is padded; at this height that overflows
           // the viewport, so global-radix-overrides drops it.
-          (size === "max" || size === "fill") && "rt-DialogContent--max",
-          (size === "max" || size === "fill") && styles.tall,
+          isTall && "rt-DialogContent--max",
+          isTall && styles.tall,
           size === "fill" && styles.fill,
         )}
         size={getRadixSize(size)}

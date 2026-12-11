@@ -426,7 +426,7 @@ function SafeRolloutMetricDrilldownModal({
       // Nothing to type into, so focus the dialog rather than the first control.
       onOpenAutoFocus={(e) => {
         e.preventDefault();
-        (e.currentTarget as HTMLElement | null)?.focus();
+        if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
       }}
       trackingEventModalType="safe-rollout-metric-drilldown"
     >

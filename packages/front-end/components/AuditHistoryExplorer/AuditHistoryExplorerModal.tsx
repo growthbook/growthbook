@@ -92,11 +92,11 @@ function RawAuditLogTab<T>({
           </Button>
         </Box>
       </Flex>
-      {error ? (
+      {error && (
         <Callout status="error" mb="3">
           {error}
         </Callout>
-      ) : null}
+      )}
       <Table variant="list" scrollX>
         <TableHeader>
           <TableRow>

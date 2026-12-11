@@ -73,7 +73,7 @@ function ChecklistTaskRow({
         )}
       </Box>
       <DropdownMenu
-        trigger={<RowMenuTrigger label="Task actions" />}
+        trigger={<RowMenuTrigger label={`Actions for ${item.task}`} />}
         menuPlacement="end"
         variant="soft"
       >

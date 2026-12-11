@@ -28,8 +28,6 @@ const PART_LABEL_WIDTH = `${PART_LABEL_WIDTH_PX}px`;
 // A card holds its rows side by side: label, gap, field and its padding.
 const PART_CARD_MIN_WIDTH_PX =
   PART_LABEL_WIDTH_PX + 16 + MIN_FIELD_WIDTH_PX + 48;
-// A part's label fits beside its card down to SETUP_ROWS_STACK_BELOW_PX, where
-// every row of the editor stacks its label at once.
 // Lines up with the part cards: past the label column while it's beside
 // them, and at the left edge once the label moves above.
 export function PartInset({

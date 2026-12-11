@@ -37,6 +37,7 @@ import {
   DropdownMenu,
   DropdownMenuItem,
   RowMenuTrigger,
+  ROW_MENU_COLUMN_WIDTH,
 } from "@/ui/DropdownMenu";
 import { DocLink } from "@/components/DocLink";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -591,7 +592,7 @@ export default function SdkWebhooks({
                 <TableColumnHeader width="125px">
                   Last success
                 </TableColumnHeader>
-                <TableColumnHeader width="35px" />
+                <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
               </TableRow>
             </TableHeader>
             <TableBody>{renderTableRows()}</TableBody>

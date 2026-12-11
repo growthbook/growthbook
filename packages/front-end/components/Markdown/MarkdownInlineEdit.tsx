@@ -103,9 +103,7 @@ export default function MarkdownInlineEdit({
             autoFocus
             height="xs"
             collapsibleToolbar
-            aiSuggestFunction={
-              aiSuggestFunction ? () => aiSuggestFunction() : undefined
-            }
+            aiSuggestFunction={aiSuggestFunction}
             aiButtonText={aiButtonText}
             onAISuggestionReceived={(result) => {
               aiSuggestionRef.current = result;

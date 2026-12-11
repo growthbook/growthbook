@@ -58,9 +58,7 @@ export default function ConversationSidebar({
           open={true}
           cta="Delete"
           ctaColor="red"
-          submit={async () => {
-            onDelete(confirmDeleteId);
-          }}
+          submit={() => onDelete(confirmDeleteId)}
         >
           <Text as="p" color="text-mid">
             Are you sure you want to delete this conversation? This action
@@ -149,7 +147,7 @@ export default function ConversationSidebar({
                 No chats yet
               </Text>
               <Text size="sm" color="text-low" align="center">
-                Start a new conversation to explore data.
+                Start a new conversation to explore data
               </Text>
             </Flex>
           ) : (
@@ -234,7 +232,7 @@ export default function ConversationSidebar({
                       <Button
                         variant="ghost"
                         size="sm"
-                        title="Delete conversation"
+                        aria-label="Delete conversation"
                         stopPropagation
                         onClick={() => setConfirmDeleteId(conv.conversationId)}
                       >
