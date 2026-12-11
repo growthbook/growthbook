@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { Box } from "@radix-ui/themes";
 import { PiDotsSix } from "react-icons/pi";
 import {
   Panel,
@@ -23,4 +24,30 @@ function PanelResizeHandle({
   );
 }
 
-export { Panel, PanelGroup, PanelResizeHandle };
+// A hairline with a grip in its middle, as in the product analytics explorer.
+function GripResizeHandle({
+  direction,
+}: {
+  direction: "horizontal" | "vertical";
+}) {
+  const line = (
+    <Box
+      flexGrow="1"
+      className={styles["grip-line"]}
+      style={direction === "horizontal" ? { width: 1 } : { height: 1 }}
+    />
+  );
+  return (
+    <LibResizeHandle className={styles["grip-handle"]}>
+      {line}
+      <PiDotsSix
+        size={16}
+        className={styles["grip-icon"]}
+        style={direction === "horizontal" ? { rotate: "90deg" } : undefined}
+      />
+      {line}
+    </LibResizeHandle>
+  );
+}
+
+export { Panel, PanelGroup, PanelResizeHandle, GripResizeHandle };

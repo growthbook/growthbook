@@ -52,6 +52,13 @@ import {
 } from "@/components/Revision/useRevisionDiff";
 import { getStatusBadge } from "@/components/Revision/revisionUtils";
 import { buildPerEntryDiffSnapshots } from "@/components/Revision/revisionActivityDiff";
+import {
+  GripResizeHandle,
+  Panel,
+  PanelGroup,
+} from "@/components/ResizablePanels";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import styles from "./CompareRevisionsModal.module.scss";
 
 const STORAGE_KEY_PREFIX = "compare-revisions";
@@ -415,6 +422,7 @@ export default function CompareRevisionsModal<
 
   const liveRevisionId = liveRevision?.id || null;
 
+  const phone = useMediaQuery(PHONE_QUERY);
   const [showDiscarded, setShowDiscarded] = useLocalStorage(
     `${STORAGE_KEY_PREFIX}:${entityId}:showDiscarded`,
     false,
@@ -1031,750 +1039,776 @@ export default function CompareRevisionsModal<
       size="fill"
       flushBody
     >
-      {/* On a phone the revision list stacks above the diff. */}
-      <Flex
-        direction={{ initial: "column", sm: "row" }}
+      {/* On a phone the revision list stacks above the diff. Either way the
+          handle between them resizes both. */}
+      <PanelGroup
+        key={phone ? "vertical" : "horizontal"}
+        direction={phone ? "vertical" : "horizontal"}
         className={styles.phoneScale}
         style={{ flex: 1, minHeight: 0 }}
       >
-        <Box
-          flexShrink="0"
-          width={{ initial: "100%", sm: "300px" }}
-          maxHeight={{ initial: "40%", sm: "none" }}
-          style={{ minHeight: 0, overflow: "auto" }}
-          className={`${styles.sidebar} ${styles.sidebarLeft}`}
+        <Panel
+          id="revisions"
+          order={1}
+          defaultSize={phone ? 40 : 30}
+          minSize={phone ? 15 : 20}
         >
-          {(quickActionRanges.draftPreviewId !== null ||
-            quickActionRanges.liveRange ||
-            quickActionRanges.allRange) && (
-            <Box className={`${styles.section} border-bottom`} pb="2">
-              <Text size="md" weight="medium" color="text-mid" mb="2" as="p">
-                Quick actions
-              </Text>
-              <Flex direction="column" className={styles.quickActionsList}>
-                {quickActionRanges.draftPreviewId !== null && (
-                  <Box
-                    className={`${styles.row} ${previewDraftId === quickActionRanges.draftPreviewId ? styles.rowPreviewDraft : ""}`}
-                    onClick={() => {
-                      setShowDrafts(true);
-                      setPreviewDraftId(quickActionRanges.draftPreviewId);
-                      setDiffPage(0);
-                    }}
-                  >
-                    <Box className={styles.rowSpacer} />
-                    <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
-                      <Text weight="medium">Most recent draft changes</Text>
-                      <Text size="sm" color="text-low">
-                        <OverflowText
-                          maxWidth={160}
-                          title={revisionLabelText(
-                            revisionById.get(quickActionRanges.draftPreviewId)
-                              ?.version ?? 0,
-                            revisionById.get(quickActionRanges.draftPreviewId)
-                              ?.title,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
+          <Box
+            height="100%"
+            style={{ minHeight: 0, overflow: "auto" }}
+            className={styles.sidebar}
+          >
+            {(quickActionRanges.draftPreviewId !== null ||
+              quickActionRanges.liveRange ||
+              quickActionRanges.allRange) && (
+              <Box className={`${styles.section} border-bottom`} pb="2">
+                <Text size="md" weight="medium" color="text-mid" mb="2" as="p">
+                  Quick actions
+                </Text>
+                <Flex direction="column" className={styles.quickActionsList}>
+                  {quickActionRanges.draftPreviewId !== null && (
+                    <Box
+                      className={`${styles.row} ${previewDraftId === quickActionRanges.draftPreviewId ? styles.rowPreviewDraft : ""}`}
+                      onClick={() => {
+                        setShowDrafts(true);
+                        setPreviewDraftId(quickActionRanges.draftPreviewId);
+                        setDiffPage(0);
+                      }}
+                    >
+                      <Box className={styles.rowSpacer} />
+                      <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
+                        <Text weight="medium">Most recent draft changes</Text>
+                        <Text size="sm" color="text-low">
+                          <OverflowText
+                            maxWidth={160}
+                            title={revisionLabelText(
                               revisionById.get(quickActionRanges.draftPreviewId)
-                                ?.version ?? 0
-                            }
-                            title={
+                                ?.version ?? 0,
                               revisionById.get(quickActionRanges.draftPreviewId)
-                                ?.title
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>{" "}
-                        <PiArrowsLeftRightBold /> live (
-                        <OverflowText
-                          maxWidth={160}
-                          title={revisionLabelText(
-                            liveRevisionId
-                              ? (revisionById.get(liveRevisionId)?.version ?? 0)
-                              : 0,
-                            liveRevisionId
-                              ? revisionById.get(liveRevisionId)?.title
-                              : null,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
+                                ?.title,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                revisionById.get(
+                                  quickActionRanges.draftPreviewId,
+                                )?.version ?? 0
+                              }
+                              title={
+                                revisionById.get(
+                                  quickActionRanges.draftPreviewId,
+                                )?.title
+                              }
+                              numbered={false}
+                            />
+                          </OverflowText>{" "}
+                          <PiArrowsLeftRightBold /> live (
+                          <OverflowText
+                            maxWidth={160}
+                            title={revisionLabelText(
                               liveRevisionId
                                 ? (revisionById.get(liveRevisionId)?.version ??
-                                  0)
-                                : 0
-                            }
-                            title={
+                                    0)
+                                : 0,
                               liveRevisionId
                                 ? revisionById.get(liveRevisionId)?.title
-                                : null
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>
-                        )
-                      </Text>
-                    </Flex>
-                  </Box>
-                )}
-                {quickActionRanges.liveRange && (
-                  <Box
-                    className={`${styles.row} ${
-                      isRangeEqual(
-                        selectedSorted,
-                        quickActionRanges.liveRange,
-                      ) &&
-                      !showDrafts &&
-                      !showDiscarded
-                        ? styles.rowSelected
-                        : ""
-                    }`}
-                    onClick={() =>
-                      quickActionRanges.liveRange &&
-                      applyLiveQuickAction(quickActionRanges.liveRange)
-                    }
-                  >
-                    <Box className={styles.rowSpacer} />
-                    <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
-                      <Text weight="medium">Most recent live changes</Text>
-                      <Text size="sm" color="text-low">
-                        <OverflowText
-                          maxWidth={80}
-                          title={revisionLabelText(
-                            revisionById.get(quickActionRanges.liveRange[0])
-                              ?.version ?? 0,
-                            revisionById.get(quickActionRanges.liveRange[0])
-                              ?.title,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
-                              revisionById.get(quickActionRanges.liveRange[0])
-                                ?.version ?? 0
-                            }
-                            title={
-                              revisionById.get(quickActionRanges.liveRange[0])
-                                ?.title
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>{" "}
-                        <PiArrowsLeftRightBold />{" "}
-                        <OverflowText
-                          maxWidth={80}
-                          title={revisionLabelText(
-                            revisionById.get(quickActionRanges.liveRange[1])
-                              ?.version ?? 0,
-                            revisionById.get(quickActionRanges.liveRange[1])
-                              ?.title,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
-                              revisionById.get(quickActionRanges.liveRange[1])
-                                ?.version ?? 0
-                            }
-                            title={
-                              revisionById.get(quickActionRanges.liveRange[1])
-                                ?.title
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>
-                      </Text>
-                    </Flex>
-                  </Box>
-                )}
-                {quickActionRanges.allRange && (
-                  <Box
-                    className={`${styles.row} ${
-                      isRangeEqual(
-                        selectedSorted,
-                        quickActionRanges.allRange,
-                      ) &&
-                      !showDrafts &&
-                      !showDiscarded
-                        ? styles.rowSelected
-                        : ""
-                    }`}
-                    onClick={() =>
-                      quickActionRanges.allRange &&
-                      applyLiveQuickAction(quickActionRanges.allRange)
-                    }
-                  >
-                    <Box className={styles.rowSpacer} />
-                    <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
-                      <Text weight="medium">All changes</Text>
-                      <Text size="sm" color="text-low">
-                        <OverflowText
-                          maxWidth={80}
-                          title={revisionLabelText(
-                            revisionById.get(quickActionRanges.allRange[0])
-                              ?.version ?? 0,
-                            revisionById.get(quickActionRanges.allRange[0])
-                              ?.title,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
-                              revisionById.get(quickActionRanges.allRange[0])
-                                ?.version ?? 0
-                            }
-                            title={
-                              revisionById.get(quickActionRanges.allRange[0])
-                                ?.title
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>{" "}
-                        <PiArrowsLeftRightBold />{" "}
-                        <OverflowText
-                          maxWidth={80}
-                          title={revisionLabelText(
-                            revisionById.get(quickActionRanges.allRange[1])
-                              ?.version ?? 0,
-                            revisionById.get(quickActionRanges.allRange[1])
-                              ?.title,
-                          )}
-                        >
-                          <RevisionLabel
-                            version={
-                              revisionById.get(quickActionRanges.allRange[1])
-                                ?.version ?? 0
-                            }
-                            title={
-                              revisionById.get(quickActionRanges.allRange[1])
-                                ?.title
-                            }
-                            numbered={false}
-                          />
-                        </OverflowText>
-                      </Text>
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
-            </Box>
-          )}
-          <Box className={styles.section} pb="3">
-            <Flex align="center" justify="between" mb="2">
-              <Text size="md" weight="medium" color="text-mid">
-                Select range of revisions
-              </Text>
-              {(hasDraftRevisions ||
-                hasDiscardedRevisions ||
-                hasMergedRevisions) &&
-                (() => {
-                  const opts = [
-                    ...(hasMergedRevisions
-                      ? [
-                          {
-                            label: "Show locked",
-                            hidden: !showMerged,
-                            toggle: () => setShowMerged((v) => !v),
-                          },
-                        ]
-                      : []),
-                    ...(hasDraftRevisions
-                      ? [
-                          {
-                            label: "Show drafts",
-                            hidden: !showDrafts,
-                            toggle: () => setShowDrafts((v) => !v),
-                          },
-                        ]
-                      : []),
-                    ...(hasDiscardedRevisions
-                      ? [
-                          {
-                            label: "Show discarded",
-                            hidden: !showDiscarded,
-                            toggle: () => setShowDiscarded((v) => !v),
-                          },
-                        ]
-                      : []),
-                  ];
-                  const count = opts.filter((o) => o.hidden).length;
-                  const isShowingAll = count === 0;
-                  const isAtDefault =
-                    (!hasMergedRevisions || showMerged) &&
-                    (!hasDraftRevisions || showDrafts) &&
-                    (!hasDiscardedRevisions || !showDiscarded);
-                  return (
-                    <DropdownMenu
-                      modal={true}
-                      trigger={
-                        <Link>
-                          Filters
-                          {count > 0 && (
-                            <Badge
-                              color="indigo"
-                              variant="solid"
-                              radius="full"
-                              label={String(count)}
-                              style={{ minWidth: 18, height: 18, marginTop: 1 }}
-                              ml="1"
+                                : null,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                liveRevisionId
+                                  ? (revisionById.get(liveRevisionId)
+                                      ?.version ?? 0)
+                                  : 0
+                              }
+                              title={
+                                liveRevisionId
+                                  ? revisionById.get(liveRevisionId)?.title
+                                  : null
+                              }
+                              numbered={false}
                             />
-                          )}
-                        </Link>
+                          </OverflowText>
+                          )
+                        </Text>
+                      </Flex>
+                    </Box>
+                  )}
+                  {quickActionRanges.liveRange && (
+                    <Box
+                      className={`${styles.row} ${
+                        isRangeEqual(
+                          selectedSorted,
+                          quickActionRanges.liveRange,
+                        ) &&
+                        !showDrafts &&
+                        !showDiscarded
+                          ? styles.rowSelected
+                          : ""
+                      }`}
+                      onClick={() =>
+                        quickActionRanges.liveRange &&
+                        applyLiveQuickAction(quickActionRanges.liveRange)
                       }
-                      menuPlacement="end"
-                      variant="soft"
                     >
-                      {!isShowingAll && (
+                      <Box className={styles.rowSpacer} />
+                      <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
+                        <Text weight="medium">Most recent live changes</Text>
+                        <Text size="sm" color="text-low">
+                          <OverflowText
+                            maxWidth={80}
+                            title={revisionLabelText(
+                              revisionById.get(quickActionRanges.liveRange[0])
+                                ?.version ?? 0,
+                              revisionById.get(quickActionRanges.liveRange[0])
+                                ?.title,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                revisionById.get(quickActionRanges.liveRange[0])
+                                  ?.version ?? 0
+                              }
+                              title={
+                                revisionById.get(quickActionRanges.liveRange[0])
+                                  ?.title
+                              }
+                              numbered={false}
+                            />
+                          </OverflowText>{" "}
+                          <PiArrowsLeftRightBold />{" "}
+                          <OverflowText
+                            maxWidth={80}
+                            title={revisionLabelText(
+                              revisionById.get(quickActionRanges.liveRange[1])
+                                ?.version ?? 0,
+                              revisionById.get(quickActionRanges.liveRange[1])
+                                ?.title,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                revisionById.get(quickActionRanges.liveRange[1])
+                                  ?.version ?? 0
+                              }
+                              title={
+                                revisionById.get(quickActionRanges.liveRange[1])
+                                  ?.title
+                              }
+                              numbered={false}
+                            />
+                          </OverflowText>
+                        </Text>
+                      </Flex>
+                    </Box>
+                  )}
+                  {quickActionRanges.allRange && (
+                    <Box
+                      className={`${styles.row} ${
+                        isRangeEqual(
+                          selectedSorted,
+                          quickActionRanges.allRange,
+                        ) &&
+                        !showDrafts &&
+                        !showDiscarded
+                          ? styles.rowSelected
+                          : ""
+                      }`}
+                      onClick={() =>
+                        quickActionRanges.allRange &&
+                        applyLiveQuickAction(quickActionRanges.allRange)
+                      }
+                    >
+                      <Box className={styles.rowSpacer} />
+                      <Flex direction="column" gap="1" style={{ minWidth: 0 }}>
+                        <Text weight="medium">All changes</Text>
+                        <Text size="sm" color="text-low">
+                          <OverflowText
+                            maxWidth={80}
+                            title={revisionLabelText(
+                              revisionById.get(quickActionRanges.allRange[0])
+                                ?.version ?? 0,
+                              revisionById.get(quickActionRanges.allRange[0])
+                                ?.title,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                revisionById.get(quickActionRanges.allRange[0])
+                                  ?.version ?? 0
+                              }
+                              title={
+                                revisionById.get(quickActionRanges.allRange[0])
+                                  ?.title
+                              }
+                              numbered={false}
+                            />
+                          </OverflowText>{" "}
+                          <PiArrowsLeftRightBold />{" "}
+                          <OverflowText
+                            maxWidth={80}
+                            title={revisionLabelText(
+                              revisionById.get(quickActionRanges.allRange[1])
+                                ?.version ?? 0,
+                              revisionById.get(quickActionRanges.allRange[1])
+                                ?.title,
+                            )}
+                          >
+                            <RevisionLabel
+                              version={
+                                revisionById.get(quickActionRanges.allRange[1])
+                                  ?.version ?? 0
+                              }
+                              title={
+                                revisionById.get(quickActionRanges.allRange[1])
+                                  ?.title
+                              }
+                              numbered={false}
+                            />
+                          </OverflowText>
+                        </Text>
+                      </Flex>
+                    </Box>
+                  )}
+                </Flex>
+              </Box>
+            )}
+            <Box className={styles.section} pb="3">
+              <Flex align="center" justify="between" mb="2">
+                <Text size="md" weight="medium" color="text-mid">
+                  Select range of revisions
+                </Text>
+                {(hasDraftRevisions ||
+                  hasDiscardedRevisions ||
+                  hasMergedRevisions) &&
+                  (() => {
+                    const opts = [
+                      ...(hasMergedRevisions
+                        ? [
+                            {
+                              label: "Show locked",
+                              hidden: !showMerged,
+                              toggle: () => setShowMerged((v) => !v),
+                            },
+                          ]
+                        : []),
+                      ...(hasDraftRevisions
+                        ? [
+                            {
+                              label: "Show drafts",
+                              hidden: !showDrafts,
+                              toggle: () => setShowDrafts((v) => !v),
+                            },
+                          ]
+                        : []),
+                      ...(hasDiscardedRevisions
+                        ? [
+                            {
+                              label: "Show discarded",
+                              hidden: !showDiscarded,
+                              toggle: () => setShowDiscarded((v) => !v),
+                            },
+                          ]
+                        : []),
+                    ];
+                    const count = opts.filter((o) => o.hidden).length;
+                    const isShowingAll = count === 0;
+                    const isAtDefault =
+                      (!hasMergedRevisions || showMerged) &&
+                      (!hasDraftRevisions || showDrafts) &&
+                      (!hasDiscardedRevisions || !showDiscarded);
+                    return (
+                      <DropdownMenu
+                        modal={true}
+                        trigger={
+                          <Link>
+                            Filters
+                            {count > 0 && (
+                              <Badge
+                                color="indigo"
+                                variant="solid"
+                                radius="full"
+                                label={String(count)}
+                                style={{
+                                  minWidth: 18,
+                                  height: 18,
+                                  marginTop: 1,
+                                }}
+                                ml="1"
+                              />
+                            )}
+                          </Link>
+                        }
+                        menuPlacement="end"
+                        variant="soft"
+                      >
+                        {!isShowingAll && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              if (hasMergedRevisions) setShowMerged(true);
+                              if (hasDraftRevisions) setShowDrafts(true);
+                              if (hasDiscardedRevisions) setShowDiscarded(true);
+                            }}
+                          >
+                            <Flex align="center">
+                              <span
+                                style={{ width: 24, display: "inline-flex" }}
+                              >
+                                <PiX size={16} />
+                              </span>
+                              Remove all filters
+                            </Flex>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
+                          disabled={isAtDefault}
                           onClick={() => {
-                            if (hasMergedRevisions) setShowMerged(true);
-                            if (hasDraftRevisions) setShowDrafts(true);
-                            if (hasDiscardedRevisions) setShowDiscarded(true);
+                            setShowMerged(true);
+                            setShowDrafts(true);
+                            setShowDiscarded(false);
                           }}
                         >
                           <Flex align="center">
                             <span style={{ width: 24, display: "inline-flex" }}>
-                              <PiX size={16} />
+                              <PiClockClockwise size={16} />
                             </span>
-                            Remove all filters
+                            {isAtDefault
+                              ? "Using default filters"
+                              : "Use default filters"}
                           </Flex>
                         </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        disabled={isAtDefault}
-                        onClick={() => {
-                          setShowMerged(true);
-                          setShowDrafts(true);
-                          setShowDiscarded(false);
-                        }}
+                        <DropdownMenuSeparator />
+                        {opts.map((opt) => (
+                          <DropdownMenuItem
+                            key={opt.label}
+                            onClick={() => opt.toggle()}
+                          >
+                            <Flex align="center">
+                              <span
+                                style={{
+                                  width: 24,
+                                  display: "inline-flex",
+                                  pointerEvents: "none",
+                                }}
+                              >
+                                <Checkbox
+                                  value={!opt.hidden}
+                                  setValue={() => {}}
+                                />
+                              </span>
+                              {opt.label}
+                            </Flex>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenu>
+                    );
+                  })()}
+              </Flex>
+              <Flex direction="column" className={styles.revisionsList}>
+                {sidebarRevisionsDesc.map((id) => {
+                  const minRev = revisionById.get(id);
+                  const isSelected = selectedSortedSet.has(id);
+                  const isPreviewDraft = id === previewDraftId;
+                  const checkboxChecked =
+                    previewDraftId !== null
+                      ? id === previewDraftId || id === liveRevisionId
+                      : isSelected;
+                  const isDraftRevision =
+                    !!minRev && ACTIVE_DRAFT_STATUSES.includes(minRev.status);
+                  const rowId = `compare-rev-${id}`;
+                  const isExpanded = expandedRevisionIds.has(id);
+                  const timeline = activityTimelinesById.get(id) ?? [];
+                  return (
+                    <Box key={id} className={styles.rowWrapper}>
+                      <label
+                        htmlFor={rowId}
+                        className={`${styles.row} ${
+                          isPreviewDraft
+                            ? styles.rowPreviewDraft
+                            : previewDraftId === null && isSelected
+                              ? styles.rowSelected
+                              : ""
+                        }`}
+                        onClick={() => setActiveActivity(null)}
                       >
-                        <Flex align="center">
-                          <span style={{ width: 24, display: "inline-flex" }}>
-                            <PiClockClockwise size={16} />
-                          </span>
-                          {isAtDefault
-                            ? "Using default filters"
-                            : "Use default filters"}
-                        </Flex>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      {opts.map((opt) => (
-                        <DropdownMenuItem
-                          key={opt.label}
-                          onClick={() => opt.toggle()}
-                        >
-                          <Flex align="center">
-                            <span
-                              style={{
-                                width: 24,
-                                display: "inline-flex",
-                                pointerEvents: "none",
-                              }}
-                            >
-                              <Checkbox
-                                value={!opt.hidden}
-                                setValue={() => {}}
-                              />
-                            </span>
-                            {opt.label}
-                          </Flex>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenu>
-                  );
-                })()}
-            </Flex>
-            <Flex direction="column" className={styles.revisionsList}>
-              {sidebarRevisionsDesc.map((id) => {
-                const minRev = revisionById.get(id);
-                const isSelected = selectedSortedSet.has(id);
-                const isPreviewDraft = id === previewDraftId;
-                const checkboxChecked =
-                  previewDraftId !== null
-                    ? id === previewDraftId || id === liveRevisionId
-                    : isSelected;
-                const isDraftRevision =
-                  !!minRev && ACTIVE_DRAFT_STATUSES.includes(minRev.status);
-                const rowId = `compare-rev-${id}`;
-                const isExpanded = expandedRevisionIds.has(id);
-                const timeline = activityTimelinesById.get(id) ?? [];
-                return (
-                  <Box key={id} className={styles.rowWrapper}>
-                    <label
-                      htmlFor={rowId}
-                      className={`${styles.row} ${
-                        isPreviewDraft
-                          ? styles.rowPreviewDraft
-                          : previewDraftId === null && isSelected
-                            ? styles.rowSelected
-                            : ""
-                      }`}
-                      onClick={() => setActiveActivity(null)}
-                    >
-                      <span style={{ pointerEvents: "none" }}>
-                        <Checkbox
-                          id={rowId}
-                          value={checkboxChecked}
-                          setValue={() => toggleRevision(id)}
-                        />
-                      </span>
-                      <Flex
-                        direction="column"
-                        gap="1"
-                        style={{ flex: 1, minWidth: 0 }}
-                      >
+                        <span style={{ pointerEvents: "none" }}>
+                          <Checkbox
+                            id={rowId}
+                            value={checkboxChecked}
+                            setValue={() => toggleRevision(id)}
+                          />
+                        </span>
                         <Flex
-                          align="center"
-                          justify="between"
-                          gap="2"
-                          width="100%"
+                          direction="column"
+                          gap="1"
+                          style={{ flex: 1, minWidth: 0 }}
                         >
                           <Flex
                             align="center"
-                            gap="1"
-                            style={{ minWidth: 0, flex: 1, overflow: "hidden" }}
+                            justify="between"
+                            gap="2"
+                            width="100%"
                           >
-                            <div
+                            <Flex
+                              align="center"
+                              gap="1"
                               style={{
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
                                 minWidth: 0,
-                                fontWeight: "bold",
+                                flex: 1,
+                                overflow: "hidden",
                               }}
-                              title={revisionLabelText(
-                                minRev?.version ?? 0,
-                                minRev?.title,
-                              )}
                             >
-                              <RevisionLabel
-                                version={minRev?.version ?? 0}
-                                title={minRev?.title}
-                              />
-                            </div>
+                              <div
+                                style={{
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  minWidth: 0,
+                                  fontWeight: "bold",
+                                }}
+                                title={revisionLabelText(
+                                  minRev?.version ?? 0,
+                                  minRev?.title,
+                                )}
+                              >
+                                <RevisionLabel
+                                  version={minRev?.version ?? 0}
+                                  title={minRev?.title}
+                                />
+                              </div>
+                            </Flex>
+                            {minRev ? (
+                              <Box flexShrink="0">
+                                <RevisionStatusBadge
+                                  revision={minRev}
+                                  liveRevisionId={liveRevisionId}
+                                  requiresApproval={requiresApproval}
+                                />
+                              </Box>
+                            ) : null}
                           </Flex>
                           {minRev ? (
-                            <Box flexShrink="0">
-                              <RevisionStatusBadge
-                                revision={minRev}
-                                liveRevisionId={liveRevisionId}
-                                requiresApproval={requiresApproval}
-                              />
-                            </Box>
+                            <Text size="sm" color="text-low">
+                              {datetime(minRev.dateUpdated)}
+                              {minRev.authorId
+                                ? ` · ${actorLabel({ userId: minRev.authorId, user: revisionActor(minRev, minRev.authorId) })}`
+                                : ""}
+                            </Text>
                           ) : null}
                         </Flex>
-                        {minRev ? (
+                        {isDraftRevision && previewDraftId !== id && (
+                          <div className={styles.previewButtonWrapper}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={styles.previewButton}
+                              onClick={(e?) => {
+                                e?.stopPropagation();
+                                e?.preventDefault();
+                                setPreviewDraftId(id);
+                                setDiffPage(0);
+                              }}
+                            >
+                              Compare with live
+                            </Button>
+                          </div>
+                        )}
+                        <div className={styles.rowCaret}>
+                          <Tooltip
+                            body={
+                              isExpanded
+                                ? "Collapse audit history"
+                                : "Expand audit history"
+                            }
+                          >
+                            <button
+                              type="button"
+                              className={styles.expandChevron}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setExpandedRevisionIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(id)) {
+                                    next.delete(id);
+                                    if (activeActivity?.revisionId === id) {
+                                      setActiveActivity(null);
+                                    }
+                                  } else {
+                                    next.add(id);
+                                  }
+                                  return next;
+                                });
+                              }}
+                            >
+                              {isExpanded ? (
+                                <PiCaretDownBold size={12} />
+                              ) : (
+                                <PiCaretRightBold size={12} />
+                              )}
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </label>
+                      {isExpanded && (
+                        <div className={styles.logSubRows}>
+                          {timeline.length === 0 ? (
+                            <Text size="sm" color="text-low" ml="2">
+                              No activity recorded
+                            </Text>
+                          ) : (
+                            timeline.map((item) => {
+                              const isActive =
+                                activeActivity?.revisionId === id &&
+                                activeActivity.activityId === item.id;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`${styles.logSubRow} ${
+                                    isActive ? styles.logSubRowActive : ""
+                                  }`}
+                                  onClick={() =>
+                                    setActiveActivity(
+                                      isActive
+                                        ? null
+                                        : {
+                                            revisionId: id,
+                                            activityId: item.id,
+                                          },
+                                    )
+                                  }
+                                >
+                                  <Flex
+                                    direction="column"
+                                    gap="1"
+                                    style={{ minWidth: 0, flex: 1 }}
+                                  >
+                                    <div
+                                      style={{
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                        fontWeight: isActive ? "bold" : 500,
+                                      }}
+                                    >
+                                      {activityLabel(item)}
+                                    </div>
+                                    <Text size="sm" color="text-low">
+                                      {datetime(item.createdAt)}
+                                      {item.userId || item.user
+                                        ? ` · ${actorLabel(item)}`
+                                        : ""}
+                                    </Text>
+                                  </Flex>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </Box>
+                  );
+                })}
+              </Flex>
+            </Box>
+          </Box>
+        </Panel>
+        <GripResizeHandle direction={phone ? "vertical" : "horizontal"} />
+        <Panel id="diff" order={2} minSize={30}>
+          <Box
+            height="100%"
+            position="relative"
+            className={`${styles.sidebar} overflow-auto`}
+            style={{ minHeight: 0 }}
+          >
+            {activeActivity !== null &&
+            (() => {
+              const timeline = activityTimelinesById.get(
+                activeActivity.revisionId,
+              );
+              return timeline?.some((i) => i.id === activeActivity.activityId);
+            })() ? (
+              // Audit history drill-down panel
+              (() => {
+                const timeline =
+                  activityTimelinesById.get(activeActivity.revisionId) ?? [];
+                const item = timeline.find(
+                  (i) => i.id === activeActivity.activityId,
+                );
+                const rev = revisionById.get(activeActivity.revisionId);
+                if (!item) return null;
+                const userDisplay = actorLabel(item);
+                return (
+                  <>
+                    <Box
+                      pb="3"
+                      mb="3"
+                      style={{ borderBottom: "1px solid var(--gray-5)" }}
+                    >
+                      <Flex align="center" gap="2" wrap="wrap">
+                        <Tooltip body="Return to revision">
+                          <button
+                            type="button"
+                            className={styles.backButton}
+                            onClick={() => setActiveActivity(null)}
+                          >
+                            <PiCaretLeftBold size={16} />
+                          </button>
+                        </Tooltip>
+                        <Heading as="h2" size="sm" mb="0">
+                          Log entry
+                        </Heading>
+                        {rev ? (
                           <Text size="sm" color="text-low">
-                            {datetime(minRev.dateUpdated)}
-                            {minRev.authorId
-                              ? ` · ${actorLabel({ userId: minRev.authorId, user: revisionActor(minRev, minRev.authorId) })}`
-                              : ""}
+                            · {revisionLabelText(rev.version ?? 0, rev.title)}
                           </Text>
                         ) : null}
                       </Flex>
-                      {isDraftRevision && previewDraftId !== id && (
-                        <div className={styles.previewButtonWrapper}>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className={styles.previewButton}
-                            onClick={(e?) => {
-                              e?.stopPropagation();
-                              e?.preventDefault();
-                              setPreviewDraftId(id);
-                              setDiffPage(0);
-                            }}
-                          >
-                            Compare with live
-                          </Button>
-                        </div>
-                      )}
-                      <div className={styles.rowCaret}>
-                        <Tooltip
-                          body={
-                            isExpanded
-                              ? "Collapse audit history"
-                              : "Expand audit history"
-                          }
-                        >
-                          <button
-                            type="button"
-                            className={styles.expandChevron}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setExpandedRevisionIds((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(id)) {
-                                  next.delete(id);
-                                  if (activeActivity?.revisionId === id) {
-                                    setActiveActivity(null);
-                                  }
-                                } else {
-                                  next.add(id);
-                                }
-                                return next;
-                              });
-                            }}
-                          >
-                            {isExpanded ? (
-                              <PiCaretDownBold size={12} />
-                            ) : (
-                              <PiCaretRightBold size={12} />
-                            )}
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </label>
-                    {isExpanded && (
-                      <div className={styles.logSubRows}>
-                        {timeline.length === 0 ? (
-                          <Text size="sm" color="text-low" ml="2">
-                            No activity recorded
-                          </Text>
-                        ) : (
-                          timeline.map((item) => {
-                            const isActive =
-                              activeActivity?.revisionId === id &&
-                              activeActivity.activityId === item.id;
-                            return (
-                              <div
-                                key={item.id}
-                                className={`${styles.logSubRow} ${
-                                  isActive ? styles.logSubRowActive : ""
-                                }`}
-                                onClick={() =>
-                                  setActiveActivity(
-                                    isActive
-                                      ? null
-                                      : { revisionId: id, activityId: item.id },
-                                  )
-                                }
-                              >
-                                <Flex
-                                  direction="column"
-                                  gap="1"
-                                  style={{ minWidth: 0, flex: 1 }}
-                                >
-                                  <div
-                                    style={{
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                      fontWeight: isActive ? "bold" : 500,
-                                    }}
-                                  >
-                                    {activityLabel(item)}
-                                  </div>
-                                  <Text size="sm" color="text-low">
-                                    {datetime(item.createdAt)}
-                                    {item.userId || item.user
-                                      ? ` · ${actorLabel(item)}`
-                                      : ""}
-                                  </Text>
-                                </Flex>
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    )}
-                  </Box>
+                    </Box>
+                    <LogEntryPanel
+                      item={item}
+                      userDisplay={userDisplay}
+                      diff={logEntryDiffSnapshots ? logEntryDiff : null}
+                      diffMode={logEntryDiffMode}
+                    />
+                  </>
                 );
-              })}
-            </Flex>
-          </Box>
-        </Box>
-        <Box
-          flexGrow="1"
-          position="relative"
-          className={`${styles.sidebar} overflow-auto`}
-          style={{ minHeight: 0 }}
-        >
-          {activeActivity !== null &&
-          (() => {
-            const timeline = activityTimelinesById.get(
-              activeActivity.revisionId,
-            );
-            return timeline?.some((i) => i.id === activeActivity.activityId);
-          })() ? (
-            // Audit history drill-down panel
-            (() => {
-              const timeline =
-                activityTimelinesById.get(activeActivity.revisionId) ?? [];
-              const item = timeline.find(
-                (i) => i.id === activeActivity.activityId,
-              );
-              const rev = revisionById.get(activeActivity.revisionId);
-              if (!item) return null;
-              const userDisplay = actorLabel(item);
-              return (
-                <>
-                  <Box
-                    pb="3"
-                    mb="3"
-                    style={{ borderBottom: "1px solid var(--gray-5)" }}
-                  >
-                    <Flex align="center" gap="2" wrap="wrap">
-                      <Tooltip body="Return to revision">
-                        <button
-                          type="button"
-                          className={styles.backButton}
-                          onClick={() => setActiveActivity(null)}
-                        >
-                          <PiCaretLeftBold size={16} />
-                        </button>
-                      </Tooltip>
+              })()
+            ) : previewDraftId !== null ? (
+              // Preview draft mode
+              <>
+                <Box
+                  pb="3"
+                  mb="3"
+                  style={{ borderBottom: "1px solid var(--gray-5)" }}
+                >
+                  <Flex align="center" justify="between" gap="4" wrap="wrap">
+                    <Flex align="center" gap="2">
                       <Heading as="h2" size="sm" mb="0">
-                        Log entry
+                        Preview draft
                       </Heading>
-                      {rev ? (
-                        <Text size="sm" color="text-low">
-                          · {revisionLabelText(rev.version ?? 0, rev.title)}
-                        </Text>
-                      ) : null}
+                      <Text size="sm" color="text-low">
+                        Draft content vs live (two-way)
+                      </Text>
                     </Flex>
-                  </Box>
-                  <LogEntryPanel
-                    item={item}
-                    userDisplay={userDisplay}
-                    diff={logEntryDiffSnapshots ? logEntryDiff : null}
-                    diffMode={logEntryDiffMode}
-                  />
-                </>
-              );
-            })()
-          ) : previewDraftId !== null ? (
-            // Preview draft mode
-            <>
-              <Box
-                pb="3"
-                mb="3"
-                style={{ borderBottom: "1px solid var(--gray-5)" }}
-              >
-                <Flex align="center" justify="between" gap="4" wrap="wrap">
-                  <Flex align="center" gap="2">
-                    <Heading as="h2" size="sm" mb="0">
-                      Preview draft
-                    </Heading>
-                    <Text size="sm" color="text-low">
-                      Draft content vs live (two-way)
-                    </Text>
                   </Flex>
-                </Flex>
-                <RevisionCompareLabel
-                  revA={previewLiveRev}
-                  revB={previewDraftRev}
-                  liveRevisionId={liveRevisionId}
-                  requiresApproval={requiresApproval}
-                  mt="3"
-                />
-              </Box>
-              {previewDraftRev && (
-                <RevisionDiff
-                  diffs={previewDraftDiff.diffs}
-                  badges={previewDraftDiff.badges}
-                  customRenderGroups={previewDraftDiff.customRenderGroups}
-                />
-              )}
-            </>
-          ) : steps.length === 0 ? (
-            <Text color="text-low">
-              Select at least two revisions in the list to see the diff.
-            </Text>
-          ) : (
-            // Standard range comparison mode
-            <>
-              <Box
-                pb="3"
-                mb="3"
-                style={{ borderBottom: "1px solid var(--gray-5)" }}
-              >
-                <Flex align="center" justify="between" gap="4" wrap="wrap">
-                  <Flex align="center" gap="4">
-                    {diffViewMode === "steps" && (
-                      <>
-                        <Heading as="h2" size="sm" mb="0">
-                          Step {safeDiffPage + 1} of {steps.length}
-                        </Heading>
-                        <Flex gap="2">
-                          <Button
-                            variant="soft"
-                            size="md"
-                            disabled={safeDiffPage <= 0}
-                            onClick={() =>
-                              setDiffPage((p) => Math.max(0, p - 1))
-                            }
-                          >
-                            Previous
-                          </Button>
-                          <Button
-                            variant="soft"
-                            size="md"
-                            disabled={safeDiffPage >= steps.length - 1}
-                            onClick={() =>
-                              setDiffPage((p) =>
-                                Math.min(steps.length - 1, p + 1),
-                              )
-                            }
-                          >
-                            Next
-                          </Button>
-                        </Flex>
-                      </>
-                    )}
-                    {diffViewMode === "single" &&
-                      selectedSorted.length >= 2 && (
-                        <RevisionCompareLabel
-                          revA={singleRevFirst}
-                          revB={singleRevLast}
-                          liveRevisionId={liveRevisionId}
-                          requiresApproval={requiresApproval}
-                        />
-                      )}
-                  </Flex>
-                  <Flex align="center" gap="2">
-                    <Text size="md" weight="medium" color="text-mid">
-                      Show diff as
-                    </Text>
-                    <Select
-                      value={diffViewMode}
-                      setValue={(v) => setDiffViewModeRaw(v)}
-                      size="md"
-                      mb="0"
-                    >
-                      <SelectItem value="steps">Steps</SelectItem>
-                      <SelectItem value="single">Single diff</SelectItem>
-                    </Select>
-                  </Flex>
-                </Flex>
-                {diffViewMode === "steps" && currentStep && (
                   <RevisionCompareLabel
-                    revA={stepRevA}
-                    revB={stepRevB}
+                    revA={previewLiveRev}
+                    revB={previewDraftRev}
                     liveRevisionId={liveRevisionId}
                     requiresApproval={requiresApproval}
                     mt="3"
                   />
+                </Box>
+                {previewDraftRev && (
+                  <RevisionDiff
+                    diffs={previewDraftDiff.diffs}
+                    badges={previewDraftDiff.badges}
+                    customRenderGroups={previewDraftDiff.customRenderGroups}
+                  />
                 )}
-              </Box>
-              {diffViewMode === "steps" && currentStep && stepRevB ? (
-                <RevisionDiff
-                  diffs={stepDiff.diffs}
-                  badges={stepDiff.badges}
-                  customRenderGroups={stepDiff.customRenderGroups}
-                />
-              ) : diffViewMode === "single" && singleRevLast ? (
-                <RevisionDiff
-                  diffs={singleDiff.diffs}
-                  badges={singleDiff.badges}
-                  customRenderGroups={singleDiff.customRenderGroups}
-                />
-              ) : (
-                <Text color="text-low">No diff available.</Text>
-              )}
-            </>
-          )}
-        </Box>
-      </Flex>
+              </>
+            ) : steps.length === 0 ? (
+              <Text color="text-low">
+                Select at least two revisions in the list to see the diff.
+              </Text>
+            ) : (
+              // Standard range comparison mode
+              <>
+                <Box
+                  pb="3"
+                  mb="3"
+                  style={{ borderBottom: "1px solid var(--gray-5)" }}
+                >
+                  <Flex align="center" justify="between" gap="4" wrap="wrap">
+                    <Flex align="center" gap="4">
+                      {diffViewMode === "steps" && (
+                        <>
+                          <Heading as="h2" size="sm" mb="0">
+                            Step {safeDiffPage + 1} of {steps.length}
+                          </Heading>
+                          <Flex gap="2">
+                            <Button
+                              variant="soft"
+                              size="md"
+                              disabled={safeDiffPage <= 0}
+                              onClick={() =>
+                                setDiffPage((p) => Math.max(0, p - 1))
+                              }
+                            >
+                              Previous
+                            </Button>
+                            <Button
+                              variant="soft"
+                              size="md"
+                              disabled={safeDiffPage >= steps.length - 1}
+                              onClick={() =>
+                                setDiffPage((p) =>
+                                  Math.min(steps.length - 1, p + 1),
+                                )
+                              }
+                            >
+                              Next
+                            </Button>
+                          </Flex>
+                        </>
+                      )}
+                      {diffViewMode === "single" &&
+                        selectedSorted.length >= 2 && (
+                          <RevisionCompareLabel
+                            revA={singleRevFirst}
+                            revB={singleRevLast}
+                            liveRevisionId={liveRevisionId}
+                            requiresApproval={requiresApproval}
+                          />
+                        )}
+                    </Flex>
+                    <Flex align="center" gap="2">
+                      <Text size="md" weight="medium" color="text-mid">
+                        Show diff as
+                      </Text>
+                      <Select
+                        value={diffViewMode}
+                        setValue={(v) => setDiffViewModeRaw(v)}
+                        size="md"
+                        mb="0"
+                      >
+                        <SelectItem value="steps">Steps</SelectItem>
+                        <SelectItem value="single">Single diff</SelectItem>
+                      </Select>
+                    </Flex>
+                  </Flex>
+                  {diffViewMode === "steps" && currentStep && (
+                    <RevisionCompareLabel
+                      revA={stepRevA}
+                      revB={stepRevB}
+                      liveRevisionId={liveRevisionId}
+                      requiresApproval={requiresApproval}
+                      mt="3"
+                    />
+                  )}
+                </Box>
+                {diffViewMode === "steps" && currentStep && stepRevB ? (
+                  <RevisionDiff
+                    diffs={stepDiff.diffs}
+                    badges={stepDiff.badges}
+                    customRenderGroups={stepDiff.customRenderGroups}
+                  />
+                ) : diffViewMode === "single" && singleRevLast ? (
+                  <RevisionDiff
+                    diffs={singleDiff.diffs}
+                    badges={singleDiff.badges}
+                    customRenderGroups={singleDiff.customRenderGroups}
+                  />
+                ) : (
+                  <Text color="text-low">No diff available.</Text>
+                )}
+              </>
+            )}
+          </Box>
+        </Panel>
+      </PanelGroup>
     </ModalStandard>
   );
 }

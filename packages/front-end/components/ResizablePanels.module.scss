@@ -22,3 +22,32 @@
     rotate: 90deg;
   }
 }
+
+.grip-handle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--gray-10);
+
+  div[data-panel-group-direction="horizontal"] > & {
+    flex-direction: column;
+    width: 12px;
+  }
+  div[data-panel-group-direction="vertical"] > & {
+    flex-direction: row;
+    height: 12px;
+  }
+
+  &[data-resize-handle-state="hover"],
+  &[data-resize-handle-state="drag"] {
+    color: var(--accent-11);
+  }
+}
+
+.grip-line {
+  background-color: var(--gray-a5);
+}
+
+.grip-icon {
+  flex-shrink: 0;
+}
