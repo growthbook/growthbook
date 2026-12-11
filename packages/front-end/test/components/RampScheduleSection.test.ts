@@ -280,6 +280,44 @@ describe("findMatchingTemplate", () => {
     });
     expect(findMatchingTemplate(state, [template])).toBe("tmpl_1");
   });
+
+  it("matches a per-rule template only while the rule uses the pair it resolves", () => {
+    const base = freshState();
+    const state: RampSectionState = {
+      ...base,
+      steps: base.steps.map((s) => ({ ...s, monitored: true })),
+      monitoring: {
+        ...base.monitoring,
+        datasourceId: "ds_1",
+        exposureQueryId: "eq_user",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["met_1"],
+      },
+    };
+    const payload = buildTemplatePayload(state);
+    expect(payload.monitoringConfig).toBeTruthy();
+    const template = makeTemplate(state, {
+      monitoringConfig: {
+        ...payload.monitoringConfig!,
+        identifierFromHashAttribute: true,
+      },
+    });
+    const resolvesTo =
+      (exposureQueryId: string, exposureQueryIdentifierType: string) => () => ({
+        exposureQueryId,
+        exposureQueryIdentifierType,
+      });
+    expect(
+      findMatchingTemplate(state, [template], resolvesTo("eq_user", "user_id")),
+    ).toBe("tmpl_1");
+    expect(
+      findMatchingTemplate(
+        state,
+        [template],
+        resolvesTo("eq_anon", "anonymous_id"),
+      ),
+    ).toBe("");
+  });
 });
 
 // ---------------------------------------------------------------------------

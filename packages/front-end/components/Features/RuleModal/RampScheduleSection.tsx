@@ -656,13 +656,31 @@ function normalizeStructural(
   });
 }
 
+type ResolveTemplatePair = (template: RampScheduleTemplateInterface) => {
+  exposureQueryId?: string;
+  exposureQueryIdentifierType?: string;
+};
+
 /** Whether `payload` has `template`'s structure. */
 function matchesTemplateStructure(
   payload: Record<string, unknown>,
   template: RampScheduleTemplateInterface,
+  resolvePair?: ResolveTemplatePair,
 ) {
   const omitAnalysisPair =
     !!template.monitoringConfig?.identifierFromHashAttribute;
+  if (omitAnalysisPair && resolvePair) {
+    // The rule must still use the pair the template resolves for it.
+    const expected = resolvePair(template);
+    const actual = (payload.monitoringConfig ?? {}) as Record<string, unknown>;
+    if (
+      (actual.exposureQueryId ?? null) !== (expected.exposureQueryId ?? null) ||
+      (actual.exposureQueryIdentifierType ?? null) !==
+        (expected.exposureQueryIdentifierType ?? null)
+    ) {
+      return false;
+    }
+  }
   return (
     normalizeStructural(
       pick(template, TEMPLATE_STRUCTURAL_KEYS),
@@ -678,9 +696,13 @@ function matchesTemplateStructure(
 export function findMatchingTemplate(
   state: RampSectionState,
   templates: RampScheduleTemplateInterface[],
+  resolvePair?: ResolveTemplatePair,
 ): string {
   const payload = buildTemplatePayload(state);
-  return templates.find((t) => matchesTemplateStructure(payload, t))?.id ?? "";
+  return (
+    templates.find((t) => matchesTemplateStructure(payload, t, resolvePair))
+      ?.id ?? ""
+  );
 }
 
 function ColHeader({
@@ -1188,7 +1210,8 @@ export default function RampScheduleSection({
   const [showAnalysisPickers, setShowAnalysisPickers] = useState(false);
   const analysisCollapsed =
     !showAnalysisPickers && (matchesEachRule || analysisSummary !== null);
-  // A template whose links no longer resolve keeps its stored identifier.
+  // A template whose links no longer resolve stops matching each rule and
+  // falls back to its stored identifier.
   useEffect(() => {
     if (
       templateEditor &&
@@ -1204,6 +1227,16 @@ export default function RampScheduleSection({
     selectedDatasource,
     canMatchEachRule,
   ]);
+  const resolveTemplatePair: ResolveTemplatePair | undefined = templateEditor
+    ? undefined
+    : (tmpl) =>
+        tmpl.monitoringConfig
+          ? resolveTemplateMonitoringConfig(tmpl.monitoringConfig, {
+              datasource: getDatasourceById(tmpl.monitoringConfig.datasourceId),
+              project: feature?.project,
+              hashAttribute,
+            })
+          : {};
   const {
     data: templatesData,
     error: templatesError,
@@ -1242,7 +1275,11 @@ export default function RampScheduleSection({
     if (!hasAutoSelected.current) {
       hasAutoSelected.current = true;
       lastSyncedMonitored.current = stateMonitored;
-      const matchId = findMatchingTemplate(state, templates);
+      const matchId = findMatchingTemplate(
+        state,
+        templates,
+        resolveTemplatePair,
+      );
       // Only auto-APPLY a preset's steps when the ramp is still the pristine
       // simple default. ModalPaged unmounts inactive pages, so returning to the
       // ramp page remounts this and re-runs auto-select against the persisted —
@@ -1278,7 +1315,9 @@ export default function RampScheduleSection({
     // clobbered. In-editor edits/toggles are handled by `patchState`.
     if (lastSyncedMonitored.current !== stateMonitored) {
       lastSyncedMonitored.current = stateMonitored;
-      setSelectedTemplateId(findMatchingTemplate(state, templates));
+      setSelectedTemplateId(
+        findMatchingTemplate(state, templates, resolveTemplatePair),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templatesLoaded, state.steps]);
@@ -1316,7 +1355,11 @@ export default function RampScheduleSection({
     // Any edit that ejects from the selected template re-syncs the selection to
     // an exact template match or none/custom — it never pulls in a default, so a
     // customized ramp (e.g. after toggling monitored) is preserved.
-    const match = findMatchingTemplate(newState, templates);
+    const match = findMatchingTemplate(
+      newState,
+      templates,
+      resolveTemplatePair,
+    );
     if (match !== selectedTemplateId) {
       setSelectedTemplateId(match);
       lastSyncedMonitored.current = newState.steps.some((s) => s.monitored);
@@ -3546,7 +3589,7 @@ export default function RampScheduleSection({
             {getNoAssignmentQueriesMessage(assignmentQuerySelection)}
           </HelperText>
         ) : null}
-        {analysisCollapsed ? null : (
+        {analysisCollapsed && !matchesEachRule ? null : (
           <AssignmentQueryDriftWarning selection={assignmentQuerySelection} />
         )}
 
