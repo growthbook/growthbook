@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { ArchetypeInterface } from "shared/types/archetype";
-import { FiAlertTriangle } from "react-icons/fi";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -21,7 +20,6 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useArchetype } from "@/hooks/useArchetype";
-import MinSDKVersionsList from "@/components/Features/MinSDKVersionsList";
 import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
 import Table, {
@@ -323,24 +321,6 @@ export default function AssignmentTester({ feature, version, project }: Props) {
             <Heading as="h4" size="sm" mb="0">
               Ad hoc attributes
             </Heading>
-            <Tooltip
-              body={
-                <>
-                  These results use the JS SDK, which supports the V2 hashing
-                  algorithm. If you use one of the older or unsupported SDKs,
-                  you may want to change the hashing algorithm of the experiment
-                  to v1 to ensure accurate results.
-                  <br />
-                  <br />
-                  The following SDK versions support V2 hashing:
-                  <MinSDKVersionsList capability="bucketingV2" />
-                </>
-              }
-            >
-              <Flex style={{ color: "var(--amber-11)" }}>
-                <FiAlertTriangle />
-              </Flex>
-            </Tooltip>
           </Flex>
         </Flex>
         <Box mt="4">
