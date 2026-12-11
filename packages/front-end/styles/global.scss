@@ -701,11 +701,29 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
+  --agent-panel-bg: var(--color-panel-solid);
+  // The dashboard editor's canvas and top bar
+  // (DashboardWorkspace.module.scss), which cover the app.
+  --workspace-canvas-bg: var(--color-background);
+  --workspace-bar-bg: var(--surface-background-color);
   // Experiment and metric pages are the panel color (white, dark in dark mode)
   // from top to bottom, so the header is too.
   &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
+  }
+  // So is every page in the new app shell. This rule and the one that paints
+  // it (html.app-shell-new .main, below) are all that set a page's color
+  // there.
+  html.app-shell-new & {
+    --page-bg: var(--color-panel-solid);
+    --agent-panel-bg: var(--slate-2);
+    --workspace-canvas-bg: var(--slate-2);
+    --workspace-bar-bg: var(--color-panel-solid);
+  }
+  html.app-shell-new.dark-theme & {
+    --agent-panel-bg: var(--color-background);
+    --workspace-canvas-bg: var(--color-background);
   }
   // A page that keeps its own background but starts with a panel-colored bar
   // running up under the header (DetailsPageHeader.tsx): only the header
@@ -717,6 +735,11 @@ pre {
 // The bar itself, painted by the same attribute that sets the header's color.
 [data-header-bg="panel"] {
   background-color: var(--color-panel-solid);
+}
+
+html.app-shell-new .main {
+  min-height: 100vh;
+  background-color: var(--page-bg);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it

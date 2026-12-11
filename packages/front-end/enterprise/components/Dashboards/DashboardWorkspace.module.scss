@@ -1,0 +1,15 @@
+// The editor covers the app. Its colors are set with the page's, in
+// styles/global.scss: the new app shell has a gray canvas (the sidebar's)
+// under a bar in the page header's color.
+.workspace {
+  background-color: var(--workspace-bar-bg);
+}
+
+.nav {
+  border-bottom-style: solid;
+  border-bottom-color: var(--workspace-canvas-bg);
+}
+
+.canvas {
+  background-color: var(--workspace-canvas-bg);
+}
