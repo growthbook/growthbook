@@ -2,9 +2,8 @@ import md5 from "md5";
 import type { ExplorationConfig, PopulationInterface } from "shared/validators";
 import { omitRenderOnlyFields } from "shared/validators";
 import {
-  calculateProductAnalyticsDateRange,
-  getDateGranularity,
   getPopulationCacheKey,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import { journeyFamilyIdentity } from "shared/journeys";
 
@@ -34,21 +33,8 @@ export function getExplorationConfigHashes(
     );
   }
 
-  const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
-
-  const dimensions = config.dimensions.map((dimension) => {
-    if (dimension.dimensionType === "date") {
-      // Evaluate "auto" granularity for higher cache hit rates
-      return {
-        ...dimension,
-        dateGranularity: getDateGranularity(
-          dimension.dateGranularity,
-          dateRange,
-        ),
-      };
-    }
-    return dimension;
-  });
+  // Resolve "auto" granularity for higher cache hit rates
+  const dimensions = resolveDateDimensions(config);
 
   // General settings hash
   const generalSettingsHash = md5(

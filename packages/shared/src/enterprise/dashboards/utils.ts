@@ -45,10 +45,7 @@ import {
 } from "../../experiments/experiments";
 import { DataVizConfig } from "../../../validators";
 import { getInitialConfigByBlockType } from "../product-analytics/utils";
-import {
-  calculateProductAnalyticsDateRange,
-  getDateGranularity,
-} from "../product-analytics/sql";
+import { resolveDateDimensions } from "../product-analytics/sql";
 
 export const differenceTypes = ["absolute", "relative", "scaled"] as const;
 
@@ -658,17 +655,12 @@ export function getExplorationDateControlFingerprint(config: {
   dateRange: ExplorationDateRange;
   dateGranularity: DateGranularity | null;
 } {
-  const dateDimension = config.dimensions.find(
+  const dateDimension = resolveDateDimensions(config).find(
     (dimension) => dimension.dimensionType === "date",
   );
   return {
     dateRange: config.dateRange,
-    dateGranularity: dateDimension?.dateGranularity
-      ? getDateGranularity(
-          dateDimension.dateGranularity,
-          calculateProductAnalyticsDateRange(config.dateRange),
-        )
-      : null,
+    dateGranularity: dateDimension?.dateGranularity ?? null,
   };
 }
 
