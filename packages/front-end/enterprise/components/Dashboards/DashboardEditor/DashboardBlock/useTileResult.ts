@@ -131,11 +131,6 @@ export function useTileResult(request: TileRequest) {
       // The key this load is for, so a late response can't be kept under a
       // newer request's key
       const key = latest.current.key;
-      const finished = isUpdate ? undefined : finishedResults.get(key);
-      if (finished) {
-        setState({ status: "ready", result: finished });
-        return;
-      }
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. It clears an earlier failure, so a retry doesn't read as
       // failed. A new config clears the chart, since it no longer matches.
@@ -145,7 +140,6 @@ export function useTileResult(request: TileRequest) {
             ? { ...current, result: { ...current.result, update } }
             : otherwise,
         );
-      keepOrSet(null, { status: "loading" });
       const fail = (error: string) =>
         keepOrSet({ status: "failed", error }, { status: "error", error });
       const commit = (
@@ -184,6 +178,29 @@ export function useTileResult(request: TileRequest) {
         }
         setState({ status: "ready", result });
       };
+
+      const finished = isUpdate ? undefined : finishedResults.get(key);
+      if (finished) {
+        setState({ status: "ready", result: finished });
+        if (!latest.current.request.readCache) return;
+        // Someone else's Update may have cached a newer result since this one
+        // was kept. Swap it in quietly; on any failure keep what's shown.
+        const loaded = await load().catch(() => null);
+        const next = loaded?.primary.data;
+        const shown = finished.exploration;
+        if (
+          run.isCurrent() &&
+          loaded &&
+          next &&
+          next.id !== shown.id &&
+          new Date(next.dateCreated).getTime() >
+            new Date(shown.dateCreated).getTime()
+        ) {
+          commit(loaded.primary, toComparison(loaded.comparison));
+        }
+        return;
+      }
+      keepOrSet(null, { status: "loading" });
 
       let loaded: Loaded;
       try {
