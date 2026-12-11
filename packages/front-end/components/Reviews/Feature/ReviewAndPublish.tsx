@@ -3082,6 +3082,8 @@ export default function ReviewAndPublish({
                     />
                     {canArmWhenApproved ? (
                       <SelectField
+                        // Outside the phone zoom, which would offset a fixed menu.
+                        portalMenu
                         containerClassName="select-dropdown-underline mb-0"
                         value={effectivePublishMode}
                         disabled={savingSchedule}
@@ -3137,6 +3139,8 @@ export default function ReviewAndPublish({
                               setValue={(v) => onScheduleLockToggle(!!v)}
                             />
                             <SelectField
+                              // Outside the phone zoom, which would offset a fixed menu.
+                              portalMenu
                               containerClassName="select-dropdown-underline mb-0"
                               value={scheduleLockScope}
                               disabled={savingSchedule}
