@@ -74,7 +74,6 @@ import {
   validateColumnMappingTargets,
   validateNewUserIdColumnKeys,
   getNextUpdateOccurrence,
-  normalizeJSONFieldsInput,
   validateVirtualColumnProps,
   validateVirtualColumnSql,
 } from "back-end/src/util/factTable";
@@ -1051,45 +1050,43 @@ export const putColumn = async (
     }
   }
 
-  const updatedCol: ColumnInterface = {
-    ...col,
-    ...data,
-    jsonFields: normalizeJSONFieldsInput(data.jsonFields) ?? col.jsonFields,
-  };
+  const wasInlineFilter = col.alwaysInlineFilter;
+  await updateColumn({
+    context,
+    factTable,
+    column: req.params.column,
+    changes: data,
+  });
+  // updateColumn put the saved column on factTable, so the query and the
+  // top values write see the same settings, such as top values turned back on
+  const updatedCol = factTable.columns.find(
+    (c) => c.column === req.params.column,
+  );
 
   // If we're just toggling prompting on, populate values
   if (
-    !col.alwaysInlineFilter &&
-    data.alwaysInlineFilter &&
+    updatedCol &&
+    !wasInlineFilter &&
+    updatedCol.alwaysInlineFilter &&
     canInlineFilterColumn(factTable, updatedCol.column) &&
     updatedCol.datatype === "string" &&
     !updatedCol.disableTopValues
   ) {
+    // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
-    if (!datasource) {
-      throw new Error("Could not find datasource");
-    }
-
-    if (context.permissions.canRunFactQueries(datasource)) {
-      // Query with this request's settings, such as top values turned back on
-      runColumnsTopValueCountsQuery(
-        context,
-        datasource,
-        {
-          ...factTable,
-          columns: factTable.columns.map((c) => (c === col ? updatedCol : c)),
-        },
-        [updatedCol],
-      )
+    if (datasource && context.permissions.canRunFactQueries(datasource)) {
+      runColumnsTopValueCountsQuery(context, datasource, factTable, [
+        updatedCol,
+      ])
         .then(async (countsByColumn) => {
           await updateColumnsTopValues({
             context,
             factTable,
             updates: [
               {
-                column: col.column,
+                column: updatedCol.column,
                 snapshot: {
-                  values: countsByColumn[col.column] || [],
+                  values: countsByColumn[updatedCol.column] || [],
                   refreshedAt: new Date(),
                 },
               },
@@ -1104,13 +1101,6 @@ export const putColumn = async (
         });
     }
   }
-
-  await updateColumn({
-    context,
-    factTable,
-    column: req.params.column,
-    changes: data,
-  });
 
   res.status(200).json({
     status: 200,
