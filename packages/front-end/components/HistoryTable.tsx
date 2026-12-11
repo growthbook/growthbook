@@ -1,4 +1,4 @@
-import { FC, ElementType, useState, useMemo } from "react";
+import { FC, ElementType, useState, useMemo, useRef } from "react";
 import { AuditInterface, EventType } from "shared/types/audit";
 import { Flex } from "@radix-ui/themes";
 import { DiffMethod } from "react-diff-viewer-continued";
@@ -31,6 +31,7 @@ import Table, {
 } from "@/ui/Table";
 import Code from "./SyntaxHighlighting/Code";
 import LoadingOverlay from "./LoadingOverlay";
+import LoadingSpinner from "./LoadingSpinner";
 import EventUser from "./Avatar/EventUser";
 
 function EventDetails({
@@ -229,6 +230,10 @@ const HistoryTable: FC<{
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]); // Stack of cursors for each page
   const [eventFilter, setEventFilter] = useState("");
+  const [walking, setWalking] = useState(false);
+  const [walkError, setWalkError] = useState<string | null>(null);
+  // Only the latest page click or filter change applies its result.
+  const walkId = useRef(0);
   const limit = 50;
 
   const pathFor = (c: string | null) => {
@@ -273,17 +278,30 @@ const HistoryTable: FC<{
   // Pages are cursor-linked, so a page past the next one is reached by
   // walking the cursors in between.
   const goToPage = async (page: number) => {
+    const id = ++walkId.current;
+    setWalkError(null);
+    setWalking(page > cursors.length);
     let stack = cursors.slice(0, page);
     if (page > cursors.length) {
       stack = [...cursors];
       let next = data?.nextCursor ?? null;
-      while (next && stack.length < page) {
-        stack.push(next);
-        if (stack.length === page) break;
-        const res = await apiCall<{ nextCursor?: string | null }>(
-          pathFor(next),
-        );
-        next = res.nextCursor ?? null;
+      try {
+        while (next && stack.length < page) {
+          stack.push(next);
+          if (stack.length === page) break;
+          const res = await apiCall<{ nextCursor?: string | null }>(
+            pathFor(next),
+          );
+          if (id !== walkId.current) return;
+          next = res.nextCursor ?? null;
+        }
+      } catch (e) {
+        if (id === walkId.current) {
+          setWalkError(e instanceof Error ? e.message : String(e));
+        }
+        return;
+      } finally {
+        if (id === walkId.current) setWalking(false);
       }
     }
     setCursors(stack);
@@ -327,6 +345,9 @@ const HistoryTable: FC<{
                 <DropdownMenuItem
                   key={value || "all"}
                   onClick={() => {
+                    walkId.current++;
+                    setWalking(false);
+                    setWalkError(null);
                     setEventFilter(value);
                     setCursor(null);
                     setCursors([null]);
@@ -379,8 +400,14 @@ const HistoryTable: FC<{
           ))}
         </TableBody>
       </Table>
+      {walkError ? (
+        <Callout status="error" mt="3">
+          {walkError}
+        </Callout>
+      ) : null}
       {totalPages > 1 && (
-        <Flex justify="end" mt="3">
+        <Flex justify="end" align="center" gap="3" mt="3">
+          {walking ? <LoadingSpinner /> : null}
           <Pagination
             numItemsTotal={data.total}
             perPage={limit}
