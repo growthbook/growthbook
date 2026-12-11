@@ -8,6 +8,7 @@ import {
   getManagedWarehouseUserIdTypes,
   getManagedWarehouseUserIdTypeSettings,
   isManagedWarehouseAwaitingProvisioning,
+  keepSavedDimensionSettings,
   MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN,
   MANAGED_WAREHOUSE_RESERVED_COLUMN_NAMES,
 } from "shared/util";
@@ -313,11 +314,14 @@ export async function syncManagedWarehouseIdentifiers(
         typedAttributeColumns,
         queries: {
           ...settings.queries,
-          exposure: buildManagedWarehouseExposureQueries(
-            attributeSchema,
-            extraIdentifiers,
-            migratedColumns,
-            builtinIdentifiers,
+          exposure: keepSavedDimensionSettings(
+            settings.queries?.exposure ?? [],
+            buildManagedWarehouseExposureQueries(
+              attributeSchema,
+              extraIdentifiers,
+              migratedColumns,
+              builtinIdentifiers,
+            ),
           ),
         },
       },

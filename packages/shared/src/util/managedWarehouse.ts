@@ -852,6 +852,36 @@ WHERE
   }));
 }
 
+// Rebuilt queries drop what users saved from the Health tab, which is what turns on
+// pre-compute, so carry it over from the stored query with the same id.
+export function keepSavedDimensionSettings(
+  stored: ExposureQuery[],
+  rebuilt: ExposureQuery[],
+): ExposureQuery[] {
+  const storedById = new Map(stored.map((q) => [q.id, q]));
+  return rebuilt.map((query) => {
+    const prev = storedById.get(query.id);
+    if (!prev) return query;
+
+    const generated = new Set(query.dimensions);
+    const kept = prev.dimensions.filter((d) => generated.has(d));
+    const keptSet = new Set(kept);
+
+    return {
+      ...query,
+      dimensions: [...kept, ...query.dimensions.filter((d) => !keptSet.has(d))],
+      ...(prev.dimensionSlicesId !== undefined && {
+        dimensionSlicesId: prev.dimensionSlicesId,
+      }),
+      ...(prev.dimensionMetadata !== undefined && {
+        dimensionMetadata: prev.dimensionMetadata.filter((m) =>
+          generated.has(m.dimension),
+        ),
+      }),
+    };
+  });
+}
+
 export type ManagedWarehouseFactColumn = {
   column: string;
   datatype: FactTableColumnType;
