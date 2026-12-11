@@ -92,19 +92,19 @@ function makeFactTable(
   };
 }
 
+beforeAll(async () => {
+  await connectTestMongo();
+}, 60000);
+
+afterAll(async () => {
+  await disconnectTestMongo();
+});
+
+afterEach(async () => {
+  await mongoose.connection.db!.collection("facttables").deleteMany({});
+});
+
 describe("getAllFactTablesForDefinitions", () => {
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.collection("facttables").deleteMany({});
-  });
-
   it("excludes sql and column jsonFields but keeps other column and filter values", async () => {
     await mongoose.connection
       .db!.collection("facttables")
@@ -144,18 +144,6 @@ describe("getAllFactTablesForDefinitions", () => {
 });
 
 describe("getAllFactTablesForColumnRefresh", () => {
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.collection("facttables").deleteMany({});
-  });
-
   it("returns every non-archived fact table in every organization", async () => {
     await mongoose.connection
       .db!.collection("facttables")
@@ -175,18 +163,6 @@ describe("getAllFactTablesForColumnRefresh", () => {
 });
 
 describe("updateColumn with disableTopValues", () => {
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  afterEach(async () => {
-    await mongoose.connection.db!.collection("facttables").deleteMany({});
-  });
-
   it("saves the setting and deletes the stored top values", async () => {
     const ip = {
       column: "ip",
@@ -225,17 +201,8 @@ describe("updateColumn with disableTopValues", () => {
 });
 
 describe("updateColumnsTopValues with disableTopValues", () => {
-  beforeAll(async () => {
-    await connectTestMongo();
-  }, 60000);
-
-  afterAll(async () => {
-    await disconnectTestMongo();
-  });
-
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await mongoose.connection.db!.collection("facttables").deleteMany({});
   });
 
   it("writes no top values to a column that turned them off after the read", async () => {
