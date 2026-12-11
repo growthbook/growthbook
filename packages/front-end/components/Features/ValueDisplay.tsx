@@ -476,7 +476,15 @@ export function ArchetypeValueDisplay({
         </div>
       )}
       {showDetails ? (
-        <Box mt="2" pt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
+        <Box
+          mt="2"
+          p="2"
+          style={{
+            background: "var(--gray-a2)",
+            boxShadow: "inset 2px 0 0 var(--violet-a6)",
+            borderRadius: "var(--radius-2)",
+          }}
+        >
           {details}
         </Box>
       ) : (
