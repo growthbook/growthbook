@@ -127,3 +127,27 @@ export function isCustomDimensionId(id: string): boolean {
     id.startsWith(COMBO_DIMENSION_PREFIX)
   );
 }
+
+export function isUserScopedDimensionId(id: string): boolean {
+  const parsed = parseDimensionId(id);
+  if (parsed.kind === "user") return true;
+  if (parsed.kind === "combo") {
+    return parsed.constituentIds.every(
+      (constituentId) => parseDimensionId(constituentId).kind === "user",
+    );
+  }
+  return false;
+}
+
+export function isSwitchbackBreakdownDimensionId(id: string): boolean {
+  const isUnitSingleValued = (parsed: ParsedDimensionId): boolean =>
+    parsed.kind === "user" || parsed.kind === "experiment";
+  const parsed = parseDimensionId(id);
+  if (isUnitSingleValued(parsed)) return true;
+  if (parsed.kind === "combo") {
+    return parsed.constituentIds.every((constituentId) =>
+      isUnitSingleValued(parseDimensionId(constituentId)),
+    );
+  }
+  return false;
+}

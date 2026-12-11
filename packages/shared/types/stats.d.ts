@@ -321,6 +321,10 @@ export interface AnalysisSettingsForStatsEngine {
   use_covariate_as_response?: boolean;
   post_stratification_enabled?: boolean;
   is_cluster_experiment?: boolean;
+  is_switchback?: boolean;
+  switchback_burn_in_prop?: number;
+  switchback_burn_out_prop?: number;
+  switchback_period_length_days?: number;
 }
 
 export interface BanditSettingsForStatsEngine {
@@ -353,7 +357,9 @@ export interface MetricSettingsForStatsEngine {
     | "ratio_ra"
     | "mean_ra"
     | "quantile_event"
-    | "quantile_unit";
+    | "quantile_unit"
+    | "switchback_mean"
+    | "switchback_ratio";
   main_metric_type: "count" | "binomial" | "quantile";
   denominator_metric_type?: "count" | "binomial" | "quantile";
   covariate_metric_type?: "count" | "binomial" | "quantile";

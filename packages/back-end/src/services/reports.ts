@@ -15,6 +15,8 @@ import {
   getAllExpandedMetricIdsFromExperiment,
   getAllMetricSettingsForSnapshot,
   getClusterSubUnit,
+  getSwitchbackScheduleHours,
+  isSwitchbackBreakdownDimensionId,
   expandMetricGroups,
   expandDerivedMetricsInMap,
   parseSliceMetricId,
@@ -49,6 +51,7 @@ import {
   ExperimentSnapshotInterface,
   ExperimentSnapshotSettings,
   MetricForSnapshot,
+  SnapshotSwitchbackSettings,
 } from "shared/types/experiment-snapshot";
 import { OrganizationSettings } from "shared/types/organization";
 import { MetricInterface } from "shared/types/metric";
@@ -59,7 +62,11 @@ import {
 } from "shared/types/fact-table";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { DataSourceInterface } from "shared/types/datasource";
-import { accountFeatures, CommercialFeature } from "shared/enterprise";
+import {
+  accountFeatures,
+  CommercialFeature,
+  getSnapshotRegressionAdjustmentEnabled,
+} from "shared/enterprise";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import {
   toPublicDimension,
@@ -78,7 +85,10 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentByTrackingKey,
+  getExperimentById,
+} from "back-end/src/models/ExperimentModel";
 import {
   canReadReport,
   dangerouslyGetReportByIdBypassPermission,
@@ -120,6 +130,25 @@ export function getAnalysisSettingsFromReportArgs(
     numGuardrailMetrics: args.guardrailMetrics.length,
   };
 }
+export function assertLegacyReportNotSwitchback(
+  experiment?: Pick<ExperimentInterface, "isSwitchback"> | null,
+): void {
+  if (experiment?.isSwitchback) {
+    throw new Error(
+      "Switchback experiments aren't supported in legacy reports. " +
+        "Create a new report to analyze a switchback experiment.",
+    );
+  }
+}
+
+export async function assertLegacyReportExperimentNotSwitchback(
+  context: ReqContext | ApiReqContext,
+  trackingKey: string,
+): Promise<void> {
+  const experiment = await getExperimentByTrackingKey(context, trackingKey);
+  assertLegacyReportNotSwitchback(experiment);
+}
+
 export function getSnapshotSettingsFromReportArgs(
   args: LegacyExperimentReportArgs,
   metricMap: Map<string, ExperimentMetricInterface>,
@@ -155,6 +184,8 @@ export function getSnapshotSettingsFromReportArgs(
     });
   }
 
+  assertLegacyReportNotSwitchback(experiment);
+
   const snapshotSettings: ExperimentSnapshotSettings = {
     metricSettings: getAllExpandedMetricIdsFromExperiment({
       exp: expandedArgs,
@@ -168,14 +199,7 @@ export function getSnapshotSettingsFromReportArgs(
           settingsForSnapshotMetrics: args.settingsForSnapshotMetrics,
           metricOverrides: args.metricOverrides,
           decisionFrameworkSettings: args.decisionFrameworkSettings,
-          ...(experiment?.type === "multi-armed-bandit"
-            ? {
-                banditConversionWindowValue:
-                  experiment.banditConversionWindowValue ?? undefined,
-                banditConversionWindowUnit:
-                  experiment.banditConversionWindowUnit ?? undefined,
-              }
-            : {}),
+          forcedWindowSettings: getForcedWindowSettings(experiment),
         }),
       )
       .filter(isDefined),
@@ -228,17 +252,10 @@ function generateWindowSettings(
   metric: ExperimentMetricInterface,
   overrides?: MetricOverride,
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit },
-  banditConversionWindowValue?: number,
-  banditConversionWindowUnit?: "hours" | "days",
+  forcedWindowSettings?: MetricWindowSettings,
 ): MetricWindowSettings {
-  if (banditConversionWindowValue && banditConversionWindowUnit) {
-    return {
-      type: "conversion",
-      delayValue: 0,
-      delayUnit: "hours",
-      windowValue: banditConversionWindowValue,
-      windowUnit: banditConversionWindowUnit,
-    };
+  if (forcedWindowSettings) {
+    return forcedWindowSettings;
   }
   if (phaseLookbackWindow) {
     // Convert metric window value to hours if it's a lookback window. Ignore if it's a conversion window.
@@ -310,6 +327,88 @@ function generateWindowSettings(
   };
 }
 
+export function getForcedWindowSettings(
+  experiment?: Pick<
+    ExperimentInterface,
+    | "type"
+    | "banditConversionWindowValue"
+    | "banditConversionWindowUnit"
+    | "isSwitchback"
+  > | null,
+): MetricWindowSettings | undefined {
+  if (!experiment) return undefined;
+
+  if (experiment.isSwitchback) {
+    return {
+      type: "",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: 0,
+      windowUnit: "hours",
+    };
+  }
+
+  if (
+    experiment.type === "multi-armed-bandit" &&
+    experiment.banditConversionWindowValue &&
+    experiment.banditConversionWindowUnit
+  ) {
+    return {
+      type: "conversion",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: experiment.banditConversionWindowValue,
+      windowUnit: experiment.banditConversionWindowUnit,
+    };
+  }
+
+  return undefined;
+}
+
+export function getReportSwitchbackSettings({
+  experiment,
+  clusterSubUnitIdentifier,
+  dimensions,
+  periodAnchorDate,
+}: {
+  experiment?: ExperimentInterface | null;
+  clusterSubUnitIdentifier?: string;
+  dimensions: string[];
+  // The phase start the switch schedule is anchored to. Period bucketing keys
+  // on this, not the snapshot's startDate, which a report can override to an
+  // off-boundary instant.
+  periodAnchorDate?: Date;
+}): SnapshotSwitchbackSettings | undefined {
+  if (!experiment?.isSwitchback) return undefined;
+
+  for (const dimension of dimensions) {
+    const isUserRandomized = !clusterSubUnitIdentifier;
+    if (!isUserRandomized) {
+      throw new Error(
+        "Cluster/region switchback experiments don't support dimension breakdowns yet.",
+      );
+    }
+    if (!isSwitchbackBreakdownDimensionId(dimension)) {
+      throw new Error(
+        "Switchback experiments support only unit-level dimension breakdowns " +
+          "(user or exposure-query dimensions). Date, metric-date, and " +
+          "activation dimensions, which split a unit across values, aren't allowed.",
+      );
+    }
+  }
+
+  const switchbackSchedule = getSwitchbackScheduleHours(experiment);
+  if (!switchbackSchedule) return undefined;
+
+  return {
+    periodHours: switchbackSchedule.periodHours,
+    burnInHours: switchbackSchedule.burnInHours,
+    burnOutHours: switchbackSchedule.burnOutHours,
+    randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+    periodAnchorDate,
+  };
+}
+
 export function getMetricForSnapshot({
   id,
   metricMap,
@@ -317,8 +416,7 @@ export function getMetricForSnapshot({
   metricOverrides,
   decisionFrameworkSettings,
   phaseLookbackWindow,
-  banditConversionWindowValue,
-  banditConversionWindowUnit,
+  forcedWindowSettings,
 }: {
   id: string | null | undefined;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -326,8 +424,7 @@ export function getMetricForSnapshot({
   metricOverrides?: MetricOverride[];
   decisionFrameworkSettings: ExperimentDecisionFrameworkSettings;
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit };
-  banditConversionWindowValue?: number;
-  banditConversionWindowUnit?: "hours" | "days";
+  forcedWindowSettings?: MetricWindowSettings;
 }): MetricForSnapshot | null {
   if (!id) return null;
   const metric = metricMap.get(id);
@@ -361,8 +458,7 @@ export function getMetricForSnapshot({
         metric,
         overrides,
         phaseLookbackWindow,
-        banditConversionWindowValue,
-        banditConversionWindowUnit,
+        forcedWindowSettings,
       ),
       properPrior: metricSnapshotSettings?.properPrior ?? false,
       properPriorMean: metricSnapshotSettings?.properPriorMean ?? 0,
@@ -664,6 +760,18 @@ export function getReportSnapshotSettings({
     }
   }
 
+  const phase = report.experimentMetadata.phases?.[phaseIndex];
+
+  const switchbackSettings = getReportSwitchbackSettings({
+    experiment,
+    clusterSubUnitIdentifier,
+    dimensions: analysisSettings.dimensions,
+    // Anchor period bucketing to the phase start, never the report's custom
+    // startDate, so a report whose start date falls off a period boundary still
+    // lines its periods up with the real arm switches.
+    periodAnchorDate: phase?.dateStarted,
+  });
+
   // Re-check metric eligibility as the snapshot is built (not just at save
   // time). Memoized so filtering and clusterLevelMetricIds share a single pass.
   const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
@@ -672,6 +780,7 @@ export function getReportSnapshotSettings({
     datasource,
     exposureQueryIdentifierType,
     clusterSubUnitIdentifier,
+    isSwitchback: !!switchbackSettings,
   });
 
   // expand metric groups and scrub metrics that can't be analyzed
@@ -733,14 +842,7 @@ export function getReportSnapshotSettings({
         metricOverrides: report.experimentAnalysisSettings.metricOverrides,
         decisionFrameworkSettings:
           report.experimentAnalysisSettings.decisionFrameworkSettings,
-        ...(experiment?.type === "multi-armed-bandit"
-          ? {
-              banditConversionWindowValue:
-                experiment.banditConversionWindowValue ?? undefined,
-              banditConversionWindowUnit:
-                experiment.banditConversionWindowUnit ?? undefined,
-            }
-          : {}),
+        forcedWindowSettings: getForcedWindowSettings(experiment),
         phaseLookbackWindow,
       }),
     )
@@ -752,7 +854,6 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
-  const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -777,7 +878,10 @@ export function getReportSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled: !!analysisSettings.regressionAdjusted,
+    regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+      isSwitchback: !!switchbackSettings,
+      regressionAdjustmentEnabled: !!analysisSettings.regressionAdjusted,
+    }),
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: report.experimentAnalysisSettings.exposureQueryId,
     exposureQueryIdentifierType,
@@ -790,6 +894,7 @@ export function getReportSnapshotSettings({
       weight: phase?.variationWeights?.[i] || 0,
     })),
     coverage: phase?.coverage ?? 1,
+    switchbackSettings,
   };
 }
 

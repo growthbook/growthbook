@@ -20,11 +20,13 @@ import { addHours } from "back-end/src/integrations/sql/primitives/add-hours";
 import { getBanditCaseWhen } from "back-end/src/integrations/sql/clauses/bandit-case-when";
 import { getBanditDates } from "back-end/src/integrations/sql/clauses/bandit-variation-period-weights";
 import { getBanditStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/bandit-statistics-fact-metric-cte";
+import { getSwitchbackStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/switchback-statistics-fact-metric-cte";
 import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-rollup-cte";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
+import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
 import { resolveClusterMetricGrain } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
@@ -153,6 +155,20 @@ export function getExperimentFactMetricsQuery(
     !!settings.banditSettings?.periodWeighting &&
     (settings.banditSettings?.targetingAttributeColumns?.length ?? 0) > 0;
   const useBanditPeriods = !!banditDates?.length || cbPeriodWeighting;
+
+  const switchbackSettings = settings.switchbackSettings;
+  const useSwitchbackPeriods = !!switchbackSettings;
+  const {
+    periodIndexExpr: switchbackPeriodIndexExpr,
+    activeWindowClause: switchbackActiveWindowClause,
+  } = getSwitchbackPeriodClauses(dialect, {
+    analysisStartDate: settings.startDate,
+    scheduleAnchorDate: switchbackSettings?.periodAnchorDate,
+    periodHours: switchbackSettings?.periodHours ?? 0,
+    burnInHours: switchbackSettings?.burnInHours ?? 0,
+    burnOutHours: switchbackSettings?.burnOutHours ?? 0,
+  });
+
   const hasFunnelMetrics = metricsWithIndices.some((m) =>
     isFactFunnelMetric(m.metric),
   );
@@ -160,6 +176,11 @@ export function getExperimentFactMetricsQuery(
   // combination, this is the backstop.
   if (hasFunnelMetrics && useBanditPeriods) {
     throw new Error("Funnel metrics are not supported in Bandit experiments");
+  }
+  if (hasFunnelMetrics && useSwitchbackPeriods) {
+    throw new Error(
+      "Funnel metrics are not supported in Switchback experiments",
+    );
   }
   // Funnel steps can only be windowed against each other once every candidate
   // timestamp sits on one row, so multi-table sources are flattened into
@@ -180,7 +201,10 @@ export function getExperimentFactMetricsQuery(
     ),
   );
 
-  const useClusterRollup = clusterIdColumn !== null;
+  const useClusterRollup = clusterIdColumn !== null && !useSwitchbackPeriods;
+
+  const includeClusterSubCount =
+    isClusterLevelQuery && useSwitchbackPeriods && !!clusterSubUnit;
 
   // TODO(sql): Separate metric start by fact table
   const raMetricSettings = metricData
@@ -292,6 +316,8 @@ export function getExperimentFactMetricsQuery(
     // Must list every column of the cluster collapse (__clusterUnits) below
     carriedColumns: [
       baseIdType,
+      ...(useSwitchbackPeriods ? ["period_index"] : []),
+      ...(includeClusterSubCount ? ["sub_count"] : []),
       ...subUnitDimensionCols.map((c) => c.alias),
       "variation",
       "timestamp",
@@ -334,16 +360,19 @@ export function getExperimentFactMetricsQuery(
   const clusterConsistencyKey = clusterSubUnit
     ? (clusterIdColumn ?? baseIdType)
     : null;
-  if (clusterConsistencyKey) {
-    distinctUsersWhere.push(
-      getConsistentClusterCondition({
+  const clusterConsistencyJoin = clusterConsistencyKey
+    ? getConsistentClusterJoin({
         sourceTable: factMetricsUnitsSource,
         clusterIdColumn: clusterConsistencyKey,
-      }),
-    );
+        tableAlias: "u",
+        partitionColumns: useSwitchbackPeriods ? ["period_index"] : [],
+      })
+    : "";
+  if (clusterConsistencyKey) {
     distinctUsersWhere.push(
       getSingleClusterPerUnitCondition({
         clusterIdColumn: clusterConsistencyKey,
+        tableAlias: "u",
       }),
     );
   }
@@ -629,8 +658,10 @@ export function getExperimentFactMetricsQuery(
       SELECT
         ${baseIdType}
         ${clusterIdColumn ? `, ${clusterIdColumn}` : ""}
+        ${includeClusterSubCount ? `, ${clusterSubUnit}` : ""}
         ${subUnitDimensionCols.map((c) => `, ${c.value} AS ${c.alias}`).join("")}
         , variation
+        ${useSwitchbackPeriods ? ", period_index" : ""}
         , ${timestampColumn} AS timestamp
         ${clusterDimensions.length ? ", first_exposure_timestamp" : ""}
         , ${dialect.dateTrunc("first_exposure_timestamp", "day")} AS first_exposure_date
@@ -660,7 +691,8 @@ export function getExperimentFactMetricsQuery(
         params.unitsSource === "exposureTable"
           ? `${params.unitsTableFullName}`
           : "__experimentUnits"
-      }
+      }${clusterConsistencyKey ? " u" : ""}
+      ${clusterConsistencyJoin}
       ${
         distinctUsersWhere.length
           ? `WHERE ${distinctUsersWhere.join(" AND ")}`
@@ -672,6 +704,7 @@ export function getExperimentFactMetricsQuery(
         ? `, ${clusterDimensions.length || clusterComboCol ? "__clusterUnits" : "__distinctUsers"} AS (
       SELECT
         ${baseIdType}
+        ${useSwitchbackPeriods ? ", period_index" : ""}
         ${subUnitDimensionCols
           .map(
             (c) =>
@@ -687,6 +720,11 @@ export function getExperimentFactMetricsQuery(
           "'__multiple__'",
           "MAX(variation)",
         )} AS variation
+        ${
+          includeClusterSubCount
+            ? `, COUNT(DISTINCT ${clusterSubUnit}) AS sub_count`
+            : ""
+        }
         , MIN(timestamp) AS timestamp
         , MIN(first_exposure_date) AS first_exposure_date
         ${banditDates?.length ? ", MIN(bandit_period) AS bandit_period" : ""}
@@ -704,7 +742,7 @@ export function getExperimentFactMetricsQuery(
         }
       FROM __clusterSubUnitRows
       GROUP BY
-        ${baseIdType}
+        ${baseIdType}${useSwitchbackPeriods ? `\n        , period_index` : ""}
     )
     ${clusterDimensions
       .map(
@@ -783,6 +821,14 @@ export function getExperimentFactMetricsQuery(
               .map((c) => `, umj.${c.alias} AS ${c.alias}`)
               .join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
+            ${useSwitchbackPeriods ? `, umj.period_index` : ""}
+            ${
+              // sub_count is constant per (region, period) cell, so MAX just
+              // reads it through the per-cell GROUP BY.
+              includeClusterSubCount && f.index === 0
+                ? `, MAX(umj.sub_count) AS sub_count`
+                : ""
+            }
             , umj.${baseIdType}
             ${
               clusterIdColumn && f.index === 0
@@ -817,6 +863,7 @@ export function getExperimentFactMetricsQuery(
             umj.variation
             ${dimensionCols.map((c) => `, umj.${c.alias}`).join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
+            ${useSwitchbackPeriods ? `, umj.period_index` : ""}
             , umj.${baseIdType}
             ${
               clusterIdColumn && f.index === 0 ? `, umj.${clusterIdColumn}` : ""
@@ -936,6 +983,12 @@ export function getExperimentFactMetricsQuery(
           }
           ${dimensionCols.map((c) => `, d.${c.alias} AS ${c.alias}`).join("")}
           ${useBanditPeriods ? `, d.bandit_period AS bandit_period` : ""}
+          ${useSwitchbackPeriods ? `, d.period_index AS period_index` : ""}
+          ${
+            includeClusterSubCount && f.index === 0
+              ? `, d.sub_count AS sub_count`
+              : ""
+          }
           , d.${baseIdType} AS ${baseIdType}
           ${
             clusterIdColumn && f.index === 0
@@ -947,31 +1000,39 @@ export function getExperimentFactMetricsQuery(
               (data) =>
                 `${
                   data.numeratorSourceIndex === f.index && hasValueColumn(data)
-                    ? `, ${addCaseWhenTimeFilter(dialect, {
-                        col: `m.${data.alias}_value`,
-                        metric: data.metric,
-                        overrideConversionWindows:
-                          data.overrideConversionWindows,
-                        endDate: settings.endDate,
-                        metricQuantileSettings: data.quantileMetric
-                          ? data.metricQuantileSettings
-                          : undefined,
-                        metricTimestampColExpr: "m.timestamp",
-                        exposureTimestampColExpr: "d.timestamp",
-                      })} as ${data.alias}_value`
+                    ? `, ${
+                        useSwitchbackPeriods
+                          ? `m.${data.alias}_value`
+                          : addCaseWhenTimeFilter(dialect, {
+                              col: `m.${data.alias}_value`,
+                              metric: data.metric,
+                              overrideConversionWindows:
+                                data.overrideConversionWindows,
+                              endDate: settings.endDate,
+                              metricQuantileSettings: data.quantileMetric
+                                ? data.metricQuantileSettings
+                                : undefined,
+                              metricTimestampColExpr: "m.timestamp",
+                              exposureTimestampColExpr: "d.timestamp",
+                            })
+                      } as ${data.alias}_value`
                     : ""
                 }
                 ${
                   data.ratioMetric && data.denominatorSourceIndex === f.index
-                    ? `, ${addCaseWhenTimeFilter(dialect, {
-                        col: `m.${data.alias}_denominator`,
-                        metric: data.metric,
-                        overrideConversionWindows:
-                          data.overrideConversionWindows,
-                        endDate: settings.endDate,
-                        metricTimestampColExpr: "m.timestamp",
-                        exposureTimestampColExpr: "d.timestamp",
-                      })} as ${data.alias}_denominator`
+                    ? `, ${
+                        useSwitchbackPeriods
+                          ? `m.${data.alias}_denominator`
+                          : addCaseWhenTimeFilter(dialect, {
+                              col: `m.${data.alias}_denominator`,
+                              metric: data.metric,
+                              overrideConversionWindows:
+                                data.overrideConversionWindows,
+                              endDate: settings.endDate,
+                              metricTimestampColExpr: "m.timestamp",
+                              exposureTimestampColExpr: "d.timestamp",
+                            })
+                      } as ${data.alias}_denominator`
                     : ""
                 }
                 ${
@@ -1026,6 +1087,9 @@ export function getExperimentFactMetricsQuery(
                 ${compoundComponentsForSource(data, f.index)
                   .map((k) => {
                     const col = compoundComponentColumn(data.alias, k);
+                    if (useSwitchbackPeriods) {
+                      return `, m.${col} as ${col}`;
+                    }
                     return `, ${addCaseWhenTimeFilter(dialect, {
                       col: `m.${col}`,
                       metric: data.metric,
@@ -1083,6 +1147,14 @@ export function getExperimentFactMetricsQuery(
           __distinctUsers d
         LEFT JOIN __factTable${suffix} m ON (
           m.${baseIdType} = d.${baseIdType}
+          ${
+            useSwitchbackPeriods
+              ? `AND ${switchbackPeriodIndexExpr(
+                  "m.timestamp",
+                )} = d.period_index
+          AND ${switchbackActiveWindowClause("m.timestamp")}`
+              : ""
+          }
         )
       )${downstreamCtes}
     ${
@@ -1125,9 +1197,7 @@ export function getExperimentFactMetricsQuery(
         : ""
     }
     ${
-      // Cluster experiment: roll the per-sub-unit aggregate up to one row per
-      // cluster, applying per-sub-unit capping and summing to the cluster.
-      clusterIdColumn
+      clusterIdColumn && !useSwitchbackPeriods
         ? `, ${clusterRollupTable} AS (
           ${getClusterRollupCTE({
             dimensionCols,
@@ -1143,16 +1213,28 @@ export function getExperimentFactMetricsQuery(
         : ""
     }
     ${
-      useBanditPeriods
-        ? getBanditStatisticsFactMetricCTE(dialect, {
+      useSwitchbackPeriods
+        ? getSwitchbackStatisticsFactMetricCTE(dialect, {
             baseIdType,
             metricData,
             dimensionCols,
             factTablesWithIndices,
-            regressionAdjustedTableIndices,
             percentileTableIndices,
+            controlVariationId: settings.variations[0]?.id ?? "0",
+            treatmentVariationId: settings.variations[1]?.id ?? "1",
+            scoreClusterColumn: clusterIdColumn,
+            includeSubCount: includeClusterSubCount,
           })
-        : `
+        : useBanditPeriods
+          ? getBanditStatisticsFactMetricCTE(dialect, {
+              baseIdType,
+              metricData,
+              dimensionCols,
+              factTablesWithIndices,
+              regressionAdjustedTableIndices,
+              percentileTableIndices,
+            })
+          : `
     -- One row per variation/dimension with aggregations
     ${getExperimentFactMetricStatisticsCTE(dialect, {
       dimensionCols,

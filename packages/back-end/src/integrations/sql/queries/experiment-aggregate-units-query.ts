@@ -8,7 +8,7 @@ import { MAX_ROWS_UNIT_AGGREGATE_QUERY } from "back-end/src/services/experimentQ
 
 import { getBanditCaseWhen } from "back-end/src/integrations/sql/clauses/bandit-case-when";
 import {
-  getConsistentClusterCondition,
+  getConsistentClusterJoin,
   getSingleClusterPerUnitCondition,
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import {
@@ -40,6 +40,11 @@ export function getExperimentAggregateUnitsQuery(
 
   const isClusterExperiment = !!unitsSettings.isClusterExperiment;
   const clusterGrain = !!params.clusterGrain && isClusterExperiment;
+
+  const useSwitchbackPeriods = !!unitsSettings.switchbackSettings;
+  const clusterConsistencyPartitionColumns = useSwitchbackPeriods
+    ? ["period_index"]
+    : [];
 
   const banditDates = getBanditDates(settings.banditSettings);
   const variationPeriodWeights = getBanditVariationPeriodWeights(
@@ -76,14 +81,19 @@ export function getExperimentAggregateUnitsQuery(
     ? `${params.unitsTableFullName}`
     : "__experimentUnits";
 
+  const clusterConsistencyJoin = isClusterExperiment
+    ? getConsistentClusterJoin({
+        sourceTable: unitsSourceName,
+        clusterIdColumn: baseIdType,
+        tableAlias: "u",
+        partitionColumns: clusterConsistencyPartitionColumns,
+      })
+    : "";
   const clusterConsistencyWhere = isClusterExperiment
-    ? `WHERE ${[
-        getSingleClusterPerUnitCondition({ clusterIdColumn: baseIdType }),
-        getConsistentClusterCondition({
-          sourceTable: unitsSourceName,
-          clusterIdColumn: baseIdType,
-        }),
-      ].join(" AND ")}`
+    ? `WHERE ${getSingleClusterPerUnitCondition({
+        clusterIdColumn: baseIdType,
+        tableAlias: "u",
+      })}`
     : "";
 
   return format(
@@ -117,9 +127,10 @@ export function getExperimentAggregateUnitsQuery(
               ? `, MIN(first_activation_timestamp) AS first_activation_timestamp`
               : ""
           }
-        FROM ${unitsSourceName}
+        FROM ${unitsSourceName} u
+        ${clusterConsistencyJoin}
         ${clusterConsistencyWhere}
-        GROUP BY ${baseIdType}
+        GROUP BY ${baseIdType}${useSwitchbackPeriods ? ", period_index" : ""}
       ),`
           : ""
       }
@@ -150,7 +161,14 @@ export function getExperimentAggregateUnitsQuery(
                 )} AS dim_activated`
               : ""
           }
-        FROM ${clusterGrain ? "__clusterCollapsedUnits" : unitsSourceName}
+        FROM ${
+          clusterGrain
+            ? "__clusterCollapsedUnits"
+            : isClusterExperiment
+              ? `${unitsSourceName} u`
+              : unitsSourceName
+        }
+        ${clusterGrain ? "" : clusterConsistencyJoin}
         ${clusterGrain ? "" : clusterConsistencyWhere}
       )
       , __unitsByDimension AS (

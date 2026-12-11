@@ -69,7 +69,7 @@ import {
   StringMatchFn,
   TemplateVariables,
 } from "shared/types/sql";
-import { stringToBoolean } from "../util";
+import { scheduleValueToHours, stringToBoolean } from "../util";
 import { DEFAULT_IDENTIFIER_QUOTE, replaceSqlIdentifiers } from "../sql";
 import {
   getCappingTailState,
@@ -1395,6 +1395,71 @@ export function getClusterExperimentMetricEligibility(
     };
   }
   return { allowed: true, level };
+}
+
+type SwitchbackMetricEligibility =
+  | { allowed: true }
+  | { allowed: false; reason: string };
+
+export function getSwitchbackMetricEligibility(
+  metric: ExperimentMetricDefinition,
+): SwitchbackMetricEligibility {
+  //currently cluster and switchback experiments support the same metrics.
+  const eligibility = getClusterExperimentMetricEligibility(metric, {
+    clusterSubUnitIdentifier: undefined,
+    getFactTable: () => undefined,
+  });
+  if (!eligibility.allowed) {
+    return {
+      allowed: false,
+      reason:
+        "Switchback experiments support only non-quantile Fact Metrics of type proportion, retention, mean, compound, or ratio.",
+    };
+  }
+  return { allowed: true };
+}
+
+export type SwitchbackScheduleHours = {
+  periodHours: number;
+  burnInHours: number;
+  burnOutHours: number;
+  /** period minus burn-in and burn-out; always > 0 when non-null. */
+  activePeriodHours: number;
+};
+
+export function getSwitchbackScheduleHours(settings: {
+  switchbackScheduleValue?: number;
+  switchbackScheduleUnit?: "hours" | "days";
+  switchbackBurnInValue?: number;
+  switchbackBurnInUnit?: "hours" | "days";
+  switchbackBurnOutValue?: number;
+  switchbackBurnOutUnit?: "hours" | "days";
+}): SwitchbackScheduleHours | null {
+  const periodHours = scheduleValueToHours(
+    settings.switchbackScheduleValue ?? 0,
+    settings.switchbackScheduleUnit ?? "hours",
+  );
+  if (!(periodHours > 0)) return null;
+
+  const burnInHours = scheduleValueToHours(
+    settings.switchbackBurnInValue ?? 0,
+    settings.switchbackBurnInUnit ?? "hours",
+  );
+  const burnOutHours = scheduleValueToHours(
+    settings.switchbackBurnOutValue ?? 0,
+    settings.switchbackBurnOutUnit ?? "hours",
+  );
+  const activePeriodHours = Math.max(
+    0,
+    periodHours - burnInHours - burnOutHours,
+  );
+
+  return {
+    periodHours,
+    burnInHours,
+    burnOutHours,
+    activePeriodHours,
+  };
 }
 
 /**

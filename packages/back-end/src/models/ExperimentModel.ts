@@ -173,6 +173,7 @@ const experimentSchema = new mongoose.Schema({
   exposureQueryId: String,
   exposureQueryIdentifierType: String,
   isClusterExperiment: Boolean,
+  isSwitchback: Boolean,
   clusterSubUnitIdentifier: String,
   hashAttribute: String,
   fallbackAttribute: String,
@@ -410,6 +411,12 @@ const experimentSchema = new mongoose.Schema({
   banditBurnInUnit: String,
   banditConversionWindowValue: Number,
   banditConversionWindowUnit: String,
+  switchbackScheduleValue: Number,
+  switchbackScheduleUnit: String,
+  switchbackBurnInValue: Number,
+  switchbackBurnInUnit: String,
+  switchbackBurnOutValue: Number,
+  switchbackBurnOutUnit: String,
   customFields: {},
   templateId: String,
   shareLevel: String,
@@ -1018,10 +1025,10 @@ export async function createExperiment({
     // If this is a sample experiment, we'll override the id with data.id
     ...data,
     uid: uuidv4().replace(/-/g, ""),
-    // A new experiment starts from the org's CUPED setting.
-    regressionAdjustmentEnabled:
-      data.regressionAdjustmentEnabled ??
-      !!context.org.settings?.regressionAdjustmentEnabled,
+    regressionAdjustmentEnabled: data.isSwitchback
+      ? false
+      : (data.regressionAdjustmentEnabled ??
+        !!context.org.settings?.regressionAdjustmentEnabled),
     // set the default phase seed to uuid
     phases: data.phases
       ? data.phases.map(({ ...phase }) => {
@@ -1131,6 +1138,15 @@ export async function assertAutoExperimentsCanStart(
   }
 }
 
+const SWITCHBACK_SCHEDULE_FIELDS = [
+  "switchbackScheduleValue",
+  "switchbackScheduleUnit",
+  "switchbackBurnInValue",
+  "switchbackBurnInUnit",
+  "switchbackBurnOutValue",
+  "switchbackBurnOutUnit",
+] as const satisfies readonly (keyof ExperimentInterface)[];
+
 export async function updateExperiment({
   context,
   experiment,
@@ -1170,6 +1186,48 @@ export async function updateExperiment({
       : {}),
     dateUpdated: new Date(),
   };
+
+  const resultIsSwitchback =
+    "isSwitchback" in allChanges
+      ? !!allChanges.isSwitchback
+      : !!experiment.isSwitchback;
+
+  if (
+    "isSwitchback" in allChanges &&
+    resultIsSwitchback !== !!experiment.isSwitchback &&
+    experiment.status !== "draft"
+  ) {
+    throw new Error(
+      "Cannot change the switchback setting after an experiment has started. " +
+        "Create a new experiment to run a switchback.",
+    );
+  }
+
+  if (resultIsSwitchback && experiment.status !== "draft") {
+    const changedScheduleField = SWITCHBACK_SCHEDULE_FIELDS.find(
+      (field) =>
+        field in allChanges &&
+        (allChanges[field] ?? null) !== (experiment[field] ?? null),
+    );
+    if (changedScheduleField) {
+      throw new Error(
+        "Cannot change switchback schedule settings after an experiment has " +
+          "started. Create a new experiment to run a switchback with different " +
+          "settings.",
+      );
+    }
+  }
+
+  if (resultIsSwitchback) {
+    const resultRegressionAdjustmentEnabled =
+      "regressionAdjustmentEnabled" in allChanges
+        ? allChanges.regressionAdjustmentEnabled
+        : experiment.regressionAdjustmentEnabled;
+    if (resultRegressionAdjustmentEnabled) {
+      allChanges.regressionAdjustmentEnabled = false;
+    }
+  }
+
   if (allChanges.name === "")
     throw new Error("Cannot set empty name for experiment!");
   if (allChanges.trackingKey) {

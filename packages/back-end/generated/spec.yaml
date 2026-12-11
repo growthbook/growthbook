@@ -16307,6 +16307,16 @@ paths:
                     cluster (e.g. user_id). Required when isClusterExperiment is
                     true; must be declared by the assignment query and differ
                     from its cluster identifier type.
+                isSwitchback:
+                  type: boolean
+                  description: >-
+                    Run as a switchback experiment: assignment switches between
+                    two variations on a fixed time period. Requires exactly 2
+                    equal-weight variations and cannot be combined with Bandit
+                    or Holdout types. Configure the period/burn-in/burn-out with
+                    the switchback* fields. Switchbacks don't use conversion
+                    windows (attribution is bounded by the period and
+                    burn-in/burn-out).
                 trackingKey:
                   type: string
                   description: >-
@@ -16735,6 +16745,34 @@ paths:
                   enum:
                     - days
                     - hours
+                switchbackScheduleValue:
+                  type: number
+                  description: Switchback period length. Used with switchbackScheduleUnit.
+                switchbackScheduleUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnInValue:
+                  type: number
+                  description: >-
+                    Duration at the start of each period to discard (carryover).
+                    Must be <= 25% of the period.
+                switchbackBurnInUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnOutValue:
+                  type: number
+                  description: >-
+                    Duration at the end of each period to discard. Must be <=
+                    25% of the period.
+                switchbackBurnOutUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
                 postStratificationEnabled:
                   anyOf:
                     - type: boolean
@@ -17112,6 +17150,16 @@ paths:
                     cluster (e.g. user_id). Required when isClusterExperiment is
                     true; must be declared by the assignment query and differ
                     from its cluster identifier type.
+                isSwitchback:
+                  type: boolean
+                  description: >-
+                    Run as a switchback experiment: assignment switches between
+                    the two variations on a fixed time period. Requires exactly
+                    2 equal-weight variations and cannot be combined with Bandit
+                    or Holdout types. Configure the period/burn-in/burn-out with
+                    the switchback* fields. Switchbacks don't use conversion
+                    windows (attribution is bounded by the period and
+                    burn-in/burn-out).
                 trackingKey:
                   type: string
                   description: >-
@@ -17564,6 +17612,35 @@ paths:
                 banditConversionWindowValue:
                   type: number
                 banditConversionWindowUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackScheduleValue:
+                  type: number
+                  description: Switchback period length. Used with switchbackScheduleUnit.
+                switchbackScheduleUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnInValue:
+                  type: number
+                  description: >-
+                    Duration at the start of each period to ignore in the
+                    analysis (i.e., the carryover). Must be <= 25% of the
+                    period.
+                switchbackBurnInUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnOutValue:
+                  type: number
+                  description: >-
+                    Duration at the end of each period to ignore in the analysis
+                    (i.e., the carryover). Must be <= 25% of the period.
+                switchbackBurnOutUnit:
                   type: string
                   enum:
                     - days
@@ -76760,6 +76837,44 @@ components:
             Whether this is a cluster-randomized experiment (randomized on the
             assignment query's identifier type, analyzed on
             clusterSubUnitIdentifier).
+        isSwitchback:
+          type: boolean
+          description: >-
+            Whether this is a switchback experiment (the assignment switches
+            between variations on a fixed time period.
+        switchbackScheduleValue:
+          type: number
+          description: >-
+            For switchback experiments, the switchback period length. Used with
+            switchbackScheduleUnit.
+        switchbackScheduleUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackScheduleValue.
+        switchbackBurnInValue:
+          type: number
+          description: >-
+            For switchback experiments, the burn-in duration discarded at the
+            start of each period. Used with switchbackBurnInUnit.
+        switchbackBurnInUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackBurnInValue.
+        switchbackBurnOutValue:
+          type: number
+          description: >-
+            For switchback experiments, the burn-out duration discarded at the
+            end of each period. Used with switchbackBurnOutUnit.
+        switchbackBurnOutUnit:
+          type: string
+          enum:
+            - hours
+            - days
+          description: For switchback experiments, the unit for switchbackBurnOutValue.
         clusterSubUnitIdentifier:
           type: string
           description: >-

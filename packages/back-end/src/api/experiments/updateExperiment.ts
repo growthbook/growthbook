@@ -10,8 +10,10 @@ import {
 } from "shared/util";
 import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
+  SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
   ExperimentInterfaceExcludingHoldouts,
   isUnsupportedClusterBanditCombination,
+  isUnsupportedSwitchbackCombination,
   updateExperimentValidator,
   postExperimentArchiveValidator,
 } from "shared/validators";
@@ -28,6 +30,7 @@ import {
   assertCanPublishPendingFeatureDrafts,
   assertCanRunExperimentChanges,
   assertValidClusterExperimentConfig,
+  assertValidSwitchbackExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
   normalizeStatusUpdateScheduleChanges,
@@ -137,6 +140,7 @@ export const updateExperiment = createApiRequestHandler(
     defaultDashboardId: payload.defaultDashboardId,
     isClusterExperiment:
       payload.isClusterExperiment && !experiment.isClusterExperiment,
+    isSwitchback: payload.isSwitchback && !experiment.isSwitchback,
   });
 
   // validate datasource only if updating
@@ -209,6 +213,15 @@ export const updateExperiment = createApiRequestHandler(
     })
   ) {
     throw new Error(CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE);
+  }
+  const effectiveIsSwitchback = payload.isSwitchback ?? experiment.isSwitchback;
+  if (
+    isUnsupportedSwitchbackCombination({
+      type: effectiveType,
+      isSwitchback: effectiveIsSwitchback,
+    })
+  ) {
+    throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
   }
   if (
     req.body.trackingKey !== undefined &&
@@ -381,6 +394,60 @@ export const updateExperiment = createApiRequestHandler(
       exposureQueryId: experiment.exposureQueryId,
       exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier,
+      goalMetrics: experiment.goalMetrics,
+      secondaryMetrics: experiment.secondaryMetrics,
+      guardrailMetrics: experiment.guardrailMetrics,
+      activationMetric: experiment.activationMetric,
+    },
+    metricMap: map,
+    metricGroups,
+  });
+
+  await assertValidSwitchbackExperimentConfig({
+    context: req.context,
+    isSwitchback: effectiveIsSwitchback,
+    variationCount: (payload.variations ?? experiment.variations).length,
+    phases: payload.phases ?? experiment.phases,
+    schedule: {
+      switchbackScheduleValue:
+        payload.switchbackScheduleValue ?? experiment.switchbackScheduleValue,
+      switchbackScheduleUnit:
+        payload.switchbackScheduleUnit ?? experiment.switchbackScheduleUnit,
+      switchbackBurnInValue:
+        payload.switchbackBurnInValue ?? experiment.switchbackBurnInValue,
+      switchbackBurnInUnit:
+        payload.switchbackBurnInUnit ?? experiment.switchbackBurnInUnit,
+      switchbackBurnOutValue:
+        payload.switchbackBurnOutValue ?? experiment.switchbackBurnOutValue,
+      switchbackBurnOutUnit:
+        payload.switchbackBurnOutUnit ?? experiment.switchbackBurnOutUnit,
+    },
+    goalMetrics:
+      payload.metrics ?? datasourceDrops.goalMetrics ?? experiment.goalMetrics,
+    secondaryMetrics:
+      payload.secondaryMetrics ??
+      datasourceDrops.secondaryMetrics ??
+      experiment.secondaryMetrics,
+    guardrailMetrics:
+      payload.guardrailMetrics ??
+      datasourceDrops.guardrailMetrics ??
+      experiment.guardrailMetrics,
+    activationMetric:
+      payload.activationMetric ??
+      datasourceDrops.activationMetric ??
+      experiment.activationMetric,
+    previous: {
+      isSwitchback: experiment.isSwitchback,
+      variationCount: experiment.variations.length,
+      phases: experiment.phases,
+      schedule: {
+        switchbackScheduleValue: experiment.switchbackScheduleValue,
+        switchbackScheduleUnit: experiment.switchbackScheduleUnit,
+        switchbackBurnInValue: experiment.switchbackBurnInValue,
+        switchbackBurnInUnit: experiment.switchbackBurnInUnit,
+        switchbackBurnOutValue: experiment.switchbackBurnOutValue,
+        switchbackBurnOutUnit: experiment.switchbackBurnOutUnit,
+      },
       goalMetrics: experiment.goalMetrics,
       secondaryMetrics: experiment.secondaryMetrics,
       guardrailMetrics: experiment.guardrailMetrics,

@@ -55,6 +55,42 @@ export const RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED =
 
 export const BANDIT_CUPED_FLOAT_COLS = ["theta"];
 
+export const SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS = [
+  "control_mean",
+  "treatment_mean",
+  "effect",
+  "control_mean_cov",
+  "treatment_mean_cov",
+  "effect_cov",
+  "control_treatment_cov",
+  "effect_control_mean_cov",
+  "treatment_effect_cov",
+  "numerator_control_mean",
+  "numerator_treatment_mean",
+  "numerator_effect",
+  "denominator_control_mean",
+  "denominator_treatment_mean",
+  "denominator_effect",
+  "numerator_control_mean_cov",
+  "numerator_effect_cov",
+  "denominator_control_mean_cov",
+  "denominator_effect_cov",
+  "numerator_effect_numerator_control_mean_cov",
+  "numerator_control_mean_denominator_control_mean_cov",
+  "numerator_control_mean_denominator_effect_cov",
+  "numerator_effect_denominator_control_mean_cov",
+  "numerator_effect_denominator_effect_cov",
+  "denominator_effect_denominator_control_mean_cov",
+];
+
+export const SWITCHBACK_METRIC_FLOAT_COLS = [
+  "n_clusters",
+  ...SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS,
+];
+
+export const SWITCHBACK_METRIC_FLOAT_COLS_UNCAPPED =
+  SWITCHBACK_METRIC_ESTIMATOR_FLOAT_COLS.map((col) => col + "_uncapped");
+
 // Percentile capping columns
 export const BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS = ["main_cap_value"];
 
@@ -76,6 +112,7 @@ export const ALL_NON_QUANTILE_METRIC_FLOAT_COLS = [
   ...BASE_METRIC_CUPED_FLOAT_COLS,
   ...RATIO_METRIC_CUPED_FLOAT_COLS,
   ...BANDIT_CUPED_FLOAT_COLS,
+  ...SWITCHBACK_METRIC_FLOAT_COLS,
   ...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   ...RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   ...BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
@@ -84,4 +121,5 @@ export const ALL_NON_QUANTILE_METRIC_FLOAT_COLS = [
   ...RATIO_METRIC_FLOAT_COLS_UNCAPPED,
   ...BASE_METRIC_CUPED_FLOAT_COLS_UNCAPPED,
   ...RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED,
+  ...SWITCHBACK_METRIC_FLOAT_COLS_UNCAPPED,
 ];

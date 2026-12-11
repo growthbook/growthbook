@@ -2577,6 +2577,880 @@ describe("custom dimensions (cutoff & combo) - bigquery", () => {
   });
 });
 
+// Switchback experiment (user-level, mean metric): keep one row per
+// (unit, period), attribute each metric event to its own period's arm, and
+// emit the saturated time-interacted estimator (control_mean + effect) with a
+// Liang-Zeger (user-clustered) 2x2 sandwich covariance.
+describe("switchback experiment mean analysis - bigquery", () => {
+  const testExposureQuery: ExposureQuery = {
+    id: "anonymous_id",
+    name: "Exposure",
+    description: "Exposure",
+    query: "*",
+    userIdType: "user_id",
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+  });
+  const factTableMap = new Map([[ordersFactTable.id, ordersFactTable]]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [testExposureQuery] } },
+  });
+
+  const metric = factMetricFactory.build({
+    id: "fact_spend",
+    metricType: "mean",
+    numerator: { factTableId: "orders", column: "amount", aggregation: "sum" },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "user" as const,
+    },
+  };
+
+  const buildSql = (): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("buckets exposures and metric events into periods", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // 24h period in ms.
+    const periodMs = 24 * 60 * 60 * 1000;
+    // Units carry a period_index derived from the phase start.
+    expect(sql).toContain("AS period_index");
+    expect(sql).toContain(`${periodMs}`);
+    // __distinctUsers now groups by (unit, period) rather than first exposure.
+    expect(sql).toMatch(/__distinctUsers[\s\S]*period_index/);
+    // Metric events join to their OWN period (model-1 attribution) and are
+    // trimmed to the active window (offset in [burnInMs, periodMs - burnOutMs)).
+    const burnInMs = 1 * 60 * 60 * 1000;
+    const activeEndMs = periodMs - 1 * 60 * 60 * 1000;
+    expect(sql).toContain(`>= ${burnInMs}`);
+    expect(sql).toContain(`< ${activeEndMs}`);
+  });
+
+  it("emits the switchback estimator CTEs and output columns", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // Estimator CTE chain.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).toContain("__sbPeriodArm AS");
+    expect(sql).toContain("__sbPeriod AS");
+    expect(sql).toContain("__sbEstimate AS");
+    expect(sql).toContain("__sbUnitScore AS");
+    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbDisplay AS");
+
+    // Control / treatment arms identified by variation id (index 0 vs 1).
+    expect(sql).toContain("variation = '0'");
+    expect(sql).toContain("variation = '1'");
+
+    // Per-metric estimator outputs consumed by gbstats: all three estimates
+    // (control mean, treatment mean, effect) plus the full 3x3 covariance.
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_treatment_mean");
+    expect(sql).toContain("AS m0_effect");
+    expect(sql).toContain("AS m0_control_mean_cov");
+    expect(sql).toContain("AS m0_treatment_mean_cov");
+    expect(sql).toContain("AS m0_effect_cov");
+    expect(sql).toContain("AS m0_control_treatment_cov");
+    expect(sql).toContain("AS m0_effect_control_mean_cov");
+    expect(sql).toContain("AS m0_treatment_effect_cov");
+    expect(sql).toContain("AS m0_main_sum");
+    // Distinct clustering-unit count (independent sample size) alongside the
+    // (unit, period) observation count carried by `users`.
+    expect(sql).toContain("AS m0_n_clusters");
+
+    // Point estimate averages over the periods where both arms are present.
+    expect(sql).toContain("NULLIF(est.t_periods, 0)");
+
+    // The three estimates are linearly dependent for this estimator: the effect
+    // is built from the per-period arm-mean difference (effect = treatment -
+    // control) and the effect score b_c from -residual(control)/residual(
+    // treatment), so the emitted 3x3 is self-consistent.
+    expect(sql).toContain("m0_s_t / n_t - m0_s_c / n_c");
+    expect(sql).toContain("AS m0_a");
+    expect(sql).toContain("AS m0_d");
+    expect(sql).toContain("AS m0_b");
+
+    // The normal and bandit statistics CTEs are not used on this path.
+    expect(sql).not.toContain("__banditPeriodStatistics");
+
+    expect(sql).not.toContain("_uncapped");
+  });
+
+  it("emits a parallel uncapped estimator block for a capped metric", () => {
+    const cappedMetric = factMetricFactory.build({
+      id: "fact_spend_capped",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+      cappingSettings: { type: "absolute", value: 100 },
+    });
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [cappedMetric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Capped estimator fields still present...
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_effect_cov");
+    // ...plus the uncapped twins the stats engine swaps in for the Uncapped
+    // supplemental result. These feed replace_with_uncapped.
+    expect(sql).toContain("AS m0_control_mean_uncapped");
+    expect(sql).toContain("AS m0_treatment_mean_uncapped");
+    expect(sql).toContain("AS m0_effect_uncapped");
+    expect(sql).toContain("AS m0_effect_cov_uncapped");
+    expect(sql).toContain("AS m0_effect_control_mean_cov_uncapped");
+    // The uncapped block threads the raw (uncapped) value through __sbCell.
+    expect(sql).toContain("AS m0_v_uncapped");
+    // Display sums and the cluster count have no uncapped twin.
+    expect(sql).not.toContain("m0_main_sum_uncapped");
+    expect(sql).not.toContain("m0_n_clusters_uncapped");
+  });
+
+  it("groups the estimator through a user-scoped dimension breakdown", () => {
+    const userDimension: DimensionInterface = {
+      id: "dim_region",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "user_id",
+      name: "Region",
+      sql: "SELECT user_id, region AS value FROM users",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [
+      { type: "user", dimension: userDimension },
+    ];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The units query materializes the user-scoped dimension column...
+    expect(sql).toContain("dim_unit_dim_region");
+    // ...and the switchback estimator CTE chain carries it through, so each
+    // dimension value produces its own estimator rows for gbstats to combine.
+    const sbCellSection = sql.substring(
+      sql.indexOf("__sbCell AS"),
+      sql.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("dim_unit_dim_region");
+    // The per-metric estimator outputs are still emitted (now per value).
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_effect");
+  });
+
+  it("broadcasts an exposure-query dimension to the unit's global first exposure", () => {
+    const dimensions: Dimension[] = [{ type: "experiment", id: "browser" }];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The per-(unit, period) core feeds a broadcast wrapper that rewrites the
+    // exposure-query dimension to the unit's GLOBAL first-exposure value via a
+    // FIRST_VALUE window partitioned by the unit, so each unit is single-valued
+    // across its (unit, period) rows.
+    expect(sql).toContain("__experimentUnitsPredim AS");
+    expect(sql).toMatch(
+      /FIRST_VALUE\(dim_exp_browser\) OVER \( PARTITION BY user_id ORDER BY first_exposure_timestamp ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING \) AS dim_exp_browser/,
+    );
+    // The estimator CTE chain carries the broadcast dimension through, so each
+    // value produces its own estimator rows.
+    const sbCellSection = sql.substring(
+      sql.indexOf("__sbCell AS"),
+      sql.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("dim_exp_browser");
+    expect(sql).toContain("AS m0_control_mean");
+  });
+
+  it("resolves a timed user dimension at the unit's global first exposure", () => {
+    // A timed user dimension whose value changes between periods would, if
+    // resolved against each period's first_exposure_timestamp, place one unit
+    // in multiple breakdown groups and double-count it. On a switchback it must
+    // resolve against the unit's GLOBAL first exposure so each unit stays
+    // single-valued across its (unit, period) rows.
+    const planDimension: DimensionInterface = {
+      id: "dim_plan_changes",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "user_id",
+      name: "Plan (change log)",
+      sql: "SELECT user_id, plan AS value, changed_at AS timestamp FROM plan_changes",
+      timing: "rowTimestamp",
+      nullLabel: "No plan",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [
+      { type: "user", dimension: planDimension },
+    ];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings: { ...settings, dimensions },
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The timed-dimension step reads a wrapper that computes the unit's global
+    // first exposure (a window MIN partitioned by the unit), and resolves the
+    // dimension against that column rather than the per-period one.
+    expect(sql).toContain(
+      "MIN(u.first_exposure_timestamp) OVER ( PARTITION BY u.user_id ) AS global_first_exposure_timestamp",
+    );
+    // The time comparison that picks the dimension row uses the global column.
+    expect(sql).toMatch(/<= u\.global_first_exposure_timestamp/);
+    // And it does NOT fall back to the per-period first_exposure_timestamp for
+    // the timed resolution (the only use of that column here is the window MIN).
+    const timedStep = sql.substring(
+      sql.indexOf("__experimentUnitsTimed"),
+      sql.indexOf("__experimentUnits AS"),
+    );
+    expect(timedStep).not.toMatch(/<= u\.first_exposure_timestamp/);
+  });
+
+  it("anchors period bucketing to periodAnchorDate, not a report's custom startDate", () => {
+    // A report can set a startDate that doesn't fall on a period boundary (here
+    // the phase started at midnight, but the report starts 10.5h later). Period
+    // buckets must stay anchored to the phase start (periodAnchorDate) so they
+    // line up with the real arm switches; startDate only filters events.
+    const anchorDate = new Date("2023-01-01T00:00:00Z");
+    const offBoundaryStart = new Date("2023-01-01T10:30:00Z");
+    const reportSettings = {
+      ...settings,
+      startDate: offBoundaryStart,
+      switchbackSettings: {
+        ...settings.switchbackSettings,
+        periodAnchorDate: anchorDate,
+      },
+    };
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings: reportSettings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...reportSettings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const periodMs = 24 * 60 * 60 * 1000;
+    // The period index floors a diff against the anchor (midnight), divided by
+    // the period length.
+    expect(sql).toMatch(
+      new RegExp(
+        `FLOOR\\([\\s\\S]*?DATETIME_DIFF\\([^)]*?'2023-01-01 00:00:00'[\\s\\S]*?/ ${periodMs}`,
+      ),
+    );
+    // Crucially, period bucketing never diffs against the off-boundary report
+    // start (10:30); every DATETIME_DIFF anchors on midnight.
+    expect(sql).not.toContain(
+      "DATETIME_DIFF(e.timestamp, '2023-01-01 10:30:00'",
+    );
+    expect(sql).not.toMatch(/DATETIME_DIFF\([^)]*?'2023-01-01 10:30:00'/);
+    // The off-boundary start is still used as the exposure event filter.
+    expect(sql).toContain("e.timestamp >= '2023-01-01 10:30:00'");
+  });
+
+  it("matches the switchback mean SQL snapshot", () => {
+    expect(buildSql()).toMatchSnapshot();
+  });
+});
+
+describe("switchback experiment ratio analysis - bigquery", () => {
+  const testExposureQuery: ExposureQuery = {
+    id: "anonymous_id",
+    name: "Exposure",
+    description: "Exposure",
+    query: "*",
+    userIdType: "user_id",
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+  });
+  const factTableMap = new Map([[ordersFactTable.id, ordersFactTable]]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [testExposureQuery] } },
+  });
+
+  // Ratio metric: amount / qty, both summed on the orders fact table.
+  const metric = factMetricFactory.build({
+    id: "fact_ratio",
+    metricType: "ratio",
+    numerator: { factTableId: "orders", column: "amount", aggregation: "sum" },
+    denominator: { factTableId: "orders", column: "qty", aggregation: "sum" },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "user" as const,
+    },
+  };
+
+  const buildSql = (): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("emits the four arm means and 4x4 covariance for a ratio metric", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // Same estimator CTE chain as the mean case.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbDisplay AS");
+
+    // Per-cell numerator and denominator values carried through.
+    expect(sql).toContain("AS m0_vn");
+    expect(sql).toContain("AS m0_vd");
+
+    // Per-component (numerator, denominator) control mean, treatment mean, and
+    // effect (treatment - control), mirroring the mean-type estimator. Column
+    // names match the StrataResultRatio fields they feed in gbstats.
+    expect(sql).toContain("AS m0_numerator_control_mean");
+    expect(sql).toContain("AS m0_numerator_treatment_mean");
+    expect(sql).toContain("AS m0_numerator_effect");
+    expect(sql).toContain("AS m0_denominator_control_mean");
+    expect(sql).toContain("AS m0_denominator_treatment_mean");
+    expect(sql).toContain("AS m0_denominator_effect");
+
+    // The joint 4x4 covariance over (num_control, num_effect, den_control,
+    // den_effect): four variances and six covariances (incl. num<->den cross).
+    expect(sql).toContain("AS m0_numerator_control_mean_cov");
+    expect(sql).toContain("AS m0_numerator_effect_cov");
+    expect(sql).toContain("AS m0_denominator_control_mean_cov");
+    expect(sql).toContain("AS m0_denominator_effect_cov");
+    expect(sql).toContain("AS m0_numerator_effect_numerator_control_mean_cov");
+    expect(sql).toContain(
+      "AS m0_numerator_control_mean_denominator_control_mean_cov",
+    );
+    expect(sql).toContain(
+      "AS m0_numerator_control_mean_denominator_effect_cov",
+    );
+    expect(sql).toContain(
+      "AS m0_numerator_effect_denominator_control_mean_cov",
+    );
+    expect(sql).toContain("AS m0_numerator_effect_denominator_effect_cov");
+    expect(sql).toContain(
+      "AS m0_denominator_effect_denominator_control_mean_cov",
+    );
+
+    // Raw numerator and denominator sums for per-variation display.
+    expect(sql).toContain("AS m0_main_sum");
+    expect(sql).toContain("AS m0_denominator_sum");
+    // Distinct clustering-unit count (independent sample size).
+    expect(sql).toContain("AS m0_n_clusters");
+
+    // Per-cluster arm-mean scores used to build the 4x4.
+    expect(sql).toContain("AS m0_snc");
+    expect(sql).toContain("AS m0_snt");
+    expect(sql).toContain("AS m0_sdc");
+    expect(sql).toContain("AS m0_sdt");
+
+    // The mean-only (control_mean, effect) columns are NOT emitted for ratio.
+    expect(sql).not.toContain("AS m0_control_mean");
+    expect(sql).not.toContain("AS m0_effect");
+  });
+
+  it("matches the switchback ratio SQL snapshot", () => {
+    expect(buildSql()).toMatchSnapshot();
+  });
+});
+
+// Cluster switchback: the cluster (region_id) is the randomization unit AND
+// flips arms per period, so the Liang-Zeger sandwich must cluster on region_id
+// for both metric grains. Sub-unit metrics roll up to (region_id, period_index)
+// first; cluster-level metrics already carry region_id as baseIdType.
+describe("cluster switchback experiment - bigquery", () => {
+  const clusterExposureQuery: ExposureQuery = {
+    id: "cluster_exposure",
+    name: "Cluster Exposure",
+    description: "Cluster Exposure",
+    query: "*",
+    userIdType: "region_id",
+    userIdTypes: ["region_id", "user_id"],
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+    userIdTypes: ["user_id", "region_id"],
+  });
+  const regionSpendFactTable = factTableFactory.build({
+    id: "region_spend",
+    name: "Region Spend Fact Table",
+    sql: "*",
+    userIdTypes: ["region_id"],
+  });
+  const factTableMap = new Map([
+    [ordersFactTable.id, ordersFactTable],
+    [regionSpendFactTable.id, regionSpendFactTable],
+  ]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [clusterExposureQuery] } },
+  });
+
+  const baseSettings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "exp_cluster_sb",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "cluster_exposure",
+    exposureQueryIdentifierType: "region_id",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    isClusterExperiment: true,
+    clusterSubUnitIdentifier: "user_id",
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "cluster" as const,
+    },
+  };
+
+  const buildClusterSwitchbackSql = (
+    metric: FactMetricInterface,
+    settings: typeof baseSettings & {
+      clusterLevelMetricIds?: string[];
+    } = baseSettings,
+  ): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+          query: clusterExposureQuery.query,
+          identifierType: "region_id",
+        }),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("models sub-unit mean metrics at the user grain and clusters the sandwich on the region", () => {
+    const metric = factMetricFactory.build({
+      id: "fact_cluster_sb_mean",
+      metricType: "mean",
+      numerator: {
+        factTableId: "orders",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+
+    const normalized = buildClusterSwitchbackSql(metric)
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Switchback periods are enabled for the sub-unit grain.
+    expect(normalized).toContain("AS period_index");
+    // Section 7.3 models at the sub-unit (user) grain, so there is NO rollup to
+    // cluster sums — the switchback estimator reads the per-unit aggregate.
+    expect(normalized).not.toContain("__clusterRollup");
+
+    // Cells stay at the sub-unit (user) grain, read from __userMetricAgg, but
+    // the clustering key carried into the score step is the region, not the
+    // sub-unit.
+    const sbCellSection = normalized.substring(
+      normalized.indexOf("__sbCell AS"),
+      normalized.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("FROM __userMetricAgg m");
+    expect(sbCellSection).toContain("m.region_id AS region_id");
+    // Per-cluster scores aggregate user residuals within the region: the
+    // Liang-Zeger meat clusters on region_id, NOT the sub-unit (user_id).
+    const sbScoreSection = normalized.substring(
+      normalized.indexOf("__sbUnitScore AS"),
+      normalized.indexOf("__sbCov AS"),
+    );
+    expect(sbScoreSection).toContain("GROUP BY c.region_id");
+    expect(sbScoreSection).not.toContain("GROUP BY c.user_id");
+
+    // A sub-unit cluster mean is a plain user-level mean (Section 7.3), so the
+    // estimator emits mean outputs, not ratio-of-sums outputs.
+    expect(normalized).toContain("AS m0_control_mean");
+    expect(normalized).toContain("AS m0_effect");
+    expect(normalized).toContain("AS m0_n_clusters");
+    expect(normalized).not.toContain("AS m0_numerator_control_mean");
+    expect(normalized).not.toContain("AS m0_denominator_control_mean");
+  });
+
+  it("runs cluster-level metrics directly on the cluster id with no rollup", () => {
+    const metric = factMetricFactory.build({
+      id: "fact_region_sb_spend",
+      metricType: "mean",
+      numerator: {
+        factTableId: "region_spend",
+        column: "amount",
+        aggregation: "sum",
+      },
+      regressionAdjustmentEnabled: false,
+    });
+
+    const normalized = buildClusterSwitchbackSql(metric, {
+      ...baseSettings,
+      clusterLevelMetricIds: ["fact_region_sb_spend"],
+    })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // Cluster-level metrics analyze the cluster as a standard unit: no rollup.
+    expect(normalized).not.toContain("__clusterRollup");
+    // Switchback periods are still enabled for cluster-level metrics.
+    expect(normalized).toContain("AS period_index");
+    // The cluster collapse must keep one row per (cluster, period) and carry
+    // period_index forward: __userMetricJoin reads d.period_index, so dropping
+    // it from the collapse (grouping only by region_id) would reference a
+    // missing column and fail the query.
+    expect(normalized).toMatch(
+      /__distinctUsers AS \( SELECT region_id, period_index,[\s\S]*?FROM __clusterSubUnitRows GROUP BY region_id, period_index \)/,
+    );
+
+    // The switchback estimator reads the per-unit aggregate and the unit IS the
+    // cluster id (region_id).
+    const sbCellSection = normalized.substring(
+      normalized.indexOf("__sbCell AS"),
+      normalized.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("FROM __userMetricAgg m");
+    expect(sbCellSection).toContain("m.region_id AS region_id");
+    const sbScoreSection = normalized.substring(
+      normalized.indexOf("__sbUnitScore AS"),
+      normalized.indexOf("__sbCov AS"),
+    );
+    expect(sbScoreSection).toContain("GROUP BY c.region_id");
+
+    expect(normalized).toContain("AS m0_control_mean");
+    expect(normalized).toContain("AS m0_effect");
+  });
+
+  const buildSwitchbackTrafficSql = (): string =>
+    datasourceIntegration.getExperimentAggregateUnitsQuery({
+      settings: baseSettings,
+      unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+        query: clusterExposureQuery.query,
+        identifierType: "region_id",
+      }),
+      activationMetric: null,
+      dimensions: [],
+      segment: null,
+      factTableMap,
+      useUnitsTable: true,
+      unitsTableFullName: "proj.ds.units",
+      clusterGrain: true,
+    });
+
+  const buildSwitchbackHealthSql = (): string =>
+    datasourceIntegration.getExperimentClusterHealthQuery({
+      settings: baseSettings,
+      unitsSettings: buildUnitsQuerySettingsFromSnapshot(baseSettings, {
+        query: clusterExposureQuery.query,
+        identifierType: "region_id",
+      }),
+      activationMetric: null,
+      dimensions: [],
+      segment: null,
+      factTableMap,
+      useUnitsTable: true,
+      unitsTableFullName: "proj.ds.units",
+    });
+
+  it("collapses balance traffic per (cluster, period) so a switching cluster is not washed out", () => {
+    const normalized = buildSwitchbackTrafficSql().replace(/\s+/g, " ").trim();
+
+    // A switchback cluster flips arm every period. Collapsing to one row per
+    // cluster would make COUNT(DISTINCT variation) > 1 for every cluster and
+    // bucket it to '__multiple__'; grouping by period keeps one real variation
+    // per (cluster, period) cell (the randomization unit) instead.
+    expect(normalized).toContain("__clusterCollapsedUnits");
+    expect(normalized).toMatch(
+      /__clusterCollapsedUnits AS \([\s\S]*GROUP BY region_id\s*,\s*period_index/,
+    );
+    // Consistency is enforced by a portable, uncorrelated semi-join keyed on
+    // (region_id, period_index): a switchback cluster that flips arm BETWEEN
+    // periods stays (different (region, period) groups), while a cluster that
+    // disagrees WITHIN a single period is dropped for that period only.
+    expect(normalized).toMatch(
+      /INNER JOIN \( SELECT region_id AS __cc_region_id, period_index AS __cc_period_index FROM proj\.ds\.units GROUP BY region_id, period_index HAVING MIN\(variation\) = MAX\(variation\) AND MAX\(variation\) <> '__multiple__' \) __cc ON __cc\.__cc_region_id = u\.region_id AND __cc\.__cc_period_index = u\.period_index/,
+    );
+    // No correlated subquery (ClickHouse-safe) and no tuple IN (MSSQL-safe).
+    expect(normalized).not.toContain("NOT EXISTS");
+  });
+
+  it("evaluates cluster-assignment consistency per (cluster, period) for the assignment check", () => {
+    const normalized = buildSwitchbackHealthSql().replace(/\s+/g, " ").trim();
+
+    // Consistency is judged within each period, then rolled up to the cluster,
+    // so a cluster that merely switches arm across periods is NOT flagged mixed.
+    expect(normalized).toContain("__clusterPeriodAssignment");
+    expect(normalized).toMatch(
+      /__clusterPeriodAssignment AS \([\s\S]*MIN\(variation\) <> MAX\(variation\)[\s\S]*GROUP BY region_id\s*,\s*period_index/,
+    );
+    // Roll up to one row per cluster: mixed if ANY period was internally mixed.
+    expect(normalized).toMatch(
+      /__clusterAssignment AS \([\s\S]*MAX\(mixed_in_period\) AS is_mixed[\s\S]*GROUP BY cluster_id/,
+    );
+    // The assignment summary reads the per-cluster rollup, not the cross-period
+    // __clusterAgg min/max (which would flag every switching cluster).
+    expect(normalized).toMatch(
+      /'assignment' AS kind[\s\S]*SUM\(is_mixed\)[\s\S]*FROM __clusterAssignment/,
+    );
+    expect(normalized).not.toMatch(
+      /'assignment' AS kind[\s\S]*min_variation <> max_variation[\s\S]*FROM __clusterAgg/,
+    );
+  });
+
+  it("leaves the mapping and exposures checks at the per-cluster grain", () => {
+    const normalized = buildSwitchbackHealthSql().replace(/\s+/g, " ").trim();
+
+    // Sub-unit→cluster mapping and within-period multi-exposure are already
+    // correct per cluster, so they keep reading the shared per-cluster aggregate
+    // (their counts stay in units of sub-units, not sub-unit-periods).
+    expect(normalized).toMatch(/'mapping' AS kind[\s\S]*FROM __clusterAgg/);
+    expect(normalized).toMatch(/'exposures' AS kind[\s\S]*FROM __clusterAgg/);
+  });
+});
+
 // Cluster experiment: randomize on the cluster (region_id) but run the
 // metric pipeline at the nested sub-unit grain (user_id) so GrowthBook's per-unit
 // percentile capping is applied per sub-unit, then roll up to one row per

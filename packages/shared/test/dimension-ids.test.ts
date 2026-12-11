@@ -3,6 +3,8 @@ import {
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
   isCustomDimensionId,
+  isSwitchbackBreakdownDimensionId,
+  isUserScopedDimensionId,
   parseDimensionId,
 } from "../src/experiments/dimension-ids";
 
@@ -119,6 +121,60 @@ describe("isCustomDimensionId", () => {
     expect(isCustomDimensionId("pre:date")).toBe(false);
     expect(isCustomDimensionId("exp:country")).toBe(false);
     expect(isCustomDimensionId("dim_abc123")).toBe(false);
+  });
+});
+
+describe("isUserScopedDimensionId", () => {
+  it("accepts unit dimensions and combos of unit dimensions", () => {
+    expect(isUserScopedDimensionId("dim_abc123")).toBe(true);
+    expect(isUserScopedDimensionId("combo:dim_a::dim_b")).toBe(true);
+  });
+
+  it("rejects non-user-scoped dimensions", () => {
+    // Exposure-query / experiment dimensions are not user-scoped.
+    expect(isUserScopedDimensionId("exp:country")).toBe(false);
+    expect(isUserScopedDimensionId("precomputed:country")).toBe(false);
+    // Date, activation, and cutoff dimensions.
+    expect(isUserScopedDimensionId("pre:date")).toBe(false);
+    expect(isUserScopedDimensionId("pre:activation")).toBe(false);
+    expect(isUserScopedDimensionId("cutoff:2026-01-15T00:12:00.000Z")).toBe(
+      false,
+    );
+    // A combo is user-scoped only if every constituent is.
+    expect(isUserScopedDimensionId("combo:exp:country::dim_abc123")).toBe(
+      false,
+    );
+    expect(isUserScopedDimensionId("combo:exp:country::exp:browser")).toBe(
+      false,
+    );
+  });
+});
+
+describe("isSwitchbackBreakdownDimensionId", () => {
+  it("accepts unit and exposure-query dimensions (broadcast to first exposure)", () => {
+    // User (unit) dimensions are unit-keyed.
+    expect(isSwitchbackBreakdownDimensionId("dim_abc123")).toBe(true);
+    // Exposure-query dimensions are broadcast to each unit's global first
+    // exposure in the switchback units query, so they are single-valued per
+    // unit.
+    expect(isSwitchbackBreakdownDimensionId("exp:country")).toBe(true);
+    expect(isSwitchbackBreakdownDimensionId("precomputed:country")).toBe(true);
+    // Combos of user/experiment constituents.
+    expect(isSwitchbackBreakdownDimensionId("combo:dim_a::dim_b")).toBe(true);
+    expect(
+      isSwitchbackBreakdownDimensionId("combo:exp:country::dim_abc123"),
+    ).toBe(true);
+    expect(
+      isSwitchbackBreakdownDimensionId("combo:exp:country::exp:browser"),
+    ).toBe(true);
+  });
+
+  it("rejects dimensions that split a unit across values", () => {
+    expect(isSwitchbackBreakdownDimensionId("pre:date")).toBe(false);
+    expect(isSwitchbackBreakdownDimensionId("pre:activation")).toBe(false);
+    expect(
+      isSwitchbackBreakdownDimensionId("cutoff:2026-01-15T00:12:00.000Z"),
+    ).toBe(false);
   });
 });
 

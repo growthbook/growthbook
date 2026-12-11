@@ -69,6 +69,8 @@ import {
   SupplementalField,
   getAllMetricIdsFromExperiment,
   getClusterExperimentMetricEligibility,
+  getSwitchbackMetricEligibility,
+  getSwitchbackScheduleHours,
   getClusterSubUnit,
   ClusterMetricAnalysisLevel,
   getAllExpandedMetricIdsFromExperiment,
@@ -85,6 +87,7 @@ import {
   isFactMetricJoinable,
   isMetricJoinable,
   parseDimensionId,
+  isSwitchbackBreakdownDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
   getAllVariations,
@@ -131,6 +134,9 @@ import {
   ScheduledStopPlan,
   resolveSavedGroupsInput,
   DagNode,
+  getSwitchbackScheduleErrors,
+  isUnsupportedSwitchbackCombination,
+  SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -147,6 +153,7 @@ import {
   SnapshotTriggeredBy,
   SnapshotType,
   SnapshotBanditSettings,
+  SnapshotSwitchbackSettings,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { Condition, MetricInterface, Operator } from "shared/types/metric";
@@ -190,6 +197,7 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
+  getSnapshotRegressionAdjustmentEnabled,
   resolveDecisionCriteria,
   getHealthSettings,
 } from "shared/enterprise";
@@ -311,7 +319,7 @@ import {
 import { interruptIncrementalReaders } from "back-end/src/services/snapshotCancellation";
 import type { ResolvedUpdateScope } from "back-end/src/services/experimentResults/plan/updateScope";
 import { isStandaloneBreakdownSnapshot } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import { getMetricForSnapshot } from "./reports";
+import { getForcedWindowSettings, getMetricForSnapshot } from "./reports";
 import {
   getIntegrationFromDatasourceId,
   getSourceIntegrationObject,
@@ -674,6 +682,7 @@ export function getSnapshotMetricEligibility({
   datasource,
   exposureQueryIdentifierType,
   clusterSubUnitIdentifier,
+  isSwitchback,
 }: {
   metricId: string;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -681,18 +690,35 @@ export function getSnapshotMetricEligibility({
   datasource?: DataSourceInterface;
   exposureQueryIdentifierType?: string;
   clusterSubUnitIdentifier?: string | null;
+  isSwitchback?: boolean;
 }): SnapshotMetricEligibility {
   if (!clusterSubUnitIdentifier) {
-    return {
-      allowed: isJoinableMetric({
+    if (
+      !isJoinableMetric({
         metricId,
         metricMap,
         factTableMap,
         identifierType: exposureQueryIdentifierType,
         datasource,
-      }),
-      clusterLevel: null,
-    };
+      })
+    ) {
+      return { allowed: false, clusterLevel: null };
+    }
+    if (isSwitchback) {
+      const metric = metricMap.get(metricId);
+      // Be lenient with unknown metrics; the query builder surfaces them.
+      if (metric) {
+        const eligibility = getSwitchbackMetricEligibility(metric);
+        if (!eligibility.allowed) {
+          return {
+            allowed: false,
+            reason: eligibility.reason,
+            clusterLevel: null,
+          };
+        }
+      }
+    }
+    return { allowed: true, clusterLevel: null };
   }
 
   const metric = metricMap.get(metricId);
@@ -720,6 +746,7 @@ export function createMetricEligibilityResolver(params: {
   datasource?: DataSourceInterface;
   exposureQueryIdentifierType?: string;
   clusterSubUnitIdentifier?: string | null;
+  isSwitchback?: boolean;
 }): {
   getMetricEligibility: (metricId: string) => SnapshotMetricEligibility;
   isEligible: (metricId: string) => boolean;
@@ -803,12 +830,59 @@ export function getSnapshotSettings({
     ? experiment.clusterSubUnitIdentifier
     : undefined;
 
+  if (experiment.isSwitchback) {
+    if (experiment.variations.length !== 2) {
+      throw new Error(
+        "Switchback experiments must have exactly 2 variations. Edit the experiment to fix its configuration before analyzing.",
+      );
+    }
+    if (
+      isUnsupportedSwitchbackCombination({
+        type: experiment.type,
+        isSwitchback: experiment.isSwitchback,
+      })
+    ) {
+      throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+    }
+  }
+
+  const switchbackSchedule = experiment.isSwitchback
+    ? getSwitchbackScheduleHours(experiment)
+    : null;
+  const switchbackSettings: SnapshotSwitchbackSettings | undefined =
+    switchbackSchedule
+      ? {
+          periodHours: switchbackSchedule.periodHours,
+          burnInHours: switchbackSchedule.burnInHours,
+          burnOutHours: switchbackSchedule.burnOutHours,
+          randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+          periodAnchorDate: phase.dateStarted,
+        }
+      : undefined;
+
+  if (experiment.isSwitchback && dimension) {
+    const isUserRandomized = !clusterSubUnitIdentifier;
+    if (!isUserRandomized) {
+      throw new Error(
+        "Cluster/region switchback experiments don't support dimension breakdowns yet.",
+      );
+    }
+    if (!isSwitchbackBreakdownDimensionId(dimension)) {
+      throw new Error(
+        "Switchback experiments support only unit-level dimension breakdowns " +
+          "(user or exposure-query dimensions). Date, metric-date, and " +
+          "activation dimensions, which split a unit across values, aren't allowed.",
+      );
+    }
+  }
+
   const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
     metricMap,
     factTableMap,
     datasource,
     exposureQueryIdentifierType,
     clusterSubUnitIdentifier,
+    isSwitchback: !!switchbackSettings,
   });
 
   // expand metric groups and scrub metrics that can't be analyzed
@@ -909,10 +983,7 @@ export function getSnapshotSettings({
         metricOverrides: experiment.metricOverrides,
         decisionFrameworkSettings: experiment.decisionFrameworkSettings,
         phaseLookbackWindow,
-        banditConversionWindowValue:
-          experiment.banditConversionWindowValue ?? undefined,
-        banditConversionWindowUnit:
-          experiment.banditConversionWindowUnit ?? undefined,
+        forcedWindowSettings: getForcedWindowSettings(experiment),
       }),
     )
     .filter(isDefined);
@@ -1007,7 +1078,10 @@ export function getSnapshotSettings({
     goalMetrics,
     secondaryMetrics,
     guardrailMetrics,
-    regressionAdjustmentEnabled,
+    regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+      isSwitchback: !!switchbackSettings,
+      regressionAdjustmentEnabled,
+    }),
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: experiment.exposureQueryId,
     exposureQueryIdentifierType,
@@ -1021,6 +1095,7 @@ export function getSnapshotSettings({
     })),
     coverage: phase.coverage ?? 1,
     banditSettings,
+    switchbackSettings,
     ...(cutoff && !phase.dateEnded ? { endDateIsCutoff: true } : {}),
     plannedAt: currentDate,
   };
@@ -4234,6 +4309,27 @@ export async function toExperimentApiInterface(
       ...(experiment.isClusterExperiment !== undefined
         ? { isClusterExperiment: experiment.isClusterExperiment }
         : {}),
+      ...(experiment.isSwitchback !== undefined
+        ? { isSwitchback: experiment.isSwitchback }
+        : {}),
+      ...(experiment.switchbackScheduleValue !== undefined
+        ? { switchbackScheduleValue: experiment.switchbackScheduleValue }
+        : {}),
+      ...(experiment.switchbackScheduleUnit
+        ? { switchbackScheduleUnit: experiment.switchbackScheduleUnit }
+        : {}),
+      ...(experiment.switchbackBurnInValue !== undefined
+        ? { switchbackBurnInValue: experiment.switchbackBurnInValue }
+        : {}),
+      ...(experiment.switchbackBurnInUnit
+        ? { switchbackBurnInUnit: experiment.switchbackBurnInUnit }
+        : {}),
+      ...(experiment.switchbackBurnOutValue !== undefined
+        ? { switchbackBurnOutValue: experiment.switchbackBurnOutValue }
+        : {}),
+      ...(experiment.switchbackBurnOutUnit
+        ? { switchbackBurnOutUnit: experiment.switchbackBurnOutUnit }
+        : {}),
       ...(experiment.clusterSubUnitIdentifier
         ? { clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier }
         : {}),
@@ -5668,6 +5764,184 @@ export async function assertValidClusterExperimentConfig({
   });
 }
 
+export type SwitchbackPhaseWeights = {
+  variationWeights?: number[];
+  trafficSplit?: { weight: number }[];
+};
+
+export type SwitchbackSchedule = {
+  switchbackScheduleValue?: number | null;
+  switchbackScheduleUnit?: "hours" | "days" | null;
+  switchbackBurnInValue?: number | null;
+  switchbackBurnInUnit?: "hours" | "days" | null;
+  switchbackBurnOutValue?: number | null;
+  switchbackBurnOutUnit?: "hours" | "days" | null;
+};
+
+export type SwitchbackExperimentConfigFields = {
+  isSwitchback?: boolean | null;
+  variationCount: number;
+  phases: SwitchbackPhaseWeights[];
+  schedule?: SwitchbackSchedule;
+  goalMetrics?: string[];
+  secondaryMetrics?: string[];
+  guardrailMetrics?: string[];
+  activationMetric?: string | null;
+};
+
+function switchbackMetricListChanged(a?: string[], b?: string[]): boolean {
+  return !isEqual([...(a ?? [])].sort(), [...(b ?? [])].sort());
+}
+
+function switchbackPhaseWeightsChanged(
+  a: SwitchbackPhaseWeights[],
+  b: SwitchbackPhaseWeights[],
+): boolean {
+  const normalize = (phases: SwitchbackPhaseWeights[]) =>
+    phases.map(
+      (phase) =>
+        phase.variationWeights ?? phase.trafficSplit?.map((t) => t.weight),
+    );
+  return !isEqual(normalize(a), normalize(b));
+}
+
+function switchbackScheduleChanged(
+  a?: SwitchbackSchedule,
+  b?: SwitchbackSchedule,
+): boolean {
+  return (
+    (a?.switchbackScheduleValue ?? null) !==
+      (b?.switchbackScheduleValue ?? null) ||
+    (a?.switchbackScheduleUnit ?? null) !==
+      (b?.switchbackScheduleUnit ?? null) ||
+    (a?.switchbackBurnInValue ?? null) !== (b?.switchbackBurnInValue ?? null) ||
+    (a?.switchbackBurnInUnit ?? null) !== (b?.switchbackBurnInUnit ?? null) ||
+    (a?.switchbackBurnOutValue ?? null) !==
+      (b?.switchbackBurnOutValue ?? null) ||
+    (a?.switchbackBurnOutUnit ?? null) !== (b?.switchbackBurnOutUnit ?? null)
+  );
+}
+
+function switchbackConfigRequiresRevalidation(
+  current: SwitchbackExperimentConfigFields,
+  previous: SwitchbackExperimentConfigFields,
+): boolean {
+  return (
+    !!current.isSwitchback !== !!previous.isSwitchback ||
+    current.variationCount !== previous.variationCount ||
+    (current.activationMetric ?? null) !==
+      (previous.activationMetric ?? null) ||
+    switchbackScheduleChanged(current.schedule, previous.schedule) ||
+    switchbackPhaseWeightsChanged(current.phases, previous.phases) ||
+    switchbackMetricListChanged(current.goalMetrics, previous.goalMetrics) ||
+    switchbackMetricListChanged(
+      current.secondaryMetrics,
+      previous.secondaryMetrics,
+    ) ||
+    switchbackMetricListChanged(
+      current.guardrailMetrics,
+      previous.guardrailMetrics,
+    )
+  );
+}
+
+export async function assertValidSwitchbackExperimentConfig({
+  context,
+  isSwitchback,
+  variationCount,
+  phases,
+  schedule,
+  goalMetrics,
+  secondaryMetrics,
+  guardrailMetrics,
+  activationMetric,
+  previous,
+  metricMap,
+  metricGroups,
+}: {
+  context: ReqContext | ApiReqContext;
+  isSwitchback?: boolean | null;
+  variationCount: number;
+  phases: SwitchbackPhaseWeights[];
+  schedule?: SwitchbackSchedule;
+  goalMetrics?: string[];
+  secondaryMetrics?: string[];
+  guardrailMetrics?: string[];
+  activationMetric?: string | null;
+  previous?: SwitchbackExperimentConfigFields;
+  metricMap?: Map<string, ExperimentMetricInterface>;
+  metricGroups?: MetricGroupInterface[];
+}): Promise<void> {
+  if (!isSwitchback) return;
+
+  if (previous) {
+    const current: SwitchbackExperimentConfigFields = {
+      isSwitchback,
+      variationCount,
+      phases,
+      schedule,
+      goalMetrics,
+      secondaryMetrics,
+      guardrailMetrics,
+      activationMetric,
+    };
+    if (!switchbackConfigRequiresRevalidation(current, previous)) {
+      return;
+    }
+  }
+
+  if (variationCount !== 2) {
+    throw new Error("Switchback experiments must have exactly 2 variations.");
+  }
+
+  if (schedule) {
+    const scheduleError = getSwitchbackScheduleErrors(schedule)[0];
+    if (scheduleError) {
+      throw new Error(scheduleError);
+    }
+  }
+
+  for (const phase of phases) {
+    const weights =
+      phase.variationWeights ?? phase.trafficSplit?.map((t) => t.weight);
+    // Unspecified weights default to equal downstream, so only reject weights
+    // that are explicitly set and not a 50/50 split.
+    if (
+      weights &&
+      (weights.length !== 2 || Math.abs(weights[0] - weights[1]) > 1e-6)
+    ) {
+      throw new Error(
+        "Switchback experiments require equal variation weights (50/50) in every phase.",
+      );
+    }
+  }
+
+  if (activationMetric) {
+    throw new Error(
+      "Activation metrics aren't supported for switchback experiments.",
+    );
+  }
+
+  const resolvedMetricMap = metricMap ?? (await getMetricMap(context));
+  const resolvedMetricGroups =
+    metricGroups ?? (await context.models.metricGroups.getAll());
+
+  const metricIds = getAllMetricIdsFromExperiment(
+    { goalMetrics, secondaryMetrics, guardrailMetrics },
+    false,
+    resolvedMetricGroups,
+  );
+  for (const id of metricIds) {
+    const metric = resolvedMetricMap.get(id);
+    // Existence/datasource are validated separately; only check known metrics.
+    if (!metric) continue;
+    const eligibility = getSwitchbackMetricEligibility(metric);
+    if (!eligibility.allowed) {
+      throw new Error(`Metric "${metric.name || id}": ${eligibility.reason}`);
+    }
+  }
+}
+
 export function postExperimentApiPayloadToInterface(
   payload: PostExperimentApiPayload,
   organization: OrganizationInterface,
@@ -5763,6 +6037,27 @@ export function postExperimentApiPayloadToInterface(
       : {}),
     ...(payload.clusterSubUnitIdentifier !== undefined
       ? { clusterSubUnitIdentifier: payload.clusterSubUnitIdentifier }
+      : {}),
+    ...(payload.isSwitchback !== undefined
+      ? { isSwitchback: payload.isSwitchback }
+      : {}),
+    ...(payload.switchbackScheduleValue !== undefined
+      ? { switchbackScheduleValue: payload.switchbackScheduleValue }
+      : {}),
+    ...(payload.switchbackScheduleUnit !== undefined
+      ? { switchbackScheduleUnit: payload.switchbackScheduleUnit }
+      : {}),
+    ...(payload.switchbackBurnInValue !== undefined
+      ? { switchbackBurnInValue: payload.switchbackBurnInValue }
+      : {}),
+    ...(payload.switchbackBurnInUnit !== undefined
+      ? { switchbackBurnInUnit: payload.switchbackBurnInUnit }
+      : {}),
+    ...(payload.switchbackBurnOutValue !== undefined
+      ? { switchbackBurnOutValue: payload.switchbackBurnOutValue }
+      : {}),
+    ...(payload.switchbackBurnOutUnit !== undefined
+      ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
       : {}),
     name: payload.name || "",
     type: payload.type || "standard",
@@ -6140,6 +6435,27 @@ export function updateExperimentApiPayloadToInterface(
     ...(isClusterExperiment !== undefined ? { isClusterExperiment } : {}),
     ...(clusterSubUnitIdentifier !== undefined
       ? { clusterSubUnitIdentifier }
+      : {}),
+    ...(payload.isSwitchback !== undefined
+      ? { isSwitchback: payload.isSwitchback }
+      : {}),
+    ...(payload.switchbackScheduleValue !== undefined
+      ? { switchbackScheduleValue: payload.switchbackScheduleValue }
+      : {}),
+    ...(payload.switchbackScheduleUnit !== undefined
+      ? { switchbackScheduleUnit: payload.switchbackScheduleUnit }
+      : {}),
+    ...(payload.switchbackBurnInValue !== undefined
+      ? { switchbackBurnInValue: payload.switchbackBurnInValue }
+      : {}),
+    ...(payload.switchbackBurnInUnit !== undefined
+      ? { switchbackBurnInUnit: payload.switchbackBurnInUnit }
+      : {}),
+    ...(payload.switchbackBurnOutValue !== undefined
+      ? { switchbackBurnOutValue: payload.switchbackBurnOutValue }
+      : {}),
+    ...(payload.switchbackBurnOutUnit !== undefined
+      ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
       : {}),
     ...(hashAttribute ? { hashAttribute } : {}),
     ...(hashVersion ? { hashVersion } : {}),

@@ -6,9 +6,11 @@ export type UnadjustedStatisticType =
   | "quantile_event"
   | "quantile_unit";
 export type RegressionAdjustedStatisticType = "ratio_ra" | "mean_ra";
+export type SwitchbackStatisticType = "switchback_mean" | "switchback_ratio";
 export type StatisticType =
   | UnadjustedStatisticType
-  | RegressionAdjustedStatisticType;
+  | RegressionAdjustedStatisticType
+  | SwitchbackStatisticType;
 export type MetricType = "binomial" | "count" | "quantile";
 export type BusinessMetricType = "goal" | "guardrail" | "secondary";
 
@@ -38,6 +40,10 @@ export type AnalysisSettingsForStatsEngineInit = {
   use_covariate_as_response?: boolean;
   post_stratification_enabled?: boolean;
   is_cluster_experiment?: boolean;
+  is_switchback?: boolean;
+  switchback_burn_in_prop?: number;
+  switchback_burn_out_prop?: number;
+  switchback_period_length_days?: number;
 };
 
 export class AnalysisSettingsForStatsEngine {
@@ -61,6 +67,10 @@ export class AnalysisSettingsForStatsEngine {
   use_covariate_as_response: boolean;
   post_stratification_enabled: boolean;
   is_cluster_experiment: boolean;
+  is_switchback: boolean;
+  switchback_burn_in_prop: number;
+  switchback_burn_out_prop: number;
+  switchback_period_length_days: number;
 
   constructor(args: AnalysisSettingsForStatsEngineInit) {
     this.var_names = args.var_names;
@@ -84,6 +94,11 @@ export class AnalysisSettingsForStatsEngine {
     this.post_stratification_enabled =
       args.post_stratification_enabled ?? false;
     this.is_cluster_experiment = args.is_cluster_experiment ?? false;
+    this.is_switchback = args.is_switchback ?? false;
+    this.switchback_burn_in_prop = args.switchback_burn_in_prop ?? 0;
+    this.switchback_burn_out_prop = args.switchback_burn_out_prop ?? 0;
+    this.switchback_period_length_days =
+      args.switchback_period_length_days ?? 0;
   }
 }
 

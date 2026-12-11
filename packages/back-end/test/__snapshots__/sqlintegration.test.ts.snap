@@ -1,8 +1,8 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`cluster experiment ratio analysis - bigquery applies CUPED by aggregating the pre-exposure covariate to the cluster grain (ratio_ra) 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, cast(e.variation_id as string) as variation, CAST(e.timestamp as DATETIME) as timestamp, e.region_id as region_id FROM __rawExperiment e WHERE e.experiment_id = 'exp_cluster' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp, ( CASE WHEN count(distinct e.region_id) > 1 THEN '__multiple__' ELSE cast(max(e.region_id) as string) END ) AS region_id FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, region_id, variation, first_exposure_timestamp AS timestamp, date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date, first_exposure_timestamp AS m0_preexposure_end, DATETIME_SUB(first_exposure_timestamp, INTERVAL 336 HOUR) AS m0_preexposure_start FROM __experimentUnits WHERE region_id IN ( SELECT region_id FROM __experimentUnits GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) AND region_id <> '__multiple__' ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, CAST(m.timestamp as DATETIME) as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2022-12-18 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, d.region_id AS region_id, ( CASE WHEN m.timestamp >= DATETIME_ADD(d.timestamp, INTERVAL 24 HOUR) AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value, ( CASE WHEN m.timestamp >= d.m0_preexposure_start AND m.timestamp < d.m0_preexposure_end THEN m.m0_value ELSE NULL END ) AS m0_covariate_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, umj.region_id AS region_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value, SUM(COALESCE(umj.m0_covariate_value, 0)) AS m0_covariate_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id, umj.region_id ), __capValue AS ( SELECT APPROX_QUANTILES(m0_value, 10000 IGNORE NULLS) [OFFSET(CAST(9900 AS INT64))] AS m0_value_cap FROM __userMetricAgg ), __clusterRollup AS ( SELECT m.variation AS variation, m.region_id AS region_id, COUNT(DISTINCT m.user_id) AS sub_count, SUM( LEAST( CAST(COALESCE(m.m0_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_value, COUNT(*) AS m0_denominator, SUM( LEAST( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_covariate_value, COUNT(*) AS m0_covariate_denominator, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_value_uncapped, COUNT(*) AS m0_denominator_uncapped, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_covariate_value_uncapped, COUNT(*) AS m0_covariate_denominator_uncapped, MAX(cap.m0_value_cap) AS m0_value_cap FROM __userMetricAgg m CROSS JOIN __capValue cap GROUP BY m.variation, m.region_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, SUM(COALESCE(m.sub_count, 0)) AS sub_count, cast('fact_cluster_mean_ra' as string) as m0_id, SUM(CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64)) AS m0_main_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_main_sum_squares_uncapped, MAX(COALESCE(m.m0_value_cap, 0)) as m0_main_cap_value, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_main_sum, SUM( POWER(CAST(COALESCE(m.m0_value, 0) AS FLOAT64), 2) ) AS m0_main_sum_squares, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_denominator_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_denominator_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product_uncapped, SUM(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64)) AS m0_denominator_sum, SUM( POWER(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64), 2) ) AS m0_denominator_sum_squares, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) ) AS m0_covariate_sum_uncapped, SUM( POWER( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ), 2 ) ) AS m0_covariate_sum_squares_uncapped, SUM( CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_denominator_pre_sum_uncapped, SUM( POWER( CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ), 2 ) ) AS m0_denominator_pre_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) ) AS m0_main_covariate_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_main_post_denominator_pre_sum_product_uncapped, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_pre_denominator_post_sum_product_uncapped, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_main_pre_denominator_pre_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_denominator_post_denominator_pre_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_covariate_sum, SUM( POWER( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64), 2 ) ) AS m0_covariate_sum_squares, SUM( CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_denominator_pre_sum, SUM( POWER( CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ), 2 ) ) AS m0_denominator_pre_sum_squares, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_main_covariate_sum_product, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_main_post_denominator_pre_sum_product, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) ) AS m0_main_pre_denominator_post_sum_product, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_main_pre_denominator_pre_sum_product, SUM( CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_denominator_post_denominator_pre_sum_product FROM __clusterRollup m GROUP BY m.variation"`;
+exports[`cluster experiment ratio analysis - bigquery applies CUPED by aggregating the pre-exposure covariate to the cluster grain (ratio_ra) 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, cast(e.variation_id as string) as variation, CAST(e.timestamp as DATETIME) as timestamp, e.region_id as region_id FROM __rawExperiment e WHERE e.experiment_id = 'exp_cluster' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp, ( CASE WHEN count(distinct e.region_id) > 1 THEN '__multiple__' ELSE cast(max(e.region_id) as string) END ) AS region_id FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, region_id, variation, first_exposure_timestamp AS timestamp, date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date, first_exposure_timestamp AS m0_preexposure_end, DATETIME_SUB(first_exposure_timestamp, INTERVAL 336 HOUR) AS m0_preexposure_start FROM __experimentUnits u INNER JOIN ( SELECT region_id AS __cc_region_id FROM __experimentUnits GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) __cc ON __cc.__cc_region_id = u.region_id WHERE u.region_id <> '__multiple__' ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, CAST(m.timestamp as DATETIME) as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2022-12-18 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, d.region_id AS region_id, ( CASE WHEN m.timestamp >= DATETIME_ADD(d.timestamp, INTERVAL 24 HOUR) AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value, ( CASE WHEN m.timestamp >= d.m0_preexposure_start AND m.timestamp < d.m0_preexposure_end THEN m.m0_value ELSE NULL END ) AS m0_covariate_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, umj.region_id AS region_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value, SUM(COALESCE(umj.m0_covariate_value, 0)) AS m0_covariate_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id, umj.region_id ), __capValue AS ( SELECT APPROX_QUANTILES(m0_value, 10000 IGNORE NULLS) [OFFSET(CAST(9900 AS INT64))] AS m0_value_cap FROM __userMetricAgg ), __clusterRollup AS ( SELECT m.variation AS variation, m.region_id AS region_id, COUNT(DISTINCT m.user_id) AS sub_count, SUM( LEAST( CAST(COALESCE(m.m0_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_value, COUNT(*) AS m0_denominator, SUM( LEAST( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_covariate_value, COUNT(*) AS m0_covariate_denominator, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_value_uncapped, COUNT(*) AS m0_denominator_uncapped, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_covariate_value_uncapped, COUNT(*) AS m0_covariate_denominator_uncapped, MAX(cap.m0_value_cap) AS m0_value_cap FROM __userMetricAgg m CROSS JOIN __capValue cap GROUP BY m.variation, m.region_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, SUM(COALESCE(m.sub_count, 0)) AS sub_count, cast('fact_cluster_mean_ra' as string) as m0_id, SUM(CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64)) AS m0_main_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_main_sum_squares_uncapped, MAX(COALESCE(m.m0_value_cap, 0)) as m0_main_cap_value, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_main_sum, SUM( POWER(CAST(COALESCE(m.m0_value, 0) AS FLOAT64), 2) ) AS m0_main_sum_squares, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_denominator_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_denominator_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product_uncapped, SUM(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64)) AS m0_denominator_sum, SUM( POWER(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64), 2) ) AS m0_denominator_sum_squares, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) ) AS m0_covariate_sum_uncapped, SUM( POWER( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ), 2 ) ) AS m0_covariate_sum_squares_uncapped, SUM( CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_denominator_pre_sum_uncapped, SUM( POWER( CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ), 2 ) ) AS m0_denominator_pre_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) ) AS m0_main_covariate_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_main_post_denominator_pre_sum_product_uncapped, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_pre_denominator_post_sum_product_uncapped, SUM( CAST( COALESCE(m.m0_covariate_value_uncapped, 0) AS FLOAT64 ) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_main_pre_denominator_pre_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator_uncapped, 0) AS FLOAT64 ) ) AS m0_denominator_post_denominator_pre_sum_product_uncapped, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_covariate_sum, SUM( POWER( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64), 2 ) ) AS m0_covariate_sum_squares, SUM( CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_denominator_pre_sum, SUM( POWER( CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ), 2 ) ) AS m0_denominator_pre_sum_squares, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) ) AS m0_main_covariate_sum_product, SUM( CAST(COALESCE(m.m0_value, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_main_post_denominator_pre_sum_product, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) ) AS m0_main_pre_denominator_post_sum_product, SUM( CAST(COALESCE(m.m0_covariate_value, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_main_pre_denominator_pre_sum_product, SUM( CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) * CAST( COALESCE(m.m0_covariate_denominator, 0) AS FLOAT64 ) ) AS m0_denominator_post_denominator_pre_sum_product FROM __clusterRollup m GROUP BY m.variation"`;
 
-exports[`cluster experiment ratio analysis - bigquery runs a percentile-capped mean metric at the sub-unit grain and caps before the cluster rollup 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, cast(e.variation_id as string) as variation, CAST(e.timestamp as DATETIME) as timestamp, e.region_id as region_id FROM __rawExperiment e WHERE e.experiment_id = 'exp_cluster' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp, ( CASE WHEN count(distinct e.region_id) > 1 THEN '__multiple__' ELSE cast(max(e.region_id) as string) END ) AS region_id FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, region_id, variation, first_exposure_timestamp AS timestamp, date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date FROM __experimentUnits WHERE region_id IN ( SELECT region_id FROM __experimentUnits GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) AND region_id <> '__multiple__' ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, CAST(m.timestamp as DATETIME) as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, d.region_id AS region_id, ( CASE WHEN m.timestamp >= DATETIME_ADD(d.timestamp, INTERVAL 24 HOUR) AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, umj.region_id AS region_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id, umj.region_id ), __capValue AS ( SELECT APPROX_QUANTILES(m0_value, 10000 IGNORE NULLS) [OFFSET(CAST(9900 AS INT64))] AS m0_value_cap FROM __userMetricAgg ), __clusterRollup AS ( SELECT m.variation AS variation, m.region_id AS region_id, COUNT(DISTINCT m.user_id) AS sub_count, SUM( LEAST( CAST(COALESCE(m.m0_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_value, COUNT(*) AS m0_denominator, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_value_uncapped, COUNT(*) AS m0_denominator_uncapped, MAX(cap.m0_value_cap) AS m0_value_cap FROM __userMetricAgg m CROSS JOIN __capValue cap GROUP BY m.variation, m.region_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, SUM(COALESCE(m.sub_count, 0)) AS sub_count, cast('fact_cluster_mean' as string) as m0_id, SUM(CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64)) AS m0_main_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_main_sum_squares_uncapped, MAX(COALESCE(m.m0_value_cap, 0)) as m0_main_cap_value, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_main_sum, SUM( POWER(CAST(COALESCE(m.m0_value, 0) AS FLOAT64), 2) ) AS m0_main_sum_squares, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_denominator_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_denominator_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product_uncapped, SUM(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64)) AS m0_denominator_sum, SUM( POWER(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64), 2) ) AS m0_denominator_sum_squares, SUM( CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) * CAST(COALESCE(m.m0_value, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product FROM __clusterRollup m GROUP BY m.variation"`;
+exports[`cluster experiment ratio analysis - bigquery runs a percentile-capped mean metric at the sub-unit grain and caps before the cluster rollup 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, cast(e.variation_id as string) as variation, CAST(e.timestamp as DATETIME) as timestamp, e.region_id as region_id FROM __rawExperiment e WHERE e.experiment_id = 'exp_cluster' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp, ( CASE WHEN count(distinct e.region_id) > 1 THEN '__multiple__' ELSE cast(max(e.region_id) as string) END ) AS region_id FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, region_id, variation, first_exposure_timestamp AS timestamp, date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date FROM __experimentUnits u INNER JOIN ( SELECT region_id AS __cc_region_id FROM __experimentUnits GROUP BY region_id HAVING MIN(variation) = MAX(variation) AND MAX(variation) <> '__multiple__' ) __cc ON __cc.__cc_region_id = u.region_id WHERE u.region_id <> '__multiple__' ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, CAST(m.timestamp as DATETIME) as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, d.region_id AS region_id, ( CASE WHEN m.timestamp >= DATETIME_ADD(d.timestamp, INTERVAL 24 HOUR) AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, umj.region_id AS region_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id, umj.region_id ), __capValue AS ( SELECT APPROX_QUANTILES(m0_value, 10000 IGNORE NULLS) [OFFSET(CAST(9900 AS INT64))] AS m0_value_cap FROM __userMetricAgg ), __clusterRollup AS ( SELECT m.variation AS variation, m.region_id AS region_id, COUNT(DISTINCT m.user_id) AS sub_count, SUM( LEAST( CAST(COALESCE(m.m0_value, 0) AS FLOAT64), cap.m0_value_cap ) ) AS m0_value, COUNT(*) AS m0_denominator, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_value_uncapped, COUNT(*) AS m0_denominator_uncapped, MAX(cap.m0_value_cap) AS m0_value_cap FROM __userMetricAgg m CROSS JOIN __capValue cap GROUP BY m.variation, m.region_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, SUM(COALESCE(m.sub_count, 0)) AS sub_count, cast('fact_cluster_mean' as string) as m0_id, SUM(CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64)) AS m0_main_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_main_sum_squares_uncapped, MAX(COALESCE(m.m0_value_cap, 0)) as m0_main_cap_value, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_main_sum, SUM( POWER(CAST(COALESCE(m.m0_value, 0) AS FLOAT64), 2) ) AS m0_main_sum_squares, SUM( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_denominator_sum_uncapped, SUM( POWER( CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64), 2 ) ) AS m0_denominator_sum_squares_uncapped, SUM( CAST(COALESCE(m.m0_value_uncapped, 0) AS FLOAT64) * CAST(COALESCE(m.m0_denominator_uncapped, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product_uncapped, SUM(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64)) AS m0_denominator_sum, SUM( POWER(CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64), 2) ) AS m0_denominator_sum_squares, SUM( CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) * CAST(COALESCE(m.m0_value, 0) AS FLOAT64) ) AS m0_main_denominator_sum_product FROM __clusterRollup m GROUP BY m.variation"`;
 
 exports[`custom dimensions (cutoff & combo) - bigquery snapshots a fact metric query with one of each timed unit dimension 1`] = `"-- Dimension: Plan (change log), Region (SCD2); Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, cast(e.variation_id as string) as variation, CAST(e.timestamp as DATETIME) as timestamp FROM __rawExperiment e WHERE e.experiment_id = '' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __dim_unit_dim_plan_changes as ( -- Dimension (Plan (change log)) SELECT d.user_id, d.value, CAST(d.timestamp as DATETIME) AS timestamp, 1 AS matched FROM ( SELECT user_id, plan AS value, changed_at AS timestamp FROM plan_changes ) d ), __dim_unit_dim_region_history as ( -- Dimension (Region (SCD2)) SELECT d.user_id, d.value, CAST(d.start_timestamp as DATETIME) AS start_timestamp, CAST(d.end_timestamp as DATETIME) AS end_timestamp, 1 AS matched FROM ( SELECT user_id, region AS value, valid_from AS start_timestamp, valid_to AS end_timestamp FROM dim_user_region ) d ), __experimentUnitsCore AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp FROM __experimentExposures e GROUP BY e.user_id ), __experimentUnitsTimed1 AS ( -- Resolve Plan (change log) against each unit's first exposure SELECT u.user_id, u.variation, u.first_exposure_timestamp, COALESCE( SUBSTRING( MAX( ( CASE WHEN __dim_unit_dim_plan_changes.matched = 1 AND __dim_unit_dim_plan_changes.timestamp <= u.first_exposure_timestamp THEN CONCAT( SUBSTRING( CONCAT( format_datetime("%F %T", __dim_unit_dim_plan_changes.timestamp), '0000000000000000000' ), 1, 19 ), COALESCE( cast(__dim_unit_dim_plan_changes.value as string), 'No plan' ) ) ELSE NULL END ) ), 20, 99999 ), 'No plan' ) AS dim_unit_dim_plan_changes FROM __experimentUnitsCore u LEFT JOIN __dim_unit_dim_plan_changes __dim_unit_dim_plan_changes ON (__dim_unit_dim_plan_changes.user_id = u.user_id) GROUP BY u.user_id, u.variation, u.first_exposure_timestamp ), __experimentUnits AS ( -- Resolve Region (SCD2) against each unit's first exposure SELECT u.user_id, u.variation, u.first_exposure_timestamp, u.dim_unit_dim_plan_changes, COALESCE( SUBSTRING( MAX( ( CASE WHEN __dim_unit_dim_region_history.matched = 1 AND __dim_unit_dim_region_history.start_timestamp <= u.first_exposure_timestamp AND ( __dim_unit_dim_region_history.end_timestamp IS NULL OR u.first_exposure_timestamp < __dim_unit_dim_region_history.end_timestamp ) THEN CONCAT( SUBSTRING( CONCAT( format_datetime( "%F %T", __dim_unit_dim_region_history.start_timestamp ), '0000000000000000000' ), 1, 19 ), COALESCE( cast(__dim_unit_dim_region_history.value as string), '__NULL_DIMENSION' ) ) ELSE NULL END ) ), 20, 99999 ), '__NULL_DIMENSION' ) AS dim_unit_dim_region_history FROM __experimentUnitsTimed1 u LEFT JOIN __dim_unit_dim_region_history __dim_unit_dim_region_history ON (__dim_unit_dim_region_history.user_id = u.user_id) GROUP BY u.user_id, u.variation, u.first_exposure_timestamp, u.dim_unit_dim_plan_changes ), __distinctUsers AS ( SELECT user_id, dim_unit_dim_plan_changes AS dim_unit_dim_plan_changes, dim_unit_dim_region_history AS dim_unit_dim_region_history, variation, first_exposure_timestamp AS timestamp, date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date FROM __experimentUnits ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, CAST(m.timestamp as DATETIME) as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.dim_unit_dim_plan_changes AS dim_unit_dim_plan_changes, d.dim_unit_dim_region_history AS dim_unit_dim_region_history, d.user_id AS user_id, ( CASE WHEN m.timestamp >= DATETIME_ADD(d.timestamp, INTERVAL 24 HOUR) AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.dim_unit_dim_plan_changes AS dim_unit_dim_plan_changes, umj.dim_unit_dim_region_history AS dim_unit_dim_region_history, umj.user_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.dim_unit_dim_plan_changes, umj.dim_unit_dim_region_history, umj.user_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, m.dim_unit_dim_plan_changes AS dim_unit_dim_plan_changes, m.dim_unit_dim_region_history AS dim_unit_dim_region_history, COUNT(*) AS users, cast('fact_custom_dim' as string) as m0_id, SUM(CAST(COALESCE(m.m0_value, 0) AS FLOAT64)) AS m0_main_sum, SUM( POWER(CAST(COALESCE(m.m0_value, 0) AS FLOAT64), 2) ) AS m0_main_sum_squares FROM __userMetricAgg m GROUP BY m.variation, m.dim_unit_dim_plan_changes, m.dim_unit_dim_region_history"`;
 
@@ -6747,3 +6747,766 @@ exports[`quantile grid array packing is BigQuery-only exact scalar quantile SQL 
 exports[`quantile grid array packing is BigQuery-only exact scalar quantile SQL (Snowflake snapshots) snowflake scalar quantile SQL is correct for unit_0.9_ignoreZeros 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, TO_VARCHAR(e.variation_id) as variation, e.timestamp as timestamp FROM __rawExperiment e WHERE e.experiment_id = '' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, variation, first_exposure_timestamp AS timestamp, date_trunc('day', first_exposure_timestamp) AS first_exposure_date FROM __experimentUnits ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, m.timestamp as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, ( CASE WHEN m.timestamp >= d.timestamp + INTERVAL '24 hours' AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, NULLIF(SUM(COALESCE(umj.m0_value, 0)), 0) AS m0_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, TO_VARCHAR('fact_uq1') as m0_id, SUM(CAST(COALESCE(m.m0_value, 0) AS DOUBLE)) AS m0_main_sum, SUM(POWER(CAST(COALESCE(m.m0_value, 0) AS DOUBLE), 2)) AS m0_main_sum_squares, APPROX_PERCENTILE(m.m0_value, 0.9) AS m0_quantile, APPROX_PERCENTILE(m.m0_value, 0.8412010804637984) AS m0_quantile_lower_100, APPROX_PERCENTILE(m.m0_value, 0.9587989195362017) AS m0_quantile_upper_100, APPROX_PERCENTILE(m.m0_value, 0.8584228852695097) AS m0_quantile_lower_200, APPROX_PERCENTILE(m.m0_value, 0.9415771147304903) AS m0_quantile_upper_200, APPROX_PERCENTILE(m.m0_value, 0.8706005402318993) AS m0_quantile_lower_400, APPROX_PERCENTILE(m.m0_value, 0.9293994597681008) AS m0_quantile_upper_400, APPROX_PERCENTILE(m.m0_value, 0.8792114426347548) AS m0_quantile_lower_800, APPROX_PERCENTILE(m.m0_value, 0.9207885573652452) AS m0_quantile_upper_800, APPROX_PERCENTILE(m.m0_value, 0.8853002701159496) AS m0_quantile_lower_1600, APPROX_PERCENTILE(m.m0_value, 0.9146997298840505) AS m0_quantile_upper_1600, APPROX_PERCENTILE(m.m0_value, 0.8896057213173775) AS m0_quantile_lower_3200, APPROX_PERCENTILE(m.m0_value, 0.9103942786826226) AS m0_quantile_upper_3200, APPROX_PERCENTILE(m.m0_value, 0.8926501350579749) AS m0_quantile_lower_6400, APPROX_PERCENTILE(m.m0_value, 0.9073498649420252) AS m0_quantile_upper_6400, APPROX_PERCENTILE(m.m0_value, 0.8948028606586887) AS m0_quantile_lower_12800, APPROX_PERCENTILE(m.m0_value, 0.9051971393413113) AS m0_quantile_upper_12800, APPROX_PERCENTILE(m.m0_value, 0.8963250675289874) AS m0_quantile_lower_25600, APPROX_PERCENTILE(m.m0_value, 0.9036749324710126) AS m0_quantile_upper_25600, APPROX_PERCENTILE(m.m0_value, 0.8974014303293444) AS m0_quantile_lower_51200, APPROX_PERCENTILE(m.m0_value, 0.9025985696706557) AS m0_quantile_upper_51200, APPROX_PERCENTILE(m.m0_value, 0.8981625337644937) AS m0_quantile_lower_102400, APPROX_PERCENTILE(m.m0_value, 0.9018374662355063) AS m0_quantile_upper_102400, APPROX_PERCENTILE(m.m0_value, 0.8987007151646722) AS m0_quantile_lower_204800, APPROX_PERCENTILE(m.m0_value, 0.9012992848353278) AS m0_quantile_upper_204800, APPROX_PERCENTILE(m.m0_value, 0.8990812668822469) AS m0_quantile_lower_409600, APPROX_PERCENTILE(m.m0_value, 0.9009187331177532) AS m0_quantile_upper_409600, APPROX_PERCENTILE(m.m0_value, 0.8993503575823361) AS m0_quantile_lower_819200, APPROX_PERCENTILE(m.m0_value, 0.900649642417664) AS m0_quantile_upper_819200, APPROX_PERCENTILE(m.m0_value, 0.8995406334411234) AS m0_quantile_lower_1638400, APPROX_PERCENTILE(m.m0_value, 0.9004593665588766) AS m0_quantile_upper_1638400, APPROX_PERCENTILE(m.m0_value, 0.8996751787911681) AS m0_quantile_lower_3276800, APPROX_PERCENTILE(m.m0_value, 0.900324821208832) AS m0_quantile_upper_3276800, APPROX_PERCENTILE(m.m0_value, 0.8997703167205617) AS m0_quantile_lower_6553600, APPROX_PERCENTILE(m.m0_value, 0.9002296832794383) AS m0_quantile_upper_6553600, APPROX_PERCENTILE(m.m0_value, 0.899837589395584) AS m0_quantile_lower_13107200, APPROX_PERCENTILE(m.m0_value, 0.900162410604416) AS m0_quantile_upper_13107200, APPROX_PERCENTILE(m.m0_value, 0.8998851583602808) AS m0_quantile_lower_26214400, APPROX_PERCENTILE(m.m0_value, 0.9001148416397192) AS m0_quantile_upper_26214400, APPROX_PERCENTILE(m.m0_value, 0.899918794697792) AS m0_quantile_lower_52428800, APPROX_PERCENTILE(m.m0_value, 0.900081205302208) AS m0_quantile_upper_52428800, COUNT(m.m0_value) AS m0_quantile_n FROM __userMetricAgg m GROUP BY m.variation"`;
 
 exports[`quantile grid array packing is BigQuery-only exact scalar quantile SQL (Snowflake snapshots) snowflake scalar quantile SQL is correct for unit_0.9_includeZeros 1`] = `"-- Fact Table: Orders Fact Table WITH __rawExperiment AS (*), __experimentExposures AS ( -- Viewed Experiment SELECT e.user_id as user_id, TO_VARCHAR(e.variation_id) as variation, e.timestamp as timestamp FROM __rawExperiment e WHERE e.experiment_id = '' AND e.timestamp >= '2023-01-01 00:00:00' AND e.timestamp <= '2023-01-31 00:00:00' ), __experimentUnits AS ( -- One row per user SELECT e.user_id AS user_id, ( CASE WHEN count(distinct e.variation) > 1 THEN '__multiple__' ELSE max(e.variation) END ) AS variation, MIN(e.timestamp) AS first_exposure_timestamp FROM __experimentExposures e GROUP BY e.user_id ), __distinctUsers AS ( SELECT user_id, variation, first_exposure_timestamp AS timestamp, date_trunc('day', first_exposure_timestamp) AS first_exposure_date FROM __experimentUnits ), __factTable as ( -- Fact Table (Orders Fact Table) SELECT user_id as user_id, m.timestamp as timestamp, -- Test Fact Metric m.amount as m0_value FROM (*) m WHERE m.timestamp >= '2023-01-01 00:00:00' AND m.timestamp <= '2023-01-31 00:00:00' ), __userMetricJoin as ( SELECT d.variation AS variation, d.timestamp AS timestamp, d.user_id AS user_id, ( CASE WHEN m.timestamp >= d.timestamp + INTERVAL '24 hours' AND m.timestamp <= '2023-01-31 00:00:00' THEN m.m0_value ELSE NULL END ) as m0_value FROM __distinctUsers d LEFT JOIN __factTable m ON (m.user_id = d.user_id) ), __userMetricAgg as ( -- Add in the aggregate metric value for each user SELECT umj.variation, umj.user_id, SUM(COALESCE(umj.m0_value, 0)) AS m0_value FROM __userMetricJoin umj GROUP BY umj.variation, umj.user_id ) -- One row per variation/dimension with aggregations SELECT m.variation AS variation, COUNT(*) AS users, TO_VARCHAR('fact_uq1') as m0_id, SUM(CAST(COALESCE(m.m0_value, 0) AS DOUBLE)) AS m0_main_sum, SUM(POWER(CAST(COALESCE(m.m0_value, 0) AS DOUBLE), 2)) AS m0_main_sum_squares, APPROX_PERCENTILE(m.m0_value, 0.9) AS m0_quantile, APPROX_PERCENTILE(m.m0_value, 0.8412010804637984) AS m0_quantile_lower_100, APPROX_PERCENTILE(m.m0_value, 0.9587989195362017) AS m0_quantile_upper_100, APPROX_PERCENTILE(m.m0_value, 0.8584228852695097) AS m0_quantile_lower_200, APPROX_PERCENTILE(m.m0_value, 0.9415771147304903) AS m0_quantile_upper_200, APPROX_PERCENTILE(m.m0_value, 0.8706005402318993) AS m0_quantile_lower_400, APPROX_PERCENTILE(m.m0_value, 0.9293994597681008) AS m0_quantile_upper_400, APPROX_PERCENTILE(m.m0_value, 0.8792114426347548) AS m0_quantile_lower_800, APPROX_PERCENTILE(m.m0_value, 0.9207885573652452) AS m0_quantile_upper_800, APPROX_PERCENTILE(m.m0_value, 0.8853002701159496) AS m0_quantile_lower_1600, APPROX_PERCENTILE(m.m0_value, 0.9146997298840505) AS m0_quantile_upper_1600, APPROX_PERCENTILE(m.m0_value, 0.8896057213173775) AS m0_quantile_lower_3200, APPROX_PERCENTILE(m.m0_value, 0.9103942786826226) AS m0_quantile_upper_3200, APPROX_PERCENTILE(m.m0_value, 0.8926501350579749) AS m0_quantile_lower_6400, APPROX_PERCENTILE(m.m0_value, 0.9073498649420252) AS m0_quantile_upper_6400, APPROX_PERCENTILE(m.m0_value, 0.8948028606586887) AS m0_quantile_lower_12800, APPROX_PERCENTILE(m.m0_value, 0.9051971393413113) AS m0_quantile_upper_12800, APPROX_PERCENTILE(m.m0_value, 0.8963250675289874) AS m0_quantile_lower_25600, APPROX_PERCENTILE(m.m0_value, 0.9036749324710126) AS m0_quantile_upper_25600, APPROX_PERCENTILE(m.m0_value, 0.8974014303293444) AS m0_quantile_lower_51200, APPROX_PERCENTILE(m.m0_value, 0.9025985696706557) AS m0_quantile_upper_51200, APPROX_PERCENTILE(m.m0_value, 0.8981625337644937) AS m0_quantile_lower_102400, APPROX_PERCENTILE(m.m0_value, 0.9018374662355063) AS m0_quantile_upper_102400, APPROX_PERCENTILE(m.m0_value, 0.8987007151646722) AS m0_quantile_lower_204800, APPROX_PERCENTILE(m.m0_value, 0.9012992848353278) AS m0_quantile_upper_204800, APPROX_PERCENTILE(m.m0_value, 0.8990812668822469) AS m0_quantile_lower_409600, APPROX_PERCENTILE(m.m0_value, 0.9009187331177532) AS m0_quantile_upper_409600, APPROX_PERCENTILE(m.m0_value, 0.8993503575823361) AS m0_quantile_lower_819200, APPROX_PERCENTILE(m.m0_value, 0.900649642417664) AS m0_quantile_upper_819200, APPROX_PERCENTILE(m.m0_value, 0.8995406334411234) AS m0_quantile_lower_1638400, APPROX_PERCENTILE(m.m0_value, 0.9004593665588766) AS m0_quantile_upper_1638400, APPROX_PERCENTILE(m.m0_value, 0.8996751787911681) AS m0_quantile_lower_3276800, APPROX_PERCENTILE(m.m0_value, 0.900324821208832) AS m0_quantile_upper_3276800, APPROX_PERCENTILE(m.m0_value, 0.8997703167205617) AS m0_quantile_lower_6553600, APPROX_PERCENTILE(m.m0_value, 0.9002296832794383) AS m0_quantile_upper_6553600, APPROX_PERCENTILE(m.m0_value, 0.899837589395584) AS m0_quantile_lower_13107200, APPROX_PERCENTILE(m.m0_value, 0.900162410604416) AS m0_quantile_upper_13107200, APPROX_PERCENTILE(m.m0_value, 0.8998851583602808) AS m0_quantile_lower_26214400, APPROX_PERCENTILE(m.m0_value, 0.9001148416397192) AS m0_quantile_upper_26214400, APPROX_PERCENTILE(m.m0_value, 0.899918794697792) AS m0_quantile_lower_52428800, APPROX_PERCENTILE(m.m0_value, 0.900081205302208) AS m0_quantile_upper_52428800, COUNT(m.m0_value) AS m0_quantile_n FROM __userMetricAgg m GROUP BY m.variation"`;
+
+exports[`switchback experiment mean analysis - bigquery matches the switchback mean SQL snapshot 1`] = `
+"-- Fact Table: Orders Fact Table
+WITH
+  __rawExperiment AS (*),
+  __experimentExposures AS (
+    -- Viewed Experiment
+    SELECT
+      e.user_id as user_id,
+      cast(e.variation_id as string) as variation,
+      CAST(e.timestamp as DATETIME) as timestamp
+    FROM
+      __rawExperiment e
+    WHERE
+      e.experiment_id = ''
+      AND e.timestamp >= '2023-01-01 00:00:00'
+      AND e.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __experimentUnits AS (
+    -- One row per user
+    SELECT
+      e.user_id AS user_id,
+      (
+        CASE
+          WHEN count(distinct e.variation) > 1 THEN '__multiple__'
+          ELSE max(e.variation)
+        END
+      ) AS variation,
+      MIN(e.timestamp) AS first_exposure_timestamp,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      ) AS period_index
+    FROM
+      __experimentExposures e
+    GROUP BY
+      e.user_id,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      )
+  ),
+  __distinctUsers AS (
+    SELECT
+      user_id,
+      variation,
+      period_index,
+      first_exposure_timestamp AS timestamp,
+      date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date
+    FROM
+      __experimentUnits
+  ),
+  __factTable as (
+    -- Fact Table (Orders Fact Table)
+    SELECT
+      user_id as user_id,
+      CAST(m.timestamp as DATETIME) as timestamp,
+      -- Test Fact Metric
+      m.amount as m0_value
+    FROM
+      (*) m
+    WHERE
+      m.timestamp >= '2023-01-01 00:00:00'
+      AND m.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __userMetricJoin as (
+    SELECT
+      d.variation AS variation,
+      d.timestamp AS timestamp,
+      d.period_index AS period_index,
+      d.user_id AS user_id,
+      m.m0_value as m0_value
+    FROM
+      __distinctUsers d
+      LEFT JOIN __factTable m ON (
+        m.user_id = d.user_id
+        AND FLOOR(
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) / 86400000
+        ) = d.period_index
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) >= 3600000
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) < 82800000
+      )
+  ),
+  __userMetricAgg as (
+    -- Add in the aggregate metric value for each user
+    SELECT
+      umj.variation,
+      umj.period_index,
+      umj.user_id,
+      SUM(COALESCE(umj.m0_value, 0)) AS m0_value
+    FROM
+      __userMetricJoin umj
+    GROUP BY
+      umj.variation,
+      umj.period_index,
+      umj.user_id
+  )
+  -- Switchback estimator: per-period arm means averaged across the periods
+  -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
+  -- covariance. One (unit, period) cell = one observation; the sandwich
+  -- clusters on scoreKey (the sub-unit/user for a user switchback, or the
+  -- region for a sub-unit cluster switchback). Mean
+  -- metrics emit (control_mean, treatment_mean, effect) + 3x3;
+  -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
+  -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
+  -- Output column names mirror the StrataResult{Count,Ratio} fields they feed.
+,
+  __sbCell AS (
+    SELECT
+      m.variation AS variation,
+      m.period_index AS period_index,
+      m.user_id AS user_id,
+      CAST(COALESCE(m.m0_value, 0) AS FLOAT64) AS m0_v
+    FROM
+      __userMetricAgg m
+  ),
+  __sbPeriodArm AS (
+    -- Arm size and metric sum per (period, variation[, dimension]).
+    SELECT
+      variation AS variation,
+      period_index AS period_index,
+      CAST(COUNT(*) AS FLOAT64) AS arm_n,
+      CAST(SUM(m0_v) AS FLOAT64) AS m0_arm_sum
+    FROM
+      __sbCell
+    GROUP BY
+      variation,
+      period_index
+  ),
+  __sbPeriod AS (
+    -- Pivot the two arms side by side per period[, dimension].
+    SELECT
+      period_index AS period_index,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_t,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN m0_arm_sum
+            ELSE NULL
+          END
+        )
+      ) AS m0_s_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN m0_arm_sum
+            ELSE NULL
+          END
+        )
+      ) AS m0_s_t
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      period_index
+  ),
+  __sbEstimate AS (
+    -- Point estimates: sum per-period arm means over the periods where both
+    -- arms are present. T = that period count.
+    SELECT
+      CAST(
+        SUM(
+          (
+            CASE
+              WHEN n_c > 0
+              AND n_t > 0 THEN 1
+              ELSE 0
+            END
+          )
+        ) AS FLOAT64
+      ) AS t_periods,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_s_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_control_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_s_t / n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_treatment_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_s_t / n_t - m0_s_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_effect_sum
+    FROM
+      __sbPeriod
+  ),
+  __sbUnitScore AS (
+    -- Per-cluster (unit) scores, before the 1/T scaling (applied as 1/T^2 on
+    -- the (co)variances below). Mean: a_c (control), d_c (treatment), b_c
+    -- (effect; = d_c - a_c today). Ratio: four arm-mean scores.
+    SELECT
+      c.user_id AS user_id,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN (c.m0_v - p.m0_s_c / p.n_c) / p.n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_a,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '1' THEN (c.m0_v - p.m0_s_t / p.n_t) / p.n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_d,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN -1 * ((c.m0_v - p.m0_s_c / p.n_c) / p.n_c)
+            ELSE (
+              CASE
+                WHEN (
+                  p.n_c > 0
+                  AND p.n_t > 0
+                )
+                AND c.variation = '1' THEN (c.m0_v - p.m0_s_t / p.n_t) / p.n_t
+                ELSE 0
+              END
+            )
+          END
+        )
+      ) AS m0_b
+    FROM
+      __sbCell c
+      JOIN __sbPeriod p ON (
+        c.period_index = p.period_index
+        AND 1 = 1
+      )
+    GROUP BY
+      c.user_id
+  ),
+  __sbCov AS (
+    -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
+    -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+    -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
+    -- per-cluster effect scores are num_effect = snt - snc, den_effect =
+    -- sdt - sdc (the b = d - a trick applied per component).
+    SELECT
+      CAST(COUNT(*) AS FLOAT64) AS n_clusters,
+      CAST(SUM(POWER(m0_a, 2)) AS FLOAT64) AS m0_vaa,
+      CAST(SUM(POWER(m0_d, 2)) AS FLOAT64) AS m0_vdd,
+      CAST(SUM(POWER(m0_b, 2)) AS FLOAT64) AS m0_vbb,
+      CAST(SUM(m0_a * m0_d) AS FLOAT64) AS m0_vad,
+      CAST(SUM(m0_a * m0_b) AS FLOAT64) AS m0_vab,
+      CAST(SUM(m0_d * m0_b) AS FLOAT64) AS m0_vdb
+    FROM
+      __sbUnitScore
+  ),
+  __sbDisplay AS (
+    -- Per-variation display: observation count and raw (capped) value sums.
+    SELECT
+      variation AS variation,
+      CAST(SUM(arm_n) AS FLOAT64) AS users,
+      CAST(SUM(m0_arm_sum) AS FLOAT64) AS m0_main_sum
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      variation
+  )
+SELECT
+  disp.variation AS variation,
+  disp.users AS users,
+  cast('fact_spend' as string) AS m0_id,
+  disp.m0_main_sum AS m0_main_sum,
+  cov.n_clusters AS m0_n_clusters,
+  est.m0_control_sum / NULLIF(est.t_periods, 0) AS m0_control_mean,
+  est.m0_treatment_sum / NULLIF(est.t_periods, 0) AS m0_treatment_mean,
+  est.m0_effect_sum / NULLIF(est.t_periods, 0) AS m0_effect,
+  cov.m0_vaa / NULLIF(POWER(est.t_periods, 2), 0) AS m0_control_mean_cov,
+  cov.m0_vdd / NULLIF(POWER(est.t_periods, 2), 0) AS m0_treatment_mean_cov,
+  cov.m0_vbb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_effect_cov,
+  cov.m0_vad / NULLIF(POWER(est.t_periods, 2), 0) AS m0_control_treatment_cov,
+  cov.m0_vab / NULLIF(POWER(est.t_periods, 2), 0) AS m0_effect_control_mean_cov,
+  cov.m0_vdb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_treatment_effect_cov
+FROM
+  __sbDisplay disp
+  LEFT JOIN __sbEstimate est ON (1 = 1)
+  LEFT JOIN __sbCov cov ON (1 = 1)"
+`;
+
+exports[`switchback experiment ratio analysis - bigquery matches the switchback ratio SQL snapshot 1`] = `
+"-- Fact Table: Orders Fact Table
+WITH
+  __rawExperiment AS (*),
+  __experimentExposures AS (
+    -- Viewed Experiment
+    SELECT
+      e.user_id as user_id,
+      cast(e.variation_id as string) as variation,
+      CAST(e.timestamp as DATETIME) as timestamp
+    FROM
+      __rawExperiment e
+    WHERE
+      e.experiment_id = ''
+      AND e.timestamp >= '2023-01-01 00:00:00'
+      AND e.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __experimentUnits AS (
+    -- One row per user
+    SELECT
+      e.user_id AS user_id,
+      (
+        CASE
+          WHEN count(distinct e.variation) > 1 THEN '__multiple__'
+          ELSE max(e.variation)
+        END
+      ) AS variation,
+      MIN(e.timestamp) AS first_exposure_timestamp,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      ) AS period_index
+    FROM
+      __experimentExposures e
+    GROUP BY
+      e.user_id,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      )
+  ),
+  __distinctUsers AS (
+    SELECT
+      user_id,
+      variation,
+      period_index,
+      first_exposure_timestamp AS timestamp,
+      date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date
+    FROM
+      __experimentUnits
+  ),
+  __factTable as (
+    -- Fact Table (Orders Fact Table)
+    SELECT
+      user_id as user_id,
+      CAST(m.timestamp as DATETIME) as timestamp,
+      -- Test Fact Metric
+      m.amount as m0_value,
+      -- Test Fact Metric (denominator)
+      m.qty as m0_denominator
+    FROM
+      (*) m
+    WHERE
+      m.timestamp >= '2023-01-01 00:00:00'
+      AND m.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __userMetricJoin as (
+    SELECT
+      d.variation AS variation,
+      d.timestamp AS timestamp,
+      d.period_index AS period_index,
+      d.user_id AS user_id,
+      m.m0_value as m0_value,
+      m.m0_denominator as m0_denominator
+    FROM
+      __distinctUsers d
+      LEFT JOIN __factTable m ON (
+        m.user_id = d.user_id
+        AND FLOOR(
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) / 86400000
+        ) = d.period_index
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) >= 3600000
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) < 82800000
+      )
+  ),
+  __userMetricAgg as (
+    -- Add in the aggregate metric value for each user
+    SELECT
+      umj.variation,
+      umj.period_index,
+      umj.user_id,
+      SUM(COALESCE(umj.m0_value, 0)) AS m0_value,
+      SUM(COALESCE(umj.m0_denominator, 0)) AS m0_denominator
+    FROM
+      __userMetricJoin umj
+    GROUP BY
+      umj.variation,
+      umj.period_index,
+      umj.user_id
+  )
+  -- Switchback estimator: per-period arm means averaged across the periods
+  -- where both arms are present, with a Liang-Zeger (cluster-robust) sandwich
+  -- covariance. One (unit, period) cell = one observation; the sandwich
+  -- clusters on scoreKey (the sub-unit/user for a user switchback, or the
+  -- region for a sub-unit cluster switchback). Mean
+  -- metrics emit (control_mean, treatment_mean, effect) + 3x3;
+  -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
+  -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
+  -- Output column names mirror the StrataResult{Count,Ratio} fields they feed.
+,
+  __sbCell AS (
+    SELECT
+      m.variation AS variation,
+      m.period_index AS period_index,
+      m.user_id AS user_id,
+      CAST(COALESCE(m.m0_value, 0) AS FLOAT64) AS m0_vn,
+      CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) AS m0_vd
+    FROM
+      __userMetricAgg m
+  ),
+  __sbPeriodArm AS (
+    -- Arm size and metric sum per (period, variation[, dimension]).
+    SELECT
+      variation AS variation,
+      period_index AS period_index,
+      CAST(COUNT(*) AS FLOAT64) AS arm_n,
+      CAST(SUM(m0_vn) AS FLOAT64) AS m0_arm_num,
+      CAST(SUM(m0_vd) AS FLOAT64) AS m0_arm_den
+    FROM
+      __sbCell
+    GROUP BY
+      variation,
+      period_index
+  ),
+  __sbPeriod AS (
+    -- Pivot the two arms side by side per period[, dimension].
+    SELECT
+      period_index AS period_index,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_t,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN m0_arm_num
+            ELSE NULL
+          END
+        )
+      ) AS m0_num_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN m0_arm_num
+            ELSE NULL
+          END
+        )
+      ) AS m0_num_t,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN m0_arm_den
+            ELSE NULL
+          END
+        )
+      ) AS m0_den_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN m0_arm_den
+            ELSE NULL
+          END
+        )
+      ) AS m0_den_t
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      period_index
+  ),
+  __sbEstimate AS (
+    -- Point estimates: sum per-period arm means over the periods where both
+    -- arms are present. T = that period count.
+    SELECT
+      CAST(
+        SUM(
+          (
+            CASE
+              WHEN n_c > 0
+              AND n_t > 0 THEN 1
+              ELSE 0
+            END
+          )
+        ) AS FLOAT64
+      ) AS t_periods,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_num_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_numc_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_num_t / n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_numt_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_den_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_denc_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_den_t / n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_dent_sum
+    FROM
+      __sbPeriod
+  ),
+  __sbUnitScore AS (
+    -- Per-cluster (unit) scores, before the 1/T scaling (applied as 1/T^2 on
+    -- the (co)variances below). Mean: a_c (control), d_c (treatment), b_c
+    -- (effect; = d_c - a_c today). Ratio: four arm-mean scores.
+    SELECT
+      c.user_id AS user_id,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN (c.m0_vn - p.m0_num_c / p.n_c) / p.n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_snc,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '1' THEN (c.m0_vn - p.m0_num_t / p.n_t) / p.n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_snt,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN (c.m0_vd - p.m0_den_c / p.n_c) / p.n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_sdc,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '1' THEN (c.m0_vd - p.m0_den_t / p.n_t) / p.n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_sdt
+    FROM
+      __sbCell c
+      JOIN __sbPeriod p ON (
+        c.period_index = p.period_index
+        AND 1 = 1
+      )
+    GROUP BY
+      c.user_id
+  ),
+  __sbCov AS (
+    -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
+    -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+    -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
+    -- per-cluster effect scores are num_effect = snt - snc, den_effect =
+    -- sdt - sdc (the b = d - a trick applied per component).
+    SELECT
+      CAST(COUNT(*) AS FLOAT64) AS n_clusters,
+      CAST(SUM(POWER(m0_snc, 2)) AS FLOAT64) AS m0_rncnc,
+      CAST(SUM(POWER(m0_snt - m0_snc, 2)) AS FLOAT64) AS m0_rnene,
+      CAST(SUM(POWER(m0_sdc, 2)) AS FLOAT64) AS m0_rdcdc,
+      CAST(SUM(POWER(m0_sdt - m0_sdc, 2)) AS FLOAT64) AS m0_rdede,
+      CAST(SUM(m0_snc * (m0_snt - m0_snc)) AS FLOAT64) AS m0_rncne,
+      CAST(SUM(m0_snc * m0_sdc) AS FLOAT64) AS m0_rncdc,
+      CAST(SUM(m0_snc * (m0_sdt - m0_sdc)) AS FLOAT64) AS m0_rncde,
+      CAST(SUM((m0_snt - m0_snc) * m0_sdc) AS FLOAT64) AS m0_rnedc,
+      CAST(
+        SUM((m0_snt - m0_snc) * (m0_sdt - m0_sdc)) AS FLOAT64
+      ) AS m0_rnede,
+      CAST(SUM(m0_sdc * (m0_sdt - m0_sdc)) AS FLOAT64) AS m0_rdcde
+    FROM
+      __sbUnitScore
+  ),
+  __sbDisplay AS (
+    -- Per-variation display: observation count and raw (capped) value sums.
+    SELECT
+      variation AS variation,
+      CAST(SUM(arm_n) AS FLOAT64) AS users,
+      CAST(SUM(m0_arm_num) AS FLOAT64) AS m0_main_sum,
+      CAST(SUM(m0_arm_den) AS FLOAT64) AS m0_denominator_sum
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      variation
+  )
+SELECT
+  disp.variation AS variation,
+  disp.users AS users,
+  cast('fact_ratio' as string) AS m0_id,
+  disp.m0_main_sum AS m0_main_sum,
+  disp.m0_denominator_sum AS m0_denominator_sum,
+  cov.n_clusters AS m0_n_clusters,
+  est.m0_numc_sum / NULLIF(est.t_periods, 0) AS m0_numerator_control_mean,
+  est.m0_numt_sum / NULLIF(est.t_periods, 0) AS m0_numerator_treatment_mean,
+  (est.m0_numt_sum - est.m0_numc_sum) / NULLIF(est.t_periods, 0) AS m0_numerator_effect,
+  est.m0_denc_sum / NULLIF(est.t_periods, 0) AS m0_denominator_control_mean,
+  est.m0_dent_sum / NULLIF(est.t_periods, 0) AS m0_denominator_treatment_mean,
+  (est.m0_dent_sum - est.m0_denc_sum) / NULLIF(est.t_periods, 0) AS m0_denominator_effect,
+  cov.m0_rncnc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_cov,
+  cov.m0_rnene / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_cov,
+  cov.m0_rdcdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_control_mean_cov,
+  cov.m0_rdede / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_effect_cov,
+  cov.m0_rncne / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_numerator_control_mean_cov,
+  cov.m0_rncdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_denominator_control_mean_cov,
+  cov.m0_rncde / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_denominator_effect_cov,
+  cov.m0_rnedc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_denominator_control_mean_cov,
+  cov.m0_rnede / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_denominator_effect_cov,
+  cov.m0_rdcde / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_effect_denominator_control_mean_cov
+FROM
+  __sbDisplay disp
+  LEFT JOIN __sbEstimate est ON (1 = 1)
+  LEFT JOIN __sbCov cov ON (1 = 1)"
+`;

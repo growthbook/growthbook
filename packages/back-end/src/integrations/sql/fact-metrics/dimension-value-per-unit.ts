@@ -40,3 +40,15 @@ export function getDimensionValuePerUnit(
 
   throw new Error("Unknown dimension type: " + (dimension as Dimension).type);
 }
+
+export function broadcastDimensionToGlobalFirstExposure(
+  valueColumn: string,
+  unitColumn: string,
+  firstExposureTimestampColumn: string,
+): string {
+  return `FIRST_VALUE(${valueColumn}) OVER (
+        PARTITION BY ${unitColumn}
+        ORDER BY ${firstExposureTimestampColumn}
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      )`;
+}

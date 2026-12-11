@@ -236,7 +236,7 @@ export function isAnalysisAllowed(
     return false;
   }
 
-  // CUPED only available if available in snapshot
+  // CUPED available only if available in snapshot
   if (
     !snapshotSettings.regressionAdjustmentEnabled &&
     analysisSettings.regressionAdjusted
@@ -768,6 +768,13 @@ export function stringToBoolean(
   if (["false", "no", "off", "0", ""].includes(value.toLowerCase()))
     return false;
   return defaultValue;
+}
+
+export function scheduleValueToHours(
+  value: number,
+  unit: "hours" | "days",
+): number {
+  return unit === "days" ? value * 24 : value;
 }
 
 export function returnZeroIfNotFinite(x: number): number {

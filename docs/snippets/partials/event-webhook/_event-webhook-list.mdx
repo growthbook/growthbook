@@ -4613,6 +4613,8 @@ Triggered when an experiment is created
                 assignmentQueryId: string;
                 /** Whether this is a cluster-randomized experiment (randomized on the assignment query's identifier type, analyzed on clusterSubUnitIdentifier). */
                 isClusterExperiment?: boolean | undefined;
+                /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
+                isSwitchback?: boolean | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -4939,6 +4941,8 @@ Triggered when an experiment is updated
                 assignmentQueryId: string;
                 /** Whether this is a cluster-randomized experiment (randomized on the assignment query's identifier type, analyzed on clusterSubUnitIdentifier). */
                 isClusterExperiment?: boolean | undefined;
+                /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
+                isSwitchback?: boolean | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -5191,6 +5195,8 @@ Triggered when an experiment is updated
                 assignmentQueryId: string;
                 /** Whether this is a cluster-randomized experiment (randomized on the assignment query's identifier type, analyzed on clusterSubUnitIdentifier). */
                 isClusterExperiment?: boolean | undefined;
+                /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
+                isSwitchback?: boolean | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;
@@ -5522,6 +5528,8 @@ Triggered when an experiment is deleted
                 assignmentQueryId: string;
                 /** Whether this is a cluster-randomized experiment (randomized on the assignment query's identifier type, analyzed on clusterSubUnitIdentifier). */
                 isClusterExperiment?: boolean | undefined;
+                /** Whether this is a switchback experiment (the assignment switches between variations on a fixed time period. */
+                isSwitchback?: boolean | undefined;
                 /** For cluster experiments, the nested sub-unit identifier type analyzed within each cluster (e.g. user_id). */
                 clusterSubUnitIdentifier?: string | undefined;
                 experimentId: string;

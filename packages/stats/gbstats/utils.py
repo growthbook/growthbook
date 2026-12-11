@@ -1,5 +1,5 @@
 import importlib.metadata
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 import packaging.version
 import numpy as np
@@ -91,19 +91,6 @@ def gaussian_credible_interval(
     return (ci[0], ci[1])
 
 
-def weighted_mean(
-    n_0: np.ndarray, n_1: np.ndarray, mn_0: np.ndarray, mn_1: np.ndarray
-) -> np.ndarray:
-    n = n_0 + n_1
-    positive_counts = n > 0
-    mn = np.zeros((len(mn_0),))
-    mn[positive_counts] = (
-        n_0[positive_counts] * mn_0[positive_counts]
-        + n_1[positive_counts] * mn_1[positive_counts]
-    ) / (n_0[positive_counts] + n_1[positive_counts])
-    return mn
-
-
 # Remove when upgrading to Python 3.10
 def isinstance_union(obj, union):
     if hasattr(union, "__args__"):
@@ -182,3 +169,14 @@ def invert_symmetric_matrix(v: np.ndarray) -> MatrixInversionResult:
         return MatrixInversionResult(
             success=False, error=f"An unexpected error occurred: {e}"
         )
+
+
+def standardize_weights(
+    weights: Union[Sequence[float], np.ndarray],
+) -> List[float]:
+    """
+    Standardize a list of weights to sum to 1.
+    """
+    if sum(weights) == 0:
+        raise ValueError("Weights must not be all zero")
+    return [weight / sum(weights) for weight in weights]

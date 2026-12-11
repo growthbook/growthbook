@@ -48,6 +48,16 @@ export type IncrementalFullRefreshComparable = Pick<
   | "clusterSubUnitIdentifier"
 >;
 
+export function getSnapshotRegressionAdjustmentEnabled({
+  isSwitchback,
+  regressionAdjustmentEnabled,
+}: {
+  isSwitchback: boolean;
+  regressionAdjustmentEnabled: boolean;
+}): boolean {
+  return isSwitchback ? false : regressionAdjustmentEnabled;
+}
+
 // Keep this aligned with snapshotSettings so UI labels match backend hash checks.
 export function normalizeIncrementalFullRefreshField(
   field: (typeof INCREMENTAL_FULL_REFRESH_SETTINGS_FIELDS)[number],

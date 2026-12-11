@@ -4,6 +4,7 @@ import {
   MAX_PRECOMPUTED_UNIT_DIMENSIONS,
   MAX_DESCRIPTION_LENGTH,
 } from "shared/constants";
+import { scheduleValueToHours } from "../util";
 import { REQUIRES_PERSON_NOTE } from "./event-user";
 import { FEATURE_LANDING_ACTIONS } from "./confirmations";
 import {
@@ -245,6 +246,66 @@ export function isUnsupportedClusterBanditCombination({
   return !!isClusterExperiment && type === "multi-armed-bandit";
 }
 
+export const SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE =
+  "Switchback experiments can't be run as Bandits or Holdouts.";
+
+export function isUnsupportedSwitchbackCombination({
+  type,
+  isSwitchback,
+}: {
+  type?: string | null;
+  isSwitchback?: boolean | null;
+}): boolean {
+  return (
+    !!isSwitchback && (type === "multi-armed-bandit" || type === "holdout")
+  );
+}
+
+export function getSwitchbackScheduleErrors(settings: {
+  switchbackScheduleValue?: number | null;
+  switchbackScheduleUnit?: "hours" | "days" | null;
+  switchbackBurnInValue?: number | null;
+  switchbackBurnInUnit?: "hours" | "days" | null;
+  switchbackBurnOutValue?: number | null;
+  switchbackBurnOutUnit?: "hours" | "days" | null;
+}): string[] {
+  const errors: string[] = [];
+  const scheduleValue = settings.switchbackScheduleValue ?? null;
+  const period =
+    scheduleValue !== null && settings.switchbackScheduleUnit
+      ? scheduleValueToHours(scheduleValue, settings.switchbackScheduleUnit)
+      : null;
+  if (period === null || period <= 0) {
+    errors.push("Switchback period must be a positive duration.");
+    return errors;
+  }
+  const burnInValue = settings.switchbackBurnInValue ?? null;
+  const burnIn =
+    burnInValue !== null
+      ? scheduleValueToHours(
+          burnInValue,
+          settings.switchbackBurnInUnit ?? "hours",
+        )
+      : 0;
+  const burnOutValue = settings.switchbackBurnOutValue ?? null;
+  const burnOut =
+    burnOutValue !== null
+      ? scheduleValueToHours(
+          burnOutValue,
+          settings.switchbackBurnOutUnit ?? "hours",
+        )
+      : 0;
+  if (burnIn < 0) errors.push("Switchback burn-in can't be negative.");
+  if (burnOut < 0) errors.push("Switchback burn-out can't be negative.");
+  if (burnIn > 0.25 * period)
+    errors.push("Switchback burn-in must be <= 25% of the period.");
+  if (burnOut > 0.25 * period)
+    errors.push("Switchback burn-out must be <= 25% of the period.");
+  if (burnIn + burnOut >= period)
+    errors.push("Burn-in plus burn-out must be shorter than the period.");
+  return errors;
+}
+
 export const banditStageType = ["explore", "exploit", "paused"] as const;
 export type BanditStageType = (typeof banditStageType)[number];
 
@@ -307,6 +368,7 @@ export const experimentAnalysisSettings = z
     exposureQueryId: z.string(),
     exposureQueryIdentifierType: z.string().optional(),
     isClusterExperiment: z.boolean().optional(),
+    isSwitchback: z.boolean().optional(),
     clusterSubUnitIdentifier: z.string().optional(),
     goalMetrics: z.array(z.string()),
     secondaryMetrics: z.array(z.string()),
@@ -635,6 +697,12 @@ export const experimentInterface = z
     banditBurnInUnit: z.enum(["hours", "days"]).optional(),
     banditConversionWindowValue: z.number().optional().nullable(),
     banditConversionWindowUnit: z.enum(["hours", "days"]).optional().nullable(),
+    switchbackScheduleValue: z.number().optional(),
+    switchbackScheduleUnit: z.enum(["hours", "days"]).optional(),
+    switchbackBurnInValue: z.number().optional(),
+    switchbackBurnInUnit: z.enum(["hours", "days"]).optional(),
+    switchbackBurnOutValue: z.number().optional(),
+    switchbackBurnOutUnit: z.enum(["hours", "days"]).optional(),
     customFields: z.record(z.string(), z.any()).optional(),
     templateId: z.string().optional(),
     shareLevel: z.enum(["public", "organization"]).optional(),
@@ -838,6 +906,48 @@ export const apiExperimentAnalysisSettingsValidator = namedSchema(
         .boolean()
         .describe(
           "Whether this is a cluster-randomized experiment (randomized on the assignment query's identifier type, analyzed on clusterSubUnitIdentifier).",
+        )
+        .optional(),
+      isSwitchback: z
+        .boolean()
+        .describe(
+          "Whether this is a switchback experiment (the assignment switches between variations on a fixed time period.",
+        )
+        .optional(),
+      switchbackScheduleValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the switchback period length. Used with switchbackScheduleUnit.",
+        )
+        .optional(),
+      switchbackScheduleUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackScheduleValue.",
+        )
+        .optional(),
+      switchbackBurnInValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the burn-in duration discarded at the start of each period. Used with switchbackBurnInUnit.",
+        )
+        .optional(),
+      switchbackBurnInUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackBurnInValue.",
+        )
+        .optional(),
+      switchbackBurnOutValue: z
+        .number()
+        .describe(
+          "For switchback experiments, the burn-out duration discarded at the end of each period. Used with switchbackBurnOutUnit.",
+        )
+        .optional(),
+      switchbackBurnOutUnit: z
+        .enum(["hours", "days"])
+        .describe(
+          "For switchback experiments, the unit for switchbackBurnOutValue.",
         )
         .optional(),
       clusterSubUnitIdentifier: z
@@ -1839,6 +1949,12 @@ const postExperimentBody = z
         "The nested sub-unit identifier type analyzed within each cluster (e.g. user_id). Required when isClusterExperiment is true; must be declared by the assignment query and differ from its cluster identifier type.",
       )
       .optional(),
+    isSwitchback: z
+      .boolean()
+      .describe(
+        "Run as a switchback experiment: assignment switches between two variations on a fixed time period. Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out with the switchback* fields. Switchbacks don't use conversion windows (attribution is bounded by the period and burn-in/burn-out).",
+      )
+      .optional(),
     trackingKey: z.string().describe(EXPERIMENT_TRACKING_KEY_DESCRIPTION),
     bypassDuplicateKeyCheck: z
       .boolean()
@@ -1935,6 +2051,25 @@ const postExperimentBody = z
     banditBurnInUnit: z.enum(["days", "hours"]).optional(),
     banditConversionWindowValue: z.number().optional(),
     banditConversionWindowUnit: z.enum(["days", "hours"]).optional(),
+    switchbackScheduleValue: z
+      .number()
+      .describe("Switchback period length. Used with switchbackScheduleUnit.")
+      .optional(),
+    switchbackScheduleUnit: z.enum(["days", "hours"]).optional(),
+    switchbackBurnInValue: z
+      .number()
+      .describe(
+        "Duration at the start of each period to discard (carryover). Must be <= 25% of the period.",
+      )
+      .optional(),
+    switchbackBurnInUnit: z.enum(["days", "hours"]).optional(),
+    switchbackBurnOutValue: z
+      .number()
+      .describe(
+        "Duration at the end of each period to discard. Must be <= 25% of the period.",
+      )
+      .optional(),
+    switchbackBurnOutUnit: z.enum(["days", "hours"]).optional(),
     postStratificationEnabled: z
       .union([
         z.boolean().describe("When null, the organization default is used."),
@@ -1979,6 +2114,27 @@ const postExperimentBody = z
         path: ["isClusterExperiment"],
       });
     }
+    if (
+      isUnsupportedSwitchbackCombination({
+        type: body.type,
+        isSwitchback: body.isSwitchback,
+      })
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
+        path: ["isSwitchback"],
+      });
+    }
+    if (body.isSwitchback) {
+      for (const message of getSwitchbackScheduleErrors(body)) {
+        ctx.addIssue({
+          code: "custom",
+          message,
+          path: ["switchbackScheduleValue"],
+        });
+      }
+    }
   });
 
 export const linkedChangesResolution = z.enum(["materialize", "remove"]);
@@ -2009,6 +2165,12 @@ const updateExperimentBody = z
       .string()
       .describe(
         "The nested sub-unit identifier type analyzed within each cluster (e.g. user_id). Required when isClusterExperiment is true; must be declared by the assignment query and differ from its cluster identifier type.",
+      )
+      .optional(),
+    isSwitchback: z
+      .boolean()
+      .describe(
+        "Run as a switchback experiment: assignment switches between the two variations on a fixed time period. Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out with the switchback* fields. Switchbacks don't use conversion windows (attribution is bounded by the period and burn-in/burn-out).",
       )
       .optional(),
     trackingKey: z
@@ -2186,6 +2348,25 @@ const updateExperimentBody = z
     banditBurnInUnit: z.enum(["days", "hours"]).optional(),
     banditConversionWindowValue: z.number().optional(),
     banditConversionWindowUnit: z.enum(["days", "hours"]).optional(),
+    switchbackScheduleValue: z
+      .number()
+      .describe("Switchback period length. Used with switchbackScheduleUnit.")
+      .optional(),
+    switchbackScheduleUnit: z.enum(["days", "hours"]).optional(),
+    switchbackBurnInValue: z
+      .number()
+      .describe(
+        "Duration at the start of each period to ignore in the analysis (i.e., the carryover). Must be <= 25% of the period.",
+      )
+      .optional(),
+    switchbackBurnInUnit: z.enum(["days", "hours"]).optional(),
+    switchbackBurnOutValue: z
+      .number()
+      .describe(
+        "Duration at the end of each period to ignore in the analysis (i.e., the carryover). Must be <= 25% of the period.",
+      )
+      .optional(),
+    switchbackBurnOutUnit: z.enum(["days", "hours"]).optional(),
     postStratificationEnabled: z
       .union([
         z.boolean().describe("When null, the organization default is used."),
@@ -2239,6 +2420,18 @@ const updateExperimentBody = z
         code: "custom",
         message: CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
         path: ["isClusterExperiment"],
+      });
+    }
+    if (
+      isUnsupportedSwitchbackCombination({
+        type: body.type,
+        isSwitchback: body.isSwitchback,
+      })
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
+        path: ["isSwitchback"],
       });
     }
   });

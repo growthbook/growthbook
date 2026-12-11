@@ -232,7 +232,8 @@
                       "statistics/aggregation",
                       "statistics/contextual-bandit-technical",
                       "app/sticky-bucketing",
-                      "experimentation-analysis/cluster-experiments"
+                      "experimentation-analysis/cluster-experiments",
+                      "experimentation-analysis/switchback-experiments"
                     ]
                   },
                   {

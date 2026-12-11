@@ -15,7 +15,10 @@ import {
   dangerouslyGetReportByIdBypassPermission,
   updateReport,
 } from "back-end/src/models/ReportModel";
-import { getSnapshotSettingsFromReportArgs } from "back-end/src/services/reports";
+import {
+  assertLegacyReportExperimentNotSwitchback,
+  getSnapshotSettingsFromReportArgs,
+} from "back-end/src/services/reports";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import {
   ExperimentResultsQueryParams,
@@ -57,6 +60,11 @@ export class ExperimentReportQueryRunner extends QueryRunner<
     this.factTableMap = params.factTableMap;
     this.metricGroups = params.metricGroups;
 
+    await assertLegacyReportExperimentNotSwitchback(
+      this.context,
+      this.model.args.trackingKey,
+    );
+
     const { snapshotSettings } = getSnapshotSettingsFromReportArgs(
       this.model.args,
       params.metricMap,
@@ -84,6 +92,11 @@ export class ExperimentReportQueryRunner extends QueryRunner<
   }
   async runAnalysis(queryMap: QueryMap): Promise<ExperimentReportResults> {
     if (this.model.type === "experiment") {
+      await assertLegacyReportExperimentNotSwitchback(
+        this.context,
+        this.model.args.trackingKey,
+      );
+
       const { snapshotSettings, analysisSettings } =
         getSnapshotSettingsFromReportArgs(
           this.model.args,

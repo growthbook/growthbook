@@ -2,6 +2,7 @@ import {
   getExperimentSourceSnapshotRef,
   getIncrementalFullRefreshReasons,
   getIncrementalPipelineUnsupportedReason,
+  getSnapshotRegressionAdjustmentEnabled,
   isExperimentIncrementalEnabled,
   isNewerOverallResultsDataAvailable,
   overallResultsBuiltWithoutIncrementalPipeline,
@@ -963,5 +964,66 @@ describe("overallResultsBuiltWithoutIncrementalPipeline", () => {
         latestOverallSnapshotId: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe("getSnapshotRegressionAdjustmentEnabled", () => {
+  it("forces false for switchbacks even when CUPED is enabled", () => {
+    expect(
+      getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: true,
+        regressionAdjustmentEnabled: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("passes through the value for non-switchbacks", () => {
+    expect(
+      getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: false,
+        regressionAdjustmentEnabled: true,
+      }),
+    ).toBe(true);
+    expect(
+      getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: false,
+        regressionAdjustmentEnabled: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("does not trip a full refresh for a CUPED-on switchback when both comparison sides use it", () => {
+    // Reproduces the incremental-refresh bug: the snapshot stores the
+    // normalized value while the UI builds its "current" comparable from the
+    // raw experiment. Routing both through the helper keeps them in agreement.
+    const stored = makeComparable({
+      regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: true,
+        regressionAdjustmentEnabled: true,
+      }),
+    });
+    const current = makeComparable({
+      regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: true,
+        regressionAdjustmentEnabled: true,
+      }),
+    });
+    expect(getIncrementalFullRefreshReasons(current, stored)).toEqual([]);
+  });
+
+  it("still trips a full refresh when a non-switchback genuinely toggles CUPED", () => {
+    const stored = makeComparable({
+      regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: false,
+        regressionAdjustmentEnabled: false,
+      }),
+    });
+    const current = makeComparable({
+      regressionAdjustmentEnabled: getSnapshotRegressionAdjustmentEnabled({
+        isSwitchback: false,
+        regressionAdjustmentEnabled: true,
+      }),
+    });
+    expect(getIncrementalFullRefreshReasons(current, stored)).not.toEqual([]);
   });
 });

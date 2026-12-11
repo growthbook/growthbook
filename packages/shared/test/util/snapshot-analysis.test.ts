@@ -39,6 +39,39 @@ describe("isAnalysisAllowed", () => {
       }),
     ).toBe(false);
   });
+
+  it("rejects a CUPED analysis when the snapshot has CUPED off", () => {
+    expect(
+      isAnalysisAllowed(baseSnapshotSettings, {
+        ...baseAnalysisSettings,
+        regressionAdjusted: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("rejects a CUPED analysis on a switchback snapshot (switchbacks never query the covariate)", () => {
+    // Switchbacks store regressionAdjustmentEnabled=false on both the snapshot
+    // and the analysis (normalized at write time), so a CUPED analysis against a
+    // switchback snapshot can only come from stale/forged settings and must be
+    // rejected like any other snapshot with CUPED off.
+    expect(
+      isAnalysisAllowed(
+        {
+          ...baseSnapshotSettings,
+          switchbackSettings: {
+            periodHours: 24,
+            burnInHours: 1,
+            burnOutHours: 1,
+            randomizationUnit: "user",
+          },
+        },
+        {
+          ...baseAnalysisSettings,
+          regressionAdjusted: true,
+        },
+      ),
+    ).toBe(false);
+  });
 });
 
 type AnalysisMetrics =

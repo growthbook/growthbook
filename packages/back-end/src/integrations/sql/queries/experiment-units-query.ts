@@ -17,10 +17,14 @@ import type { SqlDialect } from "shared/types/sql";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 
 import { MULTIPLE_CLUSTER_SENTINEL } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
+import { getSwitchbackPeriodClauses } from "back-end/src/integrations/sql/clauses/switchback-period";
 import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses/conversion-window-clause";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
-import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
+import {
+  broadcastDimensionToGlobalFirstExposure,
+  getDimensionValuePerUnit,
+} from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getFirstVariationValuePerUnit } from "back-end/src/integrations/sql/columns/first-variation-value-per-unit";
@@ -125,6 +129,17 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "experimentDuration" ||
     unitsSettings.attributionModel === "lookbackOverride";
 
+  const switchbackSettings = unitsSettings.switchbackSettings;
+  const switchbackPeriodIndexExpr = switchbackSettings
+    ? getSwitchbackPeriodClauses(dialect, {
+        analysisStartDate: startDate,
+        scheduleAnchorDate: switchbackSettings.periodAnchorDate,
+        periodHours: switchbackSettings.periodHours,
+        burnInHours: switchbackSettings.burnInHours,
+        burnOutHours: switchbackSettings.burnOutHours,
+      }).periodIndexExpr(timestampColumn)
+    : null;
+
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
 
   const isContextualBandit = !!unitsSettings.banditSettings?.contextualBandit;
@@ -166,6 +181,15 @@ export function getExperimentUnitsQuery(
   const coreCteName =
     timedUnitDimensions.length > 0 ? "__experimentUnitsCore" : unitsCteName;
 
+  // For a switchback the exposure-query dimensions are resolved inside the
+  // (unit, period) GROUP BY, so each value is the user's first exposure within a
+  // period.
+  const switchbackDimBroadcast =
+    !!switchbackPeriodIndexExpr && experimentDimensions.length > 0;
+  const preBroadcastCoreCteName = switchbackDimBroadcast
+    ? `${coreCteName}Predim`
+    : coreCteName;
+
   // Single source of truth for the per-unit columns: the core SELECT, the
   // timed-dimension wrapper and the contextual bandit CTEs all derive from it
   const coreColumns: { alias: string; expr: string }[] = [
@@ -175,6 +199,9 @@ export function getExperimentUnitsQuery(
       alias: "first_exposure_timestamp",
       expr: `MIN(${timestampColumn})`,
     },
+    ...(switchbackPeriodIndexExpr
+      ? [{ alias: "period_index", expr: switchbackPeriodIndexExpr }]
+      : []),
     ...(clusterIdColumn
       ? [
           {
@@ -221,6 +248,29 @@ export function getExperimentUnitsQuery(
     ...coreColumns.map((c) => c.alias),
     ...timedUnitDimensions.map((d) => `dim_unit_${d.dimension.id}`),
   ];
+
+  // Wrapper CTE that broadcasts each exposure-query dimension to the unit's
+  // global first exposure (see switchbackDimBroadcast).
+  const switchbackDimBroadcastCte = switchbackDimBroadcast
+    ? `
+    , ${coreCteName} AS (
+      -- Switchback: broadcast exposure-query dimensions to the unit's global
+      -- first-exposure value so each unit is single-valued across its periods.
+      SELECT
+        ${coreColumns
+          .map((c) =>
+            c.alias.startsWith("dim_exp_")
+              ? `${broadcastDimensionToGlobalFirstExposure(
+                  c.alias,
+                  baseIdType,
+                  "first_exposure_timestamp",
+                )} AS ${c.alias}`
+              : c.alias,
+          )
+          .join("\n        , ")}
+      FROM ${preBroadcastCoreCteName}
+    )`
+    : "";
   const timedUnitsCte = getUnitDimensionChain(dialect, {
     dimensions: timedUnitDimensions,
     getJoinIdType: getUnitDimensionJoinIdType,
@@ -231,6 +281,7 @@ export function getExperimentUnitsQuery(
     carriedColumns: coreColumns.map((c) => c.alias),
     stringIds: false,
     castExposure: false,
+    switchback: !!switchbackPeriodIndexExpr,
   }).sql;
 
   // The bandit CTEs replace the raw attribute columns with bucketed ones
@@ -365,7 +416,7 @@ export function getExperimentUnitsQuery(
           )})`,
       )
       .join("\n")}
-    , ${coreCteName} AS (
+    , ${preBroadcastCoreCteName} AS (
       -- One row per user
       SELECT
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
@@ -393,6 +444,10 @@ export function getExperimentUnitsQuery(
         }
       ${segment ? `WHERE s.date <= e.timestamp` : ""}
       GROUP BY
-        e.${baseIdType}
-    )${timedUnitsCte}${contextualAfterUnitsCtes}`;
+        e.${baseIdType}${
+          switchbackPeriodIndexExpr
+            ? `\n        , ${switchbackPeriodIndexExpr}`
+            : ""
+        }
+    )${switchbackDimBroadcastCte}${timedUnitsCte}${contextualAfterUnitsCtes}`;
 }

@@ -152,35 +152,27 @@ class TTest(BaseABTest):
     def scale_result(self, result: FrequentistTestResult) -> FrequentistTestResult:
         if self.phase_length_days == 0 or self.traffic_percentage == 0:
             return self._default_output(ZERO_SCALED_VARIATION_MESSAGE)
-        if self.scaled_impact_eligible:
-            if self.scaled_impact_count:
-                adjustment = self.scaled_impact_count / (
-                    self.traffic_percentage * self.phase_length_days
-                )
-                ci_lower = (
-                    result.ci[0] * adjustment if result.ci[0] is not None else None
-                )
-                ci_upper = (
-                    result.ci[1] * adjustment if result.ci[1] is not None else None
-                )
-                return FrequentistTestResult(
-                    expected=result.expected * adjustment,
-                    ci=(ci_lower, ci_upper),
-                    pValue=result.pValue,
-                    uplift=Uplift(
-                        dist=result.uplift.dist,
-                        mean=result.uplift.mean * adjustment,
-                        stddev=result.uplift.stddev * adjustment,
-                    ),
-                    errorMessage=None,
-                    pValueErrorMessage=result.pValueErrorMessage,
-                    effectMoments=self.effect_moments_response(adjustment),
-                )
-            else:
-                return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
-        else:
-            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, or a sub-unit cluster ratio."
+        if not self.scaled_impact_eligible:
+            error_str = "For scaled impact the statistic must be of type ProportionStatistic, SampleMeanStatistic, RegressionAdjustedStatistic, a sub-unit cluster ratio, or a switchback mean."
             return self._default_output(error_str)
+        adjustment = self.scaled_impact_adjustment
+        if adjustment is None:
+            return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)
+        ci_lower = result.ci[0] * adjustment if result.ci[0] is not None else None
+        ci_upper = result.ci[1] * adjustment if result.ci[1] is not None else None
+        return FrequentistTestResult(
+            expected=result.expected * adjustment,
+            ci=(ci_lower, ci_upper),
+            pValue=result.pValue,
+            uplift=Uplift(
+                dist=result.uplift.dist,
+                mean=result.uplift.mean * adjustment,
+                stddev=result.uplift.stddev * adjustment,
+            ),
+            errorMessage=None,
+            pValueErrorMessage=result.pValueErrorMessage,
+            effectMoments=self.effect_moments_response(adjustment),
+        )
 
 
 def one_sided_confidence_interval(

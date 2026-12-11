@@ -123,3 +123,58 @@ describe("getMetricData uncapped expressions", () => {
     },
   );
 });
+
+describe("getMetricData uncapped supplemental gating", () => {
+  const buildCappedMetric = () => {
+    const numeratorTable = factTableFactory.build({ id: "ft_numerator" });
+    const metric = factMetricFactory.build({
+      metricType: "mean",
+      numerator: { factTableId: numeratorTable.id },
+      denominator: null,
+      cappingSettings: { type: "absolute", value: 100 },
+      lowerCappingSettings: { type: "absolute", value: -10 },
+    });
+    return { metric, numeratorTable };
+  };
+
+  const getData = (
+    metric: FactMetricInterface,
+    numeratorTable: ReturnType<typeof factTableFactory.build>,
+    extraSettings: Record<string, unknown>,
+  ) =>
+    getMetricData(
+      bigQueryDialect,
+      { metric, index: 0 },
+      {
+        attributionModel: "firstExposure",
+        regressionAdjustmentEnabled: false,
+        startDate: new Date("2026-01-01"),
+        endDate: new Date("2026-02-01"),
+        ...extraSettings,
+      },
+      null,
+      [{ factTable: numeratorTable, index: 0 }],
+      "cov",
+      "m0",
+    );
+
+  it("advertises the uncapped result for a capped non-switchback metric", () => {
+    const { metric, numeratorTable } = buildCappedMetric();
+    const data = getData(metric, numeratorTable, {});
+    expect(data.computeUncappedMetric).toBe(true);
+  });
+
+  it("advertises the uncapped result for a switchback too, since the switchback CTE now emits a parallel uncapped estimator block", () => {
+    const { metric, numeratorTable } = buildCappedMetric();
+    const data = getData(metric, numeratorTable, {
+      switchbackSettings: {
+        periodHours: 24,
+        burnInHours: 0,
+        burnOutHours: 0,
+        randomizationUnit: "cluster",
+        periodAnchorDate: new Date("2026-01-01"),
+      },
+    });
+    expect(data.computeUncappedMetric).toBe(true);
+  });
+});

@@ -25,6 +25,7 @@ import {
   assertClusterExperimentMetricsSupported,
   assertValidBucketVersions,
   assertValidReleasedVariationId,
+  assertValidSwitchbackExperimentConfig,
   createMetric,
   getExperimentMetricById,
   normalizeStatusUpdateScheduleChanges,
@@ -2504,5 +2505,150 @@ describe("assertClusterExperimentMetricsSupported activation metric", () => {
     expect(() => run("ft_subunit")).toThrow(
       /Activation metrics aren't supported for cluster experiments/,
     );
+  });
+});
+
+describe("assertValidSwitchbackExperimentConfig schedule", () => {
+  // metricMap/metricGroups are passed, so context is never dereferenced.
+  const context = {} as unknown as Parameters<
+    typeof assertValidSwitchbackExperimentConfig
+  >[0]["context"];
+
+  const run = (
+    schedule: Parameters<
+      typeof assertValidSwitchbackExperimentConfig
+    >[0]["schedule"],
+  ) =>
+    assertValidSwitchbackExperimentConfig({
+      context,
+      isSwitchback: true,
+      variationCount: 2,
+      phases: [],
+      schedule,
+      metricMap: new Map(),
+      metricGroups: [],
+    });
+
+  it("accepts a valid effective schedule", async () => {
+    await expect(
+      run({ switchbackScheduleValue: 24, switchbackScheduleUnit: "hours" }),
+    ).resolves.toBeUndefined();
+  });
+
+  // Regression: a partial update that clears/leaves an invalid schedule used to
+  // pass (the body-only Zod check only ran when isSwitchback was resent), then
+  // getSwitchbackScheduleHours returned null and analysis silently fell back to
+  // an ordinary experiment. The merged schedule must now be rejected here.
+  it("rejects a non-positive period from the merged schedule", async () => {
+    await expect(
+      run({ switchbackScheduleValue: 0, switchbackScheduleUnit: "hours" }),
+    ).rejects.toThrow(/positive duration/);
+  });
+
+  it("rejects a burn-in that exceeds the allowed fraction of the period", async () => {
+    await expect(
+      run({
+        switchbackScheduleValue: 24,
+        switchbackScheduleUnit: "hours",
+        switchbackBurnInValue: 48,
+        switchbackBurnInUnit: "hours",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("does not run schedule checks when the experiment is not a switchback", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig({
+        context,
+        isSwitchback: false,
+        variationCount: 1,
+        phases: [],
+        schedule: {
+          switchbackScheduleValue: 0,
+          switchbackScheduleUnit: "hours",
+        },
+        metricMap: new Map(),
+        metricGroups: [],
+      }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("assertValidSwitchbackExperimentConfig revalidation guard", () => {
+  // metricMap/metricGroups are passed, so context is never dereferenced.
+  const context = {} as unknown as Parameters<
+    typeof assertValidSwitchbackExperimentConfig
+  >[0]["context"];
+
+  // A non-fact (legacy) metric is never eligible for a switchback, standing in
+  // for a metric that became ineligible after the experiment was created.
+  const ineligibleMetric = {
+    id: "met_legacy",
+    name: "Legacy Metric",
+  } as unknown as ExperimentMetricInterface;
+
+  const metricMap = new Map([["met_legacy", ineligibleMetric]]);
+
+  const validSchedule = {
+    switchbackScheduleValue: 24,
+    switchbackScheduleUnit: "hours" as const,
+  };
+
+  const current = {
+    context,
+    isSwitchback: true,
+    variationCount: 2,
+    phases: [],
+    schedule: validSchedule,
+    goalMetrics: ["met_legacy"],
+    metricMap,
+    metricGroups: [],
+  };
+
+  // Mirrors updateExperiment.ts: previous reflects the unchanged stored state.
+  const unchangedPrevious = {
+    isSwitchback: true,
+    variationCount: 2,
+    phases: [],
+    schedule: validSchedule,
+    goalMetrics: ["met_legacy"],
+  };
+
+  // Without a previous snapshot (e.g. create), every metric is re-checked.
+  it("rejects a now-ineligible metric when no previous config is provided", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig(current),
+    ).rejects.toThrow(/Switchback experiments support only/);
+  });
+
+  // Regression: an unrelated PATCH (rename/stop) that leaves every
+  // switchback-relevant field unchanged must not re-check metric eligibility,
+  // or an experiment whose metric later became ineligible could never be
+  // updated through the REST API.
+  it("skips metric revalidation when no switchback-relevant field changed", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig({
+        ...current,
+        previous: unchangedPrevious,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("re-validates (and rejects) when the goal metrics change", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig({
+        ...current,
+        previous: { ...unchangedPrevious, goalMetrics: [] },
+      }),
+    ).rejects.toThrow(/Switchback experiments support only/);
+  });
+
+  it("re-validates (and rejects) when isSwitchback is turning on", async () => {
+    await expect(
+      assertValidSwitchbackExperimentConfig({
+        ...current,
+        previous: { ...unchangedPrevious, isSwitchback: false },
+      }),
+    ).rejects.toThrow(/Switchback experiments support only/);
   });
 });

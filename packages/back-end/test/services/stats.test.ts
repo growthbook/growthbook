@@ -645,6 +645,60 @@ describe("getAnalysisSettingsForStatsEngine", () => {
       false,
     );
   });
+
+  const postStratForSwitchback = (
+    settings: Partial<ExperimentSnapshotAnalysisSettings>,
+    isClusterExperiment?: boolean,
+  ): boolean =>
+    getAnalysisSettingsForStatsEngine(
+      { ...analysisSettings, ...settings },
+      reportVariations,
+      1,
+      14,
+      isClusterExperiment,
+      true,
+    ).post_stratification_enabled;
+
+  it("enables post-stratification for non-cluster switchbacks regardless of setting", () => {
+    expect(postStratForSwitchback({ postStratificationEnabled: false })).toBe(
+      true,
+    );
+    expect(postStratForSwitchback({ postStratificationEnabled: true })).toBe(
+      true,
+    );
+  });
+
+  it("still forces post-stratification off for cluster switchbacks", () => {
+    expect(
+      postStratForSwitchback({ postStratificationEnabled: true }, true),
+    ).toBe(false);
+  });
+
+  it("defaults the switchback burn-in/out props and period length to 0 and threads them through", () => {
+    const defaults = getAnalysisSettingsForStatsEngine(
+      analysisSettings,
+      reportVariations,
+      1,
+      14,
+    );
+    expect(defaults.switchback_burn_in_prop).toBe(0);
+    expect(defaults.switchback_burn_out_prop).toBe(0);
+    expect(defaults.switchback_period_length_days).toBe(0);
+    const threaded = getAnalysisSettingsForStatsEngine(
+      analysisSettings,
+      reportVariations,
+      1,
+      14,
+      false,
+      true,
+      0.1,
+      0.05,
+      0.5,
+    );
+    expect(threaded.switchback_burn_in_prop).toBe(0.1);
+    expect(threaded.switchback_burn_out_prop).toBe(0.05);
+    expect(threaded.switchback_period_length_days).toBe(0.5);
+  });
 });
 
 describe("selectAnalysisQueryData", () => {

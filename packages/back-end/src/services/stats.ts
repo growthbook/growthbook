@@ -102,6 +102,10 @@ export function getAnalysisSettingsForStatsEngine(
   coverage: number,
   phaseLengthDays: number,
   isClusterExperiment: boolean = false,
+  isSwitchback: boolean = false,
+  switchbackBurnInProp: number = 0,
+  switchbackBurnOutProp: number = 0,
+  switchbackPeriodLengthDays: number = 0,
 ): AnalysisSettingsForStatsEngine {
   const sortedVariations = putBaselineVariationFirst(
     variations,
@@ -132,8 +136,13 @@ export function getAnalysisSettingsForStatsEngine(
     one_sided_intervals: !!settings.oneSidedIntervals,
     use_covariate_as_response: !!settings.useCovariateAsResponse,
     post_stratification_enabled:
-      !isClusterExperiment && !!settings.postStratificationEnabled,
+      !isClusterExperiment &&
+      (isSwitchback || !!settings.postStratificationEnabled),
     is_cluster_experiment: isClusterExperiment,
+    is_switchback: isSwitchback,
+    switchback_burn_in_prop: switchbackBurnInProp,
+    switchback_burn_out_prop: switchbackBurnOutProp,
+    switchback_period_length_days: switchbackPeriodLengthDays,
   };
 
   return analysisData;
@@ -239,6 +248,10 @@ function createStatsEngineData(
         coverage,
         phaseLengthDays,
         !!params.isClusterExperiment,
+        !!params.isSwitchback,
+        params.switchbackBurnInProp ?? 0,
+        params.switchbackBurnOutProp ?? 0,
+        params.switchbackPeriodLengthDays ?? 0,
       ),
     ),
     bandit_settings: banditSettings
@@ -312,10 +325,14 @@ export function getMetricSettingsForStatsEngine(
   // Cluster-level metrics are a standard analysis with the cluster as the unit.
   const isClusterMetric = isSubUnitClusterMetric(metric, settings);
 
+  const isSwitchback = !!settings.switchbackSettings;
+
   const createRatioStatistic =
     isClusterMetric || isRatioMetric(metric, denominator);
+  const isGenuineRatio = isRatioMetric(metric, denominator);
   const quantileMetric = quantileMetricType(metric);
   const regressionAdjusted =
+    !isSwitchback &&
     settings.regressionAdjustmentEnabled &&
     isRegressionAdjusted(metric, denominator) &&
     (isClusterMetric ||
@@ -331,9 +348,10 @@ export function getMetricSettingsForStatsEngine(
   } else {
     mainMetricType = "count";
   }
-  // Fact ratio metrics (and every cluster metric) carry the denominator on the
-  // metric row itself.
-  if (isClusterMetric || (isFactMetric(metric) && createRatioStatistic)) {
+  const carriesDenominatorRow = isSwitchback
+    ? isFactMetric(metric) && isGenuineRatio
+    : isClusterMetric || (isFactMetric(metric) && createRatioStatistic);
+  if (carriesDenominatorRow) {
     denominator = metric;
   }
 
@@ -356,13 +374,17 @@ export function getMetricSettingsForStatsEngine(
         ? "quantile_unit"
         : quantileMetric === "event"
           ? "quantile_event"
-          : createRatioStatistic && regressionAdjusted
-            ? "ratio_ra"
-            : createRatioStatistic && !regressionAdjusted
-              ? "ratio"
-              : regressionAdjusted
-                ? "mean_ra"
-                : "mean",
+          : isSwitchback
+            ? isGenuineRatio
+              ? "switchback_ratio"
+              : "switchback_mean"
+            : createRatioStatistic && regressionAdjusted
+              ? "ratio_ra"
+              : createRatioStatistic && !regressionAdjusted
+                ? "ratio"
+                : regressionAdjusted
+                  ? "mean_ra"
+                  : "mean",
     main_metric_type: mainMetricType,
     ...(denominator && {
       denominator_metric_type:
@@ -853,6 +875,22 @@ export async function analyzeExperimentResults({
     id: snapshotSettings.experimentId,
     coverage: snapshotSettings.coverage ?? 1,
     isClusterExperiment: !!snapshotSettings.isClusterExperiment,
+    isSwitchback: !!snapshotSettings.switchbackSettings,
+    switchbackBurnInProp:
+      snapshotSettings.switchbackSettings &&
+      snapshotSettings.switchbackSettings.periodHours > 0
+        ? snapshotSettings.switchbackSettings.burnInHours /
+          snapshotSettings.switchbackSettings.periodHours
+        : 0,
+    switchbackBurnOutProp:
+      snapshotSettings.switchbackSettings &&
+      snapshotSettings.switchbackSettings.periodHours > 0
+        ? snapshotSettings.switchbackSettings.burnOutHours /
+          snapshotSettings.switchbackSettings.periodHours
+        : 0,
+    switchbackPeriodLengthDays: snapshotSettings.switchbackSettings
+      ? snapshotSettings.switchbackSettings.periodHours / 24
+      : 0,
     phaseLengthHours: Math.max(
       hoursBetween(snapshotSettings.startDate, snapshotSettings.endDate),
       1,

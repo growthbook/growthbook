@@ -1,9 +1,10 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional, Tuple, Literal, Union
+from typing import List, Optional, Sequence, Tuple, Literal, Union
 from pydantic.dataclasses import dataclass
 
 import numpy as np
 import operator
+import dataclasses
 from functools import reduce, cached_property
 from gbstats.models.results import (
     EffectMomentsResponse,
@@ -27,8 +28,12 @@ from gbstats.models.statistics import (
     RatioStatistic,
     ScaledImpactStatistic,
     SummableStatistic,
+    SwitchbackMeanStatistic,
+    SwitchbackRatioStatistic,
+    SwitchbackStatistic,
     TestStatistic,
     create_theta_adjusted_statistics,
+    switchback_ratio_covariance_matrix,
 )
 from gbstats.models.settings import DifferenceType
 from gbstats.utils import (
@@ -53,6 +58,12 @@ class BaseConfig:
     total_users: Optional[int] = None
     alpha: float = 0.05
     post_stratify: bool = False
+    switchback_burn_in_prop: float = 0.0
+    switchback_burn_out_prop: float = 0.0
+    # Length of one switchback period, in days. Used to turn the per-period
+    # switchback effect into a per-day effect for scaled impact.
+    switchback_period_length_days: float = 0.0
+    switchback_reverse: bool = False
 
 
 @staticmethod
@@ -237,6 +248,193 @@ def sum_stats(
     return stat_a, stat_b
 
 
+def switchback_burn_correction_factor(
+    burn_in_prop: float, burn_out_prop: float
+) -> float:
+    active_fraction = 1.0 - burn_in_prop - burn_out_prop
+    if active_fraction <= 0:
+        raise ValueError("Burn in and out proportions must sum to less than 1")
+    return 1.0 / active_fraction
+
+
+def switchback_absolute_impact_factor(
+    burn_in_prop: float, burn_out_prop: float
+) -> float:
+    return 2.0 * switchback_burn_correction_factor(burn_in_prop, burn_out_prop)
+
+
+def _switchback_strata_count(stat: SwitchbackMeanStatistic) -> "StrataResultCount":
+    n_users = int(stat.n_users)
+    return StrataResultCount(
+        n=n_users,
+        effect=stat.effect,
+        control_mean=stat.control_mean,
+        effect_cov=stat.effect_cov * n_users,
+        control_mean_cov=stat.control_mean_cov * n_users,
+        effect_control_mean_cov=stat.effect_control_mean_cov * n_users,
+        error_message=None,
+    )
+
+
+def _switchback_strata_ratio(stat: SwitchbackRatioStatistic) -> "StrataResultRatio":
+    n_users = int(stat.n_users)
+    return StrataResultRatio(
+        n=n_users,
+        numerator_control_mean=stat.numerator_control_mean,
+        numerator_effect=stat.numerator_effect,
+        denominator_control_mean=stat.denominator_control_mean,
+        denominator_effect=stat.denominator_effect,
+        numerator_control_mean_cov=stat.numerator_control_mean_cov * n_users,
+        numerator_effect_cov=stat.numerator_effect_cov * n_users,
+        denominator_control_mean_cov=stat.denominator_control_mean_cov * n_users,
+        denominator_effect_cov=stat.denominator_effect_cov * n_users,
+        numerator_effect_numerator_control_mean_cov=stat.numerator_effect_numerator_control_mean_cov
+        * n_users,
+        numerator_effect_denominator_control_mean_cov=stat.numerator_effect_denominator_control_mean_cov
+        * n_users,
+        numerator_effect_denominator_effect_cov=stat.numerator_effect_denominator_effect_cov
+        * n_users,
+        numerator_control_mean_denominator_effect_cov=stat.numerator_control_mean_denominator_effect_cov
+        * n_users,
+        numerator_control_mean_denominator_control_mean_cov=stat.numerator_control_mean_denominator_control_mean_cov
+        * n_users,
+        denominator_effect_denominator_control_mean_cov=stat.denominator_effect_denominator_control_mean_cov
+        * n_users,
+        error_message=None,
+    )
+
+
+def switchback_moments_result(
+    stats: Sequence[SwitchbackStatistic],
+    relative: bool,
+    post_stratify: bool = True,
+    burn_in_prop: float = 0.0,
+    burn_out_prop: float = 0.0,
+    include_half_time_factor: bool = True,
+) -> EffectMomentsResult:
+    """Collapse one or more SQL-provided switchback estimator blocks to effect
+    moments.
+    * ``post_stratify=True``: combine via the post-stratification summary, whose
+      multinomial between-strata term plus the within-stratum covariance give
+      the correct post-stratified estimand.
+    * ``post_stratify=False``: combine the disjoint strata into a single block
+      with the statistic's n_users-weighted / law-of-total-covariance ``__add__``
+      and report it as one un-stratified estimate.
+    """
+    valid = [s for s in stats if int(s.n_users) > 0]
+    if not valid:
+        return EffectMomentsResult(
+            point_estimate=0,
+            standard_error=0,
+            pairwise_sample_size=0,
+            error_message=ZERO_NEGATIVE_VARIANCE_MESSAGE,
+            post_stratification_applied=False,
+        )
+    if not post_stratify and len(valid) > 1:
+        # Post-stratification disabled: fold the disjoint strata into one block
+        # using the summable switchback statistic, then report a single estimate.
+        valid = [reduce(operator.add, valid)]
+    if isinstance(valid[0], SwitchbackRatioStatistic):
+        ratio_strata = [
+            _switchback_strata_ratio(s)
+            for s in valid
+            if isinstance(s, SwitchbackRatioStatistic)
+        ]
+        summary: PostStratificationSummary = PostStratificationSummaryRatio(
+            ratio_strata, relative=relative
+        )
+    else:
+        count_strata = [
+            _switchback_strata_count(s)
+            for s in valid
+            if isinstance(s, SwitchbackMeanStatistic)
+        ]
+        summary = PostStratificationSummary(count_strata, relative=relative)
+    result = summary.compute_result()
+    point_estimate = result.point_estimate
+    standard_error = result.standard_error
+    if not relative:
+        factor = (
+            switchback_absolute_impact_factor(burn_in_prop, burn_out_prop)
+            if include_half_time_factor
+            else switchback_burn_correction_factor(burn_in_prop, burn_out_prop)
+        )
+        point_estimate *= factor
+        standard_error *= factor
+    return EffectMomentsResult(
+        point_estimate=point_estimate,
+        standard_error=standard_error,
+        pairwise_sample_size=result.pairwise_sample_size,
+        error_message=result.error_message,
+        post_stratification_applied=len(valid) > 1,
+    )
+
+
+def pool_switchback_for_display(
+    stats: Sequence[SwitchbackStatistic], is_baseline: bool
+) -> SwitchbackStatistic:
+    """Build one display statistic from one or more switchback strata."""
+    base = stats[0]
+    total_users = sum(int(s.n_users) for s in stats)
+    total_n = sum(int(s.n) for s in stats)
+    if len(stats) == 1 or total_users <= 0:
+        return dataclasses.replace(base, is_baseline=is_baseline)
+    w = [int(s.n_users) / total_users for s in stats]
+
+    def pooled(attr: str) -> float:
+        return float(sum(wi * getattr(s, attr) for wi, s in zip(w, stats)))
+
+    def pooled_cov(attr: str) -> float:
+        return float(sum(wi * wi * getattr(s, attr) for wi, s in zip(w, stats)))
+
+    if isinstance(base, SwitchbackRatioStatistic):
+        return SwitchbackRatioStatistic(
+            n=total_n,
+            n_users=total_users,
+            is_baseline=is_baseline,
+            numerator_control_mean=pooled("numerator_control_mean"),
+            numerator_treatment_mean=pooled("numerator_treatment_mean"),
+            numerator_effect=pooled("numerator_effect"),
+            denominator_control_mean=pooled("denominator_control_mean"),
+            denominator_treatment_mean=pooled("denominator_treatment_mean"),
+            denominator_effect=pooled("denominator_effect"),
+            numerator_control_mean_cov=pooled_cov("numerator_control_mean_cov"),
+            numerator_effect_cov=pooled_cov("numerator_effect_cov"),
+            denominator_control_mean_cov=pooled_cov("denominator_control_mean_cov"),
+            denominator_effect_cov=pooled_cov("denominator_effect_cov"),
+            numerator_effect_numerator_control_mean_cov=pooled_cov(
+                "numerator_effect_numerator_control_mean_cov"
+            ),
+            numerator_control_mean_denominator_control_mean_cov=pooled_cov(
+                "numerator_control_mean_denominator_control_mean_cov"
+            ),
+            numerator_control_mean_denominator_effect_cov=pooled_cov(
+                "numerator_control_mean_denominator_effect_cov"
+            ),
+            numerator_effect_denominator_control_mean_cov=pooled_cov(
+                "numerator_effect_denominator_control_mean_cov"
+            ),
+            numerator_effect_denominator_effect_cov=pooled_cov(
+                "numerator_effect_denominator_effect_cov"
+            ),
+            denominator_effect_denominator_control_mean_cov=pooled_cov(
+                "denominator_effect_denominator_control_mean_cov"
+            ),
+        )
+    return SwitchbackMeanStatistic(
+        n=total_n,
+        n_users=total_users,
+        is_baseline=is_baseline,
+        control_mean=pooled("control_mean"),
+        treatment_mean=pooled("treatment_mean"),
+        effect=pooled("effect"),
+        control_mean_cov=pooled_cov("control_mean_cov"),
+        treatment_mean_cov=pooled_cov("treatment_mean_cov"),
+        effect_cov=pooled_cov("effect_cov"),
+        effect_control_mean_cov=pooled_cov("effect_control_mean_cov"),
+    )
+
+
 # Tests
 class BaseABTest(ABC):
     def __init__(
@@ -245,10 +443,38 @@ class BaseABTest(ABC):
         config: BaseConfig = BaseConfig(),
     ):
         self.stats = stats
-        self.stat_a, self.stat_b = sum_stats(self.stats)
-        self.stat_a, self.stat_b = create_theta_adjusted_statistics(
-            self.stat_a, self.stat_b
+        stats_b = [stat_b for _, stat_b in stats]
+        self.is_switchback = any(
+            isinstance(stat_b, SwitchbackStatistic) for stat_b in stats_b
         )
+        if self.is_switchback:
+            reverse = config.switchback_reverse
+
+            def _oriented(stat: SwitchbackStatistic) -> SwitchbackStatistic:
+                return stat.reversed() if reverse else stat
+
+            self.switchback_stats_b: List[SwitchbackStatistic] = [
+                _oriented(stat_b)
+                for _, stat_b in stats
+                if isinstance(stat_b, SwitchbackStatistic)
+            ]
+            switchback_stats_a = [
+                _oriented(stat_a)
+                for stat_a, _ in stats
+                if isinstance(stat_a, SwitchbackStatistic)
+            ]
+            self.stat_a = pool_switchback_for_display(
+                switchback_stats_a, is_baseline=True
+            )
+            self.stat_b = pool_switchback_for_display(
+                self.switchback_stats_b, is_baseline=False
+            )
+        else:
+            self.switchback_stats_b = []
+            self.stat_a, self.stat_b = sum_stats(self.stats)
+            self.stat_a, self.stat_b = create_theta_adjusted_statistics(
+                self.stat_a, self.stat_b
+            )
         self.config = config
         self.alpha = config.alpha
         self.relative = config.difference_type == "relative"
@@ -264,6 +490,15 @@ class BaseABTest(ABC):
         )
 
     def compute_moments_result(self) -> EffectMomentsResult:
+        if self.is_switchback:
+            return switchback_moments_result(
+                self.switchback_stats_b,
+                self.relative,
+                self.config.post_stratify,
+                self.config.switchback_burn_in_prop,
+                self.config.switchback_burn_out_prop,
+                include_half_time_factor=not self.scaled,
+            )
         moments_config = EffectMomentsConfig(
             difference_type="relative" if self.relative else "absolute"
         )
@@ -305,6 +540,10 @@ class BaseABTest(ABC):
 
     @property
     def scaled_impact_eligible(self) -> bool:
+        if self.is_switchback:
+            return isinstance(self.stat_a, SwitchbackMeanStatistic) and isinstance(
+                self.stat_b, SwitchbackMeanStatistic
+            )
         if self.scale_by_sub_unit_count:
             eligible_types = (RatioStatistic, RegressionAdjustedRatioStatistic)
             return isinstance_union(self.stat_a, eligible_types) and isinstance_union(
@@ -316,12 +555,29 @@ class BaseABTest(ABC):
 
     @property
     def scaled_impact_count(self) -> Optional[int]:
-        count = (
-            self.total_sub_units if self.scale_by_sub_unit_count else self.total_users
-        )
+        if self.is_switchback:
+            count = self.total_users
+        else:
+            count = (
+                self.total_sub_units
+                if self.scale_by_sub_unit_count
+                else self.total_users
+            )
         if not count:
             return None
         return count
+
+    @property
+    def scaled_impact_adjustment(self) -> Optional[float]:
+        count = self.scaled_impact_count
+        if count is None:
+            return None
+        if self.is_switchback:
+            period_length_days = self.config.switchback_period_length_days
+            if period_length_days <= 0:
+                return None
+            return count / (self.traffic_percentage * period_length_days)
+        return count / (self.traffic_percentage * self.phase_length_days)
 
     @abstractmethod
     def compute_result(self) -> TestResult:
@@ -1254,33 +1510,17 @@ class PostStratificationSummaryRatio(PostStratificationSummary):
 
     @staticmethod
     def cell_covariance_ratio(stat: StrataResultRatio) -> np.ndarray:
-        return np.array(
-            [
-                [
-                    stat.numerator_control_mean_cov,
-                    stat.numerator_effect_numerator_control_mean_cov,
-                    stat.numerator_control_mean_denominator_control_mean_cov,
-                    stat.numerator_control_mean_denominator_effect_cov,
-                ],
-                [
-                    stat.numerator_effect_numerator_control_mean_cov,
-                    stat.numerator_effect_cov,
-                    stat.numerator_effect_denominator_control_mean_cov,
-                    stat.numerator_effect_denominator_effect_cov,
-                ],
-                [
-                    stat.numerator_control_mean_denominator_control_mean_cov,
-                    stat.numerator_effect_denominator_control_mean_cov,
-                    stat.denominator_control_mean_cov,
-                    stat.denominator_effect_denominator_control_mean_cov,
-                ],
-                [
-                    stat.numerator_control_mean_denominator_effect_cov,
-                    stat.numerator_effect_denominator_effect_cov,
-                    stat.denominator_effect_denominator_control_mean_cov,
-                    stat.denominator_effect_cov,
-                ],
-            ]
+        return switchback_ratio_covariance_matrix(
+            numerator_control_mean_cov=stat.numerator_control_mean_cov,
+            numerator_effect_cov=stat.numerator_effect_cov,
+            denominator_control_mean_cov=stat.denominator_control_mean_cov,
+            denominator_effect_cov=stat.denominator_effect_cov,
+            numerator_effect_numerator_control_mean_cov=stat.numerator_effect_numerator_control_mean_cov,
+            numerator_control_mean_denominator_control_mean_cov=stat.numerator_control_mean_denominator_control_mean_cov,
+            numerator_control_mean_denominator_effect_cov=stat.numerator_control_mean_denominator_effect_cov,
+            numerator_effect_denominator_control_mean_cov=stat.numerator_effect_denominator_control_mean_cov,
+            numerator_effect_denominator_effect_cov=stat.numerator_effect_denominator_effect_cov,
+            denominator_effect_denominator_control_mean_cov=stat.denominator_effect_denominator_control_mean_cov,
         )
 
     @cached_property
