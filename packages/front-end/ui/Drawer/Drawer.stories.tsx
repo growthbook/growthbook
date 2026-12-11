@@ -36,7 +36,9 @@ function FailingSave({
 }
 
 export default function DrawerStories() {
-  const [side, setSide] = useState<Side | null>(null);
+  const [open, setOpen] = useState(false);
+  // Kept after closing so the drawer slides out the way it came in.
+  const [side, setSide] = useState<Side>("right");
   const [size, setSize] = useState<Size>("md");
   const [scrolling, setScrolling] = useState(false);
   const [dismissible, setDismissible] = useState(true);
@@ -47,17 +49,14 @@ export default function DrawerStories() {
   const [headerMenu, setHeaderMenu] = useState(false);
   const [footerJustify, setFooterJustify] = useState<FooterJustify>("end");
   const saveRef = useRef<HTMLButtonElement>(null);
-  const close = () => setSide(null);
   const hasDescription = headerDescription || standaloneDescription;
 
   return (
     <>
       <Drawer.Root
-        open={!!side}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        side={side ?? "right"}
+        open={open}
+        onOpenChange={setOpen}
+        side={side}
         size={size}
         dismissible={dismissible}
         hasDescription={hasDescription}
@@ -75,7 +74,7 @@ export default function DrawerStories() {
           showCloseButton={showCloseButton}
           description={
             headerDescription
-              ? `Slides in from the ${side ?? "right"} at size ${size}`
+              ? `Slides in from the ${side} at size ${size}`
               : undefined
           }
         >
@@ -114,9 +113,7 @@ export default function DrawerStories() {
         </Drawer.Body>
         <Drawer.Footer justify={footerJustify}>
           <Drawer.Close>
-            <Button variant="ghost" onClick={close}>
-              Cancel
-            </Button>
+            <Button variant="ghost">Cancel</Button>
           </Drawer.Close>
           <FailingSave buttonRef={saveRef} />
         </Drawer.Footer>
@@ -184,7 +181,14 @@ export default function DrawerStories() {
         </Flex>
         <Flex gap="3" wrap="wrap">
           {SIDES.map((s) => (
-            <Button key={s} variant="outline" onClick={() => setSide(s)}>
+            <Button
+              key={s}
+              variant="outline"
+              onClick={() => {
+                setSide(s);
+                setOpen(true);
+              }}
+            >
               {`Open from the ${s}`}
             </Button>
           ))}

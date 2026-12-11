@@ -64,7 +64,6 @@ type DrawerContextValue = {
   errorDetails: string | null;
   setError: (error: string | null, details?: string | null) => void;
   bodyRef: React.RefObject<HTMLDivElement>;
-  close: () => void;
 };
 
 const DrawerContext = createContext<DrawerContextValue | null>(null);
@@ -105,7 +104,15 @@ function Root({
   allowlistedTrackingEventProps = {},
   children,
 }: RootProps) {
-  const [drawerUuid] = useState(() => uuidv4());
+  // A new tracking type while open is tracked as a new drawer, as in Modal.
+  const [tracked, setTracked] = useState(() => ({
+    type: trackingEventModalType,
+    uuid: uuidv4(),
+  }));
+  if (tracked.type !== trackingEventModalType) {
+    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
+  }
+  const drawerUuid = tracked.uuid;
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -118,32 +125,40 @@ function Root({
     [],
   );
 
-  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const trackOpen = useCallback(() => {
+    if (trackingEventModalType === "") return;
+    track("modal-open", {
+      type: trackingEventModalType,
+      source: trackingEventModalSource,
+      eventGroupUuid: drawerUuid,
+      ...allowlistedTrackingEventProps,
+    });
+  }, [
+    trackingEventModalType,
+    trackingEventModalSource,
+    allowlistedTrackingEventProps,
+    drawerUuid,
+  ]);
 
   // Reported as a modal-open event, same as Modal.
   const prevOpenRef = useRef(false);
+  const prevTypeRef = useRef(trackingEventModalType);
   useEffect(() => {
     const prevOpen = prevOpenRef.current;
+    const prevType = prevTypeRef.current;
     prevOpenRef.current = open;
+    prevTypeRef.current = trackingEventModalType;
 
-    if (open && !prevOpen) {
-      if (trackingEventModalType !== "") {
-        track("modal-open", {
-          type: trackingEventModalType,
-          source: trackingEventModalSource,
-          eventGroupUuid: drawerUuid,
-          ...allowlistedTrackingEventProps,
-        });
-      }
+    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
+      trackOpen();
     } else if (!open && prevOpen) {
       setError(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, trackingEventModalType, trackOpen, setError]);
 
   const ctx = useMemo<DrawerContextValue>(
-    () => ({ error, errorDetails, setError, bodyRef, close }),
-    [error, errorDetails, setError, close],
+    () => ({ error, errorDetails, setError, bodyRef }),
+    [error, errorDetails, setError],
   );
 
   const ariaDescribedBy = hasDescription
@@ -183,7 +198,6 @@ function Header({
   /** The corner close. Leave it off only when the footer has a way out. */
   showCloseButton?: boolean;
 }) {
-  const { close } = useDrawerContext();
   return (
     <Flex
       flexShrink="0"
@@ -203,7 +217,7 @@ function Header({
           <Dialog.Description
             size="1"
             mt="1"
-            style={{ color: "var(--color-text-low)" }}
+            className={styles.headerDescription}
           >
             {description}
           </Dialog.Description>
@@ -218,7 +232,6 @@ function Header({
             size="2"
             highContrast
             aria-label="Close"
-            onClick={close}
           >
             <PiX size={18} />
           </IconButton>
@@ -231,7 +244,7 @@ function Header({
 function Title({ children }: { children: ReactNode }) {
   return (
     <Box flexGrow="1" minWidth="0">
-      <Dialog.Title size="5" mb="0" style={{ color: "var(--color-text-high)" }}>
+      <Dialog.Title size="5" mb="0" className={styles.title}>
         {children}
       </Dialog.Title>
     </Box>
@@ -242,7 +255,7 @@ function Title({ children }: { children: ReactNode }) {
 function Description({ children }: { children: ReactNode }) {
   return (
     <Box flexShrink="0" px="6" mt="4">
-      <Dialog.Description size="2" style={{ color: "var(--color-text-mid)" }}>
+      <Dialog.Description size="2" className={styles.description}>
         {children}
       </Dialog.Description>
     </Box>
