@@ -701,6 +701,7 @@ pre {
   // The app header's alone. It follows the page's unless a rule below says
   // otherwise.
   --header-bg: var(--page-bg);
+  --agent-panel-bg: var(--color-panel-solid);
   // The dashboard editor's canvas and top bar
   // (DashboardWorkspace.module.scss), which cover the app.
   --workspace-canvas-bg: var(--color-background);
@@ -716,10 +717,12 @@ pre {
   // there.
   html.app-shell-new & {
     --page-bg: var(--color-panel-solid);
+    --agent-panel-bg: var(--slate-2);
     --workspace-canvas-bg: var(--slate-2);
     --workspace-bar-bg: var(--color-panel-solid);
   }
   html.app-shell-new.dark-theme & {
+    --agent-panel-bg: var(--color-background);
     --workspace-canvas-bg: var(--color-background);
   }
   // A page that keeps its own background but starts with a panel-colored bar
