@@ -1,0 +1,117 @@
+// Doubled class to override Themes' dialog positioning.
+.drawer.drawer {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0;
+
+  &[data-state="open"] {
+    animation: drawer-in 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  &[data-state="closed"] {
+    animation: drawer-out 160ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-state="open"],
+    &[data-state="closed"] {
+      animation-duration: 1ms;
+    }
+  }
+}
+
+.right,
+.left {
+  top: 0;
+  bottom: 0;
+  width: var(--drawer-size);
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+}
+.right {
+  right: 0;
+  --drawer-from: translateX(100%);
+}
+.left {
+  left: 0;
+  --drawer-from: translateX(-100%);
+}
+
+.top,
+.bottom {
+  left: 0;
+  right: 0;
+  width: 100vw;
+  max-width: 100vw;
+  height: var(--drawer-size);
+  max-height: 100vh;
+}
+.top {
+  top: 0;
+  --drawer-from: translateY(-100%);
+}
+.bottom {
+  bottom: 0;
+  --drawer-from: translateY(100%);
+}
+
+@keyframes drawer-in {
+  from {
+    transform: var(--drawer-from);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes drawer-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: var(--drawer-from);
+  }
+}
+
+// Themes sets width: fit-content on the viewport child; keep the body
+// vertical-only.
+.bodyScrollArea {
+  flex: 1 1 auto;
+  min-height: 0;
+
+  :global(.rt-ScrollAreaViewport) > * {
+    width: 100%;
+  }
+}
+
+.header {
+  box-shadow: inset 0 -1px 0 var(--gray-a5);
+}
+
+.title {
+  color: var(--color-text-high);
+}
+
+.headerDescription {
+  color: var(--color-text-low);
+}
+
+.description {
+  color: var(--color-text-mid);
+}
+
+.body {
+  min-width: 0;
+  padding: var(--space-5) var(--space-6);
+
+  // Stops margin collapse from adding a spurious scrollbar.
+  &::after {
+    content: "";
+    display: block;
+    height: 0;
+  }
+}

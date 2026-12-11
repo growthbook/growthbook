@@ -13,17 +13,15 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
   ComponentProps,
 } from "react";
-import { v4 as uuidv4 } from "uuid";
-import track, { TrackEventProps } from "@/services/track";
 import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
 import ErrorDisplay from "../ErrorDisplay";
+import { TrackingEventModalProps, useDialogTracking } from "../internal/dialog";
 import styles from "./Modal.module.scss";
 import useResizeAnimation from "./useResizeAnimation";
 
@@ -111,16 +109,7 @@ export function useOptionalModalContext(): ModalContextValue | null {
 // Root
 // ---------------------------------------------------------------------------
 
-export type TrackingEventModalProps = {
-  // An empty string disables tracking, but the prop is still required to
-  // encourage developers to add it.
-  trackingEventModalType: string;
-  // The source (likely page or component) causing the modal to be shown
-  trackingEventModalSource?: string;
-  // The allowlist for valid tracking props is managed outside of this repo.
-  // Make sure anything passed here is on that list.
-  allowlistedTrackingEventProps?: TrackEventProps;
-};
+export type { TrackingEventModalProps };
 type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -149,18 +138,9 @@ function Root({
   onOpenAutoFocus,
   trackingEventModalType,
   trackingEventModalSource,
-  allowlistedTrackingEventProps = {},
+  allowlistedTrackingEventProps,
   children,
 }: RootProps) {
-  // A new tracking type while open is tracked as a new modal.
-  const [tracked, setTracked] = useState(() => ({
-    type: trackingEventModalType,
-    uuid: uuidv4(),
-  }));
-  if (tracked.type !== trackingEventModalType) {
-    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
-  }
-  const modalUuid = tracked.uuid;
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -185,42 +165,19 @@ function Root({
     }, 50);
   }, []);
 
-  const sendTrackingEvent = useCallback(
-    (eventName: ModalEventName, additionalProps?: Record<string, unknown>) => {
-      if (trackingEventModalType === "") {
-        return;
-      }
-      track(eventName, {
-        type: trackingEventModalType,
-        source: trackingEventModalSource,
-        eventGroupUuid: modalUuid,
-        ...allowlistedTrackingEventProps,
-        ...(additionalProps || {}),
-      });
-    },
-    [
+  const onClose = useCallback(() => {
+    setError(null);
+    setLoading(false);
+  }, [setError]);
+  const sendTrackingEvent = useDialogTracking(
+    open,
+    {
       trackingEventModalType,
       trackingEventModalSource,
       allowlistedTrackingEventProps,
-      modalUuid,
-    ],
+    },
+    onClose,
   );
-
-  const prevOpenRef = useRef(false);
-  const prevTypeRef = useRef(trackingEventModalType);
-  useEffect(() => {
-    const prevOpen = prevOpenRef.current;
-    const prevType = prevTypeRef.current;
-    prevOpenRef.current = open;
-    prevTypeRef.current = trackingEventModalType;
-
-    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
-      sendTrackingEvent("modal-open");
-    } else if (!open && prevOpen) {
-      setError(null);
-      setLoading(false);
-    }
-  }, [open, trackingEventModalType, sendTrackingEvent, setError]);
 
   const ctx = useMemo<ModalContextValue>(
     () => ({
