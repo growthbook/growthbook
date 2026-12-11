@@ -713,7 +713,7 @@
 }
 
 // A section's popover takes the measures of the sidebar's dropdown menus
-// (@/ui/DropdownMenu, soft): the box, the heading, the rows and their hover.
+// (@/ui/DropdownMenu, soft): the box, the heading and the rows.
 .sectionPopover.sectionPopover {
   width: 220px;
   border-radius: var(--radius-4);
@@ -772,7 +772,7 @@
   }
 
   &:hover {
-    background: var(--accent-a4);
+    background: var(--slate-a3);
     color: var(--slate-12);
     text-decoration: none;
   }
