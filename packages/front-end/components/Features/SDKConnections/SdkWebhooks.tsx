@@ -36,7 +36,7 @@ import Button from "@/ui/Button";
 import {
   DropdownMenu,
   DropdownMenuItem,
-  MoreMenuTrigger,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { DocLink } from "@/components/DocLink";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -486,11 +486,7 @@ export default function SdkWebhooks({
               <DropdownMenu
                 variant="soft"
                 trigger={
-                  <MoreMenuTrigger
-                    label="Webhook actions"
-                    // Centred on the row's first line of text: (28 - 20) / 2.
-                    style={{ marginBlock: -4 }}
-                  />
+                  <RowMenuTrigger label={`Actions for ${snapshot.name}`} />
                 }
                 menuPlacement="end"
               >

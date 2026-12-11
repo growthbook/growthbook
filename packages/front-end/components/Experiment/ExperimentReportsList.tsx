@@ -18,7 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
-  MoreMenuTrigger,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableBody,
@@ -145,7 +145,7 @@ export default function ExperimentReportsList({
         </TableHeader>
         <TableBody>
           {shown.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow key={row.id} align="start">
               <TableCell style={{ padding: "var(--space-0)" }}>
                 <Link
                   href={`/report/${row.id}`}
@@ -226,7 +226,7 @@ function ReportActions({ onDelete }: { onDelete: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   return (
     <DropdownMenu
-      trigger={<MoreMenuTrigger label="Custom Report actions" />}
+      trigger={<RowMenuTrigger label="Custom Report actions" />}
       open={open}
       onOpenChange={setOpen}
       menuPlacement="end"
