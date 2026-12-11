@@ -462,7 +462,11 @@ export default function CompareAuditEvents<T>({
   };
 
   return (
-    <Flex style={{ flex: 1, minHeight: 0, minWidth: 0, height: "100%" }}>
+    // On a phone the entry list stacks above the diff.
+    <Flex
+      direction={{ initial: "column", sm: "row" }}
+      style={{ flex: 1, minHeight: 0, minWidth: 0, height: "100%" }}
+    >
       {confirmRevertEntry && revert && (
         <ConfirmDialog
           title={revert.confirmTitle ?? revert.cta}
@@ -480,7 +484,10 @@ export default function CompareAuditEvents<T>({
       )}
       {/* Left column */}
       <Box
-        style={{ width: 300, minWidth: 300, minHeight: 0 }}
+        flexShrink="0"
+        width={{ initial: "100%", sm: "300px" }}
+        maxHeight={{ initial: "40%", sm: "none" }}
+        style={{ minHeight: 0 }}
         className={`${styles.sidebar} ${styles.sidebarLeft} overflow-auto`}
       >
         {/* Quick actions */}
