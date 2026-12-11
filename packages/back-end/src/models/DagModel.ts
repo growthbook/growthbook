@@ -1,9 +1,10 @@
+import omit from "lodash/omit";
 import { DagInterface, DagNode, dagValidator } from "shared/validators";
 import { assertValidDagNodes } from "back-end/src/services/dags";
 import { logger } from "back-end/src/util/logger";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
-import { MakeModelClass } from "./BaseModel";
+import { CasConflictError, MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "dags";
 
@@ -22,8 +23,8 @@ export class DagModel extends BaseClass {
   }
 
   /**
-   * Points a node at a new attempt, only while it is still on the attempt the
-   * caller saw fail. False when another process already replaced it.
+   * Reserves the new attempt before its target is stored, only while the node
+   * is still on the failed attempt the caller saw.
    *
    * The attempt is matched by its number as well as its target, so a retry
    * that reuses the same target is still recorded only once.
@@ -31,7 +32,7 @@ export class DagModel extends BaseClass {
    * Compare-and-swap with a plain $set of the whole array, so it needs no
    * array update operators.
    */
-  public async replaceNodeTarget(
+  public async reserveRetry(
     dagId: string,
     failed: Pick<DagNode, "id" | "targetId" | "previousTargetIds">,
     toTargetId: string,
@@ -42,7 +43,7 @@ export class DagModel extends BaseClass {
       node.previousTargetIds.length === failed.previousTargetIds.length;
     const updated = await this.updateWithCas(
       dagId,
-      ["status", "nodes"],
+      ["status", "nodes", "dateUpdated"],
       (dag) => {
         if (dag.status !== "active" || !dag.nodes.some(isFailedAttempt)) {
           return null;
@@ -53,6 +54,7 @@ export class DagModel extends BaseClass {
               ? {
                   ...node,
                   targetId: toTargetId,
+                  retryPending: true as const,
                   previousTargetIds: [...node.previousTargetIds, node.targetId],
                 }
               : node,
@@ -63,11 +65,44 @@ export class DagModel extends BaseClass {
     return updated !== null;
   }
 
-  public async markDone(dagId: string): Promise<void> {
-    await this._dangerousGetCollection().updateOne(
-      { organization: this.context.org.id, id: dagId, status: "active" },
-      { $set: { status: "done", dateUpdated: new Date() } },
+  /**
+   * Closes the DAG, unless it changed since the caller read it: the caller
+   * decided to close it from that read.
+   */
+  public async markDone(dag: DagInterface): Promise<void> {
+    if (dag.status !== "active") return;
+    try {
+      await this.updateIfUnchanged(dag, { status: "done" });
+    } catch (e) {
+      if (!(e instanceof CasConflictError)) throw e;
+    }
+  }
+
+  /**
+   * Ends the reservation once the retry is stored, removing the field so the
+   * node is back to the shape it had before. False when the DAG was closed or
+   * the node moved on, so the caller can discard the retry.
+   */
+  public async endRetryReservation(
+    dagId: string,
+    nodeId: string,
+    targetId: string,
+  ): Promise<boolean> {
+    const isRetry = (node: DagNode) =>
+      node.id === nodeId && node.targetId === targetId;
+    const updated = await this.updateWithCas(
+      dagId,
+      ["status", "nodes", "dateUpdated"],
+      (dag) => {
+        if (dag.status !== "active" || !dag.nodes.some(isRetry)) return null;
+        return {
+          nodes: dag.nodes.map((node) =>
+            isRetry(node) ? omit(node, "retryPending") : node,
+          ),
+        };
+      },
     );
+    return updated !== null;
   }
 
   /** Cross-tenant query for the DAG job's sweep. */

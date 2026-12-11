@@ -1,7 +1,9 @@
 import { DagInterface, DagNode } from "shared/validators";
 
 export type DagNodeState =
-  | { status: "missing" | "queued" | "success" }
+  // pending: a retry was reserved for the node, but its target is not stored
+  // waiting: a queued retry that is not due to start yet
+  | { status: "missing" | "pending" | "waiting" | "queued" | "success" }
   // stalled: started, but nothing recorded for 10 minutes
   | { status: "running"; stalled: boolean }
   | { status: "error"; retryable: boolean };
@@ -10,7 +12,8 @@ export type DagAction =
   // start: run a queued node whose dependencies all succeeded (or all
   // finished, for a node that starts when its dependencies are finished)
   // drop: delete a queued node that can no longer start
-  // retry: queue a new attempt of a node that failed
+  // retry: queue a new attempt of a node that failed, or finish storing one
+  //   that was reserved
   // fail-stalled: mark a stalled running node as failed
   | { type: "start" | "drop" | "retry" | "fail-stalled"; nodeId: string }
   // done: every node is finished (success or not), so the DAG can be closed
@@ -91,7 +94,11 @@ export function getDagActions(
         // A dependency ended without succeeding, so this can never start
         actions.push({ type: "drop", nodeId: node.id });
       }
-    } else if (state.status === "error" && canRetry(node)) {
+    } else if (
+      (state.status === "error" && canRetry(node)) ||
+      // The reservation already counted this attempt
+      state.status === "pending"
+    ) {
       actions.push({ type: "retry", nodeId: node.id });
     } else if (state.status === "running" && state.stalled) {
       // Whoever started it: nothing else ends a run that never got going

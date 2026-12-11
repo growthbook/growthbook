@@ -280,6 +280,7 @@ import {
 } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { queueDagTickAfter } from "back-end/src/services/dagTicks";
 import {
   isIncrementalOverallUpdate,
   planSnapshotDimensions,
@@ -2682,15 +2683,15 @@ async function cleanUpFailedSnapshotStart({
 }
 
 // Creates the snapshots queued behind this Overall Results update and the DAG
-// that starts them.
+// that starts them. Returns that DAG's ID, or null when nothing is queued.
 async function createQueuedSnapshots({
   plan,
   context,
 }: {
   plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
-}): Promise<void> {
-  if (!plan.dag) return;
+}): Promise<string | null> {
+  if (!plan.dag) return null;
 
   const findings = planDimensionFindingsForUpdate({
     context,
@@ -2712,7 +2713,7 @@ async function createQueuedSnapshots({
   }
   // Create the DAG before anything it names: a node whose target was never
   // stored counts as finished, but a target with no DAG is never cleaned up.
-  await context.models.dags.create({ status: "active", nodes });
+  const dag = await context.models.dags.create({ status: "active", nodes });
   // Before the breakdowns, whose runners fill it in
   if (findings) await createDimensionFindingsForUpdate(context, findings);
   for (const { snapshot: data } of plan.queuedBreakdowns) {
@@ -2727,6 +2728,7 @@ async function createQueuedSnapshots({
       );
     }
   }
+  return dag.id;
 }
 
 export async function startPlannedResultsUpdate({
@@ -2858,6 +2860,7 @@ export async function startPlannedResultsUpdate({
     });
     isRunning = true;
 
+    let queuedDagId: string | null = null;
     if (isIncrementalOverallUpdate(main.snapshot.runnerKind)) {
       try {
         // Whatever is still queued belongs to the cycle this update supersedes
@@ -2865,7 +2868,7 @@ export async function startPlannedResultsUpdate({
           experiment: experiment.id,
           phase: main.snapshot.phase,
         });
-        await createQueuedSnapshots({ plan, context });
+        queuedDagId = await createQueuedSnapshots({ plan, context });
       } catch (e) {
         logger.error(
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
@@ -2896,6 +2899,13 @@ export async function startPlannedResultsUpdate({
       metricMap,
       factTableMap,
     });
+    if (queuedDagId) {
+      queueDagTickAfter(
+        context.org.id,
+        queuedDagId,
+        queryRunner.waitForResults(),
+      );
+    }
 
     const runningSnapshot = queryRunner.model;
     // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
