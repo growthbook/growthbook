@@ -241,6 +241,7 @@ export default function AnalysisSettingsSummary({
   hasNewFindings = false,
 }: Props) {
   const resultsRedesign = useResultsRedesign();
+  const onFindings = resultsView === "findings";
   const {
     getDatasourceById,
     getDimensionById,
@@ -848,6 +849,7 @@ export default function AnalysisSettingsSummary({
   const showDimensionBreakdown =
     resultsRedesign &&
     hasData &&
+    !onFindings &&
     !!breakdownDimensionId &&
     !breakdownDimensionId.startsWith("pre:date");
   const breakdownDimensionName = getDimensionDisplayName(
@@ -1120,8 +1122,8 @@ export default function AnalysisSettingsSummary({
                 ]}
               />
             )}
-            <ToolbarGroup joined={resultsRedesign}>
-              {setDimension && (
+            <ToolbarGroup joined={resultsRedesign && !onFindings}>
+              {setDimension && !onFindings && (
                 <DimensionChooser
                   buttonTrigger={resultsRedesign}
                   value={dimension ?? ""}
@@ -1161,24 +1163,29 @@ export default function AnalysisSettingsSummary({
                     dimension={dimension}
                     {...(resultsRedesign
                       ? {
+                          // This toolbar sits above the results, not below.
+                          side: "bottom" as const,
                           variations,
                           baselineRow: baselineRow ?? 0,
                           variationFilter,
-                          setVariationFilter: isDateCohort
-                            ? undefined
-                            : setVariationFilter,
+                          setVariationFilter:
+                            isDateCohort || onFindings
+                              ? undefined
+                              : setVariationFilter,
                           dimensionValues:
-                            breakdownDimensionId && !isDateCohort
+                            breakdownDimensionId && !isDateCohort && !onFindings
                               ? (analysis?.results ?? []).map((r) => r.name)
                               : [],
                           dimensionValuesFilter,
-                          setDimensionValuesFilter,
+                          setDimensionValuesFilter: onFindings
+                            ? undefined
+                            : setDimensionValuesFilter,
                           trigger: (activeFilterCount: number) => (
                             <ViewOptionsButton
                               activeFilterCount={activeFilterCount}
                             />
                           ),
-                          viewOptions: (
+                          viewOptions: onFindings ? undefined : (
                             <ResultsViewOptions
                               variations={variations}
                               baselineRow={baselineRow ?? 0}

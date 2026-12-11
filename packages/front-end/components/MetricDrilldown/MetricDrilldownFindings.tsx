@@ -18,6 +18,7 @@ export default function MetricDrilldownFindings({
   | "enableDrilldown"
   | "noStickyHeader"
   | "hideMetricColumn"
+  | "showIntro"
 > & {
   metric: ExperimentMetricDefinition;
 }) {
@@ -48,6 +49,7 @@ export default function MetricDrilldownFindings({
         noStickyHeader
         // The modal title already names the metric.
         hideMetricColumn
+        showIntro={false}
         // This renders inside the drilldown, so a row click has nowhere to go.
         enableDrilldown={false}
       />

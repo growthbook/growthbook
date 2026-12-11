@@ -499,7 +499,6 @@ const Results: FC<{
               endDate={phaseObj?.dateEnded ?? ""}
               reportDate={getSnapshotDataAsOfDate(findingsSnapshot)}
               isTabActive={isTabActive}
-              editMetrics={editMetrics}
             />
           ) : showDateResults ? (
             <DateResults

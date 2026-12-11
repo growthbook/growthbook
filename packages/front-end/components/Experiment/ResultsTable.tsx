@@ -550,8 +550,6 @@ export default function ResultsTable({
   // takes what the graph has beyond a comfortable width.
   // A table whose values are short caps it instead, leaving that width to
   // the graph.
-  // Where the variation chooser falls back into this header, the cap makes
-  // room for it out of the width a variation column would have taken.
   // Same condition as headerVariation below, which is declared after this.
   const dimensionChooserInHeader =
     dimensionColumn &&
@@ -566,8 +564,7 @@ export default function ResultsTable({
         COMFORTABLE_GRAPH_WIDTH,
         160,
       ),
-    (dimensionColumnMaxWidth ?? Infinity) +
-      (dimensionChooserInHeader ? variationColumnWidth : 0),
+    dimensionColumnMaxWidth ?? Infinity,
   );
   // Sized with the columns before it, not measured after them: a graph drawn
   // at its old width beside a wider column overflows the table.
@@ -583,6 +580,9 @@ export default function ResultsTable({
         )
       : measuredGraphWidth;
   const valueWidth = redesign ? 122 : valueColumnWidth;
+  const chooserLabelMaxWidth = redesign
+    ? Math.max(labelMaxWidth, Math.floor(valueWidth * tableCellScale) - 36)
+    : labelMaxWidth;
   const columnCount =
     columnsToDisplay.filter(
       (col) => col !== "Baseline Average" && col !== "Variation Averages",
@@ -730,7 +730,7 @@ export default function ResultsTable({
       mutate={mutate}
       dropdownEnabled={!isHoldout && snapshot?.dimension !== "pre:date"}
       isHoldout={isHoldout}
-      labelMaxWidth={labelMaxWidth}
+      labelMaxWidth={chooserLabelMaxWidth}
     />
   );
   const variationChooser = (
@@ -741,7 +741,7 @@ export default function ResultsTable({
       baselineRow={baselineRow}
       dropdownEnabled={!isHoldout && snapshot?.dimension !== "pre:date"}
       isHoldout={isHoldout}
-      labelMaxWidth={labelMaxWidth}
+      labelMaxWidth={chooserLabelMaxWidth}
     />
   );
 

@@ -1,12 +1,5 @@
-import {
-  Fragment,
-  ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Fragment, ReactNode, useCallback, useEffect, useMemo } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiChartBar } from "react-icons/pi";
 import {
   ExperimentReportResultDimension,
@@ -27,14 +20,11 @@ import { ExperimentStatus, MetricOverride } from "shared/types/experiment";
 import { ExperimentMetricDefinition } from "shared/experiments";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getDimensionDisplayName } from "@/components/Dimensions/DimensionChooser";
-import track, { parseSnapshotDimension } from "@/services/track";
 import ResultsTable, {
   REDESIGN_CHILD_INDENT,
-  REDESIGN_DIMENSION_CHEVRON_INDENT,
   REDESIGN_DIMENSION_VALUE_INDENT,
   RESULTS_TABLE_COLUMNS,
 } from "@/components/Experiment/ResultsTable";
-import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import resultsTableStyles from "@/components/Experiment/ResultsTable.module.scss";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
@@ -62,8 +52,6 @@ const RESULT_GROUP_LABELS = {
 const RESULT_GROUPS = ["goal", "secondary", "guardrail"] as const;
 
 const METRIC_NAME_INDENT = 6;
-
-const FINDINGS_DIMENSION_COLUMN_WIDTH = 160;
 
 export type FindingsResultsProps = {
   experimentId: string;
@@ -97,7 +85,6 @@ export type FindingsResultsProps = {
   endDate: string;
   reportDate: Date;
   isTabActive: boolean;
-  editMetrics?: () => void;
   metricsFilter?: string[];
   metricTagFilter?: string[];
   metricIdFilter?: string;
@@ -110,6 +97,7 @@ export type FindingsResultsProps = {
   // Drops the leading metric-name column, for a view already scoped to one
   // metric.
   hideMetricColumn?: boolean;
+  showIntro?: boolean;
 };
 
 export default function FindingsResults({
@@ -142,7 +130,6 @@ export default function FindingsResults({
   endDate,
   reportDate,
   isTabActive,
-  editMetrics,
   metricsFilter,
   metricTagFilter,
   metricIdFilter,
@@ -151,6 +138,7 @@ export default function FindingsResults({
   enableDrilldown = true,
   noStickyHeader = false,
   hideMetricColumn = false,
+  showIntro = true,
 }: FindingsResultsProps) {
   const { getExperimentMetricById, dimensions, metricGroups } =
     useDefinitions();
@@ -224,7 +212,6 @@ export default function FindingsResults({
     baselineRow !== findingsBaselineRow ||
     differenceType !== findingsDifferenceType ||
     statsEngine !== findingsStatsEngine;
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const breakdowns = useDimensionBreakdownSnapshot();
   const drilldownContext = useMetricDrilldownContext();
   const openFindingDrilldown = useMemo(
@@ -296,7 +283,7 @@ export default function FindingsResults({
     getExperimentMetricById,
     metricOverrides,
     settingsForSnapshotMetrics,
-    getBreakdownResults,
+    getBreakdownResults: expandAll ? getBreakdownResults : undefined,
   });
 
   const { load } = breakdowns;
@@ -389,32 +376,12 @@ export default function FindingsResults({
     );
   }
 
-  const toggleRow = (rowId: string) => {
-    const finding = findingsByRowId.get(rowId);
-    const opening = !expanded[rowId];
-    setExpanded((prev) => ({ ...prev, [rowId]: opening }));
-    if (!opening || !finding) return;
-    track("Experiment Results: expand finding", {
-      dimensionType: parseSnapshotDimension(finding.dimensionId).type,
-    });
-    const snapshotId = breakdownSnapshotId(finding.dimensionId);
-    if (snapshotId && !getSnapshot(finding.dimensionId, snapshotId)) {
-      breakdowns.load(finding.dimensionId, snapshotId);
-    }
-  };
-
   const groups = RESULT_GROUPS.map((resultGroup) => ({
     resultGroup,
     rows: tables
       .filter((t) => t.resultGroup === resultGroup)
       .flatMap((t) => t.rows)
-      // A sibling value only shows while its finding is open.
-      .filter(
-        (row) =>
-          !row.isChildRow ||
-          expandAll ||
-          (row.parentRowId && expanded[row.parentRowId]),
-      ),
+      .filter((row) => !row.isChildRow || expandAll),
   })).filter((g) => g.rows.length > 0);
 
   const rowDimensionName = (row: ExperimentTableRow) => {
@@ -443,9 +410,6 @@ export default function FindingsResults({
       content
     );
 
-  // The column is capped at FINDINGS_DIMENSION_COLUMN_WIDTH, so the name and
-  // the value go into one TruncatedText: the tooltip then carries the whole
-  // label rather than whichever half fit.
   const dimensionLabel = (row: ExperimentTableRow, label: ReactNode) => {
     const name = rowDimensionName(row);
     if (typeof label !== "string") {
@@ -504,55 +468,19 @@ export default function FindingsResults({
         </Box>
       );
     }
-    const rowId = row.parentRowId;
-    const open = expandAll || !!expanded[rowId];
-    const dimensionId = findingsByRowId.get(rowId)?.dimensionId ?? "";
-    // The same dimension can appear under several metrics, so the button
-    // names both.
-    const otherValuesLabel = `${open ? "Hide" : "Show"} other values of ${
-      rowDimensionName(row) || "this dimension"
-    } for ${row.metric?.name ?? "this metric"}`;
+    const dimensionId = findingsByRowId.get(row.parentRowId)?.dimensionId ?? "";
+    const snapshotId = breakdownSnapshotId(dimensionId);
     return (
-      <Flex
-        align="center"
-        gap="1"
-        pl={`${REDESIGN_DIMENSION_CHEVRON_INDENT}px`}
-      >
-        {!expandAll && (
-          <IconButton
-            variant="ghost"
-            color="gray"
-            size="1"
-            radius="full"
-            className={resultsTableStyles.expandButton}
-            aria-expanded={open}
-            aria-label={otherValuesLabel}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleRow(rowId);
-            }}
-          >
-            <ResultsRowCaret open={open} redesign size={11} />
-          </IconButton>
-        )}
+      <Flex align="center" gap="1" pl={`${REDESIGN_DIMENSION_VALUE_INDENT}px`}>
         {dimensionLabel(row, label)}
-        {open &&
-          breakdowns.isLoading(
-            dimensionId,
-            breakdownSnapshotId(dimensionId),
-          ) && <LoadingSpinner />}
-        {open &&
-          !!breakdowns.getError(
-            dimensionId,
-            breakdownSnapshotId(dimensionId),
-          ) && (
-            <HelperText status="error" size="sm">
-              {breakdowns.getError(
-                dimensionId,
-                breakdownSnapshotId(dimensionId),
-              )}
-            </HelperText>
-          )}
+        {expandAll && breakdowns.isLoading(dimensionId, snapshotId) && (
+          <LoadingSpinner />
+        )}
+        {expandAll && !!breakdowns.getError(dimensionId, snapshotId) && (
+          <HelperText status="error" size="sm">
+            {breakdowns.getError(dimensionId, snapshotId)}
+          </HelperText>
+        )}
       </Flex>
     );
   };
@@ -562,6 +490,19 @@ export default function FindingsResults({
 
   return (
     <Box mb="3">
+      {showIntro && (
+        <Callout
+          status="info"
+          dismissible
+          id="experiment-findings-intro"
+          mx="3"
+          mb="3"
+        >
+          Findings are the dimension values where the effect stands out from the
+          rest of that dimension. GrowthBook checks pre-computed dimensions on
+          every update and only shows the values that are clearly different.
+        </Callout>
+      )}
       {differsFromPage && (
         <Callout status="info" mx="3" mb="3">
           Findings are relative changes against {baselineName}, measured when
@@ -575,11 +516,9 @@ export default function FindingsResults({
             id={`${experimentId}_findings_${group.resultGroup}`}
             experimentId={experimentId}
             redesign={{ showValue: false }}
-            dimensionColumnMaxWidth={FINDINGS_DIMENSION_COLUMN_WIDTH}
             rows={group.rows}
             onRowClick={openFindingDrilldown}
             resultGroup={group.resultGroup}
-            editMetrics={editMetrics}
             noStickyHeader={noStickyHeader}
             columnsFilter={findingsColumns}
             labelHeader={
