@@ -26,7 +26,6 @@ export type AppFeatures = {
   "datasource-first": boolean;
   "datasource-pipeline-mode": boolean;
   "decision-framework-criteria": boolean;
-  "definitions-etag-304": boolean;
   "enable-error-tracking": boolean;
   "eppo-importer": boolean;
   "error-tracking-test-page": boolean;
