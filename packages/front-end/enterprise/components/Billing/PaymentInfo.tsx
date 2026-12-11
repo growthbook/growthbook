@@ -15,8 +15,13 @@ import Button from "@/ui/Button";
 import { GBAddCircle } from "@/components/Icons";
 import Callout from "@/ui/Callout";
 import Badge from "@/ui/Badge";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
+import Table, { TableBody, TableCell, TableRow } from "@/ui/Table";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { StripeProvider } from "@/enterprise/components/Billing/StripeProvider";
 import AddPaymentMethodModal from "./AddPaymentMethodModal";
@@ -195,12 +200,18 @@ export default function PaymentInfo() {
                     <Text as="label">No payment methods added</Text>
                   </Flex>
                 ) : (
-                  <table className="table mb-3 appbox gbtable table-hover">
-                    <tbody>
+                  <Table
+                    variant="list"
+                    stickyHeader={false}
+                    roundedCorners
+                    stickyLastColumn
+                    mb="3"
+                  >
+                    <TableBody>
                       {paymentMethods.map((method) => {
                         return (
-                          <tr key={method.id}>
-                            <td>
+                          <TableRow key={method.id} align="start">
+                            <TableCell>
                               {method.brand}
                               {method.last4 ? (
                                 <Text as="span" className="px-2" align="center">
@@ -223,48 +234,62 @@ export default function PaymentInfo() {
                                   <Badge label={method.wallet} color="green" />
                                 ) : null}
                               </span>
-                            </td>
-                            <td>
-                              <Flex align="center" justify="end">
-                                {method.type === "card"
-                                  ? `Expires ${method.expMonth}/${method.expYear}`
-                                  : null}
-                                <MoreMenu useRadix={false} className="pl-2">
-                                  <button
-                                    className="dropdown-item"
-                                    disabled={method.isDefault}
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      setDefaultPaymentMethod(method.id);
-                                    }}
-                                  >
-                                    Set as default
-                                  </button>
-                                  <Tooltip
-                                    tipPosition="left"
-                                    body="Before you can delete this card, set another card as the default card"
-                                    shouldDisplay={method.isDefault}
-                                  >
-                                    <DeleteButton
-                                      useRadix={false}
-                                      onClick={async () =>
-                                        await detachPaymentMethod(method.id)
-                                      }
-                                      disabled={method.isDefault}
-                                      className="dropdown-item text-danger"
-                                      displayName="Remove Payment Method"
-                                      text="Remove Payment Method"
-                                      useIcon={false}
-                                    />
-                                  </Tooltip>
-                                </MoreMenu>
-                              </Flex>
-                            </td>
-                          </tr>
+                            </TableCell>
+                            <TableCell justify="end">
+                              {method.type === "card"
+                                ? `Expires ${method.expMonth}/${method.expYear}`
+                                : null}
+                            </TableCell>
+                            <TableCell
+                              justify="end"
+                              style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                            >
+                              <DropdownMenu
+                                trigger={
+                                  <RowMenuTrigger
+                                    label={`Actions for ${method.brand}${
+                                      method.last4
+                                        ? ` ending ${method.last4}`
+                                        : ""
+                                    }`}
+                                  />
+                                }
+                                menuPlacement="end"
+                                variant="soft"
+                              >
+                                <DropdownMenuItem
+                                  disabled={method.isDefault}
+                                  onClick={() =>
+                                    setDefaultPaymentMethod(method.id)
+                                  }
+                                >
+                                  Set as default
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  color="red"
+                                  disabled={method.isDefault}
+                                  tooltip={
+                                    method.isDefault
+                                      ? "Before you can delete this card, set another card as the default card"
+                                      : undefined
+                                  }
+                                  tooltipSide="left"
+                                  confirmation={{
+                                    confirmationTitle: "Remove Payment Method",
+                                    cta: "Delete",
+                                    submit: async () =>
+                                      await detachPaymentMethod(method.id),
+                                  }}
+                                >
+                                  Remove Payment Method
+                                </DropdownMenuItem>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
                         );
                       })}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 )}
               </>
             )}
