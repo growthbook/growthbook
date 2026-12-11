@@ -144,6 +144,16 @@ export default async function (ag: Agenda) {
   queueJob.unique({ repeatInterval }, { insertOnly: true });
   queueJob.repeatEvery(repeatInterval);
   await queueJob.save();
+  // Instances starting at once can each insert a sweep; keep the oldest
+  const [, ...extra] = await agenda._collection
+    .find({ name: QUEUE_JOB_NAME }, { projection: { _id: 1 } })
+    .sort({ _id: 1 })
+    .toArray();
+  if (extra.length) {
+    await agenda._collection.deleteMany({
+      _id: { $in: extra.map((j) => j._id) },
+    });
+  }
 }
 
 function createRefreshJob(

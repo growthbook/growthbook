@@ -59,6 +59,16 @@ describe("the weekly fact table refresh sweep", () => {
     expect(jobs[0].nextRunAt).toEqual(nextRunAt);
   });
 
+  it("keeps one sweep when another instance inserted it too", async () => {
+    await addRefreshFactTableColumnsJob(agenda);
+    const [sweep] = await sweepJobs();
+    await agenda._collection.insertOne({ ...sweep, _id: undefined });
+
+    await addRefreshFactTableColumnsJob(agenda);
+
+    expect((await sweepJobs()).map((j) => j._id)).toEqual([sweep._id]);
+  });
+
   it("uses a changed refresh interval", async () => {
     await addRefreshFactTableColumnsJob(agenda);
     mockRefreshHours = 24;
