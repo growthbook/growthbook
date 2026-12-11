@@ -988,8 +988,28 @@ export default function ExperimentHeader({
       )}
 
       <PageBleed className="position-relative pb-2">
-        <Flex direction="row" align="start" justify="between" gap="5">
-          <Box className={clsx(revealsQuickEdit, editableTitleSlot)}>
+        <Flex
+          direction="row"
+          align="start"
+          justify="between"
+          wrap="wrap"
+          gap="5"
+          gapY="3"
+        >
+          {/* Sized to its text as before, but never narrower than 300px:
+              short of that, the actions wrap below instead of squeezing the
+              name to a few characters per line on phones. The huge grow
+              factor (capped by max-content) gives the title its text width
+              before the actions column gets any leftover space; at 1 the two
+              would split it and a long name would wrap narrower than before. */}
+          <Box
+            className={clsx(revealsQuickEdit, editableTitleSlot)}
+            flexGrow="100000"
+            flexShrink="1"
+            flexBasis="300px"
+            minWidth="0"
+            maxWidth="max-content"
+          >
             <EditableTitle
               key={experiment.id}
               title={experiment.name}
