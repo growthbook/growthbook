@@ -3558,8 +3558,12 @@ export default function RampScheduleSection({
   function handleMonitorToggle(checked: boolean) {
     const newSteps = state.steps.map((s) => {
       const updated = { ...s, monitored: checked };
-      if (checked && (s.patch.coverage ?? 0) === 0) {
-        updated.patch = { ...s.patch, coverage: 1 };
+      const cov = s.patch.coverage ?? 0;
+      if (checked && (cov === 0 || cov > 50)) {
+        updated.patch = {
+          ...s.patch,
+          coverage: Math.min(50, Math.max(1, cov)),
+        };
       }
       return updated;
     });

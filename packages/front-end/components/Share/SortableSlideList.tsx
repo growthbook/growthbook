@@ -57,6 +57,7 @@ function SlideRow({
     >
       <Box
         {...handle}
+        aria-label={`Drag to reorder ${name}`}
         style={{
           cursor: "grab",
           display: "flex",
