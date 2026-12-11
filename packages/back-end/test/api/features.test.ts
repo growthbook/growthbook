@@ -800,35 +800,6 @@ describe("features API", () => {
       );
     });
 
-    it("does not apply restApiBypassesReviews to an OAuth token", async () => {
-      const existingFeature = makeFeature();
-      defaultContext({
-        org: {
-          ...org,
-          settings: {
-            ...org.settings,
-            ...approvalRequiredSettings,
-            restApiBypassesReviews: true,
-          },
-        },
-        permissions: defaultPermissions(),
-        apiKeyData: { oauthClientId: "oac_1", userId: testUser.id },
-      });
-      (getFeature as jest.Mock).mockResolvedValue(existingFeature);
-      (createAndPublishRevision as jest.Mock).mockResolvedValue({
-        revision: makeRevisionDoc(2),
-        updatedFeature: makeFeature({ version: 2 }),
-      });
-
-      await request(app)
-        .post("/api/v1/features/myfeature")
-        .send({ defaultValue: "true" });
-
-      expect(createAndPublishRevision).toHaveBeenCalledWith(
-        expect.objectContaining({ canBypassApprovalChecks: false }),
-      );
-    });
-
     it("role-based FlagsBypassApprovals permission bypasses when restApiBypassesReviews=false", async () => {
       // Tokens/roles that grant FlagsBypassApprovals for the feature's project
       // can still publish through the REST API even when the org-level

@@ -31,6 +31,7 @@ import {
   recordRefusal,
 } from "back-end/src/services/confirmations";
 import { logger } from "back-end/src/util/logger";
+import { signInBypassNote } from "back-end/src/api/features/reviewBypass";
 import {
   ApiError,
   BulkImportPartialFailureError,
@@ -285,8 +286,11 @@ export async function runApiHandler(
     if (e instanceof ConfirmationRequiredError) {
       return { status: 202, body: e.body, headers: e.headers };
     }
-    const body: ApiErrorResponse = { message: e.message };
-    const { isJwtAuth } = req as unknown as ApiRequestLocals;
+    const locals = req as unknown as ApiRequestLocals;
+    const { isJwtAuth } = locals;
+    const body: ApiErrorResponse = {
+      message: e.message + signInBypassNote(locals, String(e.message)),
+    };
     if (e instanceof ApiError) {
       body.code = e.code;
       body.details = e.details;
