@@ -54,15 +54,14 @@ export function useSdkConnectionsByKey(
 
 // Compact chips for the collapsed row; the full list lives in ColumnValuesPanel
 export default function ColumnValues({
-  column,
+  values,
   sdkConnections,
 }: {
-  column: Pick<ColumnInterface, "column" | "topValues">;
+  values: ColumnInterface["topValues"];
   // For a column of SDK keys: values show as the connections they name
   sdkConnections?: Map<string, SDKConnectionInterface>;
 }) {
-  const values = column.topValues || [];
-  if (!values.length) return null;
+  if (!values?.length) return null;
 
   return (
     <Flex gap="1" align="center" wrap="wrap">

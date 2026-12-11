@@ -395,7 +395,7 @@ function ColumnsTable({
                     </TableCell>
                     <TableCell>
                       <ColumnValues
-                        column={col}
+                        values={col.topValues}
                         sdkConnections={sdkConnectionsFor?.(col)}
                       />
                     </TableCell>
@@ -498,9 +498,7 @@ function JsonFieldsPanel({
               </TableCell>
               <TableCell>{data.datatype || "unknown"}</TableCell>
               <TableCell>
-                <ColumnValues
-                  column={{ column: path, topValues: data.topValues }}
-                />
+                <ColumnValues values={data.topValues} />
               </TableCell>
             </TableRow>
           );
