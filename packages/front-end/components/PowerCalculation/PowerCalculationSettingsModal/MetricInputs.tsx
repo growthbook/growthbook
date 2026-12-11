@@ -1,12 +1,14 @@
-import clsx from "clsx";
+import { Box, Grid } from "@radix-ui/themes";
 import { config, MetricParams, PartialMetricParams } from "shared/power";
 import Field from "@/components/Forms/Field";
 import PercentField from "@/components/Forms/PercentField";
 import Switch from "@/ui/Switch";
 import { PowerCalculationForm } from "@/components/PowerCalculation/PowerCalculationSettingsModal";
-import Tooltip from "@/components/Tooltip/Tooltip";
 import { ensureAndReturn } from "@/types/utils";
 import Checkbox from "@/ui/Checkbox";
+import Frame from "@/ui/Frame";
+import Heading from "@/ui/Heading";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 
 const sortParams = (params: PartialMetricParams): PartialMetricParams => {
   const overridePrior = {
@@ -57,13 +59,14 @@ export const InputField = ({
   form,
   metricId,
   disabled = false,
-  className = "",
+  hidden = false,
 }: {
   entry: keyof typeof config;
   form: PowerCalculationForm;
   metricId: string;
   disabled?: boolean;
-  className?: string;
+  // Keeps its grid cell, so the fields beside it stay put.
+  hidden?: boolean;
 }) => {
   const metrics = form.watch("metrics");
   const params = ensureAndReturn(metrics[metricId]);
@@ -98,27 +101,20 @@ export const InputField = ({
   })();
 
   const commonOptions = {
-    label: (
+    label: tooltip ? (
       <>
-        <span className="font-weight-bold mr-1">{title}</span>{" "}
-        {tooltip && (
-          <Tooltip
-            popperClassName="text-left"
-            body={tooltip}
-            tipPosition="right"
-          />
-        )}
+        {title} <InfoTip content={tooltip} />
       </>
+    ) : (
+      title
     ),
     ...(c.type !== "boolean" ? { min: c.minValue, max: c.maxValue } : {}),
-    className: clsx("w-50", isKeyInvalid && "border border-danger"),
-    helpText: isKeyInvalid ? (
-      <div className="text-danger">{helpText}</div>
-    ) : undefined,
+    error: isKeyInvalid ? helpText : undefined,
+    containerStyle: { marginBottom: 0 },
   };
 
   return (
-    <div className={`col-4 ${className}`}>
+    <Box style={hidden ? { visibility: "hidden" } : undefined}>
       {c.type === "percent" && (
         <PercentField
           {...commonOptions}
@@ -133,7 +129,8 @@ export const InputField = ({
           size="legacy"
           {...commonOptions}
           {...form.register(`metrics.${metricId}.${entry}`, {
-            valueAsNumber: true,
+            // Empty is undefined, not NaN, which a remounted input would show.
+            setValueAs: (v: string) => (v === "" ? undefined : Number(v)),
           })}
           disabled={disabled}
         />
@@ -149,7 +146,7 @@ export const InputField = ({
           disabled={disabled}
         />
       )}
-    </div>
+    </Box>
   );
 };
 
@@ -178,9 +175,11 @@ export const MetricParamsInput = ({
   };
 
   return (
-    <div className="card gsbox mb-3 pt-3 pl-3 pr-3 pb-1 mb-2 power-analysis-params">
-      <div className="card-title uppercase-title mb-3">{name}</div>
-      <div className="row">
+    <Frame mb="0" px="4" py="3" style={{ backgroundColor: "var(--gray-2)" }}>
+      <Heading as="h4" size="sm" color="text-high" mb="3">
+        {name}
+      </Heading>
+      <Grid columns={{ initial: "1", sm: "3" }} gap="4">
         {Object.keys(params)
           .filter((v) =>
             (displayedMetricParams as readonly string[]).includes(v),
@@ -198,27 +197,25 @@ export const MetricParamsInput = ({
               }
             />
           ))}
-      </div>
+      </Grid>
       {engineType === "bayesian" && (
         <>
-          <div className="row align-items-center h-100 mb-2">
-            <div className="col-auto">
-              <Checkbox
-                id={`input-value-${metricId}-overrideMetricLevelSettings`}
-                label="Override metric-level settings"
-                value={params.overrideMetricLevelSettings ?? false}
-                setValue={() =>
-                  form.setValue(
-                    `metrics.${metricId}.overrideMetricLevelSettings`,
-                    !params.overrideMetricLevelSettings,
-                  )
-                }
-              />
-            </div>
-          </div>
-          <div className="row">
-            {params.overrideMetricLevelSettings &&
-              Object.keys(params)
+          <Box mt="4">
+            <Checkbox
+              id={`input-value-${metricId}-overrideMetricLevelSettings`}
+              label="Override metric-level settings"
+              value={params.overrideMetricLevelSettings ?? false}
+              setValue={() =>
+                form.setValue(
+                  `metrics.${metricId}.overrideMetricLevelSettings`,
+                  !params.overrideMetricLevelSettings,
+                )
+              }
+            />
+          </Box>
+          {params.overrideMetricLevelSettings ? (
+            <Grid columns={{ initial: "1", sm: "3" }} gap="4" mt="3">
+              {Object.keys(params)
                 .filter((v) =>
                   (displayedBayesianParams as readonly string[]).includes(v),
                 )
@@ -228,14 +225,13 @@ export const MetricParamsInput = ({
                     entry={entry}
                     form={form}
                     metricId={metricId}
-                    className={
-                      isBayesianParamDisabled(entry) ? "invisible" : "visible"
-                    }
+                    hidden={isBayesianParamDisabled(entry)}
                   />
                 ))}
-          </div>
+            </Grid>
+          ) : null}
         </>
       )}
-    </div>
+    </Frame>
   );
 };
