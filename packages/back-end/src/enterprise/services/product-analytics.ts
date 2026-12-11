@@ -348,7 +348,9 @@ export async function runProductAnalyticsExploration(
       getSourceIntegrationObject(context, datasource),
     );
     if (!dialect) {
-      throw new BadRequestError("Datasource is not a SQL datasource");
+      throw new BadRequestError(
+        "This Data Source does not support SQL queries",
+      );
     }
     try {
       assertSafeReadOnlySQL(dataset.sql, getSqlStringRules(dialect));
@@ -539,7 +541,7 @@ export async function runProductAnalyticsExploration(
     options.cache !== "never",
   );
   if (!(integration instanceof SqlIntegration)) {
-    throw new BadRequestError("Datasource is not a SQL datasource");
+    throw new BadRequestError("This Data Source does not support SQL queries");
   }
 
   const queryRunner = new ProductAnalyticsExplorationQueryRunner(

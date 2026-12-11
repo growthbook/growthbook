@@ -369,7 +369,7 @@ const DENIED_FUNCTIONS = new RegExp(
 // T-SQL runs statements one after another with no `;` between them, so a
 // statement that neither writes nor reads can follow the SELECT.
 const TSQL_BATCH_STATEMENTS =
-  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER)\b/i;
+  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER|USE(?!\s+(?:HINT|PLAN)\b)|SET|BEGIN|SAVE|COMMIT|ROLLBACK|SETUSER|REVERT|CHECKPOINT|DECLARE|OPEN|DEALLOCATE)\b/i;
 
 // Postgres `U&"d\0061ta"`: an identifier whose name is written in escapes
 const UNICODE_ESCAPED_IDENTIFIER = /(?<![\w$])U&"/i;
@@ -404,8 +404,13 @@ export function assertSafeReadOnlySQL(
     );
   }
 
-  const { strippedSql, sqlWithIdentifiers, executableComment, parseError } =
-    stripCommentsAndStrings(sql, rules);
+  const {
+    strippedSql,
+    sqlWithIdentifiers,
+    executableComment,
+    nestedComment,
+    parseError,
+  } = stripCommentsAndStrings(sql, rules);
 
   // Looking at the stripped SQL leaves a `$$` inside a string or comment
   // alone.
@@ -423,6 +428,10 @@ export function assertSafeReadOnlySQL(
 
   if (executableComment) {
     throw new Error("Executable comments (/*! ... */) are not allowed");
+  }
+
+  if (nestedComment) {
+    throw new Error("Nested block comments are not allowed");
   }
 
   if (UNICODE_ESCAPED_IDENTIFIER.test(strippedSql)) {
@@ -488,13 +497,19 @@ export function usesBackslashStringEscapes(
 export function getSqlStringRules(
   dialect: Pick<
     SqlDialect,
-    "escapeStringLiteral" | "bracketIdentifiers" | "eStrings"
+    | "escapeStringLiteral"
+    | "bracketIdentifiers"
+    | "eStrings"
+    | "lineComments"
+    | "dashCommentNeedsSpace"
   >,
 ): SqlStringRules {
   return {
     backslashEscapes: usesBackslashStringEscapes(dialect),
     bracketIdentifiers: dialect.bracketIdentifiers,
     eStrings: dialect.eStrings,
+    lineComments: dialect.lineComments,
+    dashCommentNeedsSpace: dialect.dashCommentNeedsSpace,
   };
 }
 
@@ -583,10 +598,28 @@ export function isMultiStatementSQL(sql: string, rules: SqlStringRules) {
   }
 }
 
+// The length of the line-comment opener at `sql[i]` under `rules`, or 0.
+function lineCommentLength(
+  sql: string,
+  i: number,
+  rules: SqlStringRules,
+): number {
+  if (sql.startsWith("--", i)) {
+    const after = sql[i + 2];
+    // A space or any control character
+    return !rules.dashCommentNeedsSpace || after === undefined || after <= " "
+      ? 2
+      : 0;
+  }
+  return (
+    rules.lineComments?.find((open) => sql.startsWith(open, i))?.length ?? 0
+  );
+}
+
 // Empties strings and quoted identifiers (keeping their delimiters) and
 // replaces comments with a space, so what is left is only the SQL's own
 // keywords and punctuation. `sqlWithIdentifiers` is the same text with each
-// quoted identifier's name kept in place of its delimiters.
+// quoted identifier that is a plain name kept in place of its delimiters.
 function stripCommentsAndStrings(
   sql: string,
   rules: SqlStringRules,
@@ -594,12 +627,14 @@ function stripCommentsAndStrings(
   strippedSql: string;
   sqlWithIdentifiers: string;
   executableComment: boolean;
+  nestedComment: boolean;
   parseError: boolean;
 } {
   const n = sql.length;
   let strippedSql = "";
   let sqlWithIdentifiers = "";
   let executableComment = false;
+  let nestedComment = false;
   let parseError = false;
   const keep = (text: string) => {
     strippedSql += text;
@@ -618,14 +653,18 @@ function stripCommentsAndStrings(
         break;
       }
       strippedSql += char + sql[quoteEnd];
+      // Only a plain name can be called, and anything else may hold a `(`
+      const name = sql.slice(i + 1, quoteEnd);
       sqlWithIdentifiers +=
-        char === "'" ? "''" : ` ${sql.slice(i + 1, quoteEnd)} `;
+        char !== "'" && /^[\w$]+$/.test(name)
+          ? ` ${name} `
+          : char + sql[quoteEnd];
       i = quoteEnd + 1;
-    } else if (char === "-" && nextChar === "-") {
+    } else if (lineCommentLength(sql, i, rules)) {
       // A comment separates tokens like whitespace, so keep a space:
       // `INTO/**/t` must still read as `INTO t`, not `INTOt`.
       keep(" ");
-      i += 2;
+      i += lineCommentLength(sql, i, rules);
       while (i < n && sql[i] !== "\n" && sql[i] !== "\r") i++;
       i++; // Skip the line break that ends the comment
     } else if (char === "/" && nextChar === "*") {
@@ -637,6 +676,9 @@ function stripCommentsAndStrings(
         parseError = true;
         break;
       }
+      // Engines disagree on whether the first `*/` ends a comment that holds
+      // another `/*`
+      if (sql.slice(i + 2, end).includes("/*")) nestedComment = true;
       i = end + 2;
     } else {
       keep(char);
@@ -651,6 +693,7 @@ function stripCommentsAndStrings(
     strippedSql,
     sqlWithIdentifiers,
     executableComment,
+    nestedComment,
     parseError,
   };
 }

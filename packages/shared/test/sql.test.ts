@@ -48,6 +48,12 @@ const TSQL: SqlStringRules = {
   bracketIdentifiers: true,
   eStrings: false,
 };
+// MySQL: `#` comments, and `--` is one only before whitespace
+const MYSQL: SqlStringRules = {
+  ...BACKSLASH,
+  lineComments: ["#"],
+  dashCommentNeedsSpace: true,
+};
 const ALL_RULES: { name: string; rules: SqlStringRules }[] = [
   { name: "backslash", rules: BACKSLASH },
   { name: "standard", rules: STANDARD },
@@ -738,8 +744,8 @@ describe("getSqlStringRules", () => {
     ["vertica", verticaDialect, POSTGRES],
     ["presto", prestoDialect, STANDARD],
     ["mssql", mssqlDialect, TSQL],
-    ["bigquery", bigQueryDialect, BACKSLASH],
-    ["mysql", mysqlDialect, BACKSLASH],
+    ["bigquery", bigQueryDialect, { ...BACKSLASH, lineComments: ["#"] }],
+    ["mysql", mysqlDialect, MYSQL],
   ])("%s", (_name, dialect, expected) => {
     expect(getSqlStringRules(dialect)).toEqual(expected);
   });
@@ -1343,6 +1349,11 @@ describe("assertSafeReadOnlySQL", () => {
       BACKSLASH,
     ],
     ["SELECT try_invoke('java.lang.System', 'getenv', 'X')", BACKSLASH],
+    ["SELECT 1--1, LOAD_FILE('/etc/passwd')", MYSQL],
+    ["SELECT 1 #'\n, LOAD_FILE('/etc/passwd') #'", MYSQL],
+    ["SELECT 1 /* a /* b */ c */", POSTGRES],
+    ["SELECT 1 USE master", TSQL],
+    ["SELECT 1 BEGIN TRAN", TSQL],
     ["SELECT * FROM EXTERNAL_QUERY('conn', 'DELETE FROM t')", BACKSLASH],
     ["SELECT reflect('java.lang.System', 'getenv', 'X')", BACKSLASH],
   ])("rejects %s", (sql, rules) => {
@@ -1354,6 +1365,13 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT kill, deny FROM matches", BACKSLASH],
     ["SELECT parse_url(u), profile(x) FROM t /* url( */", BACKSLASH],
     ["SELECT '/*! INTO OUTFILE */' AS note", BACKSLASH],
+    ['SELECT "url(" AS note', BACKSLASH],
+    ['SELECT "URL (raw)", 1 AS "file(x)" FROM t', POSTGRES],
+    ["SELECT 1 # don't drop this\nFROM t", MYSQL],
+    [
+      "SELECT a FROM t OPTION (USE HINT ('ENABLE_PARALLEL_PLAN_PREFERENCE'))",
+      TSQL,
+    ],
   ])("allows %s", (sql, rules) => {
     expect(() => assertSafeReadOnlySQL(sql, rules)).not.toThrow();
   });

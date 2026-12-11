@@ -342,12 +342,11 @@ export async function runFreeFormQuery(
     throw new Error("Unable to test query.");
   }
 
-  assertSafeReadOnlySQL(query, getSqlStringRules(dialect), {
-    allowMetadataStatements: true,
-  });
-
   const sql = integration.getFreeFormQuery(query, limit);
   try {
+    assertSafeReadOnlySQL(query, getSqlStringRules(dialect), {
+      allowMetadataStatements: true,
+    });
     const { results, duration, columns } = await integration.runTestQuery(
       sql,
       ["timestamp"],
