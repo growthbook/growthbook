@@ -77,6 +77,18 @@ const toComparison = (poll: ExplorationPoll | null): ComparisonOutcome =>
       ? { status: "ready", exploration: poll.data }
       : null;
 
+// A successful result created after the shown one, or any success when none
+// is shown
+const isNewer = (
+  next: ProductAnalyticsExploration | null,
+  shown: ProductAnalyticsExploration | null,
+) =>
+  next?.status === "success" &&
+  (!shown ||
+    (next.id !== shown.id &&
+      new Date(next.dateCreated).getTime() >
+        new Date(shown.dateCreated).getTime()));
+
 // Each tile's last finished result by request key, so a remounted tile (the
 // dashboard page swaps its whole tree when editing starts or ends) paints it
 // at once instead of reloading.
@@ -131,11 +143,6 @@ export function useTileResult(request: TileRequest) {
       // The key this load is for, so a late response can't be kept under a
       // newer request's key
       const key = latest.current.key;
-      const finished = isUpdate ? undefined : finishedResults.get(key);
-      if (finished) {
-        setState({ status: "ready", result: finished });
-        return;
-      }
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. It clears an earlier failure, so a retry doesn't read as
       // failed. A new config clears the chart, since it no longer matches.
@@ -145,7 +152,6 @@ export function useTileResult(request: TileRequest) {
             ? { ...current, result: { ...current.result, update } }
             : otherwise,
         );
-      keepOrSet(null, { status: "loading" });
       const fail = (error: string) =>
         keepOrSet({ status: "failed", error }, { status: "error", error });
       const commit = (
@@ -184,6 +190,38 @@ export function useTileResult(request: TileRequest) {
         }
         setState({ status: "ready", result });
       };
+
+      const finished = isUpdate ? undefined : finishedResults.get(key);
+      if (finished) {
+        // A no-op on mount; repaints when the key changes on a mounted tile
+        setState({ status: "ready", result: finished });
+        const { readCache, config, previousTimeFrame } = latest.current.request;
+        if (!readCache || !config) return;
+        // Someone else's Update may have cached a newer result since this one
+        // was kept. Swap it in quietly; on any failure keep what's shown.
+        const loaded = await load().catch(() => null);
+        const next = loaded?.primary.data;
+        if (!run.isCurrent() || !loaded || !next) return;
+        // A requested comparison must have finished too, so a ready one is
+        // never replaced by a failed, missing or running one
+        if (previousTimeFrame && loaded.comparison?.data?.status !== "success")
+          return;
+        const shown = finished.exploration;
+        const shownComparison =
+          finished.comparison?.status === "ready" &&
+          finished.comparison.exploration.status === "success"
+            ? finished.comparison.exploration
+            : null;
+        if (
+          isNewer(next, shown) ||
+          (next.id === shown.id &&
+            isNewer(loaded.comparison?.data ?? null, shownComparison))
+        ) {
+          commit(loaded.primary, toComparison(loaded.comparison));
+        }
+        return;
+      }
+      keepOrSet(null, { status: "loading" });
 
       let loaded: Loaded;
       try {

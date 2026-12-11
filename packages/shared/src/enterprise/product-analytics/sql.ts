@@ -668,6 +668,32 @@ export function getDateGranularity(
   return "month";
 }
 
+/** `config.dimensions` with each date dimension's granularity resolved for
+ * the config's date range, so `auto` and what it resolves to count as the
+ * same run. The cache key, dashboard staleness and fetch keys all use it. */
+export function resolveDateDimensions<
+  D extends {
+    dimensionType: string;
+    dateGranularity?: (typeof dateGranularity)[number];
+  },
+>(config: {
+  dateRange: ExplorationConfig["dateRange"];
+  dimensions: readonly D[];
+}): D[] {
+  const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
+  return config.dimensions.map((dimension) =>
+    dimension.dimensionType === "date" && dimension.dateGranularity
+      ? {
+          ...dimension,
+          dateGranularity: getDateGranularity(
+            dimension.dateGranularity,
+            dateRange,
+          ),
+        }
+      : dimension,
+  );
+}
+
 /** Date granularities valid for a resolved date range (for filtering dropdown
  * options and for `sanitizeDimensions`). A granularity is valid if
  * `getDateGranularity` returns it unchanged (or, for "auto", always valid). */

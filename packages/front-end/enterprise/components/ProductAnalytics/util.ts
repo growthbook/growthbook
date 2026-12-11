@@ -58,6 +58,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveDateDimensions,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -1217,7 +1218,8 @@ export function toFetchKey(
       ? stripExplorerDraftFields(config)
       : config;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { showAs, chartSettings, ...rest } = base;
+  const { showAs, chartSettings, ...unresolved } = base;
+  const rest = { ...unresolved, dimensions: resolveDateDimensions(base) };
   if (base.dataset.type === "sql" && base.chartType === "rawTable") {
     return {
       ...rest,
