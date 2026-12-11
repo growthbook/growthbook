@@ -2,6 +2,7 @@ import {
   getSafeRolloutDaysLeft,
   getHealthSettings,
   getSafeRolloutResultStatus,
+  maxDurationMinutes,
 } from "shared/enterprise";
 import { autoMerge, reconcileMergeBaselines } from "shared/util";
 import { SafeRolloutStatus, SafeRolloutRule } from "shared/validators";
@@ -221,23 +222,7 @@ export function determineNextSafeRolloutSnapshotAttempt(
     };
   }
 
-  let maxDurationInSeconds: number; // in seconds
-  switch (safeRollout.maxDuration.unit) {
-    case "days":
-      maxDurationInSeconds = safeRollout.maxDuration.amount * 86400;
-      break;
-    case "weeks":
-      maxDurationInSeconds = safeRollout.maxDuration.amount * 604800;
-      break;
-    case "hours":
-      maxDurationInSeconds = safeRollout.maxDuration.amount * 3600;
-      break;
-    case "minutes":
-      maxDurationInSeconds = safeRollout.maxDuration.amount * 60;
-      break;
-    default:
-      throw new Error("Invalid max duration unit");
-  }
+  const maxDurationInSeconds = maxDurationMinutes(safeRollout.maxDuration) * 60;
   const fullRampUpTimeInSeconds = maxDurationInSeconds * 0.25; // hard coded to 25% of the max duration that is the ramp up time
   const rampUpTimeBetweenStepsInSeconds =
     fullRampUpTimeInSeconds / rampUpSchedule.steps.length;

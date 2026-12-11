@@ -964,6 +964,13 @@ const MINUTES_PER_DURATION_UNIT: Record<
   minutes: 1,
 };
 
+export function maxDurationMinutes({
+  amount,
+  unit,
+}: SafeRolloutInterface["maxDuration"]): number {
+  return amount * MINUTES_PER_DURATION_UNIT[unit];
+}
+
 // Measures from the latest snapshot unless `now` is given.
 export function getSafeRolloutDaysLeft({
   safeRollout,
@@ -974,8 +981,7 @@ export function getSafeRolloutDaysLeft({
   snapshotWithResults?: SafeRolloutSnapshotInterface;
   now?: Date;
 }) {
-  const { amount, unit } = safeRollout.maxDuration;
-  const durationMinutes = amount * MINUTES_PER_DURATION_UNIT[unit];
+  const durationMinutes = maxDurationMinutes(safeRollout.maxDuration);
   const startDate = safeRollout.startedAt
     ? new Date(safeRollout.startedAt)
     : new Date();
