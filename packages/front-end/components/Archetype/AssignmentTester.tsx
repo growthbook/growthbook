@@ -10,12 +10,15 @@ import { useEnvironments } from "@/services/features";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
 import RuleEnvironmentScopeField from "@/components/Features/RuleModal/EnvironmentScopeField";
 import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
-import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import SetupFieldRow, {
+  stacksSetupRows,
+} from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import Code from "@/components/SyntaxHighlighting/Code";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
 import ArchetypeResults from "@/components/Archetype/ArchetypeResults";
 import AttributeForm from "@/components/Archetype/AttributeForm";
+import SectionFrame from "@/components/SectionFrame";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -274,45 +277,58 @@ export default function AssignmentTester({ feature, version, project }: Props) {
         </Text>
       </Box>
       {(featureEnvironments.length > 1 || hasPrerequisites || hasScheduled) && (
-        <Flex direction="column" gap="4" mb="5" style={{ maxWidth: 480 }}>
-          {featureEnvironments.length > 1 && (
-            <RuleEnvironmentScopeField
-              label="Environments"
-              environments={featureEnvironments}
-              allEnvironments={allEnvs}
-              setAllEnvironments={setAllEnvs}
-              selectedEnvironments={selectedEnvs}
-              setSelectedEnvironments={setSelectedEnvs}
-              disabledEnvironmentIds={featureEnvironments
-                .filter((e) => !feature.environmentSettings[e.id]?.enabled)
-                .map((e) => e.id)}
-              warnDisabled={false}
-              emptyWarning={null}
-            />
-          )}
-          {hasScheduled && (
-            <DatePicker
-              id="evalDate"
-              label="Evaluation date"
-              helpText="Simulates the rules as scheduled on this date"
-              date={evalDate}
-              setDate={setEvalDate}
-              precision="date"
-              containerClassName="mb-0"
-            />
-          )}
-          {hasPrerequisites && (
-            <Flex align="center" gap="2">
-              <Switch
-                label="Skip rules with prerequisite targeting"
-                id="skipRulesWithPrerequisites"
-                value={skipRulesWithPrerequisites}
-                onChange={(c) => setSkipRulesWithPrerequisites(c)}
-              />
-              <InfoTip content="Prerequisite flags aren't evaluated here. The flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules" />
-            </Flex>
-          )}
-        </Flex>
+        <SectionFrame title="Evaluation settings" compact mb="5">
+          <Box {...stacksSetupRows}>
+            {featureEnvironments.length > 1 && (
+              <SetupFieldRow label="Environments">
+                <RuleEnvironmentScopeField
+                  label=""
+                  environments={featureEnvironments}
+                  allEnvironments={allEnvs}
+                  setAllEnvironments={setAllEnvs}
+                  selectedEnvironments={selectedEnvs}
+                  setSelectedEnvironments={setSelectedEnvs}
+                  disabledEnvironmentIds={featureEnvironments
+                    .filter((e) => !feature.environmentSettings[e.id]?.enabled)
+                    .map((e) => e.id)}
+                  warnDisabled={false}
+                  emptyWarning={null}
+                  mb="0"
+                />
+              </SetupFieldRow>
+            )}
+            {hasScheduled && (
+              <SetupFieldRow
+                label="Evaluation date"
+                htmlFor="evalDate"
+                tooltip="Simulates the rules as scheduled on this date"
+              >
+                <DatePicker
+                  id="evalDate"
+                  date={evalDate}
+                  setDate={setEvalDate}
+                  precision="date"
+                  containerClassName="mb-0"
+                />
+              </SetupFieldRow>
+            )}
+            {hasPrerequisites && (
+              <SetupFieldRow
+                label="Prerequisites"
+                content="control"
+                labelAlign="center"
+                tooltip="Prerequisite flags aren't evaluated here. The flag's own prerequisites are treated as passing, and so are its rules' prerequisites unless you skip those rules"
+              >
+                <Switch
+                  label="Skip rules with prerequisite targeting"
+                  id="skipRulesWithPrerequisites"
+                  value={skipRulesWithPrerequisites}
+                  onChange={(c) => setSkipRulesWithPrerequisites(c)}
+                />
+              </SetupFieldRow>
+            )}
+          </Box>
+        </SectionFrame>
       )}
 
       <div>
