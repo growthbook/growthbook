@@ -145,6 +145,10 @@ export default function FactTableColumnsTab({
                   <Text color="text-mid">
                     No value summary for identifier columns.
                   </Text>
+                ) : col.disableTopValues ? (
+                  <Text color="text-mid">
+                    Top values are turned off for this column.
+                  </Text>
                 ) : col.datatype === "string" ? (
                   <ColumnValuesPanel
                     column={col}

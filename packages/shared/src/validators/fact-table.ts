@@ -112,6 +112,7 @@ export const createColumnPropsValidator = z
     deleted: z.boolean().optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
+    disableTopValues: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
     lockedAutoSlices: z.array(z.string()).optional(),
@@ -148,6 +149,7 @@ export const updateColumnPropsValidator = z
     jsonFields: jsonColumnFieldsInputValidator.optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
+    disableTopValues: z.boolean().optional(),
     deleted: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
@@ -1106,6 +1108,13 @@ export const apiFactTableColumnValidator = namedSchema(
           'Value -> additional column to prompt for when a metric filters this column to that value, e.g. {"Page View": "path", "Modal Open": "properties.modalType"}. Requires alwaysInlineFilter.',
         )
         .optional(),
+      disableTopValues: z
+        .boolean()
+        .describe(
+          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values. When unset, the default applies: off for the event id and IP columns of a managed warehouse, on otherwise. Set to false to keep them on.",
+        )
+        .optional()
+        .meta({ default: false }),
       deleted: z.boolean().optional().meta({ default: false }),
       isAutoSliceColumn: z
         .boolean()

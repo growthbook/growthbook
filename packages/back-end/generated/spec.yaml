@@ -83211,6 +83211,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean
@@ -83347,6 +83356,15 @@ components:
             Value -> additional column to prompt for when a metric filters this
             column to that value, e.g. {"Page View": "path", "Modal Open":
             "properties.modalType"}. Requires alwaysInlineFilter.
+        disableTopValues:
+          default: false
+          type: boolean
+          description: >-
+            Never query or store top values for this column, for example for a
+            primary key or personal data. Turning it on deletes the stored top
+            values. When unset, the default applies: off for the event id and IP
+            columns of a managed warehouse, on otherwise. Set to false to keep
+            them on.
         deleted:
           default: false
           type: boolean

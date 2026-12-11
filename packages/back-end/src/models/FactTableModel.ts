@@ -101,6 +101,7 @@ const factTableSchema = new mongoose.Schema({
       deleted: Boolean,
       alwaysInlineFilter: Boolean,
       conditionalInlineFilters: {},
+      disableTopValues: Boolean,
       // Read-only: columns saved before topValueCounts existed. Never written.
       topValues: { type: [String], default: undefined },
       topValuesDate: Date,
@@ -379,6 +380,16 @@ export async function getAllFactTablesWithAutoSliceUpdatesEnabled(): Promise<
     archived: { $ne: true },
   });
   return docs.map((doc) => toInterface(doc));
+}
+
+// Across all organizations; used by the scheduled column refresh job.
+export async function getAllFactTablesForColumnRefresh(): Promise<
+  Pick<FactTableInterface, "id" | "organization">[]
+> {
+  return await FactTableModel.find(
+    { archived: { $ne: true } },
+    { _id: 0, id: 1, organization: 1 },
+  ).lean();
 }
 
 // Across all organizations; used by the nightly aggregated fact table job.
@@ -1413,6 +1424,8 @@ export function toFactTableColumnApiInterface(
     description: column.description,
     alwaysInlineFilter: column.alwaysInlineFilter ?? false,
     conditionalInlineFilters: column.conditionalInlineFilters,
+    // Unset stays unset so a managed warehouse preset still applies
+    disableTopValues: column.disableTopValues,
     deleted: column.deleted,
     isAutoSliceColumn: column.isAutoSliceColumn ?? false,
     autoSlices: column.autoSlices,

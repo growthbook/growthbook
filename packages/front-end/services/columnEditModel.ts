@@ -64,9 +64,9 @@ export function getColumnRole(
 export function getColumnEligibility(
   factTable: FactTableMapping,
   column: ColumnInterface,
-): { canFilter: boolean; canAutoSlice: boolean } {
+): { canFilter: boolean; canAutoSlice: boolean; canHaveTopValues: boolean } {
   if (getColumnRole(factTable, column.column)) {
-    return { canFilter: false, canAutoSlice: false };
+    return { canFilter: false, canAutoSlice: false, canHaveTopValues: false };
   }
   const withColumn = {
     ...factTable,
@@ -78,6 +78,8 @@ export function getColumnEligibility(
   return {
     canFilter: canInlineFilterColumn(withColumn, column.column),
     canAutoSlice: column.datatype === "string" || column.datatype === "boolean",
+    canHaveTopValues:
+      column.datatype === "string" || column.datatype === "json",
   };
 }
 
@@ -109,7 +111,8 @@ export function prepareColumnUpdate(
     !!data.isAutoSliceColumn &&
     !column.isAutoSliceColumn &&
     datatype === "string" &&
-    !data.autoSlices?.length;
+    !data.autoSlices?.length &&
+    !(data.disableTopValues ?? column.disableTopValues);
 
   return { data, loadTopValues };
 }

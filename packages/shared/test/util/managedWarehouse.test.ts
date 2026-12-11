@@ -495,6 +495,13 @@ describe("getManagedWarehouseEventsFactTableColumns", () => {
     expect(byName["company_id"]).toBeUndefined();
   });
 
+  it("turns top values off for the event id and the IP address", () => {
+    const columns = getManagedWarehouseEventsFactTableColumns(defaultSchema);
+    expect(
+      columns.filter((c) => c.disableTopValues).map((c) => c.column),
+    ).toEqual(["event_uuid", "ip"]);
+  });
+
   it("appends a string column per custom identifier", () => {
     const schema: SDKAttributeSchema = [
       { property: "company_id", datatype: "string", hashAttribute: true },

@@ -95,7 +95,7 @@ import {
   testRowFiltersQuery,
   testVirtualColumnQuery,
 } from "back-end/src/services/factTableTestQueries";
-import { NotFoundError } from "back-end/src/util/errors";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 // Optional `ids` narrows the list to a specific set (e.g. the Explorer's
 // dimension picker, which needs full jsonFields that definitions strip) and
@@ -921,6 +921,11 @@ export const postColumnTopValues = async (
   if (!databaseColumn) {
     throw new NotFoundError("Could not find column");
   }
+  if (databaseColumn.disableTopValues) {
+    throw new BadRequestError(
+      "Top values are turned off for this column. Turn them on in the column settings to load them.",
+    );
+  }
 
   // forceAutoSlice allows fetching when the front end demands top values
   // even if the column is not yet set as a auto slice column in the database.
@@ -1045,31 +1050,43 @@ export const putColumn = async (
     }
   }
 
-  const updatedCol = { ...col, ...data };
+  const wasInlineFilter = col.alwaysInlineFilter;
+  await updateColumn({
+    context,
+    factTable,
+    column: req.params.column,
+    changes: data,
+  });
+  // updateColumn put the saved column on factTable, so the query and the
+  // top values write see the same settings, such as top values turned back on
+  const updatedCol = factTable.columns.find(
+    (c) => c.column === req.params.column,
+  );
 
   // If we're just toggling prompting on, populate values
   if (
-    !col.alwaysInlineFilter &&
-    data.alwaysInlineFilter &&
+    updatedCol &&
+    !wasInlineFilter &&
+    updatedCol.alwaysInlineFilter &&
     canInlineFilterColumn(factTable, updatedCol.column) &&
-    updatedCol.datatype === "string"
+    updatedCol.datatype === "string" &&
+    !updatedCol.disableTopValues
   ) {
+    // The column is saved by now, so a missing datasource only skips the query
     const datasource = await getDataSourceById(context, factTable.datasource);
-    if (!datasource) {
-      throw new Error("Could not find datasource");
-    }
-
-    if (context.permissions.canRunFactQueries(datasource)) {
-      runColumnsTopValueCountsQuery(context, datasource, factTable, [col])
+    if (datasource && context.permissions.canRunFactQueries(datasource)) {
+      runColumnsTopValueCountsQuery(context, datasource, factTable, [
+        updatedCol,
+      ])
         .then(async (countsByColumn) => {
           await updateColumnsTopValues({
             context,
             factTable,
             updates: [
               {
-                column: col.column,
+                column: updatedCol.column,
                 snapshot: {
-                  values: countsByColumn[col.column] || [],
+                  values: countsByColumn[updatedCol.column] || [],
                   refreshedAt: new Date(),
                 },
               },
@@ -1084,13 +1101,6 @@ export const putColumn = async (
         });
     }
   }
-
-  await updateColumn({
-    context,
-    factTable,
-    column: req.params.column,
-    changes: data,
-  });
 
   res.status(200).json({
     status: 200,

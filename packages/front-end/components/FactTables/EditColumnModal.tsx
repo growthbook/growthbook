@@ -23,7 +23,7 @@ import {
 import { TextField } from "@/ui/TextField";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import { DocLink } from "@/components/DocLink";
 import Button from "@/ui/Button";
@@ -61,6 +61,8 @@ export default function EditColumnModal({
   );
   const [filter, setFilter] = useState(!!column.alwaysInlineFilter);
   const [autoSlice, setAutoSlice] = useState(!!column.isAutoSliceColumn);
+  const initialTopValuesOn = !column.disableTopValues;
+  const [topValuesOn, setTopValuesOn] = useState(initialTopValuesOn);
 
   const [name, setName] = useState(
     column.name && column.name !== column.column ? column.name : "",
@@ -98,6 +100,9 @@ export default function EditColumnModal({
   // Boolean levels are fixed to true and false
   const showLevels = canAutoSlice && autoSlice && datatype === "string";
   const showMappings = canFilter && filter;
+  const canHaveTopValues = eligibility.canHaveTopValues;
+  // A new string Auto Slice fills its levels from top values
+  const topValuesOff = canHaveTopValues && !topValuesOn;
 
   const topValues = column.topValues || [];
   const mappingColumnOptions = getSecondaryFilterColumnOptions(
@@ -144,6 +149,10 @@ export default function EditColumnModal({
           }
         }
         if (canAutoSlice) data.isAutoSliceColumn = autoSlice;
+        // Unchanged, it stays unset so a managed warehouse preset still applies
+        if (canHaveTopValues && topValuesOn !== initialTopValuesOn) {
+          data.disableTopValues = !topValuesOn;
+        }
         if (showLevels) {
           // Left empty on a new Auto Slice, the save loads the top values
           data.autoSlices = levels;
@@ -197,17 +206,35 @@ export default function EditColumnModal({
         ) : null}
 
         {canFilter && (
-          <Switch
+          <Checkbox
             label="Filter: always ask for a value when creating metrics"
+            weight="medium"
             value={filter}
-            onChange={setFilter}
+            setValue={setFilter}
+          />
+        )}
+        {/* Before Auto Slice, which needs top values */}
+        {canHaveTopValues && (
+          <Checkbox
+            label="Top values: load this column's most common values"
+            weight="medium"
+            description="Turn off for unique IDs and personal data. Turning it off deletes the stored values."
+            value={topValuesOn}
+            setValue={setTopValuesOn}
           />
         )}
         {canAutoSlice && (
-          <Switch
+          <Checkbox
             label="Auto Slice: break experiment results down by this column"
+            weight="medium"
+            description={
+              topValuesOff && !autoSlice
+                ? "Turn on top values to use Auto Slice."
+                : undefined
+            }
+            disabled={topValuesOff && !autoSlice}
             value={autoSlice}
-            onChange={setAutoSlice}
+            setValue={setAutoSlice}
           />
         )}
 
@@ -228,8 +255,10 @@ export default function EditColumnModal({
                       label="Auto Slice levels"
                       helpText={
                         <>
-                          Up to {maxLevels}. Leave empty to use the
-                          column&apos;s top values.{" "}
+                          Up to {maxLevels}.{" "}
+                          {topValuesOff
+                            ? "Top values are off, so enter the levels."
+                            : "Leave empty to use the column's top values."}{" "}
                           <DocLink docSection="autoSlices">Learn more</DocLink>
                         </>
                       }
