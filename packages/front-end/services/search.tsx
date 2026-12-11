@@ -12,7 +12,7 @@ import {
 import { FaSort, FaSortDown, FaSortUp } from "react-icons/fa";
 import { PiCaretDown, PiCaretUp, PiCaretUpDown } from "react-icons/pi";
 import { useRouter } from "next/router";
-import MiniSearch from "minisearch";
+import MiniSearch, { SearchOptions } from "minisearch";
 import clsx from "clsx";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Pagination from "@/components/Pagination";
@@ -118,12 +118,6 @@ function tokenizeFields(text: string, expandSuffixes: boolean): string[] {
   });
 }
 
-// A query's words as search boxes read them, e.g. "Props.Page x" ->
-// ["Props_Page", "x"]; case is left to the caller
-export function tokenizeQuery(text: string): string[] {
-  return tokenizeFields(text, false);
-}
-
 // How every search box matches: whole words by prefix, with typos allowed.
 // useSearch adds its fields and weights.
 const matchRules = {
@@ -131,16 +125,21 @@ const matchRules = {
   searchOptions: {
     fuzzy: true,
     prefix: true,
-    tokenize: tokenizeQuery,
+    tokenize: (text: string) => tokenizeFields(text, false),
   },
 };
 
 // The texts a query finds, by the same rules as useSearch, for parts of an
-// item (such as a column's JSON sub-fields) that the item's search matched
-export function searchTexts(texts: string[], query: string): string[] {
+// item (such as a column's JSON sub-fields) that the item's search matched.
+// `options` overrides those rules for this search.
+export function searchTexts(
+  texts: string[],
+  query: string,
+  options?: SearchOptions,
+): string[] {
   const index = new MiniSearch({ fields: ["text"], ...matchRules });
   index.addAll(texts.map((text, id) => ({ id, text })));
-  const hits = new Set(index.search(query).map((r) => r.id));
+  const hits = new Set(index.search(query, options).map((r) => r.id));
   return texts.filter((_, i) => hits.has(i));
 }
 

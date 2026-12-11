@@ -4,7 +4,7 @@ import {
   TopValuesSnapshot,
 } from "shared/types/fact-table";
 import { ProductAnalyticsExploration } from "shared/validators";
-import { searchTexts, tokenizeQuery } from "@/services/search";
+import { searchTexts } from "@/services/search";
 
 // The one read of a column's top values for both page views: counts from a
 // refresh this session, unless the stored ones are newer (a later column
@@ -59,33 +59,25 @@ export function jsonFieldPath(column: string, field: string): string {
 }
 
 // The JSON sub-fields a search names, by the rules that found the column, so a
-// column found through one can list it. A word may lead with the end of the
-// column's name in any punctuation ("event_props-page", "props.page"); the
-// column's own name alone names none of them.
+// column found through one can list it. A word names a sub-field by its own
+// name or by its path in any punctuation ("event_props-page", "props.page");
+// a word the column's name matches on its own names none of them.
 export function getMatchingJsonFields(
   column: Pick<ColumnInterface, "column" | "jsonFields">,
   search: string,
 ): string[] {
   const fields = Object.keys(column.jsonFields || {});
   if (!fields.length) return [];
-  const columnParts = tokenizeQuery(column.column.toLowerCase()).flatMap((t) =>
-    t.split("_"),
-  );
-  const terms = tokenizeQuery(search.toLowerCase())
-    .map((term) => {
-      const parts = term.split("_");
-      // The longest run of leading words that ends the column's name, which
-      // the column search matches as a word start
-      for (let n = Math.min(parts.length, columnParts.length); n > 0; n--) {
-        if (parts.slice(0, n).join("_") === columnParts.slice(-n).join("_")) {
-          return parts.slice(n).join("_");
-        }
-      }
-      return term;
-    })
-    .filter(Boolean);
-  if (!terms.length) return [];
-  return searchTexts(fields, terms.join(" "));
+  const words = search
+    .split(/\s+/)
+    .filter((w) => w && !searchTexts([column.column], w).length);
+  if (!words.length) return [];
+  const query = words.join(" ");
+  const byName = new Set(searchTexts(fields, query));
+  // Typos allowed for the longer path would match its siblings ("props_path")
+  const paths = fields.map((f) => jsonFieldPath(column.column, f));
+  const byPath = new Set(searchTexts(paths, query, { fuzzy: false }));
+  return fields.filter((f, i) => byName.has(f) || byPath.has(paths[i]));
 }
 
 // "1 event", "2 events"; nouns here are regular, so "s" is enough

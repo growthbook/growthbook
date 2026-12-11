@@ -531,6 +531,22 @@ describe("getMatchingJsonFields", () => {
     expect(getMatchingJsonFields(eventProps, "event-props.")).toEqual([]);
   });
 
+  it("doesn't read a sub-field that shares a word with the column as a path", () => {
+    // "props" ends the column's name, but here it starts the sub-field's
+    expect(
+      getMatchingJsonFields(
+        {
+          column: "event_props",
+          jsonFields: {
+            props_id: { datatype: "string" },
+            user_id: { datatype: "string" },
+          },
+        },
+        "props_id",
+      ),
+    ).toEqual(["props_id"]);
+  });
+
   it("matches nothing for the column's own name or an empty search", () => {
     expect(getMatchingJsonFields(column, "properties")).toEqual([]);
     expect(getMatchingJsonFields(column, "properties.")).toEqual([]);
