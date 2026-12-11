@@ -1336,6 +1336,13 @@ describe("assertSafeReadOnlySQL", () => {
     ["SELECT * FROM OPENQUERY(linked, 'DROP TABLE t')", TSQL],
     ["SELECT 1 BACKUP DATABASE x TO DISK = 'x'", TSQL],
     ["SELECT 1 SHUTDOWN WITH NOWAIT", TSQL],
+    ["SELECT 1\nDISABLE TRIGGER audit ON dbo.events", TSQL],
+    ["SELECT * FROM executablePool('script', TSV, 'a String')", BACKSLASH],
+    [
+      "SELECT * FROM kafka('10.0.0.1:9092', 'topic', 'g', 'JSONEachRow')",
+      BACKSLASH,
+    ],
+    ["SELECT try_invoke('java.lang.System', 'getenv', 'X')", BACKSLASH],
     ["SELECT * FROM EXTERNAL_QUERY('conn', 'DELETE FROM t')", BACKSLASH],
     ["SELECT reflect('java.lang.System', 'getenv', 'X')", BACKSLASH],
   ])("rejects %s", (sql, rules) => {

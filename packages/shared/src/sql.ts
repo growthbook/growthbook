@@ -352,12 +352,15 @@ const DENIED_FUNCTIONS = new RegExp(
       // ClickHouse table functions
       "url|urlCluster|s3|s3Cluster|s3Queue|gcs|azureBlobStorage\\w*|hdfs|hdfsCluster",
       "file|fileCluster|remote|remoteSecure|cluster|clusterAllReplicas",
-      "mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|executable",
+      "mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|executable\\w*",
+      "oss|cosn|kafka|rabbitmq|nats",
       "deltaLake\\w*|iceberg\\w*|hudi\\w*|paimon\\w*|hive|arrowFlight|ytsaurus",
       // SQL Server
       "OPENROWSET|OPENQUERY|OPENDATASOURCE",
       // BigQuery, Spark, Databricks
-      "EXTERNAL_QUERY|reflect|try_reflect|java_method|read_files|http_request",
+      "EXTERNAL_QUERY|reflect|try_reflect|java_method|invoke|try_invoke",
+      "read_files|read_kafka|read_kinesis|read_pulsar|read_pubsub|http_request",
+      "remote_query",
     ].join("|") +
     ")\\s*\\(",
   "i",
@@ -366,7 +369,7 @@ const DENIED_FUNCTIONS = new RegExp(
 // T-SQL runs statements one after another with no `;` between them, so a
 // statement that neither writes nor reads can follow the SELECT.
 const TSQL_BATCH_STATEMENTS =
-  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE)\b/i;
+  /\b(BACKUP|RESTORE|SHUTDOWN|KILL|DBCC|DENY|WAITFOR|BULK|RECONFIGURE|(?:DISABLE|ENABLE)\s+TRIGGER)\b/i;
 
 // Postgres `U&"d\0061ta"`: an identifier whose name is written in escapes
 const UNICODE_ESCAPED_IDENTIFIER = /(?<![\w$])U&"/i;
