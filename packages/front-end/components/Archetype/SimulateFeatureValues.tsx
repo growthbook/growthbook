@@ -255,6 +255,7 @@ export const SimulateFeatureValues: FC<{
                 </Text>
                 <SelectField
                   size="legacy"
+                  aria-label="Environment"
                   value={!selectedEnvironment ? "all" : selectedEnvironment}
                   options={environmentOptions}
                   onChange={(e) => {

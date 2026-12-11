@@ -4,7 +4,9 @@ import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { FaChevronRight } from "react-icons/fa";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { FiAlertTriangle } from "react-icons/fi";
-import { Box, Flex, Grid, Heading, Text } from "@radix-ui/themes";
+import { Box, Flex, Grid } from "@radix-ui/themes";
+import Heading from "@/ui/Heading";
+import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useEnvironments } from "@/services/features";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -195,9 +197,9 @@ export default function AssignmentTester({
                 </div>
                 <div className="px-3 pb-1">
                   <Flex align="start" gap="3" pt="3">
-                    <Text color="gray" style={{ flexShrink: 0 }}>
-                      Value served:
-                    </Text>
+                    <Box flexShrink="0">
+                      <Text color="text-mid">Value served:</Text>
+                    </Box>
                     {tr?.result?.value !== undefined ? (
                       <Box minWidth="0" flexGrow="1">
                         <ValueDisplay
@@ -306,7 +308,7 @@ export default function AssignmentTester({
         wrap="wrap"
       >
         <Box flexGrow="1" flexBasis="240px">
-          <Heading mb="1" size="4" as="h3">
+          <Heading mb="1" size="md" as="h3">
             Simulate Feature Rules
           </Heading>
           <Text mb="0">
@@ -374,7 +376,7 @@ export default function AssignmentTester({
       <Frame>
         <Box>
           <Flex align="center" justify="between">
-            <Heading as="h4" size="3" mb="0">
+            <Heading as="h4" size="sm" mb="0">
               Ad hoc attributes
             </Heading>
             <Button variant="ghost" onClick={() => setOpen(!open)}>
@@ -428,7 +430,7 @@ export default function AssignmentTester({
               </Box>
               <Box minWidth="0">
                 <Flex align="center" justify="between" gap="2" mb="3">
-                  <Heading as="h4" size="3" mb="0">
+                  <Heading as="h4" size="sm" mb="0">
                     Results{isNow ? "" : ` for ${evalDateStr}`}
                   </Heading>
                   <Flex style={{ color: "var(--amber-11)" }}>
