@@ -201,7 +201,7 @@ def two_sided_confidence_interval(
 class TwoSidedTTest(TTest):
     @property
     def p_value(self) -> float:
-        return 2 * (1 - float(t.cdf(abs(self.critical_value), self.dof)))
+        return 2 * float(t.sf(abs(self.critical_value), self.dof))
 
     @property
     def confidence_interval(self) -> Tuple[float, float]:
@@ -217,7 +217,7 @@ class TwoSidedTTest(TTest):
 class OneSidedTreatmentGreaterTTest(TTest):
     @property
     def p_value(self) -> float:
-        return 1 - float(t.cdf(self.critical_value, self.dof))
+        return float(t.sf(self.critical_value, self.dof))
 
     @property
     def confidence_interval(self) -> ResponseCI:
