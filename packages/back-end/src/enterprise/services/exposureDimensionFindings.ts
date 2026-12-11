@@ -21,8 +21,8 @@ import { logger } from "back-end/src/util/logger";
  * update does not wait for that pass, so with no breakdown to wait for, the
  * document can come up for completion while the pass is still running.
  *
- * An analysis the pass has stored is what the results page shows, so the
- * findings are read from it. One it has not stored is computed here and not
+ * A stored analysis that succeeded is what the results page shows, so the
+ * findings are read from it. Any other dimension is computed here and not
  * saved: a second writer could store the same analysis twice. Never throws, so
  * the caller always goes on to complete the document.
  */
@@ -63,9 +63,13 @@ export async function computeMissingDimensionFindingsForExposureDimensions(
       ...base.settings,
       dimensions: [dimensionId],
     });
+    // Only a successful analysis is used. A request from the app can leave one
+    // running or failed, and the findings do not wait for it.
     const storedAnalysis = (dimensionId: string) =>
-      snapshot.analyses.find((analysis) =>
-        isEqual(analysis.settings, settingsFor(dimensionId)),
+      snapshot.analyses.find(
+        (analysis) =>
+          analysis.status === "success" &&
+          isEqual(analysis.settings, settingsFor(dimensionId)),
       );
     const missing = dimensionIds.filter((id) => !storedAnalysis(id));
     const computed = missing.length
@@ -84,8 +88,6 @@ export async function computeMissingDimensionFindingsForExposureDimensions(
 
     for (const dimensionId of dimensionIds) {
       const stored = storedAnalysis(dimensionId);
-      // Stored without success: the results page has nothing to show for it
-      if (stored && stored.status !== "success") continue;
       await publishDimensionFindingsForExposureDimension({
         context,
         snapshot,

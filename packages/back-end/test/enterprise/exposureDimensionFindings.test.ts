@@ -238,29 +238,41 @@ describe("computeMissingDimensionFindingsForExposureDimensions", () => {
     });
   });
 
-  it("reads the analyses the pass stored and analyzes only the rest", async () => {
+  it("reads the stored analyses that succeeded and analyzes the rest", async () => {
     await seed({
       dimensions: {
         "precomputed:country": pending,
         "precomputed:browser": pending,
         "precomputed:device": pending,
+        "precomputed:plan": pending,
       },
       stored: [
         analysis(["precomputed:country"], [value("US", [0.1, 0.2])]),
-        analysis(["precomputed:browser"], [], "error"),
+        // What a request from the app stores while it computes, or if it fails
+        analysis(["precomputed:browser"], [], "running"),
+        analysis(["precomputed:device"], [], "error"),
       ],
     });
-    mockStats([value("Mobile", [0.3, 0.4])]);
+    mockStats(
+      [value("Chrome", [0.3, 0.4])],
+      [value("Mobile", [0.3, 0.4])],
+      [value("Pro", [0.3, 0.4])],
+    );
 
     await compute();
 
     expect(
       jest.mocked(analyzeExperimentResults).mock.calls[0][0].analysisSettings,
-    ).toEqual([{ ...baseSettings, dimensions: ["precomputed:device"] }]);
+    ).toEqual([
+      { ...baseSettings, dimensions: ["precomputed:browser"] },
+      { ...baseSettings, dimensions: ["precomputed:device"] },
+      { ...baseSettings, dimensions: ["precomputed:plan"] },
+    ]);
     expect(await readEntries()).toEqual({
       "precomputed:country": { status: "succeeded", values: ["US"] },
-      "precomputed:browser": { status: "pending", values: [] },
+      "precomputed:browser": { status: "succeeded", values: ["Chrome"] },
       "precomputed:device": { status: "succeeded", values: ["Mobile"] },
+      "precomputed:plan": { status: "succeeded", values: ["Pro"] },
     });
   });
 
