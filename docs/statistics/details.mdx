@@ -82,7 +82,17 @@ $$
 
 where $\mu_{prior, a}$ is the prior mean and $\sigma_{prior,a}^{2}$ is the prior variance on the absolute scale.
 
-From the posterior, we can compute the following quantities of interest
+### Pre-fitted normal-mixture priors in gbstats
+
+A caller can supply gbstats with an externally fitted mixture of normals on relative lift. For prior component $k$ with mean $\mu_k$, standard deviation $\tau_k > 0$, and weight $w_k$, equations (5) and (6) give its posterior mean and variance. Each posterior weight is proportional to the prior weight times the marginal likelihood of the observed effect.
+
+$$
+w'_k \propto w_k \, \mathcal{N}\!\left(\hat\Delta \,;\, \mu_k,\; \hat\sigma_\Delta^2 + \tau_k^2\right).
+$$
+
+After normalizing the weights to sum to one, the posterior mean, chance to win, and expected loss are weighted averages of the corresponding component quantities. The equal-tailed credible interval comes from inverting the mixture CDF. A narrow component centered at zero assigns nearly half its probability to either sign when the observation carries little information at that scale.
+
+For absolute lift, gbstats rescales each component using the control mean before updating it. If the caller supplies a maximum standard error, both views compare it to the standard error of **relative** lift. An eligible overall Bayesian analysis also returns the flat-prior result for comparison.
 
 ### Chance To Win
 
