@@ -1111,7 +1111,7 @@ export const apiFactTableColumnValidator = namedSchema(
       disableTopValues: z
         .boolean()
         .describe(
-          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values.",
+          "Never query or store top values for this column, for example for a primary key or personal data. Turning it on deletes the stored top values. When unset, the default applies: off for the event id and IP columns of a managed warehouse, on otherwise. Set to false to keep them on.",
         )
         .optional()
         .meta({ default: false }),
