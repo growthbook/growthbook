@@ -62,7 +62,7 @@ export default function RecommendedFactMetricsModal({
 
   // Keys of suggestions that a definitions refresh removed drop out here
   const selected = metrics.filter((m) => checked.has(m.key));
-  const allChecked = selected.length === metrics.length;
+  const allChecked = metrics.length > 0 && selected.length === metrics.length;
   const groups = [
     { label: "Recommended", rows: metrics.filter(isRecommended) },
     {
