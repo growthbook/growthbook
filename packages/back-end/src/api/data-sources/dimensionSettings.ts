@@ -22,6 +22,7 @@ import {
   getEditableDataSource,
   getLatestFinishedDimensionValuesRun,
   planDimensionSettings,
+  sortByPath,
   startDimensionValuesRun,
   toDimensionSettingsApiInterface,
   writeDimensionSettings,
@@ -166,6 +167,15 @@ export const postDataSourceDimensionSettings = createApiRequestHandler(
       await getDimensionValues(req.context, updated, {}),
     ),
     dryRun,
+    warnings: sortByPath(
+      plan.warnings.map((w) => {
+        const i = indexByKey.get(w.dimension);
+        return {
+          path: i === undefined ? "dimensions" : `dimensions[${i}]`,
+          message: w.message,
+        };
+      }),
+    ),
   };
 });
 

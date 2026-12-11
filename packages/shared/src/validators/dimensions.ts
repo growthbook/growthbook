@@ -526,6 +526,20 @@ export const postDataSourceDimensionSettingsValidator = {
         "The settings after the change",
       ),
       dryRun: z.boolean(),
+      warnings: z
+        .array(
+          z
+            .object({
+              path: z
+                .string()
+                .describe("The request entry the warning is about"),
+              message: z.string(),
+            })
+            .strict(),
+        )
+        .describe(
+          "Extra warehouse cost this change adds, such as a pre-computed column running as a separate query where it has no values. Nothing is blocked; empty when there's none",
+        ),
     })
     .strict(),
   summary: "Change a Data Source's dimension settings",

@@ -1010,13 +1010,11 @@ export async function planDimensionConfig(
     }
     // Without incremental refresh, only the queries with values pre-compute
     // a column, so one with no values anywhere would never run
-    const hasIncrementalRefresh =
-      datasource.settings.pipelineSettings?.mode === "incremental" &&
-      datasourceHasWritablePipeline({ context, datasource });
+    const incremental = hasIncrementalRefresh(context, datasource);
     changes.forEach((c) => {
       const parsed = parseDimensionId(c.dimension);
       if (
-        !hasIncrementalRefresh &&
+        !incremental &&
         c.precompute &&
         parsed.kind === "experiment" &&
         !saved.some((q) => getColumnsWithValues(q).has(parsed.column))
@@ -1623,8 +1621,63 @@ export async function startDimensionValuesRun(
   return run;
 }
 
+function hasIncrementalRefresh(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+): boolean {
+  return (
+    datasource.settings.pipelineSettings?.mode === "incremental" &&
+    datasourceHasWritablePipeline({ context, datasource })
+  );
+}
+
+export type DimensionCostWarning = { dimension: string; message: string };
+
+// Incremental refresh runs a pre-computed column as its own query wherever it
+// has no values to group by. Only what the change adds is reported, so saving
+// the same settings again doesn't repeat it.
+function getDimensionCostWarnings(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  updated: DataSourceSettings,
+): DimensionCostWarning[] {
+  if (!hasIncrementalRefresh(context, datasource)) return [];
+  const runsSeparately = (settings: DataSourceSettings) => {
+    const precomputed = new Set(
+      (settings.exposureDimensionSettings ?? [])
+        .filter((s) => s.precompute)
+        .map((s) => s.dimension),
+    );
+    return new Set(
+      (settings.queries?.exposure ?? []).flatMap((q) => {
+        const withValues = getColumnsWithValues(q);
+        return (q.dimensions ?? [])
+          .filter(
+            (c) =>
+              precomputed.has(getExperimentDimensionKey(c)) &&
+              !withValues.has(c),
+          )
+          .map((c) => `${q.id}/${c}`);
+      }),
+    );
+  };
+  const current = cloneDeep(datasource.settings);
+  applyDerivedExposureDimensionSettings(current);
+  const before = runsSeparately(current);
+  const after = runsSeparately(updated);
+  return (updated.queries?.exposure ?? []).flatMap((q) =>
+    (q.dimensions ?? [])
+      .filter((c) => after.has(`${q.id}/${c}`) && !before.has(`${q.id}/${c}`))
+      .map((c) => ({
+        dimension: getExperimentDimensionKey(c),
+        message: `${c} has no values in the ${q.name} assignment query, so it runs as a separate warehouse query on every experiment update. Refresh its Top Values or set custom values on that assignment query to run it in the main results query instead.`,
+      })),
+  );
+}
+
 export type DimensionSettingsPlan = DimensionChangeChecks & {
   settings: DataSourceSettings;
+  warnings: DimensionCostWarning[];
   changes: DimensionConfigChange[];
   sqlUpdates: DimensionConfigPlan["sqlUpdates"];
   sqlDimensions: DimensionInterface[];
@@ -1655,6 +1708,11 @@ export async function planDimensionSettings(
     problems: [...valuesPlan.problems, ...configPlan.problems],
     forbidden: valuesPlan.forbidden || configPlan.forbidden,
     settings: configPlan.settings,
+    warnings: getDimensionCostWarnings(
+      context,
+      datasource,
+      configPlan.settings,
+    ),
     changes: configPlan.changes,
     sqlUpdates: configPlan.sqlUpdates,
     sqlDimensions: configPlan.sqlDimensions,

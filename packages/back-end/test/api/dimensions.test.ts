@@ -694,6 +694,45 @@ describe("Data Source dimension settings REST endpoints", () => {
     expect(run?.applyWhenFinished).toBeFalsy();
   });
 
+  it("warns when incremental refresh runs a pre-computed column as its own query", async () => {
+    contextFor("u_admin");
+    await mongoose.connection
+      .db!.collection("datasources")
+      .updateOne(
+        { id: "ds_shared" },
+        { $set: { "settings.pipelineSettings.mode": "incremental" } },
+      );
+    const browser = (assignmentQueries?: unknown[]) => ({
+      dimensions: [
+        {
+          type: "column",
+          column: "browser",
+          precompute: true,
+          assignmentQueries,
+        },
+      ],
+    });
+
+    const early = await api.post(settingsPath, browser());
+    expect(early.status).toBe(200);
+    expect(early.body.warnings).toEqual([
+      {
+        path: "dimensions[0]",
+        message: expect.stringContaining(
+          "browser has no values in the Users assignment query",
+        ),
+      },
+    ]);
+    // Already running separately, so saving it again doesn't repeat it
+    expect((await api.post(settingsPath, browser())).body.warnings).toEqual([]);
+
+    const withValues = await api.post(
+      settingsPath,
+      browser([{ id: "eq_users", valuesSource: "custom", values: ["chrome"] }]),
+    );
+    expect(withValues.body.warnings).toEqual([]);
+  });
+
   it("lists every assignment query that can't be refreshed and starts none", async () => {
     contextFor("u_admin");
 

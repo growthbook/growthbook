@@ -25663,9 +25663,18 @@ paths:
                     $ref: '#/components/schemas/DimensionSettings'
                   dryRun:
                     type: boolean
+                  warnings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/warnings'
+                    description: >-
+                      Extra warehouse cost this change adds, such as a
+                      pre-computed column running as a separate query where it
+                      has no values. Nothing is blocked; empty when there's none
                 required:
                   - dimensionSettings
                   - dryRun
+                  - warnings
                 additionalProperties: false
         '202':
           $ref: '#/components/responses/ConfirmationHeld'
@@ -104616,6 +104625,18 @@ components:
         - date
         - datasourceId
         - variations
+      additionalProperties: false
+    warnings:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The request entry the warning is about
+        message:
+          type: string
+      required:
+        - path
+        - message
       additionalProperties: false
     tables:
       type: object
