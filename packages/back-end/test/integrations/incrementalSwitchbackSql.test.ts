@@ -136,6 +136,28 @@ describe("incremental refresh switchback - user level", () => {
     expect(sql).toMatch(/GROUP BY[\s\S]*period_index/);
   });
 
+  it("broadcasts an exposure-query dimension to the unit's global first exposure", () => {
+    const sql = integration
+      .getUpdateExperimentIncrementalUnitsQuery({
+        settings,
+        exposureQuery: resolvedExposureQuery,
+        activationMetric: null,
+        dimensions: [{ type: "experiment", id: "browser" }],
+        factTableMap,
+        segment: null,
+        unitsTableFullName: "proj.ds.units",
+        unitsTempTableFullName: "proj.ds.units_tmp",
+        incrementalRefreshStartTime: new Date("2024-01-15"),
+        lastMaxTimestamp: null,
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+
+    expect(sql).toMatch(
+      /FIRST_VALUE\(dim_exp_browser\) OVER \( PARTITION BY user_id ORDER BY first_exposure_timestamp ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING \) AS dim_exp_browser/,
+    );
+  });
+
   it("keys the metric-source cache by period and trims the active window", () => {
     const sql = integration
       .getInsertMetricSourceDataQuery({

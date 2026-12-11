@@ -183,7 +183,10 @@ import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
 import { getDimensionSlicesQuery as getDimensionSlicesQueryFromSql } from "back-end/src/integrations/sql/queries/dimension-slices-query";
-import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
+import {
+  broadcastDimensionToGlobalFirstExposure,
+  getDimensionValuePerUnit,
+} from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getDropMetricSourceCovariateTableQuery } from "back-end/src/integrations/sql/queries/drop-metric-source-covariate-table-query";
 import { getCreateAggregatedFactTableQuery } from "back-end/src/integrations/sql/queries/create-aggregated-fact-table-query";
@@ -2256,7 +2259,17 @@ export default abstract class SqlIntegration
           , variation
           , first_exposure_timestamp
           ${activationMetric ? `, first_activation_timestamp` : ""}
-          ${experimentDimensions.map((d) => `, dim_exp_${d.id}`).join("\n")}
+          ${experimentDimensions
+            .map((d) =>
+              useSwitchbackPeriods
+                ? `, ${broadcastDimensionToGlobalFirstExposure(
+                    `dim_exp_${d.id}`,
+                    baseIdType,
+                    "first_exposure_timestamp",
+                  )} AS dim_exp_${d.id}`
+                : `, dim_exp_${d.id}`,
+            )
+            .join("\n")}
           , max_timestamp
         FROM __experimentUnits
       )
