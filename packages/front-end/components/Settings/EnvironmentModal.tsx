@@ -176,6 +176,9 @@ export default function EnvironmentModal({
               options={newEnvironmentOptions}
               sort={false}
               createable={customEnvironmentsAllowed}
+              placeholder={
+                customEnvironmentsAllowed ? "Select or type..." : undefined
+              }
               isClearable
               formatCreateLabel={(value) =>
                 `Use custom environment name "${value}"`
