@@ -153,34 +153,45 @@ const toInterface: ToInterface<AuditInterface> = (doc) => {
 // so their details are read a few at a time
 const SCRUB_DETAILS_GROUP_SIZE = 10;
 
+// Where a sweep resumes: entries at `date` whose ids are in `ids` are done
+export type AuditSweepCursor = { date: string; ids: string[] };
+
 // Rewrites the given orgs' saved query entries stored before their results
-// were left out. Pages by _id over the whole collection with no other filter,
-// reading only _id, org and type, so each batch examines at most `limit`
-// entries and holds at most SCRUB_DETAILS_GROUP_SIZE details in memory. The
-// caller keeps the cursor.
+// were left out. Pages by dateCreated on the org + type index, so a sweep
+// reads only those orgs' saved query entries; `ids` breaks ties at the page
+// edge. Each batch holds at most SCRUB_DETAILS_GROUP_SIZE details in memory.
+// The caller keeps the cursor.
 export async function dangerousScrubStoredSavedQueryAuditResults(
   organizations: string[],
   limit: number,
-  afterId: mongoose.Types.ObjectId | null,
+  after: AuditSweepCursor | null,
 ): Promise<{
   scanned: number;
   scrubbed: number;
-  lastId: mongoose.Types.ObjectId | null;
+  next: AuditSweepCursor | null;
 }> {
   const page = await AuditModel.collection
-    .find(afterId ? { _id: { $gt: afterId } } : {}, {
-      projection: { _id: 1, organization: 1, "entity.object": 1 },
-      sort: { _id: 1 },
-      limit,
-    })
-    .toArray();
-  const orgSet = new Set(organizations);
-  const savedQueryIds = page
-    .filter(
-      (doc) =>
-        doc.entity?.object === "savedQuery" && orgSet.has(doc.organization),
+    .find(
+      {
+        organization: { $in: organizations },
+        "entity.object": "savedQuery",
+        dateCreated: { $gte: after ? new Date(after.date) : new Date(0) },
+        ...(after?.ids.length
+          ? {
+              _id: {
+                $nin: after.ids.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            }
+          : {}),
+      },
+      {
+        projection: { _id: 1, dateCreated: 1 },
+        sort: { dateCreated: 1 },
+        limit,
+      },
     )
-    .map((doc) => doc._id);
+    .toArray();
+  const savedQueryIds = page.map((doc) => doc._id);
 
   let scrubbed = 0;
   for (let i = 0; i < savedQueryIds.length; i += SCRUB_DETAILS_GROUP_SIZE) {
@@ -211,10 +222,19 @@ export async function dangerousScrubStoredSavedQueryAuditResults(
     scrubbed += updates.length;
   }
 
+  if (!page.length) return { scanned: 0, scrubbed, next: after };
+  const date: Date = page[page.length - 1].dateCreated;
+  const ids = page
+    .filter((doc) => doc.dateCreated.getTime() === date.getTime())
+    .map((doc) => doc._id.toHexString());
+  const sameDate = after && new Date(after.date).getTime() === date.getTime();
   return {
     scanned: page.length,
     scrubbed,
-    lastId: page.length ? page[page.length - 1]._id : afterId,
+    next: {
+      date: date.toISOString(),
+      ids: sameDate ? [...after.ids, ...ids] : ids,
+    },
   };
 }
 

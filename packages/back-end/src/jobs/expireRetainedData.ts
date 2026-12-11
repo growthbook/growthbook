@@ -1,5 +1,4 @@
 import Agenda, { Job } from "agenda";
-import mongoose from "mongoose";
 import { groupBy } from "lodash";
 import {
   dangerousDeleteQueriesByIds,
@@ -10,7 +9,10 @@ import { getOrganizationIdsWithProductAnalyticsRetention } from "back-end/src/mo
 import { AnalyticsExplorationModel } from "back-end/src/models/AnalyticsExplorationModel";
 import { SqlResultChunkModel } from "back-end/src/models/SqlResultChunkModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
-import { dangerousScrubStoredSavedQueryAuditResults } from "back-end/src/models/AuditModel";
+import {
+  AuditSweepCursor,
+  dangerousScrubStoredSavedQueryAuditResults,
+} from "back-end/src/models/AuditModel";
 import {
   getBackendFeatureValue,
   trackSystemEvent,
@@ -49,7 +51,7 @@ function getMaxBatches(): number {
 // opts in. Orgs that opt in during a pass wait for the next one.
 export type RetentionJobData = {
   auditSweptOrgs?: string[];
-  auditSweep?: { orgs: string[]; cursor: string | null } | null;
+  auditSweep?: { orgs: string[]; cursor: AuditSweepCursor | null } | null;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -256,9 +258,9 @@ function getSteps(
         const res = await dangerousScrubStoredSavedQueryAuditResults(
           sweepOrgs,
           BATCH_SIZE,
-          sweep.cursor ? new mongoose.Types.ObjectId(sweep.cursor) : null,
+          sweep.cursor,
         );
-        sweep.cursor = res.lastId ? res.lastId.toHexString() : null;
+        sweep.cursor = res.next;
         if (res.scanned < BATCH_SIZE) {
           data.auditSweptOrgs = [...(data.auditSweptOrgs ?? []), ...sweepOrgs];
           data.auditSweep = null;

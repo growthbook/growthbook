@@ -6,7 +6,11 @@ import type { Job } from "agenda";
 import { ReqContextClass } from "back-end/src/services/context";
 import { createNewQuery } from "back-end/src/models/QueryModel";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
-import { findAuditByEntity } from "back-end/src/models/AuditModel";
+import {
+  AuditSweepCursor,
+  dangerousScrubStoredSavedQueryAuditResults,
+  findAuditByEntity,
+} from "back-end/src/models/AuditModel";
 import {
   BATCH_SIZE,
   RetentionJobData,
@@ -486,5 +490,47 @@ describe("expireRetainedData", () => {
     expect(JSON.parse(stored?.details).post.name).toBe(legacyDoc.name);
     const other = await collection("audits").findOne({ id: "aud_other" });
     expect(JSON.parse(other?.details).post.results).toEqual([1]);
+  });
+
+  it("pages the audit sweep without skipping entries that share a timestamp", async () => {
+    const same = OLD();
+    const entry = (id: string, organization: string, dateCreated: Date) => ({
+      id,
+      organization,
+      event: "savedQuery.update",
+      entity: { object: "savedQuery", id: `sq_${id}` },
+      details: JSON.stringify({
+        post: { results: { results: [{ email: "person@example.com" }] } },
+      }),
+      dateCreated,
+    });
+    await collection("audits").insertMany([
+      entry("aud_tie_1", org.id, same),
+      entry("aud_tie_2", org.id, same),
+      entry("aud_tie_3", org.id, same),
+      entry("aud_later", org.id, RECENT()),
+      entry("aud_tie_other", otherOrg.id, same),
+    ]);
+
+    let cursor: AuditSweepCursor | null = null;
+    let pages = 0;
+    for (;;) {
+      const res = await dangerousScrubStoredSavedQueryAuditResults(
+        [org.id],
+        2,
+        cursor,
+      );
+      cursor = res.next;
+      pages++;
+      if (res.scanned < 2) break;
+    }
+
+    expect(pages).toBe(3);
+    const details = async (id: string) =>
+      (await collection("audits").findOne({ id }))?.details;
+    for (const id of ["aud_tie_1", "aud_tie_2", "aud_tie_3", "aud_later"]) {
+      expect(await details(id)).not.toContain("person@example.com");
+    }
+    expect(await details("aud_tie_other")).toContain("person@example.com");
   });
 });
