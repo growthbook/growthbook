@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 import { createClient } from "@clickhouse/client";
+import mongoose from "mongoose";
 import type { DataSourceInterface } from "shared/types/datasource";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
 import {
@@ -15,7 +16,7 @@ import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
 } from "back-end/src/integrations/ClickHouse";
-import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
+import { disconnectTestMongo, testMongoUri } from "../test-helpers";
 
 jest.mock("@clickhouse/client", () => {
   // By path: the package name maps to a stub in jest.config.js.
@@ -78,7 +79,9 @@ describe("ClickHouse warehouse names", () => {
   });
 
   describe("schema lookup", () => {
-    beforeAll(connectTestMongo);
+    beforeAll(async () => {
+      await mongoose.connect(testMongoUri(), { autoIndex: false });
+    });
     afterAll(disconnectTestMongo);
 
     it("keeps dotted names distinct and reuses exact matches", async () => {
