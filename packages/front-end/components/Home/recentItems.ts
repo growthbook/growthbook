@@ -99,13 +99,13 @@ const ACTIVITY_VERBS: Record<WatchedEvent, string> = {
   "feature.delete": "Deleted",
 };
 
-// actor is null when someone else made the change but has no name or email.
+// actorName is null when the other person has no name or email.
 export type LastChange =
-  | { at: number; actor: "you" }
-  | { at: number; verb: string; actor: { name: string } | null };
+  | { kind: "yours"; at: number }
+  | { kind: "others"; at: number; verb: string; actorName: string | null };
 
 function yours(at: number): LastChange {
-  return { at, actor: "you" };
+  return { kind: "yours", at };
 }
 
 export function lastChange(
@@ -123,8 +123,12 @@ export function lastChange(
     // An org key that assumed a member's role acted as that member.
     if (eventUserPersonId(eventUser) === userId) continue;
     const credit = eventUserCredit(eventUser);
-    const name = credit.name || credit.email;
-    change = { at, verb: ACTIVITY_VERBS[event], actor: name ? { name } : null };
+    change = {
+      kind: "others",
+      at,
+      verb: ACTIVITY_VERBS[event],
+      actorName: credit.name || credit.email || null,
+    };
   }
   return change;
 }
@@ -147,6 +151,6 @@ export function withLastChange<T extends Pick<RecentItem, "key" | "at">>(
 }
 
 export function lastChangeText(change: LastChange, time: string): string {
-  if (change.actor === "you") return `You edited ${time}`;
-  return `${change.verb} by ${change.actor?.name ?? "someone else"} · ${time}`;
+  if (change.kind === "yours") return `You edited ${time}`;
+  return `${change.verb} by ${change.actorName ?? "someone else"} · ${time}`;
 }
