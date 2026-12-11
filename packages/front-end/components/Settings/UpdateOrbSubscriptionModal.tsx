@@ -167,8 +167,13 @@ export default function UpdateOrbSubscriptionModal({
         }),
       });
 
-      // So the missing billing address banner goes away as soon as one is saved
-      await mutate(`${orgId}::${BILLING_ADDRESS_STATUS_PATH}`);
+      // Hide the missing billing address banner without refetching: another
+      // server may still hold the old answer for a few minutes
+      await mutate(
+        `${orgId}::${BILLING_ADDRESS_STATUS_PATH}`,
+        { needsBillingAddress: false },
+        { revalidate: false },
+      );
 
       setLoading(false);
       close();

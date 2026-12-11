@@ -11,9 +11,6 @@ import { StripeProvider } from "@/enterprise/components/Billing/StripeProvider";
 import UpdateOrbSubscriptionModal from "@/components/Settings/UpdateOrbSubscriptionModal";
 import { BILLING_ADDRESS_STATUS_PATH } from "@/components/Settings/billingAddress";
 
-// Asks orgs on Orb subscriptions to add the billing address that sales tax
-// and VAT are worked out from. Billing admins can add it from here; other
-// members are asked to contact an admin. Disappears once one is saved.
 export function BillingAddressBannerContainer() {
   const enabled = useFeatureIsOn("billing-address-banner");
   const { subscription } = useUser();

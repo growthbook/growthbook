@@ -162,6 +162,51 @@ describe("GET /subscription/billing-address-status", () => {
     expect(mockGetCustomerData).toHaveBeenCalledTimes(2);
   });
 
+  it("shares one license server call between overlapping requests", async () => {
+    let resolve: (data: unknown) => void = () => {};
+    mockGetCustomerData.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+
+    const first = getStatus("u_collaborator");
+    const second = getStatus("u_admin");
+    resolve({ address: null, taxConfig: {} });
+
+    expect((await first).body).toEqual({ needsBillingAddress: true });
+    expect((await second).body).toEqual({ needsBillingAddress: true });
+    expect(mockGetCustomerData).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't keep an answer that was read before an address was saved", async () => {
+    let resolve: (data: unknown) => void = () => {};
+    mockGetCustomerData.mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    const beforeSave = getStatus("u_collaborator");
+
+    const { req, res } = fakeReqRes("u_admin", {
+      name: "Billing Address",
+      email: "billing@example.com",
+      address: fullAddress,
+      taxConfig: {},
+    });
+    await updateCustomerData(req, res as unknown as Response);
+    resolve({ address: null, taxConfig: {} });
+    await beforeSave;
+
+    mockGetCustomerData.mockResolvedValue({
+      address: fullAddress,
+      taxConfig: {},
+    });
+    expect((await getStatus("u_admin")).body).toEqual({
+      needsBillingAddress: false,
+    });
+  });
+
   it("keeps license server errors out of the response", async () => {
     mockGetCustomerData.mockRejectedValue(
       new Error("No license or customer id found"),
