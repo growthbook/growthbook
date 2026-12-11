@@ -31,7 +31,7 @@ import {
   getHonoredPrecomputedUnitDimensionIds,
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";
@@ -592,11 +592,14 @@ const MetricDrilldownModal = ({
         open={true}
         header={
           <Flex align="center" gap="3">
-            <MetricName
-              metric={metric}
-              officialBadgePosition="right"
-              officialBadgeLeftGap={false}
-            />
+            <Flex align="center" gap="2">
+              {metric.name}
+              <OfficialBadge
+                type="metric"
+                managedBy={metric.managedBy || ""}
+                mr="0"
+              />
+            </Flex>
             <IconButton asChild variant="ghost" radius="full" size="2">
               <a
                 href={getMetricLink(metric.id)}
