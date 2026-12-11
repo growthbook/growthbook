@@ -61,20 +61,18 @@ function isRecentSource(object: EntityType): object is RecentSource {
   return Object.hasOwn(RECENT_LINKS, object);
 }
 
+// /user/history already returns each item once, newest first.
 export function recentItems(
   events: readonly HistoryEvent[],
   lookups: Record<RecentSource, Lookup>,
   max = RECENT_ITEMS_MAX,
 ): RecentItem[] {
-  const seen = new Set<string>();
   const out: RecentItem[] = [];
   for (const { entity, dateCreated } of events) {
     if (out.length >= max) break;
     const { object, id } = entity;
     if (!isRecentSource(object)) continue;
     const key = `${object}:${id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     const found = lookups[object](id);
     if (!found) continue;
     const link = RECENT_LINKS[object];
