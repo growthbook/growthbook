@@ -50,10 +50,11 @@ export function getColumnTopValues(
   };
 }
 
-// Joins a JSON column to its sub-field in SQL and on the page
+// Joins a JSON column to its sub-field in this page's path labels
 const JSON_FIELD_SEPARATOR = ".";
 
-// How a JSON sub-field is named in SQL and on the page, e.g. "properties.path"
+// A JSON sub-field's label on the Columns tab and in its search, e.g.
+// "properties.path"
 export function jsonFieldPath(column: string, field: string): string {
   return `${column}${JSON_FIELD_SEPARATOR}${field}`;
 }
