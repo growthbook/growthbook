@@ -342,12 +342,6 @@ export default function AssignmentTester({ feature, version, project }: Props) {
               </Flex>
             </Tooltip>
           </Flex>
-          {results && (
-            <ArchetypeDetailsToggle
-              showDetails={showDetails}
-              setShowDetails={setShowDetails}
-            />
-          )}
         </Flex>
         <Box mt="4">
           <AttributeForm
@@ -388,7 +382,15 @@ export default function AssignmentTester({ feature, version, project }: Props) {
             }
           />
         </Box>
-        <Box mt="4">{showResults()}</Box>
+        {results && (
+          <Flex justify="end" mt="4">
+            <ArchetypeDetailsToggle
+              showDetails={showDetails}
+              setShowDetails={setShowDetails}
+            />
+          </Flex>
+        )}
+        <Box mt="3">{showResults()}</Box>
       </Box>
       {openArchetypeModal && (
         <>
