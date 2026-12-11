@@ -32,8 +32,7 @@ const FileInput: FC<FileInputProps> = ({
 
   return (
     <div>
-      <label
-        htmlFor={name}
+      <div
         onClick={handleClick}
         className={styles.control}
         role="button"
@@ -60,7 +59,7 @@ const FileInput: FC<FileInputProps> = ({
         >
           {fileName || placeholder}
         </span>
-      </label>
+      </div>
       <input
         type="file"
         ref={fileInputRef}
