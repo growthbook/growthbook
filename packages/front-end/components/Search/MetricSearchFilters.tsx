@@ -74,7 +74,7 @@ const MetricSearchFilters: FC<
     <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       <FilterDropdown
         filter="datasource"
-        heading="Data source"
+        heading="Data Source"
         syntaxFilters={syntaxFilters}
         open={dropdownFilterOpen}
         setOpen={setDropdownFilterOpen}
