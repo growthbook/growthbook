@@ -735,6 +735,7 @@ function AnnotationForm({
                   {a.onEdit ? (
                     <>
                       <IconButton
+                        type="button"
                         variant="ghost"
                         color="gray"
                         size="1"
@@ -744,15 +745,17 @@ function AnnotationForm({
                         <PiPencilSimple />
                       </IconButton>
                       <IconButton
+                        type="button"
                         variant="ghost"
                         color="gray"
                         size="1"
                         aria-label={`Delete annotation on ${days}`}
-                        onClick={() =>
+                        onClick={() => {
+                          setError(null);
                           comments
                             .resolve(a.id)
-                            .catch((e) => setError(e.message))
-                        }
+                            .catch((e) => setError(e.message));
+                        }}
                       >
                         <PiTrash />
                       </IconButton>

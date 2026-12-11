@@ -198,7 +198,7 @@ export function resolveDashboardComment(
     if (!thread.comments[index]) {
       throw new NotFoundError("Cannot find that comment.");
     }
-    const comments = thread.comments.map((c, i) => {
+    const comments = thread.comments.map((c, i): typeof c => {
       if (i !== index) return c;
       const rest = omit(c, ["resolvedBy", "resolvedAt"]);
       return resolved
