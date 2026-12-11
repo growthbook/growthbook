@@ -32,6 +32,10 @@ import {
 } from "@/services/experiments";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
+import {
+  revealedByQuickEdit,
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import { useAuth } from "@/services/auth";
@@ -591,16 +595,20 @@ const MetricDrilldownModal = ({
       <ModalStandard
         open={true}
         header={
-          <Flex align="center" gap="3">
-            <Flex align="center" gap="2">
-              {metric.name}
-              <OfficialBadge
-                type="metric"
-                managedBy={metric.managedBy || ""}
-                mr="0"
-              />
-            </Flex>
-            <IconButton asChild variant="ghost" radius="full" size="2">
+          <Flex align="center" gap="2" className={revealsQuickEdit}>
+            {metric.name}
+            <OfficialBadge
+              type="metric"
+              managedBy={metric.managedBy || ""}
+              mr="0"
+            />
+            <IconButton
+              asChild
+              variant="ghost"
+              radius="full"
+              size="2"
+              className={revealedByQuickEdit}
+            >
               <a
                 href={getMetricLink(metric.id)}
                 target="_blank"
