@@ -237,6 +237,37 @@ describe("lastChange", () => {
     ).toBe("Phase started by someone else · 1 hour ago");
   });
 
+  it("credits an org key's change to the member whose role it assumed", () => {
+    const slackbot = (requestedBy: {
+      id: string;
+      name: string;
+      email: string;
+    }) => ({
+      apiKey: "key_1",
+      name: "Slackbot",
+      requestedBy,
+      assumedRole: true,
+    });
+    expect(
+      label([
+        activity(
+          "experiment.start",
+          slackbot({ id: me, name: "Me", email: "me@example.com" }),
+          "2026-12-03T11:00:00.000Z",
+        ),
+      ]),
+    ).toBe("You edited 1 hour ago");
+    expect(
+      label([
+        activity(
+          "experiment.start",
+          slackbot({ id: "u_ana", name: "Ana Diaz", email: "ana@example.com" }),
+          "2026-12-03T11:00:00.000Z",
+        ),
+      ]),
+    ).toBe("Started by Ana Diaz · 1 hour ago");
+  });
+
   it("ignores older changes, the user's own, and other items", () => {
     expect(
       label([
