@@ -11,9 +11,21 @@ import {
 import { FactTableColumnType } from "shared/types/fact-table";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
 import { logger } from "back-end/src/util/logger";
-import { ENVIRONMENT } from "back-end/src/util/secrets";
+import {
+  ENVIRONMENT,
+  IS_CLOUD,
+  WEBHOOK_PROXY,
+} from "back-end/src/util/secrets";
 
 type ConnectionOptions = Parameters<DBSQLClient["connect"]>[0];
+
+// The driver opens its own sockets, so on Cloud it goes through WEBHOOK_PROXY,
+// the egress proxy that blocks internal addresses (an http:// URL with a port).
+function getEgressProxy(): Pick<ConnectionOptions, "proxy"> {
+  if (!IS_CLOUD || !WEBHOOK_PROXY) return {};
+  const { hostname, port } = new URL(WEBHOOK_PROXY);
+  return { proxy: { protocol: "http", host: hostname, port: Number(port) } };
+}
 
 export function buildDatabricksConnectionOptions(
   conn: DatabricksConnectionParams,
@@ -23,6 +35,7 @@ export function buildDatabricksConnectionOptions(
     port: conn.port || 443,
     path: conn.path,
     userAgentEntry: conn.clientId || "GrowthBook",
+    ...getEgressProxy(),
   };
 
   if (conn.authType === "oauth-m2m") {

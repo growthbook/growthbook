@@ -16,7 +16,7 @@ import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD, WEBHOOK_PROXY } from "back-end/src/util/secrets";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
 import { getErrorMessage } from "back-end/src/util/errors";
@@ -43,8 +43,13 @@ function getColumnDataType(col: Column): FactTableColumnType {
   return "other";
 }
 
-function getProxySettings(): ProxyOptions {
-  const uri = process.env.SNOWFLAKE_PROXY;
+// The SDK only lets `account` name a Snowflake-owned host, so a custom access
+// URL is the one way to aim it elsewhere. On Cloud those connections go through
+// WEBHOOK_PROXY, the egress proxy that blocks internal addresses.
+function getProxySettings(customAccessUrl: boolean): ProxyOptions {
+  const uri =
+    process.env.SNOWFLAKE_PROXY ||
+    (IS_CLOUD && customAccessUrl ? WEBHOOK_PROXY : "");
   if (!uri) return {};
 
   const parsed = new URL(uri);
@@ -123,7 +128,7 @@ export function buildSnowflakeConnection(
     schema: conn.schema,
     warehouse: conn.warehouse,
     role: conn.role,
-    ...getProxySettings(),
+    ...getProxySettings(!!conn.accessUrl),
     application: "GrowthBook_GrowthBook",
     accessUrl: conn.accessUrl ? conn.accessUrl : undefined,
     queryTag: getQueryTagString(

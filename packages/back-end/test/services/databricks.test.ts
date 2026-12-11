@@ -3,6 +3,17 @@ import { buildDatabricksConnectionOptions } from "back-end/src/services/databric
 import { encryptParams } from "back-end/src/services/datasource";
 import Databricks from "back-end/src/integrations/Databricks";
 
+jest.mock("back-end/src/util/secrets", () => ({
+  ...jest.requireActual("back-end/src/util/secrets"),
+  IS_CLOUD: false,
+  WEBHOOK_PROXY: "",
+}));
+
+const mockSecrets = jest.requireMock<{
+  IS_CLOUD: boolean;
+  WEBHOOK_PROXY: string;
+}>("back-end/src/util/secrets");
+
 const sharedParams = {
   host: "dbc-12345.cloud.databricks.com",
   port: 443,
@@ -12,6 +23,28 @@ const sharedParams = {
 } as const;
 
 describe("buildDatabricksConnectionOptions", () => {
+  afterEach(() => {
+    mockSecrets.IS_CLOUD = false;
+    mockSecrets.WEBHOOK_PROXY = "";
+  });
+
+  it("routes through the egress proxy on GrowthBook Cloud", () => {
+    mockSecrets.IS_CLOUD = true;
+    mockSecrets.WEBHOOK_PROXY = "http://smokescreen.test:4750";
+
+    const options = buildDatabricksConnectionOptions({
+      ...sharedParams,
+      authType: "pat",
+      token: "dapi-secret-token",
+    });
+
+    expect(options.proxy).toEqual({
+      protocol: "http",
+      host: "smokescreen.test",
+      port: 4750,
+    });
+  });
+
   it("builds PAT options with a token and no authType (driver default access-token)", () => {
     const conn: DatabricksConnectionParams = {
       ...sharedParams,

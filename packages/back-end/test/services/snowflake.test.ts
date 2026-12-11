@@ -12,7 +12,7 @@ jest.mock("back-end/src/integrations/SqlIntegration", () => ({
 type SnowflakeModule = typeof import("back-end/src/services/snowflake");
 
 // IS_CLOUD is captured at module load, so each case builds its own module instance.
-const loadModule = (isCloud: boolean) => {
+const loadModule = (isCloud: boolean, webhookProxy = "") => {
   let buildSnowflakeConnection:
     | SnowflakeModule["buildSnowflakeConnection"]
     | undefined;
@@ -21,6 +21,7 @@ const loadModule = (isCloud: boolean) => {
     jest.doMock("back-end/src/util/secrets", () => ({
       ...jest.requireActual("back-end/src/util/secrets"),
       IS_CLOUD: isCloud,
+      WEBHOOK_PROXY: webhookProxy,
     }));
     ({ buildSnowflakeConnection } = jest.requireActual<SnowflakeModule>(
       "back-end/src/services/snowflake",
@@ -98,6 +99,24 @@ describe("buildSnowflakeConnection auth methods", () => {
       }),
     ).toThrow("only supported on self-hosted");
     expect(cloud.createConnection).not.toHaveBeenCalled();
+  });
+
+  it("routes a custom access URL through the egress proxy on GrowthBook Cloud", () => {
+    const cloud = loadModule(true, "http://smokescreen.test:4750");
+
+    cloud.buildSnowflakeConnection({
+      ...baseParams,
+      accessUrl: "https://snowflake.example.com",
+    });
+    expect(cloud.createConnection.mock.calls[0][0]).toMatchObject({
+      proxyProtocol: "http",
+      proxyHost: "smokescreen.test",
+      proxyPort: 4750,
+    });
+
+    // An account name can only reach a Snowflake-owned host, so it stays direct
+    cloud.buildSnowflakeConnection(baseParams);
+    expect(cloud.createConnection.mock.calls[1][0].proxyHost).toBeUndefined();
   });
 
   it("defaults to password auth when authMethod is unset", () => {

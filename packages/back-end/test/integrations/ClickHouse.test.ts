@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import https from "https";
 import os from "os";
 import path from "path";
 import { createClient } from "@clickhouse/client";
@@ -356,7 +357,7 @@ describe("ClickHouse password with TLS", () => {
     caCert: CA,
   };
 
-  async function sentPassword(params: Partial<ClickHouseConnectionParams>) {
+  async function sentOptions(params: Partial<ClickHouseConnectionParams>) {
     mockCreateClient.mockReturnValue({
       query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
       close: jest.fn().mockResolvedValue(undefined),
@@ -367,10 +368,16 @@ describe("ClickHouse password with TLS", () => {
     await integration.runQuery("SELECT 1", undefined, {
       queryType: "connectionTest",
     });
-    return mockCreateClient.mock.lastCall?.[0]?.password;
+    return mockCreateClient.mock.lastCall?.[0];
   }
 
-  afterEach(() => jest.clearAllMocks());
+  const sentPassword = async (params: Partial<ClickHouseConnectionParams>) =>
+    (await sentOptions(params))?.password;
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    mockSecrets.IS_CLOUD = false;
+  });
 
   it("keeps the password with only a CA cert", async () => {
     expect(await sentPassword({})).toBe("secret");
@@ -380,6 +387,39 @@ describe("ClickHouse password with TLS", () => {
     expect(
       await sentPassword({ clientCert: CERT, clientKey: KEY }),
     ).toBeUndefined();
+  });
+
+  it("sets up certificate auth itself on Cloud, where its own agent replaces the client's TLS handling", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const options = await sentOptions({ clientCert: CERT, clientKey: KEY });
+
+    expect(options).toMatchObject({
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": "growthbook",
+        "X-ClickHouse-Key": "",
+        "X-ClickHouse-SSL-Certificate-Auth": "on",
+      },
+    });
+    expect((options?.http_agent as https.Agent).options).toMatchObject({
+      ca: Buffer.from(CA),
+      cert: Buffer.from(CERT),
+      key: Buffer.from(KEY),
+    });
+  });
+
+  it("keeps password auth on Cloud with only a CA cert", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    const options = await sentOptions({});
+
+    expect(options?.password).toBe("secret");
+    expect(options?.set_basic_auth_header).toBeUndefined();
+    expect(options?.http_headers).toBeUndefined();
+    expect((options?.http_agent as https.Agent).options.ca).toEqual(
+      Buffer.from(CA),
+    );
   });
 });
 

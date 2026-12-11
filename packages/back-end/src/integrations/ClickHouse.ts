@@ -30,6 +30,7 @@ import {
 } from "shared/util";
 import { QueryStatistics, RunQueryMetadata } from "shared/types/query";
 import { decryptDataSourceParams } from "back-end/src/services/datasource";
+import { createGuardedAgent } from "back-end/src/util/egressGuard";
 import { getHost } from "back-end/src/util/sql";
 import { getFactTableTypeFromClickHouseType } from "back-end/src/util/warehouseColumnTypes";
 import { logger } from "back-end/src/util/logger";
@@ -90,6 +91,32 @@ export function getClickHouseUrl(
     );
   }
   return host;
+}
+
+// The client applies `tls` only to the agent it builds itself, so with our own
+// agent the certificates and the certificate auth headers are set here instead.
+function getGuardedClientOptions(
+  url: string | undefined,
+  tls: ClickHouseClientConfigOptions["tls"],
+  username: string | undefined,
+): ClickHouseClientConfigOptions {
+  const clientCert = tls && "cert" in tls ? tls : undefined;
+  return {
+    http_agent: createGuardedAgent(!!url?.startsWith("https:"), {
+      keepAlive: true,
+      ca: tls?.ca_cert,
+      cert: clientCert?.cert,
+      key: clientCert?.key,
+    }),
+    ...(clientCert && {
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": username ?? "default",
+        "X-ClickHouse-Key": "",
+        "X-ClickHouse-SSL-Certificate-Auth": "on",
+      },
+    }),
+  };
 }
 
 const MAX_PEM_FILE_BYTES = 1024 * 1024;
@@ -322,9 +349,11 @@ export default class ClickHouse extends SqlIntegration {
       throw new ManagedWarehousePendingError();
     }
     const tls = await getClickHouseTLSOptions(this.params);
+    const url = getClickHouseUrl(this.params);
     return createClient({
-      url: getClickHouseUrl(this.params),
+      url,
       ...(tls ? { tls } : {}),
+      ...(IS_CLOUD && getGuardedClientOptions(url, tls, this.params.username)),
       username: this.params.username,
       // ClickHouse rejects a password sent alongside certificate auth
       password: tls && "cert" in tls ? undefined : this.params.password,
