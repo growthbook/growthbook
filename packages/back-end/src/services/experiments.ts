@@ -47,6 +47,7 @@ import {
   assertExposureQueryDeclaresIdentifierType,
   toApiAssignmentQueryRef,
   resolveAnalysisIdentifierType,
+  getExperimentExposureQueryId,
   validateClusterExperimentIdentifiers,
   linkedFeatureEnvStates,
   orgRequiresAnyReview,
@@ -786,9 +787,9 @@ export function getSnapshotSettings({
   };
 
   const queries = datasource?.settings?.queries?.exposure || [];
-  const exposureQuery = queries.find(
-    (q) => q.id === experiment.exposureQueryId,
-  );
+  // Resolved here so every runner uses the query the planner did
+  const exposureQueryId = getExperimentExposureQueryId(experiment);
+  const exposureQuery = queries.find((q) => q.id === exposureQueryId);
   // A missing query is left to the query builder to surface.
   if (exposureQuery) {
     assertExposureQueryDeclaresIdentifierType(
@@ -1011,7 +1012,7 @@ export function getSnapshotSettings({
     guardrailMetrics,
     regressionAdjustmentEnabled,
     defaultMetricPriorSettings: defaultPriorSettings,
-    exposureQueryId: experiment.exposureQueryId,
+    exposureQueryId: exposureQuery?.id ?? experiment.exposureQueryId,
     exposureQueryIdentifierType,
     isClusterExperiment: !!clusterSubUnitIdentifier,
     clusterSubUnitIdentifier,

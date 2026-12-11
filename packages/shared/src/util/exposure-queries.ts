@@ -21,6 +21,18 @@ type ExposureQueryIdentity = Pick<
   "id" | "userIdType" | "userIdTypes"
 >;
 
+// An experiment saved before it stored an assignment query id runs on the
+// default query for its user id type
+export function getExperimentExposureQueryId(experiment: {
+  exposureQueryId?: string;
+  userIdType?: "anonymous" | "user";
+}): string {
+  return (
+    experiment.exposureQueryId ||
+    (experiment.userIdType === "user" ? "user_id" : "anonymous_id")
+  );
+}
+
 export function getPastExperimentQueryName(exposureQueryId: string): string {
   return `experiments_${exposureQueryId}`;
 }

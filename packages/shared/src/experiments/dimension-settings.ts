@@ -11,6 +11,7 @@ import {
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
+  getExperimentExposureQueryId,
   isProjectListValidForProject,
   resolveAnalysisIdentifierType,
 } from "../util";
@@ -347,11 +348,7 @@ export function getEffectivePrecomputedSqlDimensionIds<
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
   if (!inheritsDatasourceSqlDimensions(experiment, orgSettings)) return [];
-  // A legacy experiment has no assignment query id and uses the default query
-  // for its user id type
-  const exposureQueryId =
-    experiment.exposureQueryId ||
-    (experiment.userIdType === "user" ? "user_id" : "anonymous_id");
+  const exposureQueryId = getExperimentExposureQueryId(experiment);
   const exposureQuery = datasource?.settings.queries?.exposure?.find(
     (q) => q.id === exposureQueryId,
   );
