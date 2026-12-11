@@ -632,7 +632,7 @@ export async function planExperimentUpdate(
     changes.precomputedUnitDimensionIds ??
     experiment.precomputedUnitDimensionIds ??
     [];
-  // A list kept while the override is off isn't run, so isn't checked
+  // While the override is off the saved list isn't used, so it isn't validated
   const overrides = overridesPrecomputedUnitDimensions({
     overridePrecomputedUnitDimensions:
       "overridePrecomputedUnitDimensions" in changes
@@ -640,8 +640,8 @@ export async function planExperimentUpdate(
         : experiment.overridePrecomputedUnitDimensions,
     precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
   });
-  // The form sends the derived flag on every save, so only a change in
-  // whether the experiment overrides counts
+  // The form sends the override on every save, so only a change in its value
+  // re-validates the list
   const shouldValidatePrecomputedUnitDimensionIds =
     changes.precomputedUnitDimensionIds !== undefined ||
     overrides !== !!experiment.overridePrecomputedUnitDimensions ||
@@ -668,7 +668,8 @@ export async function planExperimentUpdate(
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
-        // A list saved while the override was off was never checked
+        // Dimensions already on the experiment skip validation, but a list
+        // saved while the override was off was never validated
         previousDimensionIds: experiment.overridePrecomputedUnitDimensions
           ? experiment.precomputedUnitDimensionIds
           : [],

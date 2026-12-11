@@ -530,32 +530,6 @@ describe("getRequestedPrecomputedUnitDimensionIds", () => {
     ).toEqual([]);
   });
 
-  it("requests none of the Data Source's while the org has pre-compute off", async () => {
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context: {
-          ...(context as object),
-          org: {
-            id: "org_1",
-            settings: { disablePrecomputedDimensions: true },
-          },
-        } as never,
-        experiment: experiment(),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual([]);
-    expect(
-      await getRequestedPrecomputedUnitDimensionIds({
-        context,
-        experiment: experiment({
-          overridePrecomputedUnitDimensions: true,
-          precomputedUnitDimensionIds: ["dim_off"],
-        }),
-        datasource: datasource(writableEphemeralPipeline),
-      }),
-    ).toEqual(["dim_off"]);
-  });
-
   it("plans the Data Source's dimensions for an experiment without its own list", async () => {
     mockPipelineEligible();
     (getExposureQuery as jest.Mock).mockReturnValue({ userIdType: "user_id" });

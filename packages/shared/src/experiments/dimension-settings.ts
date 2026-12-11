@@ -276,8 +276,9 @@ export function overridesPrecomputedUnitDimensions(experiment: {
   );
 }
 
-// What an experiment pre-computes when it doesn't override its Data Source.
-// Saving the flag is capped per identifier type; the slice guards a race.
+// The dimensions an experiment inherits from its Data Source. The cap is
+// enforced when `precompute` is saved; the slice covers two saves racing past
+// it.
 export function getDatasourcePrecomputedUnitDimensions<
   T extends Pick<
     DimensionInterface,
@@ -305,9 +306,8 @@ export function getDatasourcePrecomputedUnitDimensions<
     .slice(0, MAX_PRECOMPUTED_UNIT_DIMENSIONS);
 }
 
-// Whether an experiment runs the dimensions its Data Source pre-computes. The
-// Data Source's follow the org's pre-compute setting, like the Dimensions page
-// that sets them.
+// Whether an experiment runs the dimensions its Data Source pre-computes.
+// Those follow the org's pre-compute setting; an experiment's own list doesn't.
 export function inheritsDatasourceUnitDimensions(
   experiment: { overridePrecomputedUnitDimensions?: boolean; type?: string },
   orgSettings: { disablePrecomputedDimensions?: boolean } | undefined,
@@ -347,7 +347,8 @@ export function getEffectivePrecomputedUnitDimensionIds<
     return [...new Set(experiment.precomputedUnitDimensionIds)];
   }
   if (!inheritsDatasourceUnitDimensions(experiment, orgSettings)) return [];
-  // An empty id is a legacy default query, as the results runner reads it
+  // A legacy experiment has no assignment query id and uses the default query
+  // for its user id type
   const exposureQueryId =
     experiment.exposureQueryId ||
     (experiment.userIdType === "user" ? "user_id" : "anonymous_id");

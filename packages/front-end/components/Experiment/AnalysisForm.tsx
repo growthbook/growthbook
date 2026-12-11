@@ -357,7 +357,7 @@ const AnalysisForm: FC<{
         );
       });
       form.setValue("precomputedUnitDimensionIds", kept);
-      // An empty override would pre-compute nothing for the new type
+      // With no dimensions left to override with, go back to the Data Source's
       if (!kept.length)
         form.setValue("overridePrecomputedUnitDimensions", false);
     },
@@ -782,7 +782,8 @@ const AnalysisForm: FC<{
                   removeInvalidPrecomputedUnitDimensionIds({
                     datasourceId: newDatasource,
                   });
-                  // An empty override would pre-compute nothing there
+                  // Its unit dimensions don't apply to the new Data Source,
+                  // so go back to that Data Source's own
                   form.setValue("overridePrecomputedUnitDimensions", false);
                 }}
                 options={datasources

@@ -1169,8 +1169,9 @@ export async function updateExperiment({
     !("scheduledStatusUpdateFailure" in changes)
       ? { scheduledStatusUpdateFailure: null }
       : {}),
-    // The flag of an experiment saved before it existed is only derived on
-    // read, from a non-empty list, so a new list must store it.
+    // An experiment saved before the override flag existed has it derived on
+    // read from a non-empty list. Store it when the list changes, so emptying
+    // the list doesn't turn the override off.
     ...("precomputedUnitDimensionIds" in changes &&
     !("overridePrecomputedUnitDimensions" in changes)
       ? {

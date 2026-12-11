@@ -410,12 +410,13 @@ export const updateExperiment = createApiRequestHandler(
     }
   }
 
-  // A new data source drops the old one's, unless they're sent.
+  // Moving to another Data Source drops the saved unit dimensions, unless the
+  // request sends a list.
   const effectivePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds ??
     (datasourceChanged ? [] : experiment.precomputedUnitDimensionIds) ??
     [];
-  // A list kept while the override is off isn't run, so isn't checked
+  // While the override is off the saved list isn't used, so it isn't validated
   const overrides = overridesPrecomputedUnitDimensions({
     overridePrecomputedUnitDimensions:
       payload.overridePrecomputedUnitDimensions ??
@@ -425,7 +426,8 @@ export const updateExperiment = createApiRequestHandler(
           experiment.overridePrecomputedUnitDimensions)),
     precomputedUnitDimensionIds: effectivePrecomputedUnitDimensionIds,
   });
-  // Sending the flag an experiment already derives changes nothing
+  // Re-sending the override value the experiment already has doesn't
+  // re-validate its list
   const shouldValidatePrecomputedUnitDimensionIds =
     payload.precomputedUnitDimensionIds !== undefined ||
     overrides !== !!experiment.overridePrecomputedUnitDimensions ||
@@ -443,7 +445,8 @@ export const updateExperiment = createApiRequestHandler(
           payload.assignmentQueryId ?? experiment.exposureQueryId,
         exposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
-        // A list saved while the override was off was never checked
+        // Dimensions already on the experiment skip validation, but a list
+        // saved while the override was off was never validated
         previousDimensionIds: experiment.overridePrecomputedUnitDimensions
           ? experiment.precomputedUnitDimensionIds
           : [],

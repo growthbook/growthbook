@@ -85,7 +85,7 @@ export class CustomHookModel extends BaseClass {
               ids("experiment"),
             ),
           )
-        : // Typed: tsc can lose the import's type in the model import cycle
+        : // Cast needed: tsc can lose the type of this import in the model import cycle
           ([] as ExperimentInterface[]),
       ids("config").length
         ? this.context.models.configs.getProjectsByKeys(ids("config"))

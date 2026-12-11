@@ -503,7 +503,8 @@ export async function getRequestedPrecomputedUnitDimensionIds({
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
 }): Promise<string[]> {
-  // Only a pipeline that can write runs them, so skip the read without one
+  // SQL dimensions only run on a writable pipeline, so skip the lookup without
+  // one
   const lookup =
     inheritsDatasourceUnitDimensions(experiment, context.org.settings) &&
     !!datasource.settings.pipelineSettings?.allowWriting;
@@ -568,10 +569,19 @@ export function splitPrecomputedDimensions({
   return { expanded, queued };
 }
 
+function getPrecomputedColumnKeys(
+  settings: Pick<DataSourceSettings, "exposureDimensionSettings">,
+): string[] {
+  return (settings.exposureDimensionSettings ?? [])
+    .filter((s) => s.precompute)
+    .map((s) => s.dimension);
+}
+
 // Until a Data Source's dimension settings are confirmed, every column with
 // values is post-stratified and none is pre-computed only, as before the
-// settings existed. The derived settings are budgeted for 2 variations, so
-// following them would queue a breakdown for every column trimmed at more.
+// settings existed. The derived settings assume 2 variations, so following
+// them for an experiment with more would queue a breakdown for every column
+// that no longer fits.
 export function planExposureDimensionSettings({
   settings,
   exposureQuery,
@@ -608,11 +618,7 @@ export function planExposureDimensionSettings({
       return dimension ? [dimension] : [];
     });
   const { expanded, queued } = splitPrecomputedDimensions({
-    precomputedDimensions: pick(
-      (settings.exposureDimensionSettings ?? [])
-        .filter((s) => s.precompute)
-        .map((s) => s.dimension),
-    ),
+    precomputedDimensions: pick(getPrecomputedColumnKeys(settings)),
     postStratificationDimensions: pick(
       exposureQuery?.postStratificationDimensions ?? [],
     ),
@@ -638,13 +644,9 @@ function getPrecomputedColumnsWithoutValues({
     dimensionsWithSlices.map((d) => getExperimentDimensionKey(d.id)),
   );
   const available = new Set(columns.map(getExperimentDimensionKey));
-  return [
-    ...new Set(
-      (settings.exposureDimensionSettings ?? [])
-        .filter((s) => s.precompute)
-        .map((s) => s.dimension),
-    ),
-  ].filter((key) => available.has(key) && !withValues.has(key));
+  return [...new Set(getPrecomputedColumnKeys(settings))].filter(
+    (key) => available.has(key) && !withValues.has(key),
+  );
 }
 
 // An Overall Results update on the Incremental Pipeline: the run that builds
@@ -721,8 +723,6 @@ export async function planSnapshotDimensions({
     nVariations,
   });
 
-  const queuesExposureBreakdowns =
-    isIncrementalOverallUpdate(runnerKind) && !isClusterExperiment;
   // A cluster experiment queries each column on its own, so it also takes the
   // pre-compute-only ones, each within the cell limit by itself. Elsewhere
   // every snapshot column is post-stratified.
@@ -831,15 +831,16 @@ export async function planSnapshotDimensions({
   let queuedStandaloneDimensions: string[] = [];
   if (queuesBreakdowns) {
     if (precomputesExposureBreakdowns) {
-      // A cluster experiment runs its breakdowns inside its own snapshot
-      if (queuesExposureBreakdowns) {
-        // Grouped by the saved values, as in the main update
+      // A cluster experiment already has these in its own snapshot
+      if (!isClusterExperiment) {
+        // Bucketed by their saved values, as in the main update
         queuedExposureDimensions = precomputedOnlyDimensions.map((d) => ({
           id: getExperimentDimensionKey(d.id),
           slices: d.specifiedSlices,
         }));
       }
-      // Without saved values a column can't be bucketed in the main query
+      // A pre-computed column without saved values can't be bucketed in the
+      // main query, so it is queued for every experiment
       queuedExposureDimensions.push(
         ...getPrecomputedColumnsWithoutValues({
           settings: datasource.settings,

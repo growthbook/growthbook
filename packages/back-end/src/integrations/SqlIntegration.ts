@@ -3188,7 +3188,8 @@ export default abstract class SqlIntegration
       return { value: alias, alias };
     });
 
-    // Grouped by the saved values when given, as in the units query
+    // Bucket a dimension by its saved values when it has any, as the units
+    // query does
     const experimentDimensionCols = experimentDimensions.map((d) => {
       const col = getDimensionCol(this.getSqlDialect(), d);
       return d.specifiedSlices?.length

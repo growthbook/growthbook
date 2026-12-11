@@ -8,7 +8,7 @@ import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 
-export type PrecomputedUnitDimensionsChange = {
+type PrecomputedUnitDimensionsChange = {
   overridePrecomputedUnitDimensions?: boolean;
   precomputedUnitDimensionIds?: string[];
 };
@@ -85,7 +85,8 @@ export default function PrecomputedUnitDimensionsField({
         setValue={(value) =>
           onChange({
             overridePrecomputedUnitDimensions: value,
-            // Starts from the Data Source's, so turning it on changes nothing
+            // The override starts from the Data Source's list, so turning it
+            // on changes nothing by itself
             ...(value
               ? {
                   precomputedUnitDimensionIds: datasourceDimensions.map(

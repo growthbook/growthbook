@@ -180,7 +180,8 @@ export function getConfigDatasources(
       description: d.description,
       organization,
       params: encryptParams(d.params),
-      // The upgrade fills in derived values, which must not stick to the cache
+      // Reading upgrades the settings in place. A copy keeps the derived values
+      // out of the cached config.
       settings: cloneDeep(d.settings),
       type: d.type,
       // Only set here: a file-config source can't record a query's check

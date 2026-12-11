@@ -43,7 +43,7 @@ export function datasourceChangeDrops(
   if (experiment.precomputedUnitDimensionIds?.length) {
     drops.precomputedUnitDimensionIds = [];
   }
-  // An empty override would pre-compute nothing on the new data source
+  // Its unit dimensions are dropped, so go back to the new Data Source's own
   if (experiment.overridePrecomputedUnitDimensions) {
     drops.overridePrecomputedUnitDimensions = false;
   }
