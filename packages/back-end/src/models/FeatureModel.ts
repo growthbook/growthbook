@@ -3510,8 +3510,9 @@ async function createRampSchedulesForRevision(
           environment: action.environment,
         });
 
-    const targetRule = (result.rules ?? feature.rules ?? []).find(
-      (r) => stemRuleId(r.id) === stemRuleId(action.ruleId),
+    const [targetRule] = resolveRampTargets(
+      { ruleId: action.ruleId, environment: action.environment ?? null },
+      result.rules ?? feature.rules ?? [],
     );
 
     if (action.mode === "create") {
