@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { PiArrowLineLeft, PiArrowLineRight } from "react-icons/pi";
 import type { AIChatMention } from "shared/ai-chat";
 import { useUser } from "@/services/UserContext";
@@ -37,7 +37,7 @@ export default function ExplorerAIChat() {
     takeInitialChatMessage(),
   );
 
-  // On a phone the list opens over the chat, so it starts closed there.
+  // On a phone the list is a sheet over the chat, so it starts closed there.
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [sidebarToggled, setSidebarOpen] = useState<boolean | null>(null);
   const sidebarOpen = sidebarToggled ?? !isPhone;
@@ -254,7 +254,6 @@ export default function ExplorerAIChat() {
         background: "var(--color-background)",
         border: "1px solid var(--gray-a6)",
         minWidth: 0,
-        position: "relative",
       }}
     >
       <ConversationSidebar
@@ -276,14 +275,6 @@ export default function ExplorerAIChat() {
         overlay={isPhone}
         onClose={() => setSidebarOpen(false)}
       />
-      {isPhone && sidebarOpen ? (
-        <Box
-          position="absolute"
-          inset="0"
-          style={{ zIndex: 1 }}
-          onClick={() => setSidebarOpen(false)}
-        />
-      ) : null}
 
       <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
         <Flex
