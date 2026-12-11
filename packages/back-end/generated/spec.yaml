@@ -44708,17 +44708,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -44742,11 +44746,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -48253,17 +48259,21 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only),
+                                                unit count (mean metrics without a
+                                                population only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
                                                 population only), and
                                                 `per_population_member` divides it by
                                                 the population's member count (mean
-                                                metrics with a population only). Ignored
-                                                for other metric types. Omit to use the
-                                                default (`percent_of_population` for
-                                                proportion metrics and
+                                                metrics with a population only). On a
+                                                mean metric, `per_unit` and
+                                                `per_population_member` are read as each
+                                                other when a population is or isn't set.
+                                                Ignored for other metric types. Omit to
+                                                use the default (`percent_of_population`
+                                                for proportion metrics and
                                                 `per_population_member` for mean metrics
                                                 with a population, otherwise `per_unit`
                                                 for mean metrics with `max` and `count
@@ -48287,11 +48297,13 @@ paths:
                                         description: >-
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
-                                          saved Population applied to every metric
-                                          in the request. Only proportion and mean
-                                          metrics on the Population's Fact Table
-                                          are supported, and mean metrics can't
-                                          use percentile capping; the request is
+                                          saved Population, or an ad-hoc
+                                          population definition, applied to every
+                                          metric in the request. Only proportion
+                                          and mean metrics are supported, a saved
+                                          Population's metrics must be on its Fact
+                                          Table, and mean metrics can't use
+                                          percentile capping; the request is
                                           rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
@@ -51993,17 +52005,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -52027,12 +52043,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -55735,17 +55753,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -55769,12 +55791,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -62259,17 +62283,21 @@ paths:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -62287,11 +62315,13 @@ paths:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -62367,6 +62397,21 @@ paths:
                                               - number
                                               - 'null'
                                           denominator:
+                                            type:
+                                              - number
+                                              - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
                                             type:
                                               - number
                                               - 'null'
@@ -62465,6 +62510,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -62754,17 +62828,21 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only),
+                                            unit count (mean metrics without a
+                                            population only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
                                             population only), and
                                             `per_population_member` divides it by
                                             the population's member count (mean
-                                            metrics with a population only). Ignored
-                                            for other metric types. Omit to use the
-                                            default (`percent_of_population` for
-                                            proportion metrics and
+                                            metrics with a population only). On a
+                                            mean metric, `per_unit` and
+                                            `per_population_member` are read as each
+                                            other when a population is or isn't set.
+                                            Ignored for other metric types. Omit to
+                                            use the default (`percent_of_population`
+                                            for proportion metrics and
                                             `per_population_member` for mean metrics
                                             with a population, otherwise `per_unit`
                                             for mean metrics with `max` and `count
@@ -62788,12 +62866,14 @@ paths:
                                     description: >-
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
-                                      saved Population applied to every metric
-                                      in the request. Only proportion and mean
-                                      metrics on the Population's Fact Table are
-                                      supported, and mean metrics can't use
-                                      percentile capping; the request is
-                                      rejected if any metric is incompatible.
+                                      saved Population, or an ad-hoc population
+                                      definition, applied to every metric in the
+                                      request. Only proportion and mean metrics
+                                      are supported, a saved Population's
+                                      metrics must be on its Fact Table, and
+                                      mean metrics can't use percentile capping;
+                                      the request is rejected if any metric is
+                                      incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -63231,6 +63311,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -63326,6 +63421,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64081,6 +64205,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -64176,6 +64315,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -64951,6 +65119,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -65046,6 +65229,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -65817,6 +66029,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -65912,6 +66139,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -66698,6 +66954,21 @@ paths:
                                             type:
                                               - number
                                               - 'null'
+                                          populationNumerator:
+                                            description: >-
+                                              **Beta** — this field is new and may
+                                              change in backwards-incompatible ways.
+                                              The value to divide by the row's
+                                              `populationCount`, when that isn't
+                                              `numerator`. Present for an experiment
+                                              exposure population grouped by date,
+                                              where `populationCount` grows with each
+                                              date: the value's running total since
+                                              each member's first exposure, up to this
+                                              row's date.
+                                            type:
+                                              - number
+                                              - 'null'
                                         required:
                                           - metricId
                                           - numerator
@@ -66793,6 +67064,35 @@ paths:
                                   additionalProperties: {}
                               truncated:
                                 type: boolean
+                              populationPhase:
+                                description: >-
+                                  **Beta** — this field is new and may change in
+                                  backwards-incompatible ways. The experiment
+                                  phase the population's members were exposed
+                                  in. Only present for an experiment exposure
+                                  population. Events after the phase's end date
+                                  aren't counted.
+                                type: object
+                                properties:
+                                  index:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  startDate:
+                                    type: string
+                                    format: date-time
+                                  endDate:
+                                    anyOf:
+                                      - type: string
+                                        format: date-time
+                                      - type: 'null'
+                                    description: Null while the phase is still running
+                                required:
+                                  - index
+                                  - name
+                                  - startDate
+                                  - endDate
+                                additionalProperties: false
                             required:
                               - rows
                             additionalProperties: false
@@ -70234,6 +70534,30 @@ paths:
                               - type
                               - factTableId
                             additionalProperties: false
+                          - type: object
+                            properties:
+                              type:
+                                type: string
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                              phase:
+                                description: >-
+                                  Index of the experiment phase. Omit to follow
+                                  the latest phase
+                                type: integer
+                                minimum: 0
+                              variationIds:
+                                description: >-
+                                  Limit members to these variations. Omit to
+                                  include all
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                              - type
+                              - experimentId
+                            additionalProperties: false
                       rowFilters:
                         type: array
                         items:
@@ -70404,6 +70728,30 @@ paths:
                             required:
                               - type
                               - factTableId
+                            additionalProperties: false
+                          - type: object
+                            properties:
+                              type:
+                                type: string
+                                const: experimentExposure
+                              experimentId:
+                                type: string
+                              phase:
+                                description: >-
+                                  Index of the experiment phase. Omit to follow
+                                  the latest phase
+                                type: integer
+                                minimum: 0
+                              variationIds:
+                                description: >-
+                                  Limit members to these variations. Omit to
+                                  include all
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                              - type
+                              - experimentId
                             additionalProperties: false
                       rowFilters:
                         type: array
@@ -88696,14 +89044,18 @@ components:
                                   description: >-
                                     How a metric renders: `total` sums the
                                     numerator, `per_unit` divides it by the unit
-                                    count (mean metrics only),
-                                    `percent_of_population` divides it by the
-                                    population's member count as a percentage
-                                    (proportion metrics with a population only),
-                                    and `per_population_member` divides it by
-                                    the population's member count (mean metrics
-                                    with a population only). Ignored for other
-                                    metric types. Omit to use the default
+                                    count (mean metrics without a population
+                                    only), `percent_of_population` divides it by
+                                    the population's member count as a
+                                    percentage (proportion metrics with a
+                                    population only), and
+                                    `per_population_member` divides it by the
+                                    population's member count (mean metrics with
+                                    a population only). On a mean metric,
+                                    `per_unit` and `per_population_member` are
+                                    read as each other when a population is or
+                                    isn't set. Ignored for other metric types.
+                                    Omit to use the default
                                     (`percent_of_population` for proportion
                                     metrics and `per_population_member` for mean
                                     metrics with a population, otherwise
@@ -88727,12 +89079,13 @@ components:
                           population:
                             description: >-
                               **Beta** — this field is new and may change in
-                              backwards-incompatible ways. A saved Population
-                              applied to every metric in the request. Only
-                              proportion and mean metrics on the Population's
-                              Fact Table are supported, and mean metrics can't
-                              use percentile capping; the request is rejected if
-                              any metric is incompatible.
+                              backwards-incompatible ways. A saved Population,
+                              or an ad-hoc population definition, applied to
+                              every metric in the request. Only proportion and
+                              mean metrics are supported, a saved Population's
+                              metrics must be on its Fact Table, and mean
+                              metrics can't use percentile capping; the request
+                              is rejected if any metric is incompatible.
                             $ref: '#/components/schemas/ExplorationPopulation'
                         required:
                           - type
@@ -90550,20 +90903,133 @@ components:
         - owner
       additionalProperties: false
     ExplorationPopulation:
-      type: object
-      properties:
-        populationId:
-          type: string
-          description: ID of the saved Population
-        unit:
-          type: string
-          description: >-
-            Identifier type that defines population membership. Every metric's
-            unit must match it, and the Population must support it.
-      required:
-        - populationId
-        - unit
-      additionalProperties: false
+      anyOf:
+        - type: object
+          properties:
+            populationId:
+              type: string
+              description: ID of the saved Population
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - populationId
+            - unit
+          additionalProperties: false
+        - type: object
+          properties:
+            steps:
+              minItems: 1
+              maxItems: 1
+              type: array
+              items:
+                type: object
+                properties:
+                  source:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: factTable
+                          factTableId:
+                            type: string
+                        required:
+                          - type
+                          - factTableId
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: experimentExposure
+                          experimentId:
+                            type: string
+                          phase:
+                            description: >-
+                              Index of the experiment phase. Omit to follow the
+                              latest phase
+                            type: integer
+                            minimum: 0
+                          variationIds:
+                            description: >-
+                              Limit members to these variations. Omit to include
+                              all
+                            type: array
+                            items:
+                              type: string
+                        required:
+                          - type
+                          - experimentId
+                        additionalProperties: false
+                  rowFilters:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        operator:
+                          type: string
+                          enum:
+                            - '='
+                            - '!='
+                            - <
+                            - <=
+                            - '>'
+                            - '>='
+                            - between
+                            - not_between
+                            - in
+                            - not_in
+                            - contains
+                            - not_contains
+                            - matches_pattern
+                            - not_matches_pattern
+                            - starts_with
+                            - ends_with
+                            - is_null
+                            - not_null
+                            - is_true
+                            - is_false
+                            - sql_expr
+                            - saved_filter
+                        column:
+                          type: string
+                        values:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - operator
+                      additionalProperties: false
+                  aggregateFilter:
+                    description: >-
+                      Conditions on each unit's total within the queried date
+                      range, such as ">=3" or ">=3,<10". Requires
+                      aggregateFilterColumn
+                    type: string
+                  aggregateFilterColumn:
+                    description: >-
+                      Numeric column to total, or "$$count" to count rows.
+                      Requires aggregateFilter
+                    type: string
+                required:
+                  - source
+                  - rowFilters
+                additionalProperties: false
+              description: >-
+                An ad-hoc population definition. Currently limited to one step
+                with an experiment exposure source.
+            unit:
+              type: string
+              description: >-
+                Identifier type that defines population membership. Every
+                metric's unit must match it, and the population must support it.
+          required:
+            - steps
+            - unit
+          additionalProperties: false
     DashboardDraft:
       type: object
       properties:
@@ -92448,17 +92914,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -92476,11 +92946,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -95948,17 +96420,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -95976,11 +96452,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -99246,6 +99724,19 @@ components:
                           type:
                             - number
                             - 'null'
+                        populationNumerator:
+                          description: >-
+                            **Beta** — this field is new and may change in
+                            backwards-incompatible ways. The value to divide by
+                            the row's `populationCount`, when that isn't
+                            `numerator`. Present for an experiment exposure
+                            population grouped by date, where `populationCount`
+                            grows with each date: the value's running total
+                            since each member's first exposure, up to this row's
+                            date.
+                          type:
+                            - number
+                            - 'null'
                       required:
                         - metricId
                         - numerator
@@ -99339,6 +99830,34 @@ components:
                 additionalProperties: {}
             truncated:
               type: boolean
+            populationPhase:
+              description: >-
+                **Beta** — this field is new and may change in
+                backwards-incompatible ways. The experiment phase the
+                population's members were exposed in. Only present for an
+                experiment exposure population. Events after the phase's end
+                date aren't counted.
+              type: object
+              properties:
+                index:
+                  type: integer
+                name:
+                  type: string
+                startDate:
+                  type: string
+                  format: date-time
+                endDate:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                    - type: 'null'
+                  description: Null while the phase is still running
+              required:
+                - index
+                - name
+                - startDate
+                - endDate
+              additionalProperties: false
           required:
             - rows
           additionalProperties: false
@@ -99627,17 +100146,21 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), `percent_of_population` divides it
-                              by the population's member count as a percentage
+                              metrics without a population only),
+                              `percent_of_population` divides it by the
+                              population's member count as a percentage
                               (proportion metrics with a population only), and
                               `per_population_member` divides it by the
                               population's member count (mean metrics with a
-                              population only). Ignored for other metric types.
-                              Omit to use the default (`percent_of_population`
-                              for proportion metrics and `per_population_member`
-                              for mean metrics with a population, otherwise
-                              `per_unit` for mean metrics with `max` and `count
-                              distinct` aggregations, otherwise `total`).
+                              population only). On a mean metric, `per_unit` and
+                              `per_population_member` are read as each other
+                              when a population is or isn't set. Ignored for
+                              other metric types. Omit to use the default
+                              (`percent_of_population` for proportion metrics
+                              and `per_population_member` for mean metrics with
+                              a population, otherwise `per_unit` for mean
+                              metrics with `max` and `count distinct`
+                              aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
@@ -99655,11 +100178,13 @@ components:
                     population:
                       description: >-
                         **Beta** — this field is new and may change in
-                        backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion and mean
-                        metrics on the Population's Fact Table are supported,
-                        and mean metrics can't use percentile capping; the
-                        request is rejected if any metric is incompatible.
+                        backwards-incompatible ways. A saved Population, or an
+                        ad-hoc population definition, applied to every metric in
+                        the request. Only proportion and mean metrics are
+                        supported, a saved Population's metrics must be on its
+                        Fact Table, and mean metrics can't use percentile
+                        capping; the request is rejected if any metric is
+                        incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
                     - type
@@ -102195,6 +102720,28 @@ components:
                     required:
                       - type
                       - factTableId
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: experimentExposure
+                      experimentId:
+                        type: string
+                      phase:
+                        description: >-
+                          Index of the experiment phase. Omit to follow the
+                          latest phase
+                        type: integer
+                        minimum: 0
+                      variationIds:
+                        description: Limit members to these variations. Omit to include all
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - type
+                      - experimentId
                     additionalProperties: false
               rowFilters:
                 type: array

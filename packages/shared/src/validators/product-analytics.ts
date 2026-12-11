@@ -1,6 +1,7 @@
 import { omit, pick } from "lodash";
 import { z } from "zod";
 import { MAX_FUNNEL_STEPS } from "shared/funnels";
+import { MAX_POPULATION_STEPS } from "shared/populations";
 import { apiBaseSchema } from "./base-model";
 import { queryPointerValidator } from "./queries";
 import {
@@ -8,7 +9,11 @@ import {
   funnelStepValidator,
   factMetricValidator,
 } from "./fact-table";
-import { populationStepValidator, type PopulationStep } from "./population";
+import {
+  populationStepValidator,
+  type ExperimentExposurePopulationStep,
+  type FactTablePopulationStep,
+} from "./population";
 
 import { componentSchema, namedSchema } from "./openapi-helpers";
 
@@ -27,23 +32,71 @@ export const draftExplorationMetricValidator = factMetricValidator.omit({
   compoundSettings: true,
 });
 
+const explorationPopulationUnit = z
+  .string()
+  .describe(
+    "Identifier type that defines population membership. Every metric's unit must match it, and the population must support it.",
+  );
+export const savedExplorationPopulationValidator = z.strictObject({
+  populationId: z.string().describe("ID of the saved Population"),
+  unit: explorationPopulationUnit,
+});
+// Defined on the exploration itself rather than saved as a Population.
+export const adHocExplorationPopulationValidator = z.strictObject({
+  steps: z
+    .array(populationStepValidator)
+    .min(1)
+    .max(MAX_POPULATION_STEPS)
+    .describe(
+      "An ad-hoc population definition. Currently limited to one step with an experiment exposure source.",
+    ),
+  unit: explorationPopulationUnit,
+});
 export const explorationPopulationValidator = componentSchema(
   "ExplorationPopulation",
-  z.strictObject({
-    populationId: z.string().describe("ID of the saved Population"),
-    unit: z
-      .string()
-      .describe(
-        "Identifier type that defines population membership. Every metric's unit must match it, and the Population must support it.",
-      ),
-  }),
+  z.union([
+    savedExplorationPopulationValidator,
+    adHocExplorationPopulationValidator,
+  ]),
 );
 export type ExplorationPopulation = z.infer<
   typeof explorationPopulationValidator
 >;
-// A saved Population's single step, counted by the exploration's identifier
-// type. Built on the server at run time; never stored on a config.
-export type ResolvedExplorationPopulation = PopulationStep & { unit: string };
+export type SavedExplorationPopulation = z.infer<
+  typeof savedExplorationPopulationValidator
+>;
+export type AdHocExplorationPopulation = z.infer<
+  typeof adHocExplorationPopulationValidator
+>;
+export function isSavedExplorationPopulation(
+  population: ExplorationPopulation,
+): population is SavedExplorationPopulation {
+  return "populationId" in population;
+}
+
+// A population step counted by the exploration's identifier type. Built on the
+// server at run time; never stored on a config.
+export type ResolvedFactTablePopulation = FactTablePopulationStep & {
+  unit: string;
+};
+export type ResolvedExperimentExposurePopulation =
+  ExperimentExposurePopulationStep & {
+    unit: string;
+    /** The experiment assignment query, compiled for the phase's dates. */
+    exposuresSql: string;
+    /**
+     * One row per member, read from the exposures. Its columns are
+     * `POPULATION_MEMBER_COLUMNS`.
+     */
+    membersSql: string;
+    /** Everything `membersSql` was built from, for the results cache key. */
+    cacheKey: object;
+    /** The phase members were exposed in. Events after it ends aren't counted. */
+    phase: ExplorationPopulationPhase;
+  };
+export type ResolvedExplorationPopulation =
+  | ResolvedFactTablePopulation
+  | ResolvedExperimentExposurePopulation;
 
 export const showAsValidator = z.enum([
   "total",
@@ -62,7 +115,7 @@ const metricValueValidator = baseValueValidator.extend({
   showAs: showAsValidator
     .optional()
     .describe(
-      "How a metric renders: `total` sums the numerator, `per_unit` divides it by the unit count (mean metrics only), `percent_of_population` divides it by the population's member count as a percentage (proportion metrics with a population only), and `per_population_member` divides it by the population's member count (mean metrics with a population only). Ignored for other metric types. Omit to use the default (`percent_of_population` for proportion metrics and `per_population_member` for mean metrics with a population, otherwise `per_unit` for mean metrics with `max` and `count distinct` aggregations, otherwise `total`).",
+      "How a metric renders: `total` sums the numerator, `per_unit` divides it by the unit count (mean metrics without a population only), `percent_of_population` divides it by the population's member count as a percentage (proportion metrics with a population only), and `per_population_member` divides it by the population's member count (mean metrics with a population only). On a mean metric, `per_unit` and `per_population_member` are read as each other when a population is or isn't set. Ignored for other metric types. Omit to use the default (`percent_of_population` for proportion metrics and `per_population_member` for mean metrics with a population, otherwise `per_unit` for mean metrics with `max` and `count distinct` aggregations, otherwise `total`).",
     ),
 });
 // Internal only (metric editor live preview): an unsaved metric definition to
@@ -90,7 +143,7 @@ const metricDatasetValidator = z
     population: explorationPopulationValidator
       .optional()
       .describe(
-        "**Beta** — this field is new and may change in backwards-incompatible ways. A saved Population applied to every metric in the request. Only proportion and mean metrics on the Population's Fact Table are supported, and mean metrics can't use percentile capping; the request is rejected if any metric is incompatible.",
+        "**Beta** — this field is new and may change in backwards-incompatible ways. A saved Population, or an ad-hoc population definition, applied to every metric in the request. Only proportion and mean metrics are supported, a saved Population's metrics must be on its Fact Table, and mean metrics can't use percentile capping; the request is rejected if any metric is incompatible.",
       ),
   })
   .strict();
@@ -581,6 +634,13 @@ export const productAnalyticsResultRowValidator = z.object({
         metricId: z.string(),
         numerator: z.number().nullable(),
         denominator: z.number().nullable(),
+        populationNumerator: z
+          .number()
+          .nullable()
+          .optional()
+          .describe(
+            "**Beta** — this field is new and may change in backwards-incompatible ways. The value to divide by the row's `populationCount`, when that isn't `numerator`. Present for an experiment exposure population grouped by date, where `populationCount` grows with each date: the value's running total since each member's first exposure, up to this row's date.",
+          ),
       }),
     )
     .optional(),
@@ -593,10 +653,29 @@ export const productAnalyticsResultRowValidator = z.object({
   steps: z.array(productAnalyticsFunnelStepResultValidator).optional(),
   journey: productAnalyticsJourneyRowValidator.optional(),
 });
+export const explorationPopulationPhaseValidator = z.object({
+  index: z.number().int(),
+  name: z.string(),
+  startDate: z.string().meta({ format: "date-time" }),
+  endDate: z
+    .string()
+    .meta({ format: "date-time" })
+    .nullable()
+    .describe("Null while the phase is still running"),
+});
+export type ExplorationPopulationPhase = z.infer<
+  typeof explorationPopulationPhaseValidator
+>;
+
 export const productAnalyticsResultValidator = z.object({
   rows: z.array(productAnalyticsResultRowValidator),
   rawRows: z.array(z.record(z.string(), z.unknown())).optional(),
   truncated: z.boolean().optional(),
+  populationPhase: explorationPopulationPhaseValidator
+    .optional()
+    .describe(
+      "**Beta** — this field is new and may change in backwards-incompatible ways. The experiment phase the population's members were exposed in. Only present for an experiment exposure population. Events after the phase's end date aren't counted.",
+    ),
 });
 
 export const productAnalyticsExplorationValidator = z.object({

@@ -1,3 +1,4 @@
+import { getPopulationStepFactTableId } from "shared/populations";
 import { isEqual } from "lodash";
 import {
   FactTableInterface,
@@ -171,7 +172,10 @@ export function getRelevantFactTableIds(
       break;
     }
     case "population":
-      dataset.values.forEach((v) => ids.add(v.source.factTableId));
+      dataset.values.forEach((v) => {
+        const id = getPopulationStepFactTableId(v);
+        if (id !== null) ids.add(id);
+      });
       break;
     case "data_source":
     case "sql":
@@ -258,9 +262,10 @@ export function getAvailableDimensionColumns(
     }
     case "population": {
       if (!dataset.values.length) return [];
-      const factTables = dataset.values.map((v) =>
-        getFactTableById(v.source.factTableId),
-      );
+      const factTables = dataset.values.map((v) => {
+        const id = getPopulationStepFactTableId(v);
+        return id === null ? null : getFactTableById(id);
+      });
       if (factTables.some((ft) => !ft)) return [];
       const [first, ...rest] = factTables as DimensionFactTable[];
       // Every value's fact table has to resolve the column, or that value

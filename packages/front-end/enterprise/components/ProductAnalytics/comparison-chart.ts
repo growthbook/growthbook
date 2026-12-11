@@ -7,6 +7,7 @@ import {
   computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
+  getPopulationNumerator,
   hasNoValueWhenEmpty,
 } from "shared/enterprise";
 import type { ComparisonAlignmentStrategy, ValueAxis } from "shared/enterprise";
@@ -607,7 +608,7 @@ export function buildComparisonOverlaySeriesMaps(
     // A point divided by the Population count has a fraction whenever it has
     // a value; getEffectiveMetricValue decides when it has one.
     if (dividesByPopulationCount(opts?.showAs) && value !== null) {
-      const numerator = cell.numerator ?? 0;
+      const numerator = getPopulationNumerator(cell);
       const populationCount = row.populationCount ?? 0;
       return { value, fraction: { numerator, populationCount } };
     }

@@ -220,7 +220,7 @@ async function loadImportInputs(
   const loaded = await getImportPopulation(context, populationId);
   const savedPopulation = steps ? { ...loaded, steps } : loaded;
   const resolved = resolveSavedPopulation({
-    population: { populationId: savedPopulation.id, unit },
+    population: { unit },
     savedPopulation,
     datasource: savedPopulation.datasource,
   });

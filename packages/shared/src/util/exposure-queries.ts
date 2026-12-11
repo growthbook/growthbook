@@ -34,6 +34,18 @@ export function getExposureQueryIdentifierTypes(
     : [query.userIdType].filter(Boolean);
 }
 
+/**
+ * The id of an experiment's assignment query. Experiments saved before
+ * `exposureQueryId` use the default query for their `userIdType`.
+ */
+export function getExperimentExposureQueryId(experiment: {
+  exposureQueryId?: string;
+  userIdType?: "anonymous" | "user";
+}): string {
+  if (experiment.exposureQueryId) return experiment.exposureQueryId;
+  return experiment.userIdType === "user" ? "user_id" : "anonymous_id";
+}
+
 type WithColumnMapping = { columnMapping?: ExposureQueryColumnMapping };
 
 // An unset mapping falls back to the canonical name, so SQL that aliases its

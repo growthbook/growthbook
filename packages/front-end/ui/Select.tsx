@@ -21,6 +21,11 @@ type SelectProps = {
   children: React.ReactNode;
   size?: SelectSize;
   placeholder?: string;
+  /**
+   * What the closed select shows for the chosen value, when that should
+   * differ from the option's content in the menu.
+   */
+  valueLabel?: ReactNode;
   variant?: "classic" | "surface" | "soft" | "ghost";
   autoFocus?: boolean;
   style?: React.CSSProperties;
@@ -48,6 +53,7 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
     setValue,
     size = "md",
     placeholder,
+    valueLabel,
     variant = "surface",
     autoFocus,
     triggerClassName,
@@ -98,7 +104,9 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(function Select(
           className={clsx(triggerClassName, { error: error })}
           disabled={disabled}
           variant={variant}
-        />
+        >
+          {valueLabel}
+        </RadixSelect.Trigger>
         <RadixSelect.Content
           variant="soft"
           position="popper"

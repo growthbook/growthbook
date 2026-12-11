@@ -10,7 +10,14 @@ export function useExperiments(
   project?: string,
   includeArchived: boolean = false,
   type?: ExperimentType,
-  { includeTempRollouts = false }: { includeTempRollouts?: boolean } = {},
+  {
+    includeTempRollouts = false,
+    enabled = true,
+  }: {
+    includeTempRollouts?: boolean;
+    /** False skips the request; `loading` is then false with no experiments. */
+    enabled?: boolean;
+  } = {},
 ) {
   const { data, error, mutate } = useApi<{
     experiments: ExperimentInterfaceStringDates[];
@@ -22,6 +29,7 @@ export function useExperiments(
     `/experiments?project=${project || ""}&includeArchived=${
       includeArchived ? "1" : ""
     }&type=${type || ""}${includeTempRollouts ? "&includeTempRollouts=1" : ""}`,
+    { shouldRun: () => enabled },
   );
 
   const experiments = useMemo(() => data?.experiments || [], [data]);
@@ -39,7 +47,7 @@ export function useExperiments(
   );
 
   return {
-    loading: !error && !data,
+    loading: enabled && !error && !data,
     experiments: experiments,
     experimentsMap,
     holdouts: holdouts,

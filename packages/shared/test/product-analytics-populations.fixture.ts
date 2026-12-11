@@ -233,7 +233,9 @@ export const dialect: SqlDialect = {
   }),
   jsonExtract: (col) => col,
   evalBoolean: (col, value) => `${col} = ${value ? 1 : 0}`,
-  dateTrunc: (col) => `date(${col})`,
+  dateTrunc: (col, granularity) =>
+    granularity === "month" ? `strftime('%Y-%m-01', ${col})` : `date(${col})`,
+  castUserDateCol: (col) => col,
   concatStrings: (parts) => parts.join(" || "),
   percentileApprox: () => {
     throw new Error("Not supported");

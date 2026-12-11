@@ -29,6 +29,7 @@ import {
   SqlDataset,
   MAX_JOURNEY_STEP_COLUMNS,
   datasetHasValues,
+  isSavedExplorationPopulation,
   omitRenderOnlyFields,
 } from "shared/validators";
 import {
@@ -851,10 +852,20 @@ export function removeIncompleteInputs(
   dataset: ExplorationDataset,
 ): ExplorationDataset {
   if (dataset.type === "metric") {
-    return {
+    const cleaned = {
       ...dataset,
       values: dataset.values.filter((v) => v.metricId).map(cleanRowFilters),
     };
+    // An ad-hoc population with no experiment chosen yet isn't applied.
+    return dataset.population &&
+      !isSavedExplorationPopulation(dataset.population) &&
+      dataset.population.steps.some(
+        (step) =>
+          step.source.type === "experimentExposure" &&
+          !step.source.experimentId,
+      )
+      ? omit(cleaned, "population")
+      : cleaned;
   } else if (dataset.type === "fact_table") {
     return {
       ...dataset,

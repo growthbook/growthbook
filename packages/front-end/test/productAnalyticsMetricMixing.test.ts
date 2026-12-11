@@ -6,11 +6,15 @@ import type {
 import type { MetricValue } from "shared/validators";
 import { metricSupportsUnitSelection } from "shared/enterprise";
 import {
+  experimentFitsPopulationChart,
+  getExperimentIdentifierTypes,
+  getExperimentPopulationIdentifierTypes,
   getMetricChartPopulationViolations,
   getMetricValuesUnitState,
   getPopulationConflict,
   getPopulationFactTableId,
   getUnitConflict,
+  hasLoadedMetric,
   orderEnabledOptionsFirst,
   populationFitsMetricChart,
   setMetricValuesUnit,
@@ -65,7 +69,7 @@ describe("getUnitConflict", () => {
     expect(
       getUnitConflict(metrics.get("signups")!, "device_id", getFactTableById),
     ).toBe(
-      "This metric's Fact Table has no device_id identifier type. Change the identifier type below to use it.",
+      "This metric's Fact Table has no device_id identifier type. Change Counted by to use it.",
     );
   });
 
@@ -256,6 +260,154 @@ describe("orderEnabledOptionsFirst", () => {
   });
 });
 
+describe("hasLoadedMetric", () => {
+  it.each<[string, MetricValue[], boolean]>([
+    ["no values", [], false],
+    ["only an empty slot", [value("", null)], false],
+    ["only a metric that isn't found", [value("deleted", null)], false],
+    ["a chosen metric", [value("", null), value("signups", "user_id")], true],
+  ])("with %s", (_, values, expected) => {
+    expect(hasLoadedMetric(values, getFactMetricById)).toBe(expected);
+  });
+});
+
+describe("getExperimentPopulationIdentifierTypes", () => {
+  type Datasource = Parameters<
+    typeof getExperimentPopulationIdentifierTypes
+  >[0];
+  const exposureQuery = (id: string, userIdType: string) => ({
+    id,
+    name: id,
+    userIdType,
+    userIdTypes: [userIdType],
+    query: "SELECT 1",
+    dimensions: [],
+  });
+
+  it("lists each assignment query's identifier type once, in order", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            exposureQuery("a", "user_id"),
+            exposureQuery("b", "device_id"),
+            exposureQuery("c", "user_id"),
+          ],
+        },
+      },
+    } as Datasource;
+    expect(getExperimentPopulationIdentifierTypes(datasource)).toEqual([
+      "user_id",
+      "device_id",
+    ]);
+  });
+
+  it("gives one experiment the identifier types of its assignment query", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            exposureQuery("a", "user_id"),
+            exposureQuery("b", "organization_id"),
+          ],
+        },
+      },
+    } as Datasource;
+    expect(
+      getExperimentIdentifierTypes({ exposureQueryId: "b" }, datasource),
+    ).toEqual(["organization_id"]);
+    expect(
+      getExperimentIdentifierTypes({ exposureQueryId: "gone" }, datasource),
+    ).toEqual([]);
+    expect(
+      getExperimentIdentifierTypes({ exposureQueryId: "b" }, null),
+    ).toEqual([]);
+  });
+
+  it("uses the default assignment query for an experiment saved without one", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            exposureQuery("anonymous_id", "anonymous_id"),
+            exposureQuery("user_id", "user_id"),
+          ],
+        },
+      },
+    } as Datasource;
+    expect(
+      getExperimentIdentifierTypes({ exposureQueryId: "" }, datasource),
+    ).toEqual(["anonymous_id"]);
+    expect(
+      getExperimentIdentifierTypes(
+        { exposureQueryId: "", userIdType: "user" },
+        datasource,
+      ),
+    ).toEqual(["user_id"]);
+  });
+
+  it("fits an experiment that has an identifier type the chart can use", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            exposureQuery("a", "user_id"),
+            exposureQuery("b", "organization_id"),
+          ],
+        },
+      },
+    } as Datasource;
+    const experiment = {
+      datasource: "ds",
+      exposureQueryId: "b",
+      phases: [{}],
+    };
+    const chart = { datasourceId: "ds", datasource };
+
+    expect(
+      experimentFitsPopulationChart(experiment, { ...chart, units: null }),
+    ).toBe(true);
+    expect(
+      experimentFitsPopulationChart(experiment, {
+        ...chart,
+        units: ["user_id", "organization_id"],
+      }),
+    ).toBe(true);
+    expect(
+      experimentFitsPopulationChart(experiment, {
+        ...chart,
+        units: ["user_id"],
+      }),
+    ).toBe(false);
+    // Never run, another Data Source, or an assignment query that's gone.
+    expect(
+      experimentFitsPopulationChart(
+        { ...experiment, phases: [] },
+        { ...chart, units: null },
+      ),
+    ).toBe(false);
+    expect(
+      experimentFitsPopulationChart(
+        { ...experiment, datasource: "other" },
+        { ...chart, units: null },
+      ),
+    ).toBe(false);
+    expect(
+      experimentFitsPopulationChart(
+        { ...experiment, exposureQueryId: "gone" },
+        { ...chart, units: null },
+      ),
+    ).toBe(false);
+  });
+
+  it("has none without a Data Source or assignment queries", () => {
+    expect(getExperimentPopulationIdentifierTypes(null)).toEqual([]);
+    expect(
+      getExperimentPopulationIdentifierTypes({ settings: {} } as Datasource),
+    ).toEqual([]);
+  });
+});
+
 describe("populationFitsMetricChart", () => {
   type Candidate = Parameters<typeof populationFitsMetricChart>[0];
   type Chart = Parameters<typeof populationFitsMetricChart>[1];
@@ -287,6 +439,17 @@ describe("populationFitsMetricChart", () => {
         { ...candidate, userIdTypes: ["device_id"] },
         { ...chart, unit: null },
       ),
+    ).toBe(true);
+  });
+
+  it("offers a Population on any Fact Table before a metric is chosen", () => {
+    expect(
+      populationFitsMetricChart(candidate, {
+        ...chart,
+        factTableId: null,
+        anyFactTable: true,
+        unit: null,
+      }),
     ).toBe(true);
   });
 

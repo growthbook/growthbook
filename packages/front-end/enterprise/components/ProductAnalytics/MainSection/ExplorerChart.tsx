@@ -43,6 +43,11 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { buildDateTimeAxisOption } from "@/enterprise/components/ProductAnalytics/dateTimeAxis";
+import {
+  getBucketsAfterPhaseEnd,
+  getPopulationPhaseMarkers,
+  toPopulationPhaseDates,
+} from "@/enterprise/components/ProductAnalytics/populationPhase";
 import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useDashboardCharts } from "@/enterprise/components/Dashboards/DashboardChartsContext";
@@ -481,6 +486,30 @@ function ExplorerChartPanel({
       renderOpts,
     );
     fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+
+    const populationPhase =
+      isLineOrArea && firstDimensionIsDate && exploration.result.populationPhase
+        ? toPopulationPhaseDates(exploration.result.populationPhase)
+        : null;
+    if (populationPhase?.endDate) {
+      // Events after the phase aren't counted, so the lines end with it.
+      const uncounted = getBucketsAfterPhaseEnd(
+        sortedXValues,
+        populationPhase.endDate,
+      );
+      for (const points of Object.values(dataMap)) {
+        for (const x of uncounted) points[x] = { value: null };
+      }
+    }
+    const phaseMarkers = populationPhase
+      ? getPopulationPhaseMarkers({
+          phase: populationPhase,
+          bucketIsos: sortedXValues,
+          range: calculateProductAnalyticsDateRange(
+            submittedExploreState.dateRange,
+          ),
+        })
+      : [];
     const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
@@ -963,7 +992,44 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: seriesConfigs,
+      series: phaseMarkers.length
+        ? [
+            ...seriesConfigs,
+            // Unnamed, so it stays out of the legends and the tooltip.
+            {
+              type: "line" as const,
+              data: [],
+              silent: true,
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                lineStyle: {
+                  type: "dashed" as const,
+                  color: textColor,
+                  opacity: 0.6,
+                  width: 1,
+                },
+                label: {
+                  formatter: "{b}",
+                  color: textColor,
+                  fontSize: 11,
+                },
+                data: phaseMarkers.map((marker) => ({
+                  name: marker.label,
+                  xAxis: marker.time,
+                  // Each label sits inside the phase, clear of the value axis.
+                  label: {
+                    position:
+                      marker.kind === "start"
+                        ? ("insideEndBottom" as const)
+                        : ("insideEndTop" as const),
+                  },
+                })),
+              },
+            },
+          ]
+        : seriesConfigs,
     };
   }, [
     exploration,

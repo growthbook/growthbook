@@ -8,16 +8,22 @@ import {
 } from "shared/enterprise";
 import { journeyFamilyIdentity } from "shared/journeys";
 
+/** What a metric dataset's `population` is keyed on in the results cache. */
+export type ExplorationPopulationCacheSource =
+  | Pick<PopulationInterface, "steps">
+  | { cacheKey: object };
+
 /**
- * `savedPopulation` is the saved Population behind a metric dataset's
- * `population`. Required when the config has one: the cache is keyed on its
- * definition, so edits to it invalidate cached results and Populations with
- * the same definition share them. `metricDefinitions` maps each saved metric
- * id to its `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
+ * `populationSource` is the saved Population behind a metric dataset's
+ * `population`, or the resolved cache key of an ad-hoc one. Required when the
+ * config has a population: the cache is keyed on its definition, so edits to it
+ * invalidate cached results and Populations with the same definition share
+ * them. `metricDefinitions` maps each saved metric id to its
+ * `EXPLORATION_METRIC_QUERY_FIELDS`, so only query edits invalidate.
  */
 export function getExplorationConfigHashes(
   config: ExplorationConfig,
-  savedPopulation: Pick<PopulationInterface, "steps"> | null = null,
+  populationSource: ExplorationPopulationCacheSource | null = null,
   metricDefinitions: Map<string, object> | null = null,
 ) {
   const dataset = config.dataset;
@@ -25,13 +31,13 @@ export function getExplorationConfigHashes(
 
   let populationKey: object | null = null;
   if (dataset.type === "metric" && dataset.population) {
-    if (!savedPopulation) {
-      throw new Error("The exploration's saved Population is required");
+    if (!populationSource) {
+      throw new Error("The exploration's population is required");
     }
-    populationKey = getPopulationCacheKey(
-      savedPopulation,
-      dataset.population.unit,
-    );
+    populationKey =
+      "cacheKey" in populationSource
+        ? { ...populationSource.cacheKey, unit: dataset.population.unit }
+        : getPopulationCacheKey(populationSource, dataset.population.unit);
   }
 
   const dateRange = calculateProductAnalyticsDateRange(config.dateRange);

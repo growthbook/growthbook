@@ -10,13 +10,31 @@ import {
   requiredUnlessPersonOwnerInputField,
 } from "./owner-field";
 
-// Only fact table sources for now. Experiment and feature exposure sources are
-// planned, which is why this is a discriminated union.
+export const factTablePopulationSourceValidator = z.strictObject({
+  type: z.literal("factTable"),
+  factTableId: z.string(),
+});
+
+// Members are the units exposed to the experiment during one phase. Only
+// usable in an exploration's ad-hoc population for now, not a saved Population.
+export const experimentExposurePopulationSourceValidator = z.strictObject({
+  type: z.literal("experimentExposure"),
+  experimentId: z.string(),
+  phase: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Index of the experiment phase. Omit to follow the latest phase"),
+  variationIds: z
+    .array(z.string())
+    .optional()
+    .describe("Limit members to these variations. Omit to include all"),
+});
+
 export const populationStepSourceValidator = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("factTable"),
-    factTableId: z.string(),
-  }),
+  factTablePopulationSourceValidator,
+  experimentExposurePopulationSourceValidator,
 ]);
 
 export const populationStepValidator = z.strictObject({
@@ -50,6 +68,18 @@ export const populationValidator = baseSchema
 
 export type PopulationInterface = z.infer<typeof populationValidator>;
 export type PopulationStep = z.infer<typeof populationStepValidator>;
+export type FactTablePopulationSource = z.infer<
+  typeof factTablePopulationSourceValidator
+>;
+export type ExperimentExposurePopulationSource = z.infer<
+  typeof experimentExposurePopulationSourceValidator
+>;
+export type FactTablePopulationStep = PopulationStep & {
+  source: FactTablePopulationSource;
+};
+export type ExperimentExposurePopulationStep = PopulationStep & {
+  source: ExperimentExposurePopulationSource;
+};
 
 /* ------------------------------------------------------------------ the API */
 

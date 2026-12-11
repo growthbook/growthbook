@@ -135,6 +135,7 @@ import {
 import {
   ExplorationConfig,
   ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
@@ -4086,7 +4087,7 @@ export default abstract class SqlIntegration
 
   /** A Population's member ids over `dateRange`, in a `unit_id` column. */
   getPopulationMembersQuery(
-    population: ResolvedExplorationPopulation,
+    population: ResolvedFactTablePopulation,
     factTableMap: FactTableMap,
     dateRange: DateRange,
     limit: number,

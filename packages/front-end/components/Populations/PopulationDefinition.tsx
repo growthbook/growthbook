@@ -1,7 +1,10 @@
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
 import type { ApiPopulation } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  getPopulationStepFactTableId,
+  getSinglePopulationStep,
+} from "shared/populations";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -16,7 +19,8 @@ export default function PopulationDefinition({
   const { getFactTableById } = useDefinitions();
   // TODO: Support multiple steps.
   const step = getSinglePopulationStep(population);
-  const factTable = step ? getFactTableById(step.source.factTableId) : null;
+  const factTableId = step ? getPopulationStepFactTableId(step) : null;
+  const factTable = factTableId ? getFactTableById(factTableId) : null;
   const descriptionSegments = step
     ? describePopulationStep({
         step,

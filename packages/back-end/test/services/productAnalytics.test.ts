@@ -453,7 +453,7 @@ describe("metric dataset population validation", () => {
     await expect(run()).resolves.toBeNull();
     expect(findLatestByConfig.mock.calls[0][0]).toEqual(config);
     expect(findLatestByConfig.mock.calls[0][1]).toMatchObject({
-      savedPopulation,
+      populationSource: savedPopulation,
     });
     const testConfig = structuredClone(config);
     if (testConfig.dataset.type !== "metric")
