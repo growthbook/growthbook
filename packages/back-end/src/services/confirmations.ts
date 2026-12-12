@@ -746,7 +746,10 @@ const featureDraftState = (revision: FeatureRevisionInterface): DraftState => ({
 // With REST bypassing reviews org-wide, any key's publish or archive of something
 // reviewed may be skipping a review.
 const REVIEWED_WRITES = new Set(
-  Object.values(REVISION_MODEL).flatMap((model) => landingActions(model, true)),
+  Object.values(REVISION_MODEL)
+    // Dashboards have no review to skip, and theirs is the catch-all write.
+    .filter((model) => model !== "dashboard")
+    .flatMap((model) => landingActions(model, true)),
 );
 
 // The backstop for any path that edits an armed draft without classifying it: an

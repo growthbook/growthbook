@@ -44,6 +44,7 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import { REVISION_DASHBOARD_DIFF_CONFIG } from "@/enterprise/components/Dashboards/DashboardRevisionDiff";
 import { useEntityRevision } from "@/hooks/useEntityRevision";
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
+import { draftLandedState } from "@/components/Revision/revisionUtils";
 import RevisionStatusBar from "@/components/Revision/RevisionStatusBar";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
@@ -126,6 +127,15 @@ function SingleDashboardPage() {
     entityMutate: () => void Promise.all([mutate(), mutateDraft()]),
     entity: dashboard,
   });
+  // The draft the page edits is cached apart from the revision list these two refresh.
+  const discardRevision = async (id: string) => {
+    await handleDiscard(id);
+    await mutateDraft();
+  };
+  const reopenRevision = async (id: string) => {
+    await handleReopen(id);
+    await mutateDraft();
+  };
   const draft = draftData?.draft ?? null;
   const hasDraft = !!draft;
   const draftSeen = useRef<Date | undefined>(undefined);
@@ -153,15 +163,18 @@ function SingleDashboardPage() {
         ? {
             version: selectedRevision.version ?? 1,
             content: pick(
-              applyTopLevelPatchOps(
-                selectedRevision.target.snapshot as DashboardInterface,
-                selectedRevision.target.proposedChanges,
-              ),
+              // An open draft shows what publishing it would make, as its author sees it.
+              isActiveDraftStatus(selectedRevision.status) && dashboard
+                ? draftLandedState(selectedRevision, dashboard)
+                : applyTopLevelPatchOps(
+                    selectedRevision.target.snapshot as DashboardInterface,
+                    selectedRevision.target.proposedChanges,
+                  ),
               DASHBOARD_REVISION_FIELDS,
             ),
           }
         : null,
-    [selectedRevision, userId],
+    [selectedRevision, userId, dashboard],
   );
   const showDraft = !!draft && !!selectedRevision && !preview;
   const selectedId = selectedRevision?.id;
@@ -588,7 +601,7 @@ function SingleDashboardPage() {
         onSelectRevision={selectFlow}
         onReviewPublish={() => setReview(true)}
         onPublish={canEdit ? handlePublish : null}
-        onDiscard={handleDiscard}
+        onDiscard={discardRevision}
         serving={["Viewers still see", "Viewers see"]}
       />
       {showDraft && !isEditing && changes.length > 0 ? (
@@ -804,8 +817,8 @@ function SingleDashboardPage() {
                 canBypassApproval={canEdit}
                 selectRevision={selectFlow}
                 onPublish={handlePublish}
-                onDiscard={handleDiscard}
-                onReopen={handleReopen}
+                onDiscard={discardRevision}
+                onReopen={reopenRevision}
                 // Restoring copies a published revision into the viewer's draft.
                 onRevert={
                   canEdit

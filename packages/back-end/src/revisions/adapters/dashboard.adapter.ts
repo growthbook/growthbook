@@ -6,6 +6,11 @@ import {
 } from "shared/enterprise";
 import type { Context } from "back-end/src/models/BaseModel";
 import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
+import { BadRequestError } from "back-end/src/util/errors";
+import {
   ApplyChangesResult,
   EntityRevisionAdapter,
   filterUpdatableChanges,
@@ -15,6 +20,21 @@ const SNAPSHOT_KEYS = Object.keys(dashboardInterface.shape);
 const UPDATABLE_FIELDS: ReadonlySet<string> = new Set(
   DASHBOARD_REVISION_FIELDS,
 );
+
+// Every way into the builder passes through here: the app, the REST API, MCP, the agent and the revision routes.
+export function assertDashboardBuilderOn(context: Pick<Context, "org">) {
+  if (
+    !getBackendFeatureValue(
+      "new-dashboard-builder",
+      false,
+      getTrustedOrgAttributes(context.org),
+    )
+  ) {
+    throw new BadRequestError(
+      "The dashboard builder is not enabled for this organization.",
+    );
+  }
+}
 
 // A dashboard's own rule: its edit level, then the dashboards permission.
 function canEdit(context: Context, snapshot: DashboardInterface): boolean {
@@ -60,12 +80,21 @@ export const dashboardAdapter: EntityRevisionAdapter<DashboardInterface> = {
   },
   canCreate: canEdit,
   canUpdate: canEdit,
-  // Discarding someone else's draft is for the dashboard's owner or an admin.
+  // Deleting a revision outright, not discarding a draft, which anyone who can edit may do.
   canDelete(context: Context, snapshot: DashboardInterface): boolean {
     return (
       snapshot.userId === context.userId ||
       context.permissions.canSuperDeleteReport()
     );
+  },
+
+  // A new draft needs the builder on, whichever route makes it; one that exists stays editable.
+  async validateRevisionWrite(context, { live, revision }) {
+    if (revision) return;
+    if (live.experimentId) {
+      throw new BadRequestError("Experiment dashboards do not support drafts.");
+    }
+    assertDashboardBuilderOn(context);
   },
 
   isApprovalRequired: () => false,

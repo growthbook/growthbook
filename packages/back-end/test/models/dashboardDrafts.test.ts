@@ -10,6 +10,8 @@ import {
   publishDashboardDraft,
   saveDashboardDraftContent,
 } from "back-end/src/enterprise/services/dashboardVersions";
+import { reviewAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
+import { createOrUpdateRevision } from "back-end/src/revisions/util";
 import { setupApp } from "../api/api.setup";
 
 // The warehouse query behind a chart block.
@@ -252,6 +254,64 @@ describe("dashboard drafts as revisions", () => {
       ),
     ).rejects.toThrow("changed after you opened it");
   });
+  it("removes a block someone else published after the draft began", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    await editDashboardDraft(alice, DASH_ID, {
+      op: "set-settings",
+      settings: { title: "Alice's" },
+    });
+    await editDashboardDraft(bob, DASH_ID, {
+      op: "add-block",
+      block: block("blk_bob"),
+    });
+    await publishDashboardDraft(bob, DASH_ID);
+
+    const removed = await editDashboardDraft(alice, DASH_ID, {
+      op: "remove-block",
+      blockId: "blk_bob",
+    });
+    expect(ids(removed.content.blocks)).toEqual(["blk_published"]);
+    await publishDashboardDraft(alice, DASH_ID);
+    expect(ids((await live()).blocks)).toEqual(["blk_published"]);
+    expect((await live()).title).toBe("Alice's");
+  });
+
+  it("still saves a draft someone else commented on since it was opened", async () => {
+    await insertDashboard();
+    const alice = contextFor(ALICE);
+    const bob = contextFor(BOB);
+    const opened = await saveDashboardDraftContent(alice, DASH_ID, {
+      blocks: [published, block("blk_one")],
+    });
+    await bob.models.revisions.addReview(
+      opened.id,
+      BOB,
+      "comment",
+      "Looks good",
+      reviewAuthorityOnRow(bob),
+    );
+
+    const saved = await saveDashboardDraftContent(
+      alice,
+      DASH_ID,
+      { blocks: [published] },
+      opened.dateUpdated,
+    );
+    expect(ids(saved.content.blocks)).toEqual(["blk_published"]);
+  });
+
+  it("starts no draft of an experiment's dashboard through the shared revision routes", async () => {
+    await insertDashboard({ experimentId: "exp_1" });
+    const alice = contextFor(ALICE);
+    await expect(
+      createOrUpdateRevision(alice, "dashboard", await live(), [], {
+        forceCreate: true,
+      }),
+    ).rejects.toThrow("Experiment dashboards do not support drafts.");
+  });
+
   it("lands blocks added together in the order asked for, whichever chart finishes first", async () => {
     await insertDashboard();
     const alice = contextFor(ALICE);

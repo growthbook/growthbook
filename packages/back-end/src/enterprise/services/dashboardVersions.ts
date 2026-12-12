@@ -1,8 +1,10 @@
 import cloneDeep from "lodash/cloneDeep";
+import findLast from "lodash/findLast";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 import omitBy from "lodash/omitBy";
 import pick from "lodash/pick";
+import sortBy from "lodash/sortBy";
 import {
   apiCreateDashboardBlockInterface,
   ApiCreateDashboardBlockInterface,
@@ -44,10 +46,7 @@ import {
 import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { simpleCompletion } from "back-end/src/enterprise/services/ai";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
+import { assertDashboardBuilderOn } from "back-end/src/revisions/adapters/dashboard.adapter";
 import { logger } from "back-end/src/util/logger";
 import {
   BadRequestError,
@@ -61,21 +60,9 @@ import {
   ensureLiveRevisionExists,
 } from "back-end/src/revisions/util";
 import { publishRevision } from "back-end/src/revisions/revisionActions";
+import { advanceAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
 
-// Every way into the builder passes through here: the app, the REST API, MCP and the agent.
-export function assertDashboardBuilderOn(context: ReqContext) {
-  if (
-    !getBackendFeatureValue(
-      "new-dashboard-builder",
-      false,
-      getTrustedOrgAttributes(context.org),
-    )
-  ) {
-    throw new BadRequestError(
-      "The dashboard builder is not enabled for this organization.",
-    );
-  }
-}
+export { assertDashboardBuilderOn };
 
 export async function getEditableDashboard(
   context: ReqContext,
@@ -133,6 +120,11 @@ const draftContent = (row: Revision | null, dashboard: DashboardInterface) =>
       )
     : contentOf(dashboard);
 
+// When the draft's content last changed. A comment or review moves the row's own date.
+const contentDate = (row: Revision) =>
+  findLast(row.activityLog, (e) => e.action === "updated")?.dateCreated ??
+  row.dateCreated;
+
 function toVersion(
   row: Revision,
   dashboard: DashboardInterface,
@@ -166,7 +158,7 @@ function toVersion(
         }
       : {}),
     dateCreated: row.dateCreated,
-    dateUpdated: row.dateUpdated,
+    dateUpdated: published ? row.dateUpdated : contentDate(row),
   };
 }
 
@@ -273,6 +265,12 @@ function toDraftOps(
   }));
 }
 
+// A merge lists the dashboard's blocks first, so the same content can come in another order.
+const unordered = (content: DashboardVersionContent) => ({
+  ...content,
+  blocks: sortBy(content.blocks, "id"),
+});
+
 // Saves what `edit` makes of the draft. `edit` runs again on the latest draft when another save lands first,
 // and refuses the save by throwing.
 async function writeDraft(
@@ -286,20 +284,43 @@ async function writeDraft(
 ): Promise<DashboardVersionInterface> {
   const derive = (current: Revision) => {
     const before = draftContent(current, dashboard);
-    return toDraftOps(current, before, edit(before, current));
+    const after = edit(before, current);
+    return { after, ops: toDraftOps(current, before, after) };
   };
-  // Nothing to save: the draft's date stays, which a pending publish compares.
-  if (
-    isEqual(derive(row), normalizeProposedChanges(row.target.proposedChanges))
-  ) {
-    return toVersion(row, dashboard);
-  }
+  const { after, ops } = derive(row);
+  const shows = draftContent(
+    { ...row, target: { ...row.target, proposedChanges: ops } } as Revision,
+    dashboard,
+  );
   try {
+    // An edit the old starting point cannot hold, like removing a block published since: start again from live.
+    if (!isEqual(unordered(shows), unordered(toContent(after)))) {
+      const live = contentOf(dashboard);
+      const rebased = await context.models.revisions.rebase(
+        row.id,
+        dashboard,
+        DASHBOARD_REVISION_FIELDS.filter(
+          (key) => !isEqual(after[key] ?? null, live[key] ?? null),
+        ).map((key) => ({
+          op: "replace" as const,
+          path: `/${key}`,
+          value: after[key] ?? null,
+        })),
+        context.actorId,
+        advanceAuthorityOnRow(context),
+        row,
+      );
+      return toVersion(rebased, dashboard);
+    }
+    // Nothing to save: the draft's date stays, which a pending publish compares.
+    if (isEqual(ops, normalizeProposedChanges(row.target.proposedChanges))) {
+      return toVersion(row, dashboard);
+    }
     const saved = await createOrUpdateRevision(
       context,
       TYPE,
       dashboard,
-      (current) => derive(current ?? row),
+      (current) => derive(current ?? row).ops,
       { replaceChanges: true, revisionId: row.id },
     );
     return toVersion(saved, dashboard);
@@ -465,14 +486,14 @@ export async function publishDashboardDraft(
   const dashboard = await getEditableDashboard(context, dashboardId);
   const draft = await getDraftRow(context, dashboard.id);
   if (!draft) throw new BadRequestError("There is no draft to publish.");
-  if (expected && draft.dateUpdated.getTime() !== expected.getTime()) {
+  if (expected && contentDate(draft).getTime() !== expected.getTime()) {
     throw new ConflictError(
       "This draft changed after you opened it. Read it again before publishing.",
     );
   }
-  // The note is the revision's description, as on every other revision.
+  // The note is the revision's description, as on every other revision. Refused if the draft changed since it was read.
   const row = note
-    ? await context.models.revisions.update(draft, { comment: note })
+    ? await context.models.revisions.updateIfUnchanged(draft, { comment: note })
     : draft;
   // The engine claims the revision, writes the dashboard, and reopens the draft if that write fails.
   const merged = await publishRevision(context, row, dashboard);
@@ -500,7 +521,7 @@ export async function saveDashboardDraftContent(
     expectedDateUpdated === null
       ? normalizeProposedChanges(r.target.proposedChanges).length > 0
       : !!expectedDateUpdated &&
-        r.dateUpdated.getTime() !== expectedDateUpdated.getTime();
+        contentDate(r).getTime() !== expectedDateUpdated.getTime();
   const EDITED =
     "This draft changed after you opened it. Reload the page to see the latest before editing.";
   if (edited(row)) throw new ConflictError(EDITED);

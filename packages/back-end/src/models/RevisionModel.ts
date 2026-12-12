@@ -841,7 +841,8 @@ export class RevisionModel extends BaseClass {
         authorId,
         status: { $nin: ["merged", "discarded"] },
       } as Record<string, unknown>,
-      { limit: 1, bypassReadPermissionChecks: true },
+      // The earliest, so every reader agrees which one it is.
+      { limit: 1, sort: { version: 1 }, bypassReadPermissionChecks: true },
     );
     return doc ?? null;
   }
