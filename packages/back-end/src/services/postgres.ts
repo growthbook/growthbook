@@ -8,7 +8,7 @@ import {
   GuardedDataSource,
   createGuardedSocket,
   getEgressGuard,
-  refusesUnguardable,
+  logRefusal,
 } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
 
@@ -90,11 +90,8 @@ export async function runPostgresQuery(
 
   const client = new Client(settings);
   // pg dials a host that starts with "/" as a Unix socket, which has no address to block
-  if (
-    guard &&
-    client.host.startsWith("/") &&
-    refusesUnguardable(guard, "a Unix socket path")
-  ) {
+  if (guard && client.host.startsWith("/")) {
+    logRefusal(guard, "a Unix socket path");
     throw new Error(
       "Enter a hostname or IP address as the host. Unix socket paths are not supported on GrowthBook Cloud.",
     );

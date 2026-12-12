@@ -146,18 +146,15 @@ describe("buildSnowflakeConnection auth methods", () => {
     expect(cloud.createConnection).not.toHaveBeenCalled();
   });
 
-  it.each(["report", "off"])(
-    "connects to a custom access URL directly while the guard is in %s mode",
-    (mode) => {
-      const cloud = loadModule(true, "", mode);
+  it("connects to a custom access URL directly while the flag is off", () => {
+    const cloud = loadModule(true, "", "off");
 
-      cloud.buildSnowflakeConnection({
-        ...baseParams,
-        accessUrl: "https://snowflake.example.com",
-      });
-      expect(cloud.createConnection.mock.calls[0][0].proxyHost).toBeUndefined();
-    },
-  );
+    cloud.buildSnowflakeConnection({
+      ...baseParams,
+      accessUrl: "https://snowflake.example.com",
+    });
+    expect(cloud.createConnection.mock.calls[0][0].proxyHost).toBeUndefined();
+  });
 
   it("defaults to password auth when authMethod is unset", () => {
     buildSnowflakeConnection({ ...baseParams, password: "hunter2" });

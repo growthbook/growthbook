@@ -23,7 +23,6 @@ import {
   getEgressGuard,
   getEgressProxy,
   parseProxyUrl,
-  reportIfInternal,
 } from "back-end/src/util/egressGuard";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
@@ -59,13 +58,7 @@ function getProxySettings(
   guard: EgressGuard | undefined,
 ): ProxyOptions {
   const snowflakeProxy = process.env.SNOWFLAKE_PROXY;
-  if (!snowflakeProxy) {
-    if (!guard || !accessUrl) return {};
-    if (guard.mode === "report") {
-      void reportIfInternal(guard, accessUrl);
-      return {};
-    }
-  }
+  if (!snowflakeProxy && !(guard && accessUrl)) return {};
 
   const proxy = snowflakeProxy
     ? parseProxyUrl(snowflakeProxy)

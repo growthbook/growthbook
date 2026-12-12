@@ -6,7 +6,7 @@ import {
   GuardedDataSource,
   connectGuarded,
   getEgressGuard,
-  refusesUnguardable,
+  logRefusal,
 } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
 
@@ -46,11 +46,8 @@ export function findOrCreateConnection(
   // tedious finds a named instance by asking the server's UDP port 1434, which
   // the connector can't guard
   const options: mssql.config["options"] = config.options;
-  if (
-    guard &&
-    (/\\/.test(config.server) || options?.instanceName) &&
-    refusesUnguardable(guard, "a SQL Server named instance")
-  ) {
+  if (guard && (/\\/.test(config.server) || options?.instanceName)) {
+    logRefusal(guard, "a SQL Server named instance");
     return Promise.reject(
       new Error(
         "Named instances are not supported on GrowthBook Cloud. Enter the server's hostname and the instance's TCP port.",

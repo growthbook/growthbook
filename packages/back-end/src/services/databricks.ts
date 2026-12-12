@@ -15,7 +15,6 @@ import {
   GuardedDataSource,
   getEgressGuard,
   getEgressProxy,
-  reportIfInternal,
 } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
 import { ENVIRONMENT } from "back-end/src/util/secrets";
@@ -42,10 +41,6 @@ function getProxyOptions(
       SQL_WAREHOUSE_PATH.test(conn.path) &&
       /^\d+$/.test(String(conn.port || 443)))
   ) {
-    return {};
-  }
-  if (guard.mode === "report") {
-    void reportIfInternal(guard, conn.host);
     return {};
   }
 

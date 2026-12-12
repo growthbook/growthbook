@@ -81,14 +81,11 @@ describe("buildDatabricksConnectionOptions", () => {
       );
     });
 
-    it.each(["report", "off"])(
-      "connects directly to any host while the guard is in %s mode",
-      (mode) => {
-        mockMode = mode;
-        mockSecrets.WEBHOOK_PROXY = "";
-        expect(proxyFor({ host: "databricks.example.com" })).toBeUndefined();
-      },
-    );
+    it("connects directly to any host while the flag is off", () => {
+      mockMode = "off";
+      mockSecrets.WEBHOOK_PROXY = "";
+      expect(proxyFor({ host: "databricks.example.com" })).toBeUndefined();
+    });
   });
 
   it("builds PAT options with a token and no authType (driver default access-token)", () => {

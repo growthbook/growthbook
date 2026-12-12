@@ -149,7 +149,7 @@ describe("connections to an internal address", () => {
       .map(([fields]) => fields)
       .filter((fields) => fields?.target);
 
-  const enforce = { mode: "enforce" as const };
+  const enforce = {};
 
   const request = (mod: typeof http | typeof https, secure: boolean) =>
     new Promise((resolve, reject) => {
@@ -261,7 +261,7 @@ describe("connections to an internal address", () => {
     });
   };
 
-  describe("on GrowthBook Cloud, when enforcing", () => {
+  describe("on GrowthBook Cloud with the flag set to enforce", () => {
     it("are refused by Postgres", async () => {
       await expect(postgres("127.0.0.1")).rejects.toThrow(blocked());
       await expect(postgres("localhost")).rejects.toThrow(/127\.0\.0\.1/);
@@ -301,46 +301,12 @@ describe("connections to an internal address", () => {
       await expect(mysql()).rejects.toThrow();
       expect(reports()).toEqual([
         {
-          mode: "enforce",
           target: "127.0.0.1",
           datasource: "ds_1",
           datasourceType: "mysql",
           organization: "org_1",
         },
       ]);
-    });
-  });
-
-  describe("on GrowthBook Cloud, when reporting", () => {
-    beforeEach(() => {
-      mockMode = "report";
-    });
-
-    it("are still made by every driver, and logged", async () => {
-      await expect(postgres("127.0.0.1")).rejects.toThrow();
-      await expect(mysql()).rejects.toThrow();
-      await expect(mssql()).rejects.toThrow();
-      await expect(clickhouse("http")).rejects.toThrow();
-      expect(connections).toBe(4);
-      expect(
-        reports().map(({ mode, target, datasourceType }) => [
-          mode,
-          target,
-          datasourceType,
-        ]),
-      ).toEqual([
-        ["report", "127.0.0.1", "postgres"],
-        ["report", "127.0.0.1", "mysql"],
-        ["report", "127.0.0.1", "mssql"],
-        ["report", "127.0.0.1", "clickhouse"],
-      ]);
-    });
-
-    it("are not refused for a Unix socket path, only logged", async () => {
-      await expect(postgres("/var/run/postgresql")).rejects.not.toThrow(
-        "Unix socket paths are not supported",
-      );
-      expect(reports()).toMatchObject([{ target: "a Unix socket path" }]);
     });
   });
 

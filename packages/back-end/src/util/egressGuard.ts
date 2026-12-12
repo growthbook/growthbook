@@ -1,4 +1,3 @@
-import dns from "dns";
 import http from "http";
 import https from "https";
 import net from "net";
@@ -32,21 +31,13 @@ internalAddresses.addSubnet("fc00::", 7, "ipv6");
 internalAddresses.addSubnet("fe80::", 10, "ipv6");
 internalAddresses.addSubnet("ff00::", 8, "ipv6");
 
-const isInternal = (address: string, family: number) =>
-  internalAddresses.check(address, family === 6 ? "ipv6" : "ipv4");
-
 // A Data Source that is still being set up has no id yet
 export type GuardedDataSource = Pick<
   DataSourceInterface,
   "type" | "organization"
 > & { id?: string };
 
-// "report" takes the same code paths as "enforce" but refuses nothing, and
-// logs what "enforce" would refuse.
-export type EgressGuard = {
-  mode: "report" | "enforce";
-  datasource?: GuardedDataSource;
-};
+export type EgressGuard = { datasource?: GuardedDataSource };
 
 // Rolled out with the `data-source-egress-guard` flag, and off until that is
 // set. A caller with no data source gets the flag's default value.
@@ -64,49 +55,22 @@ export function getEgressGuard(
         }
       : {},
   );
-  return mode === "report" || mode === "enforce"
-    ? { mode, datasource }
-    : undefined;
+  return mode === "enforce" ? { datasource } : undefined;
 }
 
-function report({ mode, datasource }: EgressGuard, target: string) {
+export function logRefusal({ datasource }: EgressGuard, target: string) {
   logger.warn(
     {
-      mode,
       target,
       datasource: datasource?.id,
       datasourceType: datasource?.type,
       organization: datasource?.organization,
     },
-    mode === "enforce"
-      ? "Refused a data source connection to an internal address"
-      : "A data source connection to an internal address would be refused",
+    "Refused a data source connection to an internal address",
   );
   metrics
     .getCounter("datasource.internal_address_connections")
-    .increment({ mode, datasourceType: datasource?.type ?? "unknown" });
-}
-
-// For a target that has no address to check. Returns whether to refuse it.
-export function refusesUnguardable(guard: EgressGuard, target: string) {
-  report(guard, target);
-  return guard.mode === "enforce";
-}
-
-// For the drivers that go through the egress proxy when enforcing. The proxy
-// does the checking there, so this lookup only says what it would refuse.
-// Takes a hostname or a URL.
-export async function reportIfInternal(guard: EgressGuard, target: string) {
-  try {
-    const host = target.includes("://") ? new URL(target).hostname : target;
-    const addresses = await dns.promises.lookup(host, { all: true });
-    const internal = addresses.filter((a) => isInternal(a.address, a.family));
-    if (internal.length) {
-      report(guard, internal.map((a) => a.address).join(", "));
-    }
-  } catch {
-    // A host that does not resolve reaches nothing
-  }
+    .increment({ datasourceType: datasource?.type ?? "unknown" });
 }
 
 // @types/node 22 predates the `blockList` socket option (Node 22.13)
@@ -122,29 +86,24 @@ export function createGuardedSocket(
   // resolve its way past the block list. Unix socket paths are not checked.
   const socketOptions: SocketOptions = {
     ...options,
-    ...(guard.mode === "enforce" && { blockList: internalAddresses }),
+    blockList: internalAddresses,
   };
-  const socket = new net.Socket(socketOptions);
-
-  if (guard.mode === "report") {
-    // Emitted for each address about to be dialled, which is what enforcing checks
-    return socket.on("connectionAttempt", (address, port, family) => {
-      if (isInternal(address, family)) report(guard, address);
-    });
-  }
-  return socket.once("error", (e: NodeJS.ErrnoException) => {
-    if (e.code !== "ERR_IP_BLOCKED") return;
-    // A hostname with several addresses fails with one error per address
-    const errors: { message: string }[] =
-      "errors" in e && Array.isArray(e.errors) ? e.errors : [e];
-    const blocked = errors
-      .map(({ message }) => /IP\((.+)\)/.exec(message)?.[1])
-      .filter(Boolean)
-      .join(", ");
-    report(guard, blocked);
-    // This listener was added before the driver's own, so they get this message
-    e.message = `GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to ${blocked || "one"}.`;
-  });
+  return new net.Socket(socketOptions).once(
+    "error",
+    (e: NodeJS.ErrnoException) => {
+      if (e.code !== "ERR_IP_BLOCKED") return;
+      // A hostname with several addresses fails with one error per address
+      const errors: { message: string }[] =
+        "errors" in e && Array.isArray(e.errors) ? e.errors : [e];
+      const blocked = errors
+        .map(({ message }) => /IP\((.+)\)/.exec(message)?.[1])
+        .filter(Boolean)
+        .join(", ");
+      logRefusal(guard, blocked);
+      // This listener was added before the driver's own, so they get this message
+      e.message = `GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to ${blocked || "one"}.`;
+    },
+  );
 }
 
 export function connectGuarded(
