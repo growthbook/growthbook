@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import {
+  getTemplateMetricsWarning,
   getTemplateMonitoringConfigForRule,
   loadChangedAssignmentQuerySelection,
   resolveApiMonitoringConfig,
@@ -289,7 +290,7 @@ describe("getTemplateMonitoringConfigForRule", () => {
   });
 });
 
-describe("getTemplateMonitoringConfigForRule with metrics", () => {
+describe("getTemplateMetricsWarning", () => {
   setupApp();
   const ORG_ID = "org_template_metrics";
   const linked = {
@@ -358,26 +359,18 @@ describe("getTemplateMonitoringConfigForRule with metrics", () => {
     );
   });
 
-  it("refuses a rule whose identifier its guardrails can't join, until acknowledged", async () => {
+  it("names the guardrails a rule's identifier can't join", async () => {
     const options = { project: undefined, rule, startActions: undefined };
-    await expect(
-      getTemplateMonitoringConfigForRule(
-        makeRealContext({}),
-        template,
-        options,
-      ),
-    ).rejects.toThrow(
+    expect(
+      await getTemplateMetricsWarning(makeRealContext({}), template, options),
+    ).toBe(
       "Revenue can't be analyzed by anonymous_id, the identifier this rule's hash attribute links to, so it won't trigger a rollback or pause",
     );
     expect(
-      await getTemplateMonitoringConfigForRule(
-        makeRealContext({ ignoreWarnings: true }),
-        template,
-        options,
-      ),
-    ).toMatchObject({
-      exposureQueryIdentifierType: "anonymous_id",
-      guardrailMetricIds: ["fact_revenue"],
-    });
+      await getTemplateMetricsWarning(makeRealContext({}), template, {
+        ...options,
+        rule: { ...rule, hashAttribute: "company" } as FeatureRule,
+      }),
+    ).toBeNull();
   });
 });

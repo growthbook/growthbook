@@ -258,55 +258,60 @@ export async function getTemplateMonitoringConfigForRule(
   // The ramp buckets on the attribute its start actions set, if any.
   const startHashAttribute = startActions?.find((a) => a.patch.hashAttribute)
     ?.patch.hashAttribute;
-  const datasource = context.foreignRefs.datasource.get(config.datasourceId);
-  const resolved = resolveTemplateMonitoringConfig(config, {
+  return resolveTemplateMonitoringConfig(config, {
     project,
     hashAttribute:
       startHashAttribute ??
       (rule && "hashAttribute" in rule ? rule.hashAttribute : undefined),
-    datasource,
+    datasource: context.foreignRefs.datasource.get(config.datasourceId),
   });
-  // The template's metrics were picked for its stored identifier; one that
-  // can't join the rule's would be skipped at analysis without an error.
+}
+
+// The template's metrics were picked for its stored identifier; one that can't
+// join the rule's would be skipped at analysis without an error.
+export async function getTemplateMetricsWarning(
+  context: ReqContext | ApiReqContext,
+  config: RampTemplateMonitoringConfig | null | undefined,
+  options: Parameters<typeof getTemplateMonitoringConfigForRule>[2],
+): Promise<string | null> {
+  if (!config?.identifierFromHashAttribute) return null;
+  const resolved = await getTemplateMonitoringConfigForRule(
+    context,
+    config,
+    options,
+  );
   const metricIds = [
-    ...(resolved.guardrailMetricIds ?? []),
-    ...(resolved.signalMetricIds ?? []),
+    ...(resolved?.guardrailMetricIds ?? []),
+    ...(resolved?.signalMetricIds ?? []),
   ];
   if (
-    config.identifierFromHashAttribute &&
-    resolved.exposureQueryIdentifierType !==
-      config.exposureQueryIdentifierType &&
-    metricIds.length &&
-    !context.ignoreWarnings
+    !resolved ||
+    resolved.exposureQueryIdentifierType ===
+      config.exposureQueryIdentifierType ||
+    !metricIds.length
   ) {
-    const [
-      { getMetricMap },
-      { getFactTableMap },
-      { SoftWarningError, joinList },
-    ] = await Promise.all([
+    return null;
+  }
+  const [{ getMetricMap }, { getFactTableMap }, { joinList }] =
+    await Promise.all([
       import("back-end/src/models/MetricModel"),
       import("back-end/src/models/FactTableModel"),
       import("back-end/src/util/errors"),
     ]);
-    const [metricMap, factTableMap, metricGroups] = await Promise.all([
-      getMetricMap(context),
-      getFactTableMap(context),
-      context.models.metricGroups.getAll(),
-    ]);
-    const names = getUnjoinableMetricNames({
-      metricIds,
-      identifierType: resolved.exposureQueryIdentifierType,
-      datasourceSettings: datasource?.settings,
-      metricGroups,
-      getMetricById: (id) => metricMap.get(id),
-      getFactTableById: (id) => factTableMap.get(id),
-    });
-    if (names.length) {
-      throw new SoftWarningError(
-        `${joinList(names)} can't be analyzed by ${resolved.exposureQueryIdentifierType}, the identifier this rule's hash attribute links to, so ${names.length === 1 ? "it" : "they"} won't trigger a rollback or pause`,
-        [],
-      );
-    }
-  }
-  return resolved;
+  const [metricMap, factTableMap, metricGroups] = await Promise.all([
+    getMetricMap(context),
+    getFactTableMap(context),
+    context.models.metricGroups.getAll(),
+  ]);
+  const names = getUnjoinableMetricNames({
+    metricIds,
+    identifierType: resolved.exposureQueryIdentifierType,
+    datasourceSettings: context.foreignRefs.datasource.get(config.datasourceId)
+      ?.settings,
+    metricGroups,
+    getMetricById: (id) => metricMap.get(id),
+    getFactTableById: (id) => factTableMap.get(id),
+  });
+  if (!names.length) return null;
+  return `${joinList(names)} can't be analyzed by ${resolved.exposureQueryIdentifierType}, the identifier this rule's hash attribute links to, so ${names.length === 1 ? "it" : "they"} won't trigger a rollback or pause`;
 }

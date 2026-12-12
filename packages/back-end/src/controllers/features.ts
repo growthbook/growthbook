@@ -177,7 +177,10 @@ import {
   revisionRequiresReview,
   assertCanUndoFeatureReview,
 } from "back-end/src/services/features";
-import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
+import {
+  assessRevisionApproval,
+  collectRampTemplateMetricWarnings,
+} from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
 import { resolveOwnerToUserId } from "back-end/src/services/owner";
@@ -309,7 +312,11 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  UnrecoverableApiError,
+  NotFoundError,
+  SoftWarningError,
+} from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -2376,6 +2383,15 @@ export async function postFeaturePublish(
     feature,
     mergeResult.result.metadata,
   );
+  const templateWarnings = await collectRampTemplateMetricWarnings(
+    context,
+    feature,
+    revision,
+    mergeResult.result,
+  );
+  if (templateWarnings.length && !context.ignoreWarnings) {
+    throw new SoftWarningError(templateWarnings.join(" "), templateWarnings);
+  }
 
   const updatedFeature = await publishRevision({
     context,

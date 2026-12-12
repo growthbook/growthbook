@@ -12,6 +12,8 @@ import {
   stepHoldConditions,
   isAwaitingStartApproval,
   apiAssignmentQueryInputFields,
+  HUMAN_OVERRIDE_NOTE,
+  ignoreWarningsBodyField,
 } from "shared/validators";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
@@ -34,11 +36,16 @@ import {
 } from "back-end/src/api/features/validations";
 import { rampScheduleToApiInterface } from "back-end/src/models/RampScheduleModel";
 import {
+  getTemplateMetricsWarning,
   getTemplateMonitoringConfigForRule,
   resolveApiMonitoringConfig,
 } from "back-end/src/services/assignmentQuerySelection";
 import { resolveRampTargets } from "back-end/src/util/flattenRules";
-import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  NotFoundError,
+  SoftWarningError,
+} from "back-end/src/util/errors";
 import {
   confirmationLink,
   requireConfirmation,
@@ -86,7 +93,7 @@ export const postBodyStep = z
   })
   .strict();
 
-const postRampScheduleValidator = {
+export const postRampScheduleValidator = {
   method: "post" as const,
   path: "/ramp-schedules",
   confirmation: ["rampSchedule.create", "rampSchedule.start"] as const,
@@ -134,6 +141,9 @@ const postRampScheduleValidator = {
       lockdownConfig: z.object({ mode: z.enum(["none", "locked"]) }).optional(),
       experimentHealthAction: experimentHealthAction.optional(),
       templateId: z.string().optional(),
+      ignoreWarnings: ignoreWarningsBodyField.describe(
+        `Set to true to create the schedule even though some of the template's guardrail or signal metrics can't be analyzed by the identifier the rule's hash attribute links to. Those metrics won't trigger a rollback or pause. ${HUMAN_OVERRIDE_NOTE}`,
+      ),
     })
     .superRefine((data, ctx) => {
       if (data.ruleId && !data.featureId) {
@@ -441,16 +451,27 @@ export const postRampSchedule = createApiRequestHandler(
     } as unknown as RampScheduleInterface);
   }
 
+  const templateOptions = {
+    project: feature?.project,
+    rule: targetRule,
+    startActions: normalizedPlan.startActions,
+  };
+  const templateWarning = body.monitoringConfig
+    ? null
+    : await getTemplateMetricsWarning(
+        req.context,
+        template?.monitoringConfig,
+        templateOptions,
+      );
+  if (templateWarning && !req.context.ignoreWarnings) {
+    throw new SoftWarningError(templateWarning, [templateWarning]);
+  }
   const monitoringConfig = body.monitoringConfig
     ? await resolveApiMonitoringConfig(req.context, body.monitoringConfig, null)
     : await getTemplateMonitoringConfigForRule(
         req.context,
         template?.monitoringConfig,
-        {
-          project: feature?.project,
-          rule: targetRule,
-          startActions: normalizedPlan.startActions,
-        },
+        templateOptions,
       );
 
   // Attaching on creation controls a live rule without a revision publish.

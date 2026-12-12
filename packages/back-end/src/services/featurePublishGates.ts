@@ -13,6 +13,7 @@ import {
   MergeResultChanges,
   getReviewAuthorityFootprint,
   governingReviewProjectsForFeature,
+  resolveRampTargets,
 } from "shared/util";
 import { FeatureInterface } from "shared/types/feature";
 import {
@@ -24,6 +25,7 @@ import {
 } from "shared/permissions";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { EventUser } from "shared/types/events/event-types";
+import { getTemplateMetricsWarning } from "back-end/src/services/assignmentQuerySelection";
 import { getApproverRoles } from "back-end/src/revisions/approverRoles";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import type { ApiReqContext } from "back-end/types/api";
@@ -379,6 +381,39 @@ export async function planFeatureRevisionMerge({
 // default carrying its own override patch — a structural payload error no
 // override clears (the bulk adapter catches it and reports it as a no-override
 // gate).
+/** Ramps this publish creates from a template whose metrics the rule's identifier can't analyze. */
+export async function collectRampTemplateMetricWarnings(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  result: MergeResultChanges,
+): Promise<string[]> {
+  const warnings: string[] = [];
+  for (const action of revision.rampActions ?? []) {
+    if (
+      action.mode !== "create" ||
+      !action.templateId ||
+      action.monitoringConfig
+    ) {
+      continue;
+    }
+    const template = await context.models.rampScheduleTemplates.getById(
+      action.templateId,
+    );
+    const [rule] = resolveRampTargets(
+      { ruleId: action.ruleId, environment: action.environment ?? null },
+      result.rules ?? feature.rules ?? [],
+    );
+    const warning = await getTemplateMetricsWarning(
+      context,
+      template?.monitoringConfig,
+      { project: feature.project, rule, startActions: action.startActions },
+    );
+    if (warning) warnings.push(warning);
+  }
+  return warnings;
+}
+
 export async function collectFeaturePublishGates({
   context,
   feature,
@@ -647,6 +682,25 @@ export async function collectFeaturePublishGates({
         resolution: null,
       });
     }
+  }
+
+  // Checked here, before any confirmation hold, because the ramp is only
+  // created once the publish lands.
+  const templateWarnings = await collectRampTemplateMetricWarnings(
+    context,
+    feature,
+    revision,
+    plan.mergeResult,
+  );
+  if (templateWarnings.length) {
+    gates.push({
+      type: "ramp-template-metrics",
+      severity: "warning",
+      messages: templateWarnings,
+      override: "ignoreWarnings",
+      requiresPermission: null,
+      resolution: null,
+    });
   }
 
   const moveGate = await collectFeatureMoveDependentsGate(
