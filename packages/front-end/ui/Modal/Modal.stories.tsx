@@ -200,6 +200,7 @@ export default function ModalStories() {
     | "standard-blocked"
     | "standard-takeover"
     | "standard-fit-height"
+    | "standard-stays-open"
     | "paged"
     | "paged-single"
     | "paged-done"
@@ -347,6 +348,21 @@ export default function ModalStories() {
           </Text>
         </ModalStandard>
       )}
+      {pattern === "standard-stays-open" && (
+        <ModalStandard
+          open={true}
+          close={() => setPattern(null)}
+          header="Stays open after submit"
+          trackingEventModalType=""
+          submit={async () => {}}
+          autoCloseOnSubmit={false}
+        >
+          <Text>
+            Submitting succeeds and the modal stays open, e.g. while it hands
+            off to another step (autoCloseOnSubmit=false).
+          </Text>
+        </ModalStandard>
+      )}
       {pattern === "paged" && (
         <ModalPagedStory close={() => setPattern(null)} />
       )}
@@ -366,6 +382,9 @@ export default function ModalStories() {
         </Button>
         <Button onClick={() => setPattern("standard-fit-height")}>
           Standard, max width with content height
+        </Button>
+        <Button onClick={() => setPattern("standard-stays-open")}>
+          Standard, stays open after submit
         </Button>
         <Button onClick={() => setPattern("paged")}>Paged Modal</Button>
         <Button onClick={() => setPattern("paged-single")}>

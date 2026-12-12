@@ -394,7 +394,7 @@ const ShareModal = ({
     refreshList?.();
   };
 
-  const byId = new Map();
+  const byId = new Map((allExperiments ?? []).map((test) => [test.id, test]));
   const byStatus: {
     stopped: ExperimentInterfaceStringDates[];
     archived: ExperimentInterfaceStringDates[];
@@ -418,8 +418,6 @@ const ShareModal = ({
       byStatus[test.status].push(test);
     }
   });
-  // From every experiment, so a selected one the search hides keeps its name
-  (allExperiments ?? []).forEach((test) => byId.set(test.id, test));
 
   const selectedExperiments = new Map();
   const value = {
