@@ -1,6 +1,7 @@
 import React, { FC } from "react";
 import { useRouter } from "next/router";
-import { FaExclamationTriangle } from "react-icons/fa";
+import { PiWarningFill } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
 import { ago } from "shared/dates";
 import { isProjectListValidForProject } from "shared/util";
 import Link from "@/ui/Link";
@@ -8,7 +9,15 @@ import ProjectBadges from "@/components/ProjectBadges";
 import { hasFileConfig } from "@/services/env";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import Text from "@/ui/Text";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import Callout from "@/ui/Callout";
 
 const DataSources: FC = () => {
@@ -29,75 +38,77 @@ const DataSources: FC = () => {
   }
 
   return (
-    <table className="table appbox gbtable table-hover">
-      <thead>
-        <tr>
-          <th className="col-2">Display Name</th>
-          <th className="col-auto">Description</th>
-          <th className="col-2">Type</th>
-          <th className="col-2">Projects</th>
-          {!hasFileConfig() && <th className="col-2">Last Updated</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {filteredDatasources.map((d, i) => (
-          <tr
-            className="nav-item cursor-pointer"
-            key={i}
+    <Table variant="list">
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader style={{ width: "22%" }}>
+            Display Name
+          </TableColumnHeader>
+          <TableColumnHeader>Description</TableColumnHeader>
+          <TableColumnHeader style={{ width: "14%" }}>Type</TableColumnHeader>
+          <TableColumnHeader style={{ width: "14%" }}>
+            Projects
+          </TableColumnHeader>
+          {!hasFileConfig() && (
+            <TableColumnHeader style={{ width: "14%" }}>
+              Last Updated
+            </TableColumnHeader>
+          )}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {filteredDatasources.map((d) => (
+          <TableRow
+            key={d.id}
+            align="start"
+            style={{ cursor: "pointer" }}
             onClick={(e) => {
-              // If clicking on a link or button, default to browser behavior
               if (
                 e.target instanceof HTMLElement &&
                 e.target.closest("a, button")
               ) {
                 return;
               }
-
-              // If cmd/ctrl/shift+click, open in new tab
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) {
+              if (e.metaKey || e.ctrlKey || e.shiftKey) {
                 window.open(`/datasources/${d.id}`, "_blank");
                 return;
               }
-
-              // Otherwise, navigate to the data source
-              e.preventDefault();
               router.push(`/datasources/${d.id}`);
             }}
           >
-            <td>
-              <Link href={`/datasources/${d.id}`}>{d.name}</Link>{" "}
-              {d.decryptionError && (
-                <Tooltip
-                  body={
-                    <>
-                      Could not decrypt the connection settings for this data
-                      source. Click on the data source name for more info.
-                    </>
-                  }
-                >
-                  <FaExclamationTriangle className="text-danger" />
-                </Tooltip>
-              )}
-            </td>
-            <td className="pr-5 text-gray" style={{ fontSize: 12 }}>
-              {d.description}
-            </td>
-            <td>{d.type}</td>
-            <td>
-              {(d?.projects?.length || 0) > 0 ? (
-                <ProjectBadges
-                  resourceType="data source"
-                  projectIds={d.projects}
-                />
-              ) : (
-                <ProjectBadges resourceType="data source" />
-              )}
-            </td>
-            {!hasFileConfig() && <td>{ago(d.dateUpdated || "")}</td>}
-          </tr>
+            <TableCell>
+              <Flex align="center" gap="2">
+                <Link href={`/datasources/${d.id}`} weight="medium">
+                  {d.name}
+                </Link>
+                {d.decryptionError && (
+                  <Tooltip content="Could not decrypt the connection settings for this data source. Open it for more info.">
+                    <span style={{ display: "inline-flex" }}>
+                      <PiWarningFill color="var(--red-11)" />
+                    </span>
+                  </Tooltip>
+                )}
+              </Flex>
+            </TableCell>
+            <TableCell>
+              <Text color="text-mid">{d.description}</Text>
+            </TableCell>
+            <TableCell>{d.type}</TableCell>
+            <TableCell>
+              <ProjectBadges
+                resourceType="data source"
+                projectIds={d.projects?.length ? d.projects : undefined}
+              />
+            </TableCell>
+            {!hasFileConfig() && (
+              <TableCell>
+                <Text color="text-mid">{ago(d.dateUpdated || "")}</Text>
+              </TableCell>
+            )}
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 };
 

@@ -25,7 +25,11 @@ import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
-import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import {
+  PREVIEW_RAIL_WIDTH,
+  PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX,
+  PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
+} from "@/components/FactTables/MetricEditor/PreviewPanel";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -40,6 +44,7 @@ export default function NewFactMetricPage() {
     openKey: "factMetricPreviewOpen",
     widthKey: "factMetricPreviewWidth",
     defaultWidth: PREVIEW_RAIL_WIDTH,
+    narrowBreakpointPx: PREVIEW_RAIL_NARROW_BREAKPOINT_PX,
     tab: "overview",
     homeTab: "overview",
   });
@@ -197,6 +202,7 @@ export default function NewFactMetricPage() {
       />
       <DetailsPanelLayout
         details={preview}
+        minContentWidth={PREVIEW_RAIL_MIN_CONTENT_WIDTH_PX}
         footer={<div ref={setRibbonEl} />}
         panel={
           <Flex

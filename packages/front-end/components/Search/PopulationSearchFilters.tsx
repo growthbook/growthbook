@@ -72,7 +72,7 @@ const PopulationSearchFilters: FC<
   }, [populations]);
 
   return (
-    <Flex gap="5" align="center" wrap="wrap">
+    <Flex gapX="5" gapY="2" align="center" wrap="wrap">
       {usedDatasources.length > 0 && (
         <FilterDropdown
           filter="datasource"

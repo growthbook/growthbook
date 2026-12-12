@@ -166,9 +166,13 @@ function FunnelCard({
   return (
     <Box
       className={clsx("appbox", styles.card)}
-      width={grow ? "fit-content" : "100%"}
+      // Narrow, as wide as the page's other cards.
+      width={{ initial: "100%", sm: grow ? "fit-content" : "100%" }}
       minWidth={grow ? `min(${CARD_WIDTH}px, 100%)` : undefined}
-      maxWidth={`min(${grow ? GROWN_CARD_WIDTH : CARD_WIDTH}px, 100%)`}
+      maxWidth={{
+        initial: "100%",
+        sm: `min(${grow ? GROWN_CARD_WIDTH : CARD_WIDTH}px, 100%)`,
+      }}
       mb="0"
       py="3"
       style={{ paddingLeft: 16, paddingRight: 16 }}
@@ -436,6 +440,7 @@ export default function TrafficAllocationFunnel({
     <Frame
       px="4"
       noBackground
+      className={styles.funnel}
       style={{ backgroundColor: "var(--gray-a2)", border: "none" }}
     >
       {choosingHoldout ? (

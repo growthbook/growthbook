@@ -2,7 +2,7 @@ import { ChangeEventHandler, useState } from "react";
 import { FaCaretDown, FaCaretRight } from "react-icons/fa";
 import { Box } from "@radix-ui/themes";
 import Field from "@/components/Forms/Field";
-import Switch from "@/ui/Switch";
+import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 
 type CertField = "caCert" | "clientCert" | "clientKey";
@@ -46,13 +46,11 @@ export default function SSLConnectionFields({
     <>
       <div className="col-md-12">
         <div className="form-group">
-          <Switch
+          <Checkbox
             id="require-ssl"
             label="Require SSL"
-            value={value.ssl}
-            onChange={(ssl) => {
-              setSSL(ssl);
-            }}
+            value={!!value.ssl}
+            setValue={setSSL}
           />
           {value.ssl && (
             <a

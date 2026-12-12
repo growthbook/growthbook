@@ -20,6 +20,8 @@ import { PiLinkBold } from "react-icons/pi";
 import { datetime } from "shared/dates";
 import { useFeatureValue, useGrowthBook } from "@growthbook/growthbook-react";
 import { getDataSourceSqlDialect } from "shared/dialects";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { isInterleavingEnabled } from "@/services/interleaving";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import ManagedWarehouseActivity from "@/components/ManagedWarehouse/ManagedWarehouseActivity";
@@ -233,6 +235,7 @@ const DataSourcePage: FC = () => {
   const router = useRouter();
   const pageRef = useRef<HTMLDivElement>(null);
   const explorerSlotRef = useRef<HTMLDivElement>(null);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [pageHeight, setPageHeight] = useState<number | null>(null);
   const [explorerHeight, setExplorerHeight] = useState<number | null>(null);
 
@@ -544,7 +547,9 @@ const DataSourcePage: FC = () => {
     !supportsSQL && (hashTab === "queries" || hashTab === "explore")
       ? "usage"
       : hashTab;
-  const exploreFillsViewport = activeTab === "explore" && !showFinishSettingUp;
+  // On a phone the explorer stacks and the page scrolls instead.
+  const exploreFillsViewport =
+    activeTab === "explore" && !showFinishSettingUp && !isPhone;
   const supportsEvents = d.properties?.events || false;
   // The tab is the Event Forwarder surface for the new setup. Unconfigured
   // forwarders keep the card in Settings.
@@ -800,15 +805,13 @@ const DataSourcePage: FC = () => {
           ) : null}
 
           <TabsContent value="usage">
-            <Flex direction="column" gap="2" mt="3">
-              <Frame mb="0">
-                <DataSourceUsage datasource={d} />
-              </Frame>
-            </Flex>
+            <Box mt="4">
+              <DataSourceUsage datasource={d} />
+            </Box>
           </TabsContent>
 
           <TabsContent value="resources">
-            <Box mt="3">
+            <Box mt="4">
               <ConnectedResources
                 factTables={factTables.map((factTable) => ({
                   id: factTable.id,
@@ -1017,9 +1020,10 @@ const DataSourcePage: FC = () => {
                   </Flex>
                   <Flex
                     align="center"
-                    gap="4"
+                    gapX="4"
+                    gapY="2"
                     wrap="wrap"
-                    style={{ flexShrink: 0 }}
+                    minWidth="0"
                   >
                     <Metadata
                       label="Type"
@@ -1132,7 +1136,12 @@ const DataSourcePage: FC = () => {
               />
 
               <Frame mb="0">
-                <HistoryTable type="datasource" id={d.id} maxHeight="420px" />
+                <HistoryTable
+                  type="datasource"
+                  id={d.id}
+                  showHeading
+                  maxHeight="420px"
+                />
               </Frame>
 
               {canDelete && (

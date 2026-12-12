@@ -7,6 +7,7 @@ import { useAISettings } from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import track from "@/services/track";
 import Button from "@/ui/Button";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useAIChat } from "@/enterprise/hooks/useAIChat";
 import ConversationSidebar from "@/enterprise/components/AIChat/ConversationSidebar";
 import AIChatGatingScreen from "@/enterprise/components/AIChat/AIChatGatingScreen";
@@ -35,7 +36,10 @@ export default function ExplorerAIChat() {
     takeInitialChatMessage(),
   );
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // On a phone the list is a sheet over the chat, so it starts closed there.
+  const isPhone = useMediaQuery("(max-width: 549px)");
+  const [sidebarToggled, setSidebarOpen] = useState<boolean | null>(null);
+  const sidebarOpen = sidebarToggled ?? !isPhone;
 
   const { hasCommercialFeature } = useUser();
   const { aiEnabled, defaultAIModel } = useAISettings();
@@ -259,10 +263,16 @@ export default function ExplorerAIChat() {
           void loadConversation(id);
           const conv = rawConversations?.find((c) => c.conversationId === id);
           setChatModel(conv?.model ?? defaultAIModel);
+          if (isPhone) setSidebarOpen(false);
         }}
-        onNewChat={handleNewChat}
+        onNewChat={() => {
+          handleNewChat();
+          if (isPhone) setSidebarOpen(false);
+        }}
         onDelete={handleDeleteConversation}
         collapsed={!sidebarOpen}
+        overlay={isPhone}
+        onClose={() => setSidebarOpen(false)}
       />
 
       <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
@@ -281,7 +291,7 @@ export default function ExplorerAIChat() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setSidebarOpen((o) => !o)}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
               title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             >
               {sidebarOpen ? (

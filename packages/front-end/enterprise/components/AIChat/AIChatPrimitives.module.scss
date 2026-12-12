@@ -89,11 +89,19 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 100ms ease;
+
+    @media (hover: none) {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 
   &:hover {
     background: var(--gray-a3);
+  }
 
+  &:hover,
+  &:focus-within {
     .conversationDeleteBtn {
       opacity: 1;
       pointer-events: auto;

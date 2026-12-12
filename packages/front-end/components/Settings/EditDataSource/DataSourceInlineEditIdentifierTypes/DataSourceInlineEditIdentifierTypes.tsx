@@ -111,14 +111,18 @@ export const DataSourceInlineEditIdentifierTypes: FC<
 
   return (
     <Box>
-      <Flex align="center" gap="2" justify="between" mb="3">
-        <Flex align="center" gap="3" mb="0">
-          <Heading as="h3" size="md" mb="0">
-            Identifier Types
-          </Heading>
-          <Badge label={userIdTypes.length + ""} color="gray" radius="medium" />
-        </Flex>
-        <Box>
+      <Flex align="start" gap="2" justify="between" mb="3">
+        <Heading as="h3" size="md" mb="0">
+          Identifier Types
+          <Badge
+            ml="2"
+            style={{ verticalAlign: "middle" }}
+            label={userIdTypes.length + ""}
+            color="gray"
+            radius="medium"
+          />
+        </Heading>
+        <Box mt="-1">
           <Button
             variant="solid"
             onClick={handleAdd}
@@ -139,9 +143,9 @@ export const DataSourceInlineEditIdentifierTypes: FC<
 
         return (
           <Card key={userIdType} mt="3">
-            <Flex align="start" justify="between" py="2" px="3" gap="3">
-              <Box>
-                <Heading size="sm" as="h3" mb="1">
+            <Flex align="baseline" justify="between" gap="3">
+              <Box minWidth="0">
+                <Heading size="sm" as="h3" mb="2">
                   {userIdType}
                   {isManaged && (
                     <EventForwarderManagedBadge type="identifier type" />
@@ -149,8 +153,9 @@ export const DataSourceInlineEditIdentifierTypes: FC<
                 </Heading>
                 <Box mb="2">
                   <Metadata
-                    label="Linked Hash Attributes"
+                    label="Linked hash attributes"
                     value={attributes?.join(", ") || "None"}
+                    noWrapLabel
                   />
                 </Box>
                 <Text color="text-mid">
@@ -164,7 +169,7 @@ export const DataSourceInlineEditIdentifierTypes: FC<
                   shouldDisplay={isManaged}
                   usePortal
                 >
-                  <Flex gap="2">
+                  <Flex gap="3" flexShrink="0" mr="-3">
                     <Button
                       variant="ghost"
                       disabled={isManaged}

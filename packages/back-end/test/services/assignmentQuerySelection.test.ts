@@ -1,10 +1,25 @@
 import { DataSourceInterface } from "shared/types/datasource";
+import type {
+  FeatureRule,
+  RampStartAction,
+  RampTemplateMonitoringConfig,
+} from "shared/validators";
+import mongoose from "mongoose";
+import type { Request } from "express";
+import type { OrganizationInterface } from "shared/types/organization";
 import {
+  getTemplateMetricsWarning,
+  getTemplateMonitoringConfigForRule,
   loadChangedAssignmentQuerySelection,
   resolveApiMonitoringConfig,
   resolveAssignmentQueryIdentifier,
 } from "back-end/src/services/assignmentQuerySelection";
 import { ReqContext } from "back-end/types/request";
+import { ReqContextClass } from "back-end/src/services/context";
+import { normalizeInlineRampSchedule } from "back-end/src/api/features/validations";
+import { setupApp } from "../api/api.setup";
+import { factTableFactory } from "../factories/FactTable.factory";
+import { factMetricFactory } from "../factories/FactMetric.factory";
 
 const datasource = {
   id: "ds_1",
@@ -224,5 +239,173 @@ describe("resolveApiMonitoringConfig", () => {
     ).rejects.toThrow(
       'no longer declares its default identifier type "user_id". Set exposureQuery.identifierType to choose one.',
     );
+  });
+});
+
+describe("getTemplateMonitoringConfigForRule", () => {
+  const linked = {
+    ...datasource,
+    settings: {
+      ...datasource.settings,
+      userIdTypes: [
+        { userIdType: "user_id", attributes: ["company"] },
+        { userIdType: "anonymous_id", attributes: ["id"] },
+      ],
+    },
+  } as unknown as DataSourceInterface;
+  const context = {
+    foreignRefs: { datasource: new Map([[linked.id, linked]]) },
+    populateForeignRefs: jest.fn(async () => undefined),
+  } as unknown as ReqContext;
+  const template = {
+    datasourceId: "ds_1",
+    exposureQueryId: "eq_2",
+    exposureQueryIdentifierType: "user_id",
+    guardrailMetricIds: [],
+    identifierFromHashAttribute: true,
+  } as unknown as RampTemplateMonitoringConfig;
+  const rule = {
+    id: "fr_1",
+    type: "rollout",
+    hashAttribute: "company",
+  } as unknown as FeatureRule;
+
+  it("resolves from the hash attribute the start actions set", async () => {
+    const startActions = [
+      {
+        targetType: "feature-rule",
+        targetId: "t_1",
+        patch: { ruleId: "fr_1", hashAttribute: "id" },
+      },
+    ] as RampStartAction[];
+    expect(
+      await getTemplateMonitoringConfigForRule(context, template, {
+        project: undefined,
+        rule,
+        startActions,
+      }),
+    ).toMatchObject({
+      exposureQueryId: "eq_1",
+      exposureQueryIdentifierType: "anonymous_id",
+    });
+  });
+});
+
+describe("getTemplateMetricsWarning", () => {
+  setupApp();
+  const ORG_ID = "org_template_metrics";
+  const linked = {
+    ...datasource,
+    settings: {
+      ...datasource.settings,
+      userIdTypes: [
+        { userIdType: "user_id", attributes: ["company"] },
+        { userIdType: "anonymous_id", attributes: ["id"] },
+      ],
+    },
+  } as unknown as DataSourceInterface;
+  const template = {
+    datasourceId: "ds_1",
+    exposureQueryId: "eq_2",
+    exposureQueryIdentifierType: "user_id",
+    guardrailMetricIds: ["fact__revenue"],
+    identifierFromHashAttribute: true,
+  } as unknown as RampTemplateMonitoringConfig;
+  const rule = {
+    id: "fr_1",
+    type: "rollout",
+    hashAttribute: "id",
+  } as unknown as FeatureRule;
+
+  const makeRealContext = (body: Record<string, unknown>) => {
+    const context = new ReqContextClass({
+      org: {
+        id: ORG_ID,
+        name: "Template metrics",
+        members: [],
+        settings: {},
+      } as unknown as OrganizationInterface,
+      auditUser: { type: "api_key", apiKey: "key_test" },
+      role: "admin",
+      apiKey: "key_test",
+      req: { query: {}, headers: {}, body } as unknown as Request,
+    });
+    context.foreignRefs.datasource.set(linked.id, linked);
+    return context;
+  };
+
+  beforeEach(async () => {
+    await mongoose.connection
+      .collection("facttables")
+      .deleteMany({ organization: ORG_ID });
+    await mongoose.connection
+      .collection("factmetrics")
+      .deleteMany({ organization: ORG_ID });
+    await mongoose.connection.collection("facttables").insertOne(
+      factTableFactory.build({
+        id: "ft_users",
+        organization: ORG_ID,
+        datasource: "ds_1",
+        userIdTypes: ["user_id"],
+      }),
+    );
+    await mongoose.connection.collection("factmetrics").insertOne(
+      factMetricFactory.build({
+        id: "fact__revenue",
+        organization: ORG_ID,
+        datasource: "ds_1",
+        name: "Revenue",
+        numerator: { factTableId: "ft_users", column: "amount" },
+      }),
+    );
+  });
+
+  it("names the guardrails a rule's identifier can't join", async () => {
+    const options = { project: undefined, rule, startActions: undefined };
+    expect(
+      await getTemplateMetricsWarning(makeRealContext({}), template, options),
+    ).toBe(
+      "Revenue can't be analyzed by anonymous_id, the identifier this rule's hash attribute links to, so it won't trigger a rollback or pause",
+    );
+    expect(
+      await getTemplateMetricsWarning(makeRealContext({}), template, {
+        ...options,
+        rule: { ...rule, hashAttribute: "company" } as FeatureRule,
+      }),
+    ).toBeNull();
+  });
+
+  it("refuses a draft ramp from such a template until acknowledged, then stores the resolved identifier", async () => {
+    await mongoose.connection
+      .collection("rampscheduletemplates")
+      .deleteMany({ organization: ORG_ID });
+    await mongoose.connection.collection("rampscheduletemplates").insertOne({
+      id: "rst_match",
+      organization: ORG_ID,
+      name: "Match",
+      steps: [],
+      order: 0,
+      monitoringConfig: template,
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    const write = (body: Record<string, unknown>) =>
+      normalizeInlineRampSchedule(
+        makeRealContext(body),
+        { steps: [], templateId: "rst_match" },
+        "fr_1",
+        { valueType: "boolean", project: "" },
+        { rule },
+      );
+
+    await expect(write({})).rejects.toThrow(
+      "Revenue can't be analyzed by anonymous_id",
+    );
+    expect(await write({ ignoreWarnings: true })).toMatchObject({
+      monitoringConfig: {
+        exposureQueryId: "eq_1",
+        exposureQueryIdentifierType: "anonymous_id",
+      },
+    });
   });
 });

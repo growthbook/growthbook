@@ -29,6 +29,7 @@ import SelectField from "@/components/Forms/SelectField";
 import Field from "@/components/Forms/Field";
 import SortedTags from "@/components/Tags/SortedTags";
 import { ArchetypeValueDisplay } from "@/components/Features/ValueDisplay";
+import ArchetypeDetailsToggle from "@/components/Archetype/ArchetypeDetailsToggle";
 import Pagination from "@/components/Pagination";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import SimulateFeatureModal from "@/components/Archetype/SimulateFeatureModal";
@@ -37,6 +38,16 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import MinSDKVersionsList from "@/components/Features/MinSDKVersionsList";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import Heading from "@/ui/Heading";
+import Text from "@/ui/Text";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableViewportCell,
+} from "@/ui/Table";
 import { useUser } from "@/services/UserContext";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 
@@ -51,6 +62,7 @@ export const SimulateFeatureValues: FC<{
   const [attributes, setAttributes] = useState<ArchetypeAttributeValues>({});
   const [archetype, setArchetype] = useState("");
   const [openWarning, setOpenWarning] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [featureResults, setFeatureResults] = useState<
     {
       [key: string]: FeatureTestResult;
@@ -80,7 +92,7 @@ export const SimulateFeatureValues: FC<{
   const { hasCommercialFeature, getOwnerDisplay } = useUser();
   const hasSimulateFeature = hasCommercialFeature("simulate");
 
-  const { searchInputProps, items, SortableTH } = useSearch({
+  const { searchInputProps, items, SortableTableColumnHeader } = useSearch({
     items: allFeatures.filter((f) => !f.archived),
     searchFields: ["id^3", "description"],
     localStorageKey: "simulate-features",
@@ -206,6 +218,10 @@ export const SimulateFeatureValues: FC<{
 
   const showEnvDropdown = true;
   const numColumns = showEnvDropdown ? 3 : environments.length + 2;
+  const shownEnvIds =
+    selectedEnvironment !== "all"
+      ? [selectedEnvironment]
+      : environments.slice(0, maxEnvironments).map((en) => en.id);
   const environmentOptions = [
     ...environments.map((e) => {
       return { label: e.id, value: e.id };
@@ -227,132 +243,98 @@ export const SimulateFeatureValues: FC<{
             opacity: featureResults.length > 0 ? 1 : 0.75,
           }}
         >
-          <div className="mb-2 d-flex">
-            <div className="mr-2">
+          <Flex align="center" gapX="5" gapY="2" mb="4" wrap="wrap">
+            <Box flexBasis="300px" flexShrink="1" minWidth="0">
               <Field
                 size="legacy"
                 placeholder="Search..."
                 type="search"
+                containerStyle={{ marginBottom: 0 }}
                 {...searchInputProps}
               />
-            </div>
-            <div className="align-self-center">
-              <TagsFilter filter={tagsFilter} items={items} />
-            </div>
-            <div className="ml-auto">
+            </Box>
+            <TagsFilter filter={tagsFilter} items={items} />
+            <Flex align="center" gapX="5" gapY="2" ml="auto" wrap="wrap">
+              <ArchetypeDetailsToggle
+                showDetails={showDetails}
+                setShowDetails={setShowDetails}
+              />
               {showEnvDropdown && (
-                <div className="d-flex flex-nowrap">
-                  <div className="mr-1 align-self-center small">
-                    Environment:
-                  </div>
+                <Flex align="center" gap="2">
+                  <Text size="sm" color="text-mid">
+                    Environment
+                  </Text>
                   <SelectField
                     size="legacy"
+                    aria-label="Environment"
                     value={!selectedEnvironment ? "all" : selectedEnvironment}
                     options={environmentOptions}
                     onChange={(e) => {
                       setSelectedEnvironment(e);
                       refreshResults();
                     }}
+                    containerStyle={{ marginBottom: 0 }}
                   />
-                </div>
+                </Flex>
               )}
-            </div>
-          </div>
+            </Flex>
+          </Flex>
 
-          <table className="table gbtable table-hover appbox">
-            <thead
-              className="sticky-top bg-white shadow-sm"
-              style={{ top: "var(--page-top-offset)", zIndex: 900 }}
-            >
-              <tr>
-                <th>Feature Name</th>
-                <SortableTH field="tags">Tags</SortableTH>
-                {selectedEnvironment !== "all" ? (
-                  <th>{selectedEnvironment}</th>
-                ) : (
-                  <>
-                    {environments.slice(0, maxEnvironments).map((en) => (
-                      <th key={en.id + "head"} className="">
-                        {en.id}
-                      </th>
-                    ))}
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {featureItems.map((feature) => {
-                return (
-                  <Fragment key={feature.id + "results"}>
-                    <tr className={feature.archived ? "text-muted" : ""}>
-                      <td>
-                        <Link
-                          href={`/features/${feature.id}`}
-                          className={feature.archived ? "text-muted" : ""}
-                        >
-                          {feature.id}
-                        </Link>
-                      </td>
-                      <td>
-                        <SortedTags tags={feature?.tags || []} useFlex />
-                      </td>
-                      {selectedEnvironment !== "all" ? (
-                        (() => {
-                          const res = featureResultsMap.get(
-                            feature.id + selectedEnvironment,
-                          );
-                          if (!res) {
-                            return <td>-</td>;
-                          }
-                          return (
-                            <td>
-                              <div>
-                                {ArchetypeValueDisplay({
-                                  result: res,
-                                  feature,
-                                })}
-                              </div>
-                            </td>
-                          ); // Replace this with what you want to render
-                        })()
-                      ) : (
-                        <>
-                          {environments.slice(0, maxEnvironments).map((en) => {
-                            const res = featureResultsMap.get(
-                              feature.id + en.id,
-                            );
-                            if (!res) {
-                              return (
-                                <td key={"unknown-" + en.id + feature.id}>-</td>
-                              );
-                            }
-                            return (
-                              <td
-                                key={feature.id + en.id + "row"}
-                                className="position-relative  cursor-pointer"
-                              >
-                                <div>
-                                  {ArchetypeValueDisplay({
-                                    result: res,
-                                    feature,
-                                  })}
-                                </div>
-                              </td>
-                            );
-                          })}
-                        </>
-                      )}
-                    </tr>
-                  </Fragment>
-                );
-              })}
+          <Table variant="list" stickyHeader roundedCorners scrollX>
+            <TableHeader>
+              <TableRow>
+                <SortableTableColumnHeader field="id" style={{ minWidth: 180 }}>
+                  Feature
+                </SortableTableColumnHeader>
+                <SortableTableColumnHeader field="tags">
+                  Tags
+                </SortableTableColumnHeader>
+                {shownEnvIds.map((env) => (
+                  <TableColumnHeader
+                    key={env + "head"}
+                    style={{ minWidth: 130 }}
+                  >
+                    {env}
+                  </TableColumnHeader>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {featureItems.map((feature) => (
+                <TableRow key={feature.id + "results"}>
+                  <TableCell>
+                    <Link href={`/features/${feature.id}`}>{feature.id}</Link>
+                  </TableCell>
+                  <TableCell>
+                    <SortedTags tags={feature?.tags || []} useFlex />
+                  </TableCell>
+                  {shownEnvIds.map((env) => {
+                    const res = featureResultsMap.get(feature.id + env);
+                    return (
+                      <TableCell key={feature.id + env + "row"}>
+                        {res ? (
+                          ArchetypeValueDisplay({
+                            result: res,
+                            feature,
+                            showDetails,
+                          })
+                        ) : (
+                          <Text color="text-low">—</Text>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
               {!envFilteredItems.length && (
-                <tr>
-                  <td colSpan={numColumns}>No matching features</td>
-                </tr>
+                <TableRow>
+                  <TableViewportCell colSpan={numColumns}>
+                    No matching features
+                  </TableViewportCell>
+                </TableRow>
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {Math.ceil(envFilteredItems.length / NUM_PER_PAGE) > 1 && (
             <Pagination
               numItemsTotal={envFilteredItems.length}
@@ -431,22 +413,20 @@ export const SimulateFeatureValues: FC<{
           }}
         />
       )}
-      <div className="">
-        <div className="row mb-3">
-          <div className="col">
-            <h1>Simulate Features</h1>
-          </div>
-          <div className="col-auto">
-            <Button
-              onClick={() => {
-                setEditAttributesModalOpen(true);
-              }}
-            >
-              {attributes && Object.keys(attributes).length ? "Edit" : "Set"}{" "}
-              Attributes
-            </Button>
-          </div>
-        </div>
+      <div>
+        <Flex align="center" justify="between" gap="3" mb="3">
+          <Heading as="h1" size="xl" mb="0">
+            Simulate Features
+          </Heading>
+          <Button
+            onClick={() => {
+              setEditAttributesModalOpen(true);
+            }}
+          >
+            {attributes && Object.keys(attributes).length ? "Edit" : "Set"}{" "}
+            Attributes
+          </Button>
+        </Flex>
 
         {!canCreate ? (
           <PremiumTooltip

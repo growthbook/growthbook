@@ -37,6 +37,8 @@ export type TableProps = Omit<
   scrollX?: boolean;
   /** Pins the last column to the right edge while the rest scrolls under it, in a `scrollX` region or once the table is too wide for the page. */
   stickyLastColumn?: boolean;
+  /** Pins the first column to the left edge, as `stickyLastColumn` does the last. List variant only. */
+  stickyFirstColumn?: boolean;
   /** For a tall `scrollX` table: its sideways scrollbar sticks to the window's bottom, and the wheel is left to scroll the page. */
   pinScrollbar?: boolean;
   /**
@@ -52,6 +54,18 @@ export type TableProps = Omit<
    */
   minTableWidth?: number;
 };
+
+// A `scrollX` list table scrolls in its own ScrollArea, so its scrollbars
+// overlay the rows; one that's just too wide scrolls its wrapper.
+function scrollBoxOf(
+  wrapper: HTMLDivElement | null,
+  scrollX: boolean,
+): HTMLDivElement | null {
+  if (!wrapper || !scrollX) return wrapper;
+  return wrapper.querySelector<HTMLDivElement>(
+    ":scope > .rt-TableRoot > .rt-ScrollAreaRoot > .rt-ScrollAreaViewport",
+  );
+}
 
 // The element a `scrollX` table scrolls sideways in, for TableViewportCell.
 const TableScrollContext = createContext<HTMLDivElement | null>(null);
@@ -128,6 +142,7 @@ export default function Table({
   roundedCorners,
   scrollX,
   stickyLastColumn,
+  stickyFirstColumn,
   pinScrollbar,
   maxHeight,
   minTableWidth,
@@ -148,6 +163,12 @@ export default function Table({
     (variant === "list" && stickyHeader !== false) || stickyHeader === true;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // A list table that scrolls sideways is its own viewport for full-row cells.
+  const [listScroller, setListScroller] = useState<HTMLDivElement | null>(null);
+  useEffect(
+    () => setListScroller(scrollBoxOf(wrapperRef.current, !!scrollX)),
+    [scrollX],
+  );
   // Too wide for the page, the table scrolls sideways in its own box. Not
   // with scrollX, already a scroll region.
   const [autoScroll, setAutoScroll] = useState(false);
@@ -171,11 +192,12 @@ export default function Table({
   const isScrollBox = !!scrollX || autoScroll;
   useEffect(() => {
     const wrapper = wrapperRef.current;
-    if (!isScrollBox || !wrapper) return;
+    const box = scrollBoxOf(wrapper, !!scrollX);
+    if (!isScrollBox || !wrapper || !box) return;
     const flagHiddenEdges = () => {
-      const hidden = wrapper.scrollWidth - wrapper.clientWidth;
-      wrapper.toggleAttribute("data-more-start", wrapper.scrollLeft > 1);
-      wrapper.toggleAttribute("data-more-end", hidden - wrapper.scrollLeft > 1);
+      const hidden = box.scrollWidth - box.clientWidth;
+      wrapper.toggleAttribute("data-more-start", box.scrollLeft > 1);
+      wrapper.toggleAttribute("data-more-end", hidden - box.scrollLeft > 1);
     };
     const measure = () => {
       wrapper.style.setProperty(
@@ -186,23 +208,28 @@ export default function Table({
         "--table-box-height",
         `${wrapper.getBoundingClientRect().height}px`,
       );
+      wrapper.style.setProperty(
+        "--table-header-height",
+        `${wrapper.querySelector("thead")?.offsetHeight ?? 0}px`,
+      );
       flagHiddenEdges();
     };
     measure();
-    wrapper.addEventListener("scroll", flagHiddenEdges, { passive: true });
+    box.addEventListener("scroll", flagHiddenEdges, { passive: true });
     const observer = new ResizeObserver(measure);
     observer.observe(wrapper);
     const table = wrapper.querySelector("table");
     if (table) observer.observe(table);
     return () => {
-      wrapper.removeEventListener("scroll", flagHiddenEdges);
+      box.removeEventListener("scroll", flagHiddenEdges);
       observer.disconnect();
       wrapper.removeAttribute("data-more-start");
       wrapper.removeAttribute("data-more-end");
       wrapper.style.removeProperty("--table-scroll-height");
       wrapper.style.removeProperty("--table-box-height");
+      wrapper.style.removeProperty("--table-header-height");
     };
-  }, [isScrollBox]);
+  }, [isScrollBox, scrollX]);
 
   // --table-sticky-top resolves against the page's top offset.
   const pageTopOffset = usePageTopOffset();
@@ -265,9 +292,17 @@ export default function Table({
     const style = getComputedStyle(header);
     // Where it sticks: --table-sticky-top, resolved to px.
     let stickTop = parseFloat(style.top);
+    // In a modal it sticks to the top of the modal's scrolling body instead.
+    const scrollBox = wrapper.closest<HTMLElement>(
+      "[role=dialog] .rt-ScrollAreaViewport",
+    );
+    const scrollTarget: HTMLElement | Window = scrollBox ?? window;
     const check = () => {
+      const line = (scrollBox?.getBoundingClientRect().top ?? 0) + stickTop;
+      // At the line and with rows scrolled under it, not just resting there.
       const isSticky =
-        Math.abs(header.getBoundingClientRect().top - stickTop) < 2;
+        Math.abs(header.getBoundingClientRect().top - line) < 2 &&
+        wrapper.getBoundingClientRect().top < line - 1;
       if (isSticky) {
         wrapper.setAttribute("data-sticky-active", "true");
       } else {
@@ -280,10 +315,10 @@ export default function Table({
     };
 
     check();
-    window.addEventListener("scroll", check, { passive: true });
+    scrollTarget.addEventListener("scroll", check, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("scroll", check);
+      scrollTarget.removeEventListener("scroll", check);
       window.removeEventListener("resize", onResize);
     };
   }, [
@@ -366,35 +401,40 @@ export default function Table({
   }
 
   return (
-    <Box
-      {...margins}
-      ref={wrapperRef}
-      className={styles.wrapper}
-      style={
-        {
-          ...(useStickyHeader && {
-            "--table-sticky-top":
-              stickyTopOffset !== undefined
-                ? `${stickyTopOffset}px`
-                : "var(--page-sticky-top, var(--page-top-offset))",
-          }),
-          ...(minTableWidth && { "--table-min-width": `${minTableWidth}px` }),
-          ...(maxHeight !== undefined && {
-            "--table-max-height":
-              typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight,
-          }),
-        } as React.CSSProperties
-      }
-      data-table-list
-      data-sticky-header={useStickyHeader ? "true" : "false"}
-      data-scroll-x={scrollX ? "true" : undefined}
-      data-sticky-last-column={
-        isScrollBox && stickyLastColumn ? "true" : undefined
-      }
-      data-auto-scroll={autoScroll ? "true" : undefined}
-    >
-      {tableElement}
-    </Box>
+    <TableScrollContext.Provider value={isScrollBox ? listScroller : null}>
+      <Box
+        {...margins}
+        ref={wrapperRef}
+        className={styles.wrapper}
+        style={
+          {
+            ...(useStickyHeader && {
+              "--table-sticky-top":
+                stickyTopOffset !== undefined
+                  ? `${stickyTopOffset}px`
+                  : "var(--page-sticky-top, var(--page-top-offset))",
+            }),
+            ...(minTableWidth && { "--table-min-width": `${minTableWidth}px` }),
+            ...(maxHeight !== undefined && {
+              "--table-max-height":
+                typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight,
+            }),
+          } as React.CSSProperties
+        }
+        data-table-list
+        data-sticky-header={useStickyHeader ? "true" : "false"}
+        data-scroll-x={scrollX ? "true" : undefined}
+        data-sticky-last-column={
+          isScrollBox && stickyLastColumn ? "true" : undefined
+        }
+        data-sticky-first-column={
+          isScrollBox && stickyFirstColumn ? "true" : undefined
+        }
+        data-auto-scroll={autoScroll ? "true" : undefined}
+      >
+        {tableElement}
+      </Box>
+    </TableScrollContext.Provider>
   );
 }
 

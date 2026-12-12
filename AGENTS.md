@@ -140,6 +140,7 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
 - Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
 - Front-end UI components, styling, icons, accessibility, states: `.agents/guides/frontend/ui-components.md`
+- Phones and narrow windows (breakpoints, tables, modals, panels, touch): `.agents/guides/frontend/narrow-screens.md`
 - Design principles (designing or reviewing screens, flows, components): `.agents/guides/frontend/design-principles.md`
 - UI review checklist (reviewing a UI change): `.agents/guides/frontend/ui-review.md`
 - Design system authoring (changing `packages/front-end/ui/`): `.agents/guides/frontend/design-system-authoring.md`

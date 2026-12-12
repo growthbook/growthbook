@@ -1,7 +1,7 @@
 import React, { FC, useState } from "react";
 import { ExposureQuery } from "shared/types/datasource";
 import { DimensionSlicesInterface } from "shared/types/dimension";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import useApi from "@/hooks/useApi";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
@@ -76,15 +76,16 @@ export const UpdateDimensionMetadataModal: FC<
         header={"Configure Experiment Dimensions"}
       >
         <Flex direction="column" gap="4">
-          <Box mb="2">
-            <Text color="text-mid">
-              Experiment Dimensions are additional columns made available in the
-              Experiment Assignment Query. These columns can be used for
-              dimension-based analysis without additional joins. Dimension
-              values can be defined in this modal to ensure consistency,
-              reliability, and query performance.
+          <Flex direction="column" gap="2">
+            <Text as="p" color="text-mid" mb="0">
+              Extra columns in the Experiment Assignment Query that results can
+              be broken down by, without extra joins
             </Text>
-          </Box>
+            <Text as="p" color="text-mid" mb="0">
+              Setting each dimension&apos;s values here keeps that analysis
+              consistent and fast
+            </Text>
+          </Flex>
           <DimensionSlicesRunner
             exposureQueryId={exposureQuery.id}
             datasourceId={datasourceId}

@@ -221,6 +221,8 @@ export async function setRuleRampSchedule(
          */
         validateStartActions: !startStateProvided,
         previousMonitoringConfig: existingLiveSchedule?.monitoringConfig,
+        rule: match,
+        updatesLiveSchedule: !!existingLiveSchedule,
       },
     );
 

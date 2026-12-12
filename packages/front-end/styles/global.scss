@@ -99,10 +99,6 @@ html.app-sidebar-collapsed {
   html.app-sidebar-collapsed {
     --sidebar-width: 240px;
   }
-  // Two rows on pages with the sidebar (TopNav.module.scss).
-  html.app-shell-new:has(#main-menu-toggle) {
-    --header-height: 80px;
-  }
 }
 // The narrow Settings layout: the nav is a jump menu at the page's top
 // (SettingsPageTop), in a row pinned under the header, so the page starts at
@@ -145,6 +141,9 @@ main {
 
 body {
   -webkit-font-smoothing: antialiased;
+  // No browser box flashed over what's tapped, as Radix does for its own
+  // controls: a control shows its own pressed state.
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--background-color);
   color: var(--text-color-main);
   &.no-scroll {
@@ -276,10 +275,6 @@ pre {
   &.lg {
     font-size: 13px;
   }
-}
-
-.power-analysis-params {
-  background-color: var(--background-primary-light);
 }
 
 .power-analysis-row {
@@ -695,6 +690,13 @@ pre {
 }
 
 .radix-themes {
+  // A page title's line, a step shorter on a phone, where the title is a size
+  // smaller (EditableTitle). Here, not on :root, where Radix's heading tokens
+  // aren't defined.
+  --page-title-line-height: var(--heading-line-height-7);
+  @media (max-width: 767px) {
+    --page-title-line-height: var(--heading-line-height-6);
+  }
   // The whole page's background, which the page and anything pinned over it
   // read.
   --page-bg: var(--color-background);
@@ -794,6 +796,141 @@ pre {
   box-shadow: inset 0 -1px 0 0 var(--gray-a5);
   .rt-BaseTabList {
     box-shadow: none;
+  }
+}
+// The viewed revision's status bar pins under the tab row. On a phone it
+// scrolls with the page, leaving the screen to the content.
+.details-status-bar {
+  position: sticky;
+  top: var(--tabs-bottom);
+  z-index: 929;
+  @media (max-width: 767px) {
+    position: static;
+  }
+}
+// Narrow, the revision picker takes a row of its own under the tabs, so the
+// tabs keep the width their names need.
+@media (max-width: 767px) {
+  // A step shorter, with the tabs a step smaller.
+  :root {
+    --tabs-bar-height: 40px;
+  }
+  // Content pinned under the tabs clears the picker's row too.
+  :root:has(.details-tabs .header-tabs-picker) {
+    --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height) + 46px);
+  }
+  .details-tabs .header-tabs {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  // A step smaller, as the title is: lg to md, and md to sm.
+  .header-tabs .rt-BaseTabList.rt-r-size-3 {
+    font-size: var(--font-size-2);
+    letter-spacing: var(--letter-spacing-2);
+    --tab-padding-x: var(--space-1);
+  }
+  .feature-rules-tabs.rt-BaseTabList {
+    font-size: var(--font-size-1);
+    line-height: var(--line-height-1);
+    letter-spacing: var(--letter-spacing-1);
+    --tab-height: var(--space-6);
+    --tab-padding-x: var(--space-1);
+    --tab-inner-padding-x: var(--space-1);
+    --tab-inner-padding-y: calc(var(--space-1) * 0.5);
+    --tab-inner-border-radius: var(--radius-1);
+  }
+  // The title's buttons wrap under the name once it and its badges don't
+  // fit beside them, which stacks the bar.
+  .details-title-row {
+    flex-wrap: wrap;
+    > .details-title {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    > :not(.details-title) {
+      margin-left: auto;
+    }
+  }
+  // Once the buttons don't fit beside the name (useStackedTitleBar), they
+  // take the full width under it; the menu stays at the top right.
+  .details-title-bar[data-stacked] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2) !important;
+    > .details-title-row {
+      display: contents;
+    }
+    .details-title {
+      grid-area: 1 / 1;
+    }
+    .details-title-row > :not(.details-title) {
+      grid-area: 2 / 1 / 3 / -1;
+      margin-left: 0;
+    }
+    // Hangs from the title's row without heightening it, so what's under the
+    // name sits close.
+    > .details-title-menu {
+      grid-area: 1 / 2;
+      align-items: flex-start !important;
+      height: 0 !important;
+    }
+  }
+  // Badges can render nothing; then their line takes no room, nor does the
+  // row under the name if nothing else is on it.
+  .details-badge-line:not(:has(.details-badges *)):not(:has(.details-aside)),
+  .details-title-side:not(:has(.details-badges *)):not(
+      :has(.details-title-buttons)
+    ):not(:has(.details-aside)) {
+    display: none !important;
+  }
+  // On a phone, buttons span their row, sharing it evenly; links, text-only
+  // ghost buttons and a split button's menu or icon segment keep their size.
+  // Each wrapper on the way to a button grows too. Wider, they keep their
+  // size, the title's beside the name.
+  @media (max-width: 479px) {
+    .details-title-buttons {
+      flex: 1 1 100%;
+      margin-right: 0 !important;
+      border-right: 0 !important;
+    }
+    .phone-full-width-buttons {
+      :has(.rt-BaseButton:not(.rt-variant-ghost)) {
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        margin-left: 0;
+      }
+      .rt-BaseButton:not(.rt-variant-ghost) {
+        flex: 1 1 0;
+      }
+      .rt-SplitButton > .rt-SplitButtonMiddle,
+      .rt-SplitButton > .rt-SplitButtonRight {
+        flex: 0 0 auto;
+        .rt-BaseButton {
+          flex: 0 0 auto;
+          min-width: 44px;
+        }
+      }
+    }
+  }
+  // The buttons at either end put their icons on the content's edges, as the
+  // menu button does, their boxes reaching past them.
+  .details-page-menu,
+  .header-tabs-toggle {
+    margin-right: calc(-1 * var(--space-2)) !important;
+  }
+  .header-tabs-toggle-left {
+    margin-left: calc(-1 * var(--space-2)) !important;
+  }
+  // A hair wider than the row, so it never shares the tabs' line (they grow
+  // from zero, so they'd get none), then shrunk to fit its own.
+  .details-tabs .header-tabs-picker {
+    order: 1;
+    flex: 1 1 calc(100% + 1px);
+    margin: var(--space-2) 0 !important;
+    > * {
+      width: 100% !important;
+    }
   }
 }
 .analysis-settings-bar {
@@ -1144,6 +1281,11 @@ main.main {
       transition: all 0.3s cubic-bezier(0.685, 0.0473, 0.346, 1);
     }
     opacity: 0;
+
+    // Touch screens have no hover, so it would never show.
+    @media (hover: none) {
+      opacity: 1;
+    }
   }
   &:hover {
     .show-target {
@@ -1232,20 +1374,6 @@ main.main {
     td,
     th {
       vertical-align: top;
-    }
-  }
-
-  .dark-theme &.decision-criteria-table {
-    tbody {
-      tr {
-        background-color: #1b2339;
-        td {
-          color: var(--text-color-main);
-        }
-      }
-    }
-    .hover-highlight:hover {
-      background-color: rgba(124, 69, 234, 0.06);
     }
   }
 }
@@ -2242,7 +2370,8 @@ main.main {
   }
 }
 
-@media (min-width: 992px) {
+// Only where something can hover; touch screens would never show them.
+@media (min-width: 992px) and (hover: hover) {
   .tr-hover {
     visibility: hidden;
   }
@@ -3013,49 +3142,6 @@ html {
   }
   .action-link {
     font-weight: 700;
-  }
-}
-
-.new-share {
-  .scrolly {
-    max-height: 40vh;
-    overflow-y: auto;
-  }
-  .selected-area {
-    background-color: rgba(27, 103, 235, 0.036);
-  }
-  .shared-exp-div {
-    border: 1px solid var(--border-color-300);
-    background-color: var(--surface-background-color);
-
-    &:hover {
-      .delete-exp {
-        visibility: visible;
-      }
-    }
-  }
-  .drag-handle {
-    color: rgb(194, 194, 194);
-    svg path {
-      stroke: #bbb;
-    }
-  }
-  .checkmark {
-    color: #fff;
-    visibility: hidden;
-  }
-  .delete-exp {
-    visibility: hidden;
-  }
-  tr {
-    transition: all 0.5s cubic-bezier(0.685, 0.0473, 0.346, 1);
-  }
-  .selected {
-    background-color: rgba(30, 181, 98, 0.139);
-    .checkmark {
-      color: rgb(30, 181, 98);
-      visibility: visible;
-    }
   }
 }
 
@@ -3861,6 +3947,11 @@ input:disabled {
 }
 
 // Ace Editor theme overrides
+// Ace's "…" edit menu for touch screens, over the code beside the cursor.
+// Important over the display Ace sets inline.
+.ace_mobile-menu {
+  display: none !important;
+}
 .ace_editor.ace_autocomplete {
   width: 500px !important;
   background-color: var(--color-surface-solid) !important;
@@ -4184,4 +4275,10 @@ input:disabled {
 ::view-transition-new(dashboard-composer) {
   animation-duration: 450ms;
   animation-timing-function: ease-in-out;
+}
+
+// A drag handle (dnd-kit's sortable attributes) keeps the touch for its drag;
+// otherwise a phone scrolls the page instead and cancels the drag.
+[aria-roledescription="sortable"] {
+  touch-action: none;
 }

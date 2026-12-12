@@ -9,7 +9,11 @@ const EmptyState: FC<{
   image?: string;
 }> = ({ title, description, leftButton, rightButton, image }) => {
   return (
-    <Box p="60px" pb="70px" className={`box text-center`}>
+    <Box
+      p={{ initial: "5", sm: "60px" }}
+      pb={{ initial: "6", sm: "70px" }}
+      className={`box text-center`}
+    >
       <Flex direction="column" align="center" gap="8px">
         <Text
           size="6"
@@ -22,8 +26,15 @@ const EmptyState: FC<{
         </Text>
 
         {(leftButton || rightButton) && (
-          <Flex justify="center" gap="5" pt="4">
-            {leftButton} {rightButton}
+          <Flex
+            justify="center"
+            align="center"
+            wrap="wrap"
+            gap={{ initial: "3", sm: "5" }}
+            pt="4"
+          >
+            {leftButton}
+            {rightButton}
           </Flex>
         )}
 

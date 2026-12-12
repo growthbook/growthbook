@@ -88,3 +88,12 @@ $row-height: 28px;
   opacity: 1;
   pointer-events: auto;
 }
+
+// Touch screens have no hover, so they would never show.
+@media (hover: none) {
+  .actions {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

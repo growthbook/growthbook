@@ -494,7 +494,7 @@ const FeatureSearchFilters: FC<
       {/* Environment filter: per-env row with on/off toggles */}
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "environment",
+          heading: "Environment",
           open: dropdownFilterOpen === "on",
         })}
         variant="soft"
@@ -563,7 +563,7 @@ const FeatureSearchFilters: FC<
       {/* Contains: rule content searches */}
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "contains",
+          heading: "Contains",
           open: dropdownFilterOpen === "contains",
         })}
         open={dropdownFilterOpen === "contains"}
@@ -705,7 +705,7 @@ const FeatureSearchFilters: FC<
 
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "health",
+          heading: "Health",
           open: dropdownFilterOpen === "health",
         })}
         open={dropdownFilterOpen === "health"}
@@ -771,7 +771,7 @@ const FeatureSearchFilters: FC<
       {/* More: status/staleness filters */}
       <DropdownMenu
         trigger={FilterHeading({
-          heading: "more",
+          heading: "More",
           open: dropdownFilterOpen === "more",
         })}
         open={dropdownFilterOpen === "more"}

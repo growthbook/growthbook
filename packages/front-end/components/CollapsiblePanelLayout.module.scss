@@ -5,3 +5,18 @@
   bottom: 0;
   z-index: 1003;
 }
+
+// Behind a narrow window's sheet, as a modal's.
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1049;
+  background: var(--color-overlay);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--agent-dock-duration) var(--agent-dock-easing);
+
+  &[data-shown] {
+    opacity: 1;
+  }
+}

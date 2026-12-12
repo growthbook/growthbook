@@ -1,24 +1,36 @@
 import { ComponentProps, ReactNode } from "react";
+import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
+import useStackedTitleBar from "@/hooks/useStackedTitleBar";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
 import { Tabs, TabsList } from "@/ui/Tabs";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import {
+  DETAILS_TOGGLE_OVERHANG_PX,
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
+import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
-import EditableTitle from "@/components/Layout/EditableTitle";
+import EditableTitle, { TitleBadges } from "@/components/Layout/EditableTitle";
+import { SMALL_PHONE_QUERY } from "@/components/Layout/constants";
 
 // The header and tab row of a page built on the details panel.
 
-// From the details panel's default edge to where the cards' content ends: the
-// page padding at desktop widths, a card's padding and border (57px).
-export const REVISION_SELECTOR_WIDTH_PX = PANEL_WIDTH_PX - 57;
+// The details toggle's room at the row's end: its gap, and the part of its
+// 34px box short of the overhang.
+const DETAILS_TOGGLE_ROOM = `(var(--space-2) + ${34 - DETAILS_TOGGLE_OVERHANG_PX}px)`;
+
+// The revision picker starts at the details panel's default edge.
+function revisionPickerWidth(detailsToggle: boolean) {
+  const toggle = detailsToggle ? ` - ${DETAILS_TOGGLE_ROOM}` : "";
+  return `max(240px, calc(${PANEL_WIDTH_PX}px - var(--page-padding)${toggle}))`;
+}
 
 // White over the page's violet, which only the content column below shows,
 // from the side nav to the window, its content on the page's edges.
@@ -33,6 +45,8 @@ export function DetailsPageTitleBar({
   onRenamingChange,
   badges,
   actions,
+  aside,
+  menu,
   children,
 }: {
   title: ReactNode;
@@ -48,12 +62,23 @@ export function DetailsPageTitleBar({
   stagesRename?: boolean;
   nameChanged?: boolean;
   onRenamingChange?: (renaming: boolean) => void;
-  // Beside the title.
+  // Beside the title; on a phone, on a line of their own above the actions.
   badges?: ReactNode;
+  // The page's buttons, e.g. New draft: after the title, or under it when
+  // they don't fit side by side or on a phone.
   actions?: ReactNode;
+  // Before the actions, or short of room, on a row of its own above them
+  // and the menu, e.g. the experiment page's dates.
+  aside?: ReactNode;
+  // After the actions, or at the top right once they wrap under the title.
+  menu?: ReactNode;
   // Under the title row, e.g. an archived notice.
   children?: ReactNode;
 }) {
+  const titleBarRef = useStackedTitleBar();
+  // A phone's own layout; wider, even narrow, the title lays out as on desktop.
+  const phone = useMediaQuery(SMALL_PHONE_QUERY);
+  const lineBadges = phone && badges ? badges : null;
   return (
     <PageBleed
       // Its background, which the app header over it takes too (global.scss).
@@ -66,54 +91,137 @@ export function DetailsPageTitleBar({
         paddingBottom: "var(--space-2)",
       }}
     >
-      <Flex direction="row" align="start" justify="between" gap="5">
-        {/* Raised so the name's x-height centres on the buttons' text. */}
+      <Flex
+        align="start"
+        gap="4"
+        mt={{ initial: "-2", sm: "0" }}
+        className="details-title-bar"
+        ref={titleBarRef}
+      >
+        {/* Narrow, the actions take a row of their own: the title sits
+            nearer the header, and further from them. */}
         <Flex
-          align="center"
-          gap="3"
-          mt="-3px"
+          direction="row"
+          align="start"
+          justify="between"
+          gapX="5"
+          gapY={{ initial: "3", sm: "2" }}
           flexGrow="1"
           minWidth="0"
-          className={onRename ? revealsQuickEdit : undefined}
+          className="details-title-row"
         >
-          <EditableTitle
-            key={renameTarget}
-            title={title}
-            name={name}
-            onRename={onRename}
-            renameBlockedReason={renameBlockedReason}
-            stagesRename={stagesRename}
-            changed={nameChanged}
-            onRenamingChange={onRenamingChange}
-          />
-          {badges}
+          {/* Raised so the name's x-height centres on the buttons' text. */}
+          <Flex
+            align="center"
+            mt="-3px"
+            flexGrow={aside ? "0" : "1"}
+            minWidth="0"
+            className={clsx("details-title", onRename && revealsQuickEdit)}
+          >
+            <EditableTitle
+              key={renameTarget}
+              title={title}
+              name={name}
+              onRename={onRename}
+              renameBlockedReason={renameBlockedReason}
+              stagesRename={stagesRename}
+              changed={nameChanged}
+              onRenamingChange={onRenamingChange}
+            >
+              {badges && !phone ? <TitleBadges>{badges}</TitleBadges> : null}
+            </EditableTitle>
+          </Flex>
+          {actions || aside || lineBadges ? (
+            <Flex
+              direction="row-reverse"
+              wrap="wrap-reverse"
+              align="center"
+              gapX="4"
+              gapY={lineBadges ? "3" : "2"}
+              className="details-title-side"
+              minHeight={lineBadges ? undefined : "var(--space-6)"}
+              {...(lineBadges || (phone && actions)
+                ? // Always under the title on a phone, the badges' line above
+                  // the buttons, which span it.
+                  { flexBasis: "100%", minWidth: "0" }
+                : aside
+                  ? // Takes what the title leaves; narrow, as much as it'd like,
+                    // so it takes a row of its own rather than wrap beside it.
+                    {
+                      flexGrow: "1",
+                      flexBasis: { initial: "auto", sm: "0" },
+                      minWidth: "0",
+                    }
+                  : { flexShrink: "0" })}
+            >
+              {actions ? (
+                // Ends over the revision picker: into the menu button's gap,
+                // then back by a border as wide as a card's, which zoom rounds
+                // the same way.
+                <Flex
+                  align="center"
+                  className="details-title-buttons phone-full-width-buttons"
+                  style={{
+                    marginRight: -9,
+                    borderRight: "1px solid transparent",
+                  }}
+                >
+                  {actions}
+                </Flex>
+              ) : null}
+              {lineBadges ? (
+                // Close under the title; any aside at its other end.
+                <Flex
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                  gapX="3"
+                  gapY="2"
+                  flexBasis="100%"
+                  minWidth="0"
+                  mt="-1"
+                  className="details-badge-line"
+                >
+                  <Flex
+                    align="center"
+                    gap="2"
+                    wrap="wrap"
+                    className="details-badges"
+                  >
+                    {lineBadges}
+                  </Flex>
+                  {aside ? (
+                    <Flex
+                      align="center"
+                      minWidth="0"
+                      ml="auto"
+                      className="details-aside"
+                    >
+                      {aside}
+                    </Flex>
+                  ) : null}
+                </Flex>
+              ) : aside ? (
+                <Flex align="center" minWidth="0" className="details-aside">
+                  {aside}
+                </Flex>
+              ) : null}
+            </Flex>
+          ) : null}
         </Flex>
-        <Box flexShrink="0">{actions}</Box>
+        {menu ? (
+          <Flex
+            align="center"
+            height="var(--space-6)"
+            flexShrink="0"
+            className="details-title-menu"
+          >
+            {menu}
+          </Flex>
+        ) : null}
       </Flex>
       {children}
     </PageBleed>
-  );
-}
-
-// The title row's buttons: a new-draft button, then the page's menu.
-export function DetailsPageActions({
-  newDraft,
-  menu,
-}: {
-  newDraft?: ReactNode;
-  menu?: ReactNode;
-}) {
-  return (
-    <Flex align="center" gap="4" height="var(--space-6)">
-      {newDraft ? (
-        // Ends over the revision picker: into the menu button's gap, then
-        // back by a border as wide as a card's, which zoom rounds the same way.
-        <Box style={{ marginRight: -9, borderRight: "1px solid transparent" }}>
-          {newDraft}
-        </Box>
-      ) : null}
-      {menu}
-    </Flex>
   );
 }
 
@@ -137,9 +245,10 @@ export function DetailsPageMenu({
           label="More actions"
           size="lg"
           disabled={disabled}
+          className="details-page-menu"
           // Above the details toggle, past the row's end. Inline, not
           // margin props: a ghost button adds its own offset to those.
-          style={{ marginLeft: 0, marginRight: -16 }}
+          style={{ marginLeft: 0, marginRight: -DETAILS_TOGGLE_OVERHANG_PX }}
         />
       }
       open={open && !disabled}
@@ -232,44 +341,55 @@ export function DetailsPageTabs({
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
+  const tabsRowRef = useTabsRow<HTMLDivElement>();
+  const showsToggle = setDetailsOpen !== null;
   return (
-    <PageBleed className="details-tabs d-print-none">
-      <Box position="relative">
-        <Flex align="center" className="header-tabs">
-          {leftPanel ? <DetailsPanelToggle side="left" {...leftPanel} /> : null}
-          <Tabs
-            value={value}
-            onValueChange={onValueChange}
-            style={{ flex: 1, minWidth: 0 }}
-          >
-            <TabsList size="lg" style={{ width: "100%" }}>
-              {triggers}
-            </TabsList>
-          </Tabs>
-          {/* Beside the tab list, not in it: the list folds tabs that
-              don't fit into its More menu. Ends where the cards' content
-              does below: into the toggle's margin, then back by a border
-              as wide as a card's, which zoom rounds the same way. */}
-          {revisionPicker ? (
-            <Box
-              flexShrink="0"
-              ml="4"
-              mr="-3"
-              style={{ borderRight: "1px solid transparent" }}
+    <>
+      <PageBleed className="details-tabs d-print-none">
+        <Box position="relative">
+          <Flex align="center" className="header-tabs" ref={tabsRowRef}>
+            {leftPanel ? (
+              <DetailsPanelToggle
+                side="left"
+                className="header-tabs-toggle-left"
+                {...leftPanel}
+              />
+            ) : null}
+            <Tabs
+              value={value}
+              onValueChange={onValueChange}
+              style={{ flex: 1, minWidth: 0 }}
             >
-              {revisionPicker}
-            </Box>
-          ) : null}
-          {setDetailsOpen ? (
-            <DetailsPanelToggle
-              open={detailsOpen}
-              setOpen={setDetailsOpen}
-              name={panelName}
-            />
-          ) : null}
-        </Flex>
-      </Box>
-      {statusBar}
-    </PageBleed>
+              <TabsList size="lg" style={{ width: "100%" }}>
+                {triggers}
+              </TabsList>
+            </Tabs>
+            {/* Beside the tab list, not in it: the list folds tabs that
+                don't fit into its More menu. */}
+            {revisionPicker ? (
+              <Box
+                flexShrink="0"
+                ml="4"
+                className="header-tabs-picker"
+                style={{ width: revisionPickerWidth(showsToggle) }}
+              >
+                {revisionPicker}
+              </Box>
+            ) : null}
+            {showsToggle ? (
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                name={panelName}
+                className="header-tabs-toggle"
+              />
+            ) : null}
+          </Flex>
+        </Box>
+      </PageBleed>
+      {statusBar ? (
+        <div className="details-status-bar d-print-none">{statusBar}</div>
+      ) : null}
+    </>
   );
 }

@@ -43,7 +43,7 @@ import { useAuth } from "@/services/auth";
 import SavedGroupForm from "@/components/SavedGroups/SavedGroupForm";
 import SavedGroupArchiveModal from "@/components/SavedGroups/SavedGroupArchiveModal";
 import SavedGroupDeleteModal from "@/components/SavedGroups/SavedGroupDeleteModal";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { IdListItemInput } from "@/components/SavedGroups/IdListItemInput";
 import LargeSavedGroupPerformanceWarning, {
@@ -114,15 +114,15 @@ import SavedGroupDraftSelectorForChanges, {
 import SavedGroupDetailsPanel from "@/components/SavedGroups/SavedGroupDetailsPanel";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import {
-  DetailsPageActions,
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
+import { PHONE_QUERY } from "@/components/Layout/constants";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { draftModeCta } from "@/components/DraftSelector";
 
 const NUM_PER_PAGE = 10;
@@ -431,6 +431,7 @@ export default function EditSavedGroupPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const phone = useMediaQuery(PHONE_QUERY);
 
   const attr = (attributeSchema || []).find(
     (attr) => attr.property === savedGroup?.attributeKey,
@@ -744,15 +745,15 @@ export default function EditSavedGroupPage() {
         />
       )}
       {deleteItemsModal && (
-        <Modal
+        <ModalStandard
           trackingEventModalType="delete-saved-group-items"
           close={() => setDeleteItemsModal(false)}
           open={deleteItemsModal}
           header={`Remove ${selected.size} Item${selected.size !== 1 ? "s" : ""}`}
           cta={removeCta.label}
-          submitColor={removeCta.bypass ? "danger" : "primary"}
+          ctaColor={removeCta.bypass ? "red" : "violet"}
           ctaEnabled={!deleteConflict.hasConflict}
-          disabledMessage={
+          ctaDisabledReason={
             deleteConflict.hasConflict
               ? "Reload to remove items from the current list."
               : undefined
@@ -854,10 +855,10 @@ export default function EditSavedGroupPage() {
               }
             />
           )}
-        </Modal>
+        </ModalStandard>
       )}
       {addItems && (
-        <Modal
+        <ModalStandard
           trackingEventModalType={`edit-saved-group-${importOperation}-items`}
           close={() => {
             setAddItems(false);
@@ -871,7 +872,7 @@ export default function EditSavedGroupPage() {
               : "Overwrite List Contents"
           }
           cta={addCta.label}
-          submitColor={addCta.bypass ? "danger" : "primary"}
+          ctaColor={addCta.bypass ? "red" : "violet"}
           ctaEnabled={
             itemsToAdd.length > 0 &&
             (!listAboveSizeLimit || adminBypassSizeLimit) &&
@@ -967,7 +968,7 @@ export default function EditSavedGroupPage() {
             />
             <ConflictCallout field="values" />
           </ConflictProvider>
-        </Modal>
+        </ModalStandard>
       )}
       {savedGroupForm && (
         <SavedGroupForm
@@ -1180,13 +1181,9 @@ export default function EditSavedGroupPage() {
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }
-        actions={
-          <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
-            menu={menu}
-          />
-        }
+        // A draft's way to review is on the status bar under the tabs.
+        actions={isDraft ? null : newDraft}
+        menu={menu}
       >
         <ArchiveStateCallout
           noun="Saved Group"
@@ -1217,7 +1214,6 @@ export default function EditSavedGroupPage() {
                 onSelectRevision={selectFlow}
                 requiresApproval={approvalRequired}
                 context="header"
-                width={REVISION_SELECTOR_WIDTH_PX}
                 disabled={renaming}
               />
             </div>
@@ -1518,7 +1514,7 @@ export default function EditSavedGroupPage() {
                       <>
                         <TabCount count={displayedValues.length} />
                         {canEditView && selected.size > 0 ? (
-                          <Flex align="center" gap="4" ml="2">
+                          <Flex align="center" gap="4">
                             <Text color="text-mid">
                               {selected.size} selected
                             </Text>
@@ -1567,7 +1563,7 @@ export default function EditSavedGroupPage() {
                               disabled={!!editLockReason}
                               onClick={() => openItemsModal("replace")}
                             >
-                              Overwrite list
+                              {phone ? "Overwrite" : "Overwrite list"}
                             </Button>
                             <Button
                               variant="outline"
@@ -1575,7 +1571,7 @@ export default function EditSavedGroupPage() {
                               icon={<PiPlus />}
                               onClick={() => openItemsModal("append")}
                             >
-                              Add items
+                              {phone ? "Add" : "Add items"}
                             </Button>
                           </Flex>
                         </Tooltip>
@@ -1623,7 +1619,10 @@ export default function EditSavedGroupPage() {
                           <TableColumnHeader>
                             <Flex justify="between" align="center" gap="3">
                               <span>{savedGroup.attributeKey}</span>
-                              <Box style={{ width: 240 }}>
+                              <Box
+                                flexGrow="1"
+                                style={{ maxWidth: 240, minWidth: 100 }}
+                              >
                                 <Field
                                   size="sm"
                                   placeholder="Search..."

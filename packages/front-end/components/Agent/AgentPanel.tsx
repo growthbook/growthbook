@@ -158,7 +158,7 @@ function AgentIntro({
  */
 export default function AgentPanel({
   open,
-  expanded = false,
+  expanded: expandedWhenDocked = false,
   onClose,
   onToggleExpanded,
 }: AgentPanelProps) {
@@ -168,6 +168,8 @@ export default function AgentPanel({
 
   const { docked, presence } = useAgentPanel();
   const overlay = !docked;
+  // Over the page it already fills the window, with nothing to expand into.
+  const expanded = expandedWhenDocked && docked;
   // Kept mounted while it slides out ("closing").
   const rendered = presence === "open" || presence === "closing";
   const { open: drawerOpen } = useSidebarOpen();
@@ -612,7 +614,7 @@ export default function AgentPanel({
           />
         </Flex>
         <Flex align="center" gap="3" flexShrink="0">
-          {onToggleExpanded && (
+          {onToggleExpanded && docked && (
             <Tooltip
               content={expanded ? "Collapse" : "Expand"}
               side="bottom"

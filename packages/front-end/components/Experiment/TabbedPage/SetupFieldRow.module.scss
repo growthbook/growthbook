@@ -1,0 +1,26 @@
+// A layout whose rows stack their labels together: on any narrow window
+// (NARROW_LAYOUT_BREAKPOINT_PX, where side panels float), so floating one
+// doesn't flip them back, and wherever its content is narrower than
+// SETUP_ROWS_STACK_BELOW_PX. Neither query reads a variable, so the numbers
+// are repeated here.
+.stacksRows {
+  container: setup-rows / inline-size;
+}
+
+// A card that sizes its own rows (data-own-rows) keeps them as they fit.
+@mixin stacked {
+  .label:not(:global([data-own-rows]) *) {
+    width: 100% !important;
+    padding-top: 0 !important;
+  }
+}
+
+@container setup-rows (max-width: 659px) {
+  @include stacked;
+}
+
+@media (max-width: 1180px) {
+  .stacksRows {
+    @include stacked;
+  }
+}

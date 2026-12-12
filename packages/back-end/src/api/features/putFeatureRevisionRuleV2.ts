@@ -35,6 +35,7 @@ import {
   discardIfJustCreated,
   isDraftStatus,
   normalizeInlineRampSchedule,
+  assertInlineTemplateAcknowledged,
   buildScheduleRampAction,
   validateRuleAttributes,
   assertValidRevisionRulePrerequisites,
@@ -73,6 +74,12 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
   const { schedule } = req.body;
   const inlineRampSchedule = req.body.rampSchedule;
   const patch = req.body.rule as RulePatchInputV2;
+  const { allEnvironments, environments, ...basePatch } = patch;
+  const patchRule = (rule: FeatureRule) =>
+    withPatchedScope(applyPatch(rule, basePatch as RulePatchInput), {
+      allEnvironments,
+      environments,
+    });
 
   if (inlineRampSchedule && (schedule?.startDate || schedule?.endDate)) {
     throw new BadRequestError(
@@ -102,6 +109,22 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
       req.context,
       [withPatchedScope(stagedRule, patch)],
       [stagedRule],
+    );
+  }
+  if (stagedRule && inlineRampSchedule?.templateId) {
+    const liveSchedules =
+      await req.context.models.rampSchedules.findByTargetRule(
+        req.params.ruleId,
+        undefined,
+      );
+    await assertInlineTemplateAcknowledged(
+      req.context,
+      inlineRampSchedule,
+      feature,
+      {
+        rule: patchRule(stagedRule),
+        updatesLiveSchedule: liveSchedules.length > 0,
+      },
     );
   }
   await holdRoute(req.context, putFeatureRevisionRuleV2Validator, req);
@@ -211,11 +234,7 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
     }
 
     // Apply patch including v2 scope fields.
-    const { allEnvironments, environments, ...basePatch } = patch;
-    const updatedRule = withPatchedScope(
-      applyPatch(oldRule, basePatch as RulePatchInput),
-      { allEnvironments, environments },
-    );
+    const updatedRule = patchRule(oldRule);
 
     // Recompose config-backing into the stored value(s). For force/rollout an
     // omitted `config`/`value` is preserved from the existing rule; `config:
@@ -357,6 +376,8 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
         feature,
         {
           previousMonitoringConfig: liveSchedulesForRule[0]?.monitoringConfig,
+          rule: updatedRule,
+          updatesLiveSchedule: liveSchedulesForRule.length > 0,
         },
       );
       updatedRule.scheduleRules = [];

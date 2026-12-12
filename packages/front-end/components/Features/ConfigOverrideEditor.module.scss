@@ -1,0 +1,23 @@
+.table {
+  container: override-table / inline-size;
+}
+
+// Narrow, as in a phone's sheet, a value drops under its key, type and action.
+@container override-table (max-width: 600px) {
+  // Doubled to outrank Radix's column props.
+  .grid.grid {
+    grid-template-columns: minmax(0, 1fr) 110px 120px;
+    column-gap: var(--space-3);
+  }
+
+  .value {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  // The value has its own row, so it needs no label or marker.
+  .valueLabel,
+  .value:has(> .stackedMarker) {
+    display: none;
+  }
+}

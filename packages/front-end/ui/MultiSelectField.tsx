@@ -34,6 +34,7 @@ import { isDefined } from "shared/util";
 import clsx from "clsx";
 import { PiCaretDown, PiX } from "react-icons/pi";
 import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
+import WindowBoundMenu from "@/components/Forms/WindowBoundMenu";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { CopyFieldIndicator } from "@/ui/FieldIndicator";
 import Tooltip from "@/ui/Tooltip";
@@ -613,12 +614,12 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                       Input,
                       ClearIndicator: CustomClearIndicator,
                       GroupHeading,
+                      Menu: creatable && noMenu ? () => null : WindowBoundMenu,
                       ...(showCopyButton || extraIndicator
                         ? { IndicatorsContainer: IndicatorsContainerWithExtras }
                         : {}),
                       ...(creatable && noMenu
                         ? {
-                            Menu: () => null,
                             DropdownIndicator: () => null,
                             IndicatorSeparator: () => null,
                           }

@@ -8,3 +8,47 @@
     color: var(--color-text-low);
   }
 }
+
+// A ramp's steps, as wide as what holds them.
+.steps {
+  container: ramp-steps / inline-size;
+}
+
+// Narrow, as in a phone's sheet, a step's action drops to its own line under
+// its rollout %, and its buttons stay at the end of the first. !important
+// over the column widths set inline.
+@container ramp-steps (max-width: 600px) {
+  .actionHeader {
+    display: none;
+  }
+
+  .stepRow {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .stepButtons {
+    margin-left: auto;
+  }
+
+  .stepAction {
+    order: 1;
+    flex: 1 1 100% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    flex-wrap: wrap;
+    // Past the step number's column and its gap.
+    padding: 0 var(--space-3) 0 calc(30px + var(--space-4));
+  }
+
+  // In line with the action above.
+  .conditions {
+    padding-left: calc(30px + var(--space-4)) !important;
+  }
+
+  .triggerSelect {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 120px;
+  }
+}

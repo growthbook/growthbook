@@ -1,8 +1,7 @@
 import { FC, useState } from "react";
 import { useRouter } from "next/router";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { PiCaretDownFill } from "react-icons/pi";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   MemberRoleWithProjects,
   ProjectMemberRole,
@@ -45,6 +44,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 
 // Narrower, the Members header breaks mid-word, so the table scrolls sideways.
@@ -348,7 +348,7 @@ const ProjectTeams: FC<{ project: string }> = ({ project }) => {
               permissionsUtil.canManageTeamMembership(team);
 
             return (
-              <TableRow key={team.id}>
+              <TableRow key={team.id} align="start">
                 <TableCell>
                   {canManageTeam || canManageMembers ? (
                     <Link href={`/settings/team/${team.id}`}>{team.name}</Link>
@@ -396,16 +396,7 @@ const ProjectTeams: FC<{ project: string }> = ({ project }) => {
                   {canEditRule && (
                     <DropdownMenu
                       trigger={
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          radius="full"
-                          size="2"
-                          highContrast
-                          aria-label="Team actions"
-                        >
-                          <BsThreeDotsVertical size={18} />
-                        </IconButton>
+                        <RowMenuTrigger label={`Actions for ${team.name}`} />
                       }
                       menuPlacement="end"
                       variant="soft"

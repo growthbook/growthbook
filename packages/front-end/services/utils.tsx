@@ -127,18 +127,24 @@ export function phaseSummary(
     return null;
   }
   return (
+    // Each half stays whole, so a narrow cell breaks between them.
     <>
-      <span className="percent-traffic">
-        {coveragePercentFormatter.format(phase.coverage)}
-      </span>{" "}
-      traffic
+      <span style={{ whiteSpace: "nowrap" }}>
+        <span className="percent-traffic">
+          {coveragePercentFormatter.format(phase.coverage)}
+        </span>{" "}
+        traffic
+        {!skipWeights && ","}
+      </span>
       {!skipWeights && (
         <>
-          ,{" "}
-          <span className="split">
-            {formatTrafficSplit(phase.variationWeights || [])}
-          </span>{" "}
-          split
+          {" "}
+          <span style={{ whiteSpace: "nowrap" }}>
+            <span className="split">
+              {formatTrafficSplit(phase.variationWeights || [])}
+            </span>{" "}
+            split
+          </span>
         </>
       )}
     </>

@@ -34,13 +34,17 @@ const SQL_QUERY_HEADER_PX = 52;
 const SQL_EDITOR_LINE_HEIGHT_PX = 18;
 const SQL_EDITOR_PADDING_PX = 20;
 
-function getSqlQueryPanelPercent(sql: string, groupHeightPx: number): number {
+function getSqlQueryPanelPercent(
+  sql: string,
+  groupHeightPx: number,
+  // What sits above the editor: taller once the header wraps or the AI prompt
+  // is open.
+  headerPx = SQL_QUERY_HEADER_PX,
+): number {
   if (groupHeightPx <= 0) return SQL_QUERY_PANEL_MAX_PERCENT;
   const lineCount = Math.max(sql.split("\n").length, 1);
   const contentHeightPx =
-    SQL_QUERY_HEADER_PX +
-    lineCount * SQL_EDITOR_LINE_HEIGHT_PX +
-    SQL_EDITOR_PADDING_PX;
+    headerPx + lineCount * SQL_EDITOR_LINE_HEIGHT_PX + SQL_EDITOR_PADDING_PX;
   const percent = (contentHeightPx / groupHeightPx) * 100;
   return Math.min(
     SQL_QUERY_PANEL_MAX_PERCENT,
@@ -358,9 +362,19 @@ export default function ExplorerMainSection() {
       requestAnimationFrame(() => {
         const groupHeight =
           sqlPanelGroupRef.current?.getBoundingClientRect().height ?? 0;
+        const panel = sqlPanelGroupRef.current?.querySelector(
+          "[data-sql-query-panel]",
+        );
+        const editor = panel?.querySelector(".ace_editor");
+        const headerPx =
+          panel && editor
+            ? panel.getBoundingClientRect().height -
+              editor.getBoundingClientRect().height
+            : undefined;
         const percent = getSqlQueryPanelPercent(
           localSqlRef.current,
           groupHeight,
+          headerPx,
         );
         sqlQueryPanelRef.current?.resize(percent);
       });

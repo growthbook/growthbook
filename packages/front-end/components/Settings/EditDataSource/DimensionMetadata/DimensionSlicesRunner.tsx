@@ -1,9 +1,9 @@
-import React, { FC, Fragment, useState } from "react";
-import { ago } from "shared/dates";
+import React, { FC, useState } from "react";
+import { abbreviateAgo, datetime } from "shared/dates";
 import { DimensionSlicesInterface } from "shared/types/dimension";
 import { BsGear } from "react-icons/bs";
 import { useForm } from "react-hook-form";
-import { Box, Flex, Text } from "@radix-ui/themes";
+import { Box, Card, Flex, Text } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import { QueryStatus } from "shared/types/query";
 import RunQueriesButton, {
@@ -12,11 +12,30 @@ import RunQueriesButton, {
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
 import Field from "@/components/Forms/Field";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import Heading from "@/ui/Heading";
+import { IdentifierCode } from "@/components/Experiment/AssignmentQueryFields";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import SelectField from "@/components/Forms/SelectField";
 import Link from "@/ui/Link";
 import { useAuth } from "@/services/auth";
 import Callout from "@/ui/Callout";
+
+const valueChipStyle = {
+  whiteSpace: "nowrap",
+  border: "1px solid var(--gray-a5)",
+  borderRadius: "var(--radius-2)",
+  padding: "0 6px",
+} as const;
 
 const smallPercentFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",
@@ -159,7 +178,7 @@ export const DimensionSlicesRunner: FC<DimensionSlicesRunnerProps> = ({
 
   return (
     <>
-      <div className="col-12">
+      <Box>
         <Flex direction="row" gap="1" mb="2" justify="end">
           <RefreshData
             dimensionSlices={dimensionSlices}
@@ -179,7 +198,7 @@ export const DimensionSlicesRunner: FC<DimensionSlicesRunnerProps> = ({
           status={status}
           dimensionSlices={dimensionSlices}
         />
-      </div>
+      </Box>
     </>
   );
 };
@@ -196,16 +215,25 @@ const RefreshData = ({
   setError: (error: string) => void;
 }) => {
   return (
-    <Flex direction="column" gap="1">
-      <Flex direction="row" gap="1">
-        {dimensionSlices?.runStarted ? (
-          <Flex mr="2" direction="column" gap="">
-            <Text className="small text-muted">Last updated</Text>
-            <Text className="small text-muted">
-              {ago(dimensionSlices.runStarted)}
-            </Text>
-          </Flex>
-        ) : null}
+    <Flex align="center" justify="end" wrap="wrap-reverse" gapX="3" gapY="1">
+      {dimensionSlices?.runStarted ? (
+        <Tooltip
+          content={`Last update: ${datetime(dimensionSlices.runStarted)}`}
+        >
+          <Text
+            size="1"
+            style={{ color: "var(--color-text-mid)", whiteSpace: "nowrap" }}
+          >
+            Updated {abbreviateAgo(dimensionSlices.runStarted)}
+          </Text>
+        </Tooltip>
+      ) : null}
+      <Flex
+        direction="row"
+        gap="1"
+        flexShrink="0"
+        style={{ whiteSpace: "nowrap" }}
+      >
         <RunQueriesButton
           radixVariant="soft"
           cta={`${dimensionSlices ? "Refresh" : "Query"} Traffic Data`}
@@ -311,164 +339,157 @@ export const DimensionSlicesResults: FC<{
     setCustomDimensionMetadata(newMetadata);
   };
 
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const showPriority = growthbook.isOn("pre-computed-dimensions");
+  const valuesLabel = (
+    <LabelWithHelp
+      label="Values"
+      help="Dimension values are the levels of a dimension used for pre-computed dimension analysis (currently only used on the Experiment Health Tab). Values not in this list are grouped into the '__Other__' bucket."
+    />
+  );
+  const priorityLabel = (
+    <LabelWithHelp
+      label="Priority"
+      help="Higher priority dimensions are used first when choosing which dimensions to pre-compute for fast slicing and dicing."
+    />
+  );
+
+  const rows = customDimensionMetadata.map((metadata) => {
+    const result = dimensionSlices?.results.find(
+      (d) => d.dimension === metadata.dimension,
+    );
+    const totalPercent =
+      result?.dimensionSlices.reduce((sum, d) => sum + d.percent, 0) ?? 0;
+    const traffic = result ? (
+      <Flex wrap="wrap" gap="1">
+        {result.dimensionSlices.map((d) => (
+          <Text key={d.name} style={valueChipStyle}>
+            <IdentifierCode>{d.name}</IdentifierCode>{" "}
+            <Text color="gray">
+              {smallPercentFormatter.format(d.percent / 100)}
+            </Text>
+          </Text>
+        ))}
+        <Text color="gray" style={valueChipStyle}>
+          <IdentifierCode>__Other__</IdentifierCode>{" "}
+          {smallPercentFormatter.format(Math.max(0, 100 - totalPercent) / 100)}
+        </Text>
+      </Flex>
+    ) : (
+      <Text color="gray">
+        {status === "running"
+          ? "Updating data"
+          : status === "succeeded" && dimensionSlices?.results?.length === 0
+            ? "No data found"
+            : "Run dimension slices query to populate"}
+      </Text>
+    );
+    const toggle = () => toggleCustomDimension(metadata.dimension);
+    const values = metadata.customSlicesArray ? (
+      <Flex direction="column" gap="1" align="start" width="100%">
+        <Box width="100%">
+          <MultiSelectField
+            legacyHeight
+            value={metadata.customSlicesArray}
+            onChange={(v) => updateCustomSelectedSlices(metadata.dimension, v)}
+            options={(result?.dimensionSlices.map((d) => d.name) ?? [])
+              .concat(metadata.customSlicesArray)
+              .map((v) => ({ value: v, label: v }))}
+            max={20}
+            placeholder="Select dimension values..."
+            creatable={true}
+            closeMenuOnSelect={false}
+          />
+        </Box>
+        {metadata.customSlicesArray.length === 20 ? (
+          <Text color="gray">20 values max</Text>
+        ) : null}
+        <Link onClick={toggle}>Use traffic values</Link>
+      </Flex>
+    ) : (
+      <Flex direction="column" gap="1" align="start">
+        <Text>Using values found in traffic</Text>
+        <Link onClick={toggle}>Customize values</Link>
+      </Flex>
+    );
+    const priority = showPriority ? (
+      <SelectField
+        size="legacy"
+        value={metadata.priority?.toString() ?? "0"}
+        onChange={(value) =>
+          updatePriority(metadata.dimension, parseInt(value))
+        }
+        options={customDimensionMetadata.map((_, i) => ({
+          value: (i + 1).toString(),
+          label: (i + 1).toString(),
+        }))}
+      />
+    ) : null;
+    return { dimension: metadata.dimension, traffic, values, priority };
+  });
+
+  if (isPhone) {
+    return (
+      <Flex direction="column" gap="3">
+        {rows.map((r) => (
+          <Card key={r.dimension}>
+            <Flex direction="column" gap="3">
+              <Heading as="h4" size="sm" mb="0">
+                {r.dimension}
+              </Heading>
+              <Box>
+                <Text as="div" size="2" weight="medium" mb="1">
+                  Traffic share
+                </Text>
+                {r.traffic}
+              </Box>
+              <Box>
+                <Text as="div" size="2" weight="medium" mb="1">
+                  {valuesLabel}
+                </Text>
+                {r.values}
+              </Box>
+              {r.priority ? (
+                <Box>
+                  <Text as="div" size="2" weight="medium" mb="1">
+                    {priorityLabel}
+                  </Text>
+                  {r.priority}
+                </Box>
+              ) : null}
+            </Flex>
+          </Card>
+        ))}
+      </Flex>
+    );
+  }
+
   return (
-    <>
-      <table className="table appbox gbtable mt-2 mb-0">
-        <thead>
-          <tr>
-            <th>Dimension</th>
-            <th>% of Traffic</th>
-            <th>
-              Dimension Values{" "}
-              <Tooltip
-                body="Dimension values are the levels of a dimension used for pre-computed dimension analysis (currently only used on the Experiment Health Tab). Values not in this list will be grouped into the '__Other__' bucket."
-                tipPosition="top"
-              />
-            </th>
-            {growthbook.isOn("pre-computed-dimensions") ? (
-              <th>
-                Priority{" "}
-                <Tooltip
-                  body="Higher priority dimensions are used first when choosing which dimensions to pre-compute for fast slicing and dicing."
-                  tipPosition="top"
-                />
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {customDimensionMetadata.map((metadata) => {
-            const dimensionValueResult = dimensionSlices?.results.find(
-              (d) => d.dimension === metadata.dimension,
-            );
-            let totalPercent = 0;
-            return (
-              <tr key={metadata.dimension}>
-                <td>{metadata.dimension}</td>
-                <td>
-                  {dimensionValueResult ? (
-                    <>
-                      <div>
-                        {dimensionValueResult.dimensionSlices.map((d, i) => {
-                          totalPercent += d.percent;
-                          return (
-                            <Fragment key={`${metadata.dimension}-${d.name}`}>
-                              {i ? ", " : ""}
-                              <code>{d.name}</code>
-                              <span>{` (${smallPercentFormatter.format(
-                                d.percent / 100.0,
-                              )})`}</span>
-                            </Fragment>
-                          );
-                        })}
-                      </div>
-                      <div>
-                        {" "}
-                        All other values:
-                        <Fragment key={`${metadata.dimension}--other`}>
-                          {" "}
-                          <code key={`${metadata.dimension}-code-_other_`}>
-                            __Other__
-                          </code>
-                        </Fragment>
-                        <span>{` (${smallPercentFormatter.format(
-                          (100.0 - totalPercent) / 100.0,
-                        )})`}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="text-muted">
-                      {status !== "running" &&
-                      (!dimensionSlices || !dimensionValueResult)
-                        ? "Run dimension slices query to populate"
-                        : status === "succeeded" &&
-                            dimensionSlices?.results?.length === 0
-                          ? "No data found"
-                          : status === "running"
-                            ? "Updating data"
-                            : ""}
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <div className="d-flex flex-column">
-                    {metadata?.customSlicesArray ? (
-                      <>
-                        <MultiSelectField
-                          legacyHeight
-                          value={metadata?.customSlicesArray || []}
-                          onChange={(values) =>
-                            updateCustomSelectedSlices(
-                              metadata.dimension,
-                              values,
-                            )
-                          }
-                          options={(
-                            dimensionValueResult?.dimensionSlices.map(
-                              (d) => d.name,
-                            ) ?? []
-                          )
-                            .concat(metadata?.customSlicesArray || [])
-                            .map((v) => ({
-                              value: v,
-                              label: v,
-                            }))}
-                          max={20}
-                          placeholder="Select dimension values..."
-                          creatable={true}
-                          closeMenuOnSelect={false}
-                        />
-                        <Text className="text-muted">
-                          {metadata?.customSlicesArray?.length === 20
-                            ? "20 values max"
-                            : ""}
-                        </Text>
-                        <Link
-                          className="mt-1 small"
-                          onClick={() =>
-                            toggleCustomDimension(metadata.dimension)
-                          }
-                        >
-                          Use traffic values
-                        </Link>
-                      </>
-                    ) : (
-                      <Flex direction="column" gap="1">
-                        <Text>Using values found in traffic</Text>
-                        <Link
-                          className="small"
-                          onClick={() =>
-                            toggleCustomDimension(metadata.dimension)
-                          }
-                        >
-                          Customize values
-                        </Link>
-                      </Flex>
-                    )}
-                  </div>
-                </td>
-                {growthbook.isOn("pre-computed-dimensions") ? (
-                  <td>
-                    <SelectField
-                      size="legacy"
-                      value={metadata.priority?.toString() ?? "0"}
-                      onChange={(value) =>
-                        updatePriority(metadata.dimension, parseInt(value))
-                      }
-                      options={Object.values(customDimensionMetadata).map(
-                        (_, i) => ({
-                          value: (i + 1).toString(),
-                          label: (i + 1).toString(),
-                        }),
-                      )}
-                    />
-                  </td>
-                ) : null}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </>
+    <Table variant="list" stickyHeader={false}>
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader>Dimension</TableColumnHeader>
+          <TableColumnHeader>Traffic share</TableColumnHeader>
+          <TableColumnHeader style={{ width: "40%" }}>
+            {valuesLabel}
+          </TableColumnHeader>
+          {showPriority ? (
+            <TableColumnHeader style={{ width: 100 }}>
+              {priorityLabel}
+            </TableColumnHeader>
+          ) : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.dimension} align="start">
+            <TableCell>{r.dimension}</TableCell>
+            <TableCell>{r.traffic}</TableCell>
+            <TableCell>{r.values}</TableCell>
+            {showPriority ? <TableCell>{r.priority}</TableCell> : null}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 };

@@ -2,18 +2,24 @@ import { ReactNode, useEffect, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PageBleed } from "@/components/Layout/PageFrame";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import Text from "@/ui/Text";
+import { PHONE_QUERY } from "@/components/Layout/constants";
 import styles from "./RevisionStatusBarView.module.scss";
 
 // Room for a normal-sized button with even padding. A message that wraps
 // grows it.
 const REVISION_STATUS_BAR_HEIGHT_PX = 48;
 
-// Its message wraps, so what sticks beneath it reads its real height.
+// Its message wraps, so what sticks beneath it reads its real height; none
+// where it doesn't pin.
 export function useRevisionStatusBarHeight(): [
   (el: HTMLDivElement | null) => void,
   number,
 ] {
+  // On a phone the bar scrolls with the page instead of pinning under the
+  // tabs, as .details-status-bar does in global.scss.
+  const unpinned = useMediaQuery(PHONE_QUERY);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(REVISION_STATUS_BAR_HEIGHT_PX);
   useEffect(() => {
@@ -24,7 +30,7 @@ export function useRevisionStatusBarHeight(): [
     observer.observe(el);
     return () => observer.disconnect();
   }, [el]);
-  return [setEl, height];
+  return [setEl, unpinned ? 0 : height];
 }
 
 /**
@@ -56,44 +62,63 @@ export default function RevisionStatusBarView({
   flush?: boolean;
 }) {
   const tint = draft ? "amber" : "gray";
+  // With nothing to label, the icon leads the message rather than sitting on
+  // a row of its own when the message wraps under it.
+  const bareIcon = !label && !badge;
   return (
     <PageBleed
       className={styles.bar}
       style={{
-        backgroundColor: `var(--${tint}-a3)`,
+        // Opaque, since it pins over the page on its own.
+        background: `linear-gradient(var(--${tint}-a3), var(--${tint}-a3)), var(--color-panel-solid)`,
         // The tab row's underline, above it.
         boxShadow: "inset 0 1px 0 0 var(--gray-a5)",
       }}
     >
       <div
-        className={clsx(styles.row, error && styles.withError)}
+        className={clsx(
+          styles.row,
+          flush && styles.flush,
+          bareIcon && styles.bareIcon,
+          error && styles.withError,
+        )}
         style={{
-          // Inset as the cards' content is below: a card's padding, and a
-          // border as wide as the card's, which zoom rounds the same way.
-          // Its actions end under the revision picker.
-          paddingInline: flush ? 0 : "var(--space-5)",
-          borderInline: flush ? "none" : "1px solid transparent",
           paddingBlock: "var(--space-2)",
           minHeight: REVISION_STATUS_BAR_HEIGHT_PX,
         }}
       >
-        <Flex className={styles.status} align="center" gap="3">
-          <Flex
-            align="center"
-            gap="1"
-            flexShrink="0"
-            style={{ color: `var(--${tint}-11)` }}
-          >
-            {icon}
-            {label ? <Text weight="semibold">{label}</Text> : null}
+        {bareIcon ? null : (
+          <Flex className={styles.status} align="center" gap="3">
+            <Flex
+              align="center"
+              gap="1"
+              flexShrink="0"
+              style={{ color: `var(--${tint}-11)` }}
+            >
+              {icon}
+              {label ? <Text weight="semibold">{label}</Text> : null}
+            </Flex>
+            {badge ? (
+              <Flex flexShrink="0" className={styles.badge}>
+                {badge}
+              </Flex>
+            ) : null}
           </Flex>
-          {badge ? <Flex flexShrink="0">{badge}</Flex> : null}
-        </Flex>
-        <div className={styles.message}>
+        )}
+        <Flex className={styles.message} align="center" gap="3">
+          {bareIcon ? (
+            <Flex flexShrink="0" style={{ color: `var(--${tint}-11)` }}>
+              {icon}
+            </Flex>
+          ) : null}
           <Text color="text-mid">{message}</Text>
-        </div>
+        </Flex>
         {actions ? (
-          <Flex className={styles.actions} align="center" gap="4">
+          <Flex
+            className={clsx(styles.actions, "phone-full-width-buttons")}
+            align="center"
+            gap="4"
+          >
             {actions}
           </Flex>
         ) : null}

@@ -87,7 +87,7 @@ import {
 import RadioGroup from "@/ui/RadioGroup";
 import Callout from "@/ui/Callout";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import {
@@ -808,13 +808,13 @@ export default function EditSingleBlock({
   return (
     <>
       {savedQuery && showDeleteSavedQueryConfirmation && (
-        <Modal
+        <ModalStandard
           trackingEventModalType=""
-          header={"Delete Saved Query?"}
+          header="Delete Saved Query?"
           close={() => setShowDeleteSavedQueryConfirmation(false)}
           open={true}
           cta="Delete"
-          submitColor="danger"
+          ctaColor="red"
           submit={async () => {
             await apiCall(`/saved-queries/${savedQuery.id}`, {
               method: "DELETE",
@@ -824,10 +824,9 @@ export default function EditSingleBlock({
             }
             mutateQueries();
           }}
-          increasedElevation={true}
         >
-          Are you sure? This action cannot be undone.
-        </Modal>
+          <Text as="p">Are you sure? This action cannot be undone.</Text>
+        </ModalStandard>
       )}
       {sqlExplorerModalProps && (
         <SqlExplorerModal

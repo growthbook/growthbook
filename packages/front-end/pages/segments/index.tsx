@@ -1,5 +1,4 @@
 import React, { FC, Fragment, ReactElement, useState } from "react";
-import { FaPencilAlt } from "react-icons/fa";
 import { SegmentInterface } from "shared/types/segment";
 import { IdeaInterface } from "shared/types/idea";
 import { MetricInterface } from "shared/types/metric";
@@ -9,13 +8,17 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import Button from "@/ui/Button";
 import SegmentForm from "@/components/Segments/SegmentForm";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import { useAuth } from "@/services/auth";
 import { hasFileConfig, storeSegmentsInMongo } from "@/services/env";
 import { DocLink } from "@/components/DocLink";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  ROW_MENU_COLUMN_WIDTH,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 import ProjectBadges from "@/components/ProjectBadges";
 import {
   OfficialCell,
@@ -248,7 +251,13 @@ const SegmentPage: FC = () => {
               &quot;annual subscribers&quot; or &quot;left-handed people from
               France.&quot;
             </p>
-            <Table variant="list" roundedCorners className="appbox">
+            <Table
+              variant="list"
+              stickyHeader
+              roundedCorners
+              scrollX
+              stickyLastColumn
+            >
               <TableHeader>
                 <TableRow>
                   {showOfficial ? <OfficialColumnHeader /> : null}
@@ -264,7 +273,7 @@ const SegmentPage: FC = () => {
                     Identifier Type
                   </TableColumnHeader>
                   <TableColumnHeader>Date Updated</TableColumnHeader>
-                  <TableColumnHeader />
+                  <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -274,7 +283,7 @@ const SegmentPage: FC = () => {
                     ? s.userIdType || "user_id"
                     : "";
                   return (
-                    <TableRow key={s.id}>
+                    <TableRow key={s.id} align="start">
                       {showOfficial ? (
                         <OfficialCell type="Segment" managedBy={s.managedBy} />
                       ) : null}
@@ -322,50 +331,50 @@ const SegmentPage: FC = () => {
                           <>-</>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <MoreMenu useRadix={false}>
-                          {/* If the user has permission & the segment isn't externally managed, show edit icon,
-                          otherwise the cta should be `View Details`. This is because Segment's don't have an id page,
-                         in order for the user to see the sql that powers the segment, we need to show the edit form, but in read only mode */}
-                          <button
-                            className="dropdown-item"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setSegmentForm(s);
-                            }}
-                          >
+                      <TableCell
+                        justify="end"
+                        style={{ width: ROW_MENU_COLUMN_WIDTH }}
+                      >
+                        <DropdownMenu
+                          trigger={
+                            <RowMenuTrigger label={`Actions for ${s.name}`} />
+                          }
+                          menuPlacement="end"
+                          variant="soft"
+                        >
+                          {/* Segments have no page of their own, so View Details opens the form read-only */}
+                          <DropdownMenuItem onClick={() => setSegmentForm(s)}>
                             {permissionsUtil.canUpdateSegment(s, {}) &&
-                            !s.managedBy ? (
-                              <>
-                                <FaPencilAlt /> Edit
-                              </>
-                            ) : (
-                              <>View Details</>
-                            )}
-                          </button>
+                            !s.managedBy
+                              ? "Edit"
+                              : "View Details"}
+                          </DropdownMenuItem>
                           {permissionsUtil.canDeleteSegment(s) &&
                           canStoreSegmentsInMongo &&
                           // if the segment has a managedBy value, it can't be deleted in the UI
                           !s.managedBy ? (
-                            <DeleteButton
-                              useRadix={false}
-                              className="dropdown-item"
-                              displayName={s.name}
-                              text="Delete"
-                              getConfirmationContent={getSegmentUsage(s)}
-                              onClick={async () => {
-                                await apiCall<{
-                                  status: number;
-                                  message?: string;
-                                }>(`/segments/${s.id}`, {
-                                  method: "DELETE",
-                                  body: JSON.stringify({ id: s.id }),
-                                });
-                                await mutate({});
+                            <DropdownMenuItem
+                              color="red"
+                              confirmation={{
+                                confirmationTitle: `Delete ${s.name}`,
+                                cta: "Delete",
+                                getConfirmationContent: getSegmentUsage(s),
+                                submit: async () => {
+                                  await apiCall<{
+                                    status: number;
+                                    message?: string;
+                                  }>(`/segments/${s.id}`, {
+                                    method: "DELETE",
+                                    body: JSON.stringify({ id: s.id }),
+                                  });
+                                  await mutate({});
+                                },
                               }}
-                            />
+                            >
+                              Delete
+                            </DropdownMenuItem>
                           ) : null}
-                        </MoreMenu>
+                        </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   );

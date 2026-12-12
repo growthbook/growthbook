@@ -1,3 +1,5 @@
+@use "../sheet";
+
 // Themes sets width: fit-content for horizontal scroll measurement. Force 100%
 // so the modal body stays vertical-only; wide children manage their own overflow.
 .bodyScrollArea :global(.rt-ScrollAreaViewport) > * {
@@ -6,6 +8,12 @@
 
 .body {
   min-width: 0;
+  // Sticky table headers stick to the top of the modal body, not under the
+  // page's app header.
+  --page-top-offset: 0px;
+  --page-sticky-top: 0px;
+  // The modal body is the only scroller: tables don't cap their own height.
+  --table-max-height: none;
   label:not(:global(.rt-Text)) {
     color: var(--text-color-main);
     font-weight: var(--font-weight-bold);
@@ -17,5 +25,43 @@
     content: "";
     display: block;
     height: 0;
+  }
+}
+
+// The inset of the header, body and footer.
+.content {
+  --modal-gutter: var(--space-7);
+  --modal-top: var(--space-6);
+  --modal-bottom: 0px;
+}
+
+// A takeover covers the whole screen.
+.fill {
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+}
+
+// On a phone a modal is a sheet across the bottom, under the dimmed page.
+@media (max-width: 767px) {
+  @include sheet.sheet-layers(".content");
+
+  .content.content {
+    @include sheet.bottom-sheet;
+    --modal-gutter: var(--space-4);
+    --modal-top: var(--space-5);
+    --modal-bottom: env(safe-area-inset-bottom);
+  }
+
+  // Sized to the viewport elsewhere, so the whole sheet here.
+  .tall.tall {
+    height: calc(var(--sheet-viewport-height, 100dvh) * 0.85);
+  }
+
+  .fill.fill.fill {
+    height: var(--sheet-viewport-height, 100dvh);
+    max-height: none;
+    border-radius: 0;
+    --modal-top: calc(var(--space-5) + env(safe-area-inset-top));
   }
 }

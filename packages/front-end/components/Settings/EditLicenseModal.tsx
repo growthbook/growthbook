@@ -1,9 +1,13 @@
 import React, { FC, useState } from "react";
 import { useForm } from "react-hook-form";
+import { Box, Flex } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import Field from "@/components/Forms/Field";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import styles from "./EditLicenseForm.module.scss";
 
@@ -24,12 +28,12 @@ const EditLicenseModal: FC<{
   });
 
   return (
-    <Modal
+    <ModalStandard
       trackingEventModalType=""
       header="Enter License Key"
       open={true}
       close={close}
-      submit={form.handleSubmit(async (value) => {
+      submit={validatedSubmit(form, async (value) => {
         await apiCall("/organization/license", {
           method: "PUT",
           body: JSON.stringify(value),
@@ -39,65 +43,56 @@ const EditLicenseModal: FC<{
         setCloseCta("Close");
         setEditField(false);
         setSuccessMessage("License key accepted. Thank you!");
+        throw new StopSubmit();
       })}
       cta="Save"
       ctaEnabled={editField && form.watch("licenseKey").length > 0}
       closeCta={closeCta}
-      autoCloseOnSubmit={false}
     >
       {editField ? (
-        <>
-          <Field
-            size="legacy"
-            label="License Key"
-            className={styles.textarea}
-            textarea={true}
-            minRows={12}
-            maxRows={12}
-            required
-            {...form.register("licenseKey")}
-            placeholder={
-              license
-                ? "License key present. Enter a new key here."
-                : "Enter a license key here."
-            }
-          />
-        </>
+        <Field
+          label="License key"
+          size="md"
+          className={styles.textarea}
+          textarea={true}
+          minRows={12}
+          maxRows={12}
+          required
+          {...form.register("licenseKey")}
+          placeholder={
+            license
+              ? "License key present. Enter a new key here."
+              : "Enter a license key here."
+          }
+          containerStyle={{ marginBottom: 0 }}
+        />
       ) : (
-        <div className="form-group">
-          <label>Enter License Key</label>
-          <div>
-            <div
-              className="d-inline-block form-control mb-3 bg-disabled mr-3 text-center text-muted"
-              style={{
-                width: 300,
-                verticalAlign: "top",
-                pointerEvents: "none",
-                overflow: "hidden",
-              }}
-            >
-              *******************************************
-            </div>
-            <button
-              className="btn btn-md btn-primary"
-              onClick={() => {
-                setEditField(true);
-              }}
-            >
+        <Flex direction="column" gap="4">
+          <Flex gap="3" align="end">
+            <Box flexGrow="1" minWidth="0">
+              <Field
+                label="License key"
+                size="md"
+                value="••••••••••••••••••••••••"
+                disabled
+                readOnly
+                containerStyle={{ marginBottom: 0 }}
+              />
+            </Box>
+            <Button variant="outline" onClick={() => setEditField(true)}>
               Change
-            </button>
-            {successMessage ? (
-              <Callout status="success">{successMessage}</Callout>
-            ) : (
-              <Callout status="warning">
-                You already have an active license. Click &quot;Change&quot; to
-                enter a new license key.
-              </Callout>
-            )}
-          </div>
-        </div>
+            </Button>
+          </Flex>
+          {successMessage ? (
+            <Callout status="success">{successMessage}</Callout>
+          ) : (
+            <Callout status="info">
+              You already have an active license. Change it to enter a new key
+            </Callout>
+          )}
+        </Flex>
       )}
-    </Modal>
+    </ModalStandard>
   );
 };
 export default EditLicenseModal;

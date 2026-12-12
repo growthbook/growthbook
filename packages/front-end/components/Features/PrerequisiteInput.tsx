@@ -601,74 +601,76 @@ export default function PrerequisiteInput({
                           />
                         }
                         operatorSlot={
-                          <SelectField
-                            size="legacy"
-                            disabled={locked}
-                            value={getDisplayOperator(
-                              conds?.[0]?.[0]?.operator || "",
-                            )}
-                            options={getPrereqOperators(
-                              parentFeatureMeta?.valueType,
-                            )}
-                            sort={false}
-                            formatOptionLabel={
-                              formatOperatorLabel as FormatOptionLabelType
-                            }
-                            onChange={(op) => {
-                              if (!conds?.[0]?.[0]) return;
-                              const newConds = [...conds[0]];
-                              newConds[0] = {
-                                ...newConds[0],
-                                operator: withOperatorCaseInsensitivity(
-                                  op,
-                                  isCaseInsensitiveOperator(
-                                    conds[0][0].operator,
-                                  ),
-                                ),
-                              };
-                              updateCondition(
-                                i,
-                                condToJson([newConds], parentValueMap),
-                              );
-                            }}
-                            extraIndicator={
-                              conds?.[0]?.[0] &&
-                              operatorSupportsCaseInsensitive(
-                                conds[0][0].operator,
-                              ) &&
-                              datatypeSupportsCaseInsensitive(
+                          !v.id ? null : (
+                            <SelectField
+                              size="legacy"
+                              disabled={locked}
+                              value={getDisplayOperator(
+                                conds?.[0]?.[0]?.operator || "",
+                              )}
+                              options={getPrereqOperators(
                                 parentFeatureMeta?.valueType,
-                              ) ? (
-                                <CaseInsensitiveToggle
-                                  on={isCaseInsensitiveOperator(
-                                    conds[0][0].operator,
-                                  )}
-                                  disabled={locked}
-                                  onToggle={() => {
-                                    const newConds = [...conds[0]];
-                                    newConds[0] = {
-                                      ...newConds[0],
-                                      operator: withOperatorCaseInsensitivity(
-                                        getDisplayOperator(
-                                          conds[0][0].operator,
+                              )}
+                              sort={false}
+                              formatOptionLabel={
+                                formatOperatorLabel as FormatOptionLabelType
+                              }
+                              onChange={(op) => {
+                                if (!conds?.[0]?.[0]) return;
+                                const newConds = [...conds[0]];
+                                newConds[0] = {
+                                  ...newConds[0],
+                                  operator: withOperatorCaseInsensitivity(
+                                    op,
+                                    isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    ),
+                                  ),
+                                };
+                                updateCondition(
+                                  i,
+                                  condToJson([newConds], parentValueMap),
+                                );
+                              }}
+                              extraIndicator={
+                                conds?.[0]?.[0] &&
+                                operatorSupportsCaseInsensitive(
+                                  conds[0][0].operator,
+                                ) &&
+                                datatypeSupportsCaseInsensitive(
+                                  parentFeatureMeta?.valueType,
+                                ) ? (
+                                  <CaseInsensitiveToggle
+                                    on={isCaseInsensitiveOperator(
+                                      conds[0][0].operator,
+                                    )}
+                                    disabled={locked}
+                                    onToggle={() => {
+                                      const newConds = [...conds[0]];
+                                      newConds[0] = {
+                                        ...newConds[0],
+                                        operator: withOperatorCaseInsensitivity(
+                                          getDisplayOperator(
+                                            conds[0][0].operator,
+                                          ),
+                                          !isCaseInsensitiveOperator(
+                                            conds[0][0].operator,
+                                          ),
                                         ),
-                                        !isCaseInsensitiveOperator(
-                                          conds[0][0].operator,
-                                        ),
-                                      ),
-                                    };
-                                    updateCondition(
-                                      i,
-                                      condToJson([newConds], parentValueMap),
-                                    );
-                                  }}
-                                />
-                              ) : undefined
-                            }
-                          />
+                                      };
+                                      updateCondition(
+                                        i,
+                                        condToJson([newConds], parentValueMap),
+                                      );
+                                    }}
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          )
                         }
                         valueSlot={
-                          !conds?.[0]?.[0] ? null : ![
+                          !v.id || !conds?.[0]?.[0] ? null : ![
                               "$exists",
                               "$notExists",
                               "$true",

@@ -1,6 +1,6 @@
 # Front-end UI Components & React Patterns
 
-This guide covers which code to write when you build UI from the design system. To add or change a component in `packages/front-end/ui/` itself, also read [design-system-authoring.md](design-system-authoring.md). For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](design-principles.md). To review a UI change, use [ui-review.md](ui-review.md).
+This guide covers which code to write when you build UI from the design system. To add or change a component in `packages/front-end/ui/` itself, also read [design-system-authoring.md](design-system-authoring.md). For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](design-principles.md). To review a UI change, use [ui-review.md](ui-review.md). For phones and narrow windows, read [narrow-screens.md](narrow-screens.md).
 
 ## Component Structure
 
@@ -112,7 +112,7 @@ If a component doesn't exist in `@/ui/`, check Radix Themes. Use for layout prim
 import { Flex, Box, Grid } from "@radix-ui/themes";
 ```
 
-ESLint (`no-restricted-imports`) rejects a Radix import of any component that `@/ui/` wraps, including `Text` and `Heading`. It also rejects the legacy `@/components/Modal`.
+ESLint (`no-restricted-imports`) rejects a Radix import of any component that `@/ui/` wraps, including `Text` and `Heading`.
 
 ### 3. Existing GrowthBook Components - TERTIARY
 
@@ -162,7 +162,7 @@ Keep each page consistent. When you add to a page that is built with a legacy co
 | Two or three buttons that act as a mode toggle                       | `@/ui/SegmentedControl`                                                        |
 | A hand-styled pill, or a Bootstrap `badge`                           | `@/ui/Badge`                                                                   |
 | A hand-rolled confirm step                                           | `@/ui/ConfirmDialog`, or the `confirmation` prop on `DropdownMenuItem`         |
-| A hand-rolled modal, or the legacy `@/components/Modal`              | `ModalStandard` from `@/ui/Modal/Patterns/ModalStandard`                       |
+| A hand-rolled modal                                                  | `ModalStandard` from `@/ui/Modal/Patterns/ModalStandard`                       |
 | Bootstrap `btn btn-*`                                                | `@/ui/Button` (`variant="outline"` for `btn-outline-*`)                        |
 | Bootstrap `form-check` or `form-switch`                              | `@/ui/Checkbox` or `@/ui/Switch`                                               |
 | Bootstrap `nav nav-tabs`                                             | `Tabs` from `@/ui/Tabs`                                                        |
@@ -170,6 +170,13 @@ Keep each page consistent. When you add to a page that is built with a legacy co
 | Bootstrap `dropdown`                                                 | `DropdownMenu` from `@/ui/DropdownMenu`                                        |
 
 Render identifiers, keys, and other machine-facing strings with `<Text mono>`. Truncate user-provided names with `TruncatedText`.
+
+## Modals
+
+- `ModalStandard` for a form or a confirm, `ModalPaged` for steps or a submit followed by a done screen. Compose `Modal.*` primitives only for a layout neither covers.
+- A large IDE-like workspace (a big code editor, or a large viewer or diff that people work in for a while) is a full takeover: `size="fill"`, usually with `flushBody` so its panes run edge to edge. A form that only contains a small code field stays a normal modal.
+- Fields stack in a `Flex direction="column" gap="4"`, each with `containerStyle={{ marginBottom: 0 }}`. Sections sit `gap="6"` apart. No Bootstrap layout classes.
+- A tab bar or fixed strip above the scrolling body goes in `aboveBody`. `closeCta={null}` removes the Close button when the CTA is the only way on.
 
 ## Work with `@/ui/` Components, Not Around Them
 

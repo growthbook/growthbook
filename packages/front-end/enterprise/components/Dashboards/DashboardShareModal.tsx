@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck, PiLink } from "react-icons/pi";
 import { DashboardEditLevel, DashboardShareLevel } from "shared/enterprise";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import SelectField from "@/components/Forms/SelectField";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
@@ -172,121 +172,99 @@ export default function DashboardShareModal({
 
   if (!isOpen) return null;
 
+  const flush = { marginBottom: 0 };
+  const savingSpinner = (
+    <Box position="relative" pt="1" style={{ top: -6 }}>
+      <LoadingSpinner />
+    </Box>
+  );
+
   return (
-    <>
-      <Modal
-        open={isOpen}
-        size="lg"
-        trackingEventModalType="product-analytics-dashboard-share"
-        header={null}
-        showHeaderCloseButton={false}
-        close={onClose}
-        closeCta="Close"
-        secondaryCTA={shareLinkButton}
-      >
-        <Flex direction="column" gap="1">
-          <h2>Update Dashboard Access Settings</h2>
-          <p className="mb-3">
-            Share product analytics dashboards with other members of your
-            organization, and control edit access.
-          </p>
-          {!hasCommercialFeature("product-analytics-dashboards") ? (
-            <PremiumCallout
-              commercialFeature="product-analytics-dashboards"
-              id="dashboard-share-modal"
-            >
-              Sharing dashboards requires a Pro plan.
-            </PremiumCallout>
-          ) : shareLevel === "private" ? (
-            <Callout status="info" size="sm">
-              Currently only you can view or edit this dashboard.
-            </Callout>
-          ) : (
-            <Callout status="warning" size="sm">
-              {`This dashboard is discoverable within your organization. ${editLevel === "private" ? "Only you can edit it." : "Anybody in your organization with permissions can edit it."}`}
-            </Callout>
-          )}
-          <div className="mt-3">
-            <div>
-              {isGeneralDashboard && (
-                <SelectField
-                  size="legacy"
-                  label="View access"
-                  disabled={
-                    !hasCommercialFeature("product-analytics-dashboards")
-                  }
-                  options={[
-                    { label: "Organization members", value: "published" },
-                    { label: "Only me", value: "private" },
-                    // { label: "Anyone with the link", value: "public" }, // We'll add this when we build the public dashboard feature
-                  ]}
-                  value={shareLevel}
-                  onChange={(value) => handleFieldChange("shareLevel", value)}
-                  helpText={
-                    <>
-                      {saveShareLevelStatus === "loading" ? (
-                        <div
-                          className="position-relative pt-1"
-                          style={{ top: -6 }}
-                        >
-                          <LoadingSpinner />
-                        </div>
-                      ) : saveShareLevelStatus === "success" ? (
-                        <HelperText status="success" size="sm" mt="2">
-                          Sharing status has been updated
-                        </HelperText>
-                      ) : saveShareLevelStatus === "fail" ? (
-                        <HelperText status="error" size="sm" mt="2">
-                          Unable to update sharing status
-                        </HelperText>
-                      ) : null}
-                    </>
-                  }
-                />
-              )}
-            </div>
-            <div>
-              <SelectField
-                size="legacy"
-                label="Edit access"
-                disabled={
-                  shareLevel === "private" ||
-                  !hasCommercialFeature("product-analytics-dashboards")
-                }
-                options={[
-                  {
-                    label: "Any organization members with editing permission",
-                    value: "published",
-                  },
-                  { label: "Only me", value: "private" },
-                ]}
-                value={editLevel}
-                onChange={(value) => handleFieldChange("editLevel", value)}
-                helpText={
-                  <>
-                    {saveEditLevelStatus === "loading" ? (
-                      <div
-                        className="position-relative pt-1"
-                        style={{ top: -6 }}
-                      >
-                        <LoadingSpinner />
-                      </div>
-                    ) : saveEditLevelStatus === "success" ? (
-                      <HelperText status="success" size="sm" mt="2">
-                        Edit access has been updated
-                      </HelperText>
-                    ) : saveEditLevelStatus === "fail" ? (
-                      <HelperText status="error" size="sm" mt="2">
-                        Unable to update edit access
-                      </HelperText>
-                    ) : null}
-                  </>
-                }
-              />
-            </div>
-          </div>
-        </Flex>
-      </Modal>
-    </>
+    <ModalStandard
+      open={isOpen}
+      size="lg"
+      trackingEventModalType="product-analytics-dashboard-share"
+      header="Update Dashboard Access Settings"
+      subheader="Share product analytics dashboards with other members of your organization, and control edit access"
+      close={onClose}
+      closeCta="Close"
+      secondaryAction={shareLinkButton}
+    >
+      <Flex direction="column" gap="4">
+        {!hasCommercialFeature("product-analytics-dashboards") ? (
+          <PremiumCallout
+            commercialFeature="product-analytics-dashboards"
+            id="dashboard-share-modal"
+          >
+            Sharing dashboards requires a Pro plan.
+          </PremiumCallout>
+        ) : shareLevel === "private" ? (
+          <Callout status="info" size="sm">
+            Currently only you can view or edit this dashboard.
+          </Callout>
+        ) : (
+          <Callout status="warning" size="sm">
+            {`This dashboard is discoverable within your organization. ${editLevel === "private" ? "Only you can edit it." : "Anybody in your organization with permissions can edit it."}`}
+          </Callout>
+        )}
+        {isGeneralDashboard && (
+          <SelectField
+            label="View access"
+            disabled={!hasCommercialFeature("product-analytics-dashboards")}
+            options={[
+              { label: "Organization members", value: "published" },
+              { label: "Only me", value: "private" },
+              // { label: "Anyone with the link", value: "public" }, // We'll add this when we build the public dashboard feature
+            ]}
+            value={shareLevel}
+            onChange={(value) => handleFieldChange("shareLevel", value)}
+            containerStyle={flush}
+            helpText={
+              saveShareLevelStatus === "loading" ? (
+                savingSpinner
+              ) : saveShareLevelStatus === "success" ? (
+                <HelperText status="success" size="sm" mt="2">
+                  Sharing status has been updated
+                </HelperText>
+              ) : saveShareLevelStatus === "fail" ? (
+                <HelperText status="error" size="sm" mt="2">
+                  Unable to update sharing status
+                </HelperText>
+              ) : null
+            }
+          />
+        )}
+        <SelectField
+          label="Edit access"
+          disabled={
+            shareLevel === "private" ||
+            !hasCommercialFeature("product-analytics-dashboards")
+          }
+          options={[
+            {
+              label: "Any organization members with editing permission",
+              value: "published",
+            },
+            { label: "Only me", value: "private" },
+          ]}
+          value={editLevel}
+          onChange={(value) => handleFieldChange("editLevel", value)}
+          containerStyle={flush}
+          helpText={
+            saveEditLevelStatus === "loading" ? (
+              savingSpinner
+            ) : saveEditLevelStatus === "success" ? (
+              <HelperText status="success" size="sm" mt="2">
+                Edit access has been updated
+              </HelperText>
+            ) : saveEditLevelStatus === "fail" ? (
+              <HelperText status="error" size="sm" mt="2">
+                Unable to update edit access
+              </HelperText>
+            ) : null
+          }
+        />
+      </Flex>
+    </ModalStandard>
   );
 }

@@ -18,11 +18,7 @@ import { getApiBaseUrl } from "@/components/Features/CodeSnippetModal";
 import InstallationCodeSnippet from "@/components/SyntaxHighlighting/Snippets/InstallationCodeSnippet";
 import GrowthBookSetupCodeSnippet from "@/components/SyntaxHighlighting/Snippets/GrowthBookSetupCodeSnippet";
 import TargetingAttributeCodeSnippet from "@/components/SyntaxHighlighting/Snippets/TargetingAttributeCodeSnippet";
-import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
-import {
-  LanguageFilter,
-  languageMapping,
-} from "@/components/Features/SDKConnections/SDKLanguageLogo";
+import { languageMapping } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import PageHead from "@/components/Layout/PageHead";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -44,6 +40,8 @@ import { useAttributeSchema, useEnvironments } from "@/services/features";
 import track from "@/services/track";
 import { getApiHost, isCloud } from "@/services/env";
 import { getWizardCommand } from "@/services/sdkWizard";
+import { typeLanguageGroups } from "@/components/SyntaxHighlighting/Snippets/CodeImplementation";
+import SDKLanguageGrid from "@/components/Features/SDKConnections/SDKLanguageGrid";
 
 // Ids match the launcher's --agent values; the flag on the command is `--${id}`.
 const AGENTS = [
@@ -73,8 +71,6 @@ export default function ConnectPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [language, setLanguage] = useState<SDKLanguage>("react");
-  const [languageFilter, setLanguageFilter] =
-    useState<LanguageFilter>("popular");
   // InstallationCodeSnippet owns the GTM/GrowthBook tracker choice for its script-tag
   // paths; the props are required even where that choice does not apply.
   const [eventTracker, setEventTracker] = useState("");
@@ -312,13 +308,10 @@ export default function ConnectPage() {
       </Flex>
 
       {step === 1 ? (
-        <SDKLanguageSelector
-          value={[language]}
-          setValue={([selected]) => setLanguage(selected)}
-          multiple={false}
-          includeOther={false}
-          languageFilter={languageFilter}
-          setLanguageFilter={setLanguageFilter}
+        <SDKLanguageGrid
+          value={language}
+          setValue={setLanguage}
+          groups={typeLanguageGroups()}
         />
       ) : wizardable ? (
         <Tabs defaultValue="ai-assisted">

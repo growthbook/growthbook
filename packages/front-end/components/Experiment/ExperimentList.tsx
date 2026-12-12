@@ -12,8 +12,17 @@ import { PiShuffle } from "react-icons/pi";
 import { Flex } from "@radix-ui/themes";
 import { phaseSummary } from "@/services/utils";
 import { useExperimentSearch } from "@/services/experiments";
-import Tooltip from "@/components/Tooltip/Tooltip";
-import { ExperimentStatusDetailsWithDot } from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
+import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+  TableViewportCell,
+} from "@/ui/Table";
+import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import SortedTags from "@/components/Tags/SortedTags";
 import { tagLinkProps } from "@/services/search";
 import Link from "@/ui/Link";
@@ -42,87 +51,111 @@ export default function ExperimentList({
     },
     [status],
   );
-  const { items, SortableTH } = useExperimentSearch({
+  const { items, SortableTableColumnHeader } = useExperimentSearch({
     allExperiments: experiments,
     filterResults,
     localStorageKey,
   });
 
   if (as === "table") {
-    // create a sortable table with the following columns: experiment name, project, type, tags, date started, owner, status
     return (
-      <table className="table experiment-table gbtable">
-        <thead>
-          <tr>
-            <SortableTH field="name">Experiment</SortableTH>
-            <SortableTH field="projectName">Project</SortableTH>
-            <th>Type</th>
-            <th>Tags</th>
-            <SortableTH field="date">Date Started</SortableTH>
-            <SortableTH field="ownerName">Owner</SortableTH>
-            <SortableTH field="status">Status</SortableTH>
-          </tr>
-        </thead>
-        <tbody>
-          {items.slice(0, num).map((test, i) => {
-            const currentPhase = test.phases[test.phases.length - 1];
-            return (
-              <tr key={i}>
-                <td>
-                  <Link href={`/experiment/${test.id}`}>{test.name}</Link>
-                </td>
-                <td>{test.projectName}</td>
-                <td>
-                  <Flex gap="1" align="center">
+      <Table variant="list" roundedCorners scrollX>
+        <TableHeader>
+          <TableRow>
+            <SortableTableColumnHeader field="name">
+              Experiment
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="projectName">
+              Project
+            </SortableTableColumnHeader>
+            <TableColumnHeader>Tags</TableColumnHeader>
+            <SortableTableColumnHeader field="date">
+              Started
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="ownerName">
+              Owner
+            </SortableTableColumnHeader>
+            <SortableTableColumnHeader field="status">
+              Status
+            </SortableTableColumnHeader>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.length === 0 && (
+            <TableRow>
+              <TableViewportCell colSpan={6}>
+                <Text color="text-low">No {status} experiments</Text>
+              </TableViewportCell>
+            </TableRow>
+          )}
+          {items.slice(0, num).map((test) => (
+            <TableRow key={test.id}>
+              <TableCell style={{ padding: "var(--space-0)" }}>
+                <Link
+                  href={`/experiment/${test.id}`}
+                  style={{
+                    padding: "var(--space-3)",
+                    display: "block",
+                    color: "var(--color-text-high)",
+                  }}
+                >
+                  <Flex align="center" gap="2">
+                    {test.name}
                     {test.hasVisualChangesets ? (
-                      <Tooltip
-                        className="d-flex align-items-center"
-                        body="Visual experiment"
-                      >
-                        <RxDesktop className="text-blue" />
+                      <Tooltip content="Visual experiment">
+                        <Flex align="center">
+                          <RxDesktop className="text-blue" />
+                        </Flex>
                       </Tooltip>
                     ) : null}
                     {(test.linkedFeatures || []).length > 0 ? (
-                      <Tooltip
-                        className="d-flex align-items-center"
-                        body="Linked Feature Flag"
-                      >
-                        <BsFlag className="text-blue" />
+                      <Tooltip content="Linked Feature Flag">
+                        <Flex align="center">
+                          <BsFlag className="text-blue" />
+                        </Flex>
                       </Tooltip>
                     ) : null}
                     {test.hasURLRedirects ? (
-                      <Tooltip
-                        className="d-flex align-items-center"
-                        body="URL Redirect experiment"
-                      >
-                        <PiShuffle className="text-blue" />
+                      <Tooltip content="URL Redirect experiment">
+                        <Flex align="center">
+                          <PiShuffle className="text-blue" />
+                        </Flex>
                       </Tooltip>
                     ) : null}
                   </Flex>
-                </td>
-                <td>
-                  <SortedTags
-                    tags={Object.values(test.tags)}
-                    useFlex={true}
-                    {...tagLinkProps("experiments")}
-                  />
-                </td>
-                <td title={datetime(test.date)}>{date(test.date)}</td>
-                <td>{test.ownerName}</td>
-                <td className="text-nowrap">
-                  {phaseSummary(
-                    currentPhase,
-                    test.type === "multi-armed-bandit",
-                  )}
-                  <ExperimentStatusDetailsWithDot
-                    statusIndicatorData={test.statusIndicator}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                </Link>
+              </TableCell>
+              <TableCell>{test.projectName}</TableCell>
+              <TableCell>
+                <SortedTags
+                  tags={Object.values(test.tags)}
+                  useFlex={true}
+                  maxVisibleTags={1}
+                  truncateTagChars={15}
+                  {...tagLinkProps("experiments")}
+                />
+              </TableCell>
+              <TableCell>
+                <Tooltip content={datetime(test.date)}>
+                  <span>{date(test.date)}</span>
+                </Tooltip>
+              </TableCell>
+              <TableCell>{test.ownerName}</TableCell>
+              <TableCell>
+                <Flex direction="column" gap="1" align="start">
+                  <Text size="sm" color="text-low" whiteSpace="nowrap">
+                    {phaseSummary(
+                      test.phases[test.phases.length - 1],
+                      test.type === "multi-armed-bandit",
+                    )}
+                  </Text>
+                  <ExperimentStatusIndicator experimentData={test} size="xs" />
+                </Flex>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     );
   } else {
     let exps = experiments.filter((e) => e.status === status);

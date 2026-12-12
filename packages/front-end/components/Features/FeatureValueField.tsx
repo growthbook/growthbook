@@ -45,7 +45,7 @@ import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import SelectField from "@/components/Forms/SelectField";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Modal from "@/components/Modal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { GBAddCircle } from "@/components/Icons";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import TextField from "@/ui/TextField";
@@ -1256,7 +1256,7 @@ function SimpleSchemaEditor({
     return (
       <>
         {open ? (
-          <Modal
+          <ModalStandard
             trackingEventModalType=""
             open={true}
             header="Edit Value"
@@ -1268,8 +1268,6 @@ function SimpleSchemaEditor({
               setValue(tempValue);
             }}
             cta="Save"
-            // Render with a higher z-index so it sits on top of other open modals
-            increasedElevation={true}
           >
             <SimpleSchemaObjectArrayEditor
               type={schema.type}
@@ -1281,7 +1279,7 @@ function SimpleSchemaEditor({
               placeholder={placeholder}
               disabled={disabled}
             />
-          </Modal>
+          </ModalStandard>
         ) : null}
         <Box mb="3" className="gb-field-indicator-host">
           <Field
