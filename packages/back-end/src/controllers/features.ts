@@ -177,10 +177,7 @@ import {
   revisionRequiresReview,
   assertCanUndoFeatureReview,
 } from "back-end/src/services/features";
-import {
-  assessRevisionApproval,
-  collectRampTemplateMetricWarnings,
-} from "back-end/src/services/featurePublishGates";
+import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
 import { resolveOwnerToUserId } from "back-end/src/services/owner";
@@ -312,11 +309,7 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import {
-  UnrecoverableApiError,
-  NotFoundError,
-  SoftWarningError,
-} from "back-end/src/util/errors";
+import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -324,7 +317,7 @@ import {
 import {
   canDisarmFeatureAutoPublishOnApproval,
   canEnableFeatureAutoPublishOnApproval,
-  assertArmable,
+  assertArmDoesNotLaunchExperiments,
   canPublishFeatureRevision,
   canScheduleFeaturePublish,
   maybeAutoPublishFeatureRevision,
@@ -1115,7 +1108,7 @@ export async function postFeatureScheduledPublish(
   if (!allowed) {
     context.permissions.throwPermissionError();
   }
-  if (date) await assertArmable(context, feature, revision);
+  if (date) await assertArmDoesNotLaunchExperiments(context, feature, revision);
 
   // Committing a schedule on a draft is the no-approval path (fires without a
   // review cycle), so only allow it when the change doesn't require review (or
@@ -1232,7 +1225,7 @@ export async function postFeatureRequestReview(
     context.permissions.throwPermissionError();
   }
   if (enableAutoPublish || scheduledDate !== null) {
-    await assertArmable(context, feature, revision);
+    await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
 
   await markRevisionAsReviewRequested(
@@ -1833,7 +1826,7 @@ export async function postFeatureToggleAutoPublish(
     context.permissions.throwPermissionError();
   }
   if (enabled) {
-    await assertArmable(context, feature, revision);
+    await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
 
   await setAutoPublishOnApproval(revision, !!enabled, context.userId || null);
@@ -2383,15 +2376,6 @@ export async function postFeaturePublish(
     feature,
     mergeResult.result.metadata,
   );
-  const templateWarnings = await collectRampTemplateMetricWarnings(
-    context,
-    feature,
-    revision,
-    mergeResult.result.rules ?? feature.rules ?? [],
-  );
-  if (templateWarnings.length && !context.ignoreWarnings) {
-    throw new SoftWarningError(templateWarnings.join(" "), templateWarnings);
-  }
 
   const updatedFeature = await publishRevision({
     context,

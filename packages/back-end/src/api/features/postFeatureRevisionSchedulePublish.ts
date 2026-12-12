@@ -8,7 +8,7 @@ import {
 } from "back-end/src/models/FeatureRevisionModel";
 import { revisionRequiresReview } from "back-end/src/services/features";
 import {
-  assertArmable,
+  assertArmDoesNotLaunchExperiments,
   canPublishFeatureRevision,
   canScheduleFeaturePublish,
   parseScheduledPublishDate,
@@ -62,7 +62,7 @@ export async function schedulePublish(
     req.context.permissions.throwPermissionError();
   }
   if (date) {
-    await assertArmable(req.context, feature, revision);
+    await assertArmDoesNotLaunchExperiments(req.context, feature, revision);
   }
 
   // A scheduled publish runs as a resolvable dashboard user at fire time. Reject

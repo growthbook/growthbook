@@ -38,7 +38,6 @@ import {
 } from "back-end/src/models/FeatureRevisionModel";
 import {
   BadRequestError,
-  SoftWarningError,
   isTerminalPublishError,
   getErrorMessage,
   TerminalPublishError,
@@ -46,7 +45,6 @@ import {
 import { decideScheduledPublishOutcome } from "back-end/src/revisions/publishFailurePolicy";
 import { dispatchFeatureRevisionEvent } from "back-end/src/services/featureRevisionEvents";
 import { logger } from "back-end/src/util/logger";
-import { collectRampTemplateMetricWarnings } from "back-end/src/services/featurePublishGates";
 import { publishFeatureRevision } from "./postFeatureRevisionPublish";
 
 export async function canEnableFeatureAutoPublishOnApproval(
@@ -272,9 +270,8 @@ const launchRefusal = (
 };
 
 // An armed publish never starts the experiments its rules belong to; those
-// drafts are armed through the experiment's own scheduled start instead. Its
-// warnings are acknowledged here too, since the fire can't ask anyone.
-export async function assertArmable(
+// drafts are armed through the experiment's own scheduled start instead.
+export async function assertArmDoesNotLaunchExperiments(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
@@ -286,15 +283,6 @@ export async function assertArmable(
   );
   if (experiments.length) {
     throw new BadRequestError(launchRefusal(context, experiments));
-  }
-  const templateWarnings = await collectRampTemplateMetricWarnings(
-    context,
-    feature,
-    revision,
-    revision.rules ?? feature.rules ?? [],
-  );
-  if (templateWarnings.length && !context.ignoreWarnings) {
-    throw new SoftWarningError(templateWarnings.join(" "), templateWarnings);
   }
 }
 

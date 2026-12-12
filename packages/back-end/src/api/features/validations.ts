@@ -30,6 +30,7 @@ import { assertFeatureValuesValid } from "back-end/src/services/features";
 import {
   applyPatchToRule,
   normalizeRampPlanForceValues,
+  remapTemplateActions,
 } from "back-end/src/services/rampSchedule";
 import { assertFeatureSavedGroupScope } from "back-end/src/services/savedGroupProjectScope";
 import { assertRegisteredAttributes } from "back-end/src/services/attributes";
@@ -49,13 +50,18 @@ import type { ReqContext } from "back-end/types/request";
 import {
   BadRequestError,
   NotFoundError,
+  SoftWarningError,
   UnscopedRuleError,
 } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import { resolveRampTarget } from "back-end/src/util/flattenRules";
 import { ApiReqContext } from "back-end/types/api";
-import { resolveApiMonitoringConfig } from "back-end/src/services/assignmentQuerySelection";
+import {
+  getTemplateMetricsWarning,
+  getTemplateMonitoringConfigForRule,
+  resolveApiMonitoringConfig,
+} from "back-end/src/services/assignmentQuerySelection";
 import { getSavedGroupsForValidation } from "back-end/src/services/savedGroups";
 import {
   assertValidChangedRuleExperimentIds,
@@ -67,13 +73,99 @@ export { inlineRampScheduleInput };
 
 type InlineRampScheduleInput = z.infer<typeof inlineRampScheduleInput>;
 
-type RampForceFeature = Pick<FeatureInterface, "valueType">;
+type RampForceFeature = Pick<FeatureInterface, "valueType" | "project">;
 
 type RampNormalizeOptions = {
   validateStartActions?: boolean;
   /** The rule's live ramp config, when the action will update that ramp. */
   previousMonitoringConfig?: RampMonitoringConfig | null;
+  /** The rule the ramp targets, as the draft stages it. */
+  rule?: FeatureRule;
+  /** Whether the action will update the rule's live ramp. */
+  updatesLiveSchedule?: boolean;
 };
+
+// The draft stores what a template resolves to, never a reference to it, so a
+// later template edit can't change a plan already written. A live ramp keeps
+// its own monitoring and lockdown; the template supplies only its plan.
+async function resolveTemplate(
+  context: ReqContext | ApiReqContext,
+  input: z.infer<typeof apiRevisionRampCreateAction>,
+  feature: RampForceFeature | undefined,
+  opts: RampNormalizeOptions | undefined,
+): Promise<{
+  input: z.infer<typeof apiRevisionRampCreateAction>;
+  monitoringConfig?: RampMonitoringConfig;
+}> {
+  const { templateId, ...rest } = input;
+  if (!templateId) return { input };
+  const template =
+    await context.models.rampScheduleTemplates.getById(templateId);
+  if (!template) {
+    throw new NotFoundError(`Ramp schedule template "${templateId}" not found`);
+  }
+  const { ruleId } = input;
+  const resolved: typeof rest = {
+    ...rest,
+    steps: rest.steps?.length
+      ? rest.steps
+      : template.steps.map((step) => ({
+          interval: step.interval,
+          actions: remapTemplateActions(
+            step.actions,
+            "",
+            ruleId,
+            feature?.valueType ?? "string",
+          ),
+          approvalNotes: step.approvalNotes ?? undefined,
+          monitored: !!step.monitored,
+          holdConditions: step.holdConditions ?? undefined,
+        })),
+  };
+  if (
+    rest.endActions === undefined &&
+    template.endPatch &&
+    Object.keys(template.endPatch).length > 0
+  ) {
+    resolved.endActions = [
+      {
+        targetType: "feature-rule",
+        targetId: "",
+        patch: { ...template.endPatch, ruleId },
+      },
+    ];
+  }
+  if (opts?.updatesLiveSchedule) return { input: resolved };
+  resolved.lockdownConfig ??= template.lockdownConfig;
+  if (resolved.monitoringConfig || !template.monitoringConfig) {
+    return { input: resolved };
+  }
+  const forRule = {
+    project: feature?.project,
+    rule: opts?.rule,
+    startActions: resolved.startActions?.map((a) => ({
+      targetType: "feature-rule" as const,
+      targetId: "",
+      patch: a.patch as FeatureRulePatch,
+    })),
+  };
+  const warning = await getTemplateMetricsWarning(
+    context,
+    template.monitoringConfig,
+    forRule,
+  );
+  if (warning && !context.ignoreWarnings) {
+    throw new SoftWarningError(warning, [warning]);
+  }
+  return {
+    input: resolved,
+    monitoringConfig: await getTemplateMonitoringConfigForRule(
+      context,
+      template.monitoringConfig,
+      forRule,
+    ),
+  };
+}
 
 // targetId is a placeholder — real UUID is injected at publish time. `force`
 // values are brought to the string form rule values use (and validated against
@@ -84,7 +176,8 @@ async function normalizeRevisionRampCreateAction(
   feature?: RampForceFeature,
   opts?: RampNormalizeOptions,
 ): Promise<RevisionRampCreateAction> {
-  input = normalizeRampPlanForceValues(input, feature, opts);
+  const fromTemplate = await resolveTemplate(context, input, feature, opts);
+  input = normalizeRampPlanForceValues(fromTemplate.input, feature, opts);
   const normalizeAction = (a: {
     targetId?: string;
     patch: Record<string, unknown>;
@@ -100,15 +193,17 @@ async function normalizeRevisionRampCreateAction(
     ...rest,
     // Stores the identifier a new or changed selection resolves to; re-sending
     // the live ramp's query without one keeps its identifier.
-    ...(monitoringConfig
-      ? {
-          monitoringConfig: await resolveApiMonitoringConfig(
-            context,
-            monitoringConfig,
-            opts?.previousMonitoringConfig,
-          ),
-        }
-      : {}),
+    ...(fromTemplate.monitoringConfig
+      ? { monitoringConfig: fromTemplate.monitoringConfig }
+      : monitoringConfig
+        ? {
+            monitoringConfig: await resolveApiMonitoringConfig(
+              context,
+              monitoringConfig,
+              opts?.previousMonitoringConfig,
+            ),
+          }
+        : {}),
     steps: (input.steps ?? []).map((s) => ({
       interval: s.interval,
       actions: (s.actions ?? []).map(normalizeAction),

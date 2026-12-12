@@ -18,7 +18,7 @@ import {
 import { canAdvanceFeatureDraft } from "back-end/src/revisions/featureDraftAuthority";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import {
-  assertArmable,
+  assertArmDoesNotLaunchExperiments,
   canEnableFeatureAutoPublishOnApproval,
   canScheduleFeaturePublish,
   parseScheduledPublishDate,
@@ -109,7 +109,7 @@ export async function requestReview(
     req.context.permissions.throwPermissionError();
   }
   if (enableAutoPublish || scheduledDate !== null) {
-    await assertArmable(req.context, feature, revision);
+    await assertArmDoesNotLaunchExperiments(req.context, feature, revision);
   }
 
   // A scheduled publish runs as a resolvable dashboard user at fire time. Reject

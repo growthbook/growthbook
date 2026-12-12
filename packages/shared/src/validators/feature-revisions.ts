@@ -348,7 +348,6 @@ export const postFeatureRevisionRequestReviewValidator = {
     .object({
       comment: z.string().optional(),
       autoPublishOnApproval: z.boolean().optional(),
-      ignoreWarnings: ignoreWarningsBodyField,
     })
     .strict(),
   querySchema: z.never(),
