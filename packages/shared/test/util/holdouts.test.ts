@@ -3,8 +3,10 @@ import {
   getEnabledHoldoutEnvironments,
   getHoldoutLinkBlocker,
   getHoldoutSizes,
+  getHoldoutSizesError,
   getHoldoutStage,
   holdoutSizesToPhase,
+  isSameHoldoutSizes,
   isHoldoutAvailableForProject,
   isHoldoutStageTransitionAllowed,
 } from "../../src/util/holdouts";
@@ -23,13 +25,39 @@ describe("holdout sizes / phase conversion", () => {
     const sizes = [0.01, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.33, 0.5];
     for (const holdoutSize of sizes) {
       for (const measurementSize of sizes) {
+        const sizes = getHoldoutSizes(
+          holdoutSizesToPhase({ holdoutSize, measurementSize }),
+        );
         expect(
-          getHoldoutSizes(
-            holdoutSizesToPhase({ holdoutSize, measurementSize }),
-          ),
-        ).toEqual({ holdoutSize, measurementSize });
+          isSameHoldoutSizes(sizes, { holdoutSize, measurementSize }),
+        ).toBe(true);
       }
     }
+  });
+});
+
+describe("getHoldoutSizesError", () => {
+  it.each([
+    [{ holdoutSize: 0.05, measurementSize: 0.2 }, null],
+    [{ holdoutSize: 0.5, measurementSize: 0.5 }, null],
+    [{ holdoutSize: 0.6, measurementSize: 0.1 }, "more than 50%"],
+    [{ holdoutSize: 0.05, measurementSize: 0 }, "greater than 0"],
+    [{ holdoutSize: 0.05, measurementSize: NaN }, "greater than 0"],
+    [{ holdoutSize: 0.3, measurementSize: 0.8 }, "more than 100%"],
+  ])("checks %o", (sizes, expected) => {
+    const error = getHoldoutSizesError(sizes);
+    if (expected === null) expect(error).toBeNull();
+    else expect(error).toContain(expected);
+  });
+
+  it("accepts sizes read back from a phase at the limits", () => {
+    expect(
+      getHoldoutSizesError(
+        getHoldoutSizes(
+          holdoutSizesToPhase({ holdoutSize: 0.5, measurementSize: 0.3 }),
+        ),
+      ),
+    ).toBeNull();
   });
 });
 

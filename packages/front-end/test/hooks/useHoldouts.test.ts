@@ -18,13 +18,13 @@ describe("holdoutStatusLabel", () => {
 
 describe("holdoutSizeTip", () => {
   it("splits held out, comparison and unmeasured", () => {
-    expect(holdoutSizeTip(0.1)).toBe(
-      "Of users the holdout targets, 10% are held out and never reach this experiment. Another 10% reach it as the holdout's comparison group, and the other 80% reach it unmeasured.",
+    expect(holdoutSizeTip({ holdoutSize: 0.05, measurementSize: 0.2 })).toBe(
+      "Of users the holdout targets, 5% are held out and never reach this experiment. Another 20% reach it as the holdout's comparison group, and the other 75% reach it unmeasured.",
     );
   });
 
   it("keeps fractional sizes", () => {
-    const tip = holdoutSizeTip(0.025);
+    const tip = holdoutSizeTip({ holdoutSize: 0.025, measurementSize: 0.025 });
     expect(tip).toContain(", 2.5% are held out");
     expect(tip).toContain("the other 95% reach it unmeasured");
   });

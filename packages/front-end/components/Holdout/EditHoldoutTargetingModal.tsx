@@ -6,7 +6,11 @@ import {
 } from "shared/types/experiment";
 import React, { useState } from "react";
 import { changedTargeting } from "shared/experiments";
-import { validateAndFixCondition } from "shared/util";
+import {
+  getHoldoutSizes,
+  getHoldoutSizesError,
+  validateAndFixCondition,
+} from "shared/util";
 import { Separator } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import { useAuth } from "@/services/auth";
@@ -55,6 +59,10 @@ export default function EditHoldoutTargetingModal({
   });
 
   const onSubmit = validatedSubmit(form, async (value) => {
+    const sizesError =
+      opened.status === "draft" && getHoldoutSizesError(getHoldoutSizes(value));
+    if (sizesError) throw new Error(sizesError);
+
     validateSavedGroupTargeting(value.savedGroups);
 
     validateAndFixCondition(value.condition, (condition) => {
@@ -69,7 +77,7 @@ export default function EditHoldoutTargetingModal({
           opened,
           changedTargeting(value, defaultValues),
         ),
-        // A running holdout's size changes as it's saved.
+        // A running holdout's targeting changes as it's saved.
         release: { newPhase: false, reseed: false },
       }),
     });
@@ -136,7 +144,7 @@ function TargetingForm({
             form.setValue("coverage", coverage);
             form.setValue("variationWeights", variationWeights);
           }}
-          running={experiment.status === "running"}
+          locked={experiment.status !== "draft"}
         />
       </div>
 

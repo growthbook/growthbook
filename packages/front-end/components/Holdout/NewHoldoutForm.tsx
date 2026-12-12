@@ -7,6 +7,7 @@ import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { OrganizationSettings } from "shared/types/organization";
 import {
   getHoldoutSizes,
+  getHoldoutSizesError,
   resolveAnalysisIdentifierType,
   isProjectListValidForProject,
   validateAndFixCondition,
@@ -270,6 +271,12 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
     }
 
     const phase = value.phases?.[0];
+
+    const sizesError = phase && getHoldoutSizesError(getHoldoutSizes(phase));
+    if (sizesError) {
+      setPage("traffic");
+      throw new Error(sizesError);
+    }
 
     validateSavedGroupTargeting(phase?.savedGroups);
 

@@ -59,18 +59,33 @@ export function getHoldoutSizes(
   const coverage = phase?.coverage ?? 0;
   const [holdoutWeight = 0.5, measurementWeight = 0.5] =
     phase?.variationWeights ?? [];
-  // Rounded to undo the float error of splitting coverage into weights.
   return {
-    holdoutSize: +(coverage * holdoutWeight).toFixed(6),
-    measurementSize: +(coverage * measurementWeight).toFixed(6),
+    holdoutSize: coverage * holdoutWeight,
+    measurementSize: coverage * measurementWeight,
   };
+}
+
+// Sizes read back from a phase carry float error from the weights.
+const HOLDOUT_SIZE_TOLERANCE = 1e-9;
+
+export function isSameHoldoutSizes(a: HoldoutSizes, b: HoldoutSizes): boolean {
+  return (
+    Math.abs(a.holdoutSize - b.holdoutSize) < HOLDOUT_SIZE_TOLERANCE &&
+    Math.abs(a.measurementSize - b.measurementSize) < HOLDOUT_SIZE_TOLERANCE
+  );
 }
 
 export function getHoldoutSizesError({
   holdoutSize,
   measurementSize,
 }: HoldoutSizes): string | null {
-  if (holdoutSize + measurementSize > 1) {
+  if (holdoutSize > MAX_HOLDOUT_SIZE + HOLDOUT_SIZE_TOLERANCE) {
+    return `The holdout size cannot be more than ${MAX_HOLDOUT_SIZE * 100}% of traffic.`;
+  }
+  if (!(measurementSize > 0)) {
+    return "The measurement group size must be greater than 0.";
+  }
+  if (holdoutSize + measurementSize > 1 + HOLDOUT_SIZE_TOLERANCE) {
     return "The holdout size and measurement group size together cannot be more than 100% of traffic.";
   }
   return null;

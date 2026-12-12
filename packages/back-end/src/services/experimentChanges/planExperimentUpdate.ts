@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from "uuid";
 import { getValidDate } from "shared/dates";
 import {
   experimentHasLinkedChanges,
+  getHoldoutSizes,
   includeExperimentInPayload,
 } from "shared/util";
 import {
@@ -73,6 +74,7 @@ import {
 import { getLivePayloadChanges } from "back-end/src/services/experimentLivePayload";
 import { validateChangedPhaseReferences } from "back-end/src/api/features/validations";
 import { getHoldoutAvailableForProject } from "back-end/src/services/holdout-availability";
+import { getHoldoutSizesChangeError } from "back-end/src/services/holdouts";
 import { assertValidExperimentPrerequisites } from "back-end/src/services/prerequisiteParents";
 
 export type ExperimentUpdateInput = Partial<ExperimentInterfaceStringDates> &
@@ -742,6 +744,17 @@ export async function planExperimentUpdate(
       throw new BadRequestError(
         "A holdout's targeting is its condition, saved groups and size, the same in every phase.",
       );
+    }
+    if (coverage !== undefined || variationWeights !== undefined) {
+      const stored = experiment.phases[0];
+      const sizesError = getHoldoutSizesChangeError(
+        experiment,
+        getHoldoutSizes({
+          coverage: coverage ?? stored?.coverage ?? 0,
+          variationWeights: variationWeights ?? stored?.variationWeights,
+        }),
+      );
+      if (sizesError) throw new BadRequestError(sizesError);
     }
     const holdoutTargeting = Object.fromEntries(
       Object.entries({

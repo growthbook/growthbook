@@ -10,8 +10,10 @@ import {
   getHoldoutSizes,
   getHoldoutSizesError,
   getHoldoutStage,
+  HoldoutSizes,
   holdoutSizesToPhase,
   HoldoutStage,
+  isSameHoldoutSizes,
   validateCondition,
   getHoldoutLinkBlocker,
   parseAssignmentQuerySelection,
@@ -662,9 +664,11 @@ export async function updateHoldoutWithExperiment(
         holdoutSize: body.holdoutSize ?? stored.holdoutSize,
         measurementSize: body.measurementSize ?? stored.measurementSize,
       };
-      const sizesError = getHoldoutSizesError(sizes);
+      const sizesError = getHoldoutSizesChangeError(experiment, sizes);
       if (sizesError) throw new Error(sizesError);
-      sizeChanges = holdoutSizesToPhase(sizes);
+      if (!isSameHoldoutSizes(stored, sizes)) {
+        sizeChanges = holdoutSizesToPhase(sizes);
+      }
     }
 
     experimentChanges.phases = phases.map((phase) => ({
@@ -1302,6 +1306,22 @@ export function isHoldoutExperiment(
   experiment: ExperimentInterface,
 ): experiment is ExperimentInterface & { type: "holdout" } {
   return experiment.type === "holdout";
+}
+
+// Results check a phase's traffic split against its stored weights, so sizes
+// that changed after the start would fail that check for traffic already
+// collected.
+export function getHoldoutSizesChangeError(
+  experiment: Pick<ExperimentInterface, "status" | "phases">,
+  sizes: HoldoutSizes,
+): string | null {
+  if (isSameHoldoutSizes(getHoldoutSizes(experiment.phases[0]), sizes)) {
+    return null;
+  }
+  if (experiment.status !== "draft") {
+    return "The holdout size and measurement group size cannot change after the Holdout has started.";
+  }
+  return getHoldoutSizesError(sizes);
 }
 
 export function getHoldoutLivePayloadChanges(

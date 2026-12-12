@@ -226,6 +226,9 @@ export function toApiHoldout(
   const lastPhase = experiment.phases[experiment.phases.length - 1];
   const firstPhase = experiment.phases[0];
   const stage = getHoldoutStage(holdout, experiment);
+  const sizes = getHoldoutSizes(activePhase);
+  // Drops the float error of reading sizes back from weights.
+  const roundSize = (size: number) => +size.toFixed(10);
 
   return {
     id: holdout.id,
@@ -242,7 +245,8 @@ export function toApiHoldout(
     experimentId: holdout.experimentId,
     skipAsDefaultHoldout: holdout.skipAsDefaultHoldout ?? false,
 
-    ...getHoldoutSizes(activePhase),
+    holdoutSize: roundSize(sizes.holdoutSize),
+    measurementSize: roundSize(sizes.measurementSize),
     hashAttribute: experiment.hashAttribute,
     seed: activePhase?.seed || experiment.trackingKey,
     hashVersion: HOLDOUT_HASH_VERSION,

@@ -400,9 +400,7 @@ export default function TrafficAllocationFunnel({
     ? experimentsMap.get(holdout.experimentId)
     : undefined;
   const holdoutPhase = holdoutExperiment?.phases.at(-1);
-  const holdoutSize = holdoutPhase
-    ? getHoldoutSizes(holdoutPhase).holdoutSize
-    : null;
+  const holdoutSizes = holdoutPhase ? getHoldoutSizes(holdoutPhase) : null;
   const getStatusIndicator = useExperimentStatusIndicator();
   const holdoutStatus = holdoutExperiment
     ? getStatusIndicator(holdoutExperiment)
@@ -482,13 +480,15 @@ export default function TrafficAllocationFunnel({
                     ) : null}
                   </Flex>
                 </FunnelRow>
-                {holdoutSize !== null ? (
+                {holdoutSizes !== null ? (
                   <FunnelRow
                     label="Holdout size"
-                    tip={holdoutSizeTip(holdoutSize)}
+                    tip={holdoutSizeTip(holdoutSizes)}
                   >
                     <Text color="text-high">
-                      {coveragePercentFormatter.format(holdoutSize)}
+                      {coveragePercentFormatter.format(
+                        holdoutSizes.holdoutSize,
+                      )}
                     </Text>
                   </FunnelRow>
                 ) : null}

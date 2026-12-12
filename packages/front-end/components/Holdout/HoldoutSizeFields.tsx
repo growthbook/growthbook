@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   getHoldoutSizes,
@@ -9,21 +9,18 @@ import {
 import Text from "@/ui/Text";
 import Field from "@/components/Forms/Field";
 import variationInputStyles from "@/components/Features/VariationsInput.module.scss";
-import {
-  coverageToPercent,
-  decimalToPercent,
-  typedPercentToCoverage,
-} from "@/services/utils";
+import { coverageToPercent, typedPercentToCoverage } from "@/services/utils";
 
 export default function HoldoutSizeFields({
   phase,
   onChange,
-  running = false,
+  locked = false,
 }: {
   phase: { coverage: number; variationWeights?: number[] };
   onChange: (phase: ReturnType<typeof holdoutSizesToPhase>) => void;
-  running?: boolean;
+  locked?: boolean;
 }) {
+  const id = useId();
   const sizes = getHoldoutSizes(phase);
   // A cleared input stays empty while the size it stood for reads as 0.
   const [blank, setBlank] = useState<keyof HoldoutSizes | null>(null);
@@ -54,11 +51,11 @@ export default function HoldoutSizeFields({
     <Flex direction="column" gap="3">
       {fields.map(({ key, label, helpText, max }) => (
         <div key={key}>
-          <Text as="label" weight="medium" mb="1">
+          <Text as="label" htmlFor={`${id}-${key}`} weight="medium" mb="1">
             {label}
           </Text>
           <Text as="div" color="text-mid" mb="2">
-            {helpText}
+            <span id={`${id}-${key}-help`}>{helpText}</span>
           </Text>
           <Box
             position="relative"
@@ -67,6 +64,8 @@ export default function HoldoutSizeFields({
           >
             <Field
               size="md"
+              id={`${id}-${key}`}
+              aria-describedby={`${id}-${key}-help`}
               value={blank === key ? "" : coverageToPercent(sizes[key])}
               onChange={(e) => {
                 const typed = typedPercentToCoverage(e.target.value);
@@ -78,17 +77,17 @@ export default function HoldoutSizeFields({
               }}
               type="number"
               min={0}
-              max={decimalToPercent(max)}
+              max={coverageToPercent(max)}
               step="any"
+              disabled={locked}
             />
             <span>%</span>
           </Box>
         </div>
       ))}
-      {running && (
+      {locked && (
         <Text as="div" color="text-mid">
-          Changing either size on a running holdout re-assigns some users in the
-          measurement group.
+          Sizes cannot change after a holdout has started.
         </Text>
       )}
     </Flex>

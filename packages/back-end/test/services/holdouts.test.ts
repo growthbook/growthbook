@@ -531,6 +531,7 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
   describe("targeting updates", () => {
     it("mirrors targeting changes across every phase", async () => {
       const experiment = makeExperiment({
+        status: "draft",
         phases: [
           {
             name: "Holdout",
@@ -569,10 +570,9 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
         expect(phase.condition).toBe('{"country":"US"}');
         expect(phase.savedGroups).toEqual(savedGroupTargeting);
         // The measurement group keeps its stored size.
-        expect(getHoldoutSizes(phase)).toEqual({
-          holdoutSize: 0.2,
-          measurementSize: 0.25,
-        });
+        const sizes = getHoldoutSizes(phase);
+        expect(sizes.holdoutSize).toBeCloseTo(0.2);
+        expect(sizes.measurementSize).toBeCloseTo(0.25);
       }
       // Non-targeting fields are preserved.
       expect(changes.phases[0].name).toBe("Holdout");
@@ -581,6 +581,7 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
 
     it("refuses sizes that add up to more than all traffic", async () => {
       const experiment = makeExperiment({
+        status: "draft",
         phases: [
           { coverage: 0.5, variationWeights: [0.5, 0.5] },
         ] as unknown as ExperimentInterface["phases"],
@@ -594,6 +595,35 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
         }),
       ).rejects.toThrow("cannot be more than 100% of traffic");
       expect(mockUpdateExperiment).not.toHaveBeenCalled();
+    });
+
+    it("refuses a size change once the holdout has started, but accepts the stored sizes", async () => {
+      const experiment = makeExperiment({
+        status: "running",
+        phases: [
+          { coverage: 0.25, variationWeights: [0.2, 0.8] },
+        ] as unknown as ExperimentInterface["phases"],
+      });
+      const update = (body: ApiUpdateHoldoutBody) =>
+        updateHoldoutWithExperiment(makeContext(jest.fn()), {
+          holdout: makeRollbackHoldout(),
+          experiment,
+          body,
+        });
+
+      await expect(update({ measurementSize: 0.1 })).rejects.toThrow(
+        "cannot change after the Holdout has started",
+      );
+      await expect(update({ holdoutSize: 0.1 })).rejects.toThrow(
+        "cannot change after the Holdout has started",
+      );
+      expect(mockUpdateExperiment).not.toHaveBeenCalled();
+
+      mockUpdateExperiment.mockResolvedValueOnce(experiment);
+      await update({ holdoutSize: 0.05, measurementSize: 0.2 });
+      expect(mockUpdateExperiment.mock.calls[0][0].changes.phases).toEqual(
+        experiment.phases,
+      );
     });
 
     it("checks $savedGroups in the condition against the Saved Groups it names", async () => {
@@ -745,7 +775,6 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
           experiment: experiment(),
           body: {
             targetingCondition: '{"country":"US"}',
-            holdoutSize: 0.2,
           } as ApiUpdateHoldoutBody,
         }),
       ).resolves.toBeDefined();
