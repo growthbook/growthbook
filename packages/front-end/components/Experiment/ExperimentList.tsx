@@ -6,6 +6,10 @@ import {
   ExperimentStatus,
 } from "shared/types/experiment";
 import { ago, date, datetime, getValidDate } from "shared/dates";
+import { RxDesktop } from "react-icons/rx";
+import { BsFlag } from "react-icons/bs";
+import { PiShuffle } from "react-icons/pi";
+import { Flex } from "@radix-ui/themes";
 import { phaseSummary } from "@/services/utils";
 import { useExperimentSearch } from "@/services/experiments";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
@@ -95,7 +99,30 @@ export default function ExperimentList({
                     color: "var(--color-text-high)",
                   }}
                 >
-                  {test.name}
+                  <Flex align="center" gap="2">
+                    {test.name}
+                    {test.hasVisualChangesets ? (
+                      <Tooltip content="Visual experiment">
+                        <Flex align="center">
+                          <RxDesktop className="text-blue" />
+                        </Flex>
+                      </Tooltip>
+                    ) : null}
+                    {(test.linkedFeatures || []).length > 0 ? (
+                      <Tooltip content="Linked Feature Flag">
+                        <Flex align="center">
+                          <BsFlag className="text-blue" />
+                        </Flex>
+                      </Tooltip>
+                    ) : null}
+                    {test.hasURLRedirects ? (
+                      <Tooltip content="URL Redirect experiment">
+                        <Flex align="center">
+                          <PiShuffle className="text-blue" />
+                        </Flex>
+                      </Tooltip>
+                    ) : null}
+                  </Flex>
                 </Link>
               </TableCell>
               <TableCell>{test.projectName}</TableCell>

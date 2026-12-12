@@ -23,6 +23,8 @@ export type Props = TrackingEventModalProps & {
   /** Replaces the default of focusing the first field. */
   onOpenAutoFocus?: ComponentProps<typeof ModalBase>["onOpenAutoFocus"];
   submit?: () => void | Promise<void>;
+  // false keeps the modal open after a successful submit.
+  autoCloseOnSubmit?: boolean;
   trackOnSubmit?: boolean;
   dismissible?: boolean;
   // Optional button rendered on the left side of the footer. Use for
@@ -46,6 +48,7 @@ export type Props = TrackingEventModalProps & {
 // compose <Modal.Root> primitives directly instead of reaching for more props.
 export default function ModalStandard({
   submit,
+  autoCloseOnSubmit = true,
   close,
   ctaEnabled = true,
   ctaDisabledReason,
@@ -60,7 +63,7 @@ export default function ModalStandard({
         submit
           ? async () => {
               await submit();
-              close();
+              if (autoCloseOnSubmit) close();
             }
           : undefined
       }

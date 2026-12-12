@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FeatureInterface, FeatureTestResult } from "shared/types/feature";
+import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { SavedGroupMetadata } from "shared/types/saved-group";
@@ -44,9 +45,15 @@ export interface Props {
   feature: FeatureInterface;
   version: number;
   project?: string;
+  experiments?: ExperimentInterfaceStringDates[];
 }
 
-export default function AssignmentTester({ feature, version, project }: Props) {
+export default function AssignmentTester({
+  feature,
+  version,
+  project,
+  experiments,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [adHocOpen, setAdHocOpen] = useState(true);
   const [formValues, setFormValues] = useState({});
@@ -69,9 +76,17 @@ export default function AssignmentTester({ feature, version, project }: Props) {
 
   // Remote groups' members can't be looked up here, so the simulated users
   // are in the ones picked, and no others
+  // Linked experiments keep their targeting on the current phase
   const referencedGroupIds = useMemo(
-    () => [...new Set((feature.rules ?? []).flatMap(savedGroupIdsInTargeting))],
-    [feature.rules],
+    () => [
+      ...new Set(
+        [
+          ...(feature.rules ?? []),
+          ...(experiments ?? []).flatMap((e) => e.phases.slice(-1)),
+        ].flatMap(savedGroupIdsInTargeting),
+      ),
+    ],
+    [feature.rules, experiments],
   );
   const metadataPath = referencedGroupIds.length
     ? `/saved-groups/metadata?ids=${encodeURIComponent(

@@ -394,7 +394,7 @@ const ShareModal = ({
     refreshList?.();
   };
 
-  const byId = new Map();
+  const byId = new Map((allExperiments ?? []).map((test) => [test.id, test]));
   const byStatus: {
     stopped: ExperimentInterfaceStringDates[];
     archived: ExperimentInterfaceStringDates[];
@@ -417,7 +417,6 @@ const ShareModal = ({
     } else if (test.status in byStatus) {
       byStatus[test.status].push(test);
     }
-    byId.set(test.id, test);
   });
 
   const selectedExperiments = new Map();
