@@ -10,11 +10,12 @@ jest.mock("back-end/src/util/secrets", () => ({
   },
 }));
 
-// The flag that rolls the guard out
+// The flag that rolls the guard out. The real service fetches flags over the network.
 let mockMode = "enforce";
+const mockFeatureValue = jest.fn<string, unknown[]>(() => mockMode);
 jest.mock("back-end/src/services/growthbook", () => ({
-  getBackendFeatureValue: () => mockMode,
-  hashOrganizationId: (id: string) => id,
+  getBackendFeatureValue: (...lookup: unknown[]) => mockFeatureValue(...lookup),
+  hashOrganizationId: (id: string) => `hashed:${id}`,
 }));
 
 // Each registry below gets its own logger, so they all report to one mock
@@ -295,6 +296,15 @@ describe("connections to an internal address", () => {
       await expect(clickhouse("http")).rejects.toThrow(blocked());
       await expect(clickhouse("https")).rejects.toThrow(blocked());
       expect(connections).toBe(0);
+    });
+
+    it("are refused according to the flag's value for the data source's organization", async () => {
+      await expect(mysql()).rejects.toThrow();
+      expect(mockFeatureValue).toHaveBeenLastCalledWith(
+        "data-source-egress-guard",
+        "off",
+        { cloudOrgId: "org_1", organizationId: "hashed:org_1" },
+      );
     });
 
     it("are logged with the data source they were refused for", async () => {
