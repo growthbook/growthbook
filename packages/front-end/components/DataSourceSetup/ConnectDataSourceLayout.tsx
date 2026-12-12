@@ -58,6 +58,7 @@ import {
 import track from "@/services/track";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Frame from "@/ui/Frame";
@@ -66,7 +67,6 @@ import { Select, SelectItem } from "@/ui/Select";
 import SelectField from "@/components/Forms/SelectField";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { useEventForwarderAccessTest } from "@/components/Settings/useEventForwarderAccessTest";
 import { KeyPairGenerator } from "@/components/Settings/SnowflakeForm";
 import { buildEventForwarderConnectDraft } from "./buildEventForwarderConnectDraft";
@@ -1257,12 +1257,12 @@ export default function ConnectDataSourceLayout({
                 regionChoiceRequired &&
                 sinkType ? (
                   <Box>
-                    <Flex align="center" gap="1" mb="1">
-                      <Text as="div" weight="semibold">
-                        Warehouse region
-                      </Text>
-                      <InfoTip content={warehouseRegionHelp(sinkType)} />
-                    </Flex>
+                    <Text as="div" weight="semibold" mb="1">
+                      <LabelWithHelp
+                        label="Warehouse region"
+                        help={warehouseRegionHelp(sinkType)}
+                      />
+                    </Text>
                     <Text as="p" size="sm" color="text-mid" mb="2">
                       {detectedWarehouseRegionId && manualWarehouseRegionId
                         ? "We detected your warehouse region. Confirm it below or choose a different region. "
