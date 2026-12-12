@@ -101,11 +101,13 @@ function isClickHouseCloud(url: string | undefined): boolean {
 }
 
 // The client applies `tls` only to the agent it builds itself, so with our own
-// agent the certificates and the certificate auth headers are set here instead.
+// agent the certificates are set here, and so are the headers the client sends
+// credentials in over HTTPS with `tls` set.
 function getGuardedClientOptions(
   url: string | undefined,
   tls: ClickHouseClientConfigOptions["tls"],
   username: string | undefined,
+  password: string | undefined,
 ): ClickHouseClientConfigOptions {
   const clientCert = tls && "cert" in tls ? tls : undefined;
   return {
@@ -116,12 +118,13 @@ function getGuardedClientOptions(
       cert: clientCert?.cert,
       key: clientCert?.key,
     }),
-    ...(clientCert && {
+    // `tls` is only set with SSL on, which getClickHouseUrl only allows over HTTPS
+    ...(tls && {
       set_basic_auth_header: false,
       http_headers: {
         "X-ClickHouse-User": username ?? "default",
-        "X-ClickHouse-Key": "",
-        "X-ClickHouse-SSL-Certificate-Auth": "on",
+        "X-ClickHouse-Key": password ?? "",
+        ...(clientCert && { "X-ClickHouse-SSL-Certificate-Auth": "on" }),
       },
     }),
   };
@@ -358,15 +361,16 @@ export default class ClickHouse extends SqlIntegration {
     }
     const tls = await getClickHouseTLSOptions(this.params);
     const url = getClickHouseUrl(this.params);
+    // ClickHouse rejects a password sent alongside certificate auth
+    const password = tls && "cert" in tls ? undefined : this.params.password;
     return createClient({
       url,
       ...(tls ? { tls } : {}),
       ...(IS_CLOUD &&
         !isClickHouseCloud(url) &&
-        getGuardedClientOptions(url, tls, this.params.username)),
+        getGuardedClientOptions(url, tls, this.params.username, password)),
       username: this.params.username,
-      // ClickHouse rejects a password sent alongside certificate auth
-      password: tls && "cert" in tls ? undefined : this.params.password,
+      password,
       database: this.params.database,
       application: "GrowthBook",
       request_timeout: 3620_000,

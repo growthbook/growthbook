@@ -414,12 +414,35 @@ describe("ClickHouse password with TLS", () => {
 
     const options = await sentOptions({});
 
-    expect(options?.password).toBe("secret");
-    expect(options?.set_basic_auth_header).toBeUndefined();
-    expect(options?.http_headers).toBeUndefined();
+    // The headers the client's own HTTPS connection sends with a CA cert set
+    expect(options).toMatchObject({
+      password: "secret",
+      set_basic_auth_header: false,
+      http_headers: {
+        "X-ClickHouse-User": "growthbook",
+        "X-ClickHouse-Key": "secret",
+      },
+    });
+    expect(options?.http_headers).not.toHaveProperty(
+      "X-ClickHouse-SSL-Certificate-Auth",
+    );
     expect((options?.http_agent as https.Agent).options.ca).toEqual(
       Buffer.from(CA),
     );
+  });
+
+  it("leaves the client's basic auth in place on Cloud without TLS options", async () => {
+    mockSecrets.IS_CLOUD = true;
+
+    for (const params of [
+      { caCert: undefined },
+      { url: "http://clickhouse.example.com", ssl: false },
+    ]) {
+      const options = await sentOptions(params);
+      expect(options?.http_agent).toBeDefined();
+      expect(options?.set_basic_auth_header).toBeUndefined();
+      expect(options?.http_headers).toBeUndefined();
+    }
   });
 
   it("guards every host on Cloud except those on ClickHouse Cloud's domain", async () => {
