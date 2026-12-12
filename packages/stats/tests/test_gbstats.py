@@ -23,7 +23,7 @@ from gbstats.gbstats import (
     create_bandit_statistics,
     preprocess_bandits,
 )
-from gbstats.bayesian.bandits import BanditsSimple, BanditConfig
+from gbstats.bayesian.bandits import Bandits, BanditsSimple, BanditConfig
 
 from gbstats.models.settings import BanditWeightsSinglePeriod
 from gbstats.models.statistics import (
@@ -710,6 +710,42 @@ class TestBanditMinVariationWeightFloor(TestCase):
         self.assertTrue(np.all(p >= -1e-12) and np.all(p <= 1 + 1e-9))
         self.assertAlmostEqual(float(np.sum(p)), 1.0, places=9)
         np.testing.assert_allclose(p, w, atol=1e-9)
+
+
+class TestBanditTopTwoInverse(TestCase):
+    def test_top_two_weights_inverse_counts_two_smallest(self):
+        # each row is ordered arm 0 < arm 1 < arm 2 < arm 3
+        y = np.tile(np.array([0.0, 1.0, 2.0, 3.0]), (10, 1))
+        np.testing.assert_allclose(
+            Bandits.top_two_weights(y, inverse=True), [0.5, 0.5, 0, 0]
+        )
+        np.testing.assert_allclose(
+            Bandits.top_two_weights(y, inverse=True),
+            Bandits.top_two_weights(-y, inverse=False),
+        )
+
+    def test_top_two_weights_inverse_two_arms(self):
+        y = np.tile(np.array([0.0, 1.0]), (10, 1))
+        np.testing.assert_allclose(Bandits.top_two_weights(y, inverse=True), [0.5, 0.5])
+
+    def test_inverse_bandit_favors_lowest_means(self):
+        # lower is better: arm 0 is best, arm 2 is clearly worst
+        stats = [
+            SampleMeanStatistic(n=1000, sum=500, sum_squares=1249),
+            SampleMeanStatistic(n=1000, sum=1000, sum_squares=1999),
+            SampleMeanStatistic(n=1000, sum=3000, sum_squares=9999),
+        ]
+        config = BanditConfig(
+            bandit_weights_seed=100,
+            top_two=True,
+            inverse=True,
+            min_variation_weight=0.01,
+        )
+        weights = BanditsSimple(stats, [1 / 3] * 3, config).compute_result()
+        assert weights.bandit_weights is not None
+        np.testing.assert_allclose(
+            weights.bandit_weights, [0.495, 0.495, 0.01], atol=1e-9
+        )
 
 
 class TestGetMetricDf(TestCase):
