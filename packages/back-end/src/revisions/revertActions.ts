@@ -22,6 +22,7 @@ import {
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import {
   confirmationLink,
+  draftAction,
   landingActions,
   requireConfirmation,
   REVISION_MODEL,
@@ -423,7 +424,7 @@ function holdRevert(
     current: entity.archived as boolean | undefined,
   });
   return requireConfirmation(context, {
-    actions: landing ? landingActions(model, archives) : [`${model}.draft`],
+    actions: landing ? landingActions(model, archives) : [draftAction(model)],
     bypassing,
     project: typeof entity.project === "string" ? entity.project : undefined,
     summary: `${landing ? "Revert" : "Draft a revert of"} ${label}${version === undefined ? "" : ` to revision ${version}`}`,

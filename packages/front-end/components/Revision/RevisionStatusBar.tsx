@@ -58,6 +58,7 @@ export default function RevisionStatusBar<T>({
   onPublish,
   onDiscard,
   blockedReason = null,
+  serving = ["SDKs keep serving", "SDKs serve"],
 }: {
   // The viewed revision; null while viewing live.
   selectedRevision: Revision | null;
@@ -76,6 +77,8 @@ export default function RevisionStatusBar<T>({
   onDiscard: (revisionId: string) => Promise<void>;
   // Why publishing and discarding have to wait, as the rest of the page says.
   blockedReason?: string | null;
+  // Who gets the live revision meanwhile, for a draft and for a past revision.
+  serving?: [string, string];
 }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -214,8 +217,8 @@ export default function RevisionStatusBar<T>({
       label = "Draft · publish failed";
       message = (
         <>
-          Its scheduled publish failed and won&apos;t be retried. SDKs keep
-          serving {liveRevisionLink} until you publish.
+          Its scheduled publish failed and won&apos;t be retried. {serving[0]}{" "}
+          {liveRevisionLink} until you publish.
         </>
       );
     } else {
@@ -226,7 +229,7 @@ export default function RevisionStatusBar<T>({
           {changeCount
             ? `${changeCount} unpublished change${changeCount === 1 ? "" : "s"}.`
             : "No changes yet."}{" "}
-          SDKs keep serving {liveRevisionLink} until you publish.
+          {serving[0]} {liveRevisionLink} until you publish.
         </>
       );
     }
@@ -238,7 +241,11 @@ export default function RevisionStatusBar<T>({
   } else if (selectedRevision && selectedRevision.id !== liveRevision?.id) {
     icon = <PiLockSimple />;
     label = "Published · not live";
-    message = <>SDKs serve {liveRevisionLink}.</>;
+    message = (
+      <>
+        {serving[1]} {liveRevisionLink}.
+      </>
+    );
     actions = switchToLive;
   } else if (drafts.length) {
     const failed = drafts.some((d) => d.scheduledPublishGaveUpAt);

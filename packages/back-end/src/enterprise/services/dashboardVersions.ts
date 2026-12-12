@@ -1,8 +1,10 @@
 import cloneDeep from "lodash/cloneDeep";
-import findLastIndex from "lodash/findLastIndex";
+import findLast from "lodash/findLast";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
+import omitBy from "lodash/omitBy";
 import pick from "lodash/pick";
+import sortBy from "lodash/sortBy";
 import {
   apiCreateDashboardBlockInterface,
   ApiCreateDashboardBlockInterface,
@@ -12,7 +14,6 @@ import {
   autoEnrollDashboardBlocksInGlobalFilter,
   dashboardBlockHasIds,
   DashboardBlockInterface,
-  dashboardDraftChangeFromOp,
   diffDashboardContent,
   DashboardDraftOp,
   DashboardDraftOpInput,
@@ -22,9 +23,12 @@ import {
   DashboardVersionSetting,
   DASHBOARD_GLOBAL_FILTER_KEYS,
   DASHBOARD_GRID_COLS,
+  DASHBOARD_REVISION_FIELDS,
   globalFilterIsSet,
+  JsonPatchOperation,
+  normalizeProposedChanges,
   resolveGlobalControlsBlockEnrollment,
-  DashboardVersionChange,
+  Revision,
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -42,32 +46,23 @@ import {
 import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { simpleCompletion } from "back-end/src/enterprise/services/ai";
-import {
-  currentRequestSource,
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
+import { assertDashboardBuilderOn } from "back-end/src/revisions/adapters/dashboard.adapter";
 import { logger } from "back-end/src/util/logger";
 import {
   BadRequestError,
   ConflictError,
   NotFoundError,
 } from "back-end/src/util/errors";
+import {
+  applyPatchToSnapshot,
+  buildMergeDesiredState,
+  createOrUpdateRevision,
+  ensureLiveRevisionExists,
+} from "back-end/src/revisions/util";
+import { publishRevision } from "back-end/src/revisions/revisionActions";
+import { advanceAuthorityOnRow } from "back-end/src/revisions/revisionAuthority";
 
-// Every way into the builder passes through here: the app, the REST API, MCP and the agent.
-export function assertDashboardBuilderOn(context: ReqContext) {
-  if (
-    !getBackendFeatureValue(
-      "new-dashboard-builder",
-      false,
-      getTrustedOrgAttributes(context.org),
-    )
-  ) {
-    throw new BadRequestError(
-      "The dashboard builder is not enabled for this organization.",
-    );
-  }
-}
+export { assertDashboardBuilderOn };
 
 export async function getEditableDashboard(
   context: ReqContext,
@@ -85,18 +80,7 @@ export async function getEditableDashboard(
 }
 
 function contentOf(dashboard: DashboardInterface): DashboardVersionContent {
-  return pick(dashboard, [
-    "title",
-    "blocks",
-    "globalControls",
-    "comparison",
-    "grid",
-  ]);
-}
-
-// The version a new draft takes. A dashboard saved before versioning counts as version 1.
-function nextDraftVersion(dashboard: DashboardInterface): number {
-  return (dashboard.publishedVersion ?? (dashboard.isDraft ? 0 : 1)) + 1;
+  return pick(dashboard, DASHBOARD_REVISION_FIELDS);
 }
 
 // What a chart's result depends on besides its own config; the experiment filters reach no chart.
@@ -105,29 +89,103 @@ const controlsOf = (content: DashboardVersionContent) => ({
   comparison: content.comparison,
 });
 
-// Editors get the draft with the dashboard; someone who can only read gets no draft.
+// A dashboard's versions are revisions in the shared collection: each person has their own draft.
+const TYPE = "dashboard";
+const FIELDS: ReadonlySet<string> = new Set(DASHBOARD_REVISION_FIELDS);
+const GONE = "This draft was published or discarded.";
+
+// A patch clears a field with null; content leaves it out.
+const toContent = (state: Record<string, unknown>) =>
+  omitBy(
+    contentOf(state as DashboardInterface),
+    (v) => (v ?? null) === null,
+  ) as DashboardVersionContent;
+
+// What a revision holds by itself: the dashboard it started from, with its changes.
+const ownContent = (row: Revision) =>
+  toContent(
+    applyPatchToSnapshot(row.target.snapshot, row.target.proposedChanges),
+  );
+
+// What a draft shows and would publish: its changes over the dashboard as it is now.
+const draftContent = (row: Revision | null, dashboard: DashboardInterface) =>
+  row
+    ? toContent(
+        buildMergeDesiredState(
+          dashboard,
+          row.target.snapshot as Record<string, unknown>,
+          row.target.proposedChanges,
+          FIELDS,
+        ),
+      )
+    : contentOf(dashboard);
+
+// When the draft's content last changed. A comment or review moves the row's own date.
+const contentDate = (row: Revision) =>
+  findLast(row.activityLog, (e) => e.action === "updated")?.dateCreated ??
+  row.dateCreated;
+
+function toVersion(
+  row: Revision,
+  dashboard: DashboardInterface,
+): DashboardVersionInterface {
+  const published = row.status === "merged";
+  const content = published ? ownContent(row) : draftContent(row, dashboard);
+  return {
+    id: row.id,
+    organization: row.organization,
+    dashboardId: row.target.id,
+    version: row.version ?? 1,
+    status: published ? "published" : "draft",
+    content,
+    // A draft's changes are what publishing it would change.
+    changes: published
+      ? []
+      : diffDashboardContent(contentOf(dashboard), content).map(
+          ({ type, blockId }) => ({
+            type: type === "block-moved" ? ("block-edited" as const) : type,
+            moved: type === "block-moved" || undefined,
+            blockId,
+            userId: row.authorId,
+            date: row.dateUpdated,
+          }),
+        ),
+    ...(row.comment ? { note: row.comment } : {}),
+    ...(published && row.resolution
+      ? {
+          publishedBy: row.resolution.userId,
+          datePublished: row.resolution.dateCreated,
+        }
+      : {}),
+    dateCreated: row.dateCreated,
+    dateUpdated: published ? row.dateUpdated : contentDate(row),
+  };
+}
+
+const getDraftRow = (context: ReqContext, dashboardId: string) =>
+  context.models.revisions.getOpenByTargetAndAuthor(
+    TYPE,
+    dashboardId,
+    context.actorId,
+  );
+
+// Editors get their draft with the dashboard; someone who can only read gets no draft.
 async function getDashboardAndDraft(context: ReqContext, dashboardId: string) {
   const dashboard = await context.models.dashboards.getById(dashboardId);
   if (!dashboard) throw new NotFoundError("Cannot find dashboard.");
-  const draft = context.models.dashboards.canEdit(dashboard)
-    ? await context.models.dashboardVersions.getDraft(dashboard.id)
+  const row = context.models.dashboards.canEdit(dashboard)
+    ? await getDraftRow(context, dashboard.id)
     : null;
-  return { dashboard, draft };
+  return { dashboard, row, draft: row && toVersion(row, dashboard) };
 }
 
-// The draft when the caller may edit, otherwise what is published; changes is the draft's log.
+// The draft when the caller may edit, otherwise what is published.
 export async function getDashboardWorkingContent(
   context: ReqContext,
   dashboardId: string,
-): Promise<{
-  content: DashboardVersionContent;
-  changes: DashboardVersionChange[];
-}> {
-  const { dashboard, draft } = await getDashboardAndDraft(context, dashboardId);
-  return {
-    content: draft?.content ?? contentOf(dashboard),
-    changes: draft?.changes ?? [],
-  };
+): Promise<DashboardVersionContent> {
+  const { dashboard, row } = await getDashboardAndDraft(context, dashboardId);
+  return draftContent(row, dashboard);
 }
 
 export async function getDashboardDraft(
@@ -135,7 +193,36 @@ export async function getDashboardDraft(
   dashboardId: string,
 ): Promise<DashboardVersionInterface | null> {
   const dashboard = await getEditableDashboard(context, dashboardId);
-  return context.models.dashboardVersions.getDraft(dashboard.id);
+  const row = await getDraftRow(context, dashboard.id);
+  return row && toVersion(row, dashboard);
+}
+
+async function getOrCreateDraftRow(
+  context: ReqContext,
+  dashboard: DashboardInterface,
+): Promise<Revision> {
+  const revisions = context.models.revisions;
+  const existing = await getDraftRow(context, dashboard.id);
+  if (existing) return existing;
+  // Only a new draft needs the flag: one that exists stays editable with it off.
+  assertDashboardBuilderOn(context);
+  // History starts from what was live; a never-published dashboard has nothing to start from.
+  if (!dashboard.isDraft) {
+    await ensureLiveRevisionExists(context, TYPE, {
+      ...dashboard,
+      owner: dashboard.userId,
+    });
+  }
+  const created = await createOrUpdateRevision(context, TYPE, dashboard, [], {
+    forceCreate: true,
+  });
+  // Two requests can each start one; the earlier stays and the other is dropped.
+  const mine = (await revisions.getOpenByTarget(TYPE, dashboard.id))
+    .filter((r) => r.authorId === context.actorId)
+    .sort((a, b) => (a.version ?? 0) - (b.version ?? 0));
+  if (!mine.length || mine[0].id === created.id) return created;
+  await revisions.dangerousDeleteByIdBypassPermission(created.id);
+  return mine[0];
 }
 
 export async function getOrCreateDashboardDraft(
@@ -143,46 +230,117 @@ export async function getOrCreateDashboardDraft(
   dashboardId: string,
 ): Promise<DashboardVersionInterface> {
   const dashboard = await getEditableDashboard(context, dashboardId);
-  const versions = context.models.dashboardVersions;
-  const existing = await versions.getDraft(dashboard.id);
-  if (existing) return existing;
-  // Only a new draft needs the flag: one that exists stays editable with it off.
-  assertDashboardBuilderOn(context);
+  return toVersion(await getOrCreateDraftRow(context, dashboard), dashboard);
+}
 
-  const content = contentOf(dashboard);
-  try {
-    // A dashboard saved before versioning becomes v1 the first time it is edited.
-    if (!dashboard.publishedVersion && !dashboard.isDraft) {
-      // An earlier attempt may have written v1 and then failed to record it.
-      const all = await versions.getAllForDashboard(dashboard.id);
-      if (!all.some((v) => v.version === 1)) {
-        await versions.create({
-          dashboardId: dashboard.id,
-          version: 1,
-          status: "published",
-          content,
-          changes: [],
-          publishedBy: dashboard.userId,
-          datePublished: dashboard.dateUpdated,
-        });
-      }
-      await context.models.dashboards.updateById(dashboard.id, {
-        publishedVersion: 1,
-      });
+// The draft's changes as patch ops, after an edit took what it showed from `before` to `after`.
+// What the edit left alone stays as the draft held it, so the dashboard's later changes still show through.
+function toDraftOps(
+  row: Revision,
+  before: DashboardVersionContent,
+  after: DashboardVersionContent,
+): JsonPatchOperation[] {
+  const own = ownContent(row);
+  const was = new Map(before.blocks.map((b) => [b.id, b]));
+  const held = new Map(own.blocks.map((b) => [b.id, b]));
+  const next: Record<string, unknown> = { ...own };
+  for (const key of DASHBOARD_REVISION_FIELDS) {
+    if (key !== "blocks" && !isEqual(after[key], before[key])) {
+      next[key] = after[key];
     }
-    return await versions.create({
-      dashboardId: dashboard.id,
-      version: nextDraftVersion(dashboard),
-      status: "draft",
-      content,
-      changes: [],
-    });
+  }
+  next.blocks = after.blocks.flatMap((block) =>
+    isEqual(block, was.get(block.id))
+      ? // Untouched: the draft's copy, or none when only the dashboard has it.
+        (held.get(block.id) ?? [])
+      : block,
+  );
+  const base = row.target.snapshot as Record<string, unknown>;
+  return DASHBOARD_REVISION_FIELDS.filter(
+    (key) => !isEqual(next[key] ?? null, base[key] ?? null),
+  ).map((key) => ({
+    op: "replace" as const,
+    path: `/${key}`,
+    value: next[key] ?? null,
+  }));
+}
+
+// A merge lists the dashboard's blocks first, so the same content can come in another order.
+const unordered = (content: DashboardVersionContent) => ({
+  ...content,
+  blocks: sortBy(content.blocks, "id"),
+});
+
+// Saves what `edit` makes of the draft. `edit` runs again on the latest draft when another save lands first,
+// and refuses the save by throwing.
+async function writeDraft(
+  context: ReqContext,
+  dashboard: DashboardInterface,
+  row: Revision,
+  edit: (
+    current: DashboardVersionContent,
+    row: Revision,
+  ) => DashboardVersionContent,
+): Promise<DashboardVersionInterface> {
+  const derive = (current: Revision) => {
+    const before = draftContent(current, dashboard);
+    const after = edit(before, current);
+    return { after, ops: toDraftOps(current, before, after) };
+  };
+  const { after, ops } = derive(row);
+  const shows = draftContent(
+    { ...row, target: { ...row.target, proposedChanges: ops } } as Revision,
+    dashboard,
+  );
+  try {
+    // An edit the old starting point cannot hold, like removing a block published since: start again from live.
+    if (!isEqual(unordered(shows), unordered(toContent(after)))) {
+      const live = contentOf(dashboard);
+      const rebased = await context.models.revisions.rebase(
+        row.id,
+        dashboard,
+        DASHBOARD_REVISION_FIELDS.filter(
+          (key) => !isEqual(after[key] ?? null, live[key] ?? null),
+        ).map((key) => ({
+          op: "replace" as const,
+          path: `/${key}`,
+          value: after[key] ?? null,
+        })),
+        context.actorId,
+        advanceAuthorityOnRow(context),
+        row,
+      );
+      return toVersion(rebased, dashboard);
+    }
+    // Nothing to save: the draft's date stays, which a pending publish compares.
+    if (isEqual(ops, normalizeProposedChanges(row.target.proposedChanges))) {
+      return toVersion(row, dashboard);
+    }
+    const saved = await createOrUpdateRevision(
+      context,
+      TYPE,
+      dashboard,
+      (current) => derive(current ?? row).ops,
+      { replaceChanges: true, revisionId: row.id },
+    );
+    return toVersion(saved, dashboard);
   } catch (e) {
-    // The unique index makes a concurrent create lose; use the winner's draft.
-    const raced = await versions.getDraft(dashboard.id);
-    if (raced) return raced;
+    // The engine's words for a draft that is no longer open.
+    if (
+      e instanceof Error &&
+      /discarded or merged|Revision not found/.test(e.message)
+    ) {
+      throw new ConflictError(GONE);
+    }
     throw e;
   }
+}
+
+// The dashboard and the caller's draft of it, for someone who may edit it.
+async function getEditableDraft(context: ReqContext, dashboardId: string) {
+  const dashboard = await getEditableDashboard(context, dashboardId);
+  const row = await getDraftRow(context, dashboard.id);
+  return { dashboard, row, draft: row && toVersion(row, dashboard) };
 }
 
 // The draft's id if there is one, and the content an edit starts from. Creates nothing.
@@ -191,13 +349,10 @@ async function peekDashboardDraft(
   dashboardId: string,
 ): Promise<{ draftId?: string; content: DashboardVersionContent }> {
   const dashboard = await getEditableDashboard(context, dashboardId);
-  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
+  const row = await getDraftRow(context, dashboard.id);
   // Only a new draft needs the flag: one that exists stays editable with it off.
-  if (!draft) assertDashboardBuilderOn(context);
-  return {
-    draftId: draft?.id,
-    content: draft?.content ?? contentOf(dashboard),
-  };
+  if (!row) assertDashboardBuilderOn(context);
+  return { draftId: row?.id, content: draftContent(row, dashboard) };
 }
 
 // A block that enters the draft follows the filters already on, so publishing changes nothing.
@@ -249,44 +404,6 @@ function withDraftOp(
   };
 }
 
-// ponytail: whole-content snapshots; store per-change inverses if drafts get large.
-const UNDO_STEPS = 20;
-// Only the builder, on a never-published dashboard (draft v1), has Undo; elsewhere a step would only block column deletes.
-const withUndoStep = (current: DashboardVersionInterface) =>
-  current.version === 1
-    ? [...(current.undo ?? []), current.content].slice(-UNDO_STEPS)
-    : [];
-
-export async function undoDashboardDraft(
-  context: ReqContext,
-  dashboardId: string,
-): Promise<DashboardVersionInterface> {
-  const draft = await getDashboardDraft(context, dashboardId);
-  const updated = draft
-    ? await context.models.dashboardVersions.updateWithCas(
-        draft.id,
-        ["dateUpdated"],
-        (current) => {
-          const undo = current.undo ?? [];
-          if (current.status !== "draft" || !undo.length) return null;
-          // One save may record several changes; they share a date.
-          const last = current.changes.at(-1)?.date.getTime();
-          const keep = findLastIndex(
-            current.changes,
-            (c) => c.date.getTime() !== last,
-          );
-          return {
-            content: undo[undo.length - 1],
-            undo: undo.slice(0, -1),
-            changes: current.changes.slice(0, keep + 1),
-          };
-        },
-      )
-    : null;
-  if (!updated) throw new BadRequestError("There is nothing to undo");
-  return updated;
-}
-
 // ponytail: two edits to the same block are last-write-wins; add a per-block revision when editors collide.
 export async function editDashboardDraft(
   context: ReqContext,
@@ -296,7 +413,6 @@ export async function editDashboardDraft(
   // ranWith: the content a chart in this edit was run against; fails if the controls changed since.
   // results: charts already run against the content this edit produces, saved in the same write.
   options: {
-    byAI?: boolean;
     draftId?: string;
     ranWith?: DashboardVersionContent;
     results?: {
@@ -312,70 +428,49 @@ export async function editDashboardDraft(
           block: generateDashboardBlockIds(context.org.id, input.block),
         }
       : (input as DashboardDraftOp);
-  if (!options.draftId) {
+  const dashboard = await getEditableDashboard(context, dashboardId);
+  const existing = await getDraftRow(context, dashboard.id);
+  if (options.draftId && existing?.id !== options.draftId) {
+    throw new ConflictError(GONE);
+  }
+  if (!existing) {
+    assertDashboardBuilderOn(context);
     // An op that cannot apply throws here, before it leaves an empty draft behind.
-    const peek = await peekDashboardDraft(context, dashboardId);
-    if (!peek.draftId) withDraftOp(peek.content, op);
+    withDraftOp(contentOf(dashboard), op);
   }
-  const draft = options.draftId
-    ? await getDashboardDraft(context, dashboardId)
-    : await getOrCreateDashboardDraft(context, dashboardId);
-  if (!draft || (options.draftId && draft.id !== options.draftId)) {
-    throw new ConflictError("This draft was published or discarded.");
-  }
-  const change = {
-    ...dashboardDraftChangeFromOp(op),
-    userId: context.userId,
-    // The assistant's API calls are marked where they are dispatched.
-    byAI: options.byAI ?? (currentRequestSource() === "assistant" || undefined),
-    date: new Date(),
-  };
+  const row = existing ?? (await getOrCreateDraftRow(context, dashboard));
 
-  let stale = "";
-  const updated = await context.models.dashboardVersions.updateWithCas(
-    draft.id,
-    ["dateUpdated"],
-    (current) => {
-      if (current.status !== "draft") return null;
-      if (
-        options.ranWith &&
-        !isEqual(controlsOf(current.content), controlsOf(options.ranWith))
-      ) {
-        stale =
-          "The dashboard's date range, filters or comparison changed while this chart was running. Send it again.";
-        return null;
-      }
-      const content = withDraftOp(current.content, op);
-      // A chart added or edited while the others ran has results for the old controls.
-      const queried = options.results?.ranWith.blocks;
-      if (
-        queried &&
-        content.blocks.some(
-          (b) =>
-            "explorerAnalysisId" in b &&
-            !isEqual(
-              b,
-              queried.find((q) => q.id === b.id),
-            ),
-        )
-      ) {
-        stale =
-          "A chart changed while the dashboard's date range, filters or comparison were being applied. Send it again.";
-        return null;
-      }
-      return {
-        content: options.results
-          ? withFreshBlocks(content, options.results)
-          : content,
-        changes: [...current.changes, change],
-        undo: withUndoStep(current),
-      };
-    },
-  );
-  if (!updated) {
-    throw new ConflictError(stale || "This draft was published or discarded.");
-  }
-  return updated;
+  return writeDraft(context, dashboard, row, (current) => {
+    if (
+      options.ranWith &&
+      !isEqual(controlsOf(current), controlsOf(options.ranWith))
+    ) {
+      throw new ConflictError(
+        "The dashboard's date range, filters or comparison changed while this chart was running. Send it again.",
+      );
+    }
+    const content = withDraftOp(current, op);
+    // A chart added or edited while the others ran has results for the old controls.
+    const queried = options.results?.ranWith.blocks;
+    if (
+      queried &&
+      content.blocks.some(
+        (b) =>
+          "explorerAnalysisId" in b &&
+          !isEqual(
+            b,
+            queried.find((q) => q.id === b.id),
+          ),
+      )
+    ) {
+      throw new ConflictError(
+        "A chart changed while the dashboard's date range, filters or comparison were being applied. Send it again.",
+      );
+    }
+    return options.results
+      ? withFreshBlocks(content, options.results)
+      : content;
+  });
 }
 
 export async function publishDashboardDraft(
@@ -389,69 +484,25 @@ export async function publishDashboardDraft(
 }> {
   const { note, expectedDateUpdated: expected } = options;
   const dashboard = await getEditableDashboard(context, dashboardId);
-  const versions = context.models.dashboardVersions;
-  const draft = await versions.getDraft(dashboard.id);
+  const draft = await getDraftRow(context, dashboard.id);
   if (!draft) throw new BadRequestError("There is no draft to publish.");
-  const seen = (d: DashboardVersionInterface) =>
-    !expected || d.dateUpdated.getTime() === expected.getTime();
-  if (!seen(draft)) {
+  if (expected && contentDate(draft).getTime() !== expected.getTime()) {
     throw new ConflictError(
       "This draft changed after you opened it. Read it again before publishing.",
     );
   }
-
-  // Claim first so a second publish, or an edit racing this one, loses.
-  const version = await versions.updateWithCas(
-    draft.id,
-    ["dateUpdated"],
-    (current) =>
-      current.status === "draft" && seen(current)
-        ? {
-            status: "published",
-            publishedBy: context.userId,
-            datePublished: new Date(),
-            ...(note ? { note } : {}),
-          }
-        : null,
-  );
-  if (!version) {
-    throw new ConflictError(
-      "This draft changed or was already published. Read it again before publishing.",
-    );
-  }
-
-  try {
-    const published = await context.models.dashboards.updateById(dashboard.id, {
-      ...version.content,
-      // Named so a setting the draft no longer has is cleared, not left at its live value.
-      globalControls: version.content.globalControls,
-      comparison: version.content.comparison,
-      grid: version.content.grid,
-      isDraft: false,
-      publishedVersion: version.version,
-    });
-    // Only now: a failed publish reopens the draft, which should keep its Undo steps.
-    // Best effort: the publish is live either way.
-    await versions
-      .update(version, { undo: [] })
-      .catch((err) =>
-        logger.warn(
-          { err },
-          "Failed to clear a published version's undo steps",
-        ),
-      );
-    return { dashboard: published, version };
-  } catch (e) {
-    // The write can land and a later hook still throw; only reopen what is not live.
-    const now = await context.models.dashboards.getById(dashboard.id);
-    if (now?.publishedVersion !== version.version) {
-      await versions.update(version, { status: "draft" });
-    }
-    throw e;
-  }
+  // The note is the revision's description, as on every other revision. Refused if the draft changed since it was read.
+  const row = note
+    ? await context.models.revisions.updateIfUnchanged(draft, { comment: note })
+    : draft;
+  // The engine claims the revision, writes the dashboard, and reopens the draft if that write fails.
+  const merged = await publishRevision(context, row, dashboard);
+  const published = await context.models.dashboards.getById(dashboard.id);
+  if (!published) throw new NotFoundError("Cannot find dashboard.");
+  return { dashboard: published, version: toVersion(merged, published) };
 }
 
-// The manual editor saves whole content; the draft's change list is derived from the difference.
+// The manual editor saves whole content; what that changes is worked out against the draft.
 export async function saveDashboardDraftContent(
   context: ReqContext,
   dashboardId: string,
@@ -464,16 +515,16 @@ export async function saveDashboardDraftContent(
   // Started over once already because charts changed while the filters ran.
   retried = false,
 ): Promise<DashboardVersionInterface> {
-  const draft = await getOrCreateDashboardDraft(context, dashboardId);
-  const versions = context.models.dashboardVersions;
-  const edited = (d: DashboardVersionInterface) =>
+  const dashboard = await getEditableDashboard(context, dashboardId);
+  const row = await getOrCreateDraftRow(context, dashboard);
+  const edited = (r: Revision) =>
     expectedDateUpdated === null
-      ? d.changes.length > 0
+      ? normalizeProposedChanges(r.target.proposedChanges).length > 0
       : !!expectedDateUpdated &&
-        d.dateUpdated.getTime() !== expectedDateUpdated.getTime();
+        contentDate(r).getTime() !== expectedDateUpdated.getTime();
   const EDITED =
     "This draft changed after you opened it. Reload the page to see the latest before editing.";
-  if (edited(draft)) throw new ConflictError(EDITED);
+  if (edited(row)) throw new ConflictError(EDITED);
   const apply = (current: DashboardVersionContent) => {
     const next = {
       ...current,
@@ -494,64 +545,25 @@ export async function saveDashboardDraftContent(
   };
   // New controls: the charts run against them first, so controls and results land in one write.
   // Only on a managed warehouse; elsewhere the editor chooses when to run them, with Update.
-  const ranWith = apply(draft.content);
+  const started = draftContent(row, dashboard);
+  const ranWith = apply(started);
   const results =
-    isEqual(controlsOf(ranWith), controlsOf(draft.content)) ||
+    isEqual(controlsOf(ranWith), controlsOf(started)) ||
     !(await canAutoRun(context, ranWith))
       ? null
       : { ranWith, blocks: await runDraftCharts(context, ranWith) };
 
-  let stale = false;
-  let rerun = false;
-  const unchanged: {
-    hit?: {
-      current: DashboardVersionInterface;
-      content: DashboardVersionContent;
-    };
-  } = {};
-  const updated = await versions.updateWithCas(
-    draft.id,
-    ["dateUpdated"],
-    (current) => {
-      unchanged.hit = undefined;
-      stale = edited(current);
-      if (current.status !== "draft" || stale) return null;
-      // Charts added or edited while the filters ran have results for the old ones.
-      rerun =
-        !!results && !isEqual(current.content.blocks, draft.content.blocks);
-      if (rerun) return null;
-      const applied = apply(current.content);
-      const content = results ? withFreshBlocks(applied, results) : applied;
-      const date = new Date();
-      const changes = diffDashboardContent(current.content, content).map(
-        ({ type, blockId }) => ({
-          type: type === "block-moved" ? ("block-edited" as const) : type,
-          moved: type === "block-moved" || undefined,
-          blockId,
-          userId: context.userId,
-          date,
-        }),
-      );
-      if (!changes.length) {
-        unchanged.hit = { current, content };
-        return null;
-      }
-      return {
-        content,
-        changes: [...current.changes, ...changes],
-        undo: withUndoStep(current),
-      };
-    },
-  );
-  if (unchanged.hit) {
-    // No edit, at most new results: saved without moving dateUpdated, which a pending publish compares.
-    const { current, content } = unchanged.hit;
-    if (!isEqual(current.content, content)) {
-      await versions.saveDraftResults(current, content);
-    }
-    return { ...current, content };
-  }
-  if (rerun && !retried) {
+  // Charts added or edited while the filters ran have results for the old ones.
+  const RERUN = new ConflictError(EDITED);
+  try {
+    return await writeDraft(context, dashboard, row, (current, latest) => {
+      if (edited(latest)) throw new ConflictError(EDITED);
+      if (results && !isEqual(current.blocks, started.blocks)) throw RERUN;
+      const applied = apply(current);
+      return results ? withFreshBlocks(applied, results) : applied;
+    });
+  } catch (e) {
+    if (e !== RERUN || retried) throw e;
     return saveDashboardDraftContent(
       context,
       dashboardId,
@@ -560,32 +572,9 @@ export async function saveDashboardDraftContent(
       true,
     );
   }
-  if (!updated) {
-    throw new ConflictError(
-      stale || rerun ? EDITED : "This draft was published or discarded",
-    );
-  }
-  return updated;
 }
 
-// Published versions for anyone who can read the dashboard; the draft only for its editors.
-export async function getDashboardVersions(
-  context: ReqContext,
-  dashboardId: string,
-): Promise<DashboardVersionInterface[]> {
-  const dashboard = await context.models.dashboards.getById(dashboardId);
-  if (!dashboard) throw new NotFoundError("Cannot find dashboard");
-  const canEdit = context.models.dashboards.canEdit(dashboard);
-  const versions = await context.models.dashboardVersions.getAllForDashboard(
-    dashboard.id,
-  );
-  return versions
-    .filter((v) => v.status === "published" || canEdit)
-    .sort((a, b) => b.version - a.version)
-    .map((v) => omit(v, "undo"));
-}
-
-// One version, by the same visibility rule as the list: published, or the draft for an editor.
+// One revision of a dashboard the caller can read, as whole content.
 export async function getDashboardVersion(
   context: ReqContext,
   dashboardId: string,
@@ -593,15 +582,12 @@ export async function getDashboardVersion(
 ): Promise<DashboardVersionInterface | null> {
   const dashboard = await context.models.dashboards.getById(dashboardId);
   if (!dashboard) throw new NotFoundError("Cannot find dashboard");
-  const found = await context.models.dashboardVersions.getVersion(
+  const row = await context.models.revisions.getByTargetAndVersion(
+    TYPE,
     dashboard.id,
     version,
   );
-  return found &&
-    (found.status === "published" ||
-      context.models.dashboards.canEdit(dashboard))
-    ? omit(found, "undo")
-    : null;
+  return row && toVersion(row, dashboard);
 }
 
 // Copies an earlier version into the draft; nothing is live until that draft is published.
@@ -628,8 +614,7 @@ export async function revertDashboardDraftChange(
   dashboardId: string,
   target: { blockId?: string; setting?: DashboardVersionSetting },
 ): Promise<DashboardVersionInterface> {
-  const dashboard = await getEditableDashboard(context, dashboardId);
-  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
+  const { dashboard, draft } = await getEditableDraft(context, dashboardId);
   if (!draft) throw new BadRequestError("There is no draft to revert");
   const published = contentOf(dashboard);
 
@@ -695,8 +680,7 @@ export async function summarizeDashboardDraft(
   context: ReqContext,
   dashboardId: string,
 ): Promise<string> {
-  const dashboard = await getEditableDashboard(context, dashboardId);
-  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
+  const { dashboard, draft } = await getEditableDraft(context, dashboardId);
   const changes = draft
     ? diffDashboardContent(contentOf(dashboard), draft.content)
     : [];
@@ -716,28 +700,6 @@ export async function summarizeDashboardDraft(
       .map((c) => `- ${c.summary}`)
       .join("\n")}`,
   });
-}
-
-export async function discardDashboardDraft(
-  context: ReqContext,
-  dashboardId: string,
-): Promise<void> {
-  const dashboard = await getEditableDashboard(context, dashboardId);
-  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
-  // A draft a publish claimed first is not deleted, and its threads are live.
-  if (
-    !draft ||
-    !(await context.models.dashboardVersions.deleteDraft(
-      dashboard.id,
-      draft.version,
-    ))
-  ) {
-    return;
-  }
-  await context.models.dashboardComments.deleteNewerThan(
-    dashboard.id,
-    draft.version - 1,
-  );
 }
 
 // Runs the chart so a block only reaches the draft with data behind it.
@@ -899,64 +861,35 @@ function withFreshBlocks(
   };
 }
 
-// Saves results in one write with no change record. Null when the draft was published or discarded meanwhile.
-async function saveFreshDraftBlocks(
-  context: ReqContext,
-  draft: DashboardVersionInterface,
-  blocks: DashboardBlockInterface[],
-): Promise<DashboardVersionInterface | null> {
-  if (!blocks.length) return draft;
-  const versions = context.models.dashboardVersions;
-  // Retried when an edit lands in between; results merge into whatever the draft holds now.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await versions.getDraft(draft.dashboardId);
-    if (!current || current.id !== draft.id) return null;
-    const content = withFreshBlocks(current.content, {
-      ranWith: draft.content,
-      blocks,
-    });
-    if (await versions.saveDraftResults(current, content)) {
-      return { ...current, content };
-    }
-  }
-  return versions.getDraft(draft.dashboardId);
-}
-
-// Update refreshes the live dashboard first; this brings the draft's blocks up to date after it.
-// Null when the draft was published or discarded meanwhile.
+// Update refreshes the live dashboard first; this runs the charts only the caller's draft has.
 export async function refreshDashboardDraft(
   context: ReqContext,
-  // The dashboard as it was before Update ran.
-  before: DashboardInterface,
-  draft: DashboardVersionInterface,
-): Promise<DashboardVersionInterface | null> {
-  const live = await context.models.dashboards.getById(before.id);
-  const was = new Map(before.blocks.map((b) => [b.id, b]));
-  const now = new Map((live?.blocks ?? []).map((b) => [b.id, b]));
+  dashboardId: string,
+): Promise<void> {
+  const { dashboard, row } = await getEditableDraft(context, dashboardId);
+  if (!row) return;
+  const ranWith = draftContent(row, dashboard);
   // A result depends on the controls too, so live results only fit a draft that shares them.
   const sameControls = isEqual(
-    controlsOf(contentOf(before)),
-    controlsOf(draft.content),
+    controlsOf(contentOf(dashboard)),
+    controlsOf(ranWith),
   );
-  const toRun: DashboardBlockInterface[] = [];
-  const blocks = draft.content.blocks.map((block) => {
-    // Same as the live block: take what Update just ran for it instead of paying twice.
-    const refreshed = now.get(block.id);
-    if (sameControls && refreshed && isEqual(block, was.get(block.id))) {
-      return refreshed;
-    }
-    // A deep copy: the refresh writes into the block, and the draft's copy is what the save compares against.
-    const copy = cloneDeep(block);
-    toRun.push(copy);
-    return copy;
+  const live = new Map(dashboard.blocks.map((b) => [b.id, b]));
+  // A deep copy: the refresh writes into the block, and the draft's copy is what the save compares against.
+  const blocks = ranWith.blocks
+    .filter((b) => !(sameControls && isEqual(b, live.get(b.id))))
+    .map((b) => cloneDeep(b));
+  if (!blocks.length) return;
+  await refreshDashboardBlocks(context, blocks, {
+    globalControls: ranWith.globalControls,
+    comparison: ranWith.comparison,
   });
-  if (toRun.length) {
-    await refreshDashboardBlocks(context, toRun, {
-      globalControls: draft.content.globalControls,
-      comparison: draft.content.comparison,
-    });
-  }
-  return saveFreshDraftBlocks(context, draft, blocks);
+  // Published or discarded meanwhile: there is nothing left to bring up to date.
+  await writeDraft(context, dashboard, row, (current) =>
+    withFreshBlocks(current, { ranWith, blocks }),
+  ).catch((e) => {
+    if (!(e instanceof ConflictError)) throw e;
+  });
 }
 
 // What the draft holds, or would start from. Reading never creates one, so a question changes nothing.
@@ -973,7 +906,8 @@ export async function readApiDashboardDraft(
   return toApiDashboardDraft(
     draft ?? {
       dashboardId: dashboard.id,
-      version: nextDraftVersion(dashboard),
+      // No draft yet, so no revision number: 0 until the first edit makes one.
+      version: 0,
       content: contentOf(dashboard),
       dateUpdated: dashboard.dateUpdated,
     },

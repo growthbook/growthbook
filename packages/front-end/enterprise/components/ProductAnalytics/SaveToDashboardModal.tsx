@@ -186,7 +186,6 @@ export default function SaveToDashboardModal({
     };
 
     let dashboardId: string;
-    let addedToDraft = false;
 
     if (createOrAdd === "new") {
       const formValues = form.getValues();
@@ -218,20 +217,12 @@ export default function SaveToDashboardModal({
       const selectedDashboard = dashboardsMap.get(selectedDashboardId);
       if (!selectedDashboard) throw new Error("Dashboard not found");
 
-      // Off, only a dashboard versioned while it was on can have a draft.
-      const { draft } =
-        builderOn || !selectedDashboard.publishedVersion
-          ? { draft: null }
-          : await apiCall<{ draft: unknown }>(
-              `/dashboards/${selectedDashboardId}/draft`,
-            );
-      if (builderOn || draft) {
-        // Content edits go to the draft; a direct one is refused while a draft exists.
+      if (builderOn) {
+        // Content edits go to the person's draft, which the page opens on.
         await apiCall(`/dashboards/${selectedDashboardId}/draft/ops`, {
           method: "POST",
           body: JSON.stringify({ op: "add-block", block: newBlock }),
         });
-        addedToDraft = true;
       } else {
         const updatedBlocks = [
           ...(selectedDashboard.blocks || []).map(getBlockData),
@@ -261,12 +252,8 @@ export default function SaveToDashboardModal({
       });
     }
 
-    // A chart added to a draft is not on the published view.
-    router.push(
-      `/product-analytics/dashboards/${dashboardId}${
-        addedToDraft ? "?view=draft" : ""
-      }`,
-    );
+    // A chart added to a draft shows there: the page opens on the person's own draft.
+    router.push(`/product-analytics/dashboards/${dashboardId}`);
   };
 
   const ctaEnabled =

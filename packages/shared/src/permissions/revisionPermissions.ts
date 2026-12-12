@@ -16,7 +16,8 @@ export type RevisionModel =
   | "config"
   | "constant"
   | "saved-group"
-  | "sdk-connection";
+  | "sdk-connection"
+  | "dashboard";
 
 export interface ActionPermission {
   permission: Permission;
@@ -101,6 +102,16 @@ export const REVISION_PERMISSIONS: Record<
     publish: { permission: "manageSDKConnections", scope: "environment" },
     revert: { permission: "manageSDKConnections", scope: "environment" },
     bypass: { permission: "bypassApprovalSDKConnections", scope: "project" },
+  },
+  // Dashboards have one edit atom and no approval flow, so every action is that atom.
+  dashboard: {
+    create: { permission: "manageGeneralDashboards", scope: "project" },
+    delete: { permission: "manageGeneralDashboards", scope: "project" },
+    draft: { permission: "manageGeneralDashboards", scope: "project" },
+    review: { permission: "manageGeneralDashboards", scope: "project" },
+    publish: { permission: "manageGeneralDashboards", scope: "project" },
+    revert: { permission: "manageGeneralDashboards", scope: "project" },
+    bypass: { permission: "manageGeneralDashboards", scope: "project" },
   },
 };
 

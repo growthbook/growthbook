@@ -6,12 +6,11 @@ import {
   DashboardInterface,
   DashboardBlockInterface,
   DashboardDraftOpInput,
-  DashboardCommentThreadInterface,
   DashboardVersionInterface,
   resolveGlobalControlsBlockEnrollment,
 } from "shared/enterprise";
 import { isDefined, isString, stringToBoolean } from "shared/util";
-import { groupBy, omit } from "lodash";
+import { groupBy } from "lodash";
 import { UpdateProps } from "shared/types/base-model";
 import { ProductAnalyticsExploration, SavedQuery } from "shared/validators";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
@@ -40,14 +39,11 @@ import { migrateBlock } from "back-end/src/enterprise/models/DashboardModel";
 import { generateDashboardBlockIds } from "back-end/src/enterprise/services/dashboardBlocks";
 import { NotFoundError } from "back-end/src/util/errors";
 import { canReadSnapshot } from "back-end/src/services/reports";
-import * as dashboardComments from "back-end/src/enterprise/services/dashboardComments";
 import * as dashboardVersions from "back-end/src/enterprise/services/dashboardVersions";
 import { runAIEnabledGates } from "back-end/src/enterprise/services/ai-access";
 import { secondsUntilAICanBeUsedAgainForPrompt } from "back-end/src/enterprise/services/ai";
 import {
   createDashboardBody,
-  addDashboardCommentBody,
-  editDashboardAnnotationBody,
   publishDashboardDraftBody,
   revertDashboardDraftBody,
   saveDashboardDraftBody,
@@ -177,10 +173,6 @@ export async function updateDashboard(
     experiment = await getExperimentById(context, dashboard.experimentId);
     if (!experiment) throw new Error("Cannot find connected experiment");
   }
-  const syncDraft = await context.models.dashboards.reconcileLiveEditWithDraft(
-    dashboard,
-    updates,
-  );
 
   if (updates.blocks) {
     const migratedBlocks = updates.blocks.map(migrateBlock);
@@ -208,7 +200,6 @@ export async function updateDashboard(
     id,
     updates as UpdateProps<DashboardInterface>,
   );
-  await syncDraft();
 
   res.status(200).json({
     status: 200,
@@ -327,12 +318,9 @@ export async function refreshDashboardData(
     });
   } else {
     await updateNonExperimentDashboard(context, dashboard);
-    // An editor's page shows the draft, so its charts are run again too.
-    const draft = context.models.dashboards.canEdit(dashboard)
-      ? await context.models.dashboardVersions.getDraft(dashboard.id)
-      : null;
-    if (draft) {
-      await dashboardVersions.refreshDashboardDraft(context, dashboard, draft);
+    // An editor's page shows their draft, so its charts are run again too.
+    if (context.models.dashboards.canEdit(dashboard)) {
+      await dashboardVersions.refreshDashboardDraft(context, dashboard.id);
     }
   }
 
@@ -358,7 +346,7 @@ export async function getDashboardSnapshots(
     : [
         ...dashboard.blocks,
         ...(await dashboardVersions.getDashboardWorkingContent(context, id))
-          .content.blocks,
+          .blocks,
         // A version being previewed from the history.
         ...(req.query.version
           ? ((
@@ -460,18 +448,10 @@ export async function getDashboardSnapshots(
   });
 }
 
-type DraftForPage = Omit<DashboardVersionInterface, "undo"> & {
-  undoSteps: number;
-};
 interface DraftResponse {
   status: number;
-  draft: DraftForPage | null;
+  draft: DashboardVersionInterface | null;
 }
-// The page only needs to know whether undo is possible, not the earlier contents.
-const toDraftResponse = (
-  draft: DashboardVersionInterface | null,
-): DraftForPage | null =>
-  draft && { ...omit(draft, "undo"), undoSteps: draft.undo?.length ?? 0 };
 
 export async function getDashboardDraft(
   req: AuthRequest<never, { id: string }, never>,
@@ -481,7 +461,7 @@ export async function getDashboardDraft(
     getContextFromReq(req),
     req.params.id,
   );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function createDashboardDraft(
@@ -492,7 +472,7 @@ export async function createDashboardDraft(
     getContextFromReq(req),
     req.params.id,
   );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function editDashboardDraft(
@@ -513,7 +493,7 @@ export async function editDashboardDraft(
           req.params.id,
           req.body,
         );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function saveDashboardDraft(
@@ -550,21 +530,7 @@ export async function saveDashboardDraft(
         ? new Date(dateUpdated)
         : undefined,
   );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
-}
-
-export async function getDashboardVersions(
-  req: AuthRequest<never, { id: string }, never>,
-  res: ResponseWithStatusAndError<{
-    status: number;
-    versions: DashboardVersionInterface[];
-  }>,
-) {
-  const versions = await dashboardVersions.getDashboardVersions(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  return res.status(200).json({ status: 200, versions });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function restoreDashboardVersion(
@@ -576,7 +542,7 @@ export async function restoreDashboardVersion(
     req.params.id,
     req.body.version,
   );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function revertDashboardDraftChange(
@@ -592,88 +558,7 @@ export async function revertDashboardDraftChange(
     req.params.id,
     req.body,
   );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
-}
-
-interface CommentThreadResponse {
-  status: number;
-  thread: DashboardCommentThreadInterface;
-}
-
-export async function getDashboardComments(
-  req: AuthRequest<never, { id: string }, never>,
-  res: ResponseWithStatusAndError<{
-    status: number;
-    threads: DashboardCommentThreadInterface[];
-  }>,
-) {
-  const threads = await dashboardComments.getDashboardComments(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  return res.status(200).json({ status: 200, threads });
-}
-
-export async function addDashboardComment(
-  req: AuthRequest<
-    z.infer<typeof addDashboardCommentBody>,
-    { id: string },
-    never
-  >,
-  res: ResponseWithStatusAndError<CommentThreadResponse>,
-) {
-  const thread = await dashboardComments.addDashboardComment(
-    getContextFromReq(req),
-    req.params.id,
-    req.body,
-  );
-  return res.status(200).json({ status: 200, thread });
-}
-
-export async function resolveDashboardComment(
-  req: AuthRequest<
-    { resolved: boolean; comment?: number },
-    { id: string; threadId: string },
-    never
-  >,
-  res: ResponseWithStatusAndError<CommentThreadResponse>,
-) {
-  const thread = await dashboardComments.resolveDashboardComment(
-    getContextFromReq(req),
-    req.params.id,
-    req.params.threadId,
-    req.body.resolved,
-    req.body.comment,
-  );
-  return res.status(200).json({ status: 200, thread });
-}
-
-export async function editDashboardAnnotation(
-  req: AuthRequest<
-    z.infer<typeof editDashboardAnnotationBody>,
-    { id: string; threadId: string },
-    never
-  >,
-  res: ResponseWithStatusAndError<CommentThreadResponse>,
-) {
-  const thread = await dashboardComments.editDashboardAnnotation(
-    getContextFromReq(req),
-    req.params.id,
-    req.params.threadId,
-    req.body,
-  );
-  return res.status(200).json({ status: 200, thread });
-}
-
-export async function undoDashboardDraft(
-  req: AuthRequest<never, { id: string }, never>,
-  res: ResponseWithStatusAndError<DraftResponse>,
-) {
-  const draft = await dashboardVersions.undoDashboardDraft(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+  return res.status(200).json({ status: 200, draft });
 }
 
 export async function summarizeDashboardDraft(
@@ -719,15 +604,4 @@ export async function publishDashboardDraft(
     },
   );
   return res.status(200).json({ status: 200, ...result });
-}
-
-export async function discardDashboardDraft(
-  req: AuthRequest<never, { id: string }, never>,
-  res: ResponseWithStatusAndError,
-) {
-  await dashboardVersions.discardDashboardDraft(
-    getContextFromReq(req),
-    req.params.id,
-  );
-  return res.status(200).json({ status: 200 });
 }

@@ -135,51 +135,10 @@ $panel-width: 380px;
   padding-right: $panel-width;
 }
 
-.draftCard {
-  border: 1px solid var(--violet-a7);
-  border-radius: var(--radius-3);
-  background: var(--violet-a2);
-}
-
 .emptyHint {
   border: 1px dashed var(--slate-a6);
   border-radius: var(--radius-3);
   text-align: center;
-}
-
-.pillButton {
-  all: unset;
-  display: inline-flex;
-  flex-shrink: 0;
-  cursor: pointer;
-  border-radius: var(--radius-full);
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-8);
-    outline-offset: 1px;
-  }
-}
-
-.previewCard {
-  border: 1px solid var(--amber-a8);
-  border-radius: var(--radius-3);
-  background: var(--amber-a2);
-}
-
-.draftBar {
-  border: 1px solid var(--violet-a5);
-  border-radius: var(--radius-3);
-  background: var(--violet-a2);
-}
-
-.draftBarIcon {
-  flex-shrink: 0;
-  color: var(--violet-11);
-}
-
-.mutedIcon {
-  flex-shrink: 0;
-  color: var(--color-text-low);
 }
 
 // A pencil kept in place but unseen until its text is hovered or focused, so showing it moves nothing.
