@@ -74,6 +74,12 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
   const { schedule } = req.body;
   const inlineRampSchedule = req.body.rampSchedule;
   const patch = req.body.rule as RulePatchInputV2;
+  const { allEnvironments, environments, ...basePatch } = patch;
+  const patchRule = (rule: FeatureRule) =>
+    withPatchedScope(applyPatch(rule, basePatch as RulePatchInput), {
+      allEnvironments,
+      environments,
+    });
 
   if (inlineRampSchedule && (schedule?.startDate || schedule?.endDate)) {
     throw new BadRequestError(
@@ -116,7 +122,7 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
       inlineRampSchedule,
       feature,
       {
-        rule: withPatchedScope(stagedRule, patch),
+        rule: patchRule(stagedRule),
         updatesLiveSchedule: liveSchedules.length > 0,
       },
     );
@@ -228,11 +234,7 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
     }
 
     // Apply patch including v2 scope fields.
-    const { allEnvironments, environments, ...basePatch } = patch;
-    const updatedRule = withPatchedScope(
-      applyPatch(oldRule, basePatch as RulePatchInput),
-      { allEnvironments, environments },
-    );
+    const updatedRule = patchRule(oldRule);
 
     // Recompose config-backing into the stored value(s). For force/rollout an
     // omitted `config`/`value` is preserved from the existing rule; `config:
