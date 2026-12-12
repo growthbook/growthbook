@@ -208,7 +208,7 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
     const callApi = core.callApi.execute;
     if (dashboardId) {
       return {
-        // Calls sent together run together: the skill sends one row of blocks at a time, so rows keep their order.
+        // Calls sent together run together; blocks still land in the order sent (addDashboardDraftBlock).
         ...withCallApi(core, (input, options) =>
           options?.abortSignal?.aborted
             ? { status: "error", message: "The build was stopped." }

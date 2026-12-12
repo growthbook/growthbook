@@ -149,8 +149,8 @@ function SingleDashboardPage() {
   // A change approved in Ask AI while viewing, made in edit mode once its tab has loaded.
   const [aiConfirm, setAiConfirm] = useState<string | null>(null);
   const [aiStartedEdit, setAiStartedEdit] = useState(false);
-  // A comment thread handed to the assistant; cleared once it is sent.
-  const [aiMessage, setAiMessage] = useState<{ text: string } | null>(null);
+  // Questions and comments handed to the assistant, sent in order, one reply at a time.
+  const [aiMessages, setAiMessages] = useState<string[]>([]);
   const [historyChosen, setHistoryOpen] = useState(false);
   const globalAssistant = useAgentPanel();
   const canDock = globalAssistant.docked;
@@ -195,7 +195,7 @@ function SingleDashboardPage() {
     assistantOpen ? 0 : DOCKED_PANEL_WIDTH * (+historyOpen + +!!staged),
   );
   // A message still queued when the assistant closes must not go out on a later open.
-  if (!assistantOpen && aiMessage) setAiMessage(null);
+  if (!assistantOpen && aiMessages.length) setAiMessages([]);
   const {
     data: versionsData,
     error: versionsError,
@@ -626,8 +626,8 @@ function SingleDashboardPage() {
       {assistantOpen ? (
         <DashboardAssistantRail
           dashboardId={dashboard.id}
-          message={aiMessage}
-          onMessageSent={() => setAiMessage(null)}
+          message={aiMessages[0] ?? null}
+          onMessageSent={() => setAiMessages((queue) => queue.slice(1))}
           onDraftChange={async () => {
             const before = draftSeen.current;
             const res = await mutateDraft();
@@ -1002,7 +1002,7 @@ function SingleDashboardPage() {
                 open: () => setAssistantOpen(true),
                 send: (text) => {
                   setAssistantOpen(true);
-                  setAiMessage({ text });
+                  setAiMessages((queue) => [...queue, text]);
                 },
               }
             : undefined

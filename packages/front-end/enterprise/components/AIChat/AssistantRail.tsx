@@ -109,7 +109,12 @@ function AiMessage({
   const changes = adapter.changes(calls);
   // A write that failed or was declined changed nothing.
   const editing = calls.some((c) => c.status !== "error" && adapter.isWrite(c));
-  const failed = ran.filter((step) => step.state === "error");
+  // Only a write can be "not applied"; a read that failed changed nothing to begin with.
+  const failed = ran.filter(
+    (step) =>
+      step.state === "error" &&
+      calls.some((c) => c.id === step.key && adapter.isWrite(c)),
+  );
   const body = (
     <Flex direction="column" gap="2">
       {doneCount > 0 && !active ? (
