@@ -47,6 +47,7 @@ import StepperStories from "@/ui/Stepper.stories";
 import SwitchStories from "@/ui/Switch.stories";
 import TableStories from "@/ui/Table.stories";
 import TabsStories from "@/ui/Tabs.stories";
+import TooltipStories from "@/ui/Tooltip.stories";
 import ProgressBarStories from "@/ui/ProgressBar.stories";
 import RichTextEditorStories from "@/ui/RichTextEditor.stories";
 import VariationLabelStories from "@/ui/VariationLabel.stories";
@@ -155,6 +156,7 @@ export default function DesignSystemPage() {
     { name: "Switch", Stories: SwitchStories },
     { name: "Table", Stories: TableStories },
     { name: "Tabs", Stories: TabsStories },
+    { name: "Tooltip", Stories: TooltipStories },
     { name: "Modal", Stories: ModalStories },
     { name: "RichTextEditor", Stories: RichTextEditorStories },
   ] satisfies StoryEntry[];

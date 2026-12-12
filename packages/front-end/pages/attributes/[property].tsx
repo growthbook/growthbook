@@ -302,14 +302,16 @@ export default function AttributeDetailPage() {
               <strong>{attribute.hashAttribute ? "Yes" : "No"}</strong>
               {attribute.hashAttribute && (
                 <Tooltip content="Any attribute that uniquely identifies a user, account, device, or similar">
-                  <PiInfo
-                    aria-label="About identifiers"
-                    style={{
-                      marginLeft: 4,
-                      verticalAlign: "-2px",
-                      color: "var(--slate-9)",
-                    }}
-                  />
+                  <span style={{ display: "inline-flex" }}>
+                    <PiInfo
+                      aria-label="About identifiers"
+                      style={{
+                        marginLeft: 4,
+                        verticalAlign: "-2px",
+                        color: "var(--slate-9)",
+                      }}
+                    />
+                  </span>
                 </Tooltip>
               )}
             </Text>

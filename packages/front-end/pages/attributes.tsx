@@ -316,7 +316,9 @@ function buildAttributeColumns<T extends SDKAttribute>({
         <>
           {f.name}{" "}
           <RadixTooltip content={f.description}>
-            <PiInfo style={{ position: "relative", top: "-1px" }} />
+            <span style={{ display: "inline-flex" }}>
+              <PiInfo style={{ position: "relative", top: "-1px" }} />
+            </span>
           </RadixTooltip>
         </>
       ) : undefined,

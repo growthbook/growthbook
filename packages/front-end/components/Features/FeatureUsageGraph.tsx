@@ -1223,7 +1223,7 @@ export function FeatureUsageSparkline({
 
   return (
     <>
-      <Tooltip content="Usage analytics (15 minutes, live)">
+      <Tooltip content="Usage analytics (15 minutes, live)" touchReveal={false}>
         <Flex
           align="center"
           gap="1"

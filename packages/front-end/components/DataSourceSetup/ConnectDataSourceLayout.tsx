@@ -7,12 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Flex, Grid, IconButton, Separator } from "@radix-ui/themes";
+import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import {
   PiArrowClockwise,
   PiCheck,
   PiCheckBold,
-  PiQuestion,
   PiXBold,
 } from "react-icons/pi";
 import isEqual from "lodash/isEqual";
@@ -67,7 +66,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import SelectField from "@/components/Forms/SelectField";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
-import Tooltip from "@/ui/Tooltip";
+import { InfoTip } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { useEventForwarderAccessTest } from "@/components/Settings/useEventForwarderAccessTest";
 import { KeyPairGenerator } from "@/components/Settings/SnowflakeForm";
 import { buildEventForwarderConnectDraft } from "./buildEventForwarderConnectDraft";
@@ -1262,20 +1261,7 @@ export default function ConnectDataSourceLayout({
                       <Text as="div" weight="semibold">
                         Warehouse region
                       </Text>
-                      <Tooltip
-                        content={warehouseRegionHelp(sinkType)}
-                        maxWidth="280px"
-                      >
-                        <IconButton
-                          type="button"
-                          variant="ghost"
-                          color="gray"
-                          size="1"
-                          aria-label="How to find your warehouse region"
-                        >
-                          <PiQuestion />
-                        </IconButton>
-                      </Tooltip>
+                      <InfoTip content={warehouseRegionHelp(sinkType)} />
                     </Flex>
                     <Text as="p" size="sm" color="text-mid" mb="2">
                       {detectedWarehouseRegionId && manualWarehouseRegionId

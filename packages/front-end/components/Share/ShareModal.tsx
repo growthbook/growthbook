@@ -602,13 +602,17 @@ const ShareModal = ({
                                       {e.name}
                                       {hasScreenShots ? null : (
                                         <Tooltip content="This experiment is missing screenshots">
-                                          <PiWarning
-                                            style={{
-                                              color: "var(--amber-11)",
-                                              marginLeft: "var(--space-2)",
-                                              verticalAlign: "-2px",
-                                            }}
-                                          />
+                                          <span
+                                            style={{ display: "inline-flex" }}
+                                          >
+                                            <PiWarning
+                                              style={{
+                                                color: "var(--amber-11)",
+                                                marginLeft: "var(--space-2)",
+                                                verticalAlign: "-2px",
+                                              }}
+                                            />
+                                          </span>
                                         </Tooltip>
                                       )}
                                     </Text>

@@ -746,7 +746,9 @@ const MetricsList = (): React.ReactElement => {
                 <TableCell style={{ color: "var(--gray-11)" }}>
                   {metric.archived && (
                     <Tooltip content="Archived">
-                      <FaArchive />
+                      <span style={{ display: "inline-flex" }}>
+                        <FaArchive />
+                      </span>
                     </Tooltip>
                   )}
                 </TableCell>

@@ -104,7 +104,10 @@ export default function RuleCard({
               className={clsx(cornerStyles.actions, styles.handle)}
             >
               {dragHandleProps ? (
-                <Tooltip content="Drag and drop to re-order rules">
+                <Tooltip
+                  content="Drag and drop to re-order rules"
+                  touchReveal={false}
+                >
                   <div {...dragHandleProps} className={styles.grab}>
                     <PiDotsSixVertical size={16} />
                   </div>
