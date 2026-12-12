@@ -1,3 +1,4 @@
+import dns from "dns";
 import http from "http";
 import https from "https";
 import net from "net";
@@ -25,6 +26,15 @@ internalAddresses.addSubnet("fc00::", 7, "ipv6");
 internalAddresses.addSubnet("fe80::", 10, "ipv6");
 internalAddresses.addSubnet("ff00::", 8, "ipv6");
 
+// Logs a refused connection and returns the message the user sees
+function refuse(blocked: string): string {
+  logger.warn(
+    { target: blocked },
+    "Refused a data source connection to an internal address",
+  );
+  return `GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to ${blocked || "one"}.`;
+}
+
 // @types/node 22 predates the `blockList` socket option (Node 22.13)
 type SocketOptions = net.SocketConstructorOpts & { blockList?: net.BlockList };
 
@@ -50,12 +60,8 @@ export function createGuardedSocket(
         .map(({ message }) => /IP\((.+)\)/.exec(message)?.[1])
         .filter(Boolean)
         .join(", ");
-      logger.warn(
-        { target: blocked },
-        "Refused a data source connection to an internal address",
-      );
       // This listener was added before the driver's own, so they get this message
-      e.message = `GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to ${blocked || "one"}.`;
+      e.message = refuse(blocked);
     },
   );
 }
@@ -96,31 +102,40 @@ class GuardedHttpAgent extends http.Agent {
   }
 }
 
-// Node ignores `blockList` on TLS connections, so TLS runs over a guarded socket.
-// It starts once TCP has connected: while Node works through a hostname's
-// addresses it swaps the socket's handle, and wrapping it before then crashes
-// the process.
-class GuardedHttpsAgent extends https.Agent {
-  createConnection(
-    options: AgentConnectOptions,
-    callback: (e: Error | null, socket?: tls.TLSSocket) => void,
-  ) {
-    const socket = connectForAgent(options);
-    socket.once("error", callback);
-    socket.once("connect", () => {
-      socket.off("error", callback);
-      callback(null, tls.connect({ ...options, socket }));
-    });
-  }
-}
+const isInternal = ({ address, family }: dns.LookupAddress) =>
+  internalAddresses.check(address, family === 6 ? "ipv6" : "ipv4");
 
+const refusal = (blocked: string) =>
+  Object.assign(new Error(refuse(blocked)), { code: "ERR_IP_BLOCKED" });
+
+// Node ignores `blockList` on TLS connections, so an HTTPS agent is given this
+// lookup instead: Node dials only the addresses it returns.
+const guardedLookup: net.LookupFunction = (hostname, options, callback) =>
+  dns.lookup(hostname, options, (e, address, family) => {
+    const addresses =
+      typeof address === "string"
+        ? [{ address, family: family ?? 4 }]
+        : (address ?? []);
+    const blocked = addresses.filter(isInternal).map((a) => a.address);
+    callback(
+      e ?? (blocked.length ? refusal(blocked.join(", ")) : null),
+      address,
+      family,
+    );
+  });
+
+// An agent for the one host in `url`. Node does not look up a host that is
+// already an IP address, so over HTTPS that case is checked here.
 export function createGuardedAgent(
-  secure: boolean,
+  url: URL,
   options?: https.AgentOptions,
 ): http.Agent {
-  return secure
-    ? new GuardedHttpsAgent(options)
-    : new GuardedHttpAgent(options);
+  if (url.protocol !== "https:") return new GuardedHttpAgent(options);
+
+  const address = url.hostname.replace(/^\[|\]$/g, "");
+  const family = net.isIP(address);
+  if (family && isInternal({ address, family })) throw refusal(address);
+  return new https.Agent({ ...options, lookup: guardedLookup });
 }
 
 export function parseProxyUrl(uri: string) {

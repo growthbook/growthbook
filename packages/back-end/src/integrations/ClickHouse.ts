@@ -109,7 +109,8 @@ function getGuardedClientOptions(
 ): ClickHouseClientConfigOptions {
   const clientCert = tls && "cert" in tls ? tls : undefined;
   return {
-    http_agent: createGuardedAgent(!!url?.startsWith("https:"), {
+    // With no URL the client connects to its default, http://localhost:8123
+    http_agent: createGuardedAgent(new URL(url ?? "http://localhost:8123"), {
       keepAlive: true,
       ca: tls?.ca_cert,
       cert: clientCert?.cert,

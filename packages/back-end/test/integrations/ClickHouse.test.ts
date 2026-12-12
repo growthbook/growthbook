@@ -436,7 +436,10 @@ describe("ClickHouse password with TLS", () => {
       await agentFor("https://clickhouse.cloud.example.com"),
     ).toBeDefined();
     expect(await agentFor("https://notclickhouse.cloud")).toBeDefined();
-    expect(await agentFor("https://x.clickhouse.cloud@10.0.0.5")).toBeDefined();
+    // The domain as a username, in front of an internal address
+    await expect(
+      agentFor("https://x.clickhouse.cloud@10.0.0.5"),
+    ).rejects.toThrow("host resolves to 10.0.0.5");
   });
 });
 

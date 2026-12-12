@@ -1,3 +1,4 @@
+import dns from "dns";
 import { readFileSync } from "fs";
 import http from "http";
 import https from "https";
@@ -106,9 +107,52 @@ describe("internalAddresses", () => {
 describe("a guarded HTTPS agent", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  // Node tries a hostname's addresses in turn, on a fresh handle each time.
-  // TLS that had already wrapped the first handle crashed the process here.
-  it("connects when a hostname's first address fails", async () => {
+  const resolveTo = (...addresses: string[]) =>
+    jest.spyOn(dns, "lookup").mockImplementation(((
+      hostname: string,
+      options: unknown,
+      callback: (e: null, addresses: dns.LookupAddress[]) => void,
+    ) =>
+      callback(
+        null,
+        addresses.map((address) => ({ address, family: net.isIP(address) })),
+      )) as unknown as typeof dns.lookup);
+
+  const get = (host: string, options: https.RequestOptions = {}) => {
+    const agent = createGuardedAgent(new URL(`https://${host}`));
+    return new Promise((resolve, reject) =>
+      https
+        .get({ host, agent, ...options }, (res) => resolve(res.statusCode))
+        .on("error", reject)
+        .on("close", () => agent.destroy()),
+    );
+  };
+
+  it("refuses a hostname when any of its addresses is internal", async () => {
+    resolveTo("93.184.216.34", "10.0.0.5");
+    await expect(get("db.example.com")).rejects.toMatchObject({
+      code: "ERR_IP_BLOCKED",
+      message:
+        "GrowthBook Cloud does not connect to internal addresses, and this Data Source's host resolves to 10.0.0.5.",
+    });
+    expect(mockWarn).toHaveBeenCalledWith(
+      { target: "10.0.0.5" },
+      "Refused a data source connection to an internal address",
+    );
+  });
+
+  // Node does not look up a host that is already an IP address
+  it("refuses a host that is an internal IP address", () => {
+    const agentFor = (url: string) => () => createGuardedAgent(new URL(url));
+    expect(agentFor("https://10.0.0.5")).toThrow("host resolves to 10.0.0.5");
+    expect(agentFor("https://[::1]:8443")).toThrow("host resolves to ::1");
+    // Other spellings of an IP address
+    expect(agentFor("https://2130706433")).toThrow("resolves to 127.0.0.1");
+    expect(agentFor("https://0x7f.1")).toThrow("resolves to 127.0.0.1");
+    expect(agentFor("https://93.184.216.34")).not.toThrow();
+  });
+
+  it("connects over TLS to a hostname whose first address fails", async () => {
     // The only server this test can reach is on loopback
     jest.spyOn(internalAddresses, "check").mockReturnValue(false);
     const pem = readFileSync(
@@ -120,35 +164,15 @@ describe("a guarded HTTPS agent", () => {
     await new Promise<void>((resolve) =>
       server.listen(0, "127.0.0.1", resolve),
     );
-    const agent = createGuardedAgent(true);
     // Nothing listens on ::1, so the first attempt is refused
-    const lookup = ((
-      hostname: string,
-      options: unknown,
-      callback: (e: null, addresses: net.LookupAddress[]) => void,
-    ) =>
-      callback(null, [
-        { address: "::1", family: 6 },
-        { address: "127.0.0.1", family: 4 },
-      ])) as net.LookupFunction;
+    resolveTo("::1", "127.0.0.1");
 
-    const status = await new Promise((resolve, reject) =>
-      https
-        .get(
-          {
-            host: "customer-proxy.invalid",
-            port: (server.address() as net.AddressInfo).port,
-            agent,
-            ca: pem,
-            lookup,
-          },
-          (res) => resolve(res.statusCode),
-        )
-        .on("error", reject),
-    );
+    const status = await get("customer-proxy.invalid", {
+      port: (server.address() as net.AddressInfo).port,
+      ca: pem,
+    });
 
     expect(status).toBe(200);
-    agent.destroy();
     await new Promise((resolve) => server.close(resolve));
   });
 });
@@ -187,7 +211,9 @@ describe("connections to an internal address", () => {
 
   const request = (mod: typeof http | typeof https, secure: boolean) =>
     new Promise((resolve, reject) => {
-      const agent = createGuardedAgent(secure);
+      const agent = createGuardedAgent(
+        new URL(`${secure ? "https" : "http"}://localhost`),
+      );
       mod
         .get({ host: "localhost", port, agent }, resolve)
         .on("error", reject)
