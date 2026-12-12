@@ -65,7 +65,7 @@ Most of this is already handled by the shared components. Use them, and the narr
 ## Check your change
 
 - Check at 375px (a phone), at about 768px (a tablet), and at the width where the layout switches, both just above it and just below it.
-- Use phone emulation (`resize_window` with the mobile preset) to check touch behavior. It reports `hover: none`, which a narrow desktop window doesn't.
+- For layout, Chrome DevTools' responsive mode (the device toolbar) is enough. Only touch behavior, such as controls hidden until hover or tap-to-open tooltips, needs touch emulation, since a narrow desktop window still reports a mouse.
 - In each, check for:
   - a page that scrolls sideways when it shouldn't;
   - text clipped instead of wrapped;
