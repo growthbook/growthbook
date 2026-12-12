@@ -29,8 +29,8 @@ export default function DashboardAssistantRail({
 }: {
   dashboardId: string;
   mode: "ask" | "build";
-  // Sent as soon as it is set, e.g. a comment thread passed over with Send to AI.
-  message?: { text: string } | null;
+  // Sent once no reply is in progress, e.g. a comment thread passed over with Send to AI.
+  message?: string | null;
   onMessageSent?: () => void;
   onDraftChange: () => void;
   onClose?: () => void;
@@ -55,7 +55,7 @@ export default function DashboardAssistantRail({
   // Waits for a reply in progress, and hands the message back so a reopen cannot resend it.
   useEffect(() => {
     if (!message || loading || !ready) return;
-    send(message.text);
+    send(message);
     onMessageSent?.();
   }, [message, loading, ready, send, onMessageSent]);
   const { confirmPrompt, onDecide } = rail;

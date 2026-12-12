@@ -691,21 +691,35 @@ async function runDraftBlock(
   return generateDashboardBlockIds(context.org.id, fromBlockApiInterface(ran));
 }
 
+// ponytail: per process; adds served by different instances still land as their charts finish.
+const addTurns = new Map<string, Promise<unknown>>();
+
 export async function addDashboardDraftBlock(
   context: ReqContext,
   dashboardId: string,
   apiBlock: ApiCreateDashboardBlockInterface,
 ) {
-  const { draftId, content } = await peekDashboardDraft(context, dashboardId);
-  const block = await runDraftBlock(context, content, apiBlock);
-  // The chart can take a while; a draft discarded meanwhile must not come back. None yet: this makes it.
-  const draft = await editDashboardDraft(
-    context,
-    dashboardId,
-    { op: "add-block", block },
-    { draftId, ranWith: content },
-  );
-  return { draft, block };
+  // Charts run together, but blocks land in the order asked for, so a row reads as requested.
+  const earlier = addTurns.get(dashboardId);
+  const add = (async () => {
+    const { draftId, content } = await peekDashboardDraft(context, dashboardId);
+    const block = await runDraftBlock(context, content, apiBlock);
+    await earlier;
+    // The chart can take a while; a draft discarded meanwhile must not come back. None yet: this makes it.
+    const draft = await editDashboardDraft(
+      context,
+      dashboardId,
+      { op: "add-block", block },
+      { draftId, ranWith: content },
+    );
+    return { draft, block };
+  })();
+  const turn = add.catch(() => undefined);
+  addTurns.set(dashboardId, turn);
+  turn.then(() => {
+    if (addTurns.get(dashboardId) === turn) addTurns.delete(dashboardId);
+  });
+  return add;
 }
 
 export async function replaceDashboardDraftBlock(
