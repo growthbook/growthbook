@@ -1208,6 +1208,13 @@ export default function RampScheduleSection({
     selection: assignmentQuerySelection,
   });
   const [showAnalysisPickers, setShowAnalysisPickers] = useState(false);
+  // Change swaps itself for the pickers: move focus there, not to the page
+  const analysisPickersRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showAnalysisPickers) {
+      analysisPickersRef.current?.querySelector("button")?.focus();
+    }
+  }, [showAnalysisPickers]);
   const analysisCollapsed =
     !showAnalysisPickers && (matchesEachRule || analysisSummary !== null);
   // A template whose links no longer resolve stops matching each rule and
@@ -2975,10 +2982,12 @@ export default function RampScheduleSection({
           project: feature?.project,
           hashAttribute,
         });
+      // A rule has a fixed pair: Save as template mustn't carry the flag over
       newState.monitoring = {
         ...newState.monitoring,
         exposureQueryId,
         exposureQueryIdentifierType,
+        identifierFromHashAttribute: undefined,
       };
     }
     const mergeForce = (
@@ -3423,35 +3432,34 @@ export default function RampScheduleSection({
                 : null}
             </Flex>
             {matchesEachRule
-              ? hashAttributeLinks.map((link) => (
-                  <Text key={link.attribute} size="sm" color="text-mid">
-                    <IdentifierCode>{link.attribute}</IdentifierCode> →{" "}
-                    {link.identifierTypes.length === 1 ? (
-                      <>
-                        <IdentifierCode>
-                          {link.identifierTypes[0]}
-                        </IdentifierCode>{" "}
-                        in{" "}
-                        {scopedMonitoringQueries.find(
-                          (q) =>
-                            q.id ===
-                            resolveLink(link.attribute)?.exposureQueryId,
-                        )?.name ?? "—"}
-                      </>
-                    ) : (
-                      <>
-                        chosen per rule (
-                        {link.identifierTypes.map((t, i) => (
-                          <Fragment key={t}>
-                            {i > 0 ? " or " : null}
-                            <IdentifierCode>{t}</IdentifierCode>
-                          </Fragment>
-                        ))}
-                        )
-                      </>
-                    )}
-                  </Text>
-                ))
+              ? hashAttributeLinks.map((link) => {
+                  const resolved = resolveLink(link.attribute);
+                  return (
+                    <Text key={link.attribute} size="sm" color="text-mid">
+                      <IdentifierCode>{link.attribute}</IdentifierCode> →{" "}
+                      {resolved ? (
+                        <>
+                          <IdentifierCode>
+                            {resolved.identifierType}
+                          </IdentifierCode>{" "}
+                          in{" "}
+                          {scopedMonitoringQueries.find(
+                            (q) => q.id === resolved.exposureQueryId,
+                          )?.name ?? "—"}
+                        </>
+                      ) : (
+                        // Unclear links fall back to the template's own pair
+                        <>
+                          <IdentifierCode>{identifierTypeName}</IdentifierCode>{" "}
+                          in {eqName}, since it links to{" "}
+                          {link.identifierTypes.length > 1
+                            ? "more than one identifier"
+                            : "an identifier no assignment query declares"}
+                        </>
+                      )}
+                    </Text>
+                  );
+                })
               : null}
             {analysisSummary === "ambiguous" ? (
               <HelperText status="warning" size="sm">
@@ -3482,7 +3490,7 @@ export default function RampScheduleSection({
           </Flex>
         ) : (
           <>
-            <Flex align="center" gap="1">
+            <Flex align="center" gap="1" ref={analysisPickersRef}>
               <Text as="label" weight="medium" mb="0">
                 Identifier type:
               </Text>
