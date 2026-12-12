@@ -542,7 +542,7 @@ export default function AnalysisPlanAdvanced({
             ) : null}
             {unitDimensionOptions.length > 0 ? (
               <SetupFieldRow
-                label="Unit dimensions"
+                label="SQL dimensions"
                 tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
               >
                 <MultiSelectField

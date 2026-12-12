@@ -400,7 +400,7 @@ export const updateExperiment = createApiRequestHandler(
     // If request includes precomputed unit dimensions for a bandit, error
     if (payload.precomputedUnitDimensionIds !== undefined) {
       throw new Error(
-        "Precomputed unit dimensions are not supported for bandit experiments",
+        "Precomputed SQL dimensions are not supported for bandit experiments",
       );
     }
     // if experiment is just switching to a bandit, silently clear precomputed unit dimensions

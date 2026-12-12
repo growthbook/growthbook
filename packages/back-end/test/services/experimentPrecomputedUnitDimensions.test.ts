@@ -204,7 +204,7 @@ describe("getEligiblePrecomputedUnitDimensionIds", () => {
         datasource: makeDatasource(writableEphemeralPipeline),
         dimensionIds: ["dim_1", "dim_2", "dim_3", "dim_4"],
       }),
-    ).rejects.toThrow("A maximum of 3 precomputed unit dimensions are allowed");
+    ).rejects.toThrow("A maximum of 3 precomputed SQL dimensions are allowed");
   });
 
   it("returns ids whose datasource and userIdType match, dropping the rest", async () => {
@@ -327,7 +327,7 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
         dimensionIds: ["dim_country"],
       }),
     ).rejects.toThrow(
-      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled",
+      "Precomputed SQL dimensions require a datasource with ephemeral Pipeline Mode enabled",
     );
   });
 
@@ -352,7 +352,7 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
         exposureQueryId: "exposure",
         dimensionIds: ["dim_1", "dim_2", "dim_3", "dim_4"],
       }),
-    ).rejects.toThrow("A maximum of 3 precomputed unit dimensions are allowed");
+    ).rejects.toThrow("A maximum of 3 precomputed SQL dimensions are allowed");
   });
 
   it("throws when a requested dimension id does not exist", async () => {
@@ -458,7 +458,7 @@ describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {
     // A new experiment has no ID yet
     await expect(validate()).resolves.toBeUndefined();
     await expect(validate("exp_excluded")).rejects.toThrow(
-      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled",
+      "Precomputed SQL dimensions require a datasource with ephemeral Pipeline Mode enabled",
     );
   });
 });

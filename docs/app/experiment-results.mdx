@@ -135,9 +135,9 @@ Furthermore, with CUPED enabled, you may find that the changes are not exactly t
 
 Dimensions allow you to slice and dice your data, but require additional queries to compute.
 
-#### User or Experiment
+#### Exposure or SQL
 
-If you have defined dimensions for your data source, you can use the **Unit Dimension** dropdown to drill down into your results. For SQL integrations (e.g. non-MixPanel) GrowthBook enforces one dimension per user to prevent statistical bias and to simplify analyses. For more on how GrowthBook picks a dimension when more than one are present for a user, see the [Dimensions documentation](/app/dimensions).
+If you have defined dimensions for your data source, you can use the **Dimension** dropdown to drill down into your results. For SQL integrations (e.g. non-MixPanel) GrowthBook enforces one dimension per user to prevent statistical bias and to simplify analyses. For more on how GrowthBook picks a dimension when more than one are present for a user, see the [Dimensions documentation](/app/dimensions).
 This is very useful for debugging (e.g. if Safari is down, but the other browsers are fine, you may have an implementation bug) or for better understanding your experiment effects.
 
 Be careful. The more metrics and dimensions you look at, the more likely you are to see a false positive. If you find something that looks
@@ -162,7 +162,7 @@ In the second graph, we see the uplift for the two variations relative to the co
 The **Custom** group in the dimension selector lets you build a dimension without adding anything to your data source:
 
 - **First exposed after...** splits units into two slices based on whether they were first exposed before or after a datetime you pick within the experiment phase.
-- **Combination of dimensions...** breaks results down by the intersection of two Experiment or Unit Dimensions.
+- **Combination of dimensions...** breaks results down by the intersection of two exposure or SQL dimensions.
 
 See [Custom dimensions](/app/dimensions#custom-dimensions) for details.
 
@@ -235,19 +235,19 @@ The health tab provides you with more insights on the traffic to your experiment
   <img src="/static/images/health-tab.png" alt="Experiment Health Tab" width="800" />
 </Frame>
 
-**Experiment Traffic** - A plot of experiment units by the first date they were exposed to the experiment. You can look at daily traffic or cumulative traffic. If you have your experiment dimensions configured with pre-defined slices, we will also return traffic splits by dimension in this tab. For example, if you have a `browser` dimension with pre-defined slices, we will show you the traffic splits by browser.
+**Experiment Traffic** - A plot of experiment units by the first date they were exposed to the experiment. You can look at daily traffic or cumulative traffic. If you have your exposure dimensions configured with pre-defined slices, we will also return traffic splits by dimension in this tab. For example, if you have a `browser` dimension with pre-defined slices, we will show you the traffic splits by browser.
 
 **Experiment Balance Check** - A table with information on the actual number of experiment units, the expected number, and the differences between the percent traffic allocated to each bucket.
 
-We also provide you with checks by any pre-defined dimension slices you have configured for your experiment dimensions.
+We also provide you with checks by any pre-defined dimension slices you have configured for your exposure dimensions.
 
 #### Adding Dimensions to Health Tab
 
-Your health tab shows dimension breakdowns only for Experiment Dimensions which have pre-defined slices.
+Your health tab shows dimension breakdowns only for exposure dimensions which have pre-defined slices.
 
-When setting up the health tab, you will be prompted to configure your Experiment Dimensions to have pre-defined slices that can be used in the health tab. This is optional, but we require pre-defined slices for your experiment dimensions to compute dimension traffic and health checks so that we can run only one additional query per analysis and get reliable results.
+When setting up the health tab, you will be prompted to configure your exposure dimensions to have pre-defined slices that can be used in the health tab. This is optional, but we require pre-defined slices for your exposure dimensions to compute dimension traffic and health checks so that we can run only one additional query per analysis and get reliable results.
 
-If you want to refresh your dimension slices or change your dimension definitions, you should do so via the Data Source page for the related data source. See [experiment dimensions](/app/dimensions#experiment-dimensions).
+If you want to refresh your dimension slices or change your dimension definitions, you should do so via the Data Source page for the related data source. See [exposure dimensions](/app/dimensions#exposure-dimensions).
 
 ## Sharing Experiment Insights
 

@@ -28,7 +28,7 @@ function validateExperimentDimension({
   );
   if (!exposureQuery?.dimensions?.includes(column)) {
     throw new Error(
-      `Experiment dimension "${column}" is not available on the experiment's exposure query.`,
+      `Exposure dimension "${column}" is not available on the experiment's exposure query.`,
     );
   }
 }
@@ -160,7 +160,7 @@ export async function validateSnapshotDimension({
           });
         } else {
           throw new Error(
-            `Invalid combination dimension "${constituentId}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id.`,
+            `Invalid combination dimension "${constituentId}". Each must be an exposure dimension ("exp:<name>") or a SQL dimension id.`,
           );
         }
       }

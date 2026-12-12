@@ -73,12 +73,12 @@ export const UpdateDimensionMetadataModal: FC<
           close();
         }}
         size="lg"
-        header={"Configure Experiment Dimensions"}
+        header={"Configure Exposure Dimensions"}
       >
         <Flex direction="column" gap="4">
           <Box mb="2">
             <Text color="text-mid">
-              Experiment Dimensions are additional columns made available in the
+              Exposure dimensions are additional columns made available in the
               Experiment Assignment Query. These columns can be used for
               dimension-based analysis without additional joins. Dimension
               values can be defined in this modal to ensure consistency,

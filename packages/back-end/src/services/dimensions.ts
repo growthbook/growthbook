@@ -192,7 +192,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   // isolated metric query per metric-group on every refresh.
   if (dimensionIds.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed SQL dimensions are allowed`,
     );
   }
 
@@ -240,7 +240,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   // filtering so that stale/invalid saved ids don't count toward the limit.
   if (dimensions.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed SQL dimensions are allowed`,
     );
   }
 
@@ -311,7 +311,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
 
   if (dimensionIds.length > MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
     throw new Error(
-      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed unit dimensions are allowed`,
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} precomputed SQL dimensions are allowed`,
     );
   }
 
@@ -333,7 +333,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     !datasourceHasWritableEphemeralPipeline({ context, datasource })
   ) {
     throw new Error(
-      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled, or an experiment in Incremental Pipeline mode",
+      "Precomputed SQL dimensions require a datasource with ephemeral Pipeline Mode enabled, or an experiment in Incremental Pipeline mode",
     );
   }
 
