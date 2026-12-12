@@ -1131,7 +1131,7 @@ describe("normalizeInlineRampSchedule", () => {
       },
     });
 
-    // A live ramp keeps its own monitoring and lockdown.
+    // A live ramp keeps its own end action, monitoring and lockdown.
     const update = await normalizeInlineRampSchedule(
       withTemplate,
       { steps: [], templateId: "rst_1" },
@@ -1141,6 +1141,7 @@ describe("normalizeInlineRampSchedule", () => {
     );
     expect(update).not.toHaveProperty("monitoringConfig");
     expect(update).not.toHaveProperty("lockdownConfig");
+    expect(update).not.toHaveProperty("endActions");
     expect(update.steps).toHaveLength(1);
   });
 

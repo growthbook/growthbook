@@ -3,6 +3,7 @@ import type {
   FeatureRule,
   FeaturePrerequisite,
   FeatureRulePatch,
+  RampScheduleTemplateInterface,
 } from "shared/validators";
 import {
   apiRevisionRampCreateAction,
@@ -122,6 +123,7 @@ async function resolveTemplate(
           holdConditions: step.holdConditions ?? undefined,
         })),
   };
+  if (opts?.updatesLiveSchedule) return { input: resolved };
   if (
     rest.endActions === undefined &&
     template.endPatch &&
@@ -135,15 +137,39 @@ async function resolveTemplate(
       },
     ];
   }
-  if (opts?.updatesLiveSchedule) return { input: resolved };
   resolved.lockdownConfig ??= template.lockdownConfig;
-  if (resolved.monitoringConfig || !template.monitoringConfig) {
-    return { input: resolved };
-  }
+  const forRule = await assertTemplateMetricsAcknowledged(
+    context,
+    template,
+    resolved,
+    feature,
+    opts,
+  );
+  if (!forRule) return { input: resolved };
+  return {
+    input: resolved,
+    monitoringConfig: await getTemplateMonitoringConfigForRule(
+      context,
+      template.monitoringConfig,
+      forRule,
+    ),
+  };
+}
+
+// Refuses a template whose metrics can't analyze the rule's identifier until
+// the caller acknowledges it. Null when the template's monitoring isn't used.
+async function assertTemplateMetricsAcknowledged(
+  context: ReqContext | ApiReqContext,
+  template: Pick<RampScheduleTemplateInterface, "monitoringConfig">,
+  plan: Pick<InlineRampScheduleInput, "monitoringConfig" | "startActions">,
+  feature: RampForceFeature | undefined,
+  opts: RampNormalizeOptions | undefined,
+) {
+  if (plan.monitoringConfig || !template.monitoringConfig) return null;
   const forRule = {
     project: feature?.project,
     rule: opts?.rule,
-    startActions: resolved.startActions?.map((a) => ({
+    startActions: plan.startActions?.map((a) => ({
       targetType: "feature-rule" as const,
       targetId: "",
       patch: a.patch as FeatureRulePatch,
@@ -157,14 +183,29 @@ async function resolveTemplate(
   if (warning && !context.ignoreWarnings) {
     throw new SoftWarningError(warning, [warning]);
   }
-  return {
-    input: resolved,
-    monitoringConfig: await getTemplateMonitoringConfigForRule(
-      context,
-      template.monitoringConfig,
-      forRule,
-    ),
-  };
+  return forRule;
+}
+
+// For handlers that hold for confirmation: refuses before the hold, so a
+// person confirms an acknowledged write once.
+export async function assertInlineTemplateAcknowledged(
+  context: ReqContext | ApiReqContext,
+  input: InlineRampScheduleInput | undefined,
+  feature: RampForceFeature,
+  opts: RampNormalizeOptions,
+): Promise<void> {
+  if (!input?.templateId || opts.updatesLiveSchedule) return;
+  const template = await context.models.rampScheduleTemplates.getById(
+    input.templateId,
+  );
+  if (!template) return;
+  await assertTemplateMetricsAcknowledged(
+    context,
+    template,
+    input,
+    feature,
+    opts,
+  );
 }
 
 // targetId is a placeholder — real UUID is injected at publish time. `force`

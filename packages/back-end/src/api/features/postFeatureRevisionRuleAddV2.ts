@@ -44,6 +44,7 @@ import {
   discardIfJustCreated,
   isDraftStatus,
   normalizeInlineRampSchedule,
+  assertInlineTemplateAcknowledged,
   buildScheduleRampAction,
   assertValidRuleEnvironments,
   resolveOrCreateRevision,
@@ -130,6 +131,12 @@ export const postFeatureRevisionRuleAddV2 = createApiRequestHandler(
       },
     ],
     [],
+  );
+  await assertInlineTemplateAcknowledged(
+    req.context,
+    inlineRampSchedule,
+    feature,
+    { rule: buildRuleFromInput(ruleInput as RuleCreateInput, "") },
   );
   await holdRoute(req.context, postFeatureRevisionRuleAddV2Validator, req);
 

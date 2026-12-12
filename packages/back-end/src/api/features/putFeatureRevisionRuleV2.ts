@@ -35,6 +35,7 @@ import {
   discardIfJustCreated,
   isDraftStatus,
   normalizeInlineRampSchedule,
+  assertInlineTemplateAcknowledged,
   buildScheduleRampAction,
   validateRuleAttributes,
   assertValidRevisionRulePrerequisites,
@@ -102,6 +103,22 @@ export const putFeatureRevisionRuleV2 = createApiRequestHandler(
       req.context,
       [withPatchedScope(stagedRule, patch)],
       [stagedRule],
+    );
+  }
+  if (stagedRule && inlineRampSchedule?.templateId) {
+    const liveSchedules =
+      await req.context.models.rampSchedules.findByTargetRule(
+        req.params.ruleId,
+        undefined,
+      );
+    await assertInlineTemplateAcknowledged(
+      req.context,
+      inlineRampSchedule,
+      feature,
+      {
+        rule: withPatchedScope(stagedRule, patch),
+        updatesLiveSchedule: liveSchedules.length > 0,
+      },
     );
   }
   await holdRoute(req.context, putFeatureRevisionRuleV2Validator, req);

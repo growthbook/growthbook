@@ -9,6 +9,8 @@ import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { decideConfirmation as Decide } from "back-end/src/services/confirmationDecisions";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findAuditByEntity } from "back-end/src/models/AuditModel";
+import { factMetricFactory } from "../factories/FactMetric.factory";
+import { factTableFactory } from "../factories/FactTable.factory";
 import { setupApp } from "./api.setup";
 
 // A held REST write runs only after its person confirms it in the app.
@@ -959,6 +961,136 @@ describe("confirmations", () => {
         })
       ).status,
     ).toBe(200);
+  });
+
+  it("refuses a template ramp whose guardrails can't analyze the rule before asking anyone, then shows why", async () => {
+    await seed("production");
+    await mongoose.connection.collection("datasources").insertOne({
+      id: "ds_hitl",
+      organization: ORG_ID,
+      name: "Warehouse",
+      type: "postgres",
+      params: "",
+      projects: [],
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: ["company"] },
+          { userIdType: "anonymous_id", attributes: ["id"] },
+        ],
+        queries: {
+          exposure: [
+            {
+              id: "eq_anon",
+              name: "Visitors",
+              userIdType: "anonymous_id",
+              query: "SELECT 1",
+              dimensions: [],
+            },
+            {
+              id: "eq_users",
+              name: "Users",
+              userIdType: "user_id",
+              query: "SELECT 1",
+              dimensions: [],
+            },
+          ],
+        },
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await mongoose.connection.collection("facttables").insertOne(
+      factTableFactory.build({
+        id: "ft_hitl",
+        organization: ORG_ID,
+        datasource: "ds_hitl",
+        userIdTypes: ["user_id"],
+      }),
+    );
+    await mongoose.connection.collection("factmetrics").insertOne(
+      factMetricFactory.build({
+        id: "fact__hitl_revenue",
+        organization: ORG_ID,
+        datasource: "ds_hitl",
+        name: "Revenue",
+        numerator: { factTableId: "ft_hitl", column: "amount" },
+      }),
+    );
+    await mongoose.connection.collection("rampscheduletemplates").insertOne({
+      id: "rst_hitl",
+      organization: ORG_ID,
+      name: "Match each rule",
+      order: 0,
+      steps: [
+        {
+          interval: 3600,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: "t",
+              patch: { coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+      monitoringConfig: {
+        datasourceId: "ds_hitl",
+        exposureQueryId: "eq_users",
+        exposureQueryIdentifierType: "user_id",
+        guardrailMetricIds: ["fact__hitl_revenue"],
+        identifierFromHashAttribute: true,
+      },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    setReqContext(
+      asKey({
+        ...pat,
+        confirmRules: [{ actions: ["feature.*", "override.*"] }],
+      }),
+    );
+    const addRule = (body: object) =>
+      auth(
+        request(app).post(`/api/v2/features/${FLAG}/revisions/2/rules`),
+      ).send({
+        rule: {
+          type: "rollout",
+          value: "true",
+          coverage: 0,
+          hashAttribute: "id",
+          allEnvironments: true,
+        },
+        rampSchedule: { templateId: "rst_hitl" },
+        ...body,
+      });
+
+    const refused = await addRule({});
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toContain(
+      "Revenue can't be analyzed by anonymous_id",
+    );
+    const held = await addRule({ ignoreWarnings: true });
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toContainEqual({
+      action: "override.ignoreWarnings",
+      environments: [],
+    });
+    expect(
+      await mongoose.connection
+        .collection("confirmations")
+        .findOne({ id: held.body.confirmation.id }),
+    ).toMatchObject({
+      notices: [
+        {
+          severity: "warning",
+          messages: expect.arrayContaining([
+            expect.stringContaining(
+              "Revenue can't be analyzed by anonymous_id",
+            ),
+          ]),
+        },
+      ],
+    });
   });
 
   it("lets only the member a request names confirm it, assumed or not", async () => {
