@@ -49,8 +49,8 @@ interface AgentPanelContextValue {
 type PageAssistant = {
   open: boolean;
   setOpen: (open: boolean) => void;
-  // What the AI Assistant button is called while it drives this assistant.
-  label: string;
+  // What the AI Assistant button is called while it drives this assistant; null hides the button.
+  label: string | null;
 };
 
 const AgentPanelContext = createContext<AgentPanelContextValue | null>(null);
@@ -216,7 +216,7 @@ export function usePageAssistant(
   enabled: boolean,
   open: boolean,
   setOpen: (open: boolean) => void,
-  label: string,
+  label: string | null,
 ) {
   const { setPageAssistant } = useAgentPanel();
   useEffect(() => {

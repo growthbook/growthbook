@@ -39,6 +39,8 @@ export function useDashboardBuilderChat(
   dashboardId: string | null,
   onDraftChange: () => void,
   planningDatasourceId?: string,
+  // Ask: a saved dashboard being viewed, where only filters change without the user's approval.
+  mode?: "ask" | "build",
 ) {
   const owner = useBuilderChatOwner();
   const { getDatasourceById } = useDefinitions();
@@ -68,17 +70,19 @@ export function useDashboardBuilderChat(
       : undefined,
     body: () => ({
       ...(dashboardId ? { dashboardId } : {}),
+      ...(mode ? { mode } : {}),
       datasourceId,
     }),
     onChange: onDraftChange,
   });
-  const { send } = chat;
+  const { send, ready } = chat;
 
+  // After the plan's messages load: a message sent first would drop them from the rail.
   useEffect(() => {
-    if (!handoff || handoffSent.current) return;
+    if (!handoff || handoffSent.current || !ready) return;
     handoffSent.current = true;
     send(handoff.text, handoff.mentions);
-  }, [handoff, send]);
+  }, [handoff, send, ready]);
 
   return {
     ...chat,

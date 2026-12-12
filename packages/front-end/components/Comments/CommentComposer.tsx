@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import RichTextEditor, { RichTextHeight } from "@/ui/RichTextEditor";
@@ -26,6 +26,8 @@ export interface CommentComposerProps {
   maxHeight?: RichTextHeight;
   /** For narrow surfaces: small buttons. */
   compact?: boolean;
+  /** Shown before the buttons, e.g. an option that applies to this comment. */
+  footerStart?: React.ReactNode;
 }
 
 // Owns value/loading/error state; the caller only supplies the network call.
@@ -40,6 +42,7 @@ export default function CommentComposer({
   height = "sm",
   maxHeight,
   compact = false,
+  footerStart,
 }: CommentComposerProps) {
   const buttonSize = compact ? "sm" : "md";
   const [value, setValue] = useState(initialValue);
@@ -81,6 +84,7 @@ export default function CommentComposer({
       />
       {/* Left aligned: the bottom-right corner belongs to the help launcher. */}
       <Flex align="center" mt="3" gap="2">
+        {footerStart}
         {cta ? (
           <Button
             type="submit"
