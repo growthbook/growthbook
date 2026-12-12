@@ -6,6 +6,10 @@ import {
   ExperimentStatus,
 } from "shared/types/experiment";
 import { ago, date, datetime, getValidDate } from "shared/dates";
+import { Flex } from "@radix-ui/themes";
+import { RxDesktop } from "react-icons/rx";
+import { BsFlag } from "react-icons/bs";
+import { PiShuffle } from "react-icons/pi";
 import { phaseSummary } from "@/services/utils";
 import { useExperimentSearch } from "@/services/experiments";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
@@ -64,6 +68,7 @@ export default function ExperimentList({
             <SortableTableColumnHeader field="projectName">
               Project
             </SortableTableColumnHeader>
+            <TableColumnHeader>Type</TableColumnHeader>
             <TableColumnHeader>Tags</TableColumnHeader>
             <SortableTableColumnHeader field="date">
               Started
@@ -79,7 +84,7 @@ export default function ExperimentList({
         <TableBody>
           {items.length === 0 && (
             <TableRow>
-              <TableViewportCell colSpan={6}>
+              <TableViewportCell colSpan={7}>
                 <Text color="text-low">No {status} experiments</Text>
               </TableViewportCell>
             </TableRow>
@@ -100,6 +105,31 @@ export default function ExperimentList({
               </TableCell>
               <TableCell>{test.projectName}</TableCell>
               <TableCell>
+                <Flex gap="1" align="center">
+                  {test.hasVisualChangesets ? (
+                    <Tooltip content="Visual experiment">
+                      <span>
+                        <RxDesktop className="text-blue" />
+                      </span>
+                    </Tooltip>
+                  ) : null}
+                  {(test.linkedFeatures || []).length > 0 ? (
+                    <Tooltip content="Linked Feature Flag">
+                      <span>
+                        <BsFlag className="text-blue" />
+                      </span>
+                    </Tooltip>
+                  ) : null}
+                  {test.hasURLRedirects ? (
+                    <Tooltip content="URL Redirect experiment">
+                      <span>
+                        <PiShuffle className="text-blue" />
+                      </span>
+                    </Tooltip>
+                  ) : null}
+                </Flex>
+              </TableCell>
+              <TableCell>
                 <SortedTags
                   tags={Object.values(test.tags)}
                   useFlex={true}
@@ -115,7 +145,15 @@ export default function ExperimentList({
               </TableCell>
               <TableCell>{test.ownerName}</TableCell>
               <TableCell>
-                <ExperimentStatusIndicator experimentData={test} size="xs" />
+                <Flex direction="column" gap="1" align="start">
+                  <Text size="sm" color="text-low" whiteSpace="nowrap">
+                    {phaseSummary(
+                      test.phases[test.phases.length - 1],
+                      test.type === "multi-armed-bandit",
+                    )}
+                  </Text>
+                  <ExperimentStatusIndicator experimentData={test} size="xs" />
+                </Flex>
               </TableCell>
             </TableRow>
           ))}

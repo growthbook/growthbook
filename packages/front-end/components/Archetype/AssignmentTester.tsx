@@ -4,6 +4,7 @@ import { filterEnvironmentsByFeature, stemRuleId } from "shared/util";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { SavedGroupMetadata } from "shared/types/saved-group";
 import { savedGroupIdsInTargeting } from "shared/sdk-versioning";
+import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { REMOTE_GROUP_IDS_ATTRIBUTE } from "shared/constants";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
@@ -44,9 +45,16 @@ export interface Props {
   feature: FeatureInterface;
   version: number;
   project?: string;
+  // Linked experiments: experiment rules keep their targeting on the phase
+  experiments?: ExperimentInterfaceStringDates[];
 }
 
-export default function AssignmentTester({ feature, version, project }: Props) {
+export default function AssignmentTester({
+  feature,
+  version,
+  project,
+  experiments,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [adHocOpen, setAdHocOpen] = useState(true);
   const [formValues, setFormValues] = useState({});
@@ -69,10 +77,21 @@ export default function AssignmentTester({ feature, version, project }: Props) {
 
   // Remote groups' members can't be looked up here, so the simulated users
   // are in the ones picked, and no others
-  const referencedGroupIds = useMemo(
-    () => [...new Set((feature.rules ?? []).flatMap(savedGroupIdsInTargeting))],
-    [feature.rules],
-  );
+  const referencedGroupIds = useMemo(() => {
+    const linked = new Set(
+      (feature.rules ?? []).flatMap((r) =>
+        r.type === "experiment-ref" ? [r.experimentId] : [],
+      ),
+    );
+    const phases = (experiments ?? [])
+      .filter((e) => linked.has(e.id))
+      .flatMap((e) => e.phases.slice(-1));
+    return [
+      ...new Set(
+        [...(feature.rules ?? []), ...phases].flatMap(savedGroupIdsInTargeting),
+      ),
+    ];
+  }, [feature.rules, experiments]);
   const metadataPath = referencedGroupIds.length
     ? `/saved-groups/metadata?ids=${encodeURIComponent(
         referencedGroupIds.join(","),

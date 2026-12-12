@@ -417,8 +417,9 @@ const ShareModal = ({
     } else if (test.status in byStatus) {
       byStatus[test.status].push(test);
     }
-    byId.set(test.id, test);
   });
+  // From every experiment, so a selected one the search hides keeps its name
+  (allExperiments ?? []).forEach((test) => byId.set(test.id, test));
 
   const selectedExperiments = new Map();
   const value = {

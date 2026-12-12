@@ -25,7 +25,7 @@ import {
   languagesPatch,
   versionedLanguage,
 } from "@/components/Features/SDKConnections/sdkConnectionRules";
-import {
+import SDKLanguageLogo, {
   getPackageRepositoryName,
   languageMapping,
 } from "@/components/Features/SDKConnections/SDKLanguageLogo";
@@ -361,27 +361,40 @@ export default function SDKConnectionFields({
           </HelperText>
         ) : null}
         <Box maxWidth="360px">
-          <SDKLanguageSelect
-            size="md"
-            value={
-              value.languages.length === 1 ? value.languages[0] : undefined
-            }
-            placeholder={
-              value.languages.length > 1 ? "Multiple languages" : "Choose one"
-            }
-            setValue={(language) => onChange(languagesPatch([language]))}
-            groups={typeLanguageGroups({ includeOther: true })}
-          />
+          {/* Older connections can have several languages: keep them editable */}
+          {value.languages.length > 1 ? (
+            <MultiSelectField
+              value={value.languages}
+              options={typeLanguageGroups({ includeOther: true }).map((g) => ({
+                label: g.label,
+                options: g.languages.map((l) => ({
+                  value: l,
+                  label: languageMapping[l].label,
+                })),
+              }))}
+              formatOptionLabel={({ value: l }) => (
+                <SDKLanguageLogo
+                  language={l as SDKLanguage}
+                  size={14}
+                  showLabel
+                  hideExtra
+                />
+              )}
+              onChange={(langs) =>
+                onChange(languagesPatch(langs as SDKLanguage[]))
+              }
+              containerStyle={{ marginBottom: 0 }}
+            />
+          ) : (
+            <SDKLanguageSelect
+              size="md"
+              value={value.languages[0]}
+              placeholder="Choose one"
+              setValue={(language) => onChange(languagesPatch([language]))}
+              groups={typeLanguageGroups({ includeOther: true })}
+            />
+          )}
         </Box>
-        {value.languages.length > 1 ? (
-          <HelperText status="info" size="sm" mt="2">
-            Uses{" "}
-            {new Intl.ListFormat("en").format(
-              value.languages.map((l) => languageMapping[l]?.label ?? l),
-            )}
-            ; picking one language replaces them
-          </HelperText>
-        ) : null}
         <SDKPackageLink languages={value.languages} />
       </Box>
 

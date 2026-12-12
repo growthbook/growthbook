@@ -57,6 +57,9 @@ export default function ModalForm({
     } catch (err) {
       if (err instanceof StopSubmit) {
         setLoading(false);
+        if (err.succeeded && trackOnSubmit) {
+          sendTrackingEvent("modal-submit-success");
+        }
         return;
       }
       setError(err.message, getErrorDetails(err));

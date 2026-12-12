@@ -67,6 +67,7 @@ export default function ConfigureLegacyReport({
   const orgSettings = useOrgSettings();
   const { apiCall } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const { organization, hasCommercialFeature } = useUser();
   const {
     segments,
@@ -249,7 +250,21 @@ export default function ConfigureLegacyReport({
   });
 
   return (
-    <form onSubmit={(e) => e.preventDefault()}>
+    // A real submit, so the browser checks the fields before saving
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        setSaving(true);
+        try {
+          await save();
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
       <Field
         label="Tracking Key"
         labelClassName="font-weight-bold"
@@ -646,7 +661,7 @@ export default function ConfigureLegacyReport({
         </Callout>
       ) : null}
       <Flex justify="end">
-        <Button type="submit" onClick={save} setError={setError}>
+        <Button type="submit" preventDefault={false} loading={saving}>
           Save and Run
         </Button>
       </Flex>

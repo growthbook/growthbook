@@ -18,12 +18,15 @@ export function ColumnValue({
   shape,
   column,
   factTable,
+  aggregation,
 }: {
-  shape: RatioShape;
+  // null for aggregations no shape covers (HLL and KLL merge)
+  shape: RatioShape | null;
   column: string;
   factTable: FactTableDefinition | null;
+  aggregation?: string;
 }) {
-  const agg = aggregationForShape(shape);
+  const agg = shape ? aggregationForShape(shape) : aggregation;
   return (
     <Text>
       {columnValueLabel(column, factTable)}

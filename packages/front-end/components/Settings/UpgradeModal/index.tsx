@@ -712,8 +712,9 @@ export default function UpgradeModal({
           ctaEnabled={permissionsUtil.canManageBilling()}
           submit={async () => {
             await onSubmit();
-            // Stays open on an error, or while a child modal takes over.
-            throw new StopSubmit();
+            // Stays open on an error, or while a child modal takes over;
+            // onSubmit shows its own errors, so this still counts as a submit.
+            throw new StopSubmit(true);
           }}
         >
           <Flex direction="column" gap="5" className={styles.upgradeModal}>

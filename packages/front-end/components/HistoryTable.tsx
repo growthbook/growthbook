@@ -379,7 +379,7 @@ const HistoryTable: FC<{
           </UiButton>
         </Flex>
       </Flex>
-      <Table variant="list" scrollX maxHeight={maxHeight}>
+      <Table variant="list" scrollX stickyHeader maxHeight={maxHeight}>
         <TableHeader>
           <TableRow>
             <TableColumnHeader>Date</TableColumnHeader>
