@@ -1,7 +1,18 @@
 import { createHash } from "crypto";
 import mssql from "mssql";
 import { MssqlConnectionParams } from "shared/types/integrations/mssql";
+import { connectGuarded } from "back-end/src/util/egressGuard";
 import { logger } from "back-end/src/util/logger";
+import { IS_CLOUD } from "back-end/src/util/secrets";
+
+// tedious types the connector without arguments, but calls it with the address
+// to dial (the configured server, or one the server redirected it to) and the
+// signal for its connect timeout.
+const connector = ((
+  ...[target, , signal]: [{ host: string; port: number }, unknown, AbortSignal]
+) => connectGuarded(target.port, target.host, signal)) as () => ReturnType<
+  typeof connectGuarded
+>;
 
 type PoolEntry = {
   configKey: string;
@@ -15,6 +26,17 @@ export function findOrCreateConnection(
   datasourceId: string,
   config: MssqlConnectionParams,
 ): Promise<mssql.ConnectionPool> {
+  // tedious finds a named instance by asking the server's UDP port 1434, which
+  // the connector can't guard
+  const options: mssql.config["options"] = config.options;
+  if (IS_CLOUD && (/\\/.test(config.server) || options?.instanceName)) {
+    return Promise.reject(
+      new Error(
+        "Named instances are not supported on GrowthBook Cloud. Enter the server's hostname and the instance's TCP port.",
+      ),
+    );
+  }
+
   const existing = pools.get(datasourceId);
 
   const configKey = createHash("sha256")
@@ -29,7 +51,11 @@ export function findOrCreateConnection(
     void closeMssqlPool(datasourceId);
   }
 
-  const pool = new mssql.ConnectionPool(config);
+  const pool = new mssql.ConnectionPool({
+    ...config,
+    // Last, so stored options can't replace the connector
+    options: { ...config.options, ...(IS_CLOUD && { connector }) },
+  });
   pool.on("error", (err) => {
     logger.warn(err, `MSSQL pool error for datasource ${datasourceId}`);
   });
