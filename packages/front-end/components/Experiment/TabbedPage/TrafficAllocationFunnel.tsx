@@ -17,8 +17,8 @@ import {
   onlyTrafficFields,
 } from "shared/experiments";
 import {
-  coverageToHoldoutSize,
   generateVariationId,
+  getHoldoutSizes,
   isNamespaceSelectable,
 } from "shared/util";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
@@ -401,7 +401,7 @@ export default function TrafficAllocationFunnel({
     : undefined;
   const holdoutPhase = holdoutExperiment?.phases.at(-1);
   const holdoutSize = holdoutPhase
-    ? coverageToHoldoutSize(holdoutPhase.coverage)
+    ? getHoldoutSizes(holdoutPhase).holdoutSize
     : null;
   const getStatusIndicator = useExperimentStatusIndicator();
   const holdoutStatus = holdoutExperiment

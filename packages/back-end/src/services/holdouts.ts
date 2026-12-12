@@ -7,8 +7,10 @@ import {
   DEFAULT_HOLDOUT_SIZE,
   generateVariationId,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
+  getHoldoutSizesError,
   getHoldoutStage,
-  holdoutSizeToCoverage,
+  holdoutSizesToPhase,
   HoldoutStage,
   validateCondition,
   getHoldoutLinkBlocker,
@@ -406,6 +408,14 @@ export async function createHoldoutWithExperiment(
 
   assertValidHoldoutEnvironments(context, data.environmentSettings);
 
+  const holdoutSize = data.holdoutSize ?? DEFAULT_HOLDOUT_SIZE;
+  const sizes = {
+    holdoutSize,
+    measurementSize: data.measurementSize ?? holdoutSize,
+  };
+  const sizesError = getHoldoutSizesError(sizes);
+  if (sizesError) throw new Error(sizesError);
+
   const variations = [
     {
       name: "Holdout",
@@ -446,12 +456,9 @@ export async function createHoldoutWithExperiment(
         name: "Holdout",
         reason: "",
         dateStarted: new Date(),
-        coverage: holdoutSizeToCoverage(
-          data.holdoutSize ?? DEFAULT_HOLDOUT_SIZE,
-        ),
+        ...holdoutSizesToPhase(sizes),
         condition: data.targetingCondition ?? "",
         savedGroups: data.savedGroups,
-        variationWeights: [0.5, 0.5],
         variations: variations.map((v) => ({
           id: v.id,
           status: "active" as const,
@@ -648,16 +655,23 @@ export async function updateHoldoutWithExperiment(
 
     // The analysis-period phase must carry the same targeting as the payload
     // phase, so mirror the change across every phase, not just the last.
-    const targetingCoverage =
-      body.holdoutSize === undefined
-        ? undefined
-        : holdoutSizeToCoverage(body.holdoutSize);
+    let sizeChanges: ReturnType<typeof holdoutSizesToPhase> | undefined;
+    if (body.holdoutSize !== undefined || body.measurementSize !== undefined) {
+      const stored = getHoldoutSizes(phases[0]);
+      const sizes = {
+        holdoutSize: body.holdoutSize ?? stored.holdoutSize,
+        measurementSize: body.measurementSize ?? stored.measurementSize,
+      };
+      const sizesError = getHoldoutSizesError(sizes);
+      if (sizesError) throw new Error(sizesError);
+      sizeChanges = holdoutSizesToPhase(sizes);
+    }
 
     experimentChanges.phases = phases.map((phase) => ({
       ...phase,
       condition: body.targetingCondition ?? phase.condition,
       savedGroups: body.savedGroupTargeting ?? phase.savedGroups,
-      coverage: targetingCoverage ?? phase.coverage,
+      ...sizeChanges,
     }));
     if (body.hashAttribute !== undefined) {
       experimentChanges.hashAttribute = body.hashAttribute;
@@ -1293,12 +1307,20 @@ export function isHoldoutExperiment(
 export function getHoldoutLivePayloadChanges(
   experiment: ExperimentInterface & { type: "holdout" },
   coverage: number | undefined,
+  variationWeights?: number[],
 ): { changesLivePayload: boolean; changedFields: string[] } {
   const payloadPhase = experiment.phases[0];
   const coverageChanged =
     coverage !== undefined && coverage !== payloadPhase?.coverage;
+  const variationWeightsChanged =
+    variationWeights !== undefined &&
+    !isEqual(variationWeights, payloadPhase?.variationWeights);
+  const changedFields = [
+    coverageChanged && "coverage",
+    variationWeightsChanged && "variationWeights",
+  ].filter((f): f is string => !!f);
   return {
-    changesLivePayload: coverageChanged,
-    changedFields: coverageChanged ? ["coverage"] : [],
+    changesLivePayload: changedFields.length > 0,
+    changedFields,
   };
 }

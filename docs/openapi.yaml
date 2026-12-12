@@ -69286,10 +69286,15 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic placed in the holdout group (e.g. 0.05
-                    for 5%). An equally sized comparison group is sampled from
-                    the remaining traffic for measurement, so 2× this value
-                    enters the holdout experiment in total. Must be greater than
-                    0 and at most 0.5.
+                    for 5%). Must be greater than 0 and at most 0.5.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it (e.g. 0.05 for 5%). Together with
+                    `holdoutSize`, at most 1.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -69485,8 +69490,16 @@ paths:
                   maximum: 0.5
                   description: >-
                     Proportion of traffic held out, expressed as a decimal (e.g.
-                    0.05 for 5%). An equally-sized control group is bucketed
-                    alongside it. Defaults to 0.05. Maximum 0.5.
+                    0.05 for 5%). Defaults to 0.05. Maximum 0.5.
+                measurementSize:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+                  description: >-
+                    Proportion of traffic sampled from outside the holdout group
+                    to compare against it, expressed as a decimal (e.g. 0.05 for
+                    5%). Defaults to `holdoutSize`. Together with `holdoutSize`,
+                    at most 1.
                 hashAttribute:
                   type: string
                 targetingCondition:
@@ -101783,9 +101796,15 @@ components:
           maximum: 0.5
           description: >-
             Proportion of traffic placed in the holdout group (e.g. 0.05 for
-            5%). An equally sized comparison group is sampled from the remaining
-            traffic for measurement, so 2× this value enters the holdout
-            experiment in total. Must be greater than 0 and at most 0.5.
+            5%). Must be greater than 0 and at most 0.5.
+        measurementSize:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          description: >-
+            Proportion of traffic sampled from outside the holdout group to
+            compare against it (e.g. 0.05 for 5%). Together with `holdoutSize`,
+            at most 1.
         hashAttribute:
           type: string
           description: Attribute used to assign users to the Holdout.
@@ -101802,9 +101821,8 @@ components:
         coverage:
           type: number
           description: >-
-            Proportion of traffic included in the Holdout experiment: the
-            holdout group plus the equally sized comparison group, so 2×
-            `holdoutSize`.
+            Proportion of traffic included in the Holdout experiment:
+            `holdoutSize` plus `measurementSize`.
         trafficSplit:
           type: array
           items:
@@ -102028,6 +102046,7 @@ components:
         - experimentId
         - skipAsDefaultHoldout
         - holdoutSize
+        - measurementSize
         - hashAttribute
         - seed
         - hashVersion

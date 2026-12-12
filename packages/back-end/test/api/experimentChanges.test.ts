@@ -1166,19 +1166,26 @@ describe("applyExperimentChanges", () => {
 
       await run({
         experiment: {
-          changes: { condition: US, coverage: 0.1 },
-          base: { condition: "", coverage: 1 },
+          changes: {
+            condition: US,
+            coverage: 0.1,
+            variationWeights: [0.25, 0.75],
+          },
+          base: { condition: "", coverage: 1, variationWeights: [0.5, 0.5] },
         },
         release: { newPhase: false, reseed: false },
       });
       expect(
-        (await storedExperiment()).phases.map(({ condition, coverage }) => ({
-          condition,
-          coverage,
-        })),
+        (await storedExperiment()).phases.map(
+          ({ condition, coverage, variationWeights }) => ({
+            condition,
+            coverage,
+            variationWeights,
+          }),
+        ),
       ).toEqual([
-        { condition: US, coverage: 0.1 },
-        { condition: US, coverage: 0.1 },
+        { condition: US, coverage: 0.1, variationWeights: [0.25, 0.75] },
+        { condition: US, coverage: 0.1, variationWeights: [0.25, 0.75] },
       ]);
 
       await expect(

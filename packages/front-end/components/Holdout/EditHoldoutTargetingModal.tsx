@@ -6,13 +6,8 @@ import {
 } from "shared/types/experiment";
 import React, { useState } from "react";
 import { changedTargeting } from "shared/experiments";
-import {
-  coverageToHoldoutSize,
-  holdoutSizeToCoverage,
-  MAX_HOLDOUT_SIZE,
-  validateAndFixCondition,
-} from "shared/util";
-import { Text, Separator } from "@radix-ui/themes";
+import { validateAndFixCondition } from "shared/util";
+import { Separator } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import { useAuth } from "@/services/auth";
 import ConditionInput from "@/components//Features/ConditionInput";
@@ -25,14 +20,8 @@ import SavedGroupTargetingField, {
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import { experimentFieldChanges } from "@/components/Experiment/TabbedPage/ExperimentEdits";
-import Field from "@/components/Forms/Field";
 import track from "@/services/track";
-import variationInputStyles from "@/components/Features/VariationsInput.module.scss";
-import {
-  coverageToPercent,
-  decimalToPercent,
-  typedPercentToCoverage,
-} from "@/services/utils";
+import HoldoutSizeFields from "@/components/Holdout/HoldoutSizeFields";
 
 export interface Props {
   close: () => void;
@@ -57,6 +46,7 @@ export default function EditHoldoutTargetingModal({
     condition: mainPhase?.condition ?? "",
     savedGroups: mainPhase?.savedGroups ?? [],
     coverage: mainPhase?.coverage ?? 1,
+    variationWeights: mainPhase?.variationWeights ?? [0.5, 0.5],
     hashAttribute: opened.hashAttribute || "id",
   };
 
@@ -137,40 +127,17 @@ function TargetingForm({
           helpText={"The globally unique tracking key for the experiment"}
         />
 
-        <div>
-          <Text as="label" size="2" weight="medium">
-            Holdout Size
-            <Text size="1" as="div" weight="regular" color="gray">
-              Enter the percent of traffic that you would like to be in the
-              holdout. The same amount of traffic will be in the control.
-            </Text>
-          </Text>
-          <div className={variationInputStyles.percentInputWrap}>
-            <Field
-              size="legacy"
-              style={{ width: 105 }}
-              value={
-                isNaN(form.watch("coverage") ?? 0)
-                  ? "5"
-                  : coverageToPercent(
-                      coverageToHoldoutSize(form.watch("coverage") ?? 0),
-                    )
-              }
-              onChange={(e) => {
-                let holdoutSize = typedPercentToCoverage(e.target.value);
-                if (holdoutSize > MAX_HOLDOUT_SIZE)
-                  holdoutSize = MAX_HOLDOUT_SIZE;
-                if (holdoutSize < 0) holdoutSize = 0;
-                form.setValue("coverage", holdoutSizeToCoverage(holdoutSize));
-              }}
-              type="number"
-              min={0}
-              max={decimalToPercent(MAX_HOLDOUT_SIZE)}
-              step="any"
-            />
-            <span>%</span>
-          </div>
-        </div>
+        <HoldoutSizeFields
+          phase={{
+            coverage: form.watch("coverage") ?? 0,
+            variationWeights: form.watch("variationWeights"),
+          }}
+          onChange={({ coverage, variationWeights }) => {
+            form.setValue("coverage", coverage);
+            form.setValue("variationWeights", variationWeights);
+          }}
+          running={experiment.status === "running"}
+        />
       </div>
 
       <SavedGroupTargetingField

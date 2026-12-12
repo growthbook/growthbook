@@ -6,9 +6,9 @@ import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { MinimalFeatureRevisionInterface } from "shared/types/feature-revision";
 import { PiArrowBendRightDown } from "react-icons/pi";
 import {
-  coverageToHoldoutSize,
   filterEnvironmentsByFeature,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
 } from "shared/util";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -277,7 +277,7 @@ export const HoldoutRule = forwardRef<HTMLDivElement, Props>(
                 feature={feature}
                 value={feature.holdout?.value || ""}
                 hashAttribute={holdoutExperiment.hashAttribute || ""}
-                holdoutSize={coverageToHoldoutSize(phase.coverage)}
+                holdoutSize={getHoldoutSizes(phase).holdoutSize}
                 environment={currentEnvironment}
               />
             </Box>

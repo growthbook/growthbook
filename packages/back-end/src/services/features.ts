@@ -161,7 +161,6 @@ import {
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
   HOLDOUT_HASH_VERSION,
-  HOLDOUT_TRAFFIC_WEIGHTS,
 } from "shared/util";
 import { measureSdkPayloadSize } from "shared/health";
 import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
@@ -468,7 +467,7 @@ export function generateHoldoutsPayload({
       seed: mainPhase.seed,
       hashVersion: HOLDOUT_HASH_VERSION,
       variations: ["holdoutcontrol", "holdouttreatment"],
-      weights: [...HOLDOUT_TRAFFIC_WEIGHTS],
+      weights: mainPhase.variationWeights,
       key: exp.trackingKey,
       phase: `${exp.phases.length - 1}`,
       meta: [{ key: "0" }, { key: "1" }],

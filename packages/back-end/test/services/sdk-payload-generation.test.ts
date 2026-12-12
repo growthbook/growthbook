@@ -16,7 +16,8 @@ import {
   SDKAttributeSchema,
 } from "shared/types/organization";
 import { FeatureDefinition } from "shared/types/sdk";
-import { ConditionInterface } from "@growthbook/growthbook";
+import { ConditionInterface, GrowthBook } from "@growthbook/growthbook";
+import { holdoutSizesToPhase } from "shared/util";
 import {
   getSDKCapabilities,
   savedGroupFormatFromConnection,
@@ -2833,7 +2834,9 @@ describe("toApiHoldout hashing config", () => {
         { id: "v0", key: "0", name: "Holdout" },
         { id: "v1", key: "1", name: "Treatment" },
       ],
-      phases: [{ coverage: 0.1, seed, condition: "{}" }],
+      phases: [
+        { coverage: 0.1, variationWeights: [0.5, 0.5], seed, condition: "{}" },
+      ],
     }) as unknown as ExperimentInterface;
 
   it.each([["own-seed"], [undefined]])(
@@ -2858,6 +2861,38 @@ describe("toApiHoldout hashing config", () => {
       expect(api.trafficSplit.map((t) => t.variationId)).toEqual(["v0", "v1"]);
     },
   );
+
+  it("puts the stored share of traffic in each group when the SDK evaluates the rule", () => {
+    const experiment = experimentWith("own-seed");
+    experiment.phases[0] = {
+      ...experiment.phases[0],
+      ...holdoutSizesToPhase({ holdoutSize: 0.05, measurementSize: 0.2 }),
+    };
+    const features = generateHoldoutsPayload({
+      holdoutsMap: new Map([
+        ["ho_1", { holdout, holdoutExperiment: experiment }],
+      ]),
+      groupMap: new Map(),
+    });
+
+    const users = 20000;
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < users; i++) {
+      const gb = new GrowthBook({ features, attributes: { id: `u_${i}` } });
+      const value = gb.getFeatureValue("$holdout:ho_1", "");
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+
+    const share = (value: string) => counts[value] / users;
+    expect(Math.abs(share("holdoutcontrol") - 0.05)).toBeLessThan(0.01);
+    expect(Math.abs(share("holdouttreatment") - 0.2)).toBeLessThan(0.01);
+    expect(Math.abs(share("genpop") - 0.75)).toBeLessThan(0.01);
+    expect(toApiHoldout(holdout, experiment, [])).toMatchObject({
+      holdoutSize: 0.05,
+      measurementSize: 0.2,
+      coverage: 0.25,
+    });
+  });
 });
 
 describe("getApiFeatureObj saved groups", () => {

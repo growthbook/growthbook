@@ -2,7 +2,7 @@ import type { ExperimentInterface } from "shared/types/experiment";
 import type { FeatureInterface } from "shared/types/feature";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { HoldoutInterface, ApiUpdateHoldoutBody } from "shared/validators";
-import { holdoutSizeToCoverage } from "shared/util";
+import { getHoldoutSizes } from "shared/util";
 import {
   createExperiment,
   dangerouslyGetExperimentsByIdsBypassPermission,
@@ -537,12 +537,14 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
             condition: "{}",
             savedGroups: [],
             coverage: 0.5,
+            variationWeights: [0.5, 0.5],
           },
           {
             name: "Analysis",
             condition: "{}",
             savedGroups: [],
             coverage: 0.5,
+            variationWeights: [0.5, 0.5],
           },
         ] as unknown as ExperimentInterface["phases"],
       });
@@ -562,16 +564,36 @@ describe("rollbackExperimentAfterHoldoutFailure", () => {
 
       expect(mockUpdateExperiment).toHaveBeenCalledTimes(1);
       const { changes } = mockUpdateExperiment.mock.calls[0][0];
-      const expectedCoverage = holdoutSizeToCoverage(0.2);
       expect(changes.phases).toHaveLength(2);
       for (const phase of changes.phases) {
         expect(phase.condition).toBe('{"country":"US"}');
         expect(phase.savedGroups).toEqual(savedGroupTargeting);
-        expect(phase.coverage).toBe(expectedCoverage);
+        // The measurement group keeps its stored size.
+        expect(getHoldoutSizes(phase)).toEqual({
+          holdoutSize: 0.2,
+          measurementSize: 0.25,
+        });
       }
       // Non-targeting fields are preserved.
       expect(changes.phases[0].name).toBe("Holdout");
       expect(changes.phases[1].name).toBe("Analysis");
+    });
+
+    it("refuses sizes that add up to more than all traffic", async () => {
+      const experiment = makeExperiment({
+        phases: [
+          { coverage: 0.5, variationWeights: [0.5, 0.5] },
+        ] as unknown as ExperimentInterface["phases"],
+      });
+
+      await expect(
+        updateHoldoutWithExperiment(makeContext(jest.fn()), {
+          holdout: makeRollbackHoldout(),
+          experiment,
+          body: { measurementSize: 0.8 } as ApiUpdateHoldoutBody,
+        }),
+      ).rejects.toThrow("cannot be more than 100% of traffic");
+      expect(mockUpdateExperiment).not.toHaveBeenCalled();
     });
 
     it("checks $savedGroups in the condition against the Saved Groups it names", async () => {

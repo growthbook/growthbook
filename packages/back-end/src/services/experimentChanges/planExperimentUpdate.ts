@@ -736,17 +736,20 @@ export async function planExperimentUpdate(
   ) as Partial<ExperimentPhase>;
   if (experiment.type === "holdout") {
     // Kept the same in every phase, which a holdout's analysis reads.
-    const { coverage, condition, savedGroups, ...other } = phaseChanges;
-    delete other.variationWeights;
+    const { coverage, variationWeights, condition, savedGroups, ...other } =
+      phaseChanges;
     if (release?.newPhase || Object.keys(other).length) {
       throw new BadRequestError(
         "A holdout's targeting is its condition, saved groups and size, the same in every phase.",
       );
     }
     const holdoutTargeting = Object.fromEntries(
-      Object.entries({ coverage, condition, savedGroups }).filter(
-        ([, value]) => value !== undefined,
-      ),
+      Object.entries({
+        coverage,
+        variationWeights,
+        condition,
+        savedGroups,
+      }).filter(([, value]) => value !== undefined),
     );
     if (Object.keys(holdoutTargeting).length) {
       changes.phases = (changes.phases || [...experiment.phases]).map(
