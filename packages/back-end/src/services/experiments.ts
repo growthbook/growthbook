@@ -1038,7 +1038,7 @@ async function parseComboConstituent(
     throw new Error(`Dimension "${constituentId}" not found`);
   }
   throw new Error(
-    `Invalid combination dimension "${constituentId}". Each must be an experiment dimension ("exp:<name>") or a unit dimension id`,
+    `Invalid combination dimension "${constituentId}". Each must be an exposure dimension ("exp:<name>") or a SQL dimension id`,
   );
 }
 

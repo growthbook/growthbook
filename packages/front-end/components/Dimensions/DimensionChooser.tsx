@@ -627,7 +627,7 @@ export default function DimensionChooser({
         <Flex direction="row" gap="2" align="center">
           <SelectField
             size="legacy"
-            label="Unit Dimension"
+            label="Dimension"
             labelClassName={labelClassName}
             options={selectOptions}
             initialOption="None"
@@ -736,7 +736,7 @@ export default function DimensionChooser({
   return (
     <Flex direction="row" gap="2" align="center">
       <Text weight="semibold" color="text-high">
-        Unit Dimension:
+        Dimension:
       </Text>
       <DropdownMenu
         trigger={

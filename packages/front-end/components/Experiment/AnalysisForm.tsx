@@ -498,7 +498,7 @@ const AnalysisForm: FC<{
       tooltip:
         precomputedUnitDimensionLimitReached &&
         !selectedPrecomputedUnitDimensionIds.includes(option.value)
-          ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} always-computed unit dimensions.`
+          ? `You can select up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} always-computed SQL dimensions.`
           : undefined,
     }));
 
@@ -1199,7 +1199,7 @@ const AnalysisForm: FC<{
                       )}
                       {hasEligiblePrecomputedUnitDimensions && (
                         <SetupFieldRow
-                          label="Unit dimensions"
+                          label="SQL dimensions"
                           tooltip={`Always computed on every refresh, like precomputed dimensions. Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS}.`}
                         >
                           <MultiSelectField

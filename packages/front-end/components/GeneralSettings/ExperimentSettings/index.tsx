@@ -450,7 +450,7 @@ export default function ExperimentSettings() {
                 Pre-compute dimension breakdowns <GBInfo />
               </PremiumTooltip>
             }
-            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to standalone unit dimensions."
+            description="Compute dimension slices in the main analysis query for faster breakdowns. Costs more aggregation in each query. Doesn't apply to SQL dimensions."
             disabled={!hasCommercialFeature("precomputed-dimensions")}
             value={
               hasCommercialFeature("precomputed-dimensions") &&

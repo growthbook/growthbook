@@ -351,7 +351,7 @@ export const DimensionIssues = ({
           <>
             <div className="pt-4 px-4">
               <i className="text-muted">
-                {`No experiment dimensions ${
+                {`No exposure dimensions ${
                   (exposureQuery?.dimensions ?? []).length > 0
                     ? "with pre-defined slices available"
                     : "available"

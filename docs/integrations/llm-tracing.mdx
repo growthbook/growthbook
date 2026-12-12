@@ -307,7 +307,7 @@ If your traces are exported into a different warehouse (for example, Langfuse Cl
 For either tracker the wizard generates:
 
 - **Identifier types** `user_id`, `session_id`, and `trace_id`.
-- **Exposure queries** for each identifier type, parsing the `gb.exp:` tag. Langfuse exposures expose `trace_name`, `release`, and `version` as experiment dimensions; Phoenix exposures expose `trace_name`.
+- **Exposure queries** for each identifier type, parsing the `gb.exp:` tag. Langfuse exposures expose `trace_name`, `release`, and `version` as exposure dimensions; Phoenix exposures expose `trace_name`.
 - **An identifier join** between `user_id` and `session_id`.
 - **Three fact tables** with filters and six starter metrics.
 
