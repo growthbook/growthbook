@@ -16,7 +16,7 @@ import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { FactTableColumnType } from "shared/types/fact-table";
 import { QueryMetadata, QueryStatistics } from "shared/types/query";
 import { TEST_QUERY_SQL } from "back-end/src/integrations/SqlIntegration";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import { IS_CLOUD, SNOWFLAKE_PROXY } from "back-end/src/util/secrets";
 import { getEgressProxy, parseProxyUrl } from "back-end/src/util/egressGuard";
 import { ExternalQueryStatus } from "back-end/src/types/Integration";
 import { getQueryTagString } from "back-end/src/util/integration";
@@ -48,11 +48,10 @@ function getColumnDataType(col: Column): FactTableColumnType {
 // URL is the one way to aim it elsewhere. On Cloud those connections go through
 // WEBHOOK_PROXY, the egress proxy that blocks internal addresses.
 function getProxySettings(customAccessUrl: boolean): ProxyOptions {
-  const snowflakeProxy = process.env.SNOWFLAKE_PROXY;
-  if (!snowflakeProxy && !(IS_CLOUD && customAccessUrl)) return {};
+  if (!SNOWFLAKE_PROXY && !(IS_CLOUD && customAccessUrl)) return {};
 
-  const proxy = snowflakeProxy
-    ? parseProxyUrl(snowflakeProxy)
+  const proxy = SNOWFLAKE_PROXY
+    ? parseProxyUrl(SNOWFLAKE_PROXY)
     : getEgressProxy();
   return {
     proxyProtocol: proxy.protocol,

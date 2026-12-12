@@ -514,6 +514,7 @@ try {
 }
 export const WEBHOOKS = webhooks;
 export const WEBHOOK_PROXY = process.env.WEBHOOK_PROXY || "";
+export const SNOWFLAKE_PROXY = process.env.SNOWFLAKE_PROXY || "";
 
 export const EPPO_API_BASE_URL =
   process.env.EPPO_API_BASE_URL || "https://eppo.cloud/api/v1/";
