@@ -28,7 +28,11 @@ export function getLivePayloadChanges(
   input: LivePayloadInput,
 ): { changesLivePayload: boolean; changedFields: string[] } {
   if (isHoldoutExperiment(experiment)) {
-    return getHoldoutLivePayloadChanges(experiment, input.coverage);
+    return getHoldoutLivePayloadChanges(
+      experiment,
+      input.coverage,
+      input.variationWeights,
+    );
   }
   const latestPhase = experiment.phases[experiment.phases.length - 1];
   const existingKeyById = new Map(

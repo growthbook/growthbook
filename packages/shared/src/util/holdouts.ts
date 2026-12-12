@@ -4,15 +4,13 @@ import {
 } from "shared/types/experiment";
 import { HoldoutInterface } from "../validators/holdout";
 
-// Capped at 0.5 because an equal control group is reserved alongside the holdout.
 export const MAX_HOLDOUT_SIZE = 0.5;
 
 export const DEFAULT_HOLDOUT_SIZE = 0.05;
 
-// What the SDK payload's `$holdout:<id>` rule hashes with and splits by. The
-// REST API reports the same values, so both read them from here.
+// What the SDK payload's `$holdout:<id>` rule hashes with. The REST API reports
+// the same value, so both read it from here.
 export const HOLDOUT_HASH_VERSION = 2;
-export const HOLDOUT_TRAFFIC_WEIGHTS = [0.5, 0.5] as const;
 
 /**
  * Enabled environment ids from a holdout-style environment map. Accepts both the
@@ -35,12 +33,62 @@ export function getEnabledHoldoutEnvironments(
   );
 }
 
-export function holdoutSizeToCoverage(holdoutSize: number): number {
-  return holdoutSize * 2;
+export type HoldoutSizes = {
+  holdoutSize: number;
+  measurementSize: number;
+};
+
+// The SDK buckets the first variation into [0, coverage × w0] and the second
+// into [w0, w0 + coverage × w1], so these weights give the holdout group and
+// the measurement group exactly their sizes without overlapping.
+export function holdoutSizesToPhase({
+  holdoutSize,
+  measurementSize,
+}: HoldoutSizes): { coverage: number; variationWeights: number[] } {
+  const coverage = holdoutSize + measurementSize;
+  if (coverage <= 0) return { coverage: 0, variationWeights: [0.5, 0.5] };
+  return {
+    coverage,
+    variationWeights: [holdoutSize / coverage, measurementSize / coverage],
+  };
 }
 
-export function coverageToHoldoutSize(coverage: number): number {
-  return coverage / 2;
+export function getHoldoutSizes(
+  phase: { coverage: number; variationWeights?: number[] } | undefined,
+): HoldoutSizes {
+  const coverage = phase?.coverage ?? 0;
+  const [holdoutWeight = 0.5, measurementWeight = 0.5] =
+    phase?.variationWeights ?? [];
+  return {
+    holdoutSize: coverage * holdoutWeight,
+    measurementSize: coverage * measurementWeight,
+  };
+}
+
+// Sizes read back from a phase carry float error from the weights.
+const HOLDOUT_SIZE_TOLERANCE = 1e-9;
+
+export function isSameHoldoutSizes(a: HoldoutSizes, b: HoldoutSizes): boolean {
+  return (
+    Math.abs(a.holdoutSize - b.holdoutSize) < HOLDOUT_SIZE_TOLERANCE &&
+    Math.abs(a.measurementSize - b.measurementSize) < HOLDOUT_SIZE_TOLERANCE
+  );
+}
+
+export function getHoldoutSizesError({
+  holdoutSize,
+  measurementSize,
+}: HoldoutSizes): string | null {
+  if (holdoutSize > MAX_HOLDOUT_SIZE + HOLDOUT_SIZE_TOLERANCE) {
+    return `The holdout size cannot be more than ${MAX_HOLDOUT_SIZE * 100}% of traffic.`;
+  }
+  if (!(measurementSize > 0)) {
+    return "The measurement group size must be greater than 0.";
+  }
+  if (holdoutSize + measurementSize > 1 + HOLDOUT_SIZE_TOLERANCE) {
+    return "The holdout size and measurement group size together cannot be more than 100% of traffic.";
+  }
+  return null;
 }
 
 export const holdoutStage = [

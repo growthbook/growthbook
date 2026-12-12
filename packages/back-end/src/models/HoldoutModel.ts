@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { ExposureQuery } from "shared/types/datasource";
 import {
-  coverageToHoldoutSize,
   getAllowedHoldoutStageSources,
   getEnabledHoldoutEnvironments,
+  getHoldoutSizes,
   getHoldoutStage,
   HOLDOUT_HASH_VERSION,
-  HOLDOUT_TRAFFIC_WEIGHTS,
   HoldoutStage,
   isHoldoutStageTransitionAllowed,
   stringToBoolean,
@@ -227,6 +226,9 @@ export function toApiHoldout(
   const lastPhase = experiment.phases[experiment.phases.length - 1];
   const firstPhase = experiment.phases[0];
   const stage = getHoldoutStage(holdout, experiment);
+  const sizes = getHoldoutSizes(activePhase);
+  // Drops the float error of reading sizes back from weights.
+  const roundSize = (size: number) => +size.toFixed(10);
 
   return {
     id: holdout.id,
@@ -243,14 +245,15 @@ export function toApiHoldout(
     experimentId: holdout.experimentId,
     skipAsDefaultHoldout: holdout.skipAsDefaultHoldout ?? false,
 
-    holdoutSize: coverageToHoldoutSize(activePhase?.coverage ?? 0),
+    holdoutSize: roundSize(sizes.holdoutSize),
+    measurementSize: roundSize(sizes.measurementSize),
     hashAttribute: experiment.hashAttribute,
     seed: activePhase?.seed || experiment.trackingKey,
     hashVersion: HOLDOUT_HASH_VERSION,
     coverage: activePhase?.coverage ?? 0,
     trafficSplit: experiment.variations.map((v, i) => ({
       variationId: v.id,
-      weight: HOLDOUT_TRAFFIC_WEIGHTS[i] ?? 0,
+      weight: activePhase?.variationWeights[i] ?? 0,
     })),
     targetingCondition: activePhase?.condition ?? "",
     savedGroupTargeting: activePhase?.savedGroups,
@@ -488,6 +491,7 @@ export class HoldoutModel extends BaseClass {
         assignmentQueryIdentifierType: assignmentQueryInput.identifierType,
         hashAttribute: body.hashAttribute || "id",
         holdoutSize: body.holdoutSize,
+        measurementSize: body.measurementSize,
         targetingCondition: body.targetingCondition,
         savedGroups: body.savedGroupTargeting,
         goalMetrics: body.goalMetrics,

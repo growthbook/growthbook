@@ -6,11 +6,10 @@ import { useRouter } from "next/router";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { OrganizationSettings } from "shared/types/organization";
 import {
-  coverageToHoldoutSize,
+  getHoldoutSizes,
+  getHoldoutSizesError,
   resolveAnalysisIdentifierType,
-  holdoutSizeToCoverage,
   isProjectListValidForProject,
-  MAX_HOLDOUT_SIZE,
   validateAndFixCondition,
 } from "shared/util";
 import { kebabCase } from "lodash";
@@ -53,12 +52,7 @@ import useHashAttributeOptions from "@/components/Experiment/useHashAttributeOpt
 import SavedGroupTargetingField, {
   validateSavedGroupTargeting,
 } from "@/components/Features/SavedGroupTargetingField";
-import {
-  coverageToPercent,
-  decimalToPercent,
-  typedPercentToCoverage,
-} from "@/services/utils";
-import variationInputStyles from "@/components/Features/VariationsInput.module.scss";
+import HoldoutSizeFields from "@/components/Holdout/HoldoutSizeFields";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import SDKCapabilityWarning from "@/components/Features/SDKCapabilityWarning";
 import ExperimentMetricsSelector from "@/components/Experiment/ExperimentMetricsSelector";
@@ -223,7 +217,8 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
           dateStarted: new Date().toISOString().substr(0, 16),
           name: "Holdout",
           reason: "",
-          variationWeights: [0.5, 0.5],
+          variationWeights: initialExperiment?.phases?.[0]
+            ?.variationWeights || [0.5, 0.5],
           savedGroups: initialExperiment?.phases?.[0]?.savedGroups || [],
           condition: initialExperiment?.phases?.[0]?.condition || "",
         },
@@ -277,6 +272,12 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
 
     const phase = value.phases?.[0];
 
+    const sizesError = phase && getHoldoutSizesError(getHoldoutSizes(phase));
+    if (sizesError) {
+      setPage("traffic");
+      throw new Error(sizesError);
+    }
+
     validateSavedGroupTargeting(phase?.savedGroups);
 
     validateAndFixCondition(phase?.condition, (condition) => {
@@ -290,10 +291,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
       projects: value.projects,
       tags: value.tags,
       hashAttribute: value.hashAttribute,
-      holdoutSize:
-        phase?.coverage === undefined
-          ? undefined
-          : coverageToHoldoutSize(phase.coverage),
+      ...(phase?.coverage === undefined ? {} : getHoldoutSizes(phase)),
       targetingCondition: phase?.condition,
       savedGroups: phase?.savedGroups,
       datasourceId: value.datasource,
@@ -563,50 +561,19 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
                   />
                 </div>
 
-                <div>
-                  <Text as="label" weight="medium" mb="1">
-                    Holdout Size
-                  </Text>
-                  <Text as="div" color="text-mid" mb="2">
-                    Enter the percent of traffic that you would like to be in
-                    the holdout. The same amount of traffic will be in the
-                    control.
-                  </Text>
-                  <div
-                    className={`${variationInputStyles.percentInputWrap} ${variationInputStyles.hideArrows}`}
-                  >
-                    <Field
-                      size="legacy"
-                      style={{ width: 95 }}
-                      value={
-                        isNaN(form.watch("phases.0.coverage") ?? 0)
-                          ? ""
-                          : coverageToPercent(
-                              coverageToHoldoutSize(
-                                form.watch("phases.0.coverage") ?? 0,
-                              ),
-                            )
-                      }
-                      onChange={(e) => {
-                        let holdoutSize = typedPercentToCoverage(
-                          e.target.value,
-                        );
-                        if (holdoutSize > MAX_HOLDOUT_SIZE)
-                          holdoutSize = MAX_HOLDOUT_SIZE;
-                        if (holdoutSize < 0) holdoutSize = 0;
-                        form.setValue(
-                          "phases.0.coverage",
-                          holdoutSizeToCoverage(holdoutSize),
-                        );
-                      }}
-                      type="number"
-                      min={0}
-                      max={decimalToPercent(MAX_HOLDOUT_SIZE)}
-                      step="any"
-                    />
-                    <span>%</span>
-                  </div>
-                </div>
+                <HoldoutSizeFields
+                  phase={{
+                    coverage: form.watch("phases.0.coverage") ?? 0,
+                    variationWeights: form.watch("phases.0.variationWeights"),
+                  }}
+                  onChange={({ coverage, variationWeights }) => {
+                    form.setValue("phases.0.coverage", coverage);
+                    form.setValue(
+                      "phases.0.variationWeights",
+                      variationWeights,
+                    );
+                  }}
+                />
               </div>
             ),
           },
