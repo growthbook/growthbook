@@ -24,6 +24,7 @@ import {
   toMonitoringSelection,
   withKeptIdentifierType,
 } from "shared/util";
+import { getUnjoinableMetricNames } from "shared/experiments";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 
@@ -257,11 +258,55 @@ export async function getTemplateMonitoringConfigForRule(
   // The ramp buckets on the attribute its start actions set, if any.
   const startHashAttribute = startActions?.find((a) => a.patch.hashAttribute)
     ?.patch.hashAttribute;
-  return resolveTemplateMonitoringConfig(config, {
+  const datasource = context.foreignRefs.datasource.get(config.datasourceId);
+  const resolved = resolveTemplateMonitoringConfig(config, {
     project,
     hashAttribute:
       startHashAttribute ??
       (rule && "hashAttribute" in rule ? rule.hashAttribute : undefined),
-    datasource: context.foreignRefs.datasource.get(config.datasourceId),
+    datasource,
   });
+  // The template's metrics were picked for its stored identifier; one that
+  // can't join the rule's would be skipped at analysis without an error.
+  const metricIds = [
+    ...(resolved.guardrailMetricIds ?? []),
+    ...(resolved.signalMetricIds ?? []),
+  ];
+  if (
+    config.identifierFromHashAttribute &&
+    resolved.exposureQueryIdentifierType !==
+      config.exposureQueryIdentifierType &&
+    metricIds.length &&
+    !context.ignoreWarnings
+  ) {
+    const [
+      { getMetricMap },
+      { getFactTableMap },
+      { SoftWarningError, joinList },
+    ] = await Promise.all([
+      import("back-end/src/models/MetricModel"),
+      import("back-end/src/models/FactTableModel"),
+      import("back-end/src/util/errors"),
+    ]);
+    const [metricMap, factTableMap, metricGroups] = await Promise.all([
+      getMetricMap(context),
+      getFactTableMap(context),
+      context.models.metricGroups.getAll(),
+    ]);
+    const names = getUnjoinableMetricNames({
+      metricIds,
+      identifierType: resolved.exposureQueryIdentifierType,
+      datasourceSettings: datasource?.settings,
+      metricGroups,
+      getMetricById: (id) => metricMap.get(id),
+      getFactTableById: (id) => factTableMap.get(id),
+    });
+    if (names.length) {
+      throw new SoftWarningError(
+        `${joinList(names)} can't be analyzed by ${resolved.exposureQueryIdentifierType}, the identifier this rule's hash attribute links to, so ${names.length === 1 ? "it" : "they"} won't trigger a rollback or pause`,
+        [],
+      );
+    }
+  }
+  return resolved;
 }

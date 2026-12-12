@@ -3134,6 +3134,51 @@ export function isFactMetricJoinable(
   );
 }
 
+/**
+ * Names of the metrics (group members included) that can't join
+ * `identifierType`. A ramp skips those at analysis time without an error, so
+ * they would never trigger a rollback or pause.
+ */
+export function getUnjoinableMetricNames({
+  metricIds,
+  identifierType,
+  datasourceSettings,
+  metricGroups,
+  getMetricById,
+  getFactTableById,
+}: {
+  metricIds: string[];
+  identifierType: string | null | undefined;
+  datasourceSettings: DataSourceSettings | undefined;
+  metricGroups: MetricGroupInterface[];
+  getMetricById: (id: string) => ExperimentMetricDefinition | null | undefined;
+  getFactTableById: (
+    id: string,
+  ) => Pick<FactTableInterface, "userIdTypes"> | null | undefined;
+}): string[] {
+  if (!identifierType || !datasourceSettings) return [];
+  const names: string[] = [];
+  for (const id of new Set(expandMetricGroups(metricIds, metricGroups))) {
+    const metric = getMetricById(id);
+    if (!metric) continue;
+    const joinable = isFactMetric(metric)
+      ? isFactMetricJoinable(
+          metric,
+          identifierType,
+          getFactTableById,
+          datasourceSettings,
+        )
+      : !metric.userIdTypes?.length ||
+        isMetricJoinable(
+          metric.userIdTypes,
+          identifierType,
+          datasourceSettings,
+        );
+    if (!joinable) names.push(metric.name);
+  }
+  return names;
+}
+
 export function adjustPValuesBenjaminiHochberg(
   indexedPValues: IndexedPValue[],
 ): IndexedPValue[] {

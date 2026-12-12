@@ -443,7 +443,15 @@ export const postRampSchedule = createApiRequestHandler(
 
   const monitoringConfig = body.monitoringConfig
     ? await resolveApiMonitoringConfig(req.context, body.monitoringConfig, null)
-    : null;
+    : await getTemplateMonitoringConfigForRule(
+        req.context,
+        template?.monitoringConfig,
+        {
+          project: feature?.project,
+          rule: targetRule,
+          startActions: normalizedPlan.startActions,
+        },
+      );
 
   // Attaching on creation controls a live rule without a revision publish.
   await requireConfirmation(
@@ -491,19 +499,7 @@ export const postRampSchedule = createApiRequestHandler(
     endActions: normalizedPlan.endActions,
     startDate,
     cutoffDate: body.cutoffDate ? new Date(body.cutoffDate) : null,
-    monitoringConfig: normalizeMonitoringConfig(
-      monitoringConfig ??
-        (await getTemplateMonitoringConfigForRule(
-          req.context,
-          template?.monitoringConfig,
-          {
-            project: feature?.project,
-            rule: targetRule,
-            startActions: normalizedPlan.startActions,
-          },
-        )) ??
-        null,
-    ),
+    monitoringConfig: normalizeMonitoringConfig(monitoringConfig ?? null),
     lockdownConfig: body.lockdownConfig ?? template?.lockdownConfig,
     ...(body.experimentHealthAction
       ? { experimentHealthAction: body.experimentHealthAction }

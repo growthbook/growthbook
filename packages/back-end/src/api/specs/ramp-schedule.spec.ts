@@ -8,6 +8,8 @@ import {
   apiRampMonitoringConfigInput,
   rampStartPatch,
   stepHoldConditions,
+  ignoreWarningsBodyField,
+  HUMAN_OVERRIDE_NOTE,
 } from "shared/validators";
 import { OpenApiModelSpec } from "shared/api-model";
 
@@ -136,6 +138,9 @@ const createBodySchema = z
       .describe(
         "Load steps and endActions from a saved template (featureId+ruleId must also be set for auto-injection)",
       ),
+    ignoreWarnings: ignoreWarningsBodyField.describe(
+      `Set to true to create the schedule even though some of the template's guardrail or signal metrics can't be analyzed by the identifier the rule's hash attribute links to. Those metrics won't trigger a rollback or pause. ${HUMAN_OVERRIDE_NOTE}`,
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.ruleId && !data.featureId) {
