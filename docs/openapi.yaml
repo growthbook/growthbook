@@ -8403,6 +8403,20 @@ paths:
                   type: string
                 autoPublishOnApproval:
                   type: boolean
+                ignoreWarnings:
+                  description: >-
+                    Set to true to acknowledge the warnings listed in a blocked
+                    response and continue. This covers experiment guards, locked
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
+                    organization treats schema failures as warnings, it also
+                    covers schema and invariant warnings. It never bypasses a
+                    rejected Custom Hook. On revision publish endpoints, it can
+                    also force-publish an out-of-date draft when the caller has
+                    Bypass draft approvals access. Only set this when a person
+                    has explicitly asked you to. If a check blocks you, stop and
+                    ask a person instead of working around it.
+                  type: boolean
               additionalProperties: false
       responses:
         '200':
@@ -14871,6 +14885,20 @@ paths:
                 scheduledPublishLockEdits:
                   type: boolean
                 scheduledPublishLockOthers:
+                  type: boolean
+                ignoreWarnings:
+                  description: >-
+                    Set to true to acknowledge the warnings listed in a blocked
+                    response and continue. This covers experiment guards, locked
+                    dependents, references affected by an archive, and ramp
+                    template metrics a rule's identifier can't analyze. When the
+                    organization treats schema failures as warnings, it also
+                    covers schema and invariant warnings. It never bypasses a
+                    rejected Custom Hook. On revision publish endpoints, it can
+                    also force-publish an out-of-date draft when the caller has
+                    Bypass draft approvals access. Only set this when a person
+                    has explicitly asked you to. If a check blocks you, stop and
+                    ask a person instead of working around it.
                   type: boolean
               additionalProperties: false
       responses:

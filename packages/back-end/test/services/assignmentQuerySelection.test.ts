@@ -7,6 +7,8 @@ import type {
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   getTemplateMetricsWarning,
   getTemplateMonitoringConfigForRule,
@@ -16,6 +18,7 @@ import {
 } from "back-end/src/services/assignmentQuerySelection";
 import { ReqContext } from "back-end/types/request";
 import { ReqContextClass } from "back-end/src/services/context";
+import { assertArmable } from "back-end/src/api/features/autoPublishOnApproval";
 import { setupApp } from "../api/api.setup";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
@@ -372,5 +375,47 @@ describe("getTemplateMetricsWarning", () => {
         rule: { ...rule, hashAttribute: "company" } as FeatureRule,
       }),
     ).toBeNull();
+  });
+
+  it("refuses to arm a publish that creates such a ramp, until acknowledged", async () => {
+    await mongoose.connection
+      .collection("rampscheduletemplates")
+      .deleteMany({ organization: ORG_ID });
+    await mongoose.connection.collection("rampscheduletemplates").insertOne({
+      id: "rst_match",
+      organization: ORG_ID,
+      name: "Match",
+      steps: [],
+      order: 0,
+      monitoringConfig: template,
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    const feature = {
+      id: "f_1",
+      organization: ORG_ID,
+      project: "",
+      rules: [rule],
+      environmentSettings: {},
+    } as unknown as FeatureInterface;
+    const revision = {
+      featureId: "f_1",
+      version: 2,
+      rules: [rule],
+      rampActions: [
+        { mode: "create", templateId: "rst_match", ruleId: "fr_1", steps: [] },
+      ],
+    } as unknown as FeatureRevisionInterface;
+
+    await expect(
+      assertArmable(makeRealContext({}), feature, revision),
+    ).rejects.toThrow("Revenue can't be analyzed by anonymous_id");
+    await expect(
+      assertArmable(
+        makeRealContext({ ignoreWarnings: true }),
+        feature,
+        revision,
+      ),
+    ).resolves.toBeUndefined();
   });
 });

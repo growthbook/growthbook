@@ -324,7 +324,7 @@ import {
 import {
   canDisarmFeatureAutoPublishOnApproval,
   canEnableFeatureAutoPublishOnApproval,
-  assertArmDoesNotLaunchExperiments,
+  assertArmable,
   canPublishFeatureRevision,
   canScheduleFeaturePublish,
   maybeAutoPublishFeatureRevision,
@@ -1115,7 +1115,7 @@ export async function postFeatureScheduledPublish(
   if (!allowed) {
     context.permissions.throwPermissionError();
   }
-  if (date) await assertArmDoesNotLaunchExperiments(context, feature, revision);
+  if (date) await assertArmable(context, feature, revision);
 
   // Committing a schedule on a draft is the no-approval path (fires without a
   // review cycle), so only allow it when the change doesn't require review (or
@@ -1232,7 +1232,7 @@ export async function postFeatureRequestReview(
     context.permissions.throwPermissionError();
   }
   if (enableAutoPublish || scheduledDate !== null) {
-    await assertArmDoesNotLaunchExperiments(context, feature, revision);
+    await assertArmable(context, feature, revision);
   }
 
   await markRevisionAsReviewRequested(
@@ -1833,7 +1833,7 @@ export async function postFeatureToggleAutoPublish(
     context.permissions.throwPermissionError();
   }
   if (enabled) {
-    await assertArmDoesNotLaunchExperiments(context, feature, revision);
+    await assertArmable(context, feature, revision);
   }
 
   await setAutoPublishOnApproval(revision, !!enabled, context.userId || null);
@@ -2387,7 +2387,7 @@ export async function postFeaturePublish(
     context,
     feature,
     revision,
-    mergeResult.result,
+    mergeResult.result.rules ?? feature.rules ?? [],
   );
   if (templateWarnings.length && !context.ignoreWarnings) {
     throw new SoftWarningError(templateWarnings.join(" "), templateWarnings);

@@ -762,6 +762,7 @@ export const postFeatureRevisionRequestReviewV2Validator = {
         .optional(),
       scheduledPublishLockEdits: z.boolean().optional(),
       scheduledPublishLockOthers: z.boolean().optional(),
+      ignoreWarnings: ignoreWarningsBodyField,
     })
     .strict(),
   querySchema: z.never(),

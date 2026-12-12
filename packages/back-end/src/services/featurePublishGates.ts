@@ -15,7 +15,7 @@ import {
   governingReviewProjectsForFeature,
   resolveRampTargets,
 } from "shared/util";
-import { FeatureInterface } from "shared/types/feature";
+import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
   approvalApprovers,
   approvalRoleIds,
@@ -386,7 +386,7 @@ export async function collectRampTemplateMetricWarnings(
   context: Context,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
-  result: MergeResultChanges,
+  rules: FeatureRule[],
 ): Promise<string[]> {
   const warnings: string[] = [];
   for (const action of revision.rampActions ?? []) {
@@ -402,7 +402,7 @@ export async function collectRampTemplateMetricWarnings(
     );
     const [rule] = resolveRampTargets(
       { ruleId: action.ruleId, environment: action.environment ?? null },
-      result.rules ?? feature.rules ?? [],
+      rules,
     );
     const warning = await getTemplateMetricsWarning(
       context,
@@ -690,7 +690,7 @@ export async function collectFeaturePublishGates({
     context,
     feature,
     revision,
-    plan.mergeResult,
+    plan.mergeResult.rules ?? feature.rules ?? [],
   );
   if (templateWarnings.length) {
     gates.push({
