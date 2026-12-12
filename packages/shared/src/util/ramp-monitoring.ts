@@ -1,12 +1,16 @@
-import { ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import type { ApiAssignmentQueryRefInput } from "../validators/assignment-query-field";
 import type {
   ApiRampMonitoringConfig,
   RampMonitoringConfig,
+  RampTemplateMonitoringConfig,
 } from "../validators/ramp-schedule";
 import {
   AssignmentQuerySelection,
   flattenExposureQueryInput,
+  getExposureQueriesForProject,
+  getHashAttributeIdentifierTypeMap,
+  resolveIdentifierFromHashAttribute,
   toApiAssignmentQueryRef,
 } from "./exposure-queries";
 
@@ -79,4 +83,52 @@ export function monitoringConfigToApi(
       exposureQueries,
     ),
   };
+}
+
+/**
+ * A template's monitoring config as one rule gets it: with "match each rule's
+ * hash attribute", the rule's linked identifier and its query, else the
+ * template's stored pair.
+ */
+export function resolveTemplateMonitoringConfig(
+  config: RampTemplateMonitoringConfig,
+  {
+    datasource,
+    project,
+    hashAttribute,
+  }: {
+    datasource:
+      | Pick<DataSourceInterface, "id" | "type" | "settings" | "projects">
+      | null
+      | undefined;
+    project: string | undefined;
+    hashAttribute: string | undefined;
+  },
+): RampMonitoringConfig {
+  const { identifierFromHashAttribute, ...ruleConfig } = config;
+  if (
+    !identifierFromHashAttribute ||
+    !datasource ||
+    datasource.id !== config.datasourceId
+  ) {
+    return ruleConfig;
+  }
+  const resolved = resolveIdentifierFromHashAttribute({
+    exposureQueries: getExposureQueriesForProject(
+      datasource.settings?.queries?.exposure ?? [],
+      project,
+      datasource.projects,
+    ),
+    hashAttributeIdentifierTypeMap:
+      getHashAttributeIdentifierTypeMap(datasource),
+    hashAttribute,
+    storedExposureQueryId: config.exposureQueryId,
+  });
+  return resolved
+    ? {
+        ...ruleConfig,
+        exposureQueryId: resolved.exposureQueryId,
+        exposureQueryIdentifierType: resolved.identifierType,
+      }
+    : ruleConfig;
 }

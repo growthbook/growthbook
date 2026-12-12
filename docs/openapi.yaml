@@ -67852,6 +67852,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -68190,6 +68197,13 @@ paths:
                             selecting a different assignment query that declares
                             several identifier types; set
                             `exposureQuery.identifierType` instead.
+                        identifierFromHashAttribute:
+                          description: >-
+                            Analyze each rule by the identifier linked to its
+                            hash attribute. The stored assignment query and
+                            identifier are used when the link is missing or
+                            unclear.
+                          type: boolean
                       required:
                         - datasourceId
                         - guardrailMetricIds
@@ -101610,6 +101624,12 @@ components:
                   type: string
                   description: 'Deprecated: use `exposureQuery`.'
                   deprecated: true
+                identifierFromHashAttribute:
+                  description: >-
+                    Analyze each rule by the identifier linked to its hash
+                    attribute. The stored assignment query and identifier are
+                    used when the link is missing or unclear.
+                  type: boolean
               required:
                 - datasourceId
                 - guardrailMetricIds

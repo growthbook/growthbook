@@ -13,7 +13,10 @@ import type {
   ApiAssignmentQueryRefInput,
   AssignmentQueryField,
 } from "../validators/assignment-query-field";
-import { isManagedWarehouse } from "./managedWarehouse";
+import {
+  getManagedWarehouseAttributeIdentifierMap,
+  isManagedWarehouse,
+} from "./managedWarehouse";
 import { isProjectListValidForProject } from ".";
 
 type ExposureQueryIdentity = Pick<
@@ -826,4 +829,110 @@ export function getDataSourceSaveChanges(
         )
       : [],
   };
+}
+
+/** Of `exposureQueries`, those usable by a record in `project`. */
+export function getExposureQueriesForProject(
+  exposureQueries: ExposureQuery[],
+  project: string | undefined,
+  datasourceProjects: string[] | undefined,
+): ExposureQuery[] {
+  return exposureQueries.filter((q) =>
+    isProjectListValidForProject(
+      getExposureQueryProjects(q, datasourceProjects),
+      project,
+    ),
+  );
+}
+
+/**
+ * Hash attribute -> identifier types linked to it in the data source's
+ * identifier settings. An empty map means the org has configured no linkages,
+ * which callers use to suppress hash-attribute grouping entirely. Managed
+ * warehouses link by their fixed attribute -> identifier mapping instead.
+ */
+export function getHashAttributeIdentifierTypeMap(
+  datasource: Pick<DataSourceInterface, "type" | "settings"> | null | undefined,
+): Map<string, string[]> {
+  if (datasource?.type === "growthbook_clickhouse") {
+    return new Map(
+      [...getManagedWarehouseAttributeIdentifierMap(datasource.settings)].map(
+        ([attribute, identifier]) => [attribute, [identifier]],
+      ),
+    );
+  }
+  const map = new Map<string, string[]>();
+  for (const userIdType of datasource?.settings?.userIdTypes ?? []) {
+    for (const attribute of userIdType.attributes ?? []) {
+      map.set(attribute, [
+        ...(map.get(attribute) ?? []),
+        userIdType.userIdType,
+      ]);
+    }
+  }
+  return map;
+}
+
+/**
+ * Derived from the queries rather than the data source's identifier list so
+ * every option has a query behind it.
+ */
+export function getSelectableIdentifierTypes(
+  exposureQueries: ExposureQuery[],
+): string[] {
+  const identifierTypes = new Set<string>();
+  for (const query of exposureQueries) {
+    for (const identifierType of getExposureQueryIdentifierTypes(query)) {
+      identifierTypes.add(identifierType);
+    }
+  }
+  return [...identifierTypes];
+}
+
+/** The selectable identifiers `hashAttribute` links to. */
+export function getLinkedIdentifierTypes({
+  identifierTypes,
+  hashAttributeIdentifierTypeMap,
+  hashAttribute,
+}: {
+  identifierTypes: string[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+  hashAttribute: string | undefined;
+}): string[] {
+  return (hashAttributeIdentifierTypeMap.get(hashAttribute ?? "") ?? []).filter(
+    (identifierType) => identifierTypes.includes(identifierType),
+  );
+}
+
+/**
+ * The identifier and assignment query a template's "match the hash attribute"
+ * gives one rule, or null when the attribute's link is missing or unclear and
+ * the template's stored pair applies. The stored query is kept when it declares
+ * the linked identifier.
+ */
+export function resolveIdentifierFromHashAttribute({
+  exposureQueries,
+  hashAttributeIdentifierTypeMap,
+  hashAttribute,
+  storedExposureQueryId,
+}: {
+  exposureQueries: ExposureQuery[];
+  hashAttributeIdentifierTypeMap: Map<string, string[]>;
+  hashAttribute: string | undefined;
+  storedExposureQueryId?: string;
+}): { identifierType: string; exposureQueryId: string } | null {
+  const linked = getLinkedIdentifierTypes({
+    identifierTypes: getSelectableIdentifierTypes(exposureQueries),
+    hashAttributeIdentifierTypeMap,
+    hashAttribute,
+  });
+  if (linked.length !== 1) return null;
+  const declaring = exposureQueries.filter((q) =>
+    getExposureQueryIdentifierTypes(q).includes(linked[0]),
+  );
+  const query =
+    declaring.find((q) => q.id === storedExposureQueryId) ?? declaring[0];
+  return query
+    ? { identifierType: linked[0], exposureQueryId: query.id }
+    : null;
 }

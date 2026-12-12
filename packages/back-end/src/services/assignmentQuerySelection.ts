@@ -8,7 +8,10 @@ import type {
 import type { ExperimentInterface } from "shared/types/experiment";
 import type {
   ApiAssignmentQueryRefInput,
+  FeatureRule,
   RampMonitoringConfig,
+  RampStartAction,
+  RampTemplateMonitoringConfig,
 } from "shared/validators";
 import {
   apiMonitoringConfigToInternal,
@@ -17,6 +20,7 @@ import {
   isSameAssignmentQuerySelection,
   parseAssignmentQuerySelection,
   resolveAssignmentQuerySelectionChange,
+  resolveTemplateMonitoringConfig,
   toMonitoringSelection,
   withKeptIdentifierType,
 } from "shared/util";
@@ -230,4 +234,34 @@ export async function resolveApiMonitoringConfig<
   return identifierType === undefined
     ? rest
     : { ...rest, exposureQueryIdentifierType: identifierType };
+}
+
+/** A template's monitoring config as `rule` gets it. */
+export async function getTemplateMonitoringConfigForRule(
+  context: ReqContext | ApiReqContext,
+  config: RampTemplateMonitoringConfig | null | undefined,
+  {
+    project,
+    rule,
+    startActions,
+  }: {
+    project: string | undefined;
+    rule: FeatureRule | undefined;
+    startActions: RampStartAction[] | undefined;
+  },
+): Promise<RampMonitoringConfig | undefined> {
+  if (!config) return undefined;
+  if (config.identifierFromHashAttribute) {
+    await context.populateForeignRefs({ datasource: [config.datasourceId] });
+  }
+  // The ramp buckets on the attribute its start actions set, if any.
+  const startHashAttribute = startActions?.find((a) => a.patch.hashAttribute)
+    ?.patch.hashAttribute;
+  return resolveTemplateMonitoringConfig(config, {
+    project,
+    hashAttribute:
+      startHashAttribute ??
+      (rule && "hashAttribute" in rule ? rule.hashAttribute : undefined),
+    datasource: context.foreignRefs.datasource.get(config.datasourceId),
+  });
 }

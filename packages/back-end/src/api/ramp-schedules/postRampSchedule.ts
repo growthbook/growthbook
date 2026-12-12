@@ -13,7 +13,7 @@ import {
   isAwaitingStartApproval,
   apiAssignmentQueryInputFields,
 } from "shared/validators";
-import type { FeatureInterface } from "shared/types/feature";
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
   assertCanControlRampSchedule,
   dispatchRampEvent,
@@ -33,7 +33,10 @@ import {
   validateRampPlanPatches,
 } from "back-end/src/api/features/validations";
 import { rampScheduleToApiInterface } from "back-end/src/models/RampScheduleModel";
-import { resolveApiMonitoringConfig } from "back-end/src/services/assignmentQuerySelection";
+import {
+  getTemplateMonitoringConfigForRule,
+  resolveApiMonitoringConfig,
+} from "back-end/src/services/assignmentQuerySelection";
 import { resolveRampTargets } from "back-end/src/util/flattenRules";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import {
@@ -207,6 +210,7 @@ export const postRampSchedule = createApiRequestHandler(
 
   let targetId: string | undefined;
   let feature: FeatureInterface | null = null;
+  let targetRule: FeatureRule | undefined;
 
   if (body.featureId) {
     feature = await getFeature(req.context, body.featureId);
@@ -237,6 +241,7 @@ export const postRampSchedule = createApiRequestHandler(
           `The rule must be published before attaching a ramp schedule.`,
       );
     }
+    targetRule = rule;
     if (matches.length > 1 && !body.environment) {
       const siblingEnvs = Array.from(
         new Set(
@@ -487,7 +492,17 @@ export const postRampSchedule = createApiRequestHandler(
     startDate,
     cutoffDate: body.cutoffDate ? new Date(body.cutoffDate) : null,
     monitoringConfig: normalizeMonitoringConfig(
-      monitoringConfig ?? template?.monitoringConfig ?? null,
+      monitoringConfig ??
+        (await getTemplateMonitoringConfigForRule(
+          req.context,
+          template?.monitoringConfig,
+          {
+            project: feature?.project,
+            rule: targetRule,
+            startActions: normalizedPlan.startActions,
+          },
+        )) ??
+        null,
     ),
     lockdownConfig: body.lockdownConfig ?? template?.lockdownConfig,
     ...(body.experimentHealthAction

@@ -17,6 +17,7 @@ import {
   parsePlainJSONObject,
   stripDefaultsForSparse,
   expandSparseToFull,
+  getExposureQueriesForProject,
 } from "shared/util";
 import { PiCaretRightFill } from "react-icons/pi";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -56,7 +57,6 @@ import {
   AssignmentQueryCopySource,
   getCopiedAssignmentQueryNotice,
   getCopySourceIdentifierType,
-  getExposureQueriesForProject,
 } from "@/services/datasources";
 import AssignmentQueryFields, {
   useAssignmentQuerySelection,
